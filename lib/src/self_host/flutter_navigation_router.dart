@@ -467,23 +467,55 @@ List<Method> tabShellMethods() => <Method>[
       navParam('tab', refer('ZfaTabDestination')),
     ],
     body: const Code(
-      'final values = _tabPatterns[tab]!.match(owner.location);\n'
+      'final pattern = _tabPatterns[tab]!;\n'
+      'final values = pattern.match(owner.location);\n'
       'if (values != null) {\n'
       '  return _withMatch(owner.location, tab.path, values, from: owner);\n'
       '}\n'
-      'final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);\n'
+      'final own = _ownParameters(pattern, owner.pathParameters);\n'
+      'final expanded = pattern.expand(own);\n'
       'if (expanded == null) {\n'
       '  // A missing path parameter is never a literal `:name` segment in\n'
-      '  // the branch location: hand the builder the real shell state.\n'
-      '  return owner;\n'
+      '  // the branch location, and a branch never inherits another\n'
+      "  // route's parameters: keep the shell location with the branch's\n"
+      '  // own known values only.\n'
+      '  return _withMatch(owner.location, owner.path, own, from: owner);\n'
       '}\n'
       "final query = Uri.tryParse(owner.location)?.query ?? '';\n"
       'return _withMatch(\n'
       "  query.isEmpty ? expanded : '\$expanded?\$query',\n"
       '  tab.path,\n'
-      '  owner.pathParameters,\n'
+      '  own,\n'
       '  from: owner,\n'
       ');',
+    ),
+  ),
+  navMethod(
+    '_ownParameters',
+    returns: refer('Map<String, String>'),
+    required: [
+      navParam('pattern', refer('ZfaRoutePattern')),
+      navParam('values', refer('Map<String, String>')),
+    ],
+    docs: const [
+      '/// The entries of [values] named by [pattern].',
+      '///',
+      '/// A branch reads only the parameters its own pattern declares:',
+      '/// another route\'s values never leak into its builder.',
+    ],
+    body: const Code(
+      'final own = <String, String>{};\n'
+      "for (final segment in pattern.path.split('/')) {\n"
+      "  if (!segment.startsWith(':')) {\n"
+      '    continue;\n'
+      '  }\n'
+      '  final name = segment.substring(1);\n'
+      '  final value = values[name];\n'
+      '  if (value != null) {\n'
+      '    own[name] = value;\n'
+      '  }\n'
+      '}\n'
+      'return own;',
     ),
   ),
 ];

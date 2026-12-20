@@ -106,15 +106,31 @@ void main() {
         source,
         contains('_withMatch(owner.location, tab.path, values, from: owner)'),
       );
-      expect(
-        source,
-        contains(
-          'final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);',
-        ),
-      );
+      expect(source, contains('final own = _ownParameters('));
+      expect(source, contains('final expanded = pattern.expand(own);'));
       expect(source, contains('Future<void> _selectTabGuarded('));
       expect(source, contains('final serial = ++_selectionSerial;'));
       expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
+    });
+
+    test('an inactive branch carries only its own parameters', () {
+      final source = emit();
+      expect(source, contains('final pattern = _tabPatterns[tab]!;'));
+      expect(
+        source,
+        contains('final own = _ownParameters(pattern, owner.pathParameters);'),
+      );
+      expect(
+        source,
+        contains('_withMatch(owner.location, owner.path, own, from: owner)'),
+      );
+      // Another route's map is never handed to the branch builder.
+      expect(
+        source.contains(
+          RegExp(r'^\s+owner\.pathParameters,$', multiLine: true),
+        ),
+        isFalse,
+      );
     });
 
     test('the tab switch expands the tab path before resolving it', () {

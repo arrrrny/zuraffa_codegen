@@ -976,23 +976,49 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   }
 
   ZfaRouteState _branchState(ZfaRouteState owner, ZfaTabDestination tab) {
-    final values = _tabPatterns[tab]!.match(owner.location);
+    final pattern = _tabPatterns[tab]!;
+    final values = pattern.match(owner.location);
     if (values != null) {
       return _withMatch(owner.location, tab.path, values, from: owner);
     }
-    final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);
+    final own = _ownParameters(pattern, owner.pathParameters);
+    final expanded = pattern.expand(own);
     if (expanded == null) {
       // A missing path parameter is never a literal `:name` segment in
-      // the branch location: hand the builder the real shell state.
-      return owner;
+      // the branch location, and a branch never inherits another
+      // route's parameters: keep the shell location with the branch's
+      // own known values only.
+      return _withMatch(owner.location, owner.path, own, from: owner);
     }
     final query = Uri.tryParse(owner.location)?.query ?? '';
     return _withMatch(
       query.isEmpty ? expanded : '$expanded?$query',
       tab.path,
-      owner.pathParameters,
+      own,
       from: owner,
     );
+  }
+
+  /// The entries of [values] named by [pattern].
+  ///
+  /// A branch reads only the parameters its own pattern declares:
+  /// another route's values never leak into its builder.
+  Map<String, String> _ownParameters(
+    ZfaRoutePattern pattern,
+    Map<String, String> values,
+  ) {
+    final own = <String, String>{};
+    for (final segment in pattern.path.split('/')) {
+      if (!segment.startsWith(':')) {
+        continue;
+      }
+      final name = segment.substring(1);
+      final value = values[name];
+      if (value != null) {
+        own[name] = value;
+      }
+    }
+    return own;
   }
 
   @override
