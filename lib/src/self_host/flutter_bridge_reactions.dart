@@ -124,7 +124,7 @@ try {
     return;
   }
   widget.onRun?.call(result);
-} catch (error, stackTrace) {
+} on Object catch (error, stackTrace) {
   FlutterError.reportError(
     FlutterErrorDetails(
       exception: error,
