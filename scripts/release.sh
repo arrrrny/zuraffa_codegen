@@ -195,15 +195,27 @@ fi
 #    stale, and the next `cd example && dart pub get --enforce-lockfile` (or
 #    any consumer of the committed lock) fails with "Unable to satisfy
 #    pubspec.yaml using pubspec.lock" — the drift class filed as #190.
+#
+#    An enforced resolve cannot rewrite the entry the bump invalidated (#1233),
+#    so a bumped release refreshes the example lock with a plain resolve
+#    first (the release commit below carries it) and then re-runs the enforced
+#    gate. Without a bump there is no drift to refresh and the gate stays as
+#    strict as CI.
 echo "release gate:"
 if [ "$DRY_RUN" = true ]; then
   echo "  [dry-run] ( cd $ROOT && dart pub get --enforce-lockfile --no-example )"
+  if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
+    echo "  [dry-run] ( cd $ROOT/example && dart pub get )"
+  fi
   echo "  [dry-run] ( cd $ROOT/example && dart pub get --enforce-lockfile )"
   echo "  [dry-run] ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
   echo "  [dry-run] ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
   echo "  [dry-run] ( cd $ROOT && dart test -j 2 )"
 else
   ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
+  if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
+    ( cd "$ROOT/example" && run dart pub get )
+  fi
   ( cd "$ROOT/example" && run dart pub get --enforce-lockfile )
   if [ "$SKIP" = true ]; then
     echo "  SKIPPED (--skip): ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"

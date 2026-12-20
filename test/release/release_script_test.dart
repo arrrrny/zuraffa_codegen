@@ -200,6 +200,41 @@ void main() {
     expect(text, isNot(contains('git tag')));
   });
 
+  test('a version bump plans an example lock refresh before the enforced '
+      'gate', () {
+    seedPkg('8.0.0-dev.2');
+    final r = runScript([
+      'staging',
+      '--dry-run',
+      '--version',
+      '8.0.0-dev.3',
+      '--root',
+      root.path,
+    ]);
+    expect(r.exitCode, 0, reason: 'dry-run succeeds:\n${out(r)}');
+    final lines = out(r).split('\n');
+    // The bump invalidates the version example/pubspec.lock records for this
+    // package (path: ../). An enforced resolve cannot rewrite it (#1233), so
+    // the plan must refresh it with a plain resolve first.
+    final refresh = lines.indexWhere(
+      (l) => l.contains('${root.path}/example && dart pub get )'),
+    );
+    final enforced = lines.indexWhere(
+      (l) =>
+          l.contains('${root.path}/example && dart pub get --enforce-lockfile'),
+    );
+    expect(
+      refresh,
+      isNonNegative,
+      reason: 'the bump must plan a plain example resolve:\n${out(r)}',
+    );
+    expect(
+      enforced,
+      greaterThan(refresh),
+      reason: 'the enforced resolve must follow the refresh:\n${out(r)}',
+    );
+  });
+
   test(
     'production --dry-run plans a real publish and a tag but executes none',
     () {
@@ -539,4 +574,62 @@ void main() {
       );
     });
   });
+
+  group(
+    'the release gate refreshes the example lock on a bump (issue #1233)',
+    () {
+      List<String> resolves(Map<String, String> env) =>
+          dartCalls(env)
+              .split('\n')
+              .where((l) => l.startsWith('pub get'))
+              .toList();
+
+      test('the bump refresh precedes the enforced example gate', () {
+        seedReleaseFixture('8.0.0-dev.2');
+        final env = stubDart();
+        final r = runScript([
+          'production',
+          '--skip',
+          '--version',
+          '8.0.0-dev.3',
+          '--root',
+          root.path,
+        ], env: env);
+        expect(r.exitCode, 0, reason: 'release succeeds:\n${out(r)}');
+        expect(
+          resolves(env),
+          [
+            'pub get --enforce-lockfile --no-example',
+            'pub get',
+            'pub get --enforce-lockfile',
+          ],
+          reason:
+              'an enforced resolve cannot rewrite the lock entry the bump '
+              'invalidated; the plain resolve must run first',
+        );
+      });
+
+      test('without a bump the example gate stays enforced-only', () {
+        seedReleaseFixture('8.0.0-dev.3');
+        final env = stubDart();
+        final r = runScript([
+          'production',
+          '--skip',
+          '--root',
+          root.path,
+        ], env: env);
+        expect(r.exitCode, 0, reason: 'release succeeds:\n${out(r)}');
+        expect(
+          resolves(env),
+          [
+            'pub get --enforce-lockfile --no-example',
+            'pub get --enforce-lockfile',
+          ],
+          reason:
+              'no bump means no drift to refresh; the gate stays as strict '
+              'as CI',
+        );
+      });
+    },
+  );
 }
