@@ -349,15 +349,18 @@ testWidgets('ZfaReactionListener does not refire an unchanged intent', (
 
 testWidgets('ZfaReactionListener uses an updated context', (tester) async {
   ZfaContext? seen;
+  var runs = 0;
+  final bus = ZfaReactionBus();
   final intents = ZfaSignal<Object?>(Object(), 'first');
   Widget app(ZfaContext context) => Directionality(
     textDirection: TextDirection.ltr,
     child: ZfaReactionListener(
-      bus: ZfaReactionBus(),
+      bus: bus,
       intents: intents,
       context: context,
       handler: (intent, runContext) async {
         seen = runContext;
+        runs++;
         return const Ok<Object?, AppFailure>(null);
       },
       child: const SizedBox.shrink(),
@@ -368,10 +371,14 @@ testWidgets('ZfaReactionListener uses an updated context', (tester) async {
   await tester.pumpWidget(app(first));
   await tester.pump();
   expect(seen, same(first));
+  expect(runs, 1);
   await tester.pumpWidget(app(second));
+  await tester.pump();
+  expect(runs, 1, reason: 'a context-only rebuild must not refire the intent');
   intents.value = 'second';
   await tester.pump();
   expect(seen, same(second));
+  expect(runs, 2);
 });
 ''',
   _ => '',

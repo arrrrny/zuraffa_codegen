@@ -90,8 +90,7 @@ _effect = ZfaEffect(this, _onIntent);
 super.didUpdateWidget(oldWidget);
 if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.intents, widget.intents) &&
-    identical(oldWidget.handler, widget.handler) &&
-    identical(oldWidget.context, widget.context)) {
+    identical(oldWidget.handler, widget.handler)) {
   return;
 }
 _effect?.dispose();
