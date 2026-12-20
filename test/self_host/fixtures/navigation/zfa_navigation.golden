@@ -1008,9 +1008,7 @@ enum _NavigationMode { go, push, replace }
 
 /// A named destination resolved from a name.
 final class _NamedMatch {
-  const _NamedMatch(ZfaRoutePattern pattern, int? tabIndex)
-    : pattern = pattern,
-      tabIndex = tabIndex;
+  const _NamedMatch(this.pattern, this.tabIndex);
 
   final ZfaRoutePattern pattern;
 
@@ -1019,11 +1017,7 @@ final class _NamedMatch {
 
 /// A location resolved to its kernel state and guard redirect.
 final class _ResolvedMatch {
-  const _ResolvedMatch(
-    ZfaRouteState state,
-    Future<String?> Function(ZfaRouteState, ZfaContext)? redirect,
-  ) : state = state,
-      redirect = redirect;
+  const _ResolvedMatch(this.state, this.redirect);
 
   final ZfaRouteState state;
 

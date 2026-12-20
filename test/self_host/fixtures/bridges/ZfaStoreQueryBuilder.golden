@@ -8,7 +8,7 @@ import 'package:zuraffa/zuraffa.dart';
 /// Subscribes to [ZfaStoreAdapter.watch] for the lifetime of the
 /// widget (re-subscribing when [adapter] or [where] changes) and
 /// hands [builder] the [AsyncSlice] of matching entities.
-final class ZfaStoreQueryBuilder<T extends ZorphyEntityBase>
+final class ZfaStoreQueryBuilder<T extends ZorphyEntityBase<Object?>>
     extends StatefulWidget {
   const ZfaStoreQueryBuilder({
     super.key,
@@ -29,7 +29,7 @@ final class ZfaStoreQueryBuilder<T extends ZorphyEntityBase>
   }
 }
 
-final class _ZfaStoreQueryBuilderState<T extends ZorphyEntityBase>
+final class _ZfaStoreQueryBuilderState<T extends ZorphyEntityBase<Object?>>
     extends State<ZfaStoreQueryBuilder<T>> {
   StreamSubscription<List<T>>? _subscription;
 

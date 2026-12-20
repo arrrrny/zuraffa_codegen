@@ -378,12 +378,16 @@ Class _namedMatchClass() => Class(
         (c) => c
           ..constant = true
           ..requiredParameters.addAll([
-            navParam('pattern', refer('ZfaRoutePattern')),
-            navParam('tabIndex', navNullable(refer('int'))),
-          ])
-          ..initializers.addAll([
-            const Code('pattern = pattern'),
-            const Code('tabIndex = tabIndex'),
+            Parameter(
+              (p) => p
+                ..name = 'pattern'
+                ..toThis = true,
+            ),
+            Parameter(
+              (p) => p
+                ..name = 'tabIndex'
+                ..toThis = true,
+            ),
           ]),
       ),
     )
@@ -406,20 +410,16 @@ Class _resolvedMatchClass() => Class(
         (c) => c
           ..constant = true
           ..requiredParameters.addAll([
-            navParam('state', refer('ZfaRouteState')),
-            navParam(
-              'redirect',
-              navNullable(
-                navFunction(navType('Future', [navNullable(refer('String'))]), [
-                  refer('ZfaRouteState'),
-                  refer('ZfaContext'),
-                ]),
-              ),
+            Parameter(
+              (p) => p
+                ..name = 'state'
+                ..toThis = true,
             ),
-          ])
-          ..initializers.addAll([
-            const Code('state = state'),
-            const Code('redirect = redirect'),
+            Parameter(
+              (p) => p
+                ..name = 'redirect'
+                ..toThis = true,
+            ),
           ]),
       ),
     )
