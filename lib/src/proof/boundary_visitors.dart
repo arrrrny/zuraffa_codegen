@@ -164,11 +164,18 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   /// still apply.
   final bool selfHost;
 
+  /// Whether the unit is builder output: a generated file name carrying a
+  /// generator's provenance header. ZFA011 / ZFA012 / ZFA014 are exempt there
+  /// (#1246): the consumer is told not to edit the file, so a suppression or
+  /// an untyped annotation is unactionable. ZFA013 still applies everywhere.
+  final bool builderOutput;
+
   _AdditiveHygieneVisitor({
     required this.filePath,
     required this.lineInfo,
     required this.out,
     this.selfHost = false,
+    this.builderOutput = false,
   });
 
   @override
@@ -177,10 +184,10 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitCompilationUnit(node);
   }
 
-  // ZFA011 — `dynamic` type annotations (exempt on the self-host tree).
+  // ZFA011 — `dynamic` type annotations (project sources only).
   @override
   void visitNamedType(NamedType node) {
-    if (!selfHost && node.name.lexeme == 'dynamic') {
+    if (!selfHost && !builderOutput && node.name.lexeme == 'dynamic') {
       final parent = node.parent;
       final isMapValueDynamic =
           parent is TypeArgumentList &&
@@ -206,10 +213,10 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitNamedType(node);
   }
 
-  // ZFA012 — declared `fromJson` / `toJson` methods (exempt on self-host).
+  // ZFA012 — declared `fromJson` / `toJson` methods (project sources only).
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
-    if (!selfHost) {
+    if (!selfHost && !builderOutput) {
       _checkLegacyJsonMember(token: node.name, memberKind: 'method');
     }
     super.visitMethodDeclaration(node);
@@ -219,7 +226,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitConstructorDeclaration(ConstructorDeclaration node) {
     final name = node.name;
-    if (!selfHost && name != null) {
+    if (!selfHost && !builderOutput && name != null) {
       _checkLegacyJsonMember(token: name, memberKind: 'constructor');
     }
     super.visitConstructorDeclaration(node);
@@ -230,7 +237,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
-    if (!selfHost && _legacyJsonNames.contains(name)) {
+    if (!selfHost && !builderOutput && _legacyJsonNames.contains(name)) {
       _report(
         node.methodName,
         BoundaryRule.noLegacyJson,
@@ -281,7 +288,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     final constructorName =
         node.constructorName.name?.name ??
         _namedConstructorFromType(node.constructorName.type);
-    if (!selfHost && _legacyJsonNames.contains(constructorName)) {
+    if (!selfHost &&
+        !builderOutput &&
+        _legacyJsonNames.contains(constructorName)) {
       _reportOffset(
         node.constructorName.offset,
         BoundaryRule.noLegacyJson,
@@ -321,7 +330,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   }
 
   // ZFA014 — lint suppression comments, read off the token's comment trivia.
+  // Builder output is exempt: its suppressions are emitted, not authored.
   void _auditLintSuppressions(CompilationUnit unit) {
+    if (builderOutput) return;
     final seenOffsets = <int>{};
     Token? token = unit.beginToken;
     while (token != null) {

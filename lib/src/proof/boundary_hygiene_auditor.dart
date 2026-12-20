@@ -49,14 +49,17 @@
 ///
 ///  * `ZFA000` — Dart syntax / parse errors: a file that does not parse cannot
 ///    be proven, so every parser diagnostic is surfaced verbatim.
-///  * `ZFA011` — no `dynamic` type annotations anywhere in audited sources.
+///  * `ZFA011` — no `dynamic` type annotations in audited project sources
+///    (builder output is exempt, #1246).
 ///  * `ZFA012` — no legacy `fromJson` / `toJson` members, calls or named
-///    constructors: wire data crosses boundaries through strict Zorphy codecs.
+///    constructors in audited project sources: wire data crosses boundaries
+///    through strict Zorphy codecs.
 ///  * `ZFA013` — no `HiveCePersistenceDescriptor` references or
 ///    `ZfaPersistenceDescriptor.hiveCe(...)` calls (the Hive backend is
 ///    permanently out of scope, #79 ruling Q27).
 ///  * `ZFA014` — no `// ignore:` / `// ignore_for_file:` lint suppression
-///    comments: a suppressed warning is an unproven claim.
+///    comments in audited project sources: a suppressed warning is an
+///    unproven claim (builder output is exempt, #1246).
 ///
 /// The consumer-application family (`ZFA015`–`ZFA018`, `ZFA020`) is carried by
 /// `AppHygieneAuditor` (`zfa proof check --app <path>`) — it proves a consumer

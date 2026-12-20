@@ -44,6 +44,30 @@ void main() {
     );
   });
 
+  test('builder output is exempt from ZFA011 / ZFA012 / ZFA014', () {
+    const body =
+        '// ignore_for_file: type=lint\n'
+        'final class Order {\n'
+        '  final Map<String, dynamic> payload;\n'
+        '  const Order(this.payload);\n'
+        '  Map<String, Object?> toJson() => payload;\n'
+        '}\n';
+    final handWritten = BoundaryHygieneAuditor()
+        .auditSource(source: body, filePath: 'lib/src/app/order.dart')
+        .map((violation) => violation.code);
+    expect(handWritten, containsAll(<String>['ZFA011', 'ZFA012', 'ZFA014']));
+
+    final generated = BoundaryHygieneAuditor()
+        .auditSource(
+          source: '// GENERATED CODE - DO NOT MODIFY BY HAND\n$body',
+          filePath: 'lib/src/app/order.g.dart',
+        )
+        .map((violation) => violation.code);
+    for (final code in const <String>['ZFA011', 'ZFA012', 'ZFA014']) {
+      expect(generated, isNot(contains(code)), reason: code);
+    }
+  });
+
   test('a clean class raises none of them', () {
     const source =
         'class Order {\n'
