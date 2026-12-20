@@ -323,7 +323,7 @@ void main() {
       // Two overlapping dispatches race: the slower, earlier call resumes
       // last and would overwrite the slice the newer call wrote. The token is
       // taken before the first await, and every write for the slice carries
-      // it so patchSlice can drop a stale one (issue #1219).
+      // it so _patchSlice can drop a stale one (issue #1219).
       expect(
         source,
         contains('final Map<String, int> _sliceGenerations = <String, int>{};'),
@@ -344,7 +344,7 @@ void main() {
       expect(token, isNonNegative);
       expect(token, lessThan(source.indexOf('await')));
       expect(
-        RegExp(r"patchSlice\('activeSlice', generation, \(ui\) \{")
+        RegExp(r"_patchSlice\('activeSlice', generation, \(ui\) \{")
             .allMatches(source),
         hasLength(3),
         reason: 'loading, settled and failed writes must all be guarded',
@@ -356,7 +356,7 @@ void main() {
       expect(source, contains('patchUiState(patch);'));
       // `patchUiState` keeps its one-argument public shape: a consumer's
       // controller test drives it after dispose, so the guard belongs to
-      // `patchSlice` beside it, never in that signature (issue #1219).
+      // `_patchSlice` beside it, never in that signature (issue #1219).
       expect(source, contains('void patchUiState('));
       expect(source, isNot(contains("patchUiState('")));
     });

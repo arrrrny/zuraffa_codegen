@@ -102,7 +102,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           // The per-slice generation counter: overlapping dispatches on one
           // slice race, and the slower, earlier call resumes last. Each
           // handler takes the slice's next generation before its await, and
-          // patchSlice drops a write whose generation is no longer current
+          // _patchSlice drops a write whose generation is no longer current
           // (issue #1219).
           Field(
             (f) => f
@@ -293,7 +293,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       //
       // The one-argument shape is the emitted controller's public surface
       // (a consumer's controller test drives it after dispose), so the
-      // stale-completion guard lives in `patchSlice` beside it rather than
+      // stale-completion guard lives in `_patchSlice` beside it rather than
       // changing this signature (issue #1219).
       ..body = const Code(
         'if (_disposed) return;\n'
@@ -308,7 +308,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   /// slice state (issue #1219). The disposal guard stays in `patchUiState`.
   Method _patchSliceMethod(VpcFeature feature) => Method(
     (m) => m
-      ..name = 'patchSlice'
+      ..name = '_patchSlice'
       ..returns = refer('void')
       ..requiredParameters.addAll([
         Parameter(
@@ -380,12 +380,12 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         // a completion that resumes after a newer dispatch on the same slice
         // is dropped instead of overwriting it (issue #1219).
         "final int generation = _nextSliceGeneration('${intent.slice}');\n"
-        "patchSlice('${intent.slice}', generation, (ui) {\n"
+        "_patchSlice('${intent.slice}', generation, (ui) {\n"
         '  return ui.copyWith(${intent.slice}: AsyncSlice<${intent.resultType}>.loading());\n'
         '});\n'
         'try {\n'
         '  final result = await ${_useCaseField(intent)}.call(intent, ctx);\n'
-        "  patchSlice('${intent.slice}', generation, (ui) {\n"
+        "  _patchSlice('${intent.slice}', generation, (ui) {\n"
         '    return ui.copyWith(\n'
         '      ${intent.slice}: result.fold(\n'
         '        (value) => ${_readySlice(intent)},\n'
@@ -402,7 +402,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         '  return normalized;\n'
         '} on Object catch (error, stackTrace) {\n'
         '  final failure = AppFailure.from(error, stackTrace);\n'
-        "  patchSlice('${intent.slice}', generation, (ui) {\n"
+        "  _patchSlice('${intent.slice}', generation, (ui) {\n"
         '    return ui.copyWith(\n'
         '      ${intent.slice}: AsyncSlice<${intent.resultType}>.failed(\n'
         '        failure: failure,\n'
