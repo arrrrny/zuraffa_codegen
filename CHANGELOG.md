@@ -1,3 +1,21 @@
+## [8.0.0-dev.56] - 2026-12-21
+
+### Added
+
+- Emit mountable `zuraffa_tui` screens with spec widgets and configurable output directories (#1252, PR #1287).
+
+### Fixed
+
+- Preserve legal HTTP leap-second `Retry-After` handling in the emitted sync transport (#1286, PR #1289).
+- Accept fixed Zorphy foreign wire patch codecs in the Vendure consumer gate (#1291, PR #1292).
+- Decompose five self-host modules below the 500-line ceiling and remove the duplicate mutation-scope row (#1290, PR #1294).
+- Land the navigation review fixes and restore the master format gate (#1275, #1297; PRs #1288, #1298).
+- Skip builder output only for the additive hygiene rules ZFA011/ZFA012/ZFA014 while retaining ZFA009/ZFA013 coverage (#1246, PR #1276).
+
+### Changed
+
+- Raise the local CI verify budget above the 45-minute engine cap (#1258, PR #1285).
+
 ## [8.0.0-dev.55] - 2026-12-20
 
 ### Fixed
