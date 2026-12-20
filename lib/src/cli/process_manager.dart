@@ -170,6 +170,13 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
   /// How long a killed child gets between the polite SIGTERM and SIGKILL.
   static const Duration _killGrace = Duration(seconds: 2);
 
+  /// How long the pipes get to reach EOF once the child has exited.
+  ///
+  /// A grandchild that inherited stdout/stderr keeps the write end open after
+  /// the child is gone, so the stream never closes. The bytes read so far are
+  /// kept either way; only the wait for EOF is bounded.
+  static const Duration _drainGrace = Duration(seconds: 5);
+
   @override
   Future<ZfaProcessResult> run(
     String executable,
@@ -180,19 +187,6 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
     bool runInShell = false,
     Duration? timeout,
   }) async {
-    if (timeout == null) {
-      final result = await Process.run(
-        executable,
-        arguments,
-        workingDirectory: workingDirectory,
-        environment: environment,
-        includeParentEnvironment: includeParentEnvironment,
-        runInShell: runInShell,
-        stdoutEncoding: _outputEncoding,
-        stderrEncoding: _outputEncoding,
-      );
-      return _resultOf(result);
-    }
     final process = await Process.start(
       executable,
       arguments,
@@ -201,26 +195,38 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
     );
-    final stdoutFuture = process.stdout
-        .transform(_outputEncoding.decoder)
-        .join();
-    final stderrFuture = process.stderr
-        .transform(_outputEncoding.decoder)
-        .join();
+    // `Process.run` closes the child's stdin; a started child that reads stdin
+    // would otherwise wait forever for input nobody sends.
+    unawaited(process.stdin.close().catchError((Object _) {}));
+    final stdoutCapture = _PipeCapture(process.stdout);
+    final stderrCapture = _PipeCapture(process.stderr);
     final int exitCode;
     try {
-      exitCode = await process.exitCode.timeout(timeout);
+      exitCode = timeout == null
+          ? await process.exitCode
+          : await process.exitCode.timeout(timeout);
     } on TimeoutException {
       await _kill(process);
+      // The pipes may never close (a grandchild holds them) and nobody will
+      // read them: release them instead of draining.
+      await stdoutCapture.cancel();
+      await stderrCapture.cancel();
       throw TimeoutException(
-        '"$executable" did not exit within ${timeout.inMilliseconds}ms',
+        '"$executable" did not exit within ${timeout!.inMilliseconds}ms',
         timeout,
       );
     }
+    final drained = await Future.wait([stdoutCapture.done, stderrCapture.done])
+        .then((_) => true)
+        .timeout(_drainGrace, onTimeout: () => false);
+    if (!drained) {
+      await stdoutCapture.cancel();
+      await stderrCapture.cancel();
+    }
     return ZfaProcessResult(
       exitCode: exitCode,
-      stdout: await stdoutFuture,
-      stderr: await stderrFuture,
+      stdout: stdoutCapture.text,
+      stderr: stderrCapture.text,
     );
   }
 
@@ -240,6 +246,8 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
       environment: environment,
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
+      stdoutEncoding: _outputEncoding,
+      stderrEncoding: _outputEncoding,
     );
     return _resultOf(result);
   }
@@ -328,3 +336,42 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
 /// construction site and a test can assert that the production default is the
 /// real one.
 const ZfaProcessManager kLocalZfaProcessManager = LocalZfaProcessManager();
+
+/// Drains one child pipe into memory while keeping the partial text readable.
+///
+/// A plain `stream.join()` future cannot be cancelled and carries no partial
+/// answer: a pipe held open by a grandchild would hang the caller and lose
+/// everything already read. This keeps the decoded text so far and exposes a
+/// cancellable subscription instead.
+final class _PipeCapture {
+  _PipeCapture(Stream<List<int>> stream) {
+    _subscription = stream
+        .transform(LocalZfaProcessManager._outputEncoding.decoder)
+        .listen(
+          _buffer.write,
+          onError: (Object _) => _finish(),
+          onDone: _finish,
+          cancelOnError: true,
+        );
+  }
+
+  final StringBuffer _buffer = StringBuffer();
+  final Completer<void> _done = Completer<void>();
+  late final StreamSubscription<String> _subscription;
+
+  /// Everything decoded so far.
+  String get text => _buffer.toString();
+
+  /// Settles when the pipe reaches EOF, errors, or the capture is cancelled.
+  Future<void> get done => _done.future;
+
+  /// Stops reading. The pipe itself may stay open in a grandchild.
+  Future<void> cancel() async {
+    await _subscription.cancel();
+    _finish();
+  }
+
+  void _finish() {
+    if (!_done.isCompleted) _done.complete();
+  }
+}

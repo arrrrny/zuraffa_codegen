@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -275,4 +276,211 @@ void main() {
     expect(outcome.ok, isFalse);
     expect(outcome.report, contains('builder exploded'));
   });
+
+  test('concurrent checks are isolated and cannot delete each other', () async {
+    final sandboxes = <String>[];
+    final sentinelsSurvived = <bool>[];
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, workingDirectory) async {
+        sandboxes.add(workingDirectory!);
+        final sentinel = File(p.join(workingDirectory, 'sentinel.txt'))
+          ..writeAsStringSync(workingDirectory);
+        // Long enough for the other check to get past its own setup.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        sentinelsSurvived.add(sentinel.existsSync());
+        return const ZfaProcessResult(exitCode: 0);
+      },
+    );
+    final operations = [
+      FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+    ];
+
+    final outcomes = await Future.wait([
+      runCheckSandbox(
+        root: root.path,
+        operations: operations,
+        processManager: manager,
+      ),
+      runCheckSandbox(
+        root: root.path,
+        operations: operations,
+        processManager: manager,
+      ),
+    ]);
+
+    expect(outcomes.map((outcome) => outcome.ok), everyElement(isTrue));
+    expect(sandboxes, hasLength(2));
+    expect(
+      sandboxes.first,
+      isNot(sandboxes.last),
+      reason:
+          'the plan digest names the plan, not the run: concurrent checks of '
+          'the same operations must not share one directory',
+    );
+    expect(
+      sentinelsSurvived,
+      everyElement(isTrue),
+      reason: 'one check must never tear down a directory another is using',
+    );
+  });
+
+  test('bounds build_runner and analyze with timeouts', () async {
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
+    );
+    File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+    final manager = FakeZfaProcessManager.succeeding();
+
+    await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+    );
+
+    final build = manager.invocations.firstWhere(
+      (call) => call.arguments.contains('build_runner'),
+    );
+    final analyze = manager.invocations.firstWhere(
+      (call) => call.arguments.contains('analyze'),
+    );
+    expect(
+      build.timeout,
+      isNotNull,
+      reason: 'an unbounded build_runner can hang the check forever',
+    );
+    expect(
+      analyze.timeout,
+      isNotNull,
+      reason: 'an unbounded analyze can hang the check forever',
+    );
+  });
+
+  test('reports an expired build_runner as a failed check', () async {
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
+    );
+    File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, _) => throw TimeoutException('builder never returned'),
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+      buildRunnerTimeout: const Duration(seconds: 42),
+    );
+
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('did not finish within 42s'));
+  });
+
+  test('reports an expired analyze as a failed check', () async {
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, _) => throw TimeoutException('analyzer never returned'),
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+      analyzeTimeout: const Duration(seconds: 7),
+    );
+
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('did not finish within 7s'));
+  });
+
+  test('reclaims an abandoned sandbox, and only an abandoned one', () async {
+    final sandboxRoot = Directory('${root.path}/.dart_tool/zfa_check_sandbox')
+      ..createSync(recursive: true);
+    final stale = Directory('${sandboxRoot.path}/abandoned_1-2-3')
+      ..createSync();
+    final fresh = Directory('${sandboxRoot.path}/concurrent_4-5-6')
+      ..createSync();
+    // Far enough back that the prune's age cap has certainly passed.
+    Process.runSync('touch', ['-t', '202001010000', stale.path]);
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: FakeZfaProcessManager.succeeding(),
+    );
+
+    expect(outcome.ok, isTrue);
+    expect(stale.existsSync(), isFalse);
+    expect(
+      fresh.existsSync(),
+      isTrue,
+      reason: "a concurrent run's sandbox is minutes old and must survive",
+    );
+  }, skip: Platform.isWindows ? 'POSIX touch' : null);
+
+  test(
+    'detects build_runner from parsed dev_dependencies, not raw text',
+    () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  build_runner: ^2.17.1\n',
+      );
+      File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+      final manager = FakeZfaProcessManager.succeeding();
+
+      await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+        ],
+        processManager: manager,
+      );
+
+      expect(
+        manager.commands.where((command) => command.contains('build_runner')),
+        isEmpty,
+        reason:
+            'build_runner under dependencies is not the dev dependency the '
+            'sandbox builder needs',
+      );
+    },
+  );
+
+  test('a failing sandbox cleanup does not mask the check outcome', () async {
+    Directory? locked;
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, workingDirectory) async {
+        locked = Directory(p.join(workingDirectory!, 'locked'))..createSync();
+        File(p.join(locked!.path, 'held.txt')).writeAsStringSync('held');
+        Process.runSync('chmod', ['0555', locked!.path]);
+        return const ZfaProcessResult(exitCode: 0);
+      },
+    );
+
+    CheckOutcome? outcome;
+    try {
+      outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+        ],
+        processManager: manager,
+      );
+    } finally {
+      if (locked != null && locked!.existsSync()) {
+        Process.runSync('chmod', ['0755', locked!.path]);
+      }
+    }
+
+    expect(outcome, isNotNull);
+    expect(outcome.ok, isTrue);
+    expect(outcome.report, 'check: analyze clean');
+  }, skip: Platform.isWindows ? 'POSIX directory permissions' : null);
 }

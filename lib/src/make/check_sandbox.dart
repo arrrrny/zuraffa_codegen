@@ -2,12 +2,15 @@
 ///
 /// `--check` must never write into the project's `lib/`, yet the only honest
 /// compile verdict is a real `dart analyze`. So the planned files are
-/// materialized into `.dart_tool/zfa_check_sandbox/<digest>/`, the project's
+/// materialized into `.dart_tool/zfa_check_sandbox/<digest>_<nonce>/` (the
+/// digest names the plan, the nonce the run, so concurrent checks never share
+/// a directory), the project's
 /// `lib/` tree and `package_config.json` are copied in beside them (the
 /// config's project entry is `rootUri: "../"`, which resolves to the sandbox
 /// root — so `lib/…` maps exactly as it does in the project), the analyzer runs
 /// over the planned paths only, and the tree is torn down again
-/// (zuraffa_codegen#124, locked rule 4).
+/// (zuraffa_codegen#124, locked rule 4). A sandbox an earlier run left behind
+/// is reclaimed by a later check once it is [_staleSandboxAge] old.
 ///
 /// The `lib/` copy is what makes an app-local import resolvable: a planned use
 /// case names the consumer package's own types, and a sandbox holding only the
@@ -17,6 +20,7 @@
 /// errors.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -56,11 +60,17 @@ class $CheckOutcome {
 }
 
 /// Materializes [operations] into an ephemeral package and analyses them.
+///
+/// [buildRunnerTimeout] and [analyzeTimeout] bound the two spawned subprocesses:
+/// a builder or analyzer that never returns is reported as a failed
+/// [CheckOutcome] instead of hanging the command.
 Future<CheckOutcome> runCheckSandbox({
   required String root,
   required List<FileOperation> operations,
   bool keepSandbox = false,
   ZfaProcessManager? processManager,
+  Duration buildRunnerTimeout = const Duration(minutes: 10),
+  Duration analyzeTimeout = const Duration(minutes: 5),
 }) async {
   if (operations.isEmpty) {
     return const CheckOutcome.fromTrusted(
@@ -69,10 +79,18 @@ Future<CheckOutcome> runCheckSandbox({
     );
   }
   final digest = _digestOf(operations);
+  // The digest names the PLAN, not the RUN: two concurrent `zfa make --check`
+  // invocations for the same operations would otherwise share one directory
+  // and tear down each other's files mid-flight. The nonce is per call.
   final sandbox = Directory(
-    p.join(root, '.dart_tool', 'zfa_check_sandbox', digest),
+    p.join(
+      root,
+      '.dart_tool',
+      'zfa_check_sandbox',
+      '${digest}_${_sandboxNonce()}',
+    ),
   );
-  if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+  _pruneStaleSandboxes(root);
   sandbox.createSync(recursive: true);
 
   try {
@@ -141,12 +159,23 @@ Future<CheckOutcome> runCheckSandbox({
     );
 
     if (buildRunner) {
-      final build = await processes.run(resolveDartExecutable(), [
-        'run',
-        'build_runner',
-        'build',
-        '--delete-conflicting-outputs',
-      ], workingDirectory: sandbox.path);
+      final ZfaProcessResult build;
+      try {
+        build = await processes.run(
+          resolveDartExecutable(),
+          ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+          workingDirectory: sandbox.path,
+          timeout: buildRunnerTimeout,
+        );
+      } on TimeoutException {
+        return CheckOutcome.fromTrusted(
+          ok: false,
+          report:
+              'check: build_runner did not finish within '
+              '${buildRunnerTimeout.inSeconds}s',
+          sandboxPath: keepSandbox ? sandbox.path : null,
+        );
+      }
       if (build.exitCode != 0) {
         final buildOutput = [
           build.stdout.trim(),
@@ -162,13 +191,30 @@ Future<CheckOutcome> runCheckSandbox({
       }
     }
 
-    final result = await processes.run(resolveDartExecutable(), [
-      'analyze',
-      '--fatal-infos',
-      // Only the planned files: the sandbox now carries a copy of the whole
-      // project library, and a pre-existing app error is not this slice's red.
-      for (final operation in operations) p.join(sandbox.path, operation.path),
-    ], workingDirectory: sandbox.path);
+    final ZfaProcessResult result;
+    try {
+      result = await processes.run(
+        resolveDartExecutable(),
+        [
+          'analyze',
+          '--fatal-infos',
+          // Only the planned files: the sandbox now carries a copy of the whole
+          // project library, and a pre-existing app error is not this slice's red.
+          for (final operation in operations)
+            p.join(sandbox.path, operation.path),
+        ],
+        workingDirectory: sandbox.path,
+        timeout: analyzeTimeout,
+      );
+    } on TimeoutException {
+      return CheckOutcome.fromTrusted(
+        ok: false,
+        report:
+            'check: dart analyze did not finish within '
+            '${analyzeTimeout.inSeconds}s',
+        sandboxPath: keepSandbox ? sandbox.path : null,
+      );
+    }
     final output = [
       result.stdout.trim(),
       result.stderr.trim(),
@@ -179,8 +225,14 @@ Future<CheckOutcome> runCheckSandbox({
       sandboxPath: keepSandbox ? sandbox.path : null,
     );
   } finally {
-    if (!keepSandbox && sandbox.existsSync()) {
-      sandbox.deleteSync(recursive: true);
+    if (!keepSandbox) {
+      try {
+        if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+      } on FileSystemException {
+        // A locked file (a Windows handle, a read-only directory) must not
+        // replace the CheckOutcome this check already computed with a
+        // cleanup error.
+      }
     }
   }
 }
@@ -201,9 +253,23 @@ void _seedProjectLibrary(String root, Directory sandbox) {
   }
 }
 
-/// Whether [pubspec] declares the `build_runner` dev dependency.
-bool _declaresBuildRunner(String pubspec) =>
-    RegExp(r'^\s*build_runner\s*:', multiLine: true).hasMatch(pubspec);
+/// Whether [pubspec] declares `build_runner` under `dev_dependencies`.
+///
+/// Parsed, never matched as text: a `build_runner` line under `dependencies`,
+/// in a comment, or inside a string is not the dev dependency the sandbox
+/// builder needs.
+bool _declaresBuildRunner(String pubspec) {
+  final Object? document;
+  try {
+    document = loadYaml(pubspec);
+  } on YamlException {
+    return false;
+  }
+  if (document is! YamlMap) return false;
+  final devDependencies = document['dev_dependencies'];
+  return devDependencies is YamlMap &&
+      devDependencies.containsKey('build_runner');
+}
 
 /// Copies the project's [name] manifest into [sandbox] when it exists.
 ///
@@ -317,7 +383,7 @@ String _rewrittenPackageConfig(
   return const JsonEncoder.withIndent('  ').convert(decoded);
 }
 
-/// A content digest so a repeated `--check` reuses the same sandbox path.
+/// A content digest so a repeated `--check` of the same plan is recognizable.
 String _digestOf(List<FileOperation> operations) {
   final entries = [
     for (final operation in operations)
@@ -327,4 +393,47 @@ String _digestOf(List<FileOperation> operations) {
       .convert(utf8.encode(entries.join('\u0001')))
       .toString()
       .substring(0, 16);
+}
+
+/// A per-process, per-call suffix keeping concurrent sandboxes apart.
+///
+/// The pid separates processes, the counter separates calls in one isolate,
+/// and the clock separates isolates that start with the same counter.
+int _sandboxCounter = 0;
+
+String _sandboxNonce() =>
+    '$pid-${_sandboxCounter++}-${DateTime.now().microsecondsSinceEpoch}';
+
+/// How long an abandoned sandbox may live before a later check reclaims it.
+///
+/// One run is bounded by the two subprocess timeouts (15 minutes by default),
+/// so an entry this old is a crash's leftover or a `--keep-sandbox` tree, never
+/// a live run.
+const _staleSandboxAge = Duration(hours: 24);
+
+/// Reclaims sandbox directories an earlier run left behind.
+///
+/// The per-run nonce means a crashed run's directory is never reused, so
+/// without this the sandbox root would grow one entry per crash and per
+/// `--keep-sandbox`. Only entries older than [_staleSandboxAge] are removed: a
+/// concurrent check's directory is minutes old at most and must survive.
+void _pruneStaleSandboxes(String root) {
+  final sandboxRoot = Directory(
+    p.join(root, '.dart_tool', 'zfa_check_sandbox'),
+  );
+  if (!sandboxRoot.existsSync()) return;
+  final cutoff = DateTime.now().subtract(_staleSandboxAge);
+  try {
+    for (final entity in sandboxRoot.listSync()) {
+      try {
+        if (entity.statSync().modified.isAfter(cutoff)) continue;
+        entity.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Best effort: a locked entry (or one a concurrent run just removed)
+        // must not fail the check.
+      }
+    }
+  } on FileSystemException {
+    // The sandbox root itself vanished mid-scan: another run pruned it.
+  }
 }
