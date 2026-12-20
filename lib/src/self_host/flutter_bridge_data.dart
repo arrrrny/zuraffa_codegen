@@ -152,6 +152,12 @@ if (a is List<Object?> && b is List<Object?>) {
   }
   return true;
 }
+if (a is Set<Object?> && b is Set<Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  return a.every(b.contains);
+}
 return a == b;
 '''),
           ),
