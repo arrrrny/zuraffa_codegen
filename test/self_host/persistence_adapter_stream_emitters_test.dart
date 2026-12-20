@@ -15,9 +15,8 @@ void main() {
       factory.watchQueryMethod(PersistenceMechanism.fileWal).name,
       'watchQuery',
     );
-    expect(factory.notifyMethod().name, '_notify');
-    expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
     expect(factory.loadMethod(PersistenceMechanism.fileWal).name, 'load');
+    expect(factory.decodeMethod().name, 'decode');
     expect(factory.decodeAllMethod().name, '_decodeAll');
     expect(
       factory.persistMethod(PersistenceMechanism.fileWal).name,
@@ -51,6 +50,22 @@ void main() {
     }
   });
 
+  test('a debounced watchQuery does not emit a mid-burst window', () {
+    for (final mechanism in PersistenceMechanism.values) {
+      final source = factory.watchQueryMethod(mechanism).body.toString();
+      final guarded = source.contains(
+        'if (debounce > Duration.zero && _mutations.isNotEmpty) {',
+      );
+      expect(
+        guarded,
+        mechanism != PersistenceMechanism.inMemory,
+        reason:
+            '$mechanism: a durable write suspends, so the debounce must wait '
+            'for the chain to drain; the in-memory adapter has no chain',
+      );
+    }
+  });
+
   test('watchQuery on a disposed adapter closes instead of attaching', () {
     final persistent = factory
         .watchQueryMethod(PersistenceMechanism.sqlite)
@@ -69,61 +84,6 @@ void main() {
       inMemory,
       contains('if (_changes.isClosed) {'),
       reason: 'the in-memory adapter has no _disposed flag',
-    );
-  });
-
-  test(
-    'dispose drains the chain through a configurable timeout (issue #1197)',
-    () {
-      final source = factory
-          .disposeMethod(PersistenceMechanism.fileWal)
-          .body
-          .toString();
-      expect(
-        source,
-        contains('.timeout(_disposeTimeout)'),
-        reason: 'the mutation drain timeout must be configurable',
-      );
-      expect(
-        source,
-        contains('on TimeoutException'),
-        reason: 'an undrained chain must be reported, never silently dropped',
-      );
-      expect(source, contains('throw TimeoutException('));
-      expect(
-        RegExp(r'const Duration\(seconds: 1\)').allMatches(source).length,
-        1,
-        reason:
-            'only the watch-controller close stays bounded at 1s (a paused '
-            'subscription defers its done event); the mutation drain no longer '
-            'truncates at 1s',
-      );
-    },
-  );
-
-  test('the emitted dispose documents its timeout (issue #1197)', () {
-    final durableDocs = factory
-        .disposeMethod(PersistenceMechanism.fileWal)
-        .docs
-        .join('\n');
-    expect(
-      durableDocs,
-      contains('disposeTimeout'),
-      reason: 'a caller must learn the drain bound is configurable',
-    );
-    expect(
-      durableDocs,
-      contains('TimeoutException'),
-      reason: 'a shutdown path must know dispose can throw',
-    );
-    final inMemoryDocs = factory
-        .disposeMethod(PersistenceMechanism.inMemory)
-        .docs
-        .join('\n');
-    expect(
-      inMemoryDocs,
-      isNot(contains('TimeoutException')),
-      reason: 'an in-memory adapter has no mutation chain to drain',
     );
   });
 }

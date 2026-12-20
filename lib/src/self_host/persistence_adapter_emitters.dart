@@ -1,11 +1,13 @@
 /// The persistent adapter emitters: the adapter class, its descriptor getter,
-/// the read/decode members, the atomic conditional write and the patch
-/// reconciliation (split out of `PersistenceFactory`).
+/// the read members, `dispose` with its chain-release block, and the method
+/// list (split out of `PersistenceFactory`).
 ///
 /// The serialized write arms live in
-/// `persistence_adapter_mutation_emitters.dart` and the query/stream members in
-/// `persistence_adapter_stream_emitters.dart`; this file keeps the entrypoints
-/// `emitAdapter` calls, so the adapter surface is one import.
+/// `persistence_adapter_mutation_emitters.dart`, the query/stream members and
+/// the `decode` pair in `persistence_adapter_stream_emitters.dart`, and the
+/// atomic conditional write with the patch reconciliation in the
+/// `persistence_adapter_cas_emitters.dart` part; this file keeps the
+/// entrypoints `emitAdapter` calls, so the adapter surface is one import.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -327,6 +329,94 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     ];
   }
 
+  /// The one method a container needs to release an adapter's mutation stream
+  /// (review #193): without it a scoped adapter keeps the feeding half of every
+  /// watcher it ever served reachable for as long as the adapter lives.
+  ///
+  /// Every live `watchQuery` controller is completed too, and its store
+  /// listener released (closing a controller does not invoke `onCancel`): a
+  /// listener awaiting the next window would otherwise wait forever on an
+  /// adapter that is gone. A paused subscription defers its done event, so the
+  /// closes are bounded instead of awaited one by one.
+  ///
+  /// A mechanism-backed adapter then settles the mutations already in flight
+  /// and releases the chain: a mutation issued after this point is refused by
+  /// [_serialized] instead of writing to a disposed adapter.
+  ///
+  /// The settle is bounded by the adapter's `disposeTimeout` (issue #1197).
+  /// When the chain does not drain within it, the pending futures are kept
+  /// instead of discarded: they are the only references to writes still
+  /// running, so clearing them would leave a `_persist()` nobody can await
+  /// again. The incomplete drain is reported as a [TimeoutException], and a
+  /// later [dispose] call awaits the same futures.
+  Method disposeMethod(PersistenceMechanism mechanism) => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..docs.add(
+        [
+          '/// Closes the mutation stream and completes every live watchQuery',
+          '/// stream; a disposed adapter serves no watchers.',
+          if (mechanism != PersistenceMechanism.inMemory) ...[
+            '///',
+            '/// A mechanism-backed adapter drains its in-flight mutations for',
+            '/// `disposeTimeout` (30 seconds by default). When the chain does',
+            '/// not drain in time, `dispose` throws a [TimeoutException] and',
+            '/// keeps the pending futures, so a later `dispose()` awaits them',
+            '/// again.',
+          ],
+        ].join('\n'),
+      )
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code(
+        '${mechanism == PersistenceMechanism.inMemory ? '' : '_disposed = true;\n'}'
+        'final watches = <StreamController<List<T>>>[..._watches.keys];\n'
+        'for (final controller in watches) {\n'
+        '  _watches.remove(controller)?.call();\n'
+        '}\n'
+        'await Future.wait<void>(<Future<void>>[\n'
+        '  for (final controller in watches) controller.close(),\n'
+        ']).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);\n'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : _settleChainBlock}'
+        'await _changes.close();',
+      ),
+  );
+
+  /// The chain release `dispose` runs on a mechanism-backed adapter.
+  ///
+  /// A drained chain is released; an undrained one stays in `_mutations` and
+  /// is reported, never silently discarded (issue #1197).
+  static const String _settleChainBlock =
+      'final pending = <Future<void>>[_barrier, ..._mutations.values];\n'
+      'try {\n'
+      '  await Future.wait<void>(pending).timeout(_disposeTimeout);\n'
+      '} on TimeoutException {\n'
+      '  // Kept, never cleared: these futures are the only references to\n'
+      '  // writes still running, so a later dispose() can await them again.\n'
+      '  await _changes.close();\n'
+      '  throw TimeoutException(\n'
+      '    \'dispose timed out after \$_disposeTimeout with '
+      '\${_mutations.length} mutation(s) still running; they stay tracked '
+      'for a later dispose()\',\n'
+      '    _disposeTimeout,\n'
+      '  );\n'
+      '}\n'
+      '_mutations.clear();\n';
+
+  /// Notifies every [watch] listener that the adapter mutated the store.
+  ///
+  /// A disposed adapter has nothing to notify — [dispose] closed the stream —
+  /// so a late mutation is a no-op instead of a `StateError` (review #193).
+  Method notifyMethod() => Method(
+    (m) => m
+      ..name = '_notify'
+      ..returns = refer('void')
+      ..body = Code(
+        'if (_changes.isClosed) return;\n'
+        '_changes.add(null);',
+      ),
+  );
+
   Method descriptorGetter() => Method(
     (m) => m
       ..name = 'descriptor'
@@ -371,117 +461,6 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           ])
           .returned
           .statement,
-  );
-
-  Method decodeMethod() => Method(
-    (m) => m
-      ..name = 'decode'
-      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
-      ..annotations.add(refer('override'))
-      ..modifier = MethodModifier.async
-      ..docs.add(
-        '/// Decodes a persisted wire row through the schema-migration seam '
-        'and the strict boundary: a key the entity does not declare is a '
-        'boundary violation, not an ignored extra.\n'
-        '///\n'
-        '/// [computePool] is the optional offload hook: when given, the same '
-        'pure decode runs through its [ZfaComputePool.run].',
-      )
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'raw'
-            ..type = refer('Map<String, Object?>'),
-        ),
-      )
-      ..optionalParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'computePool'
-            ..named = true
-            ..type = refer('ZfaComputePool?', zuraffaCoreUrl),
-        ),
-      )
-      ..body = Block.of([
-        declareFinal('pool').assign(refer('computePool')).statement,
-        Conditional(
-          (b) => b
-            ..branches.add(
-              Branch(
-                (br) => br
-                  ..condition = Condition.expression(
-                    refer('pool').equalTo(literalNull),
-                  )
-                  ..body = refer('_store')
-                      .property('decode')
-                      .call(
-                        [refer('_descriptor'), refer('raw')],
-                        {'mode': refer('ZorphyWireMode').property('strict')},
-                        [refer('T')],
-                      )
-                      .returned
-                      .statement,
-              ),
-            ),
-        ),
-        declareFinal('outcome')
-            .assign(
-              refer('pool')
-                  .property('run')
-                  .call(
-                    [
-                      refer('raw'),
-                      Method(
-                        (m) => m
-                          ..requiredParameters.add(
-                            Parameter((p) => p..name = 'input'),
-                          )
-                          ..lambda = true
-                          ..body = refer('_store').property('decode').call(
-                            [refer('_descriptor'), refer('input')],
-                            {
-                              'mode': refer('ZorphyWireMode')
-                                  .property('strict'),
-                            },
-                            [refer('T')],
-                          ).code,
-                      ).closure,
-                    ],
-                    {},
-                    [
-                      refer('Map<String, Object?>'),
-                      refer('Result<T, AppFailure>'),
-                    ],
-                  )
-                  .awaited,
-            )
-            .statement,
-        refer('outcome')
-            .property('fold')
-            .call([
-              Method(
-                (m) => m
-                  ..requiredParameters.add(
-                    Parameter((p) => p..name = 'decoded'),
-                  )
-                  ..lambda = true
-                  ..body = refer('decoded').code,
-              ).closure,
-              Method(
-                (m) => m
-                  ..requiredParameters.add(
-                    Parameter((p) => p..name = 'failure'),
-                  )
-                  ..lambda = true
-                  ..body = refer('Result<T, AppFailure>')
-                      .property('err')
-                      .call([refer('failure')])
-                      .code,
-              ).closure,
-            ])
-            .returned
-            .statement,
-      ]),
   );
 
   /// The `upsert` arm of [emitAdapter].
