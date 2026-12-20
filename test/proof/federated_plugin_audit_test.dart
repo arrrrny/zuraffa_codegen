@@ -129,6 +129,24 @@ void main() {
         root,
         'lib/src/share_module.dart',
         (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a ZfaModule that owns no platform contract needs no stop()', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'lib/src/share_module.dart',
+        (_) =>
             "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
             'final class ShareModule extends ZfaModule {\n'
             '  const ShareModule();\n\n'
@@ -136,7 +154,7 @@ void main() {
             '}\n',
       );
 
-      _expectFinding(root, 'does not override stop()');
+      expect(_findings(root), isEmpty);
     });
 
     test('a drifted audit-root version is reported', () {
@@ -279,15 +297,42 @@ void main() {
         root,
         'packages/share/lib/src/share_module.dart',
         (_) =>
-            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
             'final class ShareModule extends ZfaModule {\n'
             '  const ShareModule();\n\n'
             "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n'
             '}\n',
       );
 
       _expectFinding(root, 'does not override stop()');
     });
+
+    test(
+      'a ZfaModule.stop() that does not dispose the platform is reported',
+      () {
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share/lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+              "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  @override\n'
+              '  Future<void> stop() async {\n'
+              '    // the platform contract is left running\n'
+              '    SharePlatform.instance;\n'
+              '  }\n'
+              '}\n',
+        );
+
+        _expectFinding(root, 'does not dispose the platform contract');
+      },
+    );
 
     test('a missing launch CI is reported', () {
       final root = _materialize();

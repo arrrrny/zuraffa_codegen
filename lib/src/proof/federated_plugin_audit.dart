@@ -219,6 +219,11 @@ final class FederatedPluginAudit {
       return;
     }
     for (final source in modules) {
+      // A module that never names the platform contract owns no platform
+      // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing
+      // to override or dispose (zuraffa_agent's package module registers
+      // descriptors and reactions only, #1267).
+      if (!_ownsPlatform(workspace, source)) continue;
       if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(source)) {
         out.add((
           path: _relative(workspace.root, p.join(directory, 'lib')),
@@ -318,6 +323,16 @@ final class FederatedPluginAudit {
       ));
     }
   }
+
+  /// Whether [source] participates in the workspace's platform contract: it
+  /// imports the platform interface package or names a `Platform`-bearing
+  /// type (`SharePlatform`, `ZuraffaAgentPlatformPort`). Only a module that
+  /// owns the contract has a platform lifecycle to dispose.
+  static bool _ownsPlatform(_Workspace workspace, String source) =>
+      source.contains('${workspace.pluginName}_platform_interface') ||
+      _platformToken.hasMatch(source);
+
+  static final RegExp _platformToken = RegExp(r'\b\w*Platform\w*\b');
 
   /// Whether [constraint] pins major version [major].
   static bool _pinsMajor(String constraint, int major) {
