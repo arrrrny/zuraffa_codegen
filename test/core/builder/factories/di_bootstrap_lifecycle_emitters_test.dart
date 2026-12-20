@@ -10,7 +10,7 @@ void main() {
         demoBootstrapSpec,
       );
 
-      expect(source, contains('class _ProcessOwner'));
+      expect(source, isNot(contains('_ProcessOwner')));
       expect(
         source,
         contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId'),

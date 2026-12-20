@@ -334,15 +334,16 @@ void main() {
             .toList();
         expect(owners, hasLength(2));
         expect(owners[0], owners[1]);
-        expect(owners[0], contains('ownerId'));
+        expect(owners[0], 'processOwnerId');
 
-        // The identity comes from the kernel's owner port.
-        expect(source, contains('_ProcessOwner('));
+        // The identity comes from the kernel's owner port as a plain string:
+        // a private owner-service class here was a ZFA002 finding (#1179).
+        expect(source, isNot(contains('_ProcessOwner')));
         expect(
           source,
-          contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+          contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId'),
         );
-        expect(source, contains('implements IdempotencyOwnerService'));
+        expect(source, isNot(contains('implements IdempotencyOwnerService')));
       });
 
       test('the durable surfaces are public final fields on the bootstrap', () {
@@ -660,7 +661,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
-import '../capabilities/process_idempotency_owner_provider.dart'
+import '../data/providers/process_idempotency_owner_provider.dart'
     show ProcessIdempotencyOwnerProvider;
 import '../infrastructure/durable/jsonl_durable_storage.dart';
 import '../infrastructure/durable/sqlite_durable_storage.dart';
@@ -830,21 +831,20 @@ final class ZuraffaBootstrap {
     final startedModules = <ZfaModule>[];
     final hydratedAdapters = <ZfaStoreAdapter>[];
     try {
-      final owner = _ProcessOwner(
-        ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,
-      );
+      final processOwnerId =
+          ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: owner.ownerId,
+        ownerId: processOwnerId,
         connectivity: connectivity,
         telemetry: telemetry,
         retryPolicy: retryPolicy,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
-        ownerId: owner.ownerId,
+        ownerId: processOwnerId,
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
@@ -1288,14 +1288,6 @@ abstract class ZfaModule {
   }
 
   Future<void> stop() async {}
-}
-
-/// The identity this process leases durable work under.
-final class _ProcessOwner implements IdempotencyOwnerService {
-  const _ProcessOwner(this.ownerId);
-
-  @override
-  final String ownerId;
 }
 
 /// What one [ZuraffaBootstrap.run] recovered, in typed rows.
