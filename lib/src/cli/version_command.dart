@@ -85,6 +85,7 @@ Map<String, String> _boundVersions(String root) {
     for (final entry in packages) {
       if (entry is! Map) continue;
       final name = entry['name'];
+      if (name is! String) continue;
       if (name != 'zuraffa_core' && name != 'zorphy') continue;
       final rootUri = entry['rootUri'];
       if (rootUri is! String) continue;

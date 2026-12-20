@@ -159,6 +159,7 @@ void main() {
   group('ZfaMcpServer transports (#46)', () {
     test('serve answers one request line and skips a blank line', () async {
       final controller = StreamController<List<int>>();
+      addTearDown(controller.close);
       final chunks = <List<int>>[];
       controller.stream.listen(chunks.add);
       final sink = IOSink(controller);
@@ -204,6 +205,7 @@ void main() {
     test('serve closes the X-Ray connection when the session ends', () async {
       final connection = _FakeXrayVm(() => '{}');
       final controller = StreamController<List<int>>();
+      addTearDown(controller.close);
       final sink = IOSink(controller);
       controller.stream.listen((_) {});
 
@@ -234,7 +236,7 @@ void main() {
       final decoded = _text(result);
       expect(decoded['capability'], 'entity');
       expect(decoded['contractId'], 'entity');
-      expect(decoded['operations'], isA<List>());
+      expect(decoded['operations'], isA<List<Object?>>());
     });
 
     test('zfa_service_create names the capability service', () async {
@@ -294,7 +296,7 @@ void main() {
       final decoded = _text(await _call(server, 'zfa_build', {}));
 
       expect(decoded['capability'], 'build');
-      expect(decoded['contractIds'], isA<List>());
+      expect(decoded['contractIds'], isA<List<Object?>>());
     });
 
     test(
@@ -336,7 +338,7 @@ void main() {
 
       expect(decoded['capability'], 'proof');
       expect(decoded['ok'], isTrue);
-      expect(decoded['checks'], isA<List>());
+      expect(decoded['checks'], isA<List<Object?>>());
     });
 
     test(

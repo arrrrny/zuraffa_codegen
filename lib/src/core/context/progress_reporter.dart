@@ -158,14 +158,14 @@ class NullProgressReporter implements ProgressReporter {
 
 /// A [ProgressReporter] that writes human-readable lines to [out].
 class ConsoleProgressReporter implements ProgressReporter {
-  ConsoleProgressReporter({this.verbose = false, StringSink? out}) : _out = out;
+  ConsoleProgressReporter({this.verbose = false, this.out});
 
   /// Whether per-step detail is printed.
   final bool verbose;
 
-  final StringSink? _out;
+  final StringSink? out;
 
-  void _line(String text) => (_out ?? stdout).writeln(text);
+  void _line(String text) => (out ?? stdout).writeln(text);
 
   @override
   void report(ProgressReport report) {

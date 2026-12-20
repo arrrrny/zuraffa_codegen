@@ -216,7 +216,7 @@ void main() {
           isA<Map<String, Object?>>(),
         );
         expect(decoded['repositories'], ['ProductRepository']);
-        expect(decoded['contractIds'], isA<List>());
+        expect(decoded['contractIds'], isA<List<Object?>>());
       },
     );
 
@@ -255,12 +255,13 @@ void main() {
         ]);
         final buffer = StringBuffer();
         final sink = _BufferSink(buffer);
+        addTearDown(sink.close);
         await serve(input: input, output: sink, server: server);
         final lines = buffer.toString().trim().split('\n');
         expect(lines, hasLength(1));
         final decoded = jsonDecode(lines.single) as Map<String, Object?>;
         expect(decoded['id'], 1);
-        expect((decoded['result'] as Map)['tools'], isA<List>());
+        expect((decoded['result'] as Map)['tools'], isA<List<Object?>>());
       },
     );
 
@@ -270,6 +271,7 @@ void main() {
         final input = Stream<List<int>>.fromIterable([utf8.encode('42\n')]);
         final buffer = StringBuffer();
         final sink = _BufferSink(buffer);
+        addTearDown(sink.close);
         await serve(input: input, output: sink, server: server);
         final decoded =
             jsonDecode(buffer.toString().trim()) as Map<String, Object?>;
@@ -285,6 +287,7 @@ void main() {
       ]);
       final buffer = StringBuffer();
       final sink = _BufferSink(buffer);
+      addTearDown(sink.close);
       await serve(input: input, output: sink, server: server);
       expect(buffer.toString().trim(), isEmpty);
     });
@@ -375,9 +378,13 @@ void main() {
         final schema = tool['inputSchema'] as Map<String, Object?>;
         final required = schema['required'];
         if (toolsRequiringArguments.contains(tool['name'])) {
-          expect(required, isA<List>(), reason: '${tool['name']}');
+          expect(required, isA<List<Object?>>(), reason: '${tool['name']}');
         } else {
-          expect(required, isNot(isA<List>()), reason: '${tool['name']}');
+          expect(
+            required,
+            isNot(isA<List<Object?>>()),
+            reason: '${tool['name']}',
+          );
         }
       }
     });

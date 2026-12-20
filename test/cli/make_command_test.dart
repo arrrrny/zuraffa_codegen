@@ -429,7 +429,9 @@ void main() {
         '${temp.path}/.dart_tool/zfa_check_sandbox',
       );
       expect(
-        sandboxRoot.existsSync() ? sandboxRoot.listSync() : const [],
+        sandboxRoot.existsSync()
+            ? sandboxRoot.listSync()
+            : const <FileSystemEntity>[],
         isEmpty,
       );
     });

@@ -18,14 +18,12 @@ import 'zfa_command.dart';
 /// The `CommandRunner` every `zfa` invocation goes through.
 final class ZfaCommandRunner extends CompletionCommandRunner<int> {
   ZfaCommandRunner({
-    required StringSink out,
-    required StringSink err,
+    required this.out,
+    required this.err,
     this.cwd,
     Map<String, String>? environment,
     bool handleVersionFlag = false,
-  }) : _out = out,
-       _err = err,
-       _handleVersionFlag = handleVersionFlag,
+  }) : _handleVersionFlag = handleVersionFlag,
        super('zfa', 'the Zuraffa v8 code generator') {
     environmentOverride = environment;
     // `--version` is a global flag, never a registered command: it answers
@@ -40,8 +38,8 @@ final class ZfaCommandRunner extends CompletionCommandRunner<int> {
     }
   }
 
-  final StringSink _out;
-  final StringSink _err;
+  final StringSink out;
+  final StringSink err;
   final bool _handleVersionFlag;
 
   /// The working directory extracted from the global `-C`, if any.
@@ -53,7 +51,7 @@ final class ZfaCommandRunner extends CompletionCommandRunner<int> {
   bool get enableAutoInstall => false;
 
   @override
-  void printUsage() => _out.writeln(usageText);
+  void printUsage() => out.writeln(usageText);
 
   /// The help body: the generated runner usage plus the exit-code table.
   String get usageText =>
@@ -61,14 +59,14 @@ final class ZfaCommandRunner extends CompletionCommandRunner<int> {
 
   /// Registers [command] and its children.
   void addZfaCommand(CliCommand command) =>
-      addCommand(_ArgsCommand(command, out: _out, err: _err, cwd: cwd));
+      addCommand(_ArgsCommand(command, out: out, err: err, cwd: cwd));
 
   @override
   Future<int?> runCommand(ArgResults topLevelResults) async {
     if (_handleVersionFlag && topLevelResults['version'] == true) {
       return versionCommand().execute(
         ArgParser().parse(const []),
-        CliRunContext(stdout: _out, stderr: _err, cwd: cwd),
+        CliRunContext(stdout: out, stderr: err, cwd: cwd),
       );
     }
     // A bare `zfa` (or `zfa -C <dir>`) answers help with exit 0, the behavior

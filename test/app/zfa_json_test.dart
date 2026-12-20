@@ -31,7 +31,7 @@ void main() {
 
     test('rejects a missing package object', () {
       expect(
-        () => parse({'app': {}}),
+        () => parse({'app': <String, Object?>{}}),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,

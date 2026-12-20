@@ -223,7 +223,8 @@ class AstScanner {
     for (final member in declaration.body.members) {
       if (member is! MethodDeclaration) continue;
       final parameters = <DecoratorParameter>[];
-      final parameterList = member.parameters?.parameters ?? const [];
+      final parameterList =
+          member.parameters?.parameters ?? const <FormalParameter>[];
       for (var index = 0; index < parameterList.length; index++) {
         final parameter = parameterList[index];
         parameters.add(

@@ -45,9 +45,9 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
     this.onRunSync,
     this.onStart,
     this.defaultExitCode = 0,
-    Map<String, bool> runnable = const {},
+    this.runnable = const {},
     this.defaultCanRun = true,
-  }) : _runnable = runnable;
+  });
 
   /// A fake where every command succeeds and canRun answers [defaultCanRun].
   FakeZfaProcessManager.succeeding({this.defaultCanRun = true})
@@ -55,7 +55,7 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
       onRunSync = null,
       onStart = null,
       defaultExitCode = 0,
-      _runnable = const {};
+      runnable = const {};
 
   /// Answers [run]; null means "succeed with [defaultExitCode]".
   final FakeZfaRun? onRun;
@@ -72,9 +72,9 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
   final int defaultExitCode;
 
   /// What [canRun] answers for a name it was given explicitly.
-  final Map<String, bool> _runnable;
+  final Map<String, bool> runnable;
 
-  /// What [canRun] answers for a name absent from [_runnable].
+  /// What [canRun] answers for a name absent from [runnable].
   final bool defaultCanRun;
 
   /// Every call this fake answered, in call order.
@@ -176,5 +176,5 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
   }
 
   @override
-  bool canRun(String executable) => _runnable[executable] ?? defaultCanRun;
+  bool canRun(String executable) => runnable[executable] ?? defaultCanRun;
 }

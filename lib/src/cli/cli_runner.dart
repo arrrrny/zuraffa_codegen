@@ -81,16 +81,15 @@ final class CliRunner {
   CliRunner({
     BinaryStaleness? staleness,
     Map<String, String>? environment,
-    bool handleVersionFlag = false,
+    this.handleVersionFlag = false,
   }) : _staleness = staleness ?? BinaryStaleness(),
-       _environment = environment ?? Platform.environment,
-       _handleVersionFlag = handleVersionFlag;
+       _environment = environment ?? Platform.environment;
 
   /// A runner that also answers `zfa --version` / `-v` (issue #130).
   CliRunner.withVersionFlag({Map<String, String>? environment})
     : this(environment: environment, handleVersionFlag: true);
 
-  final bool _handleVersionFlag;
+  final bool handleVersionFlag;
   final BinaryStaleness _staleness;
   final Map<String, String> _environment;
   final Map<String, CliCommand> _commands = {};
@@ -169,7 +168,7 @@ final class CliRunner {
       err: stderrSink,
       cwd: extracted.cwd,
       environment: _environment,
-      handleVersionFlag: _handleVersionFlag,
+      handleVersionFlag: handleVersionFlag,
     );
     for (final command in _commands.values) {
       runner.addZfaCommand(command);

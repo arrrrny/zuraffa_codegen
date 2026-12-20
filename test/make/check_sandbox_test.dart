@@ -85,7 +85,9 @@ void main() {
     expect(outcome.sandboxPath, isNull);
     final sandboxRoot = Directory('${root.path}/.dart_tool/zfa_check_sandbox');
     expect(
-      sandboxRoot.existsSync() ? sandboxRoot.listSync() : const [],
+      sandboxRoot.existsSync()
+          ? sandboxRoot.listSync()
+          : const <FileSystemEntity>[],
       isEmpty,
     );
   });
@@ -135,7 +137,9 @@ void main() {
 
       expect(outcome.ok, isTrue);
       final packages = <String, String>{
-        for (final entry in (copied!['packages'] as List).cast<Map>())
+        for (final entry
+            in (copied!['packages'] as List<Object?>)
+                .cast<Map<String, Object?>>())
           entry['name'] as String: entry['rootUri'] as String,
       };
       // Every URI is absolute, resolved against the original config's dir.

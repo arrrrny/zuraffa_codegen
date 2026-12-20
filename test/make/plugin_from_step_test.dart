@@ -1275,7 +1275,7 @@ void main() {
         MakeStep(plugin: 'entity', target: 'Product'),
       );
       expect(spec['principalKey'], 'id');
-      expect(spec['fields'], isA<Map>());
+      expect(spec['fields'], isA<Map<String, Object?>>());
     });
 
     test('is empty for an unknown plugin', () {
@@ -1292,15 +1292,15 @@ void main() {
         MakeStep(plugin: 'usecase', target: 'Product'),
       );
       expect(spec['outputType'], 'Product');
-      expect(spec['identityFields'], isA<List>());
-      expect(spec['phases'], isA<List>());
+      expect(spec['identityFields'], isA<List<Object?>>());
+      expect(spec['phases'], isA<List<Object?>>());
     });
 
     test('defers to defaultSpecFor for a non-usecase plugin', () {
       final spec = synthesizedSpecFor(
         MakeStep(plugin: 'entity', target: 'Product'),
       );
-      expect(spec['fields'], isA<Map>());
+      expect(spec['fields'], isA<Map<String, Object?>>());
     });
   });
 

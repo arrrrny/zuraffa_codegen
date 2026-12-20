@@ -59,14 +59,13 @@ class BuildPipeline {
   BuildPipeline({
     AstScanner? scanner,
     PluginDiscovery? discovery,
-    GenerationTransaction Function()? transactionFactory,
+    this.transactionFactory,
   }) : _scanner = scanner ?? const AstScanner(),
-       _discovery = discovery ?? const PluginDiscovery(),
-       _transactionFactory = transactionFactory;
+       _discovery = discovery ?? const PluginDiscovery();
 
   final AstScanner _scanner;
   final PluginDiscovery _discovery;
-  final GenerationTransaction Function()? _transactionFactory;
+  final GenerationTransaction Function()? transactionFactory;
 
   /// Stages every output operation without writing.
   Future<BuildPlan> plan(GenerationContext context) async {
@@ -98,7 +97,7 @@ class BuildPipeline {
   Future<PipelineResult> run(GenerationContext context) async {
     final plan = await this.plan(context);
     final transaction =
-        _transactionFactory?.call() ??
+        transactionFactory?.call() ??
         GenerationTransaction(extensionPlanner: ReceiptWriter.plan);
     for (final operation in plan.operations) {
       transaction.add(operation);

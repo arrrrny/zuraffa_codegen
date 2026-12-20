@@ -86,7 +86,7 @@ void main() {
     test('zfa_build reports the default contractIds', () async {
       final result = await capability.call('zfa_build', {});
       expect(result['capability'], 'build');
-      expect(result['contractIds'], isA<List>());
+      expect(result['contractIds'], isA<List<Object?>>());
     });
 
     test('zfa_skin_vocabulary names the exporter contract', () async {

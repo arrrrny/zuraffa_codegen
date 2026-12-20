@@ -224,9 +224,9 @@ final class DiBootstrapSpec {
 /// AST-based generator emitting `ZuraffaBootstrap` (#106) via `code_builder`.
 final class DiBootstrapFactory {
   /// Creates a factory that formats output with [formatter].
-  const DiBootstrapFactory({DartFormatter? formatter}) : _formatter = formatter;
+  const DiBootstrapFactory({this.formatter});
 
-  final DartFormatter? _formatter;
+  final DartFormatter? formatter;
 
   /// Emits formatted Dart source for [spec].
   ///

@@ -17,6 +17,7 @@ void main() {
 
   test('serves an empty session and exits 0', () async {
     final sink = _CaptureSink();
+    addTearDown(sink.close);
     final runner = CliRunner()
       ..add(
         mcpCommand(
@@ -34,6 +35,7 @@ void main() {
 
   test('answers one request line over the injected transport', () async {
     final sink = _CaptureSink();
+    addTearDown(sink.close);
     final runner = CliRunner()
       ..add(
         mcpCommand(

@@ -148,10 +148,9 @@ class EmptyPlanException extends ZfaMisuseError {
 /// Runs Gates 1–4 over a [PlanBatch].
 class PreCommitPipeline {
   PreCommitPipeline({
-    SourceFormatter formatter = const DartFormatterSeam(),
+    this.formatter = const DartFormatterSeam(),
     ArchetypeValidator? archetypeValidator,
-  }) : _formatter = formatter,
-       _archetypeValidator =
+  }) : _archetypeValidator =
            archetypeValidator ??
            const UnavailableArchetypeValidator(
              reason:
@@ -159,7 +158,7 @@ class PreCommitPipeline {
                  '(zorphy#601, released after 3.0.3)',
            );
 
-  final SourceFormatter _formatter;
+  final SourceFormatter formatter;
   final ArchetypeValidator _archetypeValidator;
 
   /// Runs the gates. Gate 1 throws [EmptyPlanException] (a typed misuse) so a
@@ -219,7 +218,7 @@ class PreCommitPipeline {
     try {
       for (final file in plan.operations) {
         final content = file.path.endsWith('.dart')
-            ? _formatter.formatDart(file.content, path: file.path)
+            ? formatter.formatDart(file.content, path: file.path)
             : file.content;
         formatted.add(PlannedFile(path: file.path, content: content));
       }
