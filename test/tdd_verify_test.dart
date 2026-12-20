@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/tdd_verify.dart';
+
+import 'support/fake_zfa_process_manager.dart';
 
 /// Golden test: the auditor is deterministic — same fixture in, byte-identical
 /// `verification.md` out. The fixture is copied into a temp workspace with no
@@ -85,6 +88,73 @@ void main() {
     expect(dartTestAsserts('void main() { expect(1, 1); }'), isTrue);
     expect(dartTestAsserts("void main() { print('expect'); }"), isFalse);
     expect(dartTestAsserts('void main() { assert(true); }'), isTrue);
+  });
+
+  test('dartTestAsserts credits assertions, never a bare test wrapper', () {
+    expect(dartTestAsserts("void main() { test('empty', () {}); }"), isFalse);
+    expect(
+      dartTestAsserts("void main() { testWidgets('empty', (t) async {}); }"),
+      isFalse,
+    );
+    expect(
+      dartTestAsserts("void main() { test('x', () { expect(1, 1); }); }"),
+      isTrue,
+    );
+    expect(
+      dartTestAsserts(
+        "void main() { test('x', () async { await expectLater(1, 1); }); }",
+      ),
+      isTrue,
+    );
+    expect(
+      dartTestAsserts("void main() { test('x', () { fail('boom'); }); }"),
+      isTrue,
+    );
+  });
+
+  test('a quoted {files} expansion stays one mutation argument', () {
+    final fake = FakeZfaProcessManager(
+      onRun: (executable, arguments, workingDirectory) {
+        if (executable == 'git') {
+          if (arguments.first == 'log' && arguments.contains('--name-status')) {
+            return const ZfaProcessResult(
+              exitCode: 0,
+              stdout: 'M\tlib/a.dart\nM\tlib/b.dart\n',
+            );
+          }
+          if (arguments.first == 'log') {
+            return const ZfaProcessResult(
+              exitCode: 0,
+              stdout: 'abc1234\nabc1233\n',
+            );
+          }
+        }
+        return const ZfaProcessResult(exitCode: 0);
+      },
+    );
+
+    runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(
+      fake.commands,
+      contains(
+        equals([
+          'dart',
+          'run',
+          'mutation_test',
+          '--mutate',
+          'lib/a.dart lib/b.dart',
+        ]),
+      ),
+    );
   });
 
   test('dartTestAsserts treats a non-Dart artifact as evidence-less, never '
