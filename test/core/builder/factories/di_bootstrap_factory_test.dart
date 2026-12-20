@@ -118,13 +118,21 @@ void main() {
 
       // The runner's owner identity is host-supplied, defaulting to the
       // generated process-owner capability (#877) — applied ONCE, into
-      // the one owner both lease-holding seams read (#347).
+      // the one owner id both lease-holding seams read (#347). The identity
+      // is a plain string: a private `*Service` implementation emitted in
+      // the bootstrap was a ZFA002 finding (arrrrny/zuraffa_codegen#1179).
       expect(emitted, contains('String? ownerId,'));
-      expect(emitted, contains('_ProcessOwner('));
+      expect(emitted, isNot(contains('_ProcessOwner')));
       expect(
         emitted,
-        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+        matches(
+          RegExp(
+            r'final processOwnerId =\s+'
+            r'ownerId \?\? ProcessIdempotencyOwnerProvider\(\)\.ownerId;',
+          ),
+        ),
       );
+      expect(emitted, isNot(contains('owner.ownerId')));
       expect(emitted, isNot(contains('pid.toString()')));
 
       // Recovery durations come from the context clock, so a ZfaVirtualClock
@@ -433,17 +441,22 @@ void main() {
       // capability as the fallback; the task runner and the idempotency store
       // then BOTH read `owner.ownerId`, so a process can never lease under two
       // identities (#347, #877).
-      expect(emitted, contains('_ProcessOwner('));
+      expect(emitted, isNot(contains('_ProcessOwner')));
       expect(
         emitted,
-        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+        matches(
+          RegExp(
+            r'final processOwnerId =\s+'
+            r'ownerId \?\? ProcessIdempotencyOwnerProvider\(\)\.ownerId;',
+          ),
+        ),
       );
       final consumers = RegExp(r'ownerId: ([^,\n]+),')
           .allMatches(emitted)
           .map((match) => match.group(1)!.trim())
           .toList();
       expect(consumers, hasLength(2));
-      expect(consumers.every((value) => value == 'owner.ownerId'), isTrue);
+      expect(consumers.every((value) => value == 'processOwnerId'), isTrue);
     });
 
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
@@ -575,12 +588,12 @@ void main() {
           .toList();
       expect(owners, hasLength(2));
       expect(owners[0], owners[1]);
-      expect(owners[0], contains('ownerId'));
+      expect(owners[0], 'processOwnerId');
 
       // The identity comes from the kernel's owner port, and its default is
       // the generated capability's own identity rather than a per-call
       // invention (#877).
-      expect(emitted, contains('implements IdempotencyOwnerService'));
+      expect(emitted, isNot(contains('implements IdempotencyOwnerService')));
       expect(emitted, contains('ProcessIdempotencyOwnerProvider().ownerId'));
     });
   });

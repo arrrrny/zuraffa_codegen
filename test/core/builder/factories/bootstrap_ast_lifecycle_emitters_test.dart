@@ -30,7 +30,7 @@ void main() {
       expect(code, contains('resumeAll'));
       expect(code, contains('resumeDue'));
       expect(code, contains('Future<void> close()'));
-      expect(code, contains('class _ProcessOwner'));
+      expect(code, isNot(contains('_ProcessOwner')));
     });
   });
 }

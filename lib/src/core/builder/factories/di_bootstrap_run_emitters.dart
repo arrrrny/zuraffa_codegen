@@ -400,27 +400,28 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
   /// supervisor, each built from the single-owner storage opened above.
   ///
   /// ONE owner identity for the process (#347): both lease-holding seams read
-  /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
-  /// instance, so a host-supplied `ownerId` reaches them together and a
-  /// diagnostic can correlate the two leases. Without one the generated
-  /// process-owner capability supplies the identity (#877), so two processes
-  /// never collide on a bare pid and no host without procfs derives a
-  /// different id than that capability.
+  /// the same `ownerId` string, so a host-supplied `ownerId` reaches them
+  /// together and a diagnostic can correlate the two leases. Without one the
+  /// generated process-owner capability supplies the identity (#877), so two
+  /// processes never collide on a bare pid and no host without procfs derives a
+  /// different id than that capability. The identity is a plain `String`: a
+  /// private `IdempotencyOwnerService` implementation emitted here was a
+  /// `ZFA002` finding on the generated facade (arrrrny/zuraffa_codegen#1179).
   List<String> _runtimeWiringStatements() => <String>[
-    '  final owner = '
-        '_ProcessOwner(ownerId ?? ProcessIdempotencyOwnerProvider().ownerId);',
+    '  final processOwnerId = '
+        'ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: owner.ownerId,',
+    '    ownerId: processOwnerId,',
     '    connectivity: connectivity,',
     '    telemetry: telemetry,',
     '    retryPolicy: retryPolicy,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
-    '    ownerId: owner.ownerId,',
+    '    ownerId: processOwnerId,',
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',

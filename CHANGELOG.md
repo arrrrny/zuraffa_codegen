@@ -18,6 +18,20 @@
 
 ### Changed
 
+- **The emitted facade's concrete providers live under
+  `lib/src/data/providers/`** (zuraffa_codegen#1179): the capability axis
+  emitted its `*Provider` classes from `lib/src/capabilities/`, and the DI
+  bootstrap and the HTTP-JSON sync transport declared private
+  `IdempotencyOwnerService` / `ClockService` implementations inline. The proof's
+  behavioral axis (`ZFA002`) grades a concrete provider by path, so every one
+  was a finding on the generated `zuraffa` tree. The capability providers move
+  to the `data/providers` segment, the bootstrap leases under one
+  `processOwnerId` string, and the sync transport reuses
+  `SystemClockProvider` (carried by the sync axis when the capability axis does
+  not emit it). Re-emitting drops all 12 `ZFA002` findings; the remaining
+  `ZFA013` (the `HiveCePersistenceDescriptor` switch arm) waits for a
+  `zuraffa_core` release carrying arrrrny/zuraffa_core#427, since the sealed
+  union still declares the leaf.
 - **The app-side X-Ray emitter is decomposed** (zuraffa_codegen#868):
   `lib/src/app/xray_seam_factory.dart` (2,650 lines) is split into focused
   emitters (`xray_probe_emitter.dart`,

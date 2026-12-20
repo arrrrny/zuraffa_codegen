@@ -1,43 +1,6 @@
 part of 'di_bootstrap_factory.dart';
 
 extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
-  /// The process-scoped owner both durable seams lease under (#347).
-  ///
-  /// One kernel port, one instance, one [ownerId] read by the task runner and
-  /// the idempotency store together. The host supplies the identity through
-  /// `run(ownerId:)`; without one the generated process-owner capability
-  /// stands in (#493, #877), so this bootstrap and every other consumer of
-  /// that capability lease under ONE identity on every host.
-  Class _processOwnerClass() => Class((c) {
-    c
-      ..docs.add('/// The identity this process leases durable work under.')
-      ..name = '_ProcessOwner'
-      ..modifier = ClassModifier.final$
-      ..implements.add(refer('IdempotencyOwnerService'))
-      ..constructors.add(
-        Constructor((constructor) {
-          constructor
-            ..constant = true
-            ..requiredParameters.add(
-              Parameter((parameter) {
-                parameter
-                  ..name = 'ownerId'
-                  ..toThis = true;
-              }),
-            );
-        }),
-      )
-      ..fields.add(
-        Field((field) {
-          field
-            ..name = 'ownerId'
-            ..annotations.add(refer('override'))
-            ..modifier = FieldModifier.final$
-            ..type = refer('String');
-        }),
-      );
-  });
-
   /// The emitted `ZfaStartupReport`: the typed projection of one `run`.
   Class _startupReportClass() => Class((c) {
     c
