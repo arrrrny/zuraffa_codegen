@@ -29,4 +29,17 @@ void main() {
     expect(factory.graphqlClass().name, 'GraphQLSyncTransport');
     expect(body, contains("message: 'syncPull answered a non-list entries',"));
   });
+
+  test('the GraphQL module rejects a duplicate pull key', () {
+    final body = CodeBuilderFactory.emit(factory.graphqlLibrary());
+    expect(body, contains('if (patches.containsKey(key)) {'));
+    expect(body, contains("code: 'sync.graphql.duplicate',"));
+  });
+
+  test('the GraphQL module catches the push patch encoder', () {
+    final body = CodeBuilderFactory.emit(factory.graphqlLibrary());
+    expect(body, contains('final Object? encodedPatch;'));
+    expect(body, contains('encodedPatch = _encodePatch(entry.value);'));
+    expect(body, contains("code: 'sync.graphql.patch',"));
+  });
 }

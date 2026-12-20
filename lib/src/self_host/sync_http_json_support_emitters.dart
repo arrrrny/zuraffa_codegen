@@ -85,7 +85,9 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           '/// and copies configured headers onto the new origin, which',
           '/// would hand an `X-API-Key` or a bearer token to an',
           '/// attacker-controlled host. HTTPS alone does not prevent',
-          '/// that.',
+          '/// that. Benign headers are not credentials, so they keep the',
+          '/// redirect policy on; a `userInfo` in the endpoint URL is a',
+          '/// credential wherever it appears.',
         ])
         ..requiredParameters.add(
           Parameter(
@@ -105,7 +107,7 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
         )
         ..body = Code(
           'request.headers.addAll(headers);\n'
-          'request.followRedirects = headers.isEmpty;\n'
+          'request.followRedirects = !_carriesCredentials(headers);\n'
           'final streamed = await _client.send(request);\n'
           'return http.Response.fromStream(streamed);',
         ),
@@ -117,11 +119,12 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
         ..docs.addAll([
           '/// Rejects a credential-bearing request to a cleartext endpoint.',
           '///',
-          '/// Over `http://` everything travels in the open, so a configured',
-          '/// header or a resolved bearer token is refused BEFORE the',
-          '/// request leaves the process. A request carrying no',
-          '/// credentials is still allowed over HTTP for a plain local',
-          '/// endpoint.',
+          '/// Over `http://` everything travels in the open, so a credential',
+          '/// header, a resolved bearer token or an endpoint `userInfo` is',
+          '/// refused BEFORE the request leaves the process. A request',
+          '/// carrying no credentials is still allowed over HTTP for a',
+          '/// plain local endpoint, and a merely benign header never makes',
+          '/// a request credential-bearing.',
         ])
         ..requiredParameters.add(
           Parameter(
@@ -131,12 +134,44 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           ),
         )
         ..body = Code(
-          'if (_endpoint.scheme == \'https\' || headers.isEmpty) return;\n'
+          'if (_endpoint.scheme == \'https\' || !_carriesCredentials(headers)) {\n'
+          '  return;\n'
+          '}\n'
           'throw AppFailure.unexpected(\n'
           '  message:\n'
           '      \'refusing to send credentials to a cleartext '
           '\${_endpoint.scheme} endpoint\',\n'
           '  code: \'sync.transport.cleartext\',\n'
+          ');',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_carriesCredentials'
+        ..returns = refer('bool')
+        ..docs.addAll([
+          '/// Whether [headers] or the endpoint itself carries a credential.',
+          '///',
+          '/// The endpoint\'s `userInfo` is a credential wherever it appears.',
+          '/// A header is one unless its name is a known benign name',
+          '/// ([_benignHeaders], case-insensitively) with a non-empty value:',
+          '/// a denylist of credential names can never be complete',
+          '/// (`X-Token`, `Private-Token`, `X-Goog-Api-Key`, …), so an',
+          '/// unknown name is treated as a credential.',
+        ])
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'headers'
+              ..type = refer('Map<String, String>'),
+          ),
+        )
+        ..body = Code(
+          'if (_endpoint.userInfo.isNotEmpty) return true;\n'
+          'return headers.entries.any(\n'
+          '  (entry) =>\n'
+          '      entry.value.trim().isNotEmpty &&\n'
+          '      !_benignHeaders.contains(entry.key.toLowerCase()),\n'
           ');',
         ),
     ),
@@ -246,12 +281,15 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           '/// `DateTime.tryParse` accepts ISO-8601 only, so the',
           '/// `Retry-After` date form (`Wed, 21 Oct 2015 07:28:00 GMT`)',
           '/// is decoded here instead of being silently dropped.',
+          '///',
+          '/// `DateTime.utc` ROLLS OVER an impossible value (`31 Feb` is',
+          '/// `3 Mar`, `25:00` is the next day), so the constructed date is',
+          '/// read back field by field: anything that moved is not a date',
+          '/// the header meant, and answers `null` rather than a wrong',
+          '/// wait.',
         ])
         ..body = Code(
-          'final match = RegExp(\n'
-          '  r\'^[A-Za-z]{3},\\s*(\\d{1,2})\\s+([A-Za-z]{3})\\s+(\\d{4})\\s+\'\n'
-          '  r\'(\\d{2}):(\\d{2}):(\\d{2})\\s+GMT\$\',\n'
-          ').firstMatch(value.trim());\n'
+          'final match = _httpDatePattern.firstMatch(value.trim());\n'
           'if (match == null) return null;\n'
           'const months = <String, int>{\n'
           '  \'Jan\': 1, \'Feb\': 2, \'Mar\': 3, \'Apr\': 4, \'May\': 5,\n'
@@ -260,14 +298,21 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           '};\n'
           'final month = months[match.group(2)];\n'
           'if (month == null) return null;\n'
-          'return DateTime.utc(\n'
-          '  int.parse(match.group(3)!),\n'
-          '  month,\n'
-          '  int.parse(match.group(1)!),\n'
-          '  int.parse(match.group(4)!),\n'
-          '  int.parse(match.group(5)!),\n'
-          '  int.parse(match.group(6)!),\n'
-          ');',
+          'final year = int.parse(match.group(3)!);\n'
+          'final day = int.parse(match.group(1)!);\n'
+          'final hour = int.parse(match.group(4)!);\n'
+          'final minute = int.parse(match.group(5)!);\n'
+          'final second = int.parse(match.group(6)!);\n'
+          'final date = DateTime.utc(year, month, day, hour, minute, second);\n'
+          'if (date.year != year ||\n'
+          '    date.month != month ||\n'
+          '    date.day != day ||\n'
+          '    date.hour != hour ||\n'
+          '    date.minute != minute ||\n'
+          '    date.second != second) {\n'
+          '  return null;\n'
+          '}\n'
+          'return date;',
         ),
     ),
     Method(

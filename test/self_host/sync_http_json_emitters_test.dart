@@ -31,6 +31,64 @@ void main() {
     expect(body, contains("message: 'sync pull answered a non-list entries',"));
   });
 
+  test('the HTTP-JSON module narrows the cleartext refusal to credentials', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // An allowlist, not a denylist: an unknown header name is a credential.
+    expect(body, contains('static const Set<String> _benignHeaders'));
+    expect(body, isNot(contains('_credentialHeaders')));
+    expect(body, contains("'accept',"));
+    expect(body, contains("'content-type',"));
+    expect(body, contains("'idempotency-key',"));
+    expect(body, contains("'user-agent',"));
+    expect(body, contains("'x-request-id',"));
+    expect(body, contains('_endpoint.userInfo.isNotEmpty'));
+    expect(body, contains('entry.value.trim().isNotEmpty'));
+    expect(
+      body,
+      contains('!_benignHeaders.contains(entry.key.toLowerCase())'),
+    );
+    expect(
+      body,
+      contains('request.followRedirects = !_carriesCredentials(headers);'),
+    );
+    expect(body, isNot(contains('request.followRedirects = headers.isEmpty;')));
+  });
+
+  test('the HTTP-JSON module hoists and validates the HTTP-date pattern', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('static final RegExp _httpDatePattern'));
+    expect(
+      body,
+      contains('final match = _httpDatePattern.firstMatch(value.trim());'),
+    );
+    expect(body, isNot(contains('final match = RegExp(')));
+    expect(body, contains('date.month != month'));
+    expect(body, contains('date.day != day'));
+    expect(body, contains('date.hour != hour'));
+  });
+
+  test('the HTTP-JSON module keeps repeated query parameters', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('queryParameters: <String, Object>{'));
+    expect(body, contains('..._endpoint.queryParametersAll,'));
+    expect(body, contains("'cursor': <String>[cursor],"));
+    expect(body, isNot(contains('..._endpoint.queryParameters,')));
+  });
+
+  test('the HTTP-JSON module rejects a duplicate pull key', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('if (patches.containsKey(decodedKey)) {'));
+    expect(body, contains("code: 'sync.pull.duplicate',"));
+  });
+
+  test('the HTTP-JSON module catches both push encoders', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('encodedKey = _encodeKey(entry.key);'));
+    expect(body, contains("code: 'sync.push.key',"));
+    expect(body, contains('encodedPatch = _encodePatch(entry.value);'));
+    expect(body, contains("code: 'sync.push.patch',"));
+  });
+
   test('the default clock is the shared capability provider (ZFA002)', () {
     // A private `ClockService` implementation emitted beside the transport
     // was a ZFA002 finding: a concrete provider must live under a
