@@ -144,8 +144,8 @@ final worker = widget.worker;
 if (worker != null) {
   _stopConflict = worker.onConflict((_) => _refresh());
 }
-_refresh();
-_timer = Timer.periodic(widget.interval, (_) => _refresh());
+unawaited(_refresh());
+_timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
 '''),
           ),
           _method(
@@ -173,8 +173,8 @@ final worker = widget.worker;
 if (worker != null) {
   _stopConflict = worker.onConflict((_) => _refresh());
 }
-_refresh();
-_timer = Timer.periodic(widget.interval, (_) => _refresh());
+unawaited(_refresh());
+_timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
 '''),
           ),
           _method(
