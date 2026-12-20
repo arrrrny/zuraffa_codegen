@@ -223,6 +223,35 @@ dependencies:
       }
     });
 
+    test('a dev-only zuraffa_flutter keeps the aggregate zuraffa entry and '
+        'import', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
+name: mine
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  zuraffa_flutter: ^8.0.0-dev.51
+''');
+
+      expect(await run(['--force']), ExitProtocol.success);
+      final doc = loadYaml(
+        File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
+      ) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+
+      // A dev-only facade exports nothing to the generated lib/ code, so the
+      // aggregate package stays the production import.
+      expect(dependencies['zuraffa_flutter'], isNull);
+      expect(dependencies.containsKey('zuraffa'), isTrue);
+      final bootstrap = File(
+        p.join(temp.path, 'lib/src/app/demo_app_bootstrap.dart'),
+      ).readAsStringSync();
+      expect(bootstrap, contains('package:zuraffa/zuraffa.dart'));
+      expect(bootstrap, isNot(contains('package:zuraffa_flutter/')));
+    });
+
     test('--json prints the plan as one JSON document', () async {
       writeManifest();
 

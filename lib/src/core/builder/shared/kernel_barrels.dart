@@ -26,6 +26,8 @@ library;
 
 import 'package:pub_semver/pub_semver.dart';
 
+import 'spec_library.dart';
+
 /// The production barrel of the kernel (umbrella over runtime + durable).
 const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -33,7 +35,7 @@ const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
 const String kernelTestingBarrelUrl = 'package:zuraffa_core/testing.dart';
 
 /// The aggregate Layer 3 facade barrel.
-const String zuraffaBarrelUrl = 'package:zuraffa/zuraffa.dart';
+const String zuraffaBarrelUrl = SpecUrls.zuraffa;
 
 /// The Flutter facade barrel, which re-exports [zuraffaBarrelUrl].
 ///
@@ -41,8 +43,7 @@ const String zuraffaBarrelUrl = 'package:zuraffa/zuraffa.dart';
 /// package, so generated app files import it instead of the aggregate
 /// `zuraffa` package the ecosystem manifest check bans from production
 /// dependencies (zuraffa_codegen#1236).
-const String zuraffaFlutterBarrelUrl =
-    'package:zuraffa_flutter/zuraffa_flutter.dart';
+const String zuraffaFlutterBarrelUrl = SpecUrls.zuraffaFlutter;
 
 /// The kernel barrel a generated app file imports for the packages the
 /// consumer declares: the Flutter facade when it declares `zuraffa_flutter`,
