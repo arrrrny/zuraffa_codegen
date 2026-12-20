@@ -255,6 +255,75 @@ void main() {
       );
     });
 
+    test('run returns after the child exits even when a grandchild holds the '
+        'pipes open', () async {
+      final pidFile = File('${temp.path}/grandchild.pid');
+      final stopwatch = Stopwatch()..start();
+
+      // The shell (the direct child) exits at once, but the background
+      // `sleep` inherited stdout/stderr: the pipe write ends stay open, so
+      // an unbounded drain waits for the grandchild, not for the child.
+      final result = await const LocalZfaProcessManager().run('/bin/sh', [
+        '-c',
+        'sleep 15 & echo \$! > "\$1"; echo done; exit 0',
+        'sh',
+        pidFile.path,
+      ]);
+      stopwatch.stop();
+
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('done'));
+      expect(
+        stopwatch.elapsed,
+        lessThan(const Duration(seconds: 10)),
+        reason:
+            'a grandchild holding the pipe must not keep run() pending '
+            'after the child it started has exited',
+      );
+    }, skip: Platform.isWindows ? 'POSIX shell' : null);
+
+    test(
+      'run with a timeout throws promptly when a grandchild holds the pipes',
+      () async {
+        final stopwatch = Stopwatch()..start();
+        await expectLater(
+          const LocalZfaProcessManager().run('/bin/sh', [
+            '-c',
+            'sleep 15 & sleep 15',
+          ], timeout: const Duration(milliseconds: 300)),
+          throwsA(isA<TimeoutException>()),
+        );
+        stopwatch.stop();
+
+        expect(
+          stopwatch.elapsed,
+          lessThan(const Duration(seconds: 10)),
+          reason: 'the timeout must not wait on pipes the grandchild holds',
+        );
+      },
+      skip: Platform.isWindows ? 'POSIX shell' : null,
+    );
+
+    test('runSync decodes malformed UTF-8 instead of throwing', () {
+      final path = script(
+        'binary_sync.dart',
+        "import 'dart:io';\n"
+            'void main() {\n'
+            '  stdout.add(const [0xff, 0xfe, 0x41]);\n'
+            '}\n',
+      );
+
+      final result = const LocalZfaProcessManager().runSync(
+        Platform.resolvedExecutable,
+        [path],
+      );
+
+      // The host's system encoding is not the contract: malformed bytes are
+      // replaced, never thrown, exactly as on the asynchronous path.
+      expect(result.stdout, contains('A'));
+      expect(result.stdout, contains('\uFFFD'));
+    });
+
     test('run with an explicit null timeout behaves like no timeout', () async {
       final path = script(
         'ok.dart',

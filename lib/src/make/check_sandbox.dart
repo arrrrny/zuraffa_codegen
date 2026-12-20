@@ -17,6 +17,7 @@
 /// errors.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -56,11 +57,17 @@ class $CheckOutcome {
 }
 
 /// Materializes [operations] into an ephemeral package and analyses them.
+///
+/// [buildRunnerTimeout] and [analyzeTimeout] bound the two spawned subprocesses:
+/// a builder or analyzer that never returns is reported as a failed
+/// [CheckOutcome] instead of hanging the command.
 Future<CheckOutcome> runCheckSandbox({
   required String root,
   required List<FileOperation> operations,
   bool keepSandbox = false,
   ZfaProcessManager? processManager,
+  Duration buildRunnerTimeout = const Duration(minutes: 10),
+  Duration analyzeTimeout = const Duration(minutes: 5),
 }) async {
   if (operations.isEmpty) {
     return const CheckOutcome.fromTrusted(
@@ -69,10 +76,17 @@ Future<CheckOutcome> runCheckSandbox({
     );
   }
   final digest = _digestOf(operations);
+  // The digest names the PLAN, not the RUN: two concurrent `zfa make --check`
+  // invocations for the same operations would otherwise share one directory
+  // and tear down each other's files mid-flight. The nonce is per call.
   final sandbox = Directory(
-    p.join(root, '.dart_tool', 'zfa_check_sandbox', digest),
+    p.join(
+      root,
+      '.dart_tool',
+      'zfa_check_sandbox',
+      '${digest}_${_sandboxNonce()}',
+    ),
   );
-  if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
   sandbox.createSync(recursive: true);
 
   try {
@@ -141,12 +155,23 @@ Future<CheckOutcome> runCheckSandbox({
     );
 
     if (buildRunner) {
-      final build = await processes.run(resolveDartExecutable(), [
-        'run',
-        'build_runner',
-        'build',
-        '--delete-conflicting-outputs',
-      ], workingDirectory: sandbox.path);
+      final ZfaProcessResult build;
+      try {
+        build = await processes.run(
+          resolveDartExecutable(),
+          ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+          workingDirectory: sandbox.path,
+          timeout: buildRunnerTimeout,
+        );
+      } on TimeoutException {
+        return CheckOutcome.fromTrusted(
+          ok: false,
+          report:
+              'check: build_runner did not finish within '
+              '${buildRunnerTimeout.inSeconds}s',
+          sandboxPath: keepSandbox ? sandbox.path : null,
+        );
+      }
       if (build.exitCode != 0) {
         final buildOutput = [
           build.stdout.trim(),
@@ -162,13 +187,30 @@ Future<CheckOutcome> runCheckSandbox({
       }
     }
 
-    final result = await processes.run(resolveDartExecutable(), [
-      'analyze',
-      '--fatal-infos',
-      // Only the planned files: the sandbox now carries a copy of the whole
-      // project library, and a pre-existing app error is not this slice's red.
-      for (final operation in operations) p.join(sandbox.path, operation.path),
-    ], workingDirectory: sandbox.path);
+    final ZfaProcessResult result;
+    try {
+      result = await processes.run(
+        resolveDartExecutable(),
+        [
+          'analyze',
+          '--fatal-infos',
+          // Only the planned files: the sandbox now carries a copy of the whole
+          // project library, and a pre-existing app error is not this slice's red.
+          for (final operation in operations)
+            p.join(sandbox.path, operation.path),
+        ],
+        workingDirectory: sandbox.path,
+        timeout: analyzeTimeout,
+      );
+    } on TimeoutException {
+      return CheckOutcome.fromTrusted(
+        ok: false,
+        report:
+            'check: dart analyze did not finish within '
+            '${analyzeTimeout.inSeconds}s',
+        sandboxPath: keepSandbox ? sandbox.path : null,
+      );
+    }
     final output = [
       result.stdout.trim(),
       result.stderr.trim(),
@@ -179,8 +221,14 @@ Future<CheckOutcome> runCheckSandbox({
       sandboxPath: keepSandbox ? sandbox.path : null,
     );
   } finally {
-    if (!keepSandbox && sandbox.existsSync()) {
-      sandbox.deleteSync(recursive: true);
+    if (!keepSandbox) {
+      try {
+        if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+      } on FileSystemException {
+        // A locked file (a Windows handle, a read-only directory) must not
+        // replace the CheckOutcome this check already computed with a
+        // cleanup error.
+      }
     }
   }
 }
@@ -201,9 +249,23 @@ void _seedProjectLibrary(String root, Directory sandbox) {
   }
 }
 
-/// Whether [pubspec] declares the `build_runner` dev dependency.
-bool _declaresBuildRunner(String pubspec) =>
-    RegExp(r'^\s*build_runner\s*:', multiLine: true).hasMatch(pubspec);
+/// Whether [pubspec] declares `build_runner` under `dev_dependencies`.
+///
+/// Parsed, never matched as text: a `build_runner` line under `dependencies`,
+/// in a comment, or inside a string is not the dev dependency the sandbox
+/// builder needs.
+bool _declaresBuildRunner(String pubspec) {
+  final Object? document;
+  try {
+    document = loadYaml(pubspec);
+  } on YamlException {
+    return false;
+  }
+  if (document is! YamlMap) return false;
+  final devDependencies = document['dev_dependencies'];
+  return devDependencies is YamlMap &&
+      devDependencies.containsKey('build_runner');
+}
 
 /// Copies the project's [name] manifest into [sandbox] when it exists.
 ///
@@ -317,7 +379,7 @@ String _rewrittenPackageConfig(
   return const JsonEncoder.withIndent('  ').convert(decoded);
 }
 
-/// A content digest so a repeated `--check` reuses the same sandbox path.
+/// A content digest so a repeated `--check` of the same plan is recognizable.
 String _digestOf(List<FileOperation> operations) {
   final entries = [
     for (final operation in operations)
@@ -328,3 +390,12 @@ String _digestOf(List<FileOperation> operations) {
       .toString()
       .substring(0, 16);
 }
+
+/// A per-process, per-call suffix keeping concurrent sandboxes apart.
+///
+/// The pid separates processes, the counter separates calls in one isolate,
+/// and the clock separates isolates that start with the same counter.
+int _sandboxCounter = 0;
+
+String _sandboxNonce() =>
+    '$pid-${_sandboxCounter++}-${DateTime.now().microsecondsSinceEpoch}';
