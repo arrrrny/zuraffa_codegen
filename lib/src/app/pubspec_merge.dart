@@ -158,7 +158,24 @@ Map<String, _Section> _sections(List<String> lines) {
       final indent = entry.group(1)!.length;
       open.indent ??= indent;
       if (indent != open.indent) continue;
-      open.entries[_entryKey(entry)] = lines[i];
+      // An entry owns its whole block: the header line plus every following
+      // line indented deeper than it (`sdk:`, `path:`, `git:`, `hosted:` …).
+      // Keeping only the header dropped those children, so a composed
+      // multi-line entry merged as a bare key with a null value.
+      final block = <String>[lines[i]];
+      for (var j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim().isEmpty) {
+          block.add(lines[j]);
+          continue;
+        }
+        if (_indentOf(lines[j]) <= indent) break;
+        block.add(lines[j]);
+      }
+      // Blank lines separate entries; they are not part of the block.
+      while (block.length > 1 && block.last.trim().isEmpty) {
+        block.removeLast();
+      }
+      open.entries[_entryKey(entry)] = block.join('\n');
     }
   }
   if (open != null) {
@@ -175,12 +192,30 @@ String _withTrailingNewline(String text) =>
 String _entryKey(RegExpMatch match) =>
     match.group(2) ?? match.group(3) ?? match.group(4)!;
 
-/// The composed [entry] line, re-indented from its two-space block indent to
-/// the [indent] the existing section uses.
+/// The composed [entry] block, re-indented from its own block indent to the
+/// [indent] the existing section uses.
+///
+/// Every line shifts by the same delta, so a nested child keeps its depth
+/// relative to the header it belongs to.
 String _reindent(String entry, int indent) {
-  final body = entry.startsWith('  ') ? entry.substring(2) : entry.trimLeft();
-  return '${' ' * indent}$body';
+  final lines = entry.split('\n');
+  final base = _indentOf(lines.first);
+  final shifted = <String>[];
+  for (final line in lines) {
+    if (line.trim().isEmpty) {
+      shifted.add('');
+      continue;
+    }
+    final relative = _indentOf(line) - base;
+    shifted.add(
+      '${' ' * (indent + (relative > 0 ? relative : 0))}${line.trimLeft()}',
+    );
+  }
+  return shifted.join('\n');
 }
+
+/// The leading spaces of [line].
+int _indentOf(String line) => line.length - line.trimLeft().length;
 
 /// The trailing comment of [line] (` # keep me`), or the empty string.
 ///
