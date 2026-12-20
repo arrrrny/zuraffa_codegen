@@ -317,6 +317,82 @@ void main() {
       expect(source, contains("code: 'controller.disposed'"));
     });
 
+    test('guards every slice write with a per-slice generation token', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // Two overlapping dispatches race: the slower, earlier call resumes
+      // last and would overwrite the slice the newer call wrote. The token is
+      // taken before the first await, and every write for the slice carries
+      // it so _patchSlice can drop a stale one (issue #1219).
+      expect(
+        source,
+        contains('final Map<String, int> _sliceGenerations = <String, int>{};'),
+      );
+      expect(source, contains('int _nextSliceGeneration(String slice)'));
+      // The counter's exact body: the bump direction and the zero floor are
+      // both load-bearing (a descending or unseeded counter still "works" at
+      // runtime, so only the emitted text pins them).
+      expect(
+        source,
+        contains('final int next = (_sliceGenerations[slice] ?? 0) + 1;'),
+      );
+      expect(source, contains('_sliceGenerations[slice] = next;'));
+      expect(source, contains('return next;'));
+      final token = source.indexOf(
+        "final int generation = _nextSliceGeneration('activeSlice');",
+      );
+      expect(token, isNonNegative);
+      expect(token, lessThan(source.indexOf('await')));
+      expect(
+        RegExp(r"_patchSlice\('activeSlice', generation, \(ui\) \{")
+            .allMatches(source),
+        hasLength(3),
+        reason: 'loading, settled and failed writes must all be guarded',
+      );
+      expect(
+        source,
+        contains('if (_sliceGenerations[slice] != generation) return;'),
+      );
+      expect(source, contains('patchUiState(patch);'));
+      // `patchUiState` keeps its one-argument public shape: a consumer's
+      // controller test drives it after dispose, so the guard belongs to
+      // `_patchSlice` beside it, never in that signature (issue #1219).
+      expect(source, contains('void patchUiState('));
+      expect(source, isNot(contains("patchUiState('")));
+    });
+
+    test('a shared slice serializes both intents through one counter', () {
+      const shared = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+          ),
+          VpcIntent(
+            name: 'CancelAgent',
+            usecase: 'CancelAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+          ),
+        ],
+      );
+      final source = ControllerPlugin().emitController(shared);
+
+      // The key is the slice, not the intent: a prompt and a cancel write the
+      // same `activeSlice`, so the later dispatch must invalidate the earlier
+      // one whatever handler it came from.
+      expect(
+        RegExp(r"final int generation = _nextSliceGeneration\('activeSlice'\);")
+            .allMatches(source),
+        hasLength(2),
+      );
+      expect(source, isNot(contains("_nextSliceGeneration('cancelSlice')")));
+    });
+
     test('is deterministic', () {
       expect(
         ControllerPlugin().emitController(feature),
