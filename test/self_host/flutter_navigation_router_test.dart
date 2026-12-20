@@ -71,9 +71,7 @@ void main() {
       expect(source, contains('_stack.removeAt(index);'));
       expect(
         source,
-        contains(
-          '_navigationGeneration++;\n          _stack.removeAt(index);',
-        ),
+        contains('_navigationGeneration++;\n          _stack.removeAt(index);'),
         reason: 'the page removal must supersede an in-flight redirect',
       );
     });
