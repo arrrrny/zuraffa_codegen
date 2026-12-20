@@ -115,7 +115,8 @@ for (var attempt = 0; attempt < 8; attempt++) {
         continue;
       }
       // A live rival. The OLDEST claim wins, so a simultaneous claim resolves
-      // to exactly one owner instead of every claimant backing off at once.
+      // to exactly one owner; an equal timestamp is retried with a fresh
+      // token instead of being decided in one pass.
       final FileStat rivalStat;
       try {
         rivalStat = await entity.stat();
@@ -156,7 +157,12 @@ for (var attempt = 0; attempt < 8; attempt++) {
         // already returned (only this one must). Retry after a jittered
         // pause with a fresh token: its later timestamp tells the two
         // apart on the next scan, where a surviving rival is older.
-        retryAfter = Duration(milliseconds: 3 + socket.port % 17);
+        // The pause grows with the attempt: a fixed 3-19 ms jitter can be
+        // shorter than a coarse filesystem mtime tick, repeating the tie
+        // until the attempt budget is exhausted.
+        retryAfter = Duration(
+          milliseconds: (3 + socket.port % 17) * (attempt + 1),
+        );
         break;
       }
     }

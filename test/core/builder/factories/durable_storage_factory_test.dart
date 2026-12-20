@@ -367,11 +367,10 @@ void main() {
           contains('final age = rivalCreated.compareTo(claimCreated);'),
         );
         expect(source, contains('if (age < 0) {'));
+        expect(source, contains('retryAfter = Duration('));
         expect(
           source,
-          contains(
-            'retryAfter = Duration(milliseconds: 3 + socket.port % 17);',
-          ),
+          contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
         );
         expect(source, contains('await Future<void>.delayed(retryAfter);'));
         expect(source, contains('if (retryAfter != null) {'));
@@ -2805,6 +2804,75 @@ void main() {
           } on FileSystemException {
             // Already gone.
           }
+        },
+      );
+
+      test(
+        'a tied rival that backs off on the retry lets the claimant acquire',
+        () async {
+          final dir = await _freshDir('zfa_owner_retry_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // The rival answers, but on its FIRST probe it pins its timestamp to
+          // the claimant's token (the undecidable window) and on the SECOND it
+          // drops its token and exits. The claimant's retry must then ACQUIRE:
+          // a tie that turned into a permanent refusal, or a retry that
+          // exhausted its attempts, would fail here instead of passing.
+          final rival = await bindHighestPort();
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          var probes = 0;
+          var pinned = false;
+          rival.listen((client) {
+            try {
+              if (probes++ == 0) {
+                final others = Directory(File(lockPath).parent.path)
+                    .listSync()
+                    .whereType<File>()
+                    .where(
+                      (entry) =>
+                          entry.path.startsWith(tokenPrefix) &&
+                          entry.path != rivalToken.path,
+                    )
+                    .toList();
+                if (others.length == 1) {
+                  rivalToken.setLastModifiedSync(
+                    others.single.lastModifiedSync(),
+                  );
+                  pinned = true;
+                }
+                client.write(lockPath);
+              } else {
+                try {
+                  rivalToken.deleteSync();
+                } on FileSystemException {
+                  // Already gone.
+                }
+                rival.close().ignore();
+              }
+            } on Object {
+              // The probe is already gone.
+            }
+            client.close().ignore();
+          });
+
+          final storage = await backend.openStorage(backingFile);
+          expect(pinned, isTrue, reason: 'the rival tied with the claimant');
+          expect(
+            probes,
+            greaterThanOrEqualTo(2),
+            reason: 'the claimant retried the tie instead of refusing it',
+          );
+          await backend.closeStorage(storage);
         },
       );
     });
