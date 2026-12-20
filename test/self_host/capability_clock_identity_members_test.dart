@@ -69,6 +69,19 @@ void main() {
       expect(source, contains("'kern.bootsessionuuid'"));
       expect(source, contains('isLinux: isLinux,'));
       expect(source, contains('isMacOS: isMacOS,'));
+      // #1198: the boot session UUID is constant for the process lifetime,
+      // so the constructor reads ONE cached static final instead of running
+      // the blocking sysctl probe on every instantiation.
+      expect(
+        source,
+        contains('static final String _cachedBootId = _bootId();'),
+      );
+      expect(
+        source,
+        contains(
+          r"ownerId = ownerId ?? '${Platform.localHostname}-$pid-$_cachedBootId'",
+        ),
+      );
     });
 
     test('clockScheduler schedules against the injected ClockService', () {
@@ -79,6 +92,26 @@ void main() {
       expect(source, contains('CancellationToken()'));
       expect(source, contains('Stream<DateTime> tick(Duration period)'));
       expect(source, contains('async*'));
+      // #1198: tick validates the period SYNCHRONOUSLY (it is not an
+      // `async*` method itself), so a zero/negative period throws at call
+      // time instead of spinning the generator once it is listened to.
+      expect(
+        source,
+        isNot(contains('Stream<DateTime> tick(Duration period) async*')),
+      );
+      expect(source, contains('if (period <= Duration.zero) {'));
+      expect(
+        source,
+        contains(
+          "throw ArgumentError.value(period, 'period', "
+          "'must be greater than Duration.zero');",
+        ),
+      );
+      expect(source, contains('return _tick(period);'));
+      expect(
+        source,
+        contains('Stream<DateTime> _tick(Duration period) async*'),
+      );
       expect(source, contains('await Future.any<void>(<Future<void>>['));
       expect(source, contains('_clock.sleep(delay)'));
       expect(source, contains('cancellation.onCancel'));
