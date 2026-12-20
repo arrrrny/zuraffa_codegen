@@ -392,12 +392,18 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
 
   /// The `T` type parameter every container registration/resolve method
   /// carries, bounded by [bound].
-  TypeReference _entityTypeParameter({String bound = 'ZorphyEntityBase'}) =>
-      TypeReference(
-        (t) => t
-          ..symbol = 'T'
-          ..bound = refer(bound),
-      );
+  ///
+  /// The default is `ZorphyEntityBase<Object?>`, the bound
+  /// `ZfaStoreAdapter<T>` itself declares: a raw `ZorphyEntityBase` reads as
+  /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
+  /// (zuraffa_codegen#1225).
+  TypeReference _entityTypeParameter({
+    String bound = 'ZorphyEntityBase<Object?>',
+  }) => TypeReference(
+    (t) => t
+      ..symbol = 'T'
+      ..bound = refer(bound),
+  );
 
   /// The principal-key type parameter `K` of the sync-outbox methods.
   TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');

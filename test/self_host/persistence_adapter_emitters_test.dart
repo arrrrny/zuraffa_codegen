@@ -78,11 +78,10 @@ void main() {
     final source = factory.emitPersistentAdapterBase('9.9.9');
     expect(
       source,
-      contains(
-        'abstract base class PersistentStoreDataSource<T extends '
-        'ZorphyEntityBase>',
-      ),
+      contains('T extends ZorphyEntityBase<Object?>'),
+      reason: 'the adapter bound must be explicit, never raw (#1225)',
     );
+    expect(source, isNot(contains('ZorphyEntityBase>')));
     expect(source, contains('implements ZfaStoreAdapter<T>'));
     expect(source, contains('Future<void> dispose() async {'));
     expect(source, contains('Future<R> _serialized<R>('));

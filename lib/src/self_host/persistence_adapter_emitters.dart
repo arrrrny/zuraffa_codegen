@@ -125,10 +125,15 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   }
 
   /// The generic entity type parameter every adapter declares.
+  ///
+  /// Bounded `ZorphyEntityBase<Object?>`, exactly the bound
+  /// `ZfaStoreAdapter<T>` declares: the raw `ZorphyEntityBase` reads as
+  /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
+  /// (zuraffa_codegen#1225).
   TypeReference _entityType() => TypeReference(
     (t) => t
       ..symbol = 'T'
-      ..bound = refer('ZorphyEntityBase', zorphyAnnotationUrl),
+      ..bound = refer('ZorphyEntityBase<Object?>', zorphyAnnotationUrl),
   );
 
   /// The fields an adapter holds: the store port and the watch registry

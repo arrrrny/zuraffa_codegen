@@ -123,9 +123,14 @@ void main() {
       expect(sources[1], contains('final generation = _generation;'));
       expect(
         sources[1],
-        contains('_enqueue(() => _persist(store, key, value, generation));'),
+        contains(
+          'unawaited(_enqueue(() => _persist(store, key, value, generation)));',
+        ),
       );
-      expect(sources[2], contains('_enqueue(() => _clearStore(store, keys));'));
+      expect(
+        sources[2],
+        contains('unawaited(_enqueue(() => _clearStore(store, keys)));'),
+      );
     });
   });
 }

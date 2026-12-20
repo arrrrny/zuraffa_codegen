@@ -97,7 +97,7 @@ void main() {
     expect(body, contains('_mutations[identity] ?? Future<void>.value()'));
     expect(body, contains('_barrier'));
     expect(body, contains('_mutations[identity] = tail;'));
-    expect(body, contains('_mutations.remove(identity);'));
+    expect(body, contains('unawaited(_mutations.remove(identity));'));
   });
 
   test(
