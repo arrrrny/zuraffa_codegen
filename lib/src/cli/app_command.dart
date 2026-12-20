@@ -29,6 +29,7 @@ import '../core/transaction/file_operation.dart';
 import '../plugins/package/package_plugin.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
+import 'proof_header_skew.dart';
 
 /// The manifest file name the command reads.
 const String appManifestFileName = '.zfa.json';
@@ -174,7 +175,19 @@ CliCommand appCommand() => CliCommand(
           document,
           source: appManifestFileName,
         );
-        operations = const AppCompositionFactory().emit(manifest).operations;
+        // The tree decides what the emission may import and which kernel its
+        // proof headers must name: a composed app's pubspec.lock is the
+        // resolution its own analyze/manifest gates read back.
+        final pubspec = File(p.join(root, 'pubspec.yaml'));
+        operations = const AppCompositionFactory()
+            .emit(
+              manifest,
+              coreVersion: lockedCoreVersion(root),
+              declaredDependencies: pubspec.existsSync()
+                  ? declaredDependencies(pubspec.readAsStringSync())
+                  : const <String>{},
+            )
+            .operations;
         displayName = manifest.name;
         persistence = manifest.persistence.name;
         packageModeId = null;
