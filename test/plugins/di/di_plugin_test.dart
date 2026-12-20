@@ -248,6 +248,41 @@ void main() {
       expect(capabilityFlat, contains('toIntent: (intent, result) => intent'));
     });
 
+    test('names the app-emitted bootstrap when the tree carries one', () async {
+      fs.seed(
+        'lib/src/app/demo_app_bootstrap.dart',
+        'final class ZuraffaBootstrap {}',
+      );
+
+      final plan = await DiPlugin(entities: [_product()]).plan(generation);
+      final composition = plan.operations
+          .singleWhere((o) => o.path.endsWith('app_composition.dart'))
+          .content!;
+
+      // The app's bootstrap is the type an application boot value has; the
+      // kernel import narrows to the registry the module hook names.
+      expect(composition, contains("import '../app/demo_app_bootstrap.dart';"));
+      expect(
+        composition,
+        contains("import 'package:zuraffa/zuraffa.dart' show ZfaTypeRegistry;"),
+      );
+      expect(composition, isNot(contains('hide ZuraffaBootstrap')));
+    });
+
+    test(
+      'keeps the kernel bootstrap when no app bootstrap was emitted',
+      () async {
+        final plan = await DiPlugin(entities: [_product()]).plan(generation);
+        final composition = plan.operations
+            .singleWhere((o) => o.path.endsWith('app_composition.dart'))
+            .content!;
+
+        expect(composition, contains("import 'package:zuraffa/zuraffa.dart';"));
+        expect(composition, isNot(contains('hide ZuraffaBootstrap')));
+        expect(composition, isNot(contains("import '../app/")));
+      },
+    );
+
     test('snake-cases every internal capital of a capability name', () {
       // The first letter is lower-cased without a leading separator, and each
       // later upper-case letter is a word boundary — including the edges of the
