@@ -114,6 +114,12 @@ Class _routerDelegateClass() {
         navField('_navigatorKey', navigatorKey),
         navField('_deepLinks', refer('ZfaDeepLinkBuffer')),
         navField(
+          '_replaying',
+          refer('bool'),
+          assignment: const Code('false'),
+          finalField: false,
+        ),
+        navField(
           '_stack',
           navType('List', [refer('_StackEntry')]),
           assignment: const Code('<_StackEntry>[]'),
@@ -533,11 +539,11 @@ List<Method> tabShellMethods() => <Method>[
       '  // the location: keep the current valid location instead.\n'
       '  return;\n'
       '}\n'
-      'final rawQuery = Uri.parse(currentState.location).query;\n'
+      "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
       "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
       'final previous = _stack.last;\n'
       'try {\n'
-      "  final redirected = await _redirect('\$location\$query');\n"
+      "  final redirected = await _redirect(_resolve('\$location\$query').state);\n"
       '  if (_disposed ||\n'
       '      serial != _selectionSerial ||\n'
       '      !identical(_stack.last, previous)) {\n'
@@ -546,7 +552,7 @@ List<Method> tabShellMethods() => <Method>[
       '  _currentTab = _tabIndexFor(redirected) ?? _currentTab;\n'
       '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirected);\n'
       '  _notify();\n'
-      '} catch (error, stackTrace) {\n'
+      '} on Object catch (error, stackTrace) {\n'
       '  if (!_states.isClosed) {\n'
       '    _states.addError(error, stackTrace);\n'
       '  }\n'
@@ -588,7 +594,7 @@ List<Method> tabShellMethods() => <Method>[
       '  // the branch location: hand the builder the real shell state.\n'
       '  return owner;\n'
       '}\n'
-      'final query = Uri.parse(owner.location).query;\n'
+      "final query = Uri.tryParse(owner.location)?.query ?? '';\n"
       'return _withMatch(\n'
       "  query.isEmpty ? expanded : '\$expanded?\$query',\n"
       '  tab.path,\n'

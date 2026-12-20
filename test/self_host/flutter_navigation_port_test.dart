@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
 
+import '../support/untyped_catch.dart';
+
 /// The `ZfaNavigationPort` half of the emitted router delegate (issue #769).
 void main() {
   String emit() => CodeBuilderFactory.emit(
@@ -67,11 +69,19 @@ void main() {
       expect(
         source,
         contains(
-          'Future<ZfaRouteState> _redirect(String location, [int depth = 0]) async',
+          'Future<ZfaRouteState> _redirect(ZfaRouteState state, {int depth = 0}) async',
         ),
       );
-      expect(source, contains('return _redirect(fallback, depth + 1);'));
-      expect(source, contains('return _redirect(next, depth + 1);'));
+      expect(
+        source,
+        contains(
+          'return _redirect(_resolve(fallback).state, depth: depth + 1);',
+        ),
+      );
+      expect(
+        source,
+        contains('return _redirect(_resolve(next).state, depth: depth + 1);'),
+      );
       expect(source, contains('if (depth >= _maxRedirects) {'));
     });
 
@@ -116,17 +126,17 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration.location);'),
+        contains('final redirected = await _redirect(configuration);'),
       );
-      expect(source, contains('_commit(redirected);'));
+      expect(source, contains('redirected.copyWith('));
+      expect(source, contains('ingress: configuration.ingress,'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(configuration.location));')),
       );
-      expect(
-        source,
-        contains("final redirected = await _redirect('\$location\$query');"),
-      );
+      expect(source, contains("final state = _stateFor('\$location\$query');"));
+      expect(source, contains('final state = _stateFor('));
+      expect(source, contains('final redirected = await _redirect(state);'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
@@ -141,6 +151,16 @@ void main() {
       final source = emit();
       expect(source, contains('if (state == _stack.last.state) {'));
       expect(source, contains('_stack[_stack.length - 1] = _StackEntry('));
+    });
+
+    test('replays every parked link and parks a deep link until ready', () {
+      final source = emit();
+      expect(source, contains('while (!_disposed) {'));
+      expect(source, contains('await setNewRoutePath(next);'));
+      expect(
+        source,
+        contains('_commit(_resolve(_deepLinks.park(parked)).state);'),
+      );
     });
 
     test('a deep link keeps its ingress and source URI', () {
@@ -158,6 +178,10 @@ void main() {
         parseString(content: emit(), throwIfDiagnostics: false).errors,
         isEmpty,
       );
+    });
+
+    test('emits no untyped catch clause', () {
+      expectNoUntypedCatch(emit());
     });
   });
 }

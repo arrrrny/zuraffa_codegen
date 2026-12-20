@@ -83,7 +83,9 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('final rawQuery = Uri.parse(currentState.location).query;'),
+        contains(
+          "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';",
+        ),
       );
       expect(source, contains('final previous = _stack.last;'));
       expect(source, contains('serial != _selectionSerial'));
@@ -131,7 +133,9 @@ void main() {
       );
       expect(
         source,
-        contains("final redirected = await _redirect('\$location\$query');"),
+        contains(
+          "final redirected = await _redirect(_resolve('\$location\$query').state);",
+        ),
       );
       expect(
         source,

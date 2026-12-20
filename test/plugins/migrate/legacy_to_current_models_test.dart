@@ -1,12 +1,12 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_models.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_models.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 /// The value types the v7 -> v8 codemod reports with.
 void main() {
-  group('V7ToV8Edit', () {
+  group('LegacyToCurrentEdit', () {
     test('end is the exclusive offset', () {
-      const edit = V7ToV8Edit(
+      const edit = LegacyToCurrentEdit(
         offset: 10,
         length: 4,
         replacement: 'v8',
@@ -17,8 +17,8 @@ void main() {
     });
   });
 
-  group('V7ToV8Diagnostic', () {
-    const diagnostic = V7ToV8Diagnostic(
+  group('LegacyToCurrentDiagnostic', () {
+    const diagnostic = LegacyToCurrentDiagnostic(
       rule: BoundaryRule.noHivePersistence,
       line: 3,
       column: 7,
@@ -42,9 +42,9 @@ void main() {
     });
   });
 
-  group('V7ToV8FileResult', () {
+  group('LegacyToCurrentFileResult', () {
     test('changed compares output with input', () {
-      const unchanged = V7ToV8FileResult(
+      const unchanged = LegacyToCurrentFileResult(
         path: 'lib/a.dart',
         input: 'void main() {}',
         output: 'void main() {}',
@@ -53,12 +53,12 @@ void main() {
       );
       expect(unchanged.changed, isFalse);
 
-      final changed = V7ToV8FileResult(
+      final changed = LegacyToCurrentFileResult(
         path: 'lib/a.dart',
         input: 'void main() {}',
         output: 'void main() { }',
         edits: const [
-          V7ToV8Edit(
+          LegacyToCurrentEdit(
             offset: 11,
             length: 0,
             replacement: ' ',
@@ -72,12 +72,12 @@ void main() {
     });
 
     test('reportLines lists edits then diagnostics', () {
-      const result = V7ToV8FileResult(
+      const result = LegacyToCurrentFileResult(
         path: 'lib/a.dart',
         input: 'in',
         output: 'out',
         edits: [
-          V7ToV8Edit(
+          LegacyToCurrentEdit(
             offset: 0,
             length: 2,
             replacement: 'out',
@@ -86,7 +86,7 @@ void main() {
           ),
         ],
         diagnostics: [
-          V7ToV8Diagnostic(
+          LegacyToCurrentDiagnostic(
             rule: BoundaryRule.noHivePersistence,
             line: 2,
             column: 1,

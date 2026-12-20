@@ -5,7 +5,7 @@
 /// module carries the one table of removed symbols and their v8 replacements,
 /// and a scanner that finds them through the analyzer AST (AGENTS.md rule 1:
 /// never a regex over source, so a name in a comment or a string is not a hit).
-/// `zfa migrate` and `zfa doctor` both render [V7MigrationFinding]s.
+/// `zfa migrate` and `zfa doctor` both render [LegacyMigrationFinding]s.
 library;
 
 import 'dart:io';
@@ -17,9 +17,9 @@ import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 
 /// One removed v7 symbol and the v8 symbol that replaces it.
-final class V7SymbolMigration {
+final class LegacySymbolMigration {
   /// Creates a mapping entry.
-  const V7SymbolMigration({
+  const LegacySymbolMigration({
     required this.v7,
     required this.v8,
     required this.hint,
@@ -38,48 +38,48 @@ final class V7SymbolMigration {
   final String hint;
 
   /// Every removed symbol the v8 line documents, in table order.
-  static const List<V7SymbolMigration> all = <V7SymbolMigration>[
-    V7SymbolMigration(
+  static const List<LegacySymbolMigration> all = <LegacySymbolMigration>[
+    LegacySymbolMigration(
       v7: 'QueryParams',
       v8: 'ZfaQuery',
       hint: 'build a ZfaQuery<T> (or ZorphyFilter) for typed queries',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'UpdateParams',
       v8: 'ZorphyPatch',
       hint: 'updates are Zorphy patches: a ZorphyPatch or entity.copyWith',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'PackageModule',
       v8: 'ZfaModule',
       hint: 'modules are ZfaModule (id, dependsOn, configure, start, stop)',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'ZuraffaDIContainer',
       v8: 'AppComposition',
       hint: 'compose through AppComposition / AppCompositionFactory',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'CancelToken',
       v8: 'ZfaContext',
       hint: 'cancellation is ZfaContext.throwIfCancelled()',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'UnauthorizedFailure',
       v8: 'UnauthenticatedFailure',
       hint: 'the failure was renamed to UnauthenticatedFailure',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'Result.success',
       v8: 'Result.ok',
       hint: 'the success constructor is Result.ok',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'Result.failure',
       v8: 'Result.err',
       hint: 'the failure constructor is Result.err',
     ),
-    V7SymbolMigration(
+    LegacySymbolMigration(
       v7: 'GetIt.instance',
       v8: 'ZfaScope',
       hint: 'resolve from ZfaScope / ZfaContainer instead of GetIt',
@@ -87,7 +87,7 @@ final class V7SymbolMigration {
   ];
 
   /// The entry for [symbol], or `null` when it is not a removed v7 symbol.
-  static V7SymbolMigration? forSymbol(String symbol) {
+  static LegacySymbolMigration? forSymbol(String symbol) {
     for (final migration in all) {
       if (migration.v7 == symbol) return migration;
     }
@@ -96,7 +96,7 @@ final class V7SymbolMigration {
 
   @override
   bool operator ==(Object other) =>
-      other is V7SymbolMigration &&
+      other is LegacySymbolMigration &&
       other.v7 == v7 &&
       other.v8 == v8 &&
       other.hint == hint;
@@ -111,9 +111,9 @@ final class V7SymbolMigration {
 }
 
 /// One removed v7 symbol found in a source file.
-final class V7MigrationFinding {
+final class LegacyMigrationFinding {
   /// Creates a finding.
-  const V7MigrationFinding({
+  const LegacyMigrationFinding({
     required this.path,
     required this.line,
     required this.migration,
@@ -126,7 +126,7 @@ final class V7MigrationFinding {
   final int line;
 
   /// The removed symbol and its replacement.
-  final V7SymbolMigration migration;
+  final LegacySymbolMigration migration;
 
   /// The removed v7 symbol.
   String get v7 => migration.v7;
@@ -136,7 +136,7 @@ final class V7MigrationFinding {
 
   @override
   bool operator ==(Object other) =>
-      other is V7MigrationFinding &&
+      other is LegacyMigrationFinding &&
       other.path == path &&
       other.line == line &&
       other.migration == migration;
@@ -153,19 +153,19 @@ final class V7MigrationFinding {
 }
 
 /// Finds removed v7 symbols in Dart sources.
-final class V7MigrationScanner {
+final class LegacyMigrationScanner {
   /// Creates a scanner.
-  const V7MigrationScanner();
+  const LegacyMigrationScanner();
 
   /// Scans every `.dart` file under [root], recursively.
   ///
   /// Hidden directories (`.dart_tool`, `.git`, …), `build/` output and
   /// non-Dart files are skipped. The result is sorted by path, then line. A
   /// missing [root] scans nothing.
-  List<V7MigrationFinding> scanDirectory(String root) {
+  List<LegacyMigrationFinding> scanDirectory(String root) {
     final directory = Directory(root);
-    if (!directory.existsSync()) return const <V7MigrationFinding>[];
-    final findings = <V7MigrationFinding>[];
+    if (!directory.existsSync()) return const <LegacyMigrationFinding>[];
+    final findings = <LegacyMigrationFinding>[];
     for (final path in _dartFiles(directory)) {
       final source = File(path).readAsStringSync();
       findings.addAll(
@@ -186,12 +186,12 @@ final class V7MigrationScanner {
   ///
   /// A source that does not fully parse still yields the references the
   /// analyzer recovered, so a half-migrated file is still diagnosable.
-  List<V7MigrationFinding> scanSource({
+  List<LegacyMigrationFinding> scanSource({
     required String path,
     required String source,
   }) {
     final parsed = parseString(content: source, throwIfDiagnostics: false);
-    final visitor = _V7Visitor(path: path, lineInfo: parsed.lineInfo);
+    final visitor = _LegacySymbolVisitor(path: path, lineInfo: parsed.lineInfo);
     parsed.unit.accept(visitor);
     return visitor.findings;
   }
@@ -222,12 +222,12 @@ final class V7MigrationScanner {
 }
 
 /// Records references to removed v7 symbols, once per symbol per line.
-final class _V7Visitor extends RecursiveAstVisitor<void> {
-  _V7Visitor({required this.path, required this.lineInfo});
+final class _LegacySymbolVisitor extends RecursiveAstVisitor<void> {
+  _LegacySymbolVisitor({required this.path, required this.lineInfo});
 
   final String path;
   final LineInfo lineInfo;
-  final List<V7MigrationFinding> findings = <V7MigrationFinding>[];
+  final List<LegacyMigrationFinding> findings = <LegacyMigrationFinding>[];
   final Set<String> _seen = <String>{};
 
   /// Records a removed symbol at [offset], then continues the traversal.
@@ -238,12 +238,12 @@ final class _V7Visitor extends RecursiveAstVisitor<void> {
   /// only signal is a compile error in some shapes and none in others).
   void _record(String symbol, int offset, void Function() next) {
     next();
-    final migration = V7SymbolMigration.forSymbol(symbol);
+    final migration = LegacySymbolMigration.forSymbol(symbol);
     if (migration == null) return;
     final line = lineInfo.getLocation(offset).lineNumber;
     if (!_seen.add('$line:$symbol')) return;
     findings.add(
-      V7MigrationFinding(path: path, line: line, migration: migration),
+      LegacyMigrationFinding(path: path, line: line, migration: migration),
     );
   }
 

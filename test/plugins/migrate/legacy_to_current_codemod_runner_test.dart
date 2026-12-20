@@ -1,12 +1,12 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 
 /// Pairing test for the single-pass rewriting visitor
-/// (`v7_to_v8_codemod_runner.dart`, AGENTS.md rule 11).
+/// (`legacy_to_current_codemod_runner.dart`, AGENTS.md rule 11).
 void main() {
-  const codemod = V7ToV8Codemod();
+  const codemod = LegacyToCurrentCodemod();
 
-  V7ToV8FileResult migrate(String source) =>
+  LegacyToCurrentFileResult migrate(String source) =>
       codemod.migrate(path: 'lib/app/download.dart', source: source);
 
   test('migrates provider lookups and value providers to ZfaScope', () {

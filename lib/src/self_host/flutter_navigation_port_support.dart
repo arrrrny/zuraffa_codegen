@@ -1,0 +1,291 @@
+/// The private resolution and bookkeeping helpers of the emitted router
+/// delegate's navigation port.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import 'flutter_navigation_support.dart';
+
+/// The helper half of `ZfaRouterDelegate`'s navigation port: matching,
+/// resolution, redirects, stack commits, tab selection and notification.
+List<Method> navigationPortSupportMethods() {
+  final result = navType('Result', [refer('void'), refer('AppFailure')]);
+  final pathParameters = navType('Map', [refer('String'), refer('String')]);
+  return <Method>[
+    navMethod(
+      '_disposedFailure',
+      returns: result,
+      body: const Code(
+        'return Result<void, AppFailure>.err(\n'
+        "  AppFailure.unexpected(message: 'the navigation port is disposed'),\n"
+        ');',
+      ),
+    ),
+    navMethod(
+      '_lookup',
+      returns: navNullable(refer('_NamedMatch')),
+      required: [navParam('name', refer('String'))],
+      body: const Code(
+        'for (final destination in _destinations) {\n'
+        '  if (destination.name == name) {\n'
+        '    return _NamedMatch(_destinationPatterns[destination]!, null);\n'
+        '  }\n'
+        '  for (var index = 0; index < destination.tabs.length; index++) {\n'
+        '    final tab = destination.tabs[index];\n'
+        '    if (tab.name == name) {\n'
+        '      return _NamedMatch(_tabPatterns[tab]!, index);\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'return null;',
+      ),
+    ),
+    navMethod(
+      '_shellOf',
+      returns: navNullable(refer('ZfaDestination')),
+      required: [navParam('state', refer('ZfaRouteState'))],
+      body: const Code(
+        'for (final destination in _destinations) {\n'
+        '  if (!destination.isTabShell) {\n'
+        '    continue;\n'
+        '  }\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
+        '    return destination;\n'
+        '  }\n'
+        '  for (final tab in destination.tabs) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
+        '      return destination;\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'return null;',
+      ),
+    ),
+    navMethod(
+      '_destinationFor',
+      returns: navNullable(refer('ZfaDestination')),
+      required: [navParam('state', refer('ZfaRouteState'))],
+      body: const Code(
+        'for (final destination in _destinations) {\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
+        '    return destination;\n'
+        '  }\n'
+        '  for (final tab in destination.tabs) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
+        '      return destination;\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'return null;',
+      ),
+    ),
+    navMethod(
+      '_activeTabNavigator',
+      returns: navNullable(navType('NavigatorState')),
+      body: const Code(
+        'final destination = _destinationFor(currentState);\n'
+        'if (destination == null || !destination.isTabShell) {\n'
+        '  return null;\n'
+        '}\n'
+        'final index = _currentTab.clamp(0, destination.tabs.length - 1);\n'
+        'return _tabKeys[destination.tabs[index].name]?.currentState;',
+      ),
+    ),
+    navMethod(
+      '_resolve',
+      returns: refer('_ResolvedMatch'),
+      required: [navParam('location', refer('String'))],
+      body: const Code(
+        'final match = _match(location);\n'
+        'if (match != null) {\n'
+        '  return match;\n'
+        '}\n'
+        'final state = _stateFor(location);\n'
+        'if (state == null) {\n'
+        '  return _ResolvedMatch(\n'
+        "    ZfaRouteState(location: location, path: '', matchedLocation: ''),\n"
+        '    null,\n'
+        '    null,\n'
+        '  );\n'
+        '}\n'
+        'return _ResolvedMatch(\n'
+        '  state.copyWith(\n'
+        '    path: _uriPath(Uri.parse(location)),\n'
+        '    matchedLocation: _uriPath(Uri.parse(location)),\n'
+        '  ),\n'
+        '  null,\n'
+        '  null,\n'
+        ');',
+      ),
+    ),
+    navMethod(
+      '_redirect',
+      returns: navType('Future', [refer('ZfaRouteState')]),
+      required: [navParam('state', refer('ZfaRouteState'))],
+      named: [
+        Parameter(
+          (p) => p
+            ..name = 'depth'
+            ..named = true
+            ..type = refer('int')
+            ..defaultTo = const Code('0'),
+        ),
+      ],
+      async: true,
+      body: const Code(
+        'final match = _match(state.location);\n'
+        'if (match == null) {\n'
+        '  final fallback = notFoundPath;\n'
+        '  if (fallback == null || state.location == fallback) {\n'
+        '    return state;\n'
+        '  }\n'
+        '  if (depth >= _maxRedirects) {\n'
+        '    return _resolve(fallback).state;\n'
+        '  }\n'
+        '  return _redirect(_resolve(fallback).state, depth: depth + 1);\n'
+        '}\n'
+        'final redirect = match.redirect;\n'
+        'if (redirect == null) {\n'
+        '  return match.state;\n'
+        '}\n'
+        'final next = await redirect(match.state, context);\n'
+        'if (next == null) {\n'
+        '  return match.state;\n'
+        '}\n'
+        'if (depth >= _maxRedirects) {\n'
+        '  return _resolve(next).state;\n'
+        '}\n'
+        'return _redirect(_resolve(next).state, depth: depth + 1);',
+      ),
+    ),
+    navMethod(
+      '_match',
+      returns: navNullable(refer('_ResolvedMatch')),
+      required: [navParam('location', refer('String'))],
+      body: const Code(
+        'for (final destination in _destinations) {\n'
+        '  final values = _destinationPatterns[destination]!.match(location);\n'
+        '  if (values != null) {\n'
+        '    return _ResolvedMatch(\n'
+        '      _withMatch(location, destination.path, values),\n'
+        '      destination.redirect,\n'
+        '      null,\n'
+        '    );\n'
+        '  }\n'
+        '  for (var index = 0; index < destination.tabs.length; index++) {\n'
+        '    final tab = destination.tabs[index];\n'
+        '    final tabValues = _tabPatterns[tab]!.match(location);\n'
+        '    if (tabValues != null) {\n'
+        '      return _ResolvedMatch(\n'
+        '        _withMatch(location, tab.path, tabValues),\n'
+        '        tab.redirect ?? destination.redirect,\n'
+        '        index,\n'
+        '      );\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'return null;',
+      ),
+    ),
+    navMethod(
+      '_withMatch',
+      returns: refer('ZfaRouteState'),
+      required: [
+        navParam('location', refer('String')),
+        navParam('path', refer('String')),
+        navParam('values', pathParameters),
+      ],
+      named: [
+        Parameter(
+          (p) => p
+            ..name = 'from'
+            ..named = true
+            ..type = navNullable(refer('ZfaRouteState')),
+        ),
+      ],
+      body: Block.of([
+        declareFinal('uri')
+            .assign(
+              refer('Uri')
+                  .property('tryParse')
+                  .call([refer('location')])
+                  .ifNullThen(refer('Uri').call([])),
+            )
+            .statement,
+        refer('ZfaRouteState')
+            .newInstance([], {
+              'location': refer('location'),
+              'path': refer('path'),
+              'matchedLocation': refer('_uriPath').call([refer('uri')]),
+              'pathParameters': refer('values'),
+              'queryParameters': refer('uri').property('queryParameters'),
+              'ingress': refer('from')
+                  .nullSafeProperty('ingress')
+                  .ifNullThen(refer('ZfaRouteIngress').property('navigation')),
+              'sourceUri': refer('from').nullSafeProperty('sourceUri'),
+            })
+            .returned
+            .statement,
+      ]),
+    ),
+    navMethod(
+      '_commit',
+      returns: refer('void'),
+      required: [navParam('state', refer('ZfaRouteState'))],
+      body: Block.of([
+        const Code(
+          '// A commit that changes nothing would still replace the entry\n'
+          '// and notify, invalidating every pending guard await.\n'
+          'if (state == _stack.last.state) {\n'
+          '  return;\n'
+          '}',
+        ),
+        refer('_currentTab')
+            .assign(
+              refer('_tabIndexFor')
+                  .call([refer('state')])
+                  .ifNullThen(refer('_currentTab')),
+            )
+            .statement,
+        const Code(
+          '_stack[_stack.length - 1] = _StackEntry(_stack.last.id, state);',
+        ),
+        refer('_notify').call([]).statement,
+      ]),
+    ),
+    navMethod(
+      '_selectTab',
+      returns: refer('void'),
+      required: [navParam('index', refer('int'))],
+      body: const Code(
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '// A later tap supersedes an earlier pending guard.\n'
+        'final serial = ++_selectionSerial;\n'
+        'final destination = _destinationFor(currentState);\n'
+        'if (destination == null || !destination.isTabShell) {\n'
+        '  return;\n'
+        '}\n'
+        'final clamped = index.clamp(0, destination.tabs.length - 1);\n'
+        'if (clamped == _currentTab) {\n'
+        '  return;\n'
+        '}\n'
+        'unawaited(_selectTabGuarded(destination, clamped, serial));',
+      ),
+    ),
+    navMethod(
+      '_notify',
+      returns: refer('void'),
+      body: const Code(
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        'notifyListeners();\n'
+        'if (!_states.isClosed) {\n'
+        '  _states.add(currentState);\n'
+        '}',
+      ),
+    ),
+  ];
+}

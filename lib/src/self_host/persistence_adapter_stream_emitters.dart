@@ -140,116 +140,125 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   ///
   /// The window is read from `ZfaStore.watchQuery`, so the watch subscribes to
   /// the query's index/type scopes and a mutation outside them never
-  /// re-evaluates it. A disposed adapter (`_changes` closed) completes a new
-  /// watchQuery at once, as the kernel's conformance suite requires.
-  Method watchQueryMethod() => Method(
-    (m) => m
-      ..name = 'watchQuery'
-      ..returns = refer('Stream<List<T>>')
-      ..annotations.add(refer('override'))
-      ..docs.add(
-        '/// Emits [query]\'s window on listen and again whenever a mutation '
-        'can change it.\n'
-        '///\n'
-        '/// A paused subscription coalesces to one pending re-evaluation, '
-        '[debounce] folds a burst into one emission, and an unchanged window '
-        'is not re-emitted.',
-      )
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'query'
-            ..type = refer('ZfaQuery<T>', zuraffaCoreUrl),
+  /// re-evaluates it. A disposed adapter completes a new watchQuery at once,
+  /// as the kernel's conformance suite requires.
+  ///
+  /// The controller joins [_watches] only from `onListen` (issue #1197): a
+  /// stream obtained and never listened to is then garbage the moment the
+  /// caller drops it, instead of an entry the registry retains until dispose.
+  /// A mechanism-backed adapter also checks `_disposed`, which is set before
+  /// the mutation chain is drained, not only when `_changes` closes at the end.
+  Method watchQueryMethod(PersistenceMechanism mechanism) {
+    final disposedCheck = mechanism == PersistenceMechanism.inMemory
+        ? '_changes.isClosed'
+        : '_disposed || _changes.isClosed';
+    return Method(
+      (m) => m
+        ..name = 'watchQuery'
+        ..returns = refer('Stream<List<T>>')
+        ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// Emits [query]\'s window on listen and again whenever a mutation '
+          'can change it.\n'
+          '///\n'
+          '/// A paused subscription coalesces to one pending re-evaluation, '
+          '[debounce] folds a burst into one emission, and an unchanged window '
+          'is not re-emitted.',
+        )
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'query'
+              ..type = refer('ZfaQuery<T>', zuraffaCoreUrl),
+          ),
+        )
+        ..optionalParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'debounce'
+              ..named = true
+              ..type = refer('Duration')
+              ..defaultTo = const Code('Duration.zero'),
+          ),
+        )
+        ..body = Code(
+          'late final StreamController<List<T>> controller;\n'
+          'ZfaWatch<List<T>>? watch;\n'
+          'void Function()? stop;\n'
+          'Timer? timer;\n'
+          'List<T>? last;\n'
+          'var pending = false;\n'
+          '\n'
+          'bool sameAsLast(List<T> next) {\n'
+          '  final previous = last;\n'
+          '  if (previous == null || previous.length != next.length) {\n'
+          '    return false;\n'
+          '  }\n'
+          '  for (var index = 0; index < next.length; index++) {\n'
+          '    if (previous[index] != next[index]) return false;\n'
+          '  }\n'
+          '  return true;\n'
+          '}\n'
+          '\n'
+          'void emit() {\n'
+          '  timer?.cancel();\n'
+          '  timer = null;\n'
+          '  if (controller.isClosed) return;\n'
+          '  if (controller.isPaused) {\n'
+          '    pending = true;\n'
+          '    return;\n'
+          '  }\n'
+          '  pending = false;\n'
+          '  final next = watch!.value;\n'
+          '  if (sameAsLast(next)) return;\n'
+          '  last = next;\n'
+          '  controller.add(next);\n'
+          '}\n'
+          '\n'
+          'void schedule() {\n'
+          '  if (debounce == Duration.zero) {\n'
+          '    emit();\n'
+          '    return;\n'
+          '  }\n'
+          '  timer?.cancel();\n'
+          '  timer = Timer(debounce, emit);\n'
+          '}\n'
+          '\n'
+          'void detach() {\n'
+          '  timer?.cancel();\n'
+          '  timer = null;\n'
+          '  stop?.call();\n'
+          '  stop = null;\n'
+          '  watch?.dispose();\n'
+          '  watch = null;\n'
+          '}\n'
+          '\n'
+          'controller = StreamController<List<T>>(\n'
+          '  onListen: () {\n'
+          '    if ($disposedCheck) {\n'
+          '      unawaited(controller.close());\n'
+          '      return;\n'
+          '    }\n'
+          '    watch = _store.watchQuery(query);\n'
+          '    stop = _store.onChange(schedule);\n'
+          '    _watches[controller] = detach;\n'
+          '    emit();\n'
+          '  },\n'
+          '  onResume: () {\n'
+          '    if (pending) emit();\n'
+          '  },\n'
+          '  onCancel: () {\n'
+          '    _watches.remove(controller);\n'
+          '    detach();\n'
+          '  },\n'
+          ');\n'
+          'if ($disposedCheck) {\n'
+          '  unawaited(controller.close());\n'
+          '}\n'
+          'return controller.stream;',
         ),
-      )
-      ..optionalParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'debounce'
-            ..named = true
-            ..type = refer('Duration')
-            ..defaultTo = const Code('Duration.zero'),
-        ),
-      )
-      ..body = Code(
-        'late final StreamController<List<T>> controller;\n'
-        'ZfaWatch<List<T>>? watch;\n'
-        'void Function()? stop;\n'
-        'Timer? timer;\n'
-        'List<T>? last;\n'
-        'var pending = false;\n'
-        '\n'
-        'bool sameAsLast(List<T> next) {\n'
-        '  final previous = last;\n'
-        '  if (previous == null || previous.length != next.length) {\n'
-        '    return false;\n'
-        '  }\n'
-        '  for (var index = 0; index < next.length; index++) {\n'
-        '    if (previous[index] != next[index]) return false;\n'
-        '  }\n'
-        '  return true;\n'
-        '}\n'
-        '\n'
-        'void emit() {\n'
-        '  timer?.cancel();\n'
-        '  timer = null;\n'
-        '  if (controller.isClosed) return;\n'
-        '  if (controller.isPaused) {\n'
-        '    pending = true;\n'
-        '    return;\n'
-        '  }\n'
-        '  pending = false;\n'
-        '  final next = watch!.value;\n'
-        '  if (sameAsLast(next)) return;\n'
-        '  last = next;\n'
-        '  controller.add(next);\n'
-        '}\n'
-        '\n'
-        'void schedule() {\n'
-        '  if (debounce == Duration.zero) {\n'
-        '    emit();\n'
-        '    return;\n'
-        '  }\n'
-        '  timer?.cancel();\n'
-        '  timer = Timer(debounce, emit);\n'
-        '}\n'
-        '\n'
-        'void detach() {\n'
-        '  timer?.cancel();\n'
-        '  timer = null;\n'
-        '  stop?.call();\n'
-        '  stop = null;\n'
-        '  watch?.dispose();\n'
-        '  watch = null;\n'
-        '}\n'
-        '\n'
-        'controller = StreamController<List<T>>(\n'
-        '  onListen: () {\n'
-        '    if (_changes.isClosed) {\n'
-        '      unawaited(controller.close());\n'
-        '      return;\n'
-        '    }\n'
-        '    watch = _store.watchQuery(query);\n'
-        '    stop = _store.onChange(schedule);\n'
-        '    _watches[controller] = detach;\n'
-        '    emit();\n'
-        '  },\n'
-        '  onResume: () {\n'
-        '    if (pending) emit();\n'
-        '  },\n'
-        '  onCancel: () {\n'
-        '    _watches.remove(controller);\n'
-        '    detach();\n'
-        '  },\n'
-        ');\n'
-        'if (_changes.isClosed) {\n'
-        '  unawaited(controller.close());\n'
-        '} else {\n'
-        '  _watches[controller] = null;\n'
-        '}\n'
-        'return controller.stream;',
-      ),
-  );
+    );
+  }
 
   /// Notifies every [watch] listener that the adapter mutated the store.
   ///
@@ -276,15 +285,31 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// closes are bounded instead of awaited one by one.
   ///
   /// A mechanism-backed adapter then settles the mutations already in flight
-  /// (bounded) and releases the chain: an entry left behind would pin its
-  /// future forever, and a mutation issued after this point is refused by
+  /// and releases the chain: a mutation issued after this point is refused by
   /// [_serialized] instead of writing to a disposed adapter.
+  ///
+  /// The settle is bounded by the adapter's `disposeTimeout` (issue #1197).
+  /// When the chain does not drain within it, the pending futures are kept
+  /// instead of discarded: they are the only references to writes still
+  /// running, so clearing them would leave a `_persist()` nobody can await
+  /// again. The incomplete drain is reported as a [TimeoutException], and a
+  /// later [dispose] call awaits the same futures.
   Method disposeMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'dispose'
       ..docs.add(
-        '/// Closes the mutation stream and completes every live watchQuery\n'
-        '/// stream; a disposed adapter serves no watchers.',
+        [
+          '/// Closes the mutation stream and completes every live watchQuery',
+          '/// stream; a disposed adapter serves no watchers.',
+          if (mechanism != PersistenceMechanism.inMemory) ...[
+            '///',
+            '/// A mechanism-backed adapter drains its in-flight mutations for',
+            '/// `disposeTimeout` (30 seconds by default). When the chain does',
+            '/// not drain in time, `dispose` throws a [TimeoutException] and',
+            '/// keeps the pending futures, so a later `dispose()` awaits them',
+            '/// again.',
+          ],
+        ].join('\n'),
       )
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
@@ -303,11 +328,24 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   );
 
   /// The chain release `dispose` runs on a mechanism-backed adapter.
+  ///
+  /// A drained chain is released; an undrained one stays in `_mutations` and
+  /// is reported, never silently discarded (issue #1197).
   static const String _settleChainBlock =
-      'await Future.wait<void>(<Future<void>>[\n'
-      '  _barrier,\n'
-      '  ..._mutations.values,\n'
-      ']).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);\n'
+      'final pending = <Future<void>>[_barrier, ..._mutations.values];\n'
+      'try {\n'
+      '  await Future.wait<void>(pending).timeout(_disposeTimeout);\n'
+      '} on TimeoutException {\n'
+      '  // Kept, never cleared: these futures are the only references to\n'
+      '  // writes still running, so a later dispose() can await them again.\n'
+      '  await _changes.close();\n'
+      '  throw TimeoutException(\n'
+      '    \'dispose timed out after \$_disposeTimeout with '
+      '\${_mutations.length} mutation(s) still running; they stay tracked '
+      'for a later dispose()\',\n'
+      '    _disposeTimeout,\n'
+      '  );\n'
+      '}\n'
       '_mutations.clear();\n';
 
   /// The real hydration path (issue #192): the rows the mechanism's driver

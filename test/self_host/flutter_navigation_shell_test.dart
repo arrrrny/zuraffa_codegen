@@ -56,6 +56,10 @@ void main() {
       },
     );
 
+    test('the provider never throws on a malformed initial location', () {
+      expect(emit(), contains('Uri.tryParse(initialLocation) ?? Uri()'));
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,
