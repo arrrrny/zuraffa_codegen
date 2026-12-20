@@ -706,11 +706,71 @@ final class FakeClient extends http.BaseClient {
   }
 }
 
-ZfaSyncOutbox<Doc, String> newOutbox() => ZfaSyncOutbox<Doc, String>(
-  storage: InMemoryOutboxStorage(),
-  codec: const DocCodec(),
-  createdAtMillis: () => 1,
-);
+ZfaSyncOutbox<Doc, String> newOutbox([ZfaOutboxStorage? storage]) =>
+    ZfaSyncOutbox<Doc, String>(
+      storage: storage ?? InMemoryOutboxStorage(),
+      codec: const DocCodec(),
+      createdAtMillis: () => 1,
+    );
+
+/// A storage whose pending read throws on demand: `pendingKeys` decodes the
+/// queue through it, so this is the seam that makes the read fail.
+final class FlakyStorage implements ZfaOutboxStorage {
+  FlakyStorage(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  bool failPending = false;
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() {
+    if (failPending) throw StateError('pendingKeys boom');
+    return _inner.readPending();
+  }
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
+}
 
 /// A registration erased to the coordinator's map bound, the same covariance a
 /// generated app relies on: a concrete entity narrows to
@@ -2066,6 +2126,101 @@ void main() {
       expect(report.entries, isEmpty);
       expect(report.ok, isTrue);
       expect(report.delivered, 0);
+    });
+
+    // Issue #2518: the caller's map is a boundary, and one misbehaving entry
+    // must never take its siblings down with it.
+    test('mutating the caller\'s map after construction cannot affect a tick',
+        () async {
+      final registrations =
+          <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+            'Doc': newRegistration(
+              newOutbox(),
+              InMemorySyncTransport<Doc, String>(),
+            ),
+          };
+      final coordinator = ZfaSyncCoordinator(registrations);
+      registrations
+        ..clear()
+        ..['Sneaked'] = newRegistration(
+          newOutbox(),
+          InMemorySyncTransport<Doc, String>(),
+        );
+      final report = await coordinator.tick();
+      expect(report.entries.keys, <String>['Doc']);
+    });
+
+    test('a throwing pendingKeys defers its own entity and leaves the sibling',
+        () async {
+      final storage = FlakyStorage(InMemoryOutboxStorage());
+      final broken = newOutbox(storage);
+      final healthy = newOutbox();
+      await healthy.enqueue(
+        'doc-2',
+        const DocPatch(<String, Object?>{'title': 'local'}),
+        requestId: 'r2',
+      );
+      final coordinator = ZfaSyncCoordinator(
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Broken': newRegistration(
+            broken,
+            InMemorySyncTransport<Doc, String>(),
+          ),
+          'Healthy': newRegistration(
+            healthy,
+            InMemorySyncTransport<Doc, String>(),
+          ),
+        },
+      );
+      storage.failPending = true;
+
+      final report = await coordinator.tick();
+      expect(report.entries['Broken']!.outcome, ZfaSyncOutcome.deferred);
+      expect(report.entries['Broken']!.failure, isNotNull);
+      expect(report.entries['Healthy']!.outcome, ZfaSyncOutcome.flushed);
+    });
+
+    test('a throwing onConflict listener never aborts the tick', () async {
+      final outbox = newOutbox();
+      await outbox.enqueue(
+        'doc-1',
+        const DocPatch(<String, Object?>{'title': 'local'}),
+        requestId: 'r1',
+      );
+      final remote = InMemorySyncTransport<Doc, String>(
+        remote: <String, ZorphyPatch<Doc>>{
+          'doc-1': const DocPatch(<String, Object?>{'title': 'remote'}),
+        },
+      );
+      final healthy = newOutbox();
+      await healthy.enqueue(
+        'doc-2',
+        const DocPatch(<String, Object?>{'title': 'local'}),
+        requestId: 'r2',
+      );
+      final coordinator = ZfaSyncCoordinator(
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Doc': newRegistration(outbox, remote),
+          'Tag': newRegistration(
+            healthy,
+            InMemorySyncTransport<Doc, String>(),
+          ),
+        },
+        onConflict: (_) => throw StateError('listener boom'),
+      );
+      final errors = <Object>[];
+      late ZfaSyncReport report;
+      await runZonedGuarded(
+        () async {
+          report = await coordinator.tick();
+        },
+        (error, stackTrace) => errors.add(error),
+      );
+
+      expect(report.entries.keys, unorderedEquals(<String>['Doc', 'Tag']));
+      expect(report.entries['Doc']!.outcome, ZfaSyncOutcome.conflicted);
+      expect(report.entries['Tag']!.outcome, ZfaSyncOutcome.flushed);
+      expect(errors.single, isA<StateError>());
     });
   });
 }
