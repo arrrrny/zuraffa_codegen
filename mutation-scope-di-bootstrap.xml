@@ -30,7 +30,9 @@
     <file>lib/src/self_host/capability_emit_support.dart</file>
     <file>lib/src/self_host/capability_factory.dart</file>
     <file>lib/src/self_host/capability_key_value_store_members.dart</file>
+    <file>lib/src/self_host/capability_localization_members.dart</file>
     <file>lib/src/self_host/capability_session_store_members.dart</file>
+    <file>lib/src/self_host/flutter_bridge_controlled_widgets.dart</file>
     <file>lib/src/self_host/flutter_bridge_data.dart</file>
     <file>lib/src/self_host/flutter_bridge_reactions.dart</file>
     <file>lib/src/self_host/flutter_bridge_forms.dart</file>
@@ -46,14 +48,21 @@
     <file>lib/src/self_host/flutter_navigation_engine.dart</file>
     <file>lib/src/self_host/flutter_navigation_port.dart</file>
     <file>lib/src/self_host/flutter_navigation_port_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_route_model.dart</file>
     <file>lib/src/self_host/flutter_navigation_router.dart</file>
     <file>lib/src/self_host/flutter_navigation_router_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_shell.dart</file>
     <file>lib/src/self_host/flutter_navigation_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_core.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_delegate.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_parser.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_pattern.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_stack.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_suite.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_tab_shell.dart</file>
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>

@@ -4,6 +4,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_key_value_store_members.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_localization_members.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_session_store_members.dart';
 
 /// Emits a probe class after [configure] runs on it.

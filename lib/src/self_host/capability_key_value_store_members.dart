@@ -1,5 +1,5 @@
 /// Key-value-store members of the Layer 3 capability providers (split out of
-/// `CapabilitySessionStoreMembers` so each module stays under the size
+/// the capability member extensions so each module stays under the size
 /// ceiling).
 library;
 
