@@ -80,13 +80,13 @@ printf '%s\n' "$*" >> "$(dirname "$0")/../gate-args.txt"
 exit 0
 ''');
 
-    // The sweep stub: `dart run mutation_test -f all -o <out> <manifest>`.
+    // The sweep stub: `dart run zuraffa_mutation_test -f all -o <out> <manifest>`.
     // It captures the manifest it was handed and writes a report with three
     // failure rows: one duplicated mutant in lib/a.dart and one in lib/b.dart.
     write('bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$(dirname "$0")/../dart-args.txt"
-[ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
+[ "${1:-}" = run ] && [ "${2:-}" = zuraffa_mutation_test ] || exit 0
 shift 2
 out=''
 manifest=''

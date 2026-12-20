@@ -102,8 +102,10 @@ void main() {
       expect(scripts, contains('mutation_test --run mutation-scope.xml'));
       expect(scripts, contains('api: dart run tool/api_summary.dart --check'));
       final root = byPath['pubspec.yaml']!.content!;
-      expect(root, contains('  mutation_test: '));
-      expect(root, contains('  zuraffa_mutation_gate: ^0.12.0'));
+      expect(root, contains('  zuraffa_mutation_test: ^2.0.1'));
+      expect(root, contains('  zuraffa_mutation_gate: ^0.18.1'));
+      expect(root, contains('  zuraffa_ci: ^1.5.1'));
+      expect(root, isNot(contains('  mutation_test: ')));
       final tool = byPath['tool/api_summary.dart']!.content!;
       expect(tool, contains("const packageName = 'share';"));
       expect(tool, contains('api.txt'));

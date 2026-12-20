@@ -5,7 +5,7 @@
 library;
 
 /// The package version of `zuraffa_codegen` (prerelease line `8.0.0-dev.N`).
-const String packageVersion = '8.0.0-dev.52';
+const String packageVersion = '8.0.0-dev.53';
 
 /// The version the `zfa` tool reports for its generator backend.
 ///
@@ -26,7 +26,7 @@ const String packageSdkConstraint = '^3.14.0';
 /// `test/release/package_metadata_test.dart`. A scaffolded app builds its
 /// parts with the same builder this generator runs, so it declares the same
 /// line instead of a frozen copy of it.
-const String packageZorphyConstraint = '^3.9.6';
+const String packageZorphyConstraint = '^3.10.1';
 
 /// The `zorphy_annotation` line this package itself resolves.
 ///
@@ -34,7 +34,7 @@ const String packageZorphyConstraint = '^3.9.6';
 /// `test/release/package_metadata_test.dart`. The annotation package is the
 /// runtime half: generated parts reference its annotations, so emitted apps
 /// keep it in `dependencies:` while `zorphy` (the builder) stays dev-only.
-const String packageZorphyAnnotationConstraint = '^3.9.6';
+const String packageZorphyAnnotationConstraint = '^3.10.1';
 
 /// The `environment: sdk` lower bound every emitted pubspec declares.
 ///

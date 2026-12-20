@@ -1,3 +1,18 @@
+## [8.0.0-dev.53] - 2026-12-20
+
+### Changed
+
+- Raise the hosted floors to `zuraffa_core` 8.0.0-dev.53, `zorphy` /
+  `zorphy_annotation` 3.10.1, `zuraffa_mutation_test` 2.0.1, and
+  `zuraffa_mutation_gate` 0.18.1; replace upstream `mutation_test` throughout
+  the package and emitted CI scaffolds.
+- Regenerate the committed Zorphy outputs with the locked 3.10.1 builder,
+  including the new wire-codec tables and nested `ZfaMoney` patch codec.
+- Adopt the core #469 fast PR CI shape: shared `zuraffa_ci` 1.5.1 adapters,
+  one package-scoped coverage run with exact-head evidence, and changed-only
+  PR mutation with import selection, fail-fast tests, PR coverage and cache.
+  Push, schedule and manual certification retain the full sharded scope.
+
 ## Unreleased
 
 ### Added

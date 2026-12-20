@@ -103,11 +103,10 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-/// `zuraffa` is held at 8.0.0-dev.51: the kernel published 8.0.0-dev.52 with
-/// `ZfaBackgroundSchedulerPort` (zuraffa_core#412) before the facade cut its
-/// matching release, and the emitted bootstrap must be proven against that port
-/// (zuraffa_codegen#1175). Remove the hold once `zuraffa` publishes
-/// 8.0.0-dev.52.
+/// `zuraffa` is held at 8.0.0-dev.51: the kernel is now 8.0.0-dev.53, carrying
+/// `ZfaBackgroundSchedulerPort` (zuraffa_core#412) and the fast PR CI path
+/// (zuraffa_core#469), before the facade cuts its matching release. Remove the
+/// hold once `zuraffa` publishes 8.0.0-dev.53.
 const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.51'};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');

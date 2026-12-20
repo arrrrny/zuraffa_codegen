@@ -27,6 +27,12 @@ on:
   pull_request:
   push:
     branches: [master]
+  schedule:
+    # Full certification stays off the PR critical path. Pull requests use the
+    # changed-only mutation-pr job in ci.yaml; push, schedule and manual runs
+    # retain the complete measured-mass sharded scope.
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -97,6 +103,7 @@ jobs:
   # that is what starves the queue. Decide once, cheaply, and let the shards not
   # exist when the answer is no.
   mutation-scope-check:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
@@ -145,34 +152,18 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/$BASE_REF"
-          else
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
-              || ! git rev-parse --verify -q "$base" >/dev/null; then
-              base="HEAD~1"
-            fi
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$base" >/dev/null; then
+            base="HEAD~1"
           fi
-          # One authority (`scripts/mutation_scope_delta.sh`), byte-identical in
-          # zorphy, zuraffa_core and here. It judges the manifests this tree
-          # actually has — `mutation-scope.xml` plus the catalog and di-bootstrap
-          # manifests — and it counts a manifest only when the file set or the
-          # test command changed, so re-indenting the scope cannot schedule
-          # fourteen shard sweeps to re-prove identical mutants. A base it cannot
-          # resolve exits 2, which `set -e` turns into a red job rather than a
-          # silent "no sweep".
-          delta="$(bash scripts/mutation_scope_delta.sh "$base")"
-          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
-            echo "sweep=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff changes nothing the sweep judges"
-          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "sweep=true" >> "$GITHUB_OUTPUT"
+          echo "full certification always judges the complete mutation scope"
 
   mutation-scope-shards:
     needs: mutation-scope-check
-    if: needs.mutation-scope-check.outputs.sweep == 'true'
+    if: github.event_name != 'pull_request' && needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     # Sized to the heaviest slice, not to the average: with the mass-weighted
     # partition that is the 244-mutant `usecase_factory.dart` shard. The job
@@ -217,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf shard-out
-          dart run mutation_test -f all -o shard-out shard-${{ matrix.shard }}.xml
+          dart run zuraffa_mutation_test -f all -o shard-out shard-${{ matrix.shard }}.xml
           git rev-parse HEAD > shard-out/mutation-run.head
           # A shard owning ONLY zero-mutant files may leave no report; synthesize
           # the `0 / 0` rows the gate's completeness pass accepts, from the shard
@@ -263,14 +254,16 @@ jobs:
             --require-report \
             --scope shard-${{ matrix.shard }}.xml
 
-      # Always uploaded: a red shard's manifest is the evidence the aggregator
-      # needs to tell "this shard failed" from "this shard never ran".
-      - name: Upload shard manifest
+      # Always uploaded: the aggregate needs the swept manifest, reports and
+      # exact-head marker to distinguish a failed shard from one that never ran.
+      - name: Upload shard evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-shard-${{ matrix.shard }}
-          path: shard-${{ matrix.shard }}.xml
+          path: |
+            shard-${{ matrix.shard }}.xml
+            shard-out/
           if-no-files-found: warn
           retention-days: 7
 
@@ -286,12 +279,11 @@ jobs:
   # Union == scope, shards disjoint, every shard present. Keeps the historic
   # `mutation-gate` check name so branch protection does not need re-wiring.
   mutation-gate:
-    # `mutation-scope-check` is the single source of "were shards scheduled":
-    # a lockfile-only or docs-only diff schedules none, and an aggregate that
-    # still demanded twelve manifests failed every such PR against zero
-    # artifacts it could never find.
+    # `mutation-scope-check` is the single source of "were shards scheduled".
+    # Pull requests are graded by mutation-pr in ci.yaml; this aggregate owns
+    # only full certification events.
     needs: [tdd-pairing, mutation-scope-check, mutation-scope-shards]
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -305,13 +297,13 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --enforce-lockfile --no-example
 
-      - name: Download shard manifests
+      - name: Download shard evidence
         if: needs.mutation-scope-check.outputs.sweep == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: shards
           pattern: mutation-shard-*
-          merge-multiple: true
+          merge-multiple: false
 
       - name: Shard evidence covers every scope file exactly once
         if: needs.mutation-scope-check.outputs.sweep == 'true'
@@ -336,8 +328,15 @@ jobs:
           # check here would never run on the PR that edited it). What is left
           # in this step is the partition evidence itself.
 
-          present="$(ls shards/shard-*.xml 2>/dev/null | wc -l | tr -d ' ')"
+          present="$(find shards -name 'shard-*.xml' -type f 2>/dev/null | wc -l | tr -d ' ')"
           echo "shard manifests present: $present/$SHARD_COUNT"
+          head_now="$(git rev-parse HEAD)"
+          while IFS= read -r marker; do
+            [ "$(tr -d '[:space:]' < "$marker")" = "$head_now" ] || {
+              echo "stale shard report: $marker"
+              exit 1
+            }
+          done < <(find shards -name mutation-run.head -type f 2>/dev/null)
           # Defense-in-depth only: `--emit-shard-config` exits 1 on a zero-file
           # shard, so a short shard never uploads a manifest and `present` is
           # short by design. The primary guard is the `Gate verdict` step
@@ -348,7 +347,7 @@ jobs:
           fi
 
           # The union of the shards' own declarations.
-          grep -ho '<file>[^<]*</file>' shards/shard-*.xml 2>/dev/null \
+          find shards -name 'shard-*.xml' -type f -exec grep -ho '<file>[^<]*</file>' {} + 2>/dev/null \
             | sed 's:<file>\(.*\)</file>:\1:' \
             | sort > actual.txt
           actual="$(wc -l < actual.txt | tr -d ' ')"

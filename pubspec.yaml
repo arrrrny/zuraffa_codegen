@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.52
+version: 8.0.0-dev.53
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.9.6
+  zorphy: ^3.10.1
   # The kernel declares its own floor (`zuraffa_core` depends on
   # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.9.6
+  zorphy_annotation: ^3.10.1
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -34,12 +34,12 @@ dependencies:
   # compile against.
   # The floor is still dev.18 — that is what first carried the seams the
   # emitted code names — but the pin tracks the fleet's published line.
-  # dev.52 is the first published kernel carrying `ZfaBackgroundSchedulerPort`
-  # (zuraffa_core#412), the port the emitted `ZuraffaBootstrap.run` now takes
-  # (#1166/#1175). The `zuraffa` facade has no dev.52 release yet, so the facade
-  # lock deliberately holds at dev.51 until it publishes — recorded in
+  # dev.52 introduced `ZfaBackgroundSchedulerPort` (zuraffa_core#412), the port
+  # the emitted `ZuraffaBootstrap.run` takes (#1166/#1175); dev.53 carries the
+  # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
+  # still deliberately holds at dev.51 until its matching release — recorded in
   # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart.
-  zuraffa_core: ^8.0.0-dev.52
+  zuraffa_core: ^8.0.0-dev.53
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -79,7 +79,7 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.16.0
+  zuraffa_mutation_gate: ^0.18.1
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
@@ -92,7 +92,7 @@ dev_dependencies:
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
-  mutation_test: ^1.8.1
+  zuraffa_mutation_test: ^2.0.1
   # Validates the fenced `dart` samples in README.md against the example/
   # sources they cite (`dart run snippets validate` in CI). #162.
   snippets: ^0.9.0

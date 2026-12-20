@@ -161,7 +161,7 @@ echo "mutation_secondary: report -> $OUT"
 # The sweep itself. A non-zero exit is expected on survivors; the report is the
 # verdict, so the exit code is only used to tell "ran" from "died".
 set +e
-dart run mutation_test -f all -o "$OUT" "$SWEEP_MANIFEST" > "$OUT/sweep.log" 2>&1
+dart run zuraffa_mutation_test -f all -o "$OUT" "$SWEEP_MANIFEST" > "$OUT/sweep.log" 2>&1
 sweep_status=$?
 set -e
 tail -n 5 "$OUT/sweep.log" | sed 's/^/    /' || true

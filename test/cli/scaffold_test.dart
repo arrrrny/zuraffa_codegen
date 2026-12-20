@@ -225,7 +225,8 @@ void main() {
         devDependencies['zuraffa_mutation_gate'],
         zuraffaMutationGateConstraint,
       );
-      expect(devDependencies['mutation_test'], mutationTestConstraint);
+      expect(devDependencies['zuraffa_mutation_test'], mutationTestConstraint);
+      expect(devDependencies, isNot(contains('mutation_test')));
     });
   });
 }

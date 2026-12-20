@@ -787,9 +787,9 @@ final class SurchargePatch implements ZorphyPatch<Surcharge> {
     if (this.description.isSet)
       wire['description'] = this.description.valueOrNull;
     if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.price.isSet) wire['price'] = this.price.valueOrNull;
+    if (this.price.isSet) wire['price'] = this.price.valueOrNull?.toWire();
     if (this.priceWithTax.isSet)
-      wire['priceWithTax'] = this.priceWithTax.valueOrNull;
+      wire['priceWithTax'] = this.priceWithTax.valueOrNull?.toWire();
     if (this.sku.isSet) wire['sku'] = this.sku.valueOrNull;
     if (this.taxLines.isSet)
       wire['taxLines'] = this.taxLines.valueOrNull
@@ -919,11 +919,23 @@ final class SurchargePatch implements ZorphyPatch<Surcharge> {
         violations,
       );
       priceValue = (() {
-        final priceDecoded = ZorphyPatchWire.as<ZfaMoney>(
-          rawValue,
-          '$prefix/price',
-          violations,
-        );
+        final priceDecoded = (() {
+          final map = ZorphyPatchWire.asObject(
+            rawValue,
+            '$prefix/price',
+            violations,
+          );
+          return map == null
+              ? null
+              : ZfaMoney.fromWire(map).fold<ZfaMoney?>((decoded) => decoded, (
+                  error,
+                ) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(error.violations, '$prefix/price'),
+                  );
+                  return null;
+                });
+        })();
         return priceDecoded == null
             ? null
             : PatchValue<ZfaMoney>.set(priceDecoded);
@@ -937,11 +949,25 @@ final class SurchargePatch implements ZorphyPatch<Surcharge> {
         violations,
       );
       priceWithTaxValue = (() {
-        final priceWithTaxDecoded = ZorphyPatchWire.as<ZfaMoney>(
-          rawValue,
-          '$prefix/priceWithTax',
-          violations,
-        );
+        final priceWithTaxDecoded = (() {
+          final map = ZorphyPatchWire.asObject(
+            rawValue,
+            '$prefix/priceWithTax',
+            violations,
+          );
+          return map == null
+              ? null
+              : ZfaMoney.fromWire(map)
+                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
+                      violations.addAll(
+                        ZorphyPatchWire.prefix(
+                          error.violations,
+                          '$prefix/priceWithTax',
+                        ),
+                      );
+                      return null;
+                    });
+        })();
         return priceWithTaxDecoded == null
             ? null
             : PatchValue<ZfaMoney>.set(priceWithTaxDecoded);

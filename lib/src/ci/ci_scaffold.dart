@@ -60,41 +60,39 @@ enum CiProfile {
 
 /// The `arrrrny/zuraffa_ci` commit every generated CI caller pins.
 ///
-/// The reusable workflows (`reusable-dart.yml` and siblings) shipped after the
-/// `v1.0.0` tag, so no tag carries them yet: the pin is the `master` tip they
-/// were read from. A commit SHA is immutable, so a generated caller keeps
-/// working when the pin goes stale - only a generator release that wants newer
-/// gate behavior moves it.
-const String zuraffaCiWorkflowRef = '5f934294b1b84426e102887a5ddad921f7cb7c99';
+/// The reusable workflows are pinned to the `v1.5.1` release commit. A commit
+/// SHA is immutable, so a generated caller keeps working when the pin goes
+/// stale; only a generator release that wants newer gate behavior moves it.
+const String zuraffaCiWorkflowRef = '87cb3550371cf4a9d024547ab0758878c99d04cd';
 
 /// The `arrrrny/zuraffa_mutation_gate` commit every generated mutation caller
-/// pins: the `v0.12.0` tag commit, matching [zuraffaMutationGateConstraint]
+/// pins: the `v0.18.1` tag commit, matching [zuraffaMutationGateConstraint]
 /// (move the pair together).
 const String zuraffaMutationGateWorkflowRef =
-    '7ee8a21633d8bd3e3d60712544f66ba1a48d5f5c';
+    '4a706ea5560237f435ab0aa340100c9084992635';
 
 /// The `zuraffa_ci` line a generated pubspec declares.
-const String zuraffaCiConstraint = '^1.0.0';
+const String zuraffaCiConstraint = '^1.5.1';
 
 /// The `zuraffa_mutation_gate` line a generated pubspec declares.
 ///
 /// Move this and [zuraffaMutationGateWorkflowRef] together: the declared line
 /// and the pinned workflow commit are one decision.
-const String zuraffaMutationGateConstraint = '^0.12.0';
+const String zuraffaMutationGateConstraint = '^0.18.1';
 
-/// The `mutation_test` line the reusable mutation gate sweeps with.
+/// The `zuraffa_mutation_test` line the reusable mutation gate sweeps with.
 ///
-/// `reusable-mutation.yml` documents that its caller must declare
-/// `mutation_test` alongside `zuraffa_mutation_gate`; the gate runs it.
-const String mutationTestConstraint = '^1.8.1';
+/// The drop-in package retains the `mutation_test` executable, so existing
+/// workflow commands keep working while consumers resolve the maintained fork.
+const String mutationTestConstraint = '^2.0.1';
 
 /// The dev dependencies the CI wiring needs, in pubspec order.
 ///
 /// The issue names `zuraffa_ci` and `zuraffa_mutation_gate`;
-/// `mutation_test` is the engine the mutation caller invokes, so a scaffold
-/// that omitted it would ship a mutation workflow that cannot run.
+/// `zuraffa_mutation_test` is the engine the mutation caller invokes, so a
+/// scaffold that omitted it would ship a mutation workflow that cannot run.
 const Map<String, String> ciDevDependencies = <String, String>{
-  'mutation_test': mutationTestConstraint,
+  'zuraffa_mutation_test': mutationTestConstraint,
   'zuraffa_ci': zuraffaCiConstraint,
   'zuraffa_mutation_gate': zuraffaMutationGateConstraint,
 };

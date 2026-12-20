@@ -43,10 +43,7 @@ void main() {
     expect(body, contains("'x-request-id',"));
     expect(body, contains('_endpoint.userInfo.isNotEmpty'));
     expect(body, contains('entry.value.trim().isNotEmpty'));
-    expect(
-      body,
-      contains('!_benignHeaders.contains(entry.key.toLowerCase())'),
-    );
+    expect(body, contains('!_benignHeaders.contains(entry.key.toLowerCase())'));
     expect(
       body,
       contains('request.followRedirects = !_carriesCredentials(headers);'),

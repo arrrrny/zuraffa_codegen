@@ -49,7 +49,10 @@ const List<String> automationRoots = <String>['.github/workflows', 'scripts'];
 /// a name that sits beside the sweep itself counts, and only the sweep counts:
 /// grading a report (`mutation_gate.sh --scope`) is not running the mutants, so
 /// it cannot make a manifest swept on its own.
-const List<String> sweepMarkers = <String>['dart run mutation_test'];
+const List<String> sweepMarkers = <String>[
+  'dart run zuraffa_mutation_test',
+  'dart run mutation_test',
+];
 
 /// The text of every automation file under [automationRoots], by path.
 Map<String, String> automationSources() {
@@ -591,7 +594,7 @@ void main() {
       final sources = <String, String>{
         'scripts/fake.sh':
             '''
-# dart run mutation_test $_catalogManifest
+# dart run zuraffa_mutation_test $_catalogManifest
 scripts/mutation_gate.sh --scope $_catalogManifest
 ''',
       };
@@ -600,7 +603,8 @@ scripts/mutation_gate.sh --scope $_catalogManifest
 
     test('a real sweep invocation is a sweep', () {
       final sources = <String, String>{
-        'scripts/fake.sh': 'dart run mutation_test -f all $_catalogManifest\n',
+        'scripts/fake.sh':
+            'dart run zuraffa_mutation_test -f all $_catalogManifest\n',
       };
       expect(sweptManifests(sources, <String>[_catalogManifest]), <String>{
         _catalogManifest,

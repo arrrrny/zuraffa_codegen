@@ -264,7 +264,10 @@ void main() {
         ciDevDependencies['zuraffa_mutation_gate'],
         zuraffaMutationGateConstraint,
       );
-      expect(ciDevDependencies['mutation_test'], mutationTestConstraint);
+      expect(
+        ciDevDependencies['zuraffa_mutation_test'],
+        mutationTestConstraint,
+      );
     });
 
     test('the constraints are caret lines, never a path or git source', () {
@@ -273,11 +276,16 @@ void main() {
       }
     });
 
-    test('the mutation gate line is the released 0.12.0 line', () {
-      // The constraint and the pinned workflow commit are one deliberate
-      // decision (zuraffa_codegen#854): `zuraffaMutationGateWorkflowRef` is
-      // the `v0.12.0` tag commit, so the declared line must be `^0.12.0`.
-      expect(zuraffaMutationGateConstraint, '^0.12.0');
+    test('the published Zuraffa mutation stack is emitted together', () {
+      expect(zuraffaCiConstraint, '^1.5.1');
+      expect(zuraffaMutationGateConstraint, '^0.18.1');
+      expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.1');
+      expect(ciDevDependencies, isNot(contains('mutation_test')));
+      expect(zuraffaCiWorkflowRef, '87cb3550371cf4a9d024547ab0758878c99d04cd');
+      expect(
+        zuraffaMutationGateWorkflowRef,
+        '4a706ea5560237f435ab0aa340100c9084992635',
+      );
     });
   });
 }
