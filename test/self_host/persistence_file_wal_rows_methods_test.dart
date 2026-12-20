@@ -37,6 +37,13 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
+  test('the staging sequence is seeded per isolate, never from the clock', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(source, contains('_seedStagingSequence()'));
+    expect(source, isNot(contains('microsecondsSinceEpoch')));
+  });
+
   test('the fold documents its lenient decode of malformed UTF-8', () {
     final fold = factory.fileWalRows().methods.singleWhere(
       (method) => method.name == '_fold',
@@ -214,6 +221,28 @@ Future<void> main() async {
 }
 ''');
       expect(linesOf(run), <String>['SENTINEL=SENTINEL', 'LEFTOVERS=']);
+    });
+
+    test('a stale staging file is swept, a fresh one is kept', () async {
+      final run = await runDriver(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_sweep_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  final stale = File('${dir.path}/C.wal.999.1.tmp')..writeAsStringSync('STALE');
+  stale.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 1)));
+  final fresh = File('${dir.path}/C.wal.999.2.tmp')..writeAsStringSync('FRESH');
+  await driver.compact('C');
+  stdout.writeln('STALE=${stale.existsSync()}');
+  stdout.writeln('FRESH=${fresh.existsSync()}');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>['STALE=false', 'FRESH=true']);
     });
 
     test('a large segment folds while streaming', () async {

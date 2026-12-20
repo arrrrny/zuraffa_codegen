@@ -78,7 +78,18 @@ extension PersistenceFileWalRowsEmitters on PersistenceFactory {
             ..name = '_stagingSequence'
             ..static = true
             ..type = refer('int')
-            ..assignment = Code('DateTime.now().microsecondsSinceEpoch'),
+            ..docs.add(
+              '/// The next scratch-file sequence number, seeded randomly per '
+              'isolate.\n'
+              '///\n'
+              '/// Static fields initialize per isolate, and isolates of one '
+              'process\n'
+              '/// share [pid], so the seed must not be derivable from the '
+              'wall clock:\n'
+              '/// two isolates seeded from nearby timestamps can reach the '
+              'same name.',
+            )
+            ..assignment = Code('_seedStagingSequence()'),
         ),
       ])
       ..constructors.add(

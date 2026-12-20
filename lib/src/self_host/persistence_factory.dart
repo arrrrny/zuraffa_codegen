@@ -136,6 +136,7 @@ final class PersistenceFactory {
         Directive.import('dart:async'),
         Directive.import('dart:convert'),
         Directive.import('dart:io'),
+        Directive.import('dart:math'),
       ]);
       lib.body.addAll([rowsSeam(), walCorruption(), fileWalRows()]);
     });

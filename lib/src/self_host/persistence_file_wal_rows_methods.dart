@@ -338,9 +338,10 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '/// Rewrites [segment] as [latest] alone, swapped in atomically '
           'through a scratch file and a rename.\n'
           '///\n'
-          '/// The scratch name is unique to this process and call, so two '
+          '/// The scratch name is unique to this isolate and call, so two '
           'compactions of one segment never share it, and it is removed '
-          'when the swap fails.',
+          'when the swap fails. A scratch file a crashed compaction left '
+          'behind is swept before the next one writes.',
         )
         ..requiredParameters.addAll([
           Parameter(
@@ -355,6 +356,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         ])
         ..body = Code(
+          'await _sweepStaleStaging(segment);\n'
           'final scratch = File(\n'
           '  \'\${segment.path}.\$pid.\${_stagingSequence++}.tmp\',\n'
           ');\n'
@@ -373,6 +375,74 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '    // The failed swap is the error worth reporting.\n'
           '  }\n'
           '  rethrow;\n'
+          '}',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_seedStagingSequence'
+        ..static = true
+        ..returns = refer('int')
+        ..docs.add(
+          '/// A random starting point for [_stagingSequence].\n'
+          '///\n'
+          '/// Isolates of one process share [pid], and a wall-clock seed '
+          'lets two\n'
+          '/// of them reach the same staging name, so each isolate starts '
+          'at a\n'
+          '/// random point of the sequence instead.',
+        )
+        ..body = Code(
+          'final random = Random();\n'
+          'return random.nextInt(1 << 30) * (1 << 30) +\n'
+          '    random.nextInt(1 << 30);',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_sweepStaleStaging'
+        ..static = true
+        ..modifier = MethodModifier.async
+        ..returns = refer('Future<void>')
+        ..docs.add(
+          '/// Deletes the staging files of [segment] a crashed compaction '
+          'left behind.\n'
+          '///\n'
+          '/// A staging name is unique per compaction, so no later swap '
+          'reuses it\n'
+          '/// and debris would accumulate one file per crash. A staging '
+          'file\n'
+          '/// older than an hour cannot belong to a live compaction, so it '
+          'is\n'
+          '/// removed best-effort; a fresh one is never touched.',
+        )
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'segment'
+              ..type = refer('File'),
+          ),
+        )
+        ..body = Code(
+          'final cutoff = DateTime.now().subtract(const Duration(hours: 1));\n'
+          'try {\n'
+          '  await for (final entity in segment.parent.list()) {\n'
+          '    if (entity is! File) continue;\n'
+          '    if (!entity.path.startsWith(\'\${segment.path}.\') ||\n'
+          '        !entity.path.endsWith(\'.tmp\')) {\n'
+          '      continue;\n'
+          '    }\n'
+          '    try {\n'
+          '      if ((await entity.stat()).modified.isBefore(cutoff)) {\n'
+          '        await entity.delete();\n'
+          '      }\n'
+          '    } on FileSystemException {\n'
+          '      // Best-effort: a staging file that cannot be removed is\n'
+          '      // no worse than the debris it already is.\n'
+          '    }\n'
+          '  }\n'
+          '} on FileSystemException {\n'
+          '  // Best-effort: an unlistable directory keeps its debris.\n'
           '}',
         ),
     ),
