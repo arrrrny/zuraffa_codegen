@@ -399,6 +399,14 @@ final class PersistedSessionProvider implements SessionService {
   /// The one drain [dispose] started; every later call reuses it.
   Future<void>? _disposal;
 
+  /// Whether [dispose] released this provider.
+  ///
+  /// Set before the drain starts, so a mutation issued while
+  /// the drain awaits the queue is already refused: [write],
+  /// [clear] and [hydrate] are no-ops from then on and cannot
+  /// repopulate the snapshot or extend the drained queue.
+  bool _disposed = false;
+
   @override
   Object? read(String key) {
     return _tokens[key];
@@ -406,6 +414,9 @@ final class PersistedSessionProvider implements SessionService {
 
   @override
   void write(String key, Object? value) {
+    if (_disposed) {
+      return;
+    }
     final store = _store;
     if (store == null) {
       _tokens[key] = value;
@@ -418,6 +429,9 @@ final class PersistedSessionProvider implements SessionService {
 
   @override
   void clear() {
+    if (_disposed) {
+      return;
+    }
     final store = _store;
     final keys = <String>{
       ..._tokens.keys,
@@ -471,7 +485,13 @@ final class PersistedSessionProvider implements SessionService {
   /// every mutation queued so far to settle, then clears the
   /// snapshot, the pending writes, the retained tombstones and
   /// the recorded failure.
+  ///
+  /// Terminal: [write], [clear] and [hydrate] become no-ops
+  /// once it is called, so a late mutation can neither
+  /// repopulate the released snapshot nor append work the
+  /// cached drain will never await.
   Future<void> dispose() {
+    _disposed = true;
     return _disposal ??= _drain();
   }
 
@@ -495,6 +515,9 @@ final class PersistedSessionProvider implements SessionService {
   /// it removes the key instead of overwriting a seed with
   /// `null`.
   Future<void> hydrate() {
+    if (_disposed) {
+      return Future<void>.value();
+    }
     final store = _store;
     if (store == null) {
       return Future<void>.value();

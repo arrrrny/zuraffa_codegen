@@ -398,6 +398,29 @@ Future<void> _disposeDrainsTheQueue() async {
   );
   await _dispose(session);
   _check(store.writes.length == 1, 'a second dispose() re-ran the queue');
+
+  // dispose() is terminal: a mutation issued afterwards must neither reach the
+  // store, extend the drained queue, nor repopulate the released snapshot.
+  session.write('late', 'value');
+  session.clear();
+  await session.hydrate();
+  await _turn();
+  _check(
+    store.writes.length == 1,
+    'a mutation issued after dispose() reached the store',
+  );
+  _check(
+    session.read('late') == null,
+    'a write issued after dispose() repopulated the snapshot',
+  );
+
+  final local = PersistedSessionProvider(<String, Object?>{});
+  await _dispose(local);
+  local.write('late', 'value');
+  _check(
+    local.read('late') == null,
+    'a write issued after dispose() repopulated a storeless provider',
+  );
 }
 
 /// failedTombstones exposes the rejected tombstones as a read-only view.

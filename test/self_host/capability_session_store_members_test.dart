@@ -66,6 +66,9 @@ void main() {
       // Lifecycle + diagnostics: the queue can be drained once, and the
       // retained tombstones are inspectable without being mutable.
       expect(source, contains('Future<void>? _disposal'));
+      expect(source, contains('bool _disposed = false;'));
+      expect(source, contains('_disposed = true;'));
+      expect(source, contains('if (_disposed) {'));
       expect(source, contains('Set<String> get failedTombstones'));
       expect(
         source,

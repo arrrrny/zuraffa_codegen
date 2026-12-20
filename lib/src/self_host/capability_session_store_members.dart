@@ -268,6 +268,20 @@ return 'other';''',
               '/// The one drain [dispose] started; every later call reuses it.',
             ),
         ),
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = Code('false')
+            ..docs.addAll([
+              '/// Whether [dispose] released this provider.',
+              '///',
+              '/// Set before the drain starts, so a mutation issued while',
+              '/// the drain awaits the queue is already refused: [write],',
+              '/// [clear] and [hydrate] are no-ops from then on and cannot',
+              '/// repopulate the snapshot or extend the drained queue.',
+            ]),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -341,7 +355,8 @@ return 'other';''',
         ),
         capabilityMethod(
           'dispose',
-          'return _disposal ??= _drain();',
+          '_disposed = true;\n'
+              'return _disposal ??= _drain();',
           returnType: 'Future<void>',
           override: false,
           docs: [
@@ -352,6 +367,11 @@ return 'other';''',
             '/// every mutation queued so far to settle, then clears the',
             '/// snapshot, the pending writes, the retained tombstones and',
             '/// the recorded failure.',
+            '///',
+            '/// Terminal: [write], [clear] and [hydrate] become no-ops',
+            '/// once it is called, so a late mutation can neither',
+            '/// repopulate the released snapshot nor append work the',
+            '/// cached drain will never await.',
           ],
         ),
         capabilityMethod(
@@ -371,7 +391,10 @@ return 'other';''',
         ),
         capabilityMethod(
           'hydrate',
-          'final store = _store;\n'
+          'if (_disposed) {\n'
+              '  return Future<void>.value();\n'
+              '}\n'
+              'final store = _store;\n'
               'if (store == null) {\n'
               '  return Future<void>.value();\n'
               '}\n'
