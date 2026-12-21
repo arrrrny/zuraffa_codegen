@@ -22,6 +22,8 @@ final class StoreProductDataSource implements ProductRepository {
 
   @override
   Future<Result<Product, AppFailure>> getById(String id, ZfaContext ctx) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final result = await adapter.read(id);
     switch (result) {
       case Ok(:final value):
@@ -44,6 +46,8 @@ final class StoreProductDataSource implements ProductRepository {
     ZfaQuery<Product> query,
     ZfaContext ctx,
   ) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     return _snapshot(query);
   }
 
@@ -52,6 +56,10 @@ final class StoreProductDataSource implements ProductRepository {
     ZfaQuery<Product> query,
     ZfaContext ctx,
   ) {
+    final abort = ctx.abortFailure;
+    if (abort != null) {
+      return Stream<Result<List<Product>, AppFailure>>.value(Result.err(abort));
+    }
     final controller = StreamController<Result<List<Product>, AppFailure>>();
     late final StreamSubscription<void> subscription;
     controller.onListen = () {
@@ -191,6 +199,8 @@ final class StoreProductDataSource implements ProductRepository {
     Product Function(Product? current) next,
     ZfaContext ctx,
   ) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final result = await adapter.compareAndSet(id, predicate, next);
     switch (result) {
       case Ok(:final value):
@@ -205,6 +215,8 @@ final class StoreProductDataSource implements ProductRepository {
 
   @override
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final result = await adapter.delete(id);
     switch (result) {
       case Ok():
@@ -230,6 +242,7 @@ final class StoreProductDataSource implements ProductRepository {
     _changes.add(null);
   }
 
+  @override
   Future<void> dispose() {
     return _changes.close();
   }

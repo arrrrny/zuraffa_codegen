@@ -166,6 +166,20 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
           member.isGetter ||
           member.isSetter ||
           (kernel && _isKernelValueAccessor(returnType, paramList));
+      // A lifecycle release is not a request boundary: `dispose()` has no
+      // subject to address and no context to order, and the kernel's own
+      // disposal contracts are plain `void` / `Future<void>`
+      // (`ZfaStoreAdapter.dispose`, `ZfaPlatformPort.dispose`). The generated
+      // repository contract declares it so an owner of a watch controller or
+      // a backend can be closed through the domain interface
+      // (zuraffa_codegen#1338). Any other parameterless `Future<void>` method
+      // is still graded.
+      final lifecycleRelease =
+          methodName == 'dispose' &&
+          paramList.isEmpty &&
+          (returnType.isEmpty ||
+              returnType == 'void' ||
+              returnType == 'Future<void>');
 
       if (contractApplies && !kernelContract && !valueAccessor) {
         final hasContextLast =
@@ -189,6 +203,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
             !isDurableBuildTask &&
             !isPrivateHelper &&
             !isStreamHelper &&
+            !lifecycleRelease &&
             (!hasContextLast || !returnsResult);
         if (breaksContract) {
           out.add(

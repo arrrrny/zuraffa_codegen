@@ -18,6 +18,10 @@ import '../shared/naming.dart';
 /// Builds the repository contract and its data-source implementations.
 abstract final class RepositoryFactory {
   /// The `abstract interface class <Entity>Repository` contract.
+  ///
+  /// Disposal is part of the contract: an implementation that owns a watch
+  /// controller or a backend handle is closed through the domain interface,
+  /// never by casting down to the concrete data source (zuraffa_codegen#1338).
   static Class repositoryInterface(
     String entityType, {
     EntityKey key = const EntityKey.scalar(),
@@ -25,7 +29,10 @@ abstract final class RepositoryFactory {
     name: '${entityType}Repository',
     abstract: true,
     modifier: ClassModifier.interface,
-    methods: RepositoryPatterns.crudMethods(entityType, key: key),
+    methods: [
+      ...RepositoryPatterns.crudMethods(entityType, key: key),
+      RepositoryPatterns.dispose(),
+    ],
   );
 
   /// A `final class` named `<Mechanism><Entity>DataSource` that implements the
@@ -58,12 +65,7 @@ abstract final class RepositoryFactory {
         'final rows = await backend.query(query);\n'
         'return Result.ok(rows.map($entityType.fromWire).toList());',
       ),
-      _streamOverride(
-        RepositoryPatterns.watch(entityType),
-        'return backend.watch(query).map(\n'
-        '  (rows) => Result.ok(rows.map($entityType.fromWire).toList()),\n'
-        ');',
-      ),
+      _streamOverride(RepositoryPatterns.watch(entityType), entityType),
       _override(
         RepositoryPatterns.save(entityType),
         'final raw = await backend.write(entity.toWire());\n'
@@ -90,6 +92,7 @@ abstract final class RepositoryFactory {
         'await backend.delete(id);\n'
         'return Result.ok(null);',
       ),
+      _dispose(),
     ];
     return Class(
       (b) => b
@@ -119,6 +122,13 @@ abstract final class RepositoryFactory {
     );
   }
 
+  /// An `@override` of one contract method, with the context checkpoint first.
+  ///
+  /// `ctx.abortFailure` is the kernel's value form of `throwIfCancelled`: a
+  /// context that is cancelled, expired or over budget answers the typed
+  /// [AppFailure] the method returns as `Err` instead of running the backend
+  /// call (zuraffa_codegen#1338). Reading it is what makes the mandatory
+  /// context parameter a real part of the seam rather than an unused one.
   static Method _override(Method signature, String tryBody) => Method(
     (b) => b
       ..name = signature.name
@@ -128,6 +138,8 @@ abstract final class RepositoryFactory {
       ..modifier = MethodModifier.async
       ..body = Code(
         'try {\n'
+        '  final abort = ctx.abortFailure;\n'
+        '  if (abort != null) return Result.err(abort);\n'
         '  $tryBody\n'
         '} on Object catch (error, stackTrace) {\n'
         '  return Result.err(AppFailure.from(error, stackTrace));\n'
@@ -135,12 +147,44 @@ abstract final class RepositoryFactory {
       ),
   );
 
-  static Method _streamOverride(Method signature, String body) => Method(
+  /// An `@override` of `watch`, as an `async*` bridge over the backend stream.
+  ///
+  /// The abort probe runs per event, and returning after the yielded `Err`
+  /// cancels the backend subscription instead of leaving a watch open on a
+  /// done context (zuraffa_codegen#1338). Yielding a `Result` keeps the
+  /// stream's item type the contract's, so a consumer branches on `Err`
+  /// rather than on a thrown error.
+  static Method _streamOverride(Method signature, String entityType) => Method(
     (b) => b
       ..name = signature.name
       ..returns = signature.returns
       ..requiredParameters.addAll(signature.requiredParameters)
       ..annotations.add(refer('override'))
-      ..body = Code(body),
+      ..modifier = MethodModifier.asyncStar
+      ..body = Code(
+        'await for (final rows in backend.watch(query)) {\n'
+        '  final abort = ctx.abortFailure;\n'
+        '  if (abort != null) {\n'
+        '    yield Result<List<$entityType>, AppFailure>.err(abort);\n'
+        '    return;\n'
+        '  }\n'
+        '  yield Result<List<$entityType>, AppFailure>.ok(\n'
+        '    rows.map($entityType.fromWire).toList(),\n'
+        '  );\n'
+        '}',
+      ),
+  );
+
+  /// The `@override Future<void> dispose()` that releases the backend.
+  ///
+  /// The data source holds the injected backend, so disposal is forwarded to
+  /// it: a repository that can be closed from the domain must close what it
+  /// kept open (zuraffa_codegen#1338).
+  static Method _dispose() => Method(
+    (b) => b
+      ..name = 'dispose'
+      ..returns = refer('Future<void>')
+      ..annotations.add(refer('override'))
+      ..body = const Code('return backend.dispose();'),
   );
 }

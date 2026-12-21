@@ -41,17 +41,9 @@ void main() {
       scaffold.content,
       contains('implements ZfaAgentToolExecutor<String>'),
     );
-    expect(
-      scaffold.content,
-      contains(
-        '// TODO: construct BrowserOpenUseCase with a fake '
-        'ZfaAgentToolExecutor',
-      ),
-    );
-    expect(
-      scaffold.content,
-      contains("skip: 'scaffold: wire the generated use-case body'"),
-    );
+    // A skipped TODO asserts nothing and never runs (zuraffa_codegen#1338).
+    expect(scaffold.content, isNot(contains('skip:')));
+    expect(scaffold.content, isNot(contains('TODO')));
   });
 
   test('the pack scaffold decodes every tool it declares', () async {

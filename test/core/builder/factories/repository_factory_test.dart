@@ -44,6 +44,30 @@ void main() {
       expect(out, contains('ZfaContext ctx'));
     });
 
+    test('repositoryInterface exposes disposal', () {
+      // zuraffa_codegen#1338: a data source that owns a resource (the
+      // store-bound one owns its watch controller) can only be closed
+      // through the domain contract if the contract declares disposal.
+      final out = emit(RepositoryFactory.repositoryInterface('User'));
+      expect(out, contains('Future<void> dispose();'));
+    });
+
+    test('dataSource implements disposal by releasing its backend', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(out, contains('@override'));
+      expect(out, contains('Future<void> dispose()'));
+      expect(out, contains('return backend.dispose();'));
+    });
+
+    test('dataSource consumes ctx as a cooperative checkpoint', () {
+      // zuraffa_codegen#1338: every method accepted a ZfaContext it never
+      // read. The checkpoint is the value form of the kernel's abort probe,
+      // so a done context answers Err instead of running the backend call.
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(out, contains('final abort = ctx.abortFailure;'));
+      expect(out, contains('if (abort != null) return Result.err(abort);'));
+    });
+
     test('dataSource forwards the conditional write to its backend', () {
       final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
 

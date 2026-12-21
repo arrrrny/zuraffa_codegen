@@ -260,6 +260,8 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          'final abort = ctx.abortFailure;\n'
+          'if (abort != null) return Result.err(abort);\n'
           'final result = await adapter.compareAndSet('
           '$argument, predicate, next);\n'
           'switch (result) {\n'
@@ -300,6 +302,8 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          'final abort = ctx.abortFailure;\n'
+          'if (abort != null) return Result.err(abort);\n'
           'final result = await adapter.delete($argument);\n'
           'switch (result) {\n'
           '  case Ok():\n'

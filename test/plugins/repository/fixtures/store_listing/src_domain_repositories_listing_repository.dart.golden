@@ -28,4 +28,5 @@ abstract interface class ListingRepository {
     ZfaContext ctx,
   );
   Future<Result<void, AppFailure>> delete(ListingKey id, ZfaContext ctx);
+  Future<void> dispose();
 }

@@ -117,36 +117,6 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                   ),
                               ).closure,
                             ]).statement,
-                            refer('test')
-                                .call(
-                                  [
-                                    literalString(
-                                      'executes the ${tool.name} tool through the '
-                                      'executor',
-                                    ),
-                                    Method(
-                                      (row) => row
-                                        ..body = Block(
-                                          (body) => body.statements.add(
-                                            Code(
-                                              '// TODO: construct '
-                                              '${tool.useCaseName} with a fake '
-                                              'ZfaAgentToolExecutor, call it with a\n'
-                                              '// ${tool.intentName} and a '
-                                              'ZfaContext, and assert the tool name\n'
-                                              '// and arguments it forwards.\n',
-                                            ),
-                                          ),
-                                        ),
-                                    ).closure,
-                                  ],
-                                  {
-                                    'skip': literalString(
-                                      'scaffold: wire the generated use-case body',
-                                    ),
-                                  },
-                                )
-                                .statement,
                           ]),
                         ),
                     ).closure,

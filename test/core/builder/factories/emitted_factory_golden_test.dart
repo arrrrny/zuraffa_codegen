@@ -309,6 +309,8 @@ final class RemoteBackend {
   ) async => null;
 
   Future<void> delete(String id) async {}
+
+  Future<void> dispose() async {}
 }
 ''');
       File('${temp.path}/lib/user_repository.dart')

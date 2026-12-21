@@ -307,7 +307,15 @@ void main() {
         out.indexOf('_scannerPort.scan'),
         lessThan(out.indexOf('_scanStoreRepository.save')),
       );
-      expect(out, contains('return outcome1.fold('));
+      // The boundary returns the last phase's Result as-is; the intermediate
+      // one is unwrapped only after its `Err` has returned early.
+      expect(out, contains('return outcome1;'));
+      // The chain itself never folds; the only fold is the `execute` adapter
+      // that keeps the kernel hook's `Future<O>` signature satisfiable.
+      expect('fold((value) => value'.allMatches(out), hasLength(1));
+      expect(out, contains('await call('));
+      expect(out, contains('final Barcode step0;'));
+      expect(out, contains('return Result.err(failure);'));
       expect(out, isNot(contains('stepInput')));
       // Both dependencies are called, so neither is touched as unused.
       expect(out, isNot(contains('final _ = _scannerPort;')));
@@ -1319,7 +1327,10 @@ void main() {
       expect(out, contains('final ZfaStore _zfaStore;'));
       expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
       expect(out, contains('_pricePort.fetch('));
-      expect(out, isNot(contains('catch (')));
+      // The boundary mirrors the kernel template's typed conversion, never a
+      // raw catch-all: a failure stays an `Err`, a programming error escapes.
+      expect(out, contains('on AppFailure catch (failure)'));
+      expect(out, isNot(contains('on Object catch')));
     });
 
     test('a declared ZfaStore is not injected twice', () {

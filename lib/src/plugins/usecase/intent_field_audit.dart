@@ -1,0 +1,179 @@
+/// The intent-field cross-check (zuraffa_codegen#1338).
+///
+/// A phase `arguments` list names the expressions a port call receives, and
+/// nothing used to compare them with the fields the intent actually declares:
+/// an intent could accept `cartId` and `promoCode` while the generated mapping
+/// passed only `promoCode`, silently dropping the first. The audit closes that
+/// by reading the intent's declared fields from the consumer package (the
+/// usecase plugin already resolves type names there) and requiring every one
+/// of them to be read by the emitted mapping.
+///
+/// The intent is only known when its source resolves from the consumer package
+/// root; a bare plugin test (no root) or an unresolvable type skips the check
+/// rather than guessing a field set.
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/ast/file_parser.dart';
+import '../../make/package_config_lookup.dart';
+import 'usecase_spec.dart';
+
+/// What one use case reads from its intent.
+final class IntentFieldUsage {
+  /// Creates a usage record.
+  const IntentFieldUsage({required this.wholeIntent, required this.named});
+
+  /// Whether the whole intent is handed to a phase (a bare `intent`, or an
+  /// inferred `stepInput` in the first phase), which reads every field.
+  final bool wholeIntent;
+
+  /// The intent fields named individually (`intent.<field>` /
+  /// `stepInput.<field>`), plus a durable task's structural identity fields.
+  final Set<String> named;
+}
+
+/// Cross-checks a use case's intent fields against what its mapping reads.
+abstract final class IntentFieldAudit {
+  /// Members every generated intent carries that are not payload fields: the
+  /// archetype's own surface, never something a phase has to consume.
+  static const Set<String> _frameworkGetters = {
+    'intentName',
+    'replaySafe',
+    'kind',
+  };
+
+  /// What [useCase] reads from its intent.
+  ///
+  /// An ephemeral use case has `intent` in scope in every phase; a durable one
+  /// reads its task input as `stepInput` in the first phase, and its
+  /// `identityFields` are consumed by `extractIdentity`. A phase with no
+  /// explicit arguments is inferred to take `stepInput` (the intent itself in
+  /// the first phase), which reads every field.
+  static IntentFieldUsage usageOf(UseCaseSpec useCase) {
+    // The streaming template hands the whole intent to its source call, and
+    // the store-freshness template hands it to the port while reading one
+    // field for the cache key: every field is reachable either way.
+    var wholeIntent =
+        useCase.streaming != null || useCase.storeFreshness != null;
+    final named = <String>{if (useCase.durable) ...useCase.identityFields};
+    for (var index = 0; index < useCase.phases.length; index++) {
+      final arguments = useCase.phases[index].arguments;
+      if (arguments == null) {
+        if (index == 0) wholeIntent = true;
+        continue;
+      }
+      for (final argument in arguments) {
+        final expression = argument.expression;
+        if (!useCase.durable) {
+          // `intent` stays in scope for every phase of an ephemeral use case.
+          if (_referencesWhole(expression, 'intent')) wholeIntent = true;
+          named.addAll(_referencedFields(expression, 'intent'));
+        } else if (index == 0) {
+          if (_referencesWhole(expression, 'stepInput')) wholeIntent = true;
+          named.addAll(_referencedFields(expression, 'stepInput'));
+        }
+      }
+    }
+    return IntentFieldUsage(wholeIntent: wholeIntent, named: named);
+  }
+
+  /// The problems [useCase] has with its intent's fields.
+  ///
+  /// [typeImports] maps each named type to the library that declares it (the
+  /// plugin's resolved map) and [projectRoot] is the consumer package root the
+  /// `package:` URI is read against. Empty when the intent does not resolve,
+  /// declares no fields, or every field is consumed.
+  static List<String> problemsFor(
+    UseCaseSpec useCase, {
+    required Map<String, String> typeImports,
+    required String projectRoot,
+  }) {
+    // A body extension owns its body: the consumer may consume the fields
+    // there, and this generator cannot see it.
+    if (useCase.bodyExtension) return const [];
+    // The signposted stub has no mapping yet: it reads nothing by design, and
+    // flagging every field would refuse the scaffold every make starts from.
+    if (useCase.phases.isEmpty &&
+        useCase.streaming == null &&
+        useCase.storeFreshness == null) {
+      return const [];
+    }
+    final uri = typeImports[useCase.intentType];
+    if (uri == null) return const [];
+    final path = PackageConfigLookup(projectRoot: projectRoot)
+        .packageUriPath(Uri.parse(uri));
+    if (path == null) return const [];
+    final fields = _fieldsOf(path, useCase.intentType);
+    if (fields.isEmpty) return const [];
+    final usage = usageOf(useCase);
+    if (usage.wholeIntent) return const [];
+    final ignored = [
+      for (final field in fields)
+        if (!usage.named.contains(field)) field,
+    ];
+    if (ignored.isEmpty) return const [];
+    return [
+      'usecase "${useCase.name}" accepts ${useCase.intentType} '
+          '${ignored.length == 1 ? 'field' : 'fields'} no phase reads: '
+          '${ignored.join(', ')}',
+    ];
+  }
+
+  /// Every payload field the intent library at [path] declares for
+  /// [intentType], following its `part` directives.
+  static Set<String> _fieldsOf(String path, String intentType) {
+    final library = File(path);
+    if (!library.existsSync()) return const {};
+    final units = <CompilationUnit>[
+      FileParser.parseString(library.readAsStringSync()),
+    ];
+    final directory = p.dirname(path);
+    for (final directive in units.first.directives) {
+      if (directive is! PartDirective) continue;
+      final part = directive.uri.stringValue;
+      if (part == null) continue;
+      final file = File(p.normalize(p.join(directory, part)));
+      if (file.existsSync()) {
+        units.add(FileParser.parseString(file.readAsStringSync()));
+      }
+    }
+    final fields = <String>{};
+    for (final unit in units) {
+      for (final declaration in unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        final name = declaration.namePart.typeName.lexeme;
+        // The abstract `$Name` spec and its concrete `Name` sibling both
+        // declare the same payload; a union intent adds its variants.
+        if (name != intentType && name != '\$$intentType') continue;
+        for (final member in declaration.body.members) {
+          if (member is FieldDeclaration && !member.isStatic) {
+            for (final variable in member.fields.variables) {
+              final field = variable.name.lexeme;
+              if (!_frameworkGetters.contains(field)) fields.add(field);
+            }
+          } else if (member is MethodDeclaration &&
+              member.isGetter &&
+              !member.isStatic) {
+            final getter = member.name.lexeme;
+            if (!_frameworkGetters.contains(getter)) fields.add(getter);
+          }
+        }
+      }
+    }
+    return fields;
+  }
+
+  static bool _referencesWhole(String expression, String scope) =>
+      RegExp('\\b$scope\\b(?![.\\w])').hasMatch(expression);
+
+  static Set<String> _referencedFields(String expression, String scope) => {
+    for (final match in RegExp(
+      '\\b$scope\\.([A-Za-z_\$][A-Za-z0-9_\$]*)',
+    ).allMatches(expression))
+      match.group(1)!,
+  };
+}

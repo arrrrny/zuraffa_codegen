@@ -29,6 +29,7 @@ import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
 import '../../make/type_library_resolver.dart';
 import '../emitter_support.dart';
+import 'intent_field_audit.dart';
 import 'usecase_spec.dart';
 import 'usecase_test_emitter.dart';
 
@@ -66,7 +67,10 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<ValidationResult> validate(PluginContext context) async {
-    final reasons = [for (final spec in usecases) ...spec.problems];
+    final reasons = [
+      for (final spec in usecases) ...spec.problems,
+      ...await _intentFieldProblems(),
+    ];
     if (reasons.isEmpty) return ValidationResult.success();
     return ValidationResult.failure(
       reasons,
@@ -115,6 +119,26 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final pubspec = context.pubspec;
     final packageName = GenerationContext.packageNameOf(pubspec);
     final typeImports = await _resolveTypeImports(packageName: packageName);
+    final ignoredIntentFields = root == null
+        ? const <String>[]
+        : [
+            for (final spec in usecases)
+              ...IntentFieldAudit.problemsFor(
+                spec,
+                typeImports: typeImports,
+                projectRoot: root!,
+              ),
+          ];
+    if (ignoredIntentFields.isNotEmpty) {
+      // zuraffa_codegen#1338: an intent field the mapping never reads is
+      // accepted and silently ignored. Refuse it before a file is committed.
+      throw ZfaMisuseError(
+        ignoredIntentFields.join('; '),
+        fixHint:
+            'pass each intent field in a phase "arguments" entry '
+            '(e.g. intent.<field>) or remove it from the intent',
+      );
+    }
     final flutter = GenerationContext.isFlutterPackage(pubspec);
     final operations = <FileOperation>[
       for (final spec in usecases) ...[
@@ -350,6 +374,25 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
         if (!ownLibraries.contains(entry.value)) entry.key: entry.value,
       ...declared,
     };
+  }
+
+  /// The intent-field problems of every spec, resolved from the consumer root.
+  ///
+  /// Empty without a root: the intent's declared fields are only knowable from
+  /// its source, and a bare plugin test has no package to read.
+  Future<List<String>> _intentFieldProblems() async {
+    final projectRoot = root;
+    if (projectRoot == null) return const [];
+    final resolution = await TypeLibraryResolver(root: projectRoot)
+        .resolve({for (final spec in usecases) spec.intentType});
+    return [
+      for (final spec in usecases)
+        ...IntentFieldAudit.problemsFor(
+          spec,
+          typeImports: resolution.imports,
+          projectRoot: projectRoot,
+        ),
+    ];
   }
 
   /// Every type name the specs reference: intent, output, each phase's wire

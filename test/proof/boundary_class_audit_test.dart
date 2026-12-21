@@ -106,6 +106,26 @@ void main() {
     );
   });
 
+  test('ZFA006 exempts a repository lifecycle dispose', () {
+    // zuraffa_codegen#1338: the generated contract declares disposal, which
+    // is a lifecycle release (the kernel's own ZfaStoreAdapter.dispose and
+    // ZfaPlatformPort.dispose are plain Future<void>), not a request boundary
+    // that could answer Result or order a ZfaContext.
+    const source =
+        'class CheckoutRepository {\n'
+        '  Future<void> dispose();\n'
+        '}\n';
+    expect(codes(source), isNot(contains('ZFA006')));
+  });
+
+  test('ZFA006 still grades a non-lifecycle method on a repository', () {
+    const source =
+        'class CheckoutRepository {\n'
+        '  Future<void> close();\n'
+        '}\n';
+    expect(codes(source), contains('ZFA006'));
+  });
+
   test('ZFA007 flags a bool parameter on a repository', () {
     const source =
         'class CheckoutRepository {\n'

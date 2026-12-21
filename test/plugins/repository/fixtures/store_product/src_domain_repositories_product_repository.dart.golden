@@ -28,4 +28,5 @@ abstract interface class ProductRepository {
     ZfaContext ctx,
   );
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx);
+  Future<void> dispose();
 }

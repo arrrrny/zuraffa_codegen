@@ -180,6 +180,9 @@
     <file>lib/src/plugins/sync/sync_plugin.dart</file>
     <file>lib/src/plugins/theme/theme_plugin.dart</file>
     <file>lib/src/plugins/tui/tui_plugin.dart</file>
+    <!-- The intent-field cross-check (#1338). Graded by test/plugins, which
+         the command below runs. -->
+    <file>lib/src/plugins/usecase/intent_field_audit.dart</file>
     <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
     <file>lib/src/plugins/usecase/usecase_spec.dart</file>
     <file>lib/src/plugins/usecase/usecase_test_emitter.dart</file>

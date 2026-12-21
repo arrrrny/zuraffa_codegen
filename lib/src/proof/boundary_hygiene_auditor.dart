@@ -27,7 +27,10 @@
 ///    overridden `execute` is its entry point and the stream's item type
 ///    carries per-item outcomes, typed failures and identity included (#858).
 ///    A static member is never graded (no instance boundary), and neither is a
-///    getter or setter for ZFA006 (it cannot take another parameter). On the
+///    getter or setter for ZFA006 (it cannot take another parameter). A
+///    lifecycle `dispose()` is exempt too: it releases resources, it is no
+///    request boundary, and the kernel's own disposal contracts are plain
+///    `void` / `Future<void>` (#1338). On the
 ///    kernel's own tree a bodiless declaration on an abstract class is the
 ///    framework contract it defines (a port or a base template, whose `call`
 ///    is the boundary) and a concrete kernel service's synchronous member is
