@@ -117,8 +117,10 @@ lib/src/plugins/agent_tools/agent_tools_plugin.dart 8
 lib/src/plugins/agent_tools/agent_tools_specs.dart 12
 lib/src/plugins/browser_rpc/browser_rpc_catalog_emitters.dart 2
 lib/src/plugins/browser_rpc/browser_rpc_client_emitters.dart 3
+lib/src/plugins/browser_rpc/browser_rpc_client_error_emitters.dart 3
 lib/src/plugins/browser_rpc/browser_rpc_contract_emitters.dart 4
 lib/src/plugins/browser_rpc/browser_rpc_contract_test_emitters.dart 42
+lib/src/plugins/browser_rpc/browser_rpc_contract_test_helpers.dart 25
 lib/src/plugins/browser_rpc/browser_rpc_plugin.dart 35
 lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart 9
 lib/src/plugins/cache/cache_plugin.dart 3
@@ -178,6 +180,7 @@ lib/src/plugins/sync/sync_plugin.dart 17
 lib/src/plugins/theme/theme_plugin.dart 23
 lib/src/plugins/tui/tui_plugin.dart 5
 lib/src/plugins/usecase/usecase_plugin.dart 46
+lib/src/plugins/usecase/usecase_spec.dart 125
 lib/src/plugins/usecase/usecase_test_emitter.dart 19
 lib/src/plugins/view/view_plugin.dart 12
 lib/src/proof/app_hygiene_auditor.dart 118
@@ -186,6 +189,7 @@ lib/src/proof/app_hygiene_support.dart 26
 lib/src/proof/boundary_hygiene_auditor.dart 0
 lib/src/proof/contract_skew_audit.dart 50
 lib/src/proof/federated_plugin_audit.dart 162
+lib/src/proof/federated_plugin_audit_workspace.dart 27
 lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 77
 lib/src/proof/proof_diagnostic.dart 7
