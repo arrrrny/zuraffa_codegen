@@ -401,8 +401,8 @@ abstract final class UseCaseFactory {
       );
     }
     final body = storeFreshness != null
-        ? _freshnessBoundaryBody(outputType, storeFreshness)
-        : _wiredBoundaryBody(dependencies, phases);
+        ? Code(_boundaryTry(_freshnessBoundaryBody(outputType, storeFreshness)))
+        : _wiredBoundaryBody(dependencies, phases, typeImports);
     final parameters = [
       Parameter(
         (p) => p
@@ -422,15 +422,7 @@ abstract final class UseCaseFactory {
         ..requiredParameters.addAll(parameters)
         ..annotations.add(refer('override'))
         ..modifier = MethodModifier.async
-        ..body = Code(
-          'try {\n'
-          '$body\n'
-          '} on ZfaContextAbortedException catch (aborted) {\n'
-          '  return Result.err(aborted.failure);\n'
-          '} on AppFailure catch (failure) {\n'
-          '  return Result.err(failure);\n'
-          '}',
-        ),
+        ..body = body,
     );
     final execute = Method(
       (b) => b
@@ -455,12 +447,19 @@ abstract final class UseCaseFactory {
   /// Phase `arguments` are evaluated exactly as in [\_wiredBody]: `stepInput`
   /// is `intent` in the first phase and the previous phase's unwrapped output
   /// afterwards, and `ctx` is available (zuraffa_codegen#574, #1249).
-  static String _wiredBoundaryBody(
+  ///
+  /// The intermediate `step` declarations are real code_builder expressions,
+  /// so their phase output types allocate imports through the emitter's
+  /// allocator. Interpolating the type into the raw body instead emitted a
+  /// type name the library never imported (zuraffa_codegen#1343).
+  static Code _wiredBoundaryBody(
     List<String> dependencies,
     List<DurablePhase> phases,
+    Map<String, String> typeImports,
   ) {
     final injected = _wiredInjected(dependencies, phases);
     final called = {for (final phase in phases) phase.serviceField};
+    final declarations = <Code>[];
     // The kernel's `call` runs this checkpoint before the body; the boundary
     // override owns it now. The value form keeps the failure on the Result
     // channel instead of throwing it at the boundary (zuraffa_codegen#1338).
@@ -486,7 +485,12 @@ abstract final class UseCaseFactory {
       }
       // The next phase consumes this phase's value, so an `Err` returns here
       // instead of being thrown and caught again by the boundary.
-      body.add('  final ${phase.outputType} step$index;');
+      declarations.add(
+        declareFinal(
+          'step$index',
+          type: refer(phase.outputType, typeImports[phase.outputType]),
+        ).statement,
+      );
       body.add('  switch (outcome$index) {');
       body.add('    case Ok(:final value):');
       body.add('      step$index = value;');
@@ -499,8 +503,23 @@ abstract final class UseCaseFactory {
         if (!called.contains(dependencyFieldName(dependency)))
           '  final _ = ${dependencyFieldName(dependency)};',
     ];
-    return [...untouched, ...body].join('\n');
+    return Block.of([
+      ...declarations,
+      Code(_boundaryTry([...untouched, ...body].join('\n'))),
+    ]);
   }
+
+  /// Wraps a boundary body in the kernel's typed try/catch: a context abort
+  /// and a typed [AppFailure] both answer `Err`, and a raw error still
+  /// escapes (normalizing it is the controller boundary's job).
+  static String _boundaryTry(String body) =>
+      'try {\n'
+      '$body\n'
+      '} on ZfaContextAbortedException catch (aborted) {\n'
+      '  return Result.err(aborted.failure);\n'
+      '} on AppFailure catch (failure) {\n'
+      '  return Result.err(failure);\n'
+      '}';
 
   /// The store-freshness body in `Result` space: the cached row answers `Ok`,
   /// the port's failure answers `Err`, and only an `Ok` is committed back.
@@ -514,7 +533,12 @@ abstract final class UseCaseFactory {
     final call =
         '${spec.serviceField}.${spec.portMethod}(intent'
         '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
+    // The kernel's `call` runs this checkpoint before the body; the boundary
+    // override owns it now, so a cancelled, expired or over-budget context
+    // never reaches the port or commits a value (zuraffa_codegen#1338, #1343).
     return '''
+  final abort = ctx.abortFailure;
+  if (abort != null) return Result.err(abort);
   final key = ${spec.keyExpression};
   final cached = $storeField.read<$storeType>($storeType.descriptor, key);
   if (cached != null &&

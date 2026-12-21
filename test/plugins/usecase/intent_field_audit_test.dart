@@ -67,6 +67,34 @@ void main() {
       expect(usage.wholeIntent, isTrue);
     });
 
+    test(
+      'a first-phase stepInput reads the intent in an ephemeral use case',
+      () {
+        // zuraffa_codegen#1343: the wired body rewrites stepInput to intent in
+        // the first phase, so those reads consume the same intent fields.
+        final usage = IntentFieldAudit.usageOf(
+          _spec(
+            phases: [
+              _phase(const [PhaseArgument('stepInput.promoCode')]),
+            ],
+          ),
+        );
+        expect(usage.wholeIntent, isFalse);
+        expect(usage.named, {'promoCode'});
+      },
+    );
+
+    test('a bare first-phase stepInput reads the whole intent', () {
+      final usage = IntentFieldAudit.usageOf(
+        _spec(
+          phases: [
+            _phase(const [PhaseArgument('stepInput')]),
+          ],
+        ),
+      );
+      expect(usage.wholeIntent, isTrue);
+    });
+
     test('a durable identity field is consumed by extractIdentity', () {
       final usage = IntentFieldAudit.usageOf(
         _spec(
@@ -259,6 +287,38 @@ void main() {
       expect(found.single, contains('promoCode'));
       expect(found.single, isNot(contains('intentName')));
       expect(found.single, isNot(contains('replaySafe')));
+    });
+
+    test('follows a union intent into its variants', () {
+      // A union intent's variants declare their own payload fields; a mapping
+      // that drops one must be caught, so the audit follows the hierarchy.
+      writeIntent(
+        "part 'promo.zorphy.dart';\n"
+        'abstract class \$ApplyPromoIntent {\n'
+        '  String get cartId;\n'
+        '}\n',
+        part:
+            "part of 'apply_promo_intent.dart';\n"
+            'sealed class ApplyPromoIntent implements \$ApplyPromoIntent {\n'
+            '  ApplyPromoIntent({required this.cartId});\n'
+            '  final String cartId;\n'
+            '}\n'
+            'class PromoStarted implements ApplyPromoIntent {\n'
+            '  PromoStarted({required this.cartId, required this.promoCode});\n'
+            '  final String cartId;\n'
+            '  final String promoCode;\n'
+            '}\n',
+      );
+      final found = problems(
+        _spec(
+          phases: [
+            _phase(const [PhaseArgument('intent.cartId')]),
+          ],
+        ),
+      );
+      expect(found, hasLength(1));
+      expect(found.single, contains('promoCode'));
+      expect(found.single, isNot(contains('cartId')));
     });
 
     test('skips the signposted stub, which has no mapping yet', () {

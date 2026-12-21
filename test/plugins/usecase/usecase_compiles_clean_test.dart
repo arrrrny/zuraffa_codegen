@@ -109,6 +109,120 @@ void main() {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  test('a multi-phase chain imports its intermediate output type', () async {
+    // zuraffa_codegen#1343: `final <IntermediateType> step0;` interpolated
+    // the type as raw text, so its import was never emitted and the generated
+    // consumer file failed with `Undefined class`.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(coreRoot, only: const []);
+    _pubGet(app);
+    _write(
+      app,
+      'lib/src/domain/intents/scan_barcode_intent.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '\n'
+          '/// The command the generated use case is driven by.\n'
+          'final class ScanBarcodeIntent\n'
+          '    implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {\n'
+          '  const ScanBarcodeIntent({required this.raw});\n'
+          '\n'
+          '  final String raw;\n'
+          '\n'
+          '  @override\n'
+          '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+          "      <String, Object?>{'raw': raw};\n"
+          '\n'
+          '  @override\n'
+          '  String intentDigest() =>\n'
+          "      ZorphyIntentDigest.compute('ScanBarcodeIntent', toWire());\n"
+          '\n'
+          '  static ZorphyBoundaryResult<ScanBarcodeIntent> fromWire(\n'
+          '    Map<String, Object?> wire, {\n'
+          '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+          '  }) => BoundaryOk(ScanBarcodeIntent(raw: \'\${wire[\'raw\']}\'));\n'
+          '}\n',
+    );
+    for (final type in const ['Barcode', 'ScanResult']) {
+      _write(
+        app,
+        'lib/src/domain/models/${_snake(type)}.dart',
+        '/// A phase value declared in its own library.\n'
+            'final class $type {\n'
+            '  const $type({required this.body});\n'
+            '\n'
+            '  final String body;\n'
+            '}\n',
+      );
+    }
+    _write(
+      app,
+      'lib/src/domain/services/scanner_port.dart',
+      "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+          '\n'
+          "import '../models/barcode.dart';\n"
+          "import '../models/scan_result.dart';\n"
+          '\n'
+          '/// The engine capability the generated phases delegate to.\n'
+          'abstract interface class ScannerPort {\n'
+          '  Future<Result<Barcode, AppFailure>> scan(\n'
+          '    String raw, {\n'
+          '    required String requestId,\n'
+          '    required ZfaContext context,\n'
+          '  });\n'
+          '\n'
+          '  Future<Result<ScanResult, AppFailure>> persist(\n'
+          '    Barcode input, {\n'
+          '    required String requestId,\n'
+          '    required ZfaContext context,\n'
+          '  });\n'
+          '}\n',
+    );
+    _write(
+      app,
+      'spec.scan.json',
+      const JsonEncoder.withIndent('  ').convert(_scanBarcodeSpec),
+    );
+    final make = await _runMake(app, const [
+      '--spec',
+      'spec.scan.json',
+    ], target: 'ScanBarcode');
+    expect(
+      make.exit,
+      0,
+      reason:
+          'zfa make usecase:ScanBarcode failed:\n'
+          '${make.stdout}\n${make.stderr}',
+    );
+
+    final emitted = File(
+      p.join(app.path, 'lib/src/domain/usecases/scan_barcode.dart'),
+    ).readAsStringSync();
+    expect(
+      emitted,
+      contains("import 'package:refresh_app/src/domain/models/barcode.dart';"),
+      reason:
+          'the intermediate step type must be imported into the library:\n'
+          '$emitted',
+    );
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted chain does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test(
     'a durable use case compiles against the generated repository',
     () async {
@@ -1023,6 +1137,35 @@ const Map<String, Object?> _navigateUrlWiredSpec = {
       'outputType': 'BrowserTabDocument',
       'serviceField': '_browserEngineDriver',
       'executeMethod': 'navigate',
+    },
+  ],
+};
+
+/// The multi-phase ephemeral spec: the intermediate type is neither the
+/// intent nor the output, so only the step declaration names it.
+const Map<String, Object?> _scanBarcodeSpec = {
+  'name': 'ScanBarcode',
+  'intentType': 'ScanBarcodeIntent',
+  'outputType': 'ScanResult',
+  'kind': 'use',
+  'durable': false,
+  'dependencies': ['ScannerPort'],
+  'phases': [
+    {
+      'name': 'scan',
+      'inputType': 'ScanBarcodeIntent',
+      'outputType': 'Barcode',
+      'serviceField': '_scannerPort',
+      'executeMethod': 'scan',
+      'arguments': ['intent.raw'],
+    },
+    {
+      'name': 'persist',
+      'inputType': 'Barcode',
+      'outputType': 'ScanResult',
+      'serviceField': '_scannerPort',
+      'executeMethod': 'persist',
+      'arguments': ['stepInput'],
     },
   ],
 };

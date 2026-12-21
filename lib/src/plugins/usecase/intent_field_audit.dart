@@ -72,6 +72,12 @@ abstract final class IntentFieldAudit {
           // `intent` stays in scope for every phase of an ephemeral use case.
           if (_referencesWhole(expression, 'intent')) wholeIntent = true;
           named.addAll(_referencedFields(expression, 'intent'));
+          // The wired body rewrites `stepInput` to `intent` in the first
+          // phase, so it reads the same fields there (zuraffa_codegen#1338).
+          if (index == 0) {
+            if (_referencesWhole(expression, 'stepInput')) wholeIntent = true;
+            named.addAll(_referencedFields(expression, 'stepInput'));
+          }
         } else if (index == 0) {
           if (_referencesWhole(expression, 'stepInput')) wholeIntent = true;
           named.addAll(_referencedFields(expression, 'stepInput'));
@@ -141,26 +147,53 @@ abstract final class IntentFieldAudit {
         units.add(FileParser.parseString(file.readAsStringSync()));
       }
     }
-    final fields = <String>{};
-    for (final unit in units) {
-      for (final declaration in unit.declarations) {
-        if (declaration is! ClassDeclaration) continue;
+    final declarations = <ClassDeclaration>[
+      for (final unit in units)
+        for (final declaration in unit.declarations)
+          if (declaration is ClassDeclaration) declaration,
+    ];
+    // The abstract `$Name` spec and its concrete `Name` sibling both declare
+    // the same payload; a union intent adds its variants, which are separate
+    // classes extending or implementing the base (directly or through
+    // another variant).
+    final intentClasses = <String>{intentType, '\$$intentType'};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final declaration in declarations) {
         final name = declaration.namePart.typeName.lexeme;
-        // The abstract `$Name` spec and its concrete `Name` sibling both
-        // declare the same payload; a union intent adds its variants.
-        if (name != intentType && name != '\$$intentType') continue;
-        for (final member in declaration.body.members) {
-          if (member is FieldDeclaration && !member.isStatic) {
-            for (final variable in member.fields.variables) {
-              final field = variable.name.lexeme;
-              if (!_frameworkGetters.contains(field)) fields.add(field);
-            }
-          } else if (member is MethodDeclaration &&
-              member.isGetter &&
-              !member.isStatic) {
-            final getter = member.name.lexeme;
-            if (!_frameworkGetters.contains(getter)) fields.add(getter);
+        if (intentClasses.contains(name)) continue;
+        final supertypes = <String>[
+          if (declaration.extendsClause != null)
+            declaration.extendsClause!.superclass.name.lexeme,
+          for (final type
+              in declaration.implementsClause?.interfaces ??
+                  const <NamedType>[])
+            type.name.lexeme,
+          for (final type
+              in declaration.withClause?.mixinTypes ?? const <NamedType>[])
+            type.name.lexeme,
+        ];
+        if (!supertypes.any(intentClasses.contains)) continue;
+        intentClasses.add(name);
+        grew = true;
+      }
+    }
+    final fields = <String>{};
+    for (final declaration in declarations) {
+      final name = declaration.namePart.typeName.lexeme;
+      if (!intentClasses.contains(name)) continue;
+      for (final member in declaration.body.members) {
+        if (member is FieldDeclaration && !member.isStatic) {
+          for (final variable in member.fields.variables) {
+            final field = variable.name.lexeme;
+            if (!_frameworkGetters.contains(field)) fields.add(field);
           }
+        } else if (member is MethodDeclaration &&
+            member.isGetter &&
+            !member.isStatic) {
+          final getter = member.name.lexeme;
+          if (!_frameworkGetters.contains(getter)) fields.add(getter);
         }
       }
     }
