@@ -1,3 +1,22 @@
+## [8.0.0-dev.57] - 2026-12-21
+
+### Added
+
+- Support consumer-owned use-case output/test layouts, chained phase bodies, consumer body extensions, and existing-entity reuse in `zfa make` (#1249, PR #1296).
+
+### Fixed
+
+- Skip the X-Ray AOT probe under non-Dart executables such as `flutter_tester` (#1299, PR #1301).
+- Resolve the self-host emitter lifecycle findings: mutable cache references, retryable container disposal, startup teardown, cancellation detachment, stream disposal, initial persistence snapshots, staging cleanup, and benign sync headers (#1295, PR #1303).
+- Grade a federated module's platform lifecycle only when the module owns the platform contract, and keep the scanner within the zero-`StringBuffer` rule (#1267, PRs #1309/#1318).
+- Restore Flutter navigation fallback guards, redirect-hop bounds, parked-generation invalidation, and redirected tab indices (#1306, PR #1310).
+- Scope Flutter bridge refresh state to its generation so stale reads cannot block or clear replacement bindings (#1307, PR #1311).
+- Align the bootstrap disposal contract assertion and restore the master regression gate (#1315/#1317, PRs #1316/#1318).
+
+### Changed
+
+- Raise the hosted kernel floor to `zuraffa_core` 8.0.0-dev.57 for the coherent framework train.
+
 ## [8.0.0-dev.56] - 2026-12-21
 
 ### Added
