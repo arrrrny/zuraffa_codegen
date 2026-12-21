@@ -1,7 +1,7 @@
 # Bug Assessment: Remove StringBuffer from the federated platform scanner
 
 - **Slug**: federated-audit-string-buffer
-- **Created**: 2026-12-21
+- **Created**: 2026-12-21T02:30:00+03:00
 - **Source**: https://github.com/arrrrny/zuraffa_codegen/issues/1317 (pasted full-suite failure on codegen master `abe3b99761c64e9215d7e0e4fc982c177af6f5f7`)
 - **Verdict**: valid; reproduced independently on clean master
 - **Severity**: high (master/release-blocking regression introduced by #1309)
@@ -26,6 +26,8 @@ Current master violates the repository's zero-`StringBuffer` rule and cannot pas
 1. Check out clean master `abe3b99761c64e9215d7e0e4fc982c177af6f5f7` and resolve the enforced lockfile.
 2. Run `dart test -j 1 test/core/no_string_buffer_codegen_test.dart --plain-name 'no source under lib/ or bin/ instantiates StringBuffer'`.
 3. Observe the AST gate name `lib/src/proof/federated_plugin_audit.dart`.
+
+Evidence: `/tmp/zuraffa-codegen-stringbuffer-master-red.log` on the release host.
 
 ## Suspected Code Paths
 
