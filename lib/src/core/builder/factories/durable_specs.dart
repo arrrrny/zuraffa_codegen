@@ -31,7 +31,27 @@ enum DurablePhaseCall {
 
   /// `service.method(input, runtime)` — a declarative task method that
   /// already takes the phase runtime.
-  phaseRuntime,
+  phaseRuntime;
+
+  /// The conventions an ephemeral tail accepts, spelled for diagnostics.
+  ///
+  /// Every hint that lists the accepted `"call"` values reads this (or
+  /// [grammarHint]) so a new convention cannot leave a stale message behind
+  /// (zuraffa_codegen#1304).
+  static String get ephemeralHint => _phrase([
+    for (final call in values)
+      if (call != phaseRuntime) call.name,
+  ]);
+
+  /// Every convention the make grammar accepts, spelled for diagnostics.
+  static String get grammarHint =>
+      _phrase([for (final call in values) call.name]);
+
+  static String _phrase(Iterable<String> names) {
+    final list = [for (final name in names) '"$name"'];
+    if (list.length < 2) return list.join();
+    return '${list.sublist(0, list.length - 1).join(', ')} or ${list.last}';
+  }
 }
 
 /// One leading argument of a phase's capability call.

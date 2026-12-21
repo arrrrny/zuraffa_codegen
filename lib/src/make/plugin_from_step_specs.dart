@@ -293,7 +293,7 @@ DurablePhaseCall _templateCall(MakeStep step, Object? raw, String template) {
   if (call == DurablePhaseCall.phaseRuntime) {
     throw CliUsageException(
       'usecase "${step.label}" has "$template.call": "phaseRuntime", which '
-      'needs the durable runtime; use "context" or "requestIdContext"',
+      'needs the durable runtime; use ${DurablePhaseCall.ephemeralHint}',
     );
   }
   return call;

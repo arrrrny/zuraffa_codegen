@@ -358,7 +358,7 @@ abstract final class UseCaseFactory {
         DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
           'phase "${phase.name}" uses the "phaseRuntime" convention, which '
           'needs the durable runtime',
-          fixHint: 'name "call": "context" or "requestIdContext"',
+          fixHint: 'name "call": ${DurablePhaseCall.ephemeralHint}',
         ),
       };
       final call =

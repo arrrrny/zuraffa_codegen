@@ -245,6 +245,23 @@ void main() {
       expect(plugin.usecases.single.dependencies, ['ProductRepository']);
     });
 
+    test('an explicit null dependencies entry keeps the target repository', () {
+      // `containsKey` is true for an explicit null, but only a LIST is meant
+      // to opt out of the legacy default (zuraffa_codegen#1304).
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'Product',
+          spec: const {
+            'outputType': 'Product',
+            'intentType': 'UpdateProductIntent',
+            'dependencies': null,
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.dependencies, ['ProductRepository']);
+    });
+
     test('an empty phase arguments list means no leading arguments', () {
       // A capability method that takes only the trailing context
       // (`count(ZfaContext ctx)`): `[]` is intentional, distinct from an

@@ -132,6 +132,6 @@ List<String> templateContextTail(DurablePhaseCall call, String context) =>
       DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
         '"phaseRuntime" needs the durable runtime, which an ephemeral '
         'template does not have',
-        fixHint: 'name "call": "context" or "requestIdContext"',
+        fixHint: 'name "call": ${DurablePhaseCall.ephemeralHint}',
       ),
     };

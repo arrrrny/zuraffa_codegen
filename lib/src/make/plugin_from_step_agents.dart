@@ -198,9 +198,11 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
   // A step that names no dependencies keeps the legacy repository default,
   // but an EXPLICIT empty list means exactly that: a pure-CPU use case with no
-  // injected port (#1304). Absence and emptiness are different payloads.
+  // injected port (#1304). Only a list opts out of the default: an absent key
+  // and an explicit null both keep it, because `containsKey` cannot tell null
+  // from a deliberate empty list.
   final resolvedDependencies =
-      dependencies.isEmpty && !spec.containsKey('dependencies')
+      dependencies.isEmpty && spec['dependencies'] is! List
       ? ['${target}Repository']
       : dependencies;
   if (!durable && phases.isNotEmpty) {
@@ -338,7 +340,7 @@ void _checkEphemeralPhase(
       throw CliUsageException(
         'usecase "${step.label}" has an ephemeral phase "${phase.name}" with '
         '"call": "phaseRuntime", which needs the durable runtime; '
-        'use "context" or "requestIdContext"',
+        'use ${DurablePhaseCall.ephemeralHint}',
       );
     }
   }
@@ -464,7 +466,7 @@ DurablePhaseCall? _phaseCall(Object? raw, MakeStep step) {
     'phaseRuntime' => DurablePhaseCall.phaseRuntime,
     final unknown => throw CliUsageException(
       'usecase "${step.label}" has an unknown phase "call" "$unknown": '
-      'expected context, requestIdContext or phaseRuntime',
+      'expected ${DurablePhaseCall.grammarHint}',
     ),
   };
 }
