@@ -469,10 +469,10 @@ packages:
     dependency: transitive
     description:
       name: zorphy
-      sha256: "5f7687bf8a276dd078ebe4ac99b01ccdf383b7f3916a16085b0fac48953d0c81"
+      sha256: "241f908557fa974f23f85bee183b4fdf851e1d675935f24a57c0f7faed1c22f6"
       url: "https://pub.dev"
     source: hosted
-    version: "3.10.1"
+    version: "3.10.2"
   zorphy_annotation:
     dependency: transitive
     description:

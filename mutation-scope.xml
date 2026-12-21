@@ -68,6 +68,7 @@
     <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>
+    <file>lib/src/core/builder/factories/usecase_result_boundary.dart</file>
     <file>lib/src/core/builder/factories/usecase_template_bodies.dart</file>
     <file>lib/src/core/builder/factories/usecase_template_specs.dart</file>
     <file>lib/src/core/builder/factories/vpc_factory.dart</file>
