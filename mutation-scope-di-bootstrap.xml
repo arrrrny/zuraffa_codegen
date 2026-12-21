@@ -58,6 +58,7 @@
     <file>lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_parser.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_pattern.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_redirects.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_stack.dart</file>
