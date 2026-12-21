@@ -95,6 +95,27 @@ abstract class \$Shape {
       expect(info.fields.first.pointer, '/id');
     });
 
+    test('the all/key descriptor helpers are not fields', () {
+      const source = '''
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$Listing {
+  String get sellerId;
+  String get sku;
+}
+
+abstract final class ListingFields {
+  static const ZorphyField<Listing, String> sellerId =
+      ZorphyField<Listing, String>(name: 'sellerId', pointer: '/sellerId');
+  static const ZorphyField<Listing, String> sku =
+      ZorphyField<Listing, String>(name: 'sku', pointer: '/sku');
+  static final List<ZorphyField<Listing, Object?>> all = List.unmodifiable([]);
+  static const ListingKeyField key = ListingKeyField();
+}
+''';
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.fields.map((field) => field.name), ['sellerId', 'sku']);
+    });
+
     test('fieldByPointer resolves a field by its JSON pointer', () {
       final info = EntityFieldResolver.resolve(entitySource)!;
       expect(info.fieldByPointer('/name')?.name, 'name');

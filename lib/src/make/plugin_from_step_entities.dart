@@ -84,6 +84,82 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
   return entities;
 }
 
+/// The `principalKey` / `fields` payload a consumer-declared entity implies.
+///
+/// A capability-closure entity step is machine-synthesized with
+/// [defaultSpecFor]'s `id` defaults, but the entity it stands for may already
+/// exist in the consumer tree with another surface. The runner reuses the
+/// existing library yet still emits the missing paired test (#543), so that
+/// test must pin the REAL principal key and fields or it references `id` on a
+/// type that never declared it (arrrrny/zuraffa#2558).
+///
+/// [uri] is the `package:` URI [TypeLibraryResolver] resolved [target] to; the
+/// entity's own library and every `part` it names are read from source. An
+/// empty map means the declaration could not be recovered, leaving the
+/// defaults in place.
+Map<String, Object?> declaredEntityPayload(
+  String root,
+  String uri,
+  String target,
+) {
+  final path = PackageConfigLookup(projectRoot: p.normalize(p.absolute(root)))
+      .packageUriPath(Uri.parse(uri));
+  if (path == null) return const {};
+  final file = File(path);
+  if (!file.existsSync()) return const {};
+  final source = file.readAsStringSync();
+  final unit = FileParser.parseString(source);
+  final generated = <String>[];
+  for (final directive in unit.directives.whereType<PartDirective>()) {
+    final part = directive.uri.stringValue;
+    if (part == null) continue;
+    final partFile = File(p.join(p.dirname(path), part));
+    if (partFile.existsSync()) generated.add(partFile.readAsStringSync());
+  }
+  final resolved = EntityFieldResolver.resolveAll(
+    source,
+    generatedSources: generated,
+  );
+  if (resolved.isEmpty) return const {};
+  final info = resolved.firstWhere(
+    (candidate) => candidate.entityName == target,
+    orElse: () => resolved.first,
+  );
+  final fields = info.fields.isNotEmpty
+      ? {for (final field in info.fields) field.name: field.valueType}
+      : _specGetterFields(unit, info.entityName);
+  return {
+    if (info.principalKeyComponents.isNotEmpty)
+      'principalKey': info.principalKeyComponents.length == 1
+          ? info.principalKeyComponents.single
+          : info.principalKeyComponents,
+    if (fields.isNotEmpty) 'fields': fields,
+  };
+}
+
+/// The fields a `$<Entity>` spec class declares as getters, in declaration
+/// order.
+///
+/// The fallback for a declaration whose generated `<Entity>Fields` part is not
+/// on disk: the spec class is the authored surface, so its getters still name
+/// every field (with the nullability the type carries).
+Map<String, String> _specGetterFields(CompilationUnit unit, String entityName) {
+  for (final declaration in unit.declarations) {
+    if (declaration is! ClassDeclaration) continue;
+    final name = declaration.namePart.typeName.lexeme;
+    if (name != entityName && name != '\$$entityName') continue;
+    final fields = <String, String>{};
+    for (final member in declaration.body.members) {
+      if (member is MethodDeclaration && member.isGetter) {
+        final type = member.returnType?.toSource();
+        if (type != null) fields[member.name.lexeme] = type;
+      }
+    }
+    if (fields.isNotEmpty) return fields;
+  }
+  return const {};
+}
+
 /// Parses an archetype name, defaulting to `entity`.
 ZorphyArchetype _archetypeOf(Object? raw) {
   if (raw == null) return ZorphyArchetype.entity;

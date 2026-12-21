@@ -48,7 +48,22 @@ abstract class \$User {
   String get id;
 }
 ''';
-      expect(EntityFieldResolver.resolve(source)!.principalKey, isNull);
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.principalKey, isNull);
+      expect(info.principalKeyComponents, isEmpty);
+    });
+
+    test('a composite principalKey keeps every component in order', () {
+      const source = '''
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$Listing {
+  String get sellerId;
+  String get sku;
+}
+''';
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.principalKeyComponents, ['sellerId', 'sku']);
+      expect(info.principalKey, 'sellerId');
     });
 
     test('an explicit replaySafe: false is reported as false', () {
@@ -106,7 +121,7 @@ abstract final class UserFields {
       expect(info.fields.map((f) => f.name), ['id']);
     });
 
-    test('a field with no recoverable value type reads as dynamic', () {
+    test('a member with no recoverable value type is not a field', () {
       const source = '''
 @ZorphyEntity(principalKey: #id)
 abstract class \$User {
@@ -118,8 +133,7 @@ abstract final class UserFields {
 }
 ''';
       final info = EntityFieldResolver.resolve(source)!;
-      expect(info.fields.single.valueType, 'dynamic');
-      expect(info.fields.single.pointer, '/bare');
+      expect(info.fields, isEmpty);
     });
 
     test('fieldByPointer is exact-match only', () {

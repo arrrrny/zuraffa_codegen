@@ -43,8 +43,19 @@ class EntityIntrospection {
   /// Which archetype the class was annotated with.
   final ZorphyArchetype archetype;
 
+  /// The principal-key field names in declaration order.
+  ///
+  /// Empty when the entity declares no key. One name is a scalar identity;
+  /// several are the composite key zorphy describes as a record typedef.
+  final List<String> principalKeyComponents;
+
   /// The principal-key field name for an entity, else `null`.
-  final String? principalKey;
+  ///
+  /// The first component of [principalKeyComponents]: a scalar key is this
+  /// whole declaration, while a composite key's full declaration is
+  /// [principalKeyComponents].
+  String? get principalKey =>
+      principalKeyComponents.isEmpty ? null : principalKeyComponents.first;
 
   /// The replay-safety flag for an intent, else `null`.
   final bool? replaySafe;
@@ -64,7 +75,7 @@ class EntityIntrospection {
   const EntityIntrospection({
     required this.entityName,
     required this.archetype,
-    required this.principalKey,
+    this.principalKeyComponents = const [],
     required this.replaySafe,
     required this.discriminator,
     required this.fields,
@@ -99,8 +110,13 @@ abstract final class EntityFieldResolver {
   static EntityIntrospection? resolve(
     String source, {
     String? generatedSource,
+    Iterable<String> generatedSources = const [],
   }) {
-    final all = resolveAll(source, generatedSource: generatedSource);
+    final all = resolveAll(
+      source,
+      generatedSource: generatedSource,
+      generatedSources: generatedSources,
+    );
     return all.isEmpty ? null : all.first;
   }
 
@@ -111,12 +127,15 @@ abstract final class EntityFieldResolver {
   static List<EntityIntrospection> resolveAll(
     String source, {
     String? generatedSource,
+    Iterable<String> generatedSources = const [],
   }) {
     final unit = FileParser.parseString(source);
-    final generated = generatedSource == null
-        ? null
-        : FileParser.parseString(generatedSource);
-    final units = <CompilationUnit>[unit, ?generated];
+    final units = <CompilationUnit>[
+      unit,
+      if (generatedSource != null) FileParser.parseString(generatedSource),
+      for (final generated in generatedSources)
+        FileParser.parseString(generated),
+    ];
     final out = <EntityIntrospection>[];
     for (final decl in unit.declarations) {
       if (decl is! ClassDeclaration) continue;
@@ -128,7 +147,7 @@ abstract final class EntityFieldResolver {
         EntityIntrospection(
           entityName: entityName,
           archetype: archetype,
-          principalKey: _principalKeyOf(decl),
+          principalKeyComponents: _principalKeyComponentsOf(decl),
           replaySafe: _replaySafeOf(decl),
           discriminator: _discriminatorOf(decl),
           fields: fields,
@@ -150,15 +169,29 @@ abstract final class EntityFieldResolver {
     return null;
   }
 
-  static String? _principalKeyOf(ClassDeclaration decl) {
-    final symbol = _namedArg(decl, 'principalKey');
-    if (symbol is SymbolLiteral) {
+  /// The principal-key field names, in declaration order.
+  ///
+  /// A single symbol (`principalKey: #id`) is one component; a list
+  /// (`principalKey: [#sellerId, #sku]`) is a composite identity. A non-symbol
+  /// expression declares nothing recoverable, so the list is empty.
+  static List<String> _principalKeyComponentsOf(ClassDeclaration decl) {
+    final value = _namedArg(decl, 'principalKey');
+    final symbols = switch (value) {
+      SymbolLiteral() => [value],
+      ListLiteral() => [
+        for (final element in value.elements)
+          if (element is SymbolLiteral) element,
+      ],
+      _ => const <SymbolLiteral>[],
+    };
+    final out = <String>[];
+    for (final symbol in symbols) {
       final components = symbol.components;
-      if (components.isEmpty) return null;
+      if (components.isEmpty) continue;
       final lexeme = components.first.lexeme;
-      return lexeme.startsWith('#') ? lexeme.substring(1) : lexeme;
+      out.add(lexeme.startsWith('#') ? lexeme.substring(1) : lexeme);
     }
-    return null;
+    return out;
   }
 
   static bool? _replaySafeOf(ClassDeclaration decl) {
@@ -218,12 +251,16 @@ abstract final class EntityFieldResolver {
       final list = member.fields;
       for (final variable in list.variables) {
         final type = _fieldValueType(list.type, variable.initializer);
+        // `all` (a `List<ZorphyField<…>>`) and a composite key's `key`
+        // (`<Entity>KeyField`) are descriptor helpers, not fields: only a
+        // `ZorphyField<T, V>` names a value the entity declares.
+        if (type == null) continue;
         final pointer =
             _pointerOf(variable.initializer) ?? '/${variable.name.lexeme}';
         out.add(
           ResolvedField(
             name: variable.name.lexeme,
-            valueType: type ?? 'dynamic',
+            valueType: type,
             pointer: pointer,
           ),
         );
