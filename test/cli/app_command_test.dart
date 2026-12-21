@@ -182,8 +182,8 @@ sdks:
       expect(storage, contains('source:zuraffa_core@8.0.0-dev.52'));
     });
 
-    test('a consumer declaring zuraffa_flutter keeps no direct zuraffa entry '
-        'or import', () async {
+    test('a consumer declaring zuraffa_flutter keeps that entry and the '
+        'kernel imports the pure aggregate', () async {
       writeManifest();
       File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
 name: mine
@@ -199,10 +199,12 @@ dependencies:
       ) as YamlMap;
       final dependencies = doc['dependencies'] as YamlMap;
 
+      // The declared facade stays the only Layer 3 entry: no aggregate
+      // `zuraffa:` line is composed in beside it (zuraffa_codegen#1236).
       expect(dependencies['zuraffa_flutter'], '^8.0.0-dev.51');
       expect(dependencies.containsKey('zuraffa'), isFalse);
-      final directImport = RegExp(
-        r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+      final flutterImport = RegExp(
+        r'''^\s*(?:import|export)\s+['"]package:zuraffa_flutter/''',
         multiLine: true,
       );
       final emitted = [
@@ -214,11 +216,26 @@ dependencies:
                 .where((file) => file.path.endsWith('.dart')),
       ];
       expect(emitted, isNotEmpty);
+      // Kernel files are pure Dart: they import the aggregate `zuraffa`
+      // package, never the Flutter facade, even when the consumer declares it
+      // (zuraffa_codegen#1341).
       for (final file in emitted) {
         expect(
-          directImport.hasMatch(file.readAsStringSync()),
+          flutterImport.hasMatch(file.readAsStringSync()),
           isFalse,
           reason: file.path,
+        );
+      }
+      for (final path in const [
+        'lib/src/app/demo_app.dart',
+        'lib/src/app/demo_app_bootstrap.dart',
+        'lib/src/xray/zfa_xray.dart',
+        'lib/src/xray/xray_test_client.dart',
+      ]) {
+        expect(
+          File(p.join(temp.path, path)).readAsStringSync(),
+          contains("import 'package:zuraffa/zuraffa.dart'"),
+          reason: path,
         );
       }
     });
