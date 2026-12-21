@@ -576,29 +576,45 @@ void main() {
     });
 
     test(
-      'a consumer declaring zuraffa_flutter emits no direct zuraffa import',
+      'kernel files import the pure aggregate, never the Flutter facade',
       () {
-        final files = filesFor(declaredDependencies: const {'zuraffa_flutter'});
-        final directImport = RegExp(
-          r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+        final flutterImport = RegExp(
+          r'''^\s*(?:import|export)\s+['"]package:zuraffa_flutter/''',
           multiLine: true,
         );
-
-        for (final entry in files.entries) {
-          expect(
-            directImport.hasMatch(entry.value),
-            isFalse,
-            reason: '${entry.key} imports the aggregate zuraffa package',
-          );
+        for (final declared in const <Set<String>>[
+          {'zuraffa_flutter'},
+          {'zuraffa', 'zuraffa_flutter'},
+        ]) {
+          final files = filesFor(declaredDependencies: declared);
+          for (final entry in files.entries) {
+            if (!entry.key.startsWith('lib/src/app/') &&
+                !entry.key.startsWith('lib/src/xray/')) {
+              continue;
+            }
+            expect(
+              flutterImport.hasMatch(entry.value),
+              isFalse,
+              reason: '${entry.key} imports the Flutter facade with $declared',
+            );
+          }
+          for (final path in const [
+            'lib/src/app/demo_app_bootstrap.dart',
+            'lib/src/app/demo_app.dart',
+            'lib/src/xray/zfa_xray.dart',
+            'lib/src/xray/xray_test_client.dart',
+          ]) {
+            expect(
+              files[path],
+              contains("import 'package:zuraffa/zuraffa.dart'"),
+              reason: '$path must import the pure aggregate with $declared',
+            );
+          }
+          final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+          final dependencies = doc['dependencies'] as YamlMap;
+          expect(dependencies.containsKey('zuraffa'), isFalse);
+          expect(dependencies.containsKey('zuraffa_core'), isTrue);
         }
-        expect(
-          files['lib/src/app/demo_app_bootstrap.dart'],
-          contains('package:zuraffa_flutter/zuraffa_flutter.dart'),
-        );
-        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
-        final dependencies = doc['dependencies'] as YamlMap;
-        expect(dependencies.containsKey('zuraffa'), isFalse);
-        expect(dependencies.containsKey('zuraffa_core'), isTrue);
       },
     );
   });

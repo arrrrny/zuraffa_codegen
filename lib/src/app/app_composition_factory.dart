@@ -62,17 +62,17 @@ final class AppCompositionFactory {
   /// barrel in dev.53 (kernel #421).
   ///
   /// [declaredDependencies] is what the consumer's pubspec already declares.
-  /// A consumer declaring `zuraffa_flutter` imports the kernel surface
-  /// through that facade instead of the aggregate `zuraffa` package, which
-  /// the ecosystem manifest check bans from production dependencies
-  /// (zuraffa_codegen#1236).
+  /// A consumer declaring `zuraffa_flutter` keeps that entry as-is and gets no
+  /// composed `zuraffa:` line (zuraffa_codegen#1236), but every kernel file
+  /// still imports the pure aggregate: the Flutter facade would drag the
+  /// Flutter binding into a headless kernel closure (zuraffa_codegen#1341).
   AppComposition emit(
     AppManifest manifest, {
     String? coreVersion,
     Set<String> declaredDependencies = const <String>{},
   }) {
     final target = coreVersion ?? layerLine;
-    final kernelImport = kernelBarrelFor(declaredDependencies);
+    const kernelImport = kernelBarrelUrl;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
       'lib/src/app/${manifest.name}_bootstrap.dart': _bootstrap(

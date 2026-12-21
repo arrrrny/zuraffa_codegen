@@ -23,16 +23,17 @@ const _mergedSections = {'dependencies', 'dev_dependencies'};
 /// The package names [existing] declares under production `dependencies:`.
 ///
 /// `zfa app` reads this before composing: a consumer that already declares
-/// `zuraffa_flutter` gets its kernel barrel from that package instead of a
-/// direct `zuraffa` import (and no `zuraffa` dependency is appended), because
-/// the aggregate package is banned from production dependencies.
+/// `zuraffa_flutter` gets no appended `zuraffa` dependency, because the
+/// aggregate package is banned from production dependencies. The kernel
+/// emitters import `zuraffa` regardless of this answer (zuraffa_codegen#1341);
+/// this set only decides which dependency line the composition owns.
 ///
 /// Only production dependencies count. A `zuraffa_flutter` entry under
 /// `dev_dependencies` (widget tests, migration leftovers) exports nothing to
-/// the generated `lib/` code, so treating it as declared would import a
-/// facade the app cannot resolve in production and drop the composed
-/// `zuraffa:` line at the same time. An unparsable document declares nothing
-/// here; the merge below reports the real document error.
+/// the generated `lib/` code, so treating it as declared would drop the
+/// composed `zuraffa:` line for an app that has no production facade. An
+/// unparsable document declares nothing here; the merge below reports the real
+/// document error.
 Set<String> declaredDependencies(String existing) {
   final Object? document;
   try {
