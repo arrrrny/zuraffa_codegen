@@ -102,13 +102,6 @@ List<_Allowed> _allowedEntries() => <_Allowed>[
         "pre-existing, out of #1188's named blast radius",
   ),
   _Allowed.dynamic(
-    path: 'lib/src/core/ast/entity_field_resolver.dart',
-    literal: 'dynamic',
-    reason:
-        'fallback type for a fixture field declared without one — '
-        "pre-existing, out of #1188's named blast radius",
-  ),
-  _Allowed.dynamic(
     path: 'lib/src/plugins/agent_tools/agent_tool_emitter_support.dart',
     literal: 'dynamic',
     reason: 'a nullability comparison, not an emission',
