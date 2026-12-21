@@ -360,7 +360,7 @@ void main() {
           bodyExtension: true,
         ),
       );
-      expect(out, contains('return verifyReceiptBody(intent, ctx);'));
+      expect(out, contains('return verifyReceiptBody(this, intent, ctx);'));
       expect(out, isNot(contains('UnimplementedError')));
       // The body only delegates, so every injected dependency must be touched
       // or `dart analyze --fatal-infos` reports `unused_field` (rule 9).
@@ -380,7 +380,7 @@ void main() {
         ),
       );
       expect(out, contains('RankedOffers execute('));
-      expect(out, contains('return smartFilterBody(intent, ctx);'));
+      expect(out, contains('return smartFilterBody(this, intent, ctx);'));
     });
 
     test('a phase naming a field that is not injected fails closed', () {
@@ -1381,6 +1381,193 @@ void main() {
       );
       // The acceptance criterion: no bare `catch (` in generated output.
       expect(out, isNot(contains('} catch (')));
+    });
+
+    group('shell extension', () {
+      test('a shell field with a named parameter is injected', () {
+        // zuraffa_codegen#1326: HydratePrice's collaborators are named
+        // constructor parameters with private field names that differ from
+        // their types.
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'HydratePrice',
+            outputType: 'Offer',
+            intentType: 'HydratePriceIntent',
+            kind: UseCaseKind.use,
+            dependencies: const [],
+            bodyExtension: true,
+            shell: const UseCaseShellSpec(
+              fields: [
+                UseCaseShellField(
+                  name: '_store',
+                  type: 'ShoppingStore',
+                  parameter: UseCaseFieldParameter.requiredNamed,
+                ),
+                UseCaseShellField(
+                  name: '_repair',
+                  type: 'PriceRepairPort',
+                  parameter: UseCaseFieldParameter.requiredNamed,
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(out, contains('required ShoppingStore store'));
+        expect(out, contains('required PriceRepairPort repair'));
+        expect(out, contains('_store = store'));
+        expect(out, contains('_repair = repair'));
+        expect(out, contains('final ShoppingStore _store;'));
+        // The delegate receives the instance, so the part can reach the
+        // fields the shell injected.
+        expect(out, contains('return hydratePriceBody(this, intent, ctx);'));
+      });
+
+      test('a shell field with a default is an optional named parameter', () {
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'CompareOffers',
+            outputType: 'OfferQuote',
+            intentType: 'CompareOffersIntent',
+            kind: UseCaseKind.watch,
+            dependencies: const [],
+            bodyExtension: true,
+            shell: const UseCaseShellSpec(
+              fields: [
+                UseCaseShellField(
+                  name: 'maxConcurrentRetailers',
+                  type: 'int',
+                  parameter: UseCaseFieldParameter.optionalNamed,
+                  defaultValue: '2',
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(out, contains('this.maxConcurrentRetailers = 2'));
+        expect(out, contains('final int maxConcurrentRetailers;'));
+      });
+
+      test('a static const shell field is emitted beside the class body', () {
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'CompareOffers',
+            outputType: 'OfferQuote',
+            intentType: 'CompareOffersIntent',
+            kind: UseCaseKind.watch,
+            dependencies: const [],
+            bodyExtension: true,
+            shell: const UseCaseShellSpec(
+              fields: [
+                UseCaseShellField(
+                  name: 'backpressureCapacity',
+                  type: 'int',
+                  isStatic: true,
+                  isConst: true,
+                  initializer: '4',
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(out, contains('static const int backpressureCapacity = 4;'));
+      });
+
+      test('a background use case extends ZfaBackgroundUseCase', () {
+        // zuraffa_codegen#1326: the consumer's telemetry recorder extends the
+        // background archetype, which no kind named.
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'RecordScanTelemetry',
+            outputType: 'void',
+            intentType: 'RecordScanTelemetryIntent',
+            kind: UseCaseKind.background,
+            dependencies: const [],
+            bodyExtension: true,
+            shell: const UseCaseShellSpec(
+              fields: [
+                UseCaseShellField(
+                  name: '_sink',
+                  type: 'void Function(RecordScanTelemetryIntent event)',
+                  parameter: UseCaseFieldParameter.requiredNamed,
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(
+          out,
+          contains(
+            'extends ZfaBackgroundUseCase<RecordScanTelemetryIntent, void>',
+          ),
+        );
+        expect(out, contains('Future<void> execute('));
+        expect(
+          out,
+          contains('final void Function(RecordScanTelemetryIntent) _sink;'),
+        );
+      });
+
+      test('a plain shell declares no base and its own entry', () {
+        // zuraffa_codegen#1326: VerifyReceipt is not a Zfa archetype; its
+        // entry is `call({receiptId, context})`.
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'VerifyReceipt',
+            outputType: 'VerifiedReceipt',
+            intentType: 'VerifyReceiptIntent',
+            kind: UseCaseKind.plain,
+            dependencies: const [],
+            bodyExtension: true,
+            shell: UseCaseShellSpec(
+              fields: const [
+                UseCaseShellField(
+                  name: 'journal',
+                  type: 'ZfaWalJournal',
+                  parameter: UseCaseFieldParameter.requiredNamed,
+                ),
+                UseCaseShellField(
+                  name: 'replaySafe',
+                  type: 'bool',
+                  parameter: UseCaseFieldParameter.optionalNamed,
+                  defaultValue: 'false',
+                ),
+              ],
+              entry: const UseCaseEntrySpec(
+                name: 'call',
+                returnType: 'Future<Result<VerifiedReceipt, AppFailure>>',
+                parameters: [
+                  UseCaseShellParameter(
+                    name: 'receiptId',
+                    type: 'String',
+                    named: true,
+                    required: true,
+                  ),
+                  UseCaseShellParameter(
+                    name: 'context',
+                    type: 'ZfaContext',
+                    named: true,
+                    required: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(out, isNot(contains('extends ')));
+        expect(
+          out,
+          contains('Future<Result<VerifiedReceipt, AppFailure>> call('),
+        );
+        expect(out, contains('required String receiptId'));
+        expect(out, contains('required ZfaContext context'));
+        expect(
+          out,
+          contains(
+            'return verifyReceiptBody(this, receiptId: receiptId, '
+            'context: context);',
+          ),
+        );
+      });
     });
 
     test('a streaming template on a non-watch kind is refused', () {

@@ -195,3 +195,208 @@ String? _trimmed(Object? raw) {
   final value = raw.trim();
   return value.isEmpty ? null : value;
 }
+
+/// A boolean use-case option, or `false` when absent.
+bool _useCaseBool(MakeStep step, Map<String, Object?> spec, String key) {
+  final raw = spec[key];
+  if (raw == null) return false;
+  if (raw is! bool) {
+    throw CliUsageException(
+      'usecase "${step.label}" has non-boolean "$key" '
+      '(${raw.runtimeType}): expected true or false',
+    );
+  }
+  return raw;
+}
+
+/// The consumer-owned shell surface a usecase step declares, or `null`.
+///
+/// The shell is the declarative half of a body-extension use case: extra
+/// imports and parts, types declared outside the consumer package, extra
+/// fields (with their constructor wiring) and an entry-signature override
+/// (zuraffa_codegen#1326). Every key is optional; an absent `shell` keeps the
+/// archetype-only shape.
+UseCaseShellSpec? _useCaseShell(MakeStep step, Object? raw) {
+  if (raw == null) return null;
+  if (raw is! Map) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a non-object "shell" '
+      '(${raw.runtimeType}): expected an object',
+    );
+  }
+
+  List<String> strings(String key) {
+    final value = raw[key];
+    if (value == null) return const [];
+    if (value is! List) {
+      throw CliUsageException(
+        'usecase "${step.label}" has a non-list "shell.$key" '
+        '(${value.runtimeType})',
+      );
+    }
+    return [
+      for (final item in value)
+        if (_trimmed(item) case final String trimmed)
+          trimmed
+        else
+          throw CliUsageException(
+            'usecase "${step.label}" has an empty "shell.$key" entry',
+          ),
+    ];
+  }
+
+  bool flag(Map<Object?, Object?> source, String key, String where) {
+    final value = source[key];
+    if (value == null) return false;
+    if (value is! bool) {
+      throw CliUsageException(
+        'usecase "${step.label}" has non-boolean "$key" on $where '
+        '(${value.runtimeType}): expected true or false',
+      );
+    }
+    return value;
+  }
+
+  final typeImports = <String, String>{};
+  final rawTypeImports = raw['typeImports'];
+  if (rawTypeImports != null) {
+    if (rawTypeImports is! Map) {
+      throw CliUsageException(
+        'usecase "${step.label}" has a non-object "shell.typeImports"',
+      );
+    }
+    for (final entry in rawTypeImports.entries) {
+      final name = _trimmed(entry.key);
+      final uri = _trimmed(entry.value);
+      if (name == null || uri == null) {
+        throw CliUsageException(
+          'usecase "${step.label}" has a "shell.typeImports" entry that is '
+          'not a name and a URI',
+        );
+      }
+      typeImports[name] = uri;
+    }
+  }
+
+  final fields = <UseCaseShellField>[];
+  final rawFields = raw['fields'];
+  if (rawFields != null) {
+    if (rawFields is! List) {
+      throw CliUsageException(
+        'usecase "${step.label}" has a non-list "shell.fields"',
+      );
+    }
+    for (final field in rawFields) {
+      if (field is! Map) {
+        throw CliUsageException(
+          'usecase "${step.label}" has a "shell.fields" entry that is not an '
+          'object',
+        );
+      }
+      final name = _trimmed(field['name']);
+      final type = _trimmed(field['type']);
+      if (name == null) {
+        throw CliUsageException(
+          'usecase "${step.label}" has a shell field with no "name"',
+        );
+      }
+      if (type == null) {
+        throw CliUsageException(
+          'usecase "${step.label}" has shell field "$name" with no "type"',
+        );
+      }
+      final rawParameter = field['parameter'];
+      final parameter = switch (rawParameter) {
+        null => UseCaseFieldParameter.none,
+        'requiredNamed' => UseCaseFieldParameter.requiredNamed,
+        'optionalNamed' => UseCaseFieldParameter.optionalNamed,
+        'positional' => UseCaseFieldParameter.positional,
+        final unknown => throw CliUsageException(
+          'usecase "${step.label}" has shell field "$name" with unknown '
+          '"parameter" "$unknown" '
+          '(expected requiredNamed|optionalNamed|positional)',
+        ),
+      };
+      fields.add(
+        UseCaseShellField(
+          name: name,
+          type: type,
+          parameter: parameter,
+          parameterName: _trimmed(field['parameterName']),
+          defaultValue: _trimmed(field['default']),
+          initializer: _trimmed(field['value']),
+          isStatic: flag(field, 'static', 'shell field "$name"'),
+          isConst: flag(field, 'const', 'shell field "$name"'),
+        ),
+      );
+    }
+  }
+
+  final rawEntry = raw['entry'];
+  UseCaseEntrySpec? entry;
+  if (rawEntry != null) {
+    if (rawEntry is! Map) {
+      throw CliUsageException(
+        'usecase "${step.label}" has a non-object "shell.entry"',
+      );
+    }
+    final returnType = _trimmed(rawEntry['returnType']);
+    if (returnType == null) {
+      throw CliUsageException(
+        'usecase "${step.label}" has a "shell.entry" with no "returnType"',
+      );
+    }
+    final parameters = <UseCaseShellParameter>[];
+    final rawParameters = rawEntry['parameters'];
+    if (rawParameters != null) {
+      if (rawParameters is! List) {
+        throw CliUsageException(
+          'usecase "${step.label}" has a non-list "shell.entry.parameters"',
+        );
+      }
+      for (final parameter in rawParameters) {
+        if (parameter is! Map) {
+          throw CliUsageException(
+            'usecase "${step.label}" has a "shell.entry.parameters" entry '
+            'that is not an object',
+          );
+        }
+        final name = _trimmed(parameter['name']);
+        final type = _trimmed(parameter['type']);
+        if (name == null || type == null) {
+          throw CliUsageException(
+            'usecase "${step.label}" has a shell entry parameter without '
+            'both "name" and "type"',
+          );
+        }
+        parameters.add(
+          UseCaseShellParameter(
+            name: name,
+            type: type,
+            named: flag(parameter, 'named', 'shell entry parameter "$name"'),
+            required: flag(
+              parameter,
+              'required',
+              'shell entry parameter "$name"',
+            ),
+            defaultValue: _trimmed(parameter['default']),
+          ),
+        );
+      }
+    }
+    entry = UseCaseEntrySpec(
+      name: _trimmed(rawEntry['name']) ?? 'execute',
+      returnType: returnType,
+      parameters: parameters,
+      async: flag(rawEntry, 'async', 'shell entry'),
+    );
+  }
+
+  return UseCaseShellSpec(
+    imports: strings('imports'),
+    parts: strings('parts'),
+    typeImports: typeImports,
+    fields: fields,
+    entry: entry,
+  );
+}

@@ -338,7 +338,7 @@ void main() {
     final emitted = File(
       p.join(app.path, 'lib/src/domain/usecases/navigate_url.dart'),
     ).readAsStringSync();
-    expect(emitted, contains('return navigateUrlBody(intent, ctx);'));
+    expect(emitted, contains('return navigateUrlBody(this, intent, ctx);'));
     expect(emitted, contains('final _ = _browserEngineDriver;'));
 
     final analyze = Process.runSync(Platform.resolvedExecutable, [
@@ -584,6 +584,390 @@ void main() {
     );
     _expectProofClean(app);
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('the four Day-Zero shell shapes compile against the real kernel', () async {
+    // zuraffa_codegen#1326: the four consumer shapes #1323 could not express.
+    // Each one is generated as a spec, the consumer-owned body part is written
+    // BEFORE the make (exactly as a real consumer has it), and the whole
+    // package must pass `dart analyze --fatal-infos`: the shell's declared
+    // surface, the instance-aware delegate and the consumer body all have to
+    // agree.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(coreRoot, only: const []);
+    _pubGet(app);
+    _writeShellShapeTypes(app);
+    _writeShellShapeBodies(app);
+
+    for (final entry in _shellShapeSpecs.entries) {
+      _write(
+        app,
+        'spec.${entry.key}.json',
+        const JsonEncoder.withIndent('  ').convert(entry.value),
+      );
+      final make = await _runMake(app, [
+        '--spec',
+        'spec.${entry.key}.json',
+      ], target: entry.key);
+      expect(
+        make.exit,
+        0,
+        reason:
+            'zfa make usecase:${entry.key} failed:\n'
+            '${make.stdout}\n${make.stderr}',
+      );
+    }
+
+    final emitted = {
+      for (final stem in const [
+        'hydrate_price',
+        'record_scan_telemetry',
+        'compare_offers',
+        'verify_receipt',
+      ])
+        stem: File(p.join(app.path, 'lib/src/domain/usecases/$stem.dart'))
+            .readAsStringSync(),
+    };
+    // The shell hands the part its instance, so the body reaches the fields.
+    expect(emitted['hydrate_price'], contains('hydratePriceBody(this,'));
+    expect(emitted['hydrate_price'], contains('final _ = _store;'));
+    // The background archetype and a function-typed dependency.
+    expect(
+      emitted['record_scan_telemetry'],
+      contains('extends ZfaBackgroundUseCase<RecordScanTelemetryIntent, void>'),
+    );
+    expect(
+      emitted['record_scan_telemetry'],
+      contains('final void Function(RecordScanTelemetryIntent) _sink;'),
+    );
+    // The consumer surface the shell declares.
+    expect(
+      emitted['compare_offers'],
+      contains("part 'compare_offers.zorphy.dart';"),
+    );
+    expect(
+      emitted['compare_offers'],
+      contains('this.maxConcurrentRetailers = 2'),
+    );
+    expect(
+      emitted['compare_offers'],
+      contains('static const int backpressureCapacity = 4;'),
+    );
+    // A plain class with its own entry signature.
+    expect(emitted['verify_receipt'], isNot(contains('extends ')));
+    expect(emitted['verify_receipt'], contains('call('));
+
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'a shell shape does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n'
+          '${emitted.entries.map((entry) => '== ${entry.key} ==\n${entry.value}').join('\n')}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+}
+
+/// The four shell-shape specs, keyed by their target name.
+const Map<String, Map<String, Object?>> _shellShapeSpecs = {
+  'HydratePrice': {
+    'name': 'HydratePrice',
+    'dependencies': [],
+    'kind': 'use',
+    'intentType': 'HydratePriceIntent',
+    'outputType': 'Offer',
+    'bodyExtension': true,
+    'shell': {
+      'fields': [
+        {
+          'name': '_store',
+          'type': 'ShoppingStore',
+          'parameter': 'requiredNamed',
+        },
+        {
+          'name': '_repair',
+          'type': 'PriceRepairPort',
+          'parameter': 'requiredNamed',
+        },
+      ],
+    },
+  },
+  'RecordScanTelemetry': {
+    'name': 'RecordScanTelemetry',
+    'dependencies': [],
+    'kind': 'background',
+    'intentType': 'RecordScanTelemetryIntent',
+    'outputType': 'void',
+    'bodyExtension': true,
+    'shell': {
+      'fields': [
+        {
+          'name': '_sink',
+          'type': 'void Function(RecordScanTelemetryIntent event)',
+          'parameter': 'requiredNamed',
+        },
+      ],
+    },
+  },
+  'CompareOffers': {
+    'name': 'CompareOffers',
+    'dependencies': [],
+    'kind': 'watch',
+    'intentType': 'CompareOffersIntent',
+    'outputType': 'OfferQuote',
+    'bodyExtension': true,
+    'shell': {
+      'parts': ['compare_offers.zorphy.dart'],
+      'fields': [
+        {
+          'name': 'maxConcurrentRetailers',
+          'type': 'int',
+          'parameter': 'optionalNamed',
+          'default': '2',
+        },
+        {
+          'name': 'backpressureCapacity',
+          'type': 'int',
+          'static': true,
+          'const': true,
+          'value': '4',
+        },
+      ],
+    },
+  },
+  'VerifyReceipt': {
+    'name': 'VerifyReceipt',
+    'dependencies': [],
+    'kind': 'plain',
+    'intentType': 'VerifyReceiptIntent',
+    'outputType': 'VerifiedReceipt',
+    'bodyExtension': true,
+    'shell': {
+      'typeImports': {
+        'ZfaWalJournal': 'package:zuraffa_core/zuraffa_core.dart',
+        'ZfaIdempotencyStore': 'package:zuraffa_core/zuraffa_core.dart',
+        'ZfaReplayPolicy': 'package:zuraffa_core/zuraffa_core.dart',
+        'Result': 'package:zuraffa_core/zuraffa_core.dart',
+        'AppFailure': 'package:zuraffa_core/zuraffa_core.dart',
+        'ZfaContext': 'package:zuraffa_core/zuraffa_core.dart',
+      },
+      'fields': [
+        {
+          'name': 'journal',
+          'type': 'ZfaWalJournal',
+          'parameter': 'requiredNamed',
+        },
+        {
+          'name': 'idempotency',
+          'type': 'ZfaIdempotencyStore',
+          'parameter': 'requiredNamed',
+        },
+        {
+          'name': 'verifier',
+          'type': 'ReceiptPort',
+          'parameter': 'requiredNamed',
+        },
+        {
+          'name': 'replayPolicy',
+          'type': 'ZfaReplayPolicy',
+          'parameter': 'optionalNamed',
+          'default': 'ZfaReplayPolicy.unsafe',
+        },
+        {
+          'name': 'replaySafe',
+          'type': 'bool',
+          'parameter': 'optionalNamed',
+          'default': 'false',
+        },
+      ],
+      'entry': {
+        'name': 'call',
+        'returnType': 'Future<Result<VerifiedReceipt, AppFailure>>',
+        'parameters': [
+          {
+            'name': 'receiptId',
+            'type': 'String',
+            'named': true,
+            'required': true,
+          },
+          {
+            'name': 'context',
+            'type': 'ZfaContext',
+            'named': true,
+            'required': true,
+          },
+        ],
+      },
+    },
+  },
+};
+
+/// Every type the four shell-shape specs name, declared in one library.
+void _writeShellShapeTypes(Directory app) {
+  _write(
+    app,
+    'lib/src/domain/shapes.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+        '\n'
+        '/// The intent the hydrate shell is driven by.\n'
+        'final class HydratePriceIntent implements ZorphyIntentBase {\n'
+        '  const HydratePriceIntent({required this.sku});\n'
+        '\n'
+        '  final String sku;\n'
+        '}\n'
+        '\n'
+        '/// The value HydratePrice answers.\n'
+        'final class Offer {\n'
+        '  const Offer({required this.priceMinor});\n'
+        '\n'
+        '  final int priceMinor;\n'
+        '}\n'
+        '\n'
+        '/// The store the hydrate shell injects under a private field name.\n'
+        'final class ShoppingStore {\n'
+        '  Offer? read() => null;\n'
+        '}\n'
+        '\n'
+        '/// The repair capability the hydrate shell injects.\n'
+        'abstract interface class PriceRepairPort {\n'
+        '  Future<Offer> repair(Offer offer);\n'
+        '}\n'
+        '\n'
+        '/// The intent the telemetry shell is driven by.\n'
+        'final class RecordScanTelemetryIntent implements ZorphyIntentBase {\n'
+        '  const RecordScanTelemetryIntent();\n'
+        '}\n'
+        '\n'
+        '/// The intent the compare shell is driven by.\n'
+        'final class CompareOffersIntent implements ZorphyIntentBase {\n'
+        '  const CompareOffersIntent();\n'
+        '}\n'
+        '\n'
+        '/// The stream item CompareOffers emits.\n'
+        'final class OfferQuote {\n'
+        '  const OfferQuote();\n'
+        '}\n'
+        '\n'
+        '/// The intent the plain shell names.\n'
+        'final class VerifyReceiptIntent implements ZorphyIntentBase {\n'
+        '  const VerifyReceiptIntent();\n'
+        '}\n'
+        '\n'
+        '/// The value the plain shell answers.\n'
+        'final class VerifiedReceipt {\n'
+        '  const VerifiedReceipt({required this.receiptId});\n'
+        '\n'
+        '  final String receiptId;\n'
+        '}\n'
+        '\n'
+        '/// The remote verifier the plain shell injects.\n'
+        'abstract interface class ReceiptPort {\n'
+        '  Future<Result<VerifiedReceipt, AppFailure>> verify({\n'
+        '    required String receiptId,\n'
+        '    required ZfaContext context,\n'
+        '  });\n'
+        '}\n',
+  );
+}
+
+/// The consumer-owned body parts, written before the make runs: the generator
+/// creates them only when absent and never rewrites them.
+void _writeShellShapeBodies(Directory app) {
+  _write(
+    app,
+    'lib/src/domain/usecases/hydrate_price.body.dart',
+    "part of 'hydrate_price.dart';\n"
+        '\n'
+        '/// The consumer-owned body: it reaches the shell\'s private fields\n'
+        '/// through the instance it is handed.\n'
+        'Future<Offer> hydratePriceBody(\n'
+        '  HydratePriceUseCase useCase,\n'
+        '  HydratePriceIntent intent,\n'
+        '  ZfaContext ctx,\n'
+        ') async {\n'
+        '  final observed = useCase._store.read();\n'
+        '  if (observed == null) {\n'
+        "    throw AppFailure.notFound(message: 'no offer for \${intent.sku}');\n"
+        '  }\n'
+        '  return useCase._repair.repair(observed);\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/usecases/record_scan_telemetry.body.dart',
+    "part of 'record_scan_telemetry.dart';\n"
+        '\n'
+        '/// The consumer-owned body: the function-typed sink is a shell field.\n'
+        'Future<void> recordScanTelemetryBody(\n'
+        '  RecordScanTelemetryUseCase useCase,\n'
+        '  RecordScanTelemetryIntent intent,\n'
+        '  ZfaContext ctx,\n'
+        ') async {\n'
+        '  ctx.throwIfCancelled();\n'
+        '  useCase._sink(intent);\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/usecases/compare_offers.body.dart',
+    "part of 'compare_offers.dart';\n"
+        '\n'
+        '/// The consumer-owned body of the stream.\n'
+        'Stream<OfferQuote> compareOffersBody(\n'
+        '  CompareOffersUseCase useCase,\n'
+        '  CompareOffersIntent intent,\n'
+        '  ZfaContext ctx,\n'
+        ') async* {\n'
+        '  yield const OfferQuote();\n'
+        '}\n'
+        '\n'
+        '/// The consumer surface the shell cannot own as a member: an\n'
+        '/// extension reads the instance and its static capacity.\n'
+        'extension CompareOffersEntry on CompareOffersUseCase {\n'
+        '  int get capacity => CompareOffersUseCase.backpressureCapacity;\n'
+        '\n'
+        '  Stream<OfferQuote> compare(CompareOffersIntent intent, ZfaContext ctx) =>\n'
+        '      call(intent, ctx);\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/usecases/compare_offers.zorphy.dart',
+    "part of 'compare_offers.dart';\n",
+  );
+  _write(
+    app,
+    'lib/src/domain/usecases/verify_receipt.body.dart',
+    "part of 'verify_receipt.dart';\n"
+        '\n'
+        '/// The consumer-owned entry body: it reads the shell fields and keeps\n'
+        '/// the consumer\'s own call signature.\n'
+        'Future<Result<VerifiedReceipt, AppFailure>> verifyReceiptBody(\n'
+        '  VerifyReceiptUseCase useCase, {\n'
+        '  required String receiptId,\n'
+        '  required ZfaContext context,\n'
+        '}) async {\n'
+        '  await useCase.journal.readUncommitted();\n'
+        '  final verified = await useCase.verifier.verify(\n'
+        '    receiptId: receiptId,\n'
+        '    context: context,\n'
+        '  );\n'
+        '  if (verified.isErr && !useCase.replaySafe) {\n'
+        '    return verified;\n'
+        '  }\n'
+        '  return verified;\n'
+        '}\n',
+  );
 }
 
 /// The spec the gate runs: one intent, two phase wire types, one receipt and

@@ -139,7 +139,16 @@ class UseCaseTestEmitter {
         ..body = Block(
           (block) => block
             ..statements.addAll([
-              _archetypeTest(useCase, useCaseUri, typeImports),
+              if (_archetypeTest(useCase, useCaseUri, typeImports)
+                  case final Code archetype)
+                archetype
+              else
+                // A plain shell extends no archetype, but the paired test
+                // still imports the class: reference it so the import is not
+                // `unused_import` (zuraffa_codegen#1326).
+                refer('expect')
+                    .call([refer(useCase.name, useCaseUri), refer('isNotNull')])
+                    .statement,
               _behaviourScaffold(useCase),
             ]),
         ),
@@ -152,14 +161,16 @@ class UseCaseTestEmitter {
   /// intent and output while the literal names the emitted class, so a
   /// drifting base class or generic is a compile error in the generated test,
   /// not a silently passing string assertion.
-  Code _archetypeTest(
+  Code? _archetypeTest(
     UseCaseTestTarget useCase,
     String useCaseUri,
     Map<String, String> typeImports,
   ) {
+    final baseSymbol = _baseSymbol(useCase);
+    if (baseSymbol == null) return null;
     final archetype = TypeReference(
       (b) => b
-        ..symbol = _baseSymbol(useCase)
+        ..symbol = baseSymbol
         ..url = SpecUrls.zuraffaCore
         ..types.addAll([
           refer(useCase.intentType, typeImports[useCase.intentType]),
@@ -223,13 +234,16 @@ class UseCaseTestEmitter {
       )
       .statement;
 
-  /// The kernel base class the emitted use case extends.
-  String _baseSymbol(UseCaseTestTarget useCase) {
+  /// The kernel base class the emitted use case extends, or `null` when the
+  /// shell extends none ([UseCaseKind.plain]).
+  String? _baseSymbol(UseCaseTestTarget useCase) {
     if (useCase.durable) return 'ZfaDurableUseCase';
     return switch (useCase.kind) {
       UseCaseKind.watch => 'ZfaStreamUseCase',
       UseCaseKind.sync => 'ZfaSyncUseCase',
       UseCaseKind.use => 'ZfaUseCase',
+      UseCaseKind.background => 'ZfaBackgroundUseCase',
+      UseCaseKind.plain => null,
     };
   }
 }

@@ -139,6 +139,7 @@ final class TypeLibraryResolver {
     'Uri',
     'UriData',
     'WeakReference',
+    'void',
   };
 
   /// Resolves [typeNames] through the app's package graph.

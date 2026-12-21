@@ -576,6 +576,112 @@ void main() {
       );
     });
 
+    test('parses the shell surface', () {
+      // zuraffa_codegen#1326: the consumer's public surface is declarative.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'VerifyReceipt',
+          spec: const {
+            'intentType': 'VerifyReceiptIntent',
+            'outputType': 'VerifiedReceipt',
+            'kind': 'plain',
+            'bodyExtension': true,
+            'shell': {
+              'imports': ['dart:async'],
+              'parts': ['verify_receipt.zorphy.dart'],
+              'typeImports': {'ZfaWalJournal': 'package:zuraffa/zuraffa.dart'},
+              'fields': [
+                {
+                  'name': 'journal',
+                  'type': 'ZfaWalJournal',
+                  'parameter': 'requiredNamed',
+                },
+                {
+                  'name': 'backpressureCapacity',
+                  'type': 'int',
+                  'static': true,
+                  'const': true,
+                  'value': '4',
+                },
+              ],
+              'entry': {
+                'name': 'call',
+                'returnType': 'Future<Result<VerifiedReceipt, AppFailure>>',
+                'parameters': [
+                  {
+                    'name': 'receiptId',
+                    'type': 'String',
+                    'named': true,
+                    'required': true,
+                  },
+                  {'name': 'context', 'type': 'ZfaContext'},
+                ],
+              },
+            },
+          },
+        ),
+      ) as UseCasePlugin;
+      final shell = plugin.usecases.single.shell!;
+      expect(shell.imports, ['dart:async']);
+      expect(shell.parts, ['verify_receipt.zorphy.dart']);
+      expect(shell.typeImports, {
+        'ZfaWalJournal': 'package:zuraffa/zuraffa.dart',
+      });
+      expect(shell.fields.first.parameter, UseCaseFieldParameter.requiredNamed);
+      expect(shell.fields.last.isStatic, isTrue);
+      expect(shell.fields.last.isConst, isTrue);
+      expect(shell.fields.last.initializer, '4');
+      expect(shell.entry!.name, 'call');
+      expect(shell.entry!.parameters.first.required, isTrue);
+      expect(shell.entry!.parameters.last.named, isFalse);
+    });
+
+    test('parses the background and plain kinds', () {
+      for (final kind in ['background', 'plain']) {
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'RecordScanTelemetry',
+            spec: {'kind': kind},
+          ),
+        ) as UseCasePlugin;
+        expect(plugin.usecases.single.kind.name, kind);
+      }
+    });
+
+    test('rejects a shell that is not an object', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'VerifyReceipt',
+            spec: const {'shell': 'wide'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('rejects an unknown shell field parameter', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'VerifyReceipt',
+            spec: const {
+              'shell': {
+                'fields': [
+                  {'name': 'x', 'type': 'int', 'parameter': 'sometimes'},
+                ],
+              },
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('an ephemeral phase must match the intent and output types', () {
       expect(
         () => pluginFromStep(

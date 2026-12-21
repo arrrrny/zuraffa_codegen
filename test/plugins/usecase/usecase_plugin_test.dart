@@ -495,7 +495,10 @@ void main() {
       (o) => o.path == 'lib/src/domain/usecases/verify_receipt.dart',
     );
     expect(useCase.content, contains("part 'verify_receipt.body.dart';"));
-    expect(useCase.content, contains('return verifyReceiptBody(intent, ctx);'));
+    expect(
+      useCase.content,
+      contains('return verifyReceiptBody(this, intent, ctx);'),
+    );
     expect(useCase.content, isNot(contains('UnimplementedError')));
     final part = operations.firstWhere(
       (o) => o.path == 'lib/src/domain/usecases/verify_receipt.body.dart',
@@ -504,6 +507,266 @@ void main() {
     expect(part.content, contains('Future<ReceiptVerdict> verifyReceiptBody('));
     expect(part.content, contains('ZfaContext ctx'));
     expect(part.content, contains('throw UnimplementedError('));
+  });
+
+  test('a shell entry declares the consumer entry and its scaffold', () async {
+    // zuraffa_codegen#1326: VerifyReceipt is a plain class whose entry is
+    // `call({receiptId, context})`, not the archetype's `execute(intent, ctx)`.
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'VerifyReceipt',
+          outputType: 'VerifiedReceipt',
+          intentType: 'VerifyReceiptIntent',
+          kind: UseCaseKind.plain,
+          dependencies: const [],
+          bodyExtension: true,
+          shell: UseCaseShellSpec(
+            fields: const [
+              UseCaseShellField(
+                name: 'journal',
+                type: 'ZfaWalJournal',
+                parameter: UseCaseFieldParameter.requiredNamed,
+              ),
+            ],
+            entry: const UseCaseEntrySpec(
+              name: 'call',
+              returnType: 'Future<Result<VerifiedReceipt, AppFailure>>',
+              parameters: [
+                UseCaseShellParameter(
+                  name: 'receiptId',
+                  type: 'String',
+                  named: true,
+                  required: true,
+                ),
+                UseCaseShellParameter(
+                  name: 'context',
+                  type: 'ZfaContext',
+                  named: true,
+                  required: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    final operations = (await plugin.plan(context())).operations;
+    final useCase = operations.firstWhere(
+      (o) => o.path == 'lib/src/domain/usecases/verify_receipt.dart',
+    );
+    expect(
+      useCase.content,
+      contains('Future<Result<VerifiedReceipt, AppFailure>> call('),
+    );
+    expect(
+      useCase.content,
+      contains(
+        'return verifyReceiptBody(this, receiptId: receiptId, '
+        'context: context);',
+      ),
+    );
+    expect(useCase.content, isNot(contains('extends ')));
+    final part = operations.firstWhere(
+      (o) => o.path == 'lib/src/domain/usecases/verify_receipt.body.dart',
+    );
+    expect(part.content, contains('verifyReceiptBody('));
+    expect(part.content, contains('VerifyReceiptUseCase useCase'));
+    expect(part.content, contains('required String receiptId'));
+    expect(part.content, contains('required ZfaContext context'));
+  });
+
+  test('a shell declares its extra imports and parts', () async {
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'CompareOffers',
+          outputType: 'OfferQuote',
+          intentType: 'CompareOffersIntent',
+          kind: UseCaseKind.watch,
+          dependencies: const [],
+          bodyExtension: true,
+          shell: const UseCaseShellSpec(
+            imports: ['dart:async'],
+            parts: ['compare_offers.zorphy.dart'],
+          ),
+        ),
+      ],
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    expect(content, contains("import 'dart:async';"));
+    expect(content, contains("part 'compare_offers.zorphy.dart';"));
+    expect(content, contains("part 'compare_offers.body.dart';"));
+  });
+
+  test('a shell field type is resolved through the consumer package', () async {
+    final project = Directory.systemTemp.createTempSync('zfa_usecase_shell_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(
+      project,
+      types: ['RecordScanTelemetryIntent', 'TelemetryEvent', 'TelemetrySink'],
+    );
+
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'RecordScanTelemetry',
+          outputType: 'void',
+          intentType: 'RecordScanTelemetryIntent',
+          kind: UseCaseKind.background,
+          dependencies: const ['TelemetrySink'],
+          bodyExtension: true,
+          shell: const UseCaseShellSpec(
+            fields: [
+              UseCaseShellField(
+                name: '_onEvent',
+                type: 'void Function(TelemetryEvent event)',
+                parameter: UseCaseFieldParameter.requiredNamed,
+              ),
+            ],
+          ),
+        ),
+      ],
+      root: project.path,
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    // One library declares every named type, so exactly one import and it is
+    // the package URI the analyzer resolved them to.
+    expect(
+      RegExp("import 'package:consumer_app/src/domain/consumer_types.dart';")
+          .allMatches(content),
+      hasLength(1),
+    );
+    expect(content, contains('void Function(TelemetryEvent)'));
+    expect(content, contains('final TelemetrySink _telemetrySink;'));
+  });
+
+  test('a static shell field without an initializer is a problem', () async {
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'CompareOffers',
+          outputType: 'OfferQuote',
+          intentType: 'CompareOffersIntent',
+          kind: UseCaseKind.watch,
+          dependencies: const [],
+          bodyExtension: true,
+          shell: const UseCaseShellSpec(
+            fields: [
+              UseCaseShellField(
+                name: 'backpressureCapacity',
+                type: 'int',
+                isStatic: true,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
+    expect(result.isValid, isFalse);
+    expect(result.reasons.join('\n'), contains('backpressureCapacity'));
+  });
+
+  test('every invalid shell declaration is a named problem', () async {
+    UseCaseSpec specFor(
+      UseCaseShellSpec shell, {
+      UseCaseKind kind = UseCaseKind.use,
+      bool bodyExtension = true,
+      bool durable = false,
+    }) => UseCaseSpec(
+      name: 'Shape',
+      outputType: 'Out',
+      intentType: 'ShapeIntent',
+      kind: kind,
+      dependencies: const [],
+      bodyExtension: bodyExtension,
+      durable: durable,
+      shell: shell,
+    );
+    final cases = <String, UseCaseSpec>{
+      'const but not static': specFor(
+        const UseCaseShellSpec(
+          fields: [UseCaseShellField(name: 'x', type: 'int', isConst: true)],
+        ),
+      ),
+      'with no initializer': specFor(
+        const UseCaseShellSpec(
+          fields: [UseCaseShellField(name: 'x', type: 'int', isStatic: true)],
+        ),
+      ),
+      'with neither a constructor parameter nor an initializer': specFor(
+        const UseCaseShellSpec(
+          fields: [UseCaseShellField(name: 'x', type: 'int')],
+        ),
+      ),
+      'with both a constructor parameter and an initializer': specFor(
+        const UseCaseShellSpec(
+          fields: [
+            UseCaseShellField(
+              name: 'x',
+              type: 'int',
+              parameter: UseCaseFieldParameter.requiredNamed,
+              initializer: '1',
+            ),
+          ],
+        ),
+      ),
+      'with a default but no optional named parameter': specFor(
+        const UseCaseShellSpec(
+          fields: [
+            UseCaseShellField(
+              name: 'x',
+              type: 'int',
+              parameter: UseCaseFieldParameter.requiredNamed,
+              defaultValue: '1',
+            ),
+          ],
+        ),
+      ),
+      'declares two fields named': specFor(
+        const UseCaseShellSpec(
+          fields: [
+            UseCaseShellField(name: '_x', type: 'int', initializer: '1'),
+            UseCaseShellField(name: '_x', type: 'int', initializer: '2'),
+          ],
+        ),
+      ),
+      'with no type': specFor(
+        const UseCaseShellSpec(
+          fields: [UseCaseShellField(name: 'x', type: ' ', initializer: '1')],
+        ),
+      ),
+      '"shell.entry" without "bodyExtension"': specFor(
+        const UseCaseShellSpec(entry: UseCaseEntrySpec(returnType: 'void')),
+        bodyExtension: false,
+      ),
+      'with a default but no named parameter': specFor(
+        const UseCaseShellSpec(
+          entry: UseCaseEntrySpec(
+            returnType: 'void',
+            parameters: [
+              UseCaseShellParameter(name: 'x', type: 'int', defaultValue: '1'),
+            ],
+          ),
+        ),
+      ),
+      'is durable but kind "plain" names an ephemeral archetype': specFor(
+        const UseCaseShellSpec(),
+        kind: UseCaseKind.plain,
+        durable: true,
+      ),
+    };
+    for (final entry in cases.entries) {
+      final plugin = UseCasePlugin(usecases: [entry.value]);
+      final result = await plugin.validate(
+        PluginContext(generation: context(), capabilities: const {}),
+      );
+      expect(result.isValid, isFalse, reason: entry.key);
+      expect(result.reasons.join('\n'), contains(entry.key));
+    }
   });
 
   test('an existing body part is never rewritten', () async {
@@ -886,6 +1149,12 @@ void main() {
             )
             .toLowerCase();
         expectDelegates(files, stem);
+        // The body is handed the instance, so the part can reach the fields
+        // the shell injected (zuraffa_codegen#1326).
+        expect(
+          files['lib/src/domain/usecases/$stem.body.dart'],
+          contains('${shape}UseCase useCase'),
+        );
       });
     }
   });

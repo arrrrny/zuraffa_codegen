@@ -15,6 +15,7 @@ import '../patterns/usecase_patterns.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
 import 'durable_specs.dart';
+import 'usecase_emission_spec.dart';
 import 'durable_usecase_factory.dart';
 import 'usecase_template_bodies.dart' as template_bodies;
 import 'usecase_template_specs.dart';
@@ -33,7 +34,12 @@ export 'usecase_emission_spec.dart'
         DurablePhaseSpec,
         UseCaseDependencySpec,
         UseCaseEmissionException,
-        UseCaseEmissionSpec;
+        UseCaseEmissionSpec,
+        UseCaseEntrySpec,
+        UseCaseFieldParameter,
+        UseCaseShellField,
+        UseCaseShellParameter,
+        UseCaseShellSpec;
 export 'usecase_template_specs.dart'
     show
         UseCaseBackpressure,
@@ -67,6 +73,7 @@ abstract final class UseCaseFactory {
     UseCaseStreamingSpec? streaming,
     UseCaseStoreFreshnessSpec? storeFreshness,
     bool bodyExtension = false,
+    UseCaseShellSpec? shell,
   }) {
     if (streaming != null && storeFreshness != null) {
       throw ZfaMisuseError(
@@ -99,6 +106,7 @@ abstract final class UseCaseFactory {
         !dependencies.any(
           (dependency) => dependencyFieldName(dependency) == storeField,
         );
+    final shellFields = shell?.fields ?? const <UseCaseShellField>[];
     final fields = <Field>[
       for (final dependency in dependencies)
         Field(
@@ -107,6 +115,7 @@ abstract final class UseCaseFactory {
             ..modifier = FieldModifier.final$
             ..type = refer(dependency, typeImports[dependency]),
         ),
+      for (final field in shellFields) field.toField(typeImports: typeImports),
       if (injectStore)
         Field(
           (f) => f
@@ -115,8 +124,8 @@ abstract final class UseCaseFactory {
             ..type = refer('ZfaStore', SpecUrls.zuraffaCore),
         ),
     ];
-    final constructor = Constructor(
-      (c) => c
+    final constructor = Constructor((c) {
+      c
         ..requiredParameters.addAll([
           for (final dependency in dependencies)
             Parameter(
@@ -124,26 +133,49 @@ abstract final class UseCaseFactory {
                 ..name = dependencyFieldName(dependency)
                 ..toThis = true,
             ),
+          for (final field in shellFields)
+            if (field.parameter == UseCaseFieldParameter.positional)
+              field.toConstructorParameter(typeImports: typeImports),
           if (injectStore)
             Parameter(
               (p) => p
                 ..name = storeField
                 ..toThis = true,
             ),
-        ]),
-    );
-    final execute = _execute(
-      name,
-      outputType,
-      intentType,
-      kind,
-      dependencies,
-      phases,
-      typeImports,
-      streaming: streaming,
-      storeFreshness: storeFreshness,
-      bodyExtension: bodyExtension,
-    );
+        ])
+        ..optionalParameters.addAll([
+          for (final field in shellFields)
+            if (field.parameter == UseCaseFieldParameter.requiredNamed ||
+                field.parameter == UseCaseFieldParameter.optionalNamed)
+              field.toConstructorParameter(typeImports: typeImports),
+        ]);
+      for (final field in shellFields) {
+        if (field.parameter == UseCaseFieldParameter.none) continue;
+        if (field.resolvedParameterName == field.name) continue;
+        c.initializers.add(
+          Code('${field.name} = ${field.resolvedParameterName}'),
+        );
+      }
+    });
+    final entry = shell?.entry;
+    final execute = entry == null
+        ? _execute(
+            name,
+            outputType,
+            intentType,
+            kind,
+            dependencies,
+            phases,
+            typeImports,
+            streaming: streaming,
+            storeFreshness: storeFreshness,
+            bodyExtension: bodyExtension,
+            shellInstanceFields: [
+              for (final field in shellFields)
+                if (!field.isStatic && field.name.startsWith('_')) field.name,
+            ],
+          )
+        : entry.toMethod(className: name, typeImports: typeImports);
     final methods = <Method>[execute];
     return Class(
       (b) => b
@@ -222,6 +254,7 @@ abstract final class UseCaseFactory {
     UseCaseStreamingSpec? streaming,
     UseCaseStoreFreshnessSpec? storeFreshness,
     bool bodyExtension = false,
+    List<String> shellInstanceFields = const <String>[],
   }) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
@@ -230,7 +263,7 @@ abstract final class UseCaseFactory {
       typeImports: typeImports,
     );
     final body = bodyExtension
-        ? _bodyExtensionBody(name, dependencies)
+        ? _bodyExtensionBody(name, dependencies, shellInstanceFields)
         : switch ((streaming, storeFreshness)) {
             (final UseCaseStreamingSpec spec, _) => _streamingBody(
               name,
@@ -266,14 +299,22 @@ abstract final class UseCaseFactory {
   /// Every injected dependency is touched like [\_stubBody] does: the body
   /// only delegates, so an untouched private field is an `unused_field`
   /// warning and `dart analyze --fatal-infos` fails on it.
-  static String _bodyExtensionBody(String name, List<String> dependencies) {
+  static String _bodyExtensionBody(
+    String name,
+    List<String> dependencies,
+    List<String> shellInstanceFields,
+  ) {
     final touched = [
       for (final dependency in dependencies)
         '  final _ = ${dependencyFieldName(dependency)};',
+      for (final field in shellInstanceFields) '  final _ = $field;',
     ].join('\n');
+    // The part is part of this library, so it shares the library's privacy
+    // scope: handing it `this` is what lets a consumer body reach the private
+    // fields the shell injected (zuraffa_codegen#1326).
     return [
       if (touched.isNotEmpty) touched,
-      '  return ${useCaseBodyFunctionName(name)}(intent, ctx);',
+      '  return ${useCaseBodyFunctionName(name)}(this, intent, ctx);',
     ].join('\n');
   }
 
