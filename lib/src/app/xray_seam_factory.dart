@@ -71,8 +71,9 @@ final class XraySeamFactory {
   /// kernel [coreVersion], in sorted path order.
   ///
   /// [kernelImport] is the facade barrel every emitted file imports for the
-  /// kernel surface; it is the consumer's declared facade rather than always
-  /// the aggregate `zuraffa` package (zuraffa_codegen#1236).
+  /// kernel surface; it defaults to the aggregate `zuraffa` package, never the
+  /// Flutter facade, because these files are pure-Dart kernel (they must stay
+  /// in the headless import closure, zuraffa_codegen#1341).
   List<FileOperation> emit({
     required String appName,
     required String coreVersion,
