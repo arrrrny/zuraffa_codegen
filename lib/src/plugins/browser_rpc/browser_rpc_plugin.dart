@@ -35,6 +35,8 @@ part 'browser_rpc_contract_emitters.dart';
 part 'browser_rpc_catalog_emitters.dart';
 part 'browser_rpc_runtime_emitters.dart';
 part 'browser_rpc_contract_test_emitters.dart';
+part 'browser_rpc_contract_test_suite_emitters.dart';
+part 'browser_rpc_error_emitters.dart';
 
 /// The transports a browser RPC seam can ship.
 enum BrowserRpcTransportKind {

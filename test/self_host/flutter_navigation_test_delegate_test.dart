@@ -13,8 +13,6 @@ void main() {
         "group('ZfaRouterDelegate'",
         'navigates by name and pops back',
         'a deep link keeps its ingress and source URI',
-        'a redirect chain evaluates every destination guard',
-        'a redirect guard receives the navigation call context',
       ]) {
         expect(navigationTestDelegateBody, contains(marker), reason: marker);
       }

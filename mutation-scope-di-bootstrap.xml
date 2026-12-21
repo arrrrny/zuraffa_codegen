@@ -42,6 +42,7 @@
     <file>lib/src/self_host/flutter_bridge_runtime.dart</file>
     <file>lib/src/self_host/flutter_bridge_screens.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_emitters.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites.dart</file>
     <file>lib/src/self_host/flutter_bridge_widgets.dart</file>
     <file>lib/src/self_host/flutter_bridges.dart</file>
     <file>lib/src/self_host/flutter_navigation.dart</file>
@@ -58,6 +59,7 @@
     <file>lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_parser.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_pattern.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_redirects.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_routing_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_test_stack.dart</file>

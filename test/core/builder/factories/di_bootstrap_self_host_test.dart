@@ -650,10 +650,11 @@ final class ZfaContainer {
       // Reset the in-flight guard: the failed adapters stay queued,
       // so a later call must be able to retry them.
       _disposing = false;
-      throw StateError(
-        'ZfaContainer.dispose could not drain ${failures.length} store '
-        'adapter(s); they stay registered for a retry: '
-        "${failures.join('; ')}",
+      throw AppFailure.storage(
+        message:
+            'ZfaContainer.dispose could not drain ${failures.length} store '
+            'adapter(s); they stay registered for a retry: '
+            "${failures.join('; ')}",
       );
     }
     _disposed = true;
@@ -1654,11 +1655,11 @@ Future<void> main() async {
   var threw = false;
   try {
     await retry.container.dispose();
-  } on StateError {
-    threw = true;
+  } on StorageFailure catch (failure) {
+    threw = failure.isRetryable;
   }
   if (!threw) {
-    throw StateError('the incomplete drain must be rethrown as StateError');
+    throw StateError('the incomplete drain must throw retryable AppFailure.storage');
   }
   await retry.container.dispose();
   if (flaky.disposeCalls != 2) {
@@ -1679,11 +1680,11 @@ Future<void> main() async {
   var drainThrew = false;
   try {
     await drain.dispose();
-  } on StateError {
-    drainThrew = true;
+  } on StorageFailure catch (failure) {
+    drainThrew = failure.isRetryable;
   }
   if (!drainThrew) {
-    throw StateError('the bootstrap must propagate the incomplete drain');
+    throw StateError('the bootstrap must propagate retryable AppFailure.storage');
   }
   if (once.disposeCalls != 1) {
     throw StateError('adapter disposed ${once.disposeCalls} times, expected 1');

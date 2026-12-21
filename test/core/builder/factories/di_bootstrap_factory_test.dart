@@ -802,7 +802,7 @@ void main() {
         '_disposing = false;',
         failureBranch,
       );
-      final thrown = source.indexOf('throw StateError(', resetForRetry);
+      final thrown = source.indexOf('throw AppFailure.storage(', resetForRetry);
       final disposed = source.indexOf('_disposed = true;', thrown);
       final clearedGuard = source.indexOf('_disposing = false;', disposed);
       final clearedAdapters = source.indexOf(

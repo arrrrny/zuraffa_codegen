@@ -120,6 +120,8 @@
     <file>lib/src/plugins/browser_rpc/browser_rpc_client_emitters.dart</file>
     <file>lib/src/plugins/browser_rpc/browser_rpc_contract_emitters.dart</file>
     <file>lib/src/plugins/browser_rpc/browser_rpc_contract_test_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_contract_test_suite_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_error_emitters.dart</file>
     <file>lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
@@ -179,6 +181,7 @@
     <file>lib/src/plugins/theme/theme_plugin.dart</file>
     <file>lib/src/plugins/tui/tui_plugin.dart</file>
     <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
+    <file>lib/src/plugins/usecase/usecase_spec.dart</file>
     <file>lib/src/plugins/usecase/usecase_test_emitter.dart</file>
     <file>lib/src/plugins/view/view_plugin.dart</file>
     <!-- The consumer-application auditor (#230). Graded by `test/proof`, which
@@ -189,6 +192,7 @@
     <file>lib/src/proof/app_hygiene_support.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/federated_plugin_audit.dart</file>
+    <file>lib/src/proof/federated_plugin_audit_workspace.dart</file>
     <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by
          `test/proof`, which the command below runs. -->
     <file>lib/src/proof/contract_skew_audit.dart</file>

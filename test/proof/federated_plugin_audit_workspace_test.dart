@@ -1,0 +1,95 @@
+/// Pairs with `lib/src/proof/federated_plugin_audit_workspace.dart` through
+/// the shared `federated_plugin_audit.dart` library; a part is not importable
+/// on its own, so the discovery mechanics are graded through the public audit.
+library;
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/federated_plugin_audit.dart';
+
+/// Writes a minimal federated fixture tree from [files] (path → content).
+Directory _tree(Map<String, String> files) {
+  final root = Directory.systemTemp.createTempSync('workspace_discover_');
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+  for (final entry in files.entries) {
+    final file = File(p.join(root.path, entry.key));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(entry.value);
+  }
+  return root;
+}
+
+List<String> _findings(Directory root) => [
+  for (final finding in FederatedPluginAudit(root: root.path).findings())
+    '${finding.path}|${finding.message}',
+];
+
+void main() {
+  group('federated workspace discovery', () {
+    test('a declared workspace member outside packages/ is discovered', () {
+      final root = _tree({
+        'pubspec.yaml':
+            'name: workspace_root\nworkspace:\n'
+            '  - members/share_platform_interface\n'
+            '  - packages/share\n',
+        'members/share_platform_interface/pubspec.yaml':
+            'name: share_platform_interface\nversion: 9.9.9\n',
+        'packages/share/pubspec.yaml': 'name: share\nversion: 1.0.0\n',
+      });
+      final findings = _findings(root).join('\n');
+      expect(findings, contains('not in lockstep'));
+      expect(findings, contains('share=1.0.0'));
+      expect(findings, contains('share_platform_interface=9.9.9'));
+    });
+
+    test('the root package joins the members without a workspace entry', () {
+      // The fleet federated layout: the root IS the app-facing package and
+      // `pub` forbids listing it under `workspace:`, so discovery adds it
+      // from its own pubspec — member-scoped audits must see its overrides.
+      final root = _tree({
+        'pubspec.yaml':
+            'name: share\nversion: 1.0.0\nworkspace:\n'
+            '  - packages/share_platform_interface\ndependency_overrides:\n'
+            '  foo: ^1.0.0\n',
+        'packages/share_platform_interface/pubspec.yaml':
+            'name: share_platform_interface\nversion: 1.0.0\n',
+      });
+      final findings = _findings(root);
+      expect(
+        findings.join('\n'),
+        contains('commits dependency_overrides (foo)'),
+      );
+      expect(
+        findings.where((finding) => finding.startsWith('pubspec.yaml|')),
+        hasLength(1),
+      );
+    });
+
+    test('a root without workspace: discovers members by layout', () {
+      final root = _tree({
+        'pubspec.yaml': 'name: unrelated_root\nversion: 1.0.0\n',
+        'packages/share_platform_interface/pubspec.yaml':
+            'name: share_platform_interface\nversion: 3.0.0\n',
+      });
+      expect(
+        _findings(root).join('\n'),
+        contains('no app-facing package named "share"'),
+      );
+    });
+
+    test('an empty tree is no workspace at all', () {
+      final root = Directory.systemTemp.createTempSync('workspace_empty_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a lone package with no platform member is no workspace', () {
+      final root = _tree({'pubspec.yaml': 'name: ordinary_package\n'});
+      expect(_findings(root), isEmpty);
+    });
+  });
+}
