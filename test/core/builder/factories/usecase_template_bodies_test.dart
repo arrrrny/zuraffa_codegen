@@ -215,6 +215,12 @@ void main() {
       ]);
     });
 
+    test('namedContext is named without a request id', () {
+      expect(templateContextTail(DurablePhaseCall.namedContext, 'ctx'), [
+        'context: ctx',
+      ]);
+    });
+
     test('phaseRuntime needs a durable runtime and is refused', () {
       expect(
         () => templateContextTail(DurablePhaseCall.phaseRuntime, 'ctx'),

@@ -183,6 +183,85 @@ void main() {
       expect(phase.arguments!.single.parameter, isNull);
     });
 
+    test('a phase can name the context argument', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'FetchListing',
+          spec: const {
+            'outputType': 'Listing',
+            'intentType': 'FetchListingIntent',
+            'identityFields': ['id'],
+            'dependencies': ['ScraperPort'],
+            'phases': [
+              {
+                'name': 'fetch',
+                'inputType': 'FetchListingIntent',
+                'outputType': 'Listing',
+                'serviceField': 'scraper',
+                'executeMethod': 'fetchListing',
+                'call': 'namedContext',
+                'arguments': ['sku: intent.sku'],
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(
+        plugin.usecases.single.phases.single.call,
+        DurablePhaseCall.namedContext,
+      );
+    });
+
+    test('an explicit empty dependencies list stays empty', () {
+      // zuraffa_codegen#1304: a pure-CPU use case has no injected port, so an
+      // explicit `"dependencies": []` must not be replaced by a synthesized
+      // `<Target>Repository` the consumer never declares.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'SmartFilter',
+          spec: const {
+            'outputType': 'FilterVerdict',
+            'intentType': 'ApplySmartFilterIntent',
+            'dependencies': <String>[],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.dependencies, isEmpty);
+    });
+
+    test('an absent dependencies list keeps the target repository', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'Product',
+          spec: const {
+            'outputType': 'Product',
+            'intentType': 'UpdateProductIntent',
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.dependencies, ['ProductRepository']);
+    });
+
+    test('an explicit null dependencies entry keeps the target repository', () {
+      // `containsKey` is true for an explicit null, but only a LIST is meant
+      // to opt out of the legacy default (zuraffa_codegen#1304).
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'Product',
+          spec: const {
+            'outputType': 'Product',
+            'intentType': 'UpdateProductIntent',
+            'dependencies': null,
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.dependencies, ['ProductRepository']);
+    });
+
     test('an empty phase arguments list means no leading arguments', () {
       // A capability method that takes only the trailing context
       // (`count(ZfaContext ctx)`): `[]` is intentional, distinct from an
