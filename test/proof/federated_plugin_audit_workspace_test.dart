@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/federated_plugin_audit.dart';
 
 /// Writes a minimal federated fixture tree from [files] (path → content).
@@ -90,6 +91,69 @@ void main() {
     test('a lone package with no platform member is no workspace', () {
       final root = _tree({'pubspec.yaml': 'name: ordinary_package\n'});
       expect(_findings(root), isEmpty);
+    });
+
+    test('a member-scoped audit discovers the enclosing workspace root', () async {
+      final root = _tree({
+        'pubspec.yaml':
+            'name: share_workspace\nversion: 1.0.0\nworkspace:\n'
+            '  - packages/share\n'
+            '  - packages/share_platform_interface\n',
+        'packages/share/pubspec.yaml':
+            'name: share\nversion: 1.0.0\nresolution: workspace\n',
+        'packages/share/lib/share_module.dart':
+            "import 'package:share_platform_interface/share_platform.dart';\n"
+            'class ShareModule extends ZfaModule {\n'
+            '  @override\n'
+            '  Future<void> stop() async {\n'
+            '    await platform.dispose();\n'
+            '  }\n'
+            '}\n',
+        'packages/share_platform_interface/pubspec.yaml':
+            'name: share_platform_interface\nversion: 2.0.0\n'
+            'resolution: workspace\n',
+        'packages/share_platform_interface/lib/share_platform.dart':
+            'abstract class SharePlatform {\n'
+            "  static const verifyToken = 'share';\n"
+            '}\n',
+        'packages/share_platform_interface/lib/share_impl.dart':
+            'class ShareImpl {}\n',
+        '.github/workflows/ci.yml':
+            'name: CI\npermissions:\n  contents: read\njobs:\n  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/'
+            'reusable-federated-plugin.yml@${'a' * 40}\n',
+        '.github/workflows/mutation.yml':
+            'name: Mutation\njobs:\n  mutation:\n    uses: '
+            'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml@${'b' * 40}\n    with:\n      mode: diff\n',
+        'scripts/local_ci.sh': '#!/bin/sh\n',
+      });
+      final member = p.join(root.path, 'packages', 'share_platform_interface');
+
+      final findings = _findings(Directory(member)).join('\n');
+      // ZFA019 must not demand the workspace-level launch CI inside a member.
+      expect(findings, isNot(contains('no hardened launch CI')));
+      expect(findings, isNot(contains('the mutation gate is not wired')));
+      expect(findings, isNot(contains('no local gate')));
+      expect(findings, isNot(contains('no app-facing package named "share"')));
+      // …and the run really discovered the enclosing root: the workspace-level
+      // version disagreement is reported against the workspace pubspec.
+      expect(findings, contains('workspace members are not in lockstep'));
+      expect(findings, contains('share_platform_interface=2.0.0'));
+
+      // The member's own lib/ boundary rules are still audited, not skipped.
+      final diagnostics = await BoundaryHygieneAuditor(root: member)
+          .auditDirectory(Directory(p.join(member, 'lib')));
+      expect(
+        diagnostics.map((diagnostic) => diagnostic.code),
+        contains('ZFA003'),
+      );
+      final messages = diagnostics
+          .map((diagnostic) => diagnostic.message)
+          .join('\n');
+      expect(messages, isNot(contains('no hardened launch CI')));
+      expect(messages, isNot(contains('no local gate')));
+      expect(messages, isNot(contains('no app-facing package named')));
     });
   });
 }
