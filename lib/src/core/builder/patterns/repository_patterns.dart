@@ -179,6 +179,19 @@ abstract final class RepositoryPatterns {
     ],
   );
 
+  /// `Future<void> dispose()`.
+  ///
+  /// Releases every resource the implementation owns (a watch controller, a
+  /// backend handle). It is a lifecycle release, not a request: there is no
+  /// subject to address and no context to order, so it takes no parameters
+  /// and answers no `Result` — the same shape the kernel's own disposal
+  /// contracts have (`ZfaStoreAdapter.dispose`, `ZfaPlatformPort.dispose`).
+  /// `ZFA006` exempts it as a lifecycle member (zuraffa_codegen#1338).
+  static Method dispose() => CodeBuilderFactory.buildMethod(
+    name: 'dispose',
+    returns: refer('Future<void>'),
+  );
+
   /// Every repository method, in contract order.
   static List<Method> crudMethods(
     String entityType, {

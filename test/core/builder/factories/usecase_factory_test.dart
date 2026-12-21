@@ -307,11 +307,59 @@ void main() {
         out.indexOf('_scannerPort.scan'),
         lessThan(out.indexOf('_scanStoreRepository.save')),
       );
-      expect(out, contains('return outcome1.fold('));
+      // The boundary returns the last phase's Result as-is; the intermediate
+      // one is unwrapped only after its `Err` has returned early.
+      expect(out, contains('return outcome1;'));
+      // The chain itself never folds; the only fold is the `execute` adapter
+      // that keeps the kernel hook's `Future<O>` signature satisfiable.
+      expect('fold((value) => value'.allMatches(out), hasLength(1));
+      expect(out, contains('await call('));
+      expect(out, contains('final Barcode step0;'));
+      expect(out, contains('return Result.err(failure);'));
       expect(out, isNot(contains('stepInput')));
       // Both dependencies are called, so neither is touched as unused.
       expect(out, isNot(contains('final _ = _scannerPort;')));
       expect(out, isNot(contains('final _ = _scanStoreRepository;')));
+    });
+
+    test('an intermediate phase type is imported into the emitted library', () {
+      // zuraffa_codegen#1343: the step declaration interpolated the type as
+      // raw text, so code_builder never allocated its import and the generated
+      // consumer file failed with `Undefined class`.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ScanBarcode',
+          outputType: 'ScanResult',
+          intentType: 'ScanBarcodeIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScannerPort'],
+          typeImports: const {
+            'Barcode': 'package:shop/src/domain/models/barcode.dart',
+            'ScanResult': 'package:shop/src/domain/models/scan_result.dart',
+          },
+          phases: const [
+            DurablePhase(
+              name: 'scan',
+              inputType: 'ScanBarcodeIntent',
+              outputType: 'Barcode',
+              serviceField: '_scannerPort',
+              executeMethod: 'scan',
+            ),
+            DurablePhase(
+              name: 'persist',
+              inputType: 'Barcode',
+              outputType: 'ScanResult',
+              serviceField: '_scannerPort',
+              executeMethod: 'persist',
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        contains("import 'package:shop/src/domain/models/barcode.dart';"),
+      );
+      expect(out, contains('final Barcode step0;'));
     });
 
     test('a multi-phase sync ephemeral use case chains without await', () {
@@ -1319,7 +1367,14 @@ void main() {
       expect(out, contains('final ZfaStore _zfaStore;'));
       expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
       expect(out, contains('_pricePort.fetch('));
-      expect(out, isNot(contains('catch (')));
+      // The boundary owns the kernel's pre-flight checkpoint, so a cancelled
+      // context never reaches the port or commits a value (#1343).
+      expect(out, contains('final abort = ctx.abortFailure;'));
+      expect(out, contains('if (abort != null) return Result.err(abort);'));
+      // The boundary mirrors the kernel template's typed conversion, never a
+      // raw catch-all: a failure stays an `Err`, a programming error escapes.
+      expect(out, contains('on AppFailure catch (failure)'));
+      expect(out, isNot(contains('on Object catch')));
     });
 
     test('a declared ZfaStore is not injected twice', () {

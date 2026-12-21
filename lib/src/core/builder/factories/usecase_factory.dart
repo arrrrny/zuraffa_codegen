@@ -17,6 +17,7 @@ import '../shared/spec_library.dart';
 import 'durable_specs.dart';
 import 'usecase_emission_spec.dart';
 import 'durable_usecase_factory.dart';
+import 'usecase_result_boundary.dart';
 import 'usecase_template_bodies.dart' as template_bodies;
 import 'usecase_template_specs.dart';
 
@@ -158,25 +159,44 @@ abstract final class UseCaseFactory {
       }
     });
     final entry = shell?.entry;
-    final execute = entry == null
-        ? _execute(
-            name,
-            outputType,
-            intentType,
-            kind,
-            dependencies,
-            phases,
-            typeImports,
-            streaming: streaming,
-            storeFreshness: storeFreshness,
-            bodyExtension: bodyExtension,
-            shellInstanceFields: [
-              for (final field in shellFields)
-                if (!field.isStatic && field.name.startsWith('_')) field.name,
-            ],
-          )
-        : entry.toMethod(className: name, typeImports: typeImports);
-    final methods = <Method>[execute];
+    final methods = <Method>[
+      if (entry != null)
+        entry.toMethod(className: name, typeImports: typeImports)
+      else if (UseCaseResultBoundary.carries(
+        kind,
+        phases,
+        streaming,
+        storeFreshness,
+        bodyExtension,
+      ))
+        // The async boundary itself returns `Result`, so the phase failure is
+        // never rethrown at the use-case boundary (zuraffa_codegen#1338).
+        ...UseCaseResultBoundary.resultBoundary(
+          outputType: outputType,
+          intentType: intentType,
+          dependencies: dependencies,
+          phases: phases,
+          typeImports: typeImports,
+          storeFreshness: storeFreshness,
+        )
+      else
+        _execute(
+          name,
+          outputType,
+          intentType,
+          kind,
+          dependencies,
+          phases,
+          typeImports,
+          streaming: streaming,
+          storeFreshness: storeFreshness,
+          bodyExtension: bodyExtension,
+          shellInstanceFields: [
+            for (final field in shellFields)
+              if (!field.isStatic && field.name.startsWith('_')) field.name,
+          ],
+        ),
+    ];
     return Class(
       (b) => b
         ..name = name
@@ -339,6 +359,10 @@ abstract final class UseCaseFactory {
   /// order and unwrap its [Result] into the archetype's plain return
   /// (zuraffa_codegen#574, #1249).
   ///
+  /// This is the throwing shape the sync archetype needs (`ZfaSyncUseCase.call`
+  /// answers `O`, not a `Result`). The async archetype goes through
+  /// [UseCaseResultBoundary.resultBoundary] instead (zuraffa_codegen#1338).
+  ///
   /// The phase call is addressed like the durable one, with `ctx` standing in
   /// for the phase runtime: a `*Repository` phase is context-last, every other
   /// dependency gets `requestId: ctx.traceId` and `context: ctx`. Unlike the
@@ -363,20 +387,7 @@ abstract final class UseCaseFactory {
         fixHint: 'drop the phases, or declare kind "use" or "sync"',
       );
     }
-    final injected = <String, String>{
-      for (final dependency in dependencies)
-        dependencyFieldName(dependency): dependency,
-    };
-    for (final phase in phases) {
-      if (injected.containsKey(phase.serviceField)) continue;
-      throw ZfaMisuseError(
-        'phase "${phase.name}" calls "${phase.serviceField}", which names no '
-        'injected dependency',
-        fixHint: injected.isEmpty
-            ? 'declare the dependency in "dependencies"'
-            : 'name one of ${injected.keys.join(', ')} in "serviceField"',
-      );
-    }
+    final injected = UseCaseResultBoundary.wiredInjected(dependencies, phases);
     final called = {for (final phase in phases) phase.serviceField};
     final body = <String>[];
     for (var index = 0; index < phases.length; index++) {
@@ -389,19 +400,7 @@ abstract final class UseCaseFactory {
         for (final argument in resolved.arguments)
           argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
       ];
-      final tail = switch (resolved.call) {
-        DurablePhaseCall.context => const ['ctx'],
-        DurablePhaseCall.namedContext => const ['context: ctx'],
-        DurablePhaseCall.requestIdContext => const [
-          'requestId: ctx.traceId',
-          'context: ctx',
-        ],
-        DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
-          'phase "${phase.name}" uses the "phaseRuntime" convention, which '
-          'needs the durable runtime',
-          fixHint: 'name "call": ${DurablePhaseCall.ephemeralHint}',
-        ),
-      };
+      final tail = UseCaseResultBoundary.ephemeralTail(resolved.call, phase);
       final call =
           '${phase.serviceField}.${phase.executeMethod}('
           '${[...leading, ...tail].join(', ')})';
@@ -446,7 +445,11 @@ abstract final class UseCaseFactory {
         fixHint: 'declare "kind": "watch"',
       );
     }
-    _requireServiceField(dependencies, spec.serviceField, 'streaming');
+    UseCaseResultBoundary.requireServiceField(
+      dependencies,
+      spec.serviceField,
+      'streaming',
+    );
     return template_bodies.streamingExecuteBody(
       className: name,
       outputType: outputType,
@@ -473,28 +476,16 @@ abstract final class UseCaseFactory {
         fixHint: 'declare "kind": "use"',
       );
     }
-    _requireServiceField(dependencies, spec.serviceField, 'storeFreshness');
+    UseCaseResultBoundary.requireServiceField(
+      dependencies,
+      spec.serviceField,
+      'storeFreshness',
+    );
     return template_bodies.storeFreshnessExecuteBody(
       outputType: outputType,
       serviceField: spec.serviceField,
       storeField: dependencyFieldName('ZfaStore'),
       spec: spec,
-    );
-  }
-
-  /// Refuses a template field the class does not inject.
-  static void _requireServiceField(
-    List<String> dependencies,
-    String field,
-    String template,
-  ) {
-    final derived = {for (final dep in dependencies) dependencyFieldName(dep)};
-    if (derived.contains(field)) return;
-    throw ZfaMisuseError(
-      '$template calls "$field", which names no injected dependency',
-      fixHint: derived.isEmpty
-          ? 'declare the dependency in "dependencies"'
-          : 'name one of ${derived.join(', ')} in "serviceField"',
     );
   }
 }

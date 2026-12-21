@@ -75,6 +75,16 @@ void main() {
       },
     );
 
+    test('dispose is a parameterless lifecycle release', () {
+      // zuraffa_codegen#1338: the contract must be able to close what an
+      // implementation owns (a watch controller, a backend handle). A
+      // lifecycle release has no subject to address and no context to order,
+      // so it takes no parameters and answers no Result.
+      final out = emit(RepositoryPatterns.dispose());
+      expect(out, contains('Future<void> dispose();'));
+      expect(out, isNot(contains('ZfaContext')));
+    });
+
     test('crudMethods returns all seven methods in order', () {
       final methods = RepositoryPatterns.crudMethods('User');
       expect(methods.map((m) => m.name), [

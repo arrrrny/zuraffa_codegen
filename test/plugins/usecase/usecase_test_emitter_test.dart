@@ -94,7 +94,15 @@ void main() {
         ),
       );
       expect(out, contains('<NavigateUrlUseCase>[];'));
-      expect(out, contains('expect(proof, isEmpty);'));
+      // A real assertion: `isA` reifies the list's element type at run time,
+      // so it fails when the class stops implementing the archetype.
+      expect(
+        out.replaceAll(RegExp(r'\s+'), ''),
+        contains(
+          'isA<List<ZfaUseCase<NavigateUrlIntent,BrowserTabDocument>>>()',
+        ),
+      );
+      expect(out, isNot(contains('expect(proof, isEmpty);')));
       // The named types are imported from the libraries the use case resolves,
       // never referenced bare.
       expect(
@@ -164,19 +172,13 @@ void main() {
       );
     });
 
-    test('leaves one signposted behaviour row to wire', () {
+    test('emits no skipped TODO scaffold (zuraffa_codegen#1338)', () {
+      // A skipped TODO asserts nothing and never runs: the scaffold either
+      // asserts real behavior or is not generated.
       final out = emit();
-      expect(
-        out,
-        contains(
-          "test('execute applies NavigateUrlIntent to BrowserTabDocument'",
-        ),
-      );
-      expect(
-        out,
-        contains("skip: 'scaffold: wire the generated use-case body'"),
-      );
-      expect(out, contains('TODO: construct NavigateUrlUseCase'));
+      expect(out, isNot(contains('skip:')));
+      expect(out, isNot(contains('TODO')));
+      expect(out, isNot(contains("test('execute applies")));
     });
 
     test('imports flutter_test instead of test in a Flutter package '

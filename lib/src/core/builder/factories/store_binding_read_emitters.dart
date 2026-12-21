@@ -31,6 +31,8 @@ extension StoreBindingReadEmitters on StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          'final abort = ctx.abortFailure;\n'
+          'if (abort != null) return Result.err(abort);\n'
           'final result = await adapter.read($argument);\n'
           'switch (result) {\n'
           '  case Ok(:final value):\n'
@@ -95,7 +97,11 @@ extension StoreBindingReadEmitters on StoreBindingFactory {
             ..type = ZfaReferences.zfaContext(),
         ),
       ])
-      ..body = const Code('return _snapshot(query);'),
+      ..body = const Code(
+        'final abort = ctx.abortFailure;\n'
+        'if (abort != null) return Result.err(abort);\n'
+        'return _snapshot(query);',
+      ),
   );
 
   /// The `watch` method: the snapshot on listen, and again after every write
@@ -120,6 +126,12 @@ extension StoreBindingReadEmitters on StoreBindingFactory {
         ),
       ])
       ..body = Code(
+        'final abort = ctx.abortFailure;\n'
+        'if (abort != null) {\n'
+        '  return Stream<Result<List<$entityType>, AppFailure>>.value(\n'
+        '    Result.err(abort),\n'
+        '  );\n'
+        '}\n'
         'final controller = '
         'StreamController<Result<List<$entityType>, AppFailure>>();\n'
         'late final StreamSubscription<void> subscription;\n'
@@ -149,10 +161,16 @@ extension StoreBindingReadEmitters on StoreBindingFactory {
   );
 
   /// Closes the mutation stream; a disposed data source serves no watchers.
+  /// Closes the watch controller this data source owns.
+  ///
+  /// `@override` of the repository contract's lifecycle release: the domain
+  /// interface declares `dispose()`, so a watcher is closed through it
+  /// (zuraffa_codegen#1338).
   Method dispose() => Method(
     (b) => b
       ..name = 'dispose'
       ..returns = refer('Future<void>')
+      ..annotations.add(refer('override'))
       ..body = const Code('return _changes.close();'),
   );
 

@@ -197,6 +197,14 @@ void main() {
     );
     expect(op.content, contains('_webViewPlatformPort.readNavigationState('));
     expect(op.content, isNot(contains('UnimplementedError')));
+    // zuraffa_codegen#1338: the boundary returns the port's Result; execute
+    // stays the kernel hook and only unwraps it.
+    expect(
+      op.content,
+      contains('Future<Result<NavigationState, AppFailure>> call('),
+    );
+    expect(op.content, contains('return outcome0;'));
+    expect(op.content, contains('await call('));
   });
 
   test('a chained ephemeral spec is valid and emits every call', () async {
@@ -321,9 +329,13 @@ void main() {
     );
     expect(scaffold, contains('<CheckoutOrderUseCase>[];'));
     expect(
-      scaffold,
-      contains("skip: 'scaffold: wire the generated use-case body'"),
+      scaffold.replaceAll(RegExp(r'\s+'), ''),
+      contains(
+        'isA<List<ZfaDurableUseCase<CheckoutOrderIntent,'
+        'CheckoutOrderOutput>>>()',
+      ),
     );
+    expect(scaffold, isNot(contains('skip:')));
   });
 
   test('emits flutter_test in the paired test of a Flutter package '
@@ -1222,5 +1234,96 @@ void main() {
             .having((e) => e.fixHint, 'fixHint', contains('declare')),
       ),
     );
+  });
+
+  group('intent fields (zuraffa_codegen#1338)', () {
+    late Directory consumer;
+
+    setUp(() {
+      consumer = Directory.systemTemp.createTempSync('zfa_usecase_intent_');
+      void write(String path, String content) => File('${consumer.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(content);
+      write('pubspec.yaml', 'name: shop_app\n');
+      write(
+        '.dart_tool/package_config.json',
+        '{"configVersion":2,"packages":[{"name":"shop_app",'
+            '"rootUri":"../","packageUri":"lib/","languageVersion":"3.9"}]}',
+      );
+      write(
+        'lib/src/domain/intents/apply_promo_intent.dart',
+        'class ApplyPromoIntent {\n'
+            '  ApplyPromoIntent({required this.cartId, required this.promoCode});\n'
+            '  final String cartId;\n'
+            '  final String promoCode;\n'
+            '}\n',
+      );
+      write(
+        'lib/src/domain/models/promotion_rule.dart',
+        'class PromotionRule {}\n',
+      );
+      write(
+        'lib/src/domain/repositories/promotion_rule_repository.dart',
+        'class PromotionRuleRepository {}\n',
+      );
+    });
+
+    tearDown(() => consumer.deleteSync(recursive: true));
+
+    UseCasePlugin plugin({
+      List<PhaseArgument> arguments = const [PhaseArgument('intent.promoCode')],
+    }) => UseCasePlugin(
+      root: consumer.path,
+      usecases: [
+        UseCaseSpec(
+          name: 'ApplyPromo',
+          outputType: 'PromotionRule',
+          intentType: 'ApplyPromoIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['PromotionRuleRepository'],
+          phases: [
+            DurablePhase(
+              name: 'apply',
+              inputType: 'ApplyPromoIntent',
+              outputType: 'PromotionRule',
+              serviceField: '_promotionRuleRepository',
+              executeMethod: 'getById',
+              arguments: arguments,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    test('refuses a phase mapping that drops an intent field', () async {
+      await expectLater(
+        plugin().plan(context()),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('cartId'), isNot(contains('promoCode'))),
+          ),
+        ),
+      );
+    });
+
+    test('validate reports the dropped field without planning', () async {
+      final result = await plugin().validate(
+        PluginContext(generation: context(), capabilities: const {}),
+      );
+      expect(result.isValid, isFalse);
+      expect(result.reasons.join('\n'), contains('cartId'));
+    });
+
+    test('accepts a mapping that reads every field', () async {
+      final operations = (await plugin(
+        arguments: const [
+          PhaseArgument('intent.cartId'),
+          PhaseArgument('intent.promoCode'),
+        ],
+      ).plan(context())).operations;
+      expect(operations, isNotEmpty);
+    });
   });
 }

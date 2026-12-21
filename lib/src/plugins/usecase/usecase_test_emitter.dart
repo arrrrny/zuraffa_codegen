@@ -3,9 +3,14 @@
 ///
 /// A codegen-mandated delivery is 100% generated output, tests included
 /// (zuraffa_codegen#20, #27, #357). The scaffold pins the emitted archetype at
-/// compile time and leaves one signposted behaviour test to wire, so a
-/// generated-only consumer starts from a compiling test that fails loudly when
-/// the base class or its generics drift, instead of hand-writing the file.
+/// compile time **and** at run time, so a generated-only consumer starts from
+/// a compiling test that fails loudly when the base class or its generics
+/// drift, instead of hand-writing the file.
+///
+/// It emits no behaviour row: a `// TODO` body with `skip:` asserts nothing
+/// and never runs (zuraffa_codegen#1338), and the emitter has no fakes to
+/// construct the use case with. Real behaviour tests are the consumer's, or
+/// come from a generator that knows the dependencies.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -145,22 +150,28 @@ class UseCaseTestEmitter {
               else
                 // A plain shell extends no archetype, but the paired test
                 // still imports the class: reference it so the import is not
-                // `unused_import` (zuraffa_codegen#1326).
+                // `unused_import` (zuraffa_codegen#1326). The existence check
+                // is the only assertion such a shell can make without knowing
+                // its dependencies.
                 refer('expect')
                     .call([refer(useCase.name, useCaseUri), refer('isNotNull')])
                     .statement,
-              _behaviourScaffold(useCase),
             ]),
         ),
     ).closure,
   ]).statement;
 
-  /// The compile-time row: the class is the archetype over its intent/output.
+  /// The compile-time **and** run-time row: the class is the archetype over
+  /// its intent/output.
   ///
   /// The declared list type accepts only the kernel base over the spec's
   /// intent and output while the literal names the emitted class, so a
   /// drifting base class or generic is a compile error in the generated test,
-  /// not a silently passing string assertion.
+  /// not a silently passing string assertion. The `isA` matcher reifies the
+  /// same relation on the instance: the literal's run-time type argument is
+  /// the emitted class, so a class that stopped implementing the archetype
+  /// fails the test at run time too. Asserting the list is empty was a
+  /// tautology (it was just constructed empty, zuraffa_codegen#1338).
   Code? _archetypeTest(
     UseCaseTestTarget useCase,
     String useCaseUri,
@@ -177,17 +188,14 @@ class UseCaseTestEmitter {
           refer(useCase.outputType, typeImports[useCase.outputType]),
         ]),
     );
-    final proof =
-        declareFinal(
-          'proof',
-          type: TypeReference(
-            (b) => b
-              ..symbol = 'List'
-              ..types.add(archetype),
-          ),
-        ).assign(
-          literalList(const <Expression>[], refer(useCase.name, useCaseUri)),
-        );
+    final proofType = TypeReference(
+      (b) => b
+        ..symbol = 'List'
+        ..types.add(archetype),
+    );
+    final proof = declareFinal('proof', type: proofType).assign(
+      literalList(const <Expression>[], refer(useCase.name, useCaseUri)),
+    );
     final archetypeLabel = useCase.durable ? 'durable' : useCase.kind.name;
     return refer('test').call([
       literalString(
@@ -199,40 +207,15 @@ class UseCaseTestEmitter {
             (block) => block
               ..statements.addAll([
                 proof.statement,
-                refer('expect')
-                    .call([refer('proof'), refer('isEmpty')])
-                    .statement,
+                refer('expect').call([
+                  refer('proof'),
+                  refer('isA').call(const [], const {}, [proofType]),
+                ]).statement,
               ]),
           ),
       ).closure,
     ]).statement;
   }
-
-  /// The behaviour row: a signposted TODO the consumer wires with fakes.
-  Code _behaviourScaffold(UseCaseTestTarget useCase) => refer('test')
-      .call(
-        [
-          literalString(
-            'execute applies ${useCase.intentType} to ${useCase.outputType}',
-          ),
-          Method(
-            (m) => m
-              ..body = Block(
-                (block) => block
-                  ..statements.add(
-                    Code(
-                      '// TODO: construct ${useCase.name} with the fakes its\n'
-                      '// dependencies need, call execute with a\n'
-                      '// ${useCase.intentType} and a ZfaContext, and assert\n'
-                      '// the ${useCase.outputType} it produces.\n',
-                    ),
-                  ),
-              ),
-          ).closure,
-        ],
-        {'skip': literalString('scaffold: wire the generated use-case body')},
-      )
-      .statement;
 
   /// The kernel base class the emitted use case extends, or `null` when the
   /// shell extends none ([UseCaseKind.plain]).
