@@ -179,6 +179,7 @@ lib/src/plugins/strategy/strategy_plugin.dart 8
 lib/src/plugins/sync/sync_plugin.dart 17
 lib/src/plugins/theme/theme_plugin.dart 23
 lib/src/plugins/tui/tui_plugin.dart 5
+lib/src/plugins/usecase/intent_field_audit.dart 56
 lib/src/plugins/usecase/usecase_plugin.dart 23
 lib/src/plugins/usecase/usecase_spec.dart 125
 lib/src/plugins/usecase/usecase_test_emitter.dart 21
