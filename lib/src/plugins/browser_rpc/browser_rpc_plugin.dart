@@ -359,6 +359,9 @@ class _BrowserRpcEmitter {
   /// `BrowserRpcTransport`.
   String get transportName => '${prefix}Transport';
 
+  /// `BrowserRpcCapabilityAvailability`.
+  String get availabilityName => '${prefix}CapabilityAvailability';
+
   /// `BrowserRpcMutability`.
   String get mutabilityName => '${prefix}Mutability';
 

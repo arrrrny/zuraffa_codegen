@@ -41,6 +41,63 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
     final bridgeLiteral = literalString(
       'transport.${BrowserRpcTransportKind.bridge.name}',
     );
+    final providedCapabilities = <String>{
+      for (final method in spec.methods) ...method.requiredCapabilities,
+    };
+    // The first descriptor carrying a requirement no earlier descriptor
+    // advertises: with nothing provided it is provably unsupportedOnPlatform,
+    // so the reduced-provided tests cannot pass by accident.
+    String? reducedTarget;
+    String? reducedRequirement;
+    final seenNames = <String>{};
+    final seenRequirements = <String>{};
+    for (final method in spec.methods) {
+      for (final requirement in method.requiredCapabilities) {
+        if (!seenNames.contains(requirement) &&
+            !seenRequirements.contains(requirement)) {
+          reducedTarget = method.name;
+          reducedRequirement = requirement;
+          break;
+        }
+      }
+      if (reducedTarget != null) break;
+      seenNames.add(method.name);
+      seenRequirements.addAll(method.requiredCapabilities);
+    }
+    final reducedProvidedTest = reducedTarget == null
+        ? ''
+        : "  test('derives availability from the provided requirement tokens', () {\n"
+              '    final bare = _capabilitiesFor(\n'
+              '      client.transport,\n'
+              '      provided: const <String>{},\n'
+              '    );\n'
+              "    expect(bare.contains('transport.\${client.transport.name}'), isTrue);\n"
+              "    expect(bare.provides('$reducedRequirement'), isFalse);\n"
+              '    expect(\n'
+              "      bare.availabilityOf('$reducedTarget'),\n"
+              '      $availabilityName.unsupportedOnPlatform,\n'
+              '    );\n'
+              "    expect(bare.contains('$reducedTarget'), isFalse);\n"
+              '  });\n'
+              '\n';
+    final supportedOverrideTest = reducedTarget == null
+        ? ''
+        : "  test('a supported override never resurrects an unavailable "
+              "descriptor', () {\n"
+              '    final capped = _catalog.capabilitySet(\n'
+              '      version: $contractVersionName,\n'
+              '      transport: client.transport,\n'
+              '      availability: {\n'
+              "        '$reducedTarget': $availabilityName.supported,\n"
+              '      },\n'
+              '    );\n'
+              '    expect(\n'
+              "      capped.availabilityOf('$reducedTarget'),\n"
+              '      $availabilityName.unsupportedOnPlatform,\n'
+              '    );\n'
+              "    expect(capped.contains('$reducedTarget'), isFalse);\n"
+              '  });\n'
+              '\n';
 
     return Library(
       (b) => b
@@ -61,6 +118,13 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
               ..assignment = refer(catalogName)
                   .call([refer(descriptorsName)])
                   .code,
+          ),
+          Field(
+            (f) => f
+              ..name = '_allRequirements'
+              ..modifier = FieldModifier.constant
+              ..type = _setOf('String')
+              ..assignment = literalConstSet(providedCapabilities).code,
           ),
           Field(
             (f) => f
@@ -105,11 +169,20 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
                     ..type = refer(transportName),
                 ),
               )
+              ..optionalParameters.add(
+                Parameter(
+                  (q) => q
+                    ..name = 'provided'
+                    ..named = true
+                    ..type = _setOf('String')
+                    ..defaultTo = Code('_allRequirements'),
+                ),
+              )
               ..lambda = true
               ..body = Code(
-                '_catalog.capabilitySet(version: $contractVersionName)'
-                '.union(CapabilitySet(version: $contractVersionName, '
-                "capabilities: {'transport.\${transport.name}'}))",
+                '_catalog.capabilitySet('
+                'version: $contractVersionName, transport: transport, '
+                'provided: provided)',
               ),
           ),
           Method(
@@ -166,7 +239,121 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
                 '          reason: required,\n'
                 '        );\n'
                 '      }\n'
+                '      expect(\n'
+                '        client.capabilities.availabilityOf(descriptor.name),\n'
+                '        $availabilityName.supported,\n'
+                '        reason: descriptor.name,\n'
+                '      );\n'
                 '    }\n'
+                '  });\n'
+                '\n'
+                '$reducedProvidedTest'
+                '$supportedOverrideTest'
+                "  test('lets an explicit override win over the derived "
+                "verdict', () {\n"
+                '    final descriptor = _catalog.descriptors.first;\n'
+                '    final overridden = _catalog.capabilitySet(\n'
+                '      version: $contractVersionName,\n'
+                '      transport: client.transport,\n'
+                '      provided: _allRequirements,\n'
+                '      availability: {\n'
+                '        descriptor.name: $availabilityName.notOnThisTransport,\n'
+                '      },\n'
+                '    );\n'
+                '    expect(\n'
+                '      overridden.availabilityOf(descriptor.name),\n'
+                '      $availabilityName.notOnThisTransport,\n'
+                '    );\n'
+                '    expect(overridden.contains(descriptor.name), isFalse);\n'
+                '  });\n'
+                '\n'
+                "  test('refuses a capability its availability marks "
+                "unavailable', () async {\n"
+                '    final descriptor = _catalog.descriptors.first;\n'
+                '    final unavailable = _catalog.capabilitySet(\n'
+                '      version: $contractVersionName,\n'
+                '      transport: client.transport,\n'
+                '      provided: _allRequirements,\n'
+                '      availability: {\n'
+                '        descriptor.name: $availabilityName.notOnThisTransport,\n'
+                '      },\n'
+                '    );\n'
+                '    final response = await _dispatcher.dispatch(\n'
+                '      request: $requestName(capability: descriptor.name),\n'
+                '      capabilities: unavailable,\n'
+                '      ctx: ZfaContext.root(),\n'
+                '    );\n'
+                '    expect(\n'
+                '      response.error,\n'
+                '      isA<${prefix}UnsupportedCapabilityError>(),\n'
+                '    );\n'
+                '  });\n'
+                '\n'
+                "  test('round-trips the capability set through its wire "
+                "form', () {\n"
+                '    final original = _capabilitiesFor(client.transport);\n'
+                '    final decoded = CapabilitySet.fromWire(original.toWire());\n'
+                '    expect(decoded.version, original.version);\n'
+                '    expect(decoded.transport, original.transport);\n'
+                '    expect(decoded.platform, original.platform);\n'
+                '    expect(decoded.sorted, original.sorted);\n'
+                '    expect(decoded.availability, original.availability);\n'
+                '  });\n'
+                '\n'
+                "  test('drops an unknown wire name instead of throwing', () {\n"
+                '    final decoded = CapabilitySet.fromWire(const <String, '
+                'Object?>{\n'
+                "      'version': '0.0.0',\n"
+                "      'transport': 'not_a_transport',\n"
+                "      'availability': <String, Object?>{\n"
+                "        'browser_x': 'not_an_availability',\n"
+                '      },\n'
+                '    });\n'
+                '    expect(decoded.transport, isNull);\n'
+                '    expect(decoded.availability, isEmpty);\n'
+                '  });\n'
+                '\n'
+                "  test('merges capability sets through union and intersect', "
+                '() {\n'
+                '    final left = CapabilitySet(\n'
+                '      version: $contractVersionName,\n'
+                '      transport: $transportName.embedded,\n'
+                "      platform: 'macos',\n"
+                "      capabilities: const <String>{'browser_x', 'browser_y'},\n"
+                '      availability: const <String, $availabilityName>{\n'
+                "        'browser_x': $availabilityName.supported,\n"
+                "        'browser_y': $availabilityName.supported,\n"
+                '      },\n'
+                '    );\n'
+                '    final right = CapabilitySet(\n'
+                '      version: $contractVersionName,\n'
+                "      platform: 'linux',\n"
+                '      capabilities: const <String>{\n'
+                "        'browser_x',\n"
+                "        'browser_y',\n"
+                "        'browser_z',\n"
+                '      },\n'
+                '      availability: const <String, $availabilityName>{\n'
+                "        'browser_x': $availabilityName.notOnThisTransport,\n"
+                "        'browser_y': $availabilityName.supported,\n"
+                "        'browser_z': $availabilityName.supported,\n"
+                '      },\n'
+                '    );\n'
+                '    final merged = left.union(right);\n'
+                '    expect(merged.transport, $transportName.embedded);\n'
+                "    expect(merged.platform, 'macos');\n"
+                "    expect(merged.capabilities.contains('browser_z'), isTrue);\n"
+                '    expect(\n'
+                "      merged.availabilityOf('browser_x'),\n"
+                '      $availabilityName.notOnThisTransport,\n'
+                '    );\n'
+                '    final common = left.intersect(right);\n'
+                "    expect(common.capabilities.contains('browser_z'), isFalse);\n"
+                "    expect(common.availabilityOf('browser_x'), isNull);\n"
+                '    expect(\n'
+                "      common.availabilityOf('browser_y'),\n"
+                '      $availabilityName.supported,\n'
+                '    );\n'
                 '  });\n'
                 '\n'
                 "  test('dispatches a known capability', () async {\n"
