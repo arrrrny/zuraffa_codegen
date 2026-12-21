@@ -154,6 +154,129 @@ void main() {
     );
   });
 
+  test(
+    'a reused entity emits its paired test from the declared principal key',
+    () async {
+      // arrrrny/zuraffa#2558: the capability closure synthesizes `entity:Cart`
+      // with the `id` defaults, so when the entity already exists on disk the
+      // paired test it still emits (#543) pinned `CartLenses.id` /
+      // `CartFields.id` on a type that never declared `id`.
+      const entityPath = 'lib/src/domain/entities/cart/cart.dart';
+      seedConsumerPackage(
+        temp,
+        types: ['Cart', 'CartRepository'],
+        libraryPath: entityPath,
+      );
+      File('${temp.path}/$entityPath').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'cart.zorphy.dart';
+
+@ZorphyEntity(principalKey: #cartId)
+abstract class \$Cart {
+  String get cartId;
+  String get name;
+}
+''');
+      File('${temp.path}/lib/src/domain/entities/cart/cart.zorphy.dart')
+          .writeAsStringSync('''
+part of 'cart.dart';
+
+final class Cart {}
+
+final class CartFields {
+  static const ZorphyField<Cart, String> cartId = ZorphyField<Cart, String>(
+    name: 'cartId',
+    jsonKey: 'cartId',
+    pointer: '/cartId',
+  );
+
+  static const ZorphyField<Cart, String> name = ZorphyField<Cart, String>(
+    name: 'name',
+    jsonKey: 'name',
+    pointer: '/name',
+  );
+}
+''');
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Cart',
+            spec: const {'store': true},
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:Cart'),
+      );
+      final pairedTest = outcome.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/domain/entities/cart/cart_test.dart',
+      );
+      expect(pairedTest.content, contains("'cartId'"));
+      expect(pairedTest.content, contains('Cart.lenses.name'));
+      expect(pairedTest.content, isNot(contains('Cart.lenses.id')));
+      expect(pairedTest.content, isNot(contains('CartFields.id')));
+      expect(pairedTest.content, isNot(contains('copyWith(id:')));
+    },
+  );
+
+  test(
+    'a reused entity with a composite principal key emits the record rows',
+    () async {
+      // The composite key is a record typedef: the paired test pins the count
+      // and both ends of the declared order instead of `.single`.
+      const entityPath = 'lib/src/domain/entities/listing/listing.dart';
+      seedConsumerPackage(temp, types: ['Listing'], libraryPath: entityPath);
+      File('${temp.path}/$entityPath').writeAsStringSync('''
+part 'listing.zorphy.dart';
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$Listing {
+  String get sellerId;
+  String get sku;
+  String? get note;
+}
+''');
+      // No `<Listing>Fields` class: the field surface falls back to the spec's
+      // own getters, while the principal key still comes from the annotation.
+      File('${temp.path}/lib/src/domain/entities/listing/listing.zorphy.dart')
+          .writeAsStringSync('''
+part of 'listing.dart';
+
+final class Listing {}
+''');
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Listing',
+            spec: const {'store': true},
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      final pairedTest = outcome.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/domain/entities/listing/listing_test.dart',
+      );
+      expect(pairedTest.content, contains('principalKeyFields.length'));
+      expect(pairedTest.content, contains('baseline.principalKey'));
+      expect(pairedTest.content, contains("'sellerId'"));
+      expect(pairedTest.content, contains("'sku'"));
+      expect(pairedTest.content, isNot(contains('ListingFields.id')));
+    },
+  );
+
   test('a use case names its entity through outputType', () async {
     seedConsumerPackage(
       temp,

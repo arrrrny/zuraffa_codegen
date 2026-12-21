@@ -48,7 +48,22 @@ abstract class \$User {
   String get id;
 }
 ''';
-      expect(EntityFieldResolver.resolve(source)!.principalKey, isNull);
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.principalKey, isNull);
+      expect(info.principalKeyComponents, isEmpty);
+    });
+
+    test('a composite principalKey keeps every component in order', () {
+      const source = '''
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$Listing {
+  String get sellerId;
+  String get sku;
+}
+''';
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.principalKeyComponents, ['sellerId', 'sku']);
+      expect(info.principalKey, 'sellerId');
     });
 
     test('an explicit replaySafe: false is reported as false', () {

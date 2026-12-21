@@ -309,11 +309,18 @@ _withCapabilityClosure(
       // already satisfied: a type it declares is referenced by the generated
       // use case, never re-emitted under the generator's default path
       // (zuraffa_codegen#1249).
+      final declaredPayload = <String, Object?>{};
       if (provider == 'entity' && target != null) {
         final declared = (await TypeLibraryResolver(
           root: root,
         ).resolve([target])).imports[target];
-        if (declared != null) declaredTypes[target] = declared;
+        if (declared != null) {
+          declaredTypes[target] = declared;
+          // The synthesized step would otherwise carry the `id` defaults, and
+          // the paired test kept for a reused entity (#543) would pin `id` on
+          // an entity that declares another principal key (arrrrny/zuraffa#2558).
+          declaredPayload.addAll(declaredEntityPayload(root, declared, target));
+        }
       }
       final added = MakeStep(plugin: provider, target: target);
       // Path-shaping keys are the operator's intent for the whole feature
@@ -339,7 +346,11 @@ _withCapabilityClosure(
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
-        spec: {...synthesizedSpecFor(added), ...carried},
+        spec: {
+          ...synthesizedSpecFor(added),
+          if (provider == 'entity') ...declaredPayload,
+          ...carried,
+        },
       );
       synthesizedPlugins.add(provider);
       queue.add(byPlugin[provider]!);

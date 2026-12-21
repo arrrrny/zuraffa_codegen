@@ -11,8 +11,15 @@
 /// (zuraffa_codegen#126).
 library;
 
+import 'dart:io';
+
+import 'package:analyzer/dart/ast/ast.dart'
+    show ClassDeclaration, CompilationUnit, MethodDeclaration, PartDirective;
+import 'package:path/path.dart' as p;
+
 import '../cli/cli_runner.dart';
 import '../core/ast/entity_field_resolver.dart';
+import '../core/ast/file_parser.dart';
 import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
@@ -59,6 +66,7 @@ import '../plugins/tui/tui_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
 import '../plugins/view/view_plugin.dart';
 import 'make_step.dart';
+import 'package_config_lookup.dart';
 
 part 'plugin_from_step_wiring.dart';
 part 'plugin_from_step_specs.dart';
