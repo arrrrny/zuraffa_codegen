@@ -1,9 +1,11 @@
 /// Declarative specifications for emitting standard and durable use cases.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:meta/meta.dart';
 
 import '../../../proof/proof_diagnostic.dart';
+import '../patterns/usecase_patterns.dart';
 import '../shared/naming.dart';
 import 'usecase_template_specs.dart';
 
@@ -210,4 +212,268 @@ final class UseCaseEmissionException implements Exception {
   String toString() => diagnostics
       .map((d) => '[${d.code}] ${d.message} ${d.fixHint}')
       .join('\n');
+}
+
+/// How the generated constructor exposes a [UseCaseShellField].
+enum UseCaseFieldParameter {
+  /// The field is not a constructor parameter (it has its own initializer).
+  none,
+
+  /// A required named parameter (`{required this.name}`).
+  requiredNamed,
+
+  /// An optional named parameter, defaulting to
+  /// [UseCaseShellField.defaultValue].
+  optionalNamed,
+
+  /// A required positional parameter.
+  positional,
+}
+
+/// One field the generated shell declares beyond its dependencies.
+///
+/// The shell is the generator-owned half of a body-extension use case: it
+/// owns the class, its constructor and the members the consumer's public
+/// surface needs, while the consumer-owned part owns the behavior. A field
+/// here is how a shape declares what the class holds (a function-typed sink, a
+/// public tuning knob, a static capacity) without the generator having to know
+/// the shape.
+@immutable
+final class UseCaseShellField {
+  /// Creates a shell field of [type] named [name].
+  const UseCaseShellField({
+    required this.name,
+    required this.type,
+    this.parameter = UseCaseFieldParameter.none,
+    this.parameterName,
+    this.defaultValue,
+    this.initializer,
+    this.isStatic = false,
+    this.isConst = false,
+  });
+
+  /// The field name as declared in the class (`_sink`, `maxConcurrent`).
+  final String name;
+
+  /// The field's type as Dart source (`void Function(Event event)`, `int`).
+  final String type;
+
+  /// How the constructor exposes the field.
+  final UseCaseFieldParameter parameter;
+
+  /// The constructor parameter name; defaults to [name] without a leading `_`.
+  final String? parameterName;
+
+  /// The constructor parameter's default, as Dart source.
+  final String? defaultValue;
+
+  /// The field's own initializer, as Dart source.
+  final String? initializer;
+
+  /// Whether the field is static.
+  final bool isStatic;
+
+  /// Whether a static field is `const` (requires [initializer]).
+  final bool isConst;
+
+  /// The constructor parameter name for [name].
+  String get resolvedParameterName =>
+      parameterName ?? (name.startsWith('_') ? name.substring(1) : name);
+}
+
+/// One parameter of a [UseCaseEntrySpec].
+@immutable
+final class UseCaseShellParameter {
+  /// Creates a parameter named [name] of [type].
+  const UseCaseShellParameter({
+    required this.name,
+    required this.type,
+    this.named = false,
+    this.required = false,
+    this.defaultValue,
+  });
+
+  /// The parameter name.
+  final String name;
+
+  /// The parameter's type as Dart source.
+  final String type;
+
+  /// Whether the parameter is named.
+  final bool named;
+
+  /// Whether a named parameter is `required`.
+  final bool required;
+
+  /// The default value, as Dart source.
+  final String? defaultValue;
+}
+
+/// The entry point the generated shell declares instead of the archetype's
+/// `execute(Intent, ZfaContext)`.
+///
+/// A plain consumer class (no Zfa archetype) has its own entry signature, e.g.
+/// `call({required String receiptId, required ZfaContext context})`. The shell
+/// declares it and delegates to the same consumer-owned body function the
+/// archetype entry uses.
+@immutable
+final class UseCaseEntrySpec {
+  /// Creates an entry named [name] returning [returnType].
+  const UseCaseEntrySpec({
+    this.name = 'execute',
+    required this.returnType,
+    this.parameters = const [],
+    this.async = false,
+  });
+
+  /// The method name (`call`, `execute`).
+  final String name;
+
+  /// The return type as Dart source.
+  final String returnType;
+
+  /// The entry's parameters, in declaration order.
+  final List<UseCaseShellParameter> parameters;
+
+  /// Whether the entry is declared `async`.
+  final bool async;
+}
+
+/// The consumer-owned surface the generated shell exposes.
+///
+/// Everything the shell must declare for a shape the archetype grammar cannot
+/// express: extra imports and parts, types declared outside the consumer
+/// package, extra fields, and an entry signature override. The behavior stays
+/// in the consumer-owned `<stem>.body.dart` part, whose functions receive the
+/// generated instance.
+@immutable
+final class UseCaseShellSpec {
+  /// Creates a shell surface.
+  const UseCaseShellSpec({
+    this.imports = const [],
+    this.parts = const [],
+    this.typeImports = const {},
+    this.fields = const [],
+    this.entry,
+  });
+
+  /// Extra import URIs the shell declares.
+  final List<String> imports;
+
+  /// Extra part names the shell declares (`compare_offers.zorphy.dart`).
+  final List<String> parts;
+
+  /// Types declared outside the consumer package, mapped to their import URI
+  /// (kernel types such as `ZfaWalJournal`).
+  final Map<String, String> typeImports;
+
+  /// Extra fields the shell declares.
+  final List<UseCaseShellField> fields;
+
+  /// The entry signature override, or `null` for the archetype's `execute`.
+  final UseCaseEntrySpec? entry;
+}
+
+/// Emits the shell's declared surface as `code_builder` specs.
+///
+/// The shell is the generator-owned half of a body-extension use case, so the
+/// emission of what it declares lives beside the declarations: the factory
+/// composes them, it does not restate each shape.
+extension UseCaseShellFieldEmission on UseCaseShellField {
+  /// The field itself.
+  Field toField({required Map<String, String> typeImports}) => Field((f) {
+    f
+      ..name = name
+      ..type = UseCasePatterns.typeReference(type, typeImports);
+    if (isStatic) {
+      f.static = true;
+      f.modifier = isConst ? FieldModifier.constant : FieldModifier.final$;
+    } else {
+      f.modifier = FieldModifier.final$;
+    }
+    final initializerCode = initializer;
+    if (initializerCode != null) f.assignment = Code(initializerCode);
+  });
+
+  /// The constructor parameter this field is exposed by.
+  Parameter toConstructorParameter({
+    required Map<String, String> typeImports,
+  }) => Parameter((p) {
+    p.name = resolvedParameterName;
+    if (parameter == UseCaseFieldParameter.requiredNamed) {
+      p
+        ..named = true
+        ..required = true;
+    } else if (parameter == UseCaseFieldParameter.optionalNamed) {
+      p.named = true;
+    }
+    final defaultValueCode = defaultValue;
+    if (defaultValueCode != null) p.defaultTo = Code(defaultValueCode);
+    if (resolvedParameterName == name) {
+      // `this.x` initializes the field itself; a type annotation beside it
+      // would emit the invalid `int this.x`.
+      p.toThis = true;
+    } else {
+      p.type = UseCasePatterns.typeReference(type, typeImports);
+    }
+  });
+}
+
+/// Emits one declared entry parameter.
+extension UseCaseShellParameterEmission on UseCaseShellParameter {
+  /// The parameter itself.
+  Parameter toParameter({required Map<String, String> typeImports}) {
+    // A qualified read: a bare `required` resolves to a deprecated top-level
+    // helper reachable through code_builder's exports, never to this field.
+    final UseCaseShellParameter parameter = this;
+    return Parameter((p) {
+      p
+        ..name = parameter.name
+        ..type = UseCasePatterns.typeReference(parameter.type, typeImports)
+        ..named = parameter.named
+        ..required = parameter.named && parameter.required;
+      final defaultValueCode = parameter.defaultValue;
+      if (defaultValueCode != null) p.defaultTo = Code(defaultValueCode);
+    });
+  }
+}
+
+/// Emits the entry override a shell declares instead of the archetype
+/// `execute`.
+///
+/// The signature is the consumer's own (`call({receiptId, context})` on a
+/// plain class), and its body delegates to the same consumer-owned function
+/// the archetype entry uses, with the generated instance as first argument.
+extension UseCaseEntryEmission on UseCaseEntrySpec {
+  /// The entry method over the use case class named [className].
+  Method toMethod({
+    required String className,
+    required Map<String, String> typeImports,
+  }) {
+    final delegate = useCaseBodyFunctionName(className);
+    final arguments = [
+      for (final parameter in parameters)
+        parameter.named
+            ? '${parameter.name}: ${parameter.name}'
+            : parameter.name,
+    ];
+    return Method((b) {
+      b
+        ..name = name
+        ..returns = UseCasePatterns.typeReference(returnType, typeImports)
+        ..modifier = async ? MethodModifier.async : null
+        ..body = Code(
+          'return $delegate(this'
+          '${arguments.isEmpty ? '' : ', ${arguments.join(', ')}'});',
+        );
+      for (final parameter in parameters) {
+        final built = parameter.toParameter(typeImports: typeImports);
+        if (parameter.named) {
+          b.optionalParameters.add(built);
+        } else {
+          b.requiredParameters.add(built);
+        }
+      }
+    });
+  }
 }

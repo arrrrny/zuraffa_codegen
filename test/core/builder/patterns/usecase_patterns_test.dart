@@ -111,6 +111,43 @@ void main() {
       expect(out, contains('Future<Cart> execute(AddToCart intent'));
     });
 
+    test('background returns Future<Out> over the background archetype', () {
+      // zuraffa_codegen#1326: the consumer's telemetry sink is a
+      // ZfaBackgroundUseCase, and no kind named it.
+      final out = emit(
+        UseCasePatterns.executeMethod(
+          'void',
+          'RecordScanTelemetry',
+          UseCaseKind.background,
+        ),
+      );
+      expect(out, contains('Future<void> execute('));
+      expect(
+        (UseCasePatterns.baseType(
+          'void',
+          'RecordScanTelemetry',
+          UseCaseKind.background,
+        ) as TypeReference).symbol,
+        'ZfaBackgroundUseCase',
+      );
+      expect(
+        UseCasePatterns.returnType('void', UseCaseKind.background).symbol,
+        'Future',
+      );
+    });
+
+    test('plain declares no archetype base', () {
+      // zuraffa_codegen#1326: a consumer class that extends nothing.
+      expect(
+        UseCasePatterns.baseType(
+          'ReceiptVerdict',
+          'VerifyReceipt',
+          UseCaseKind.plain,
+        ),
+        isNull,
+      );
+    });
+
     test('typeImports reach the base type arguments', () {
       final base = UseCasePatterns.baseType(
         'Cart',
@@ -125,6 +162,59 @@ void main() {
         'package:app/intents.dart',
         'package:app/cart.dart',
       ]);
+    });
+  });
+
+  group('UseCasePatterns.typeReference', () {
+    test('a named type carries its import', () {
+      final ref = UseCasePatterns.typeReference('Cart', const {
+        'Cart': 'package:app/cart.dart',
+      });
+      expect(ref, isA<TypeReference>());
+      expect(ref.url, 'package:app/cart.dart');
+    });
+
+    test('a generic type resolves each argument', () {
+      final ref = UseCasePatterns.typeReference(
+        'Future<Result<Receipt, AppFailure>>',
+        const {'Receipt': 'package:app/receipt.dart'},
+      );
+      final out = StringBuffer();
+      ref.accept(DartEmitter(), out);
+      expect(out.toString(), 'Future<Result<Receipt,AppFailure>>');
+    });
+
+    test('a function type keeps its shape and imports what it names', () {
+      // zuraffa_codegen#1326: the telemetry sink is
+      // `void Function(RecordScanTelemetryIntent event)`.
+      final ref = UseCasePatterns.typeReference(
+        'void Function(RecordScanTelemetryIntent event)',
+        const {'RecordScanTelemetryIntent': 'package:app/intents.dart'},
+      );
+      expect(ref, isA<FunctionType>());
+      final out = StringBuffer();
+      ref.accept(DartEmitter(), out);
+      expect(out.toString(), 'void Function(RecordScanTelemetryIntent)');
+      expect(
+        (ref as FunctionType).requiredParameters.single.url,
+        'package:app/intents.dart',
+      );
+    });
+
+    test('namedTypesIn reads every type a source names', () {
+      expect(
+        UseCasePatterns.namedTypesIn(
+          'void Function(RecordScanTelemetryIntent event)',
+        ),
+        {'RecordScanTelemetryIntent'},
+      );
+      expect(
+        UseCasePatterns.namedTypesIn(
+          'Future<Result<VerifiedReceipt, AppFailure>>',
+        ),
+        {'Future', 'Result', 'VerifiedReceipt', 'AppFailure'},
+      );
+      expect(UseCasePatterns.namedTypesIn('int'), {'int'});
     });
   });
 }

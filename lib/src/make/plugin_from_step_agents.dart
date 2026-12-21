@@ -139,7 +139,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     (k) => k.name == kindName,
     orElse: () => throw CliUsageException(
       'unknown use case kind "$kindName" '
-      '(expected use|watch|sync)',
+      '(expected use|watch|sync|background|plain)',
     ),
   );
   final dependencies = <String>[
@@ -237,6 +237,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     streaming: streaming,
     durableGuard: durableGuard,
     storeFreshness: storeFreshness,
+    shell: _useCaseShell(step, spec['shell']),
   );
 }
 
@@ -266,19 +267,6 @@ String? _useCasePath(
     );
   }
   return path;
-}
-
-/// A boolean use-case option, or `false` when absent.
-bool _useCaseBool(MakeStep step, Map<String, Object?> spec, String key) {
-  final raw = spec[key];
-  if (raw == null) return false;
-  if (raw is! bool) {
-    throw CliUsageException(
-      'usecase "${step.label}" has non-boolean "$key" '
-      '(${raw.runtimeType}): expected true or false',
-    );
-  }
-  return raw;
 }
 
 /// The harness the paired test imports; absent means follow the package.
