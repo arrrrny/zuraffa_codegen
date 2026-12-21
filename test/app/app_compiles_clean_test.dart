@@ -6,7 +6,6 @@ import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
-import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 
@@ -63,12 +62,17 @@ void main() {
       target.writeAsStringSync(operation.content!);
     }
     await _writeDiComposition(project);
+    final proof = File(
+      p.join(project.path, 'test/di/app_composition_test.dart'),
+    )..parent.createSync(recursive: true);
+    proof.writeAsStringSync(_compositionProof);
 
     _expectClean(
       project,
       testPaths: const [
         'test/app_smoke_test.dart',
         'test/xray/zfa_xray_test.dart',
+        'test/di/app_composition_test.dart',
       ],
     );
   });
@@ -427,8 +431,12 @@ void main() {
 /// artifact and only exists once the app is fully generated. The gate
 /// materializes it exactly as the plugin emits it instead of hand-writing a
 /// stand-in.
+///
+/// The context is rooted at [project] so the plugin sees the app files already
+/// written there: `zfa app` declares the application's own `ZuraffaBootstrap`,
+/// and the composition must name that declaration (zuraffa_codegen#1314).
 Future<void> _writeDiComposition(Directory project) async {
-  final context = GenerationContext.create(fileSystem: InMemoryFileSystem());
+  final context = GenerationContext.create(root: project.path);
   final plan = await DiPlugin(entities: []).plan(context);
   for (final operation in plan.operations) {
     final target = File(p.join(project.path, operation.path));
@@ -436,6 +444,34 @@ Future<void> _writeDiComposition(Directory project) async {
     target.writeAsStringSync(operation.content!);
   }
 }
+
+/// The proof: the application's boot value IS what `AppComposition.compose`
+/// takes.
+///
+/// `zfa app` declares an app-local `ZuraffaBootstrap`; the DI composition used
+/// to name the kernel's unrelated `final` class, so this call did not compile
+/// (zuraffa_codegen#1314).
+const String _compositionProof = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa/zuraffa.dart';
+import 'package:zcg_app_compiles/src/app/zcg_app_compiles.dart';
+import 'package:zcg_app_compiles/src/di/app_composition.dart';
+
+void main() {
+  test('the app boot satisfies AppComposition.compose', () async {
+    final booted = await boot(
+      persistence: const ZfaPersistenceDescriptor.inMemory(),
+    );
+    final bootFailure = booted.errorOrNull;
+    expect(bootFailure, isNull, reason: '$bootFailure');
+    final app = booted.valueOrNull!;
+    addTearDown(app.dispose);
+
+    final composition = AppComposition.compose(bootstrap: app);
+    expect(identical(composition.bootstrap, app), isTrue);
+  });
+}
+''';
 
 /// Runs the emitted package's gates in order: resolve, analyze, smoke test.
 ///

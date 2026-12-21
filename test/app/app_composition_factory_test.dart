@@ -6,7 +6,10 @@ import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
@@ -134,6 +137,37 @@ void main() {
       );
       expect(bootstrap, isNot(contains('final class ZfaContainer')));
     });
+
+    test(
+      'the DI composition names the bootstrap this emitter declares',
+      () async {
+        final files = _files(_manifest());
+        final appBootstrap = files['lib/src/app/demo_app_bootstrap.dart']!;
+        final fs = InMemoryFileSystem();
+        for (final entry in files.entries) {
+          fs.seed(entry.key, entry.value);
+        }
+
+        final plan = await DiPlugin(entities: const [])
+            .plan(GenerationContext.create(fileSystem: fs));
+        final composition = plan.operations
+            .singleWhere((o) => o.path.endsWith('app_composition.dart'))
+            .content!;
+
+        // `zfa app` declares the application's own `ZuraffaBootstrap`; the DI
+        // composition must name that declaration, never the kernel's unrelated
+        // same-named class (zuraffa_codegen#1314).
+        expect(appBootstrap, contains('final class ZuraffaBootstrap {'));
+        expect(
+          composition,
+          contains("import '../app/demo_app_bootstrap.dart';"),
+        );
+        // No module hook references the kernel, so the kernel import is gone
+        // entirely instead of left unused under `--fatal-infos`.
+        expect(composition, isNot(contains('package:zuraffa/zuraffa.dart')));
+        expect(composition, contains('final ZuraffaBootstrap bootstrap;'));
+      },
+    );
 
     test('the barrel carries every manifest fact as a const', () {
       final barrel = _files(_manifest())['lib/src/app/demo_app.dart']!;

@@ -155,6 +155,34 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
               ?.contains(path) ??
           false);
 
+  /// The app-emitted bootstrap library's file name, or `null` when the tree
+  /// carries none.
+  ///
+  /// `zfa app` emits `lib/src/app/<name>_bootstrap.dart`, whose app-local
+  /// `ZuraffaBootstrap` is a `final` class unrelated to the kernel's
+  /// same-named one: a composition typed against the kernel can never hold the
+  /// application's boot (zuraffa_codegen#1314). The composition therefore
+  /// names the app's declared type whenever that library exists, and only
+  /// falls back to the kernel's in a tree with no application bootstrap.
+  String? _appBootstrapFile(GenerationContext context) {
+    final entries = context.fileSystem.listSync('lib/src/app').toList()..sort();
+    final candidates = <String>[];
+    for (final entry in entries) {
+      final name = entry.split(RegExp(r'[/\\]')).last;
+      if (name.endsWith('_bootstrap.dart')) candidates.add(name);
+    }
+    // `zfa app` writes exactly `<manifest.name>_bootstrap.dart`, and the
+    // pubspec carries that name. Generation never deletes stale outputs, so
+    // after an app rename the sorted glob can return a leftover bootstrap
+    // whose `ZuraffaBootstrap` is the wrong type (or another class entirely).
+    // Prefer the declared name; keep the glob as the fallback for trees whose
+    // pubspec is absent or names no matching file.
+    final packageName = GenerationContext.packageNameOf(context.pubspec);
+    final own = packageName == null ? null : '${packageName}_bootstrap.dart';
+    if (own != null && candidates.contains(own)) return own;
+    return candidates.isEmpty ? null : candidates.first;
+  }
+
   Library _capabilityModule(CapabilityBinding capability) {
     final provider = mockFirst
         ? capability.mockProviderName
@@ -242,15 +270,32 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
           ),
     ];
 
+    final appBootstrap = _appBootstrapFile(context);
+
     return Library((b) {
       b.directives.addAll(<Directive>[
-        // One import, the Layer 3 facade: it re-exports the kernel's
-        // `runtime.dart` / `durable.dart` barrels (zuraffa_codegen#591), so the
+        // The Layer 3 facade: it re-exports the kernel's `runtime.dart` /
+        // `durable.dart` barrels (zuraffa_codegen#591), so the
         // `ZuraffaBootstrap` / `ZfaTypeRegistry` this file names resolve here.
         // A `package:zuraffa_core/zuraffa_core.dart` import beside it is
         // redundant, and the compiles-clean gates run `dart analyze
-        // --fatal-infos`, where `unnecessary_import` is a failure.
-        Directive.import('package:zuraffa/zuraffa.dart'),
+        // --fatal-infos`, where an unused or unnecessary import is a failure.
+        //
+        // When the application emitted its own bootstrap, the composition
+        // names THAT declaration: the kernel's same-named class is an
+        // unrelated `final` type an application boot value can never be
+        // (zuraffa_codegen#1314). The kernel import then narrows to what the
+        // file still reads from it, and disappears when it reads nothing.
+        if (appBootstrap == null)
+          Directive.import('package:zuraffa/zuraffa.dart')
+        else ...[
+          if (registerCalls.isNotEmpty)
+            Directive.import(
+              'package:zuraffa/zuraffa.dart',
+              show: const ['ZfaTypeRegistry'],
+            ),
+          Directive.import('../app/$appBootstrap'),
+        ],
         for (final entity in entities)
           Directive.import('${entity.snakeName}_module.dart'),
         for (final capability in capabilities)
