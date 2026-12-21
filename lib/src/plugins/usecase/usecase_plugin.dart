@@ -112,9 +112,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       byPath[path] = spec.name;
     }
 
-    final typeImports = await _resolveTypeImports();
     final pubspec = context.pubspec;
     final packageName = GenerationContext.packageNameOf(pubspec);
+    final typeImports = await _resolveTypeImports(packageName: packageName);
     final flutter = GenerationContext.isFlutterPackage(pubspec);
     final operations = <FileOperation>[
       for (final spec in usecases) ...[
@@ -174,6 +174,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
   /// paired `<stem>.body.dart` part, so the part is consumer-owned while this
   /// library is regenerated on every run (zuraffa_codegen#1249).
   Spec _library(UseCaseSpec spec, {required Map<String, String> typeImports}) {
+    final shell = spec.shell;
     final Spec useCase = spec.durable
         ? UseCaseFactory.durableUseCase(
             name: spec.resolvedClassName,
@@ -197,49 +198,97 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
             streaming: spec.streaming,
             storeFreshness: spec.storeFreshness,
             bodyExtension: spec.bodyExtension,
+            shell: shell,
           );
-    if (!spec.bodyExtension) return useCase;
+    final extraImports = shell?.imports ?? const <String>[];
+    final extraParts = shell?.parts ?? const <String>[];
+    if (!spec.bodyExtension && extraImports.isEmpty && extraParts.isEmpty) {
+      return useCase;
+    }
     return Library(
       (b) => b
-        ..directives.add(
-          Directive.part('${_fileStem(spec.resolvedOutputPath)}.body.dart'),
-        )
+        ..directives.addAll([
+          for (final uri in extraImports) Directive.import(uri),
+        ])
+        ..directives.addAll([
+          if (spec.bodyExtension)
+            Directive.part('${_fileStem(spec.resolvedOutputPath)}.body.dart'),
+          for (final part in extraParts) Directive.part(part),
+        ])
         ..body.add(useCase),
     );
   }
 
   /// The consumer-owned scaffold for [spec]'s body part.
   ///
-  /// Every type is referenced bare: a part file carries no imports of its own,
-  /// it sees the owning library's.
+  /// Every type is referenced bare: a part file carries no imports of its
+  /// own, it sees the owning library's. Allocating an import here would put an
+  /// `import` directive in a part, which Dart rejects.
   String _bodyScaffold(UseCaseSpec spec) {
+    final entry = spec.shell?.entry;
+    final instance = Parameter(
+      (p) => p
+        ..name = 'useCase'
+        ..type = refer(spec.resolvedClassName),
+    );
+    final method = Method((f) {
+      f
+        ..name = useCaseBodyFunctionName(spec.name)
+        ..requiredParameters.add(instance)
+        ..body = Code(
+          "throw UnimplementedError('wire the ${spec.resolvedClassName} body');",
+        );
+      if (entry == null) {
+        f
+          ..returns = UseCasePatterns.returnType(spec.outputType, spec.kind)
+          ..requiredParameters.addAll([
+            Parameter(
+              (p) => p
+                ..name = 'intent'
+                ..type = refer(spec.intentType),
+            ),
+            Parameter(
+              (p) => p
+                ..name = 'ctx'
+                ..type = refer('ZfaContext'),
+            ),
+          ]);
+        return;
+      }
+      f.returns = UseCasePatterns.typeReference(
+        entry.returnType,
+        const <String, String>{},
+      );
+      for (final parameter in entry.parameters) {
+        final built = Parameter((p) {
+          p
+            ..name = parameter.name
+            ..type = UseCasePatterns.typeReference(
+              parameter.type,
+              const <String, String>{},
+            );
+          if (parameter.named) {
+            p
+              ..named = true
+              ..required = parameter.required;
+          }
+          if (parameter.defaultValue != null) {
+            p.defaultTo = Code(parameter.defaultValue!);
+          }
+        });
+        if (parameter.named) {
+          f.optionalParameters.add(built);
+        } else {
+          f.requiredParameters.add(built);
+        }
+      }
+    });
     final library = Library(
       (b) => b
         ..directives.add(
           Directive.partOf('${_fileStem(spec.resolvedOutputPath)}.dart'),
         )
-        ..body.add(
-          Method(
-            (f) => f
-              ..name = useCaseBodyFunctionName(spec.name)
-              ..returns = UseCasePatterns.returnType(spec.outputType, spec.kind)
-              ..requiredParameters.addAll([
-                Parameter(
-                  (p) => p
-                    ..name = 'intent'
-                    ..type = refer(spec.intentType),
-                ),
-                Parameter(
-                  (p) => p
-                    ..name = 'ctx'
-                    ..type = refer('ZfaContext'),
-                ),
-              ])
-              ..body = Code(
-                "throw UnimplementedError('wire the ${spec.intentType} body');",
-              ),
-          ),
-        ),
+        ..body.add(method),
     );
     return '// Consumer-owned body for ${spec.resolvedClassName}.\n'
         '// zfa make creates this file once and never rewrites it.\n'
@@ -267,18 +316,40 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
   /// A name that resolves to no library (or to more than one) is a typed
   /// diagnostic, never a plausible-looking file: the emitted use case would
   /// name a type it cannot import (zuraffa_codegen#349).
-  Future<Map<String, String>> _resolveTypeImports() async {
+  Future<Map<String, String>> _resolveTypeImports({
+    required String? packageName,
+  }) async {
     final projectRoot = root;
-    if (projectRoot == null) return const <String, String>{};
+    // A shell names types declared outside the consumer package (kernel types
+    // the analyzer cannot find under lib/) with their import URI; they are
+    // taken as given and merged after the resolved ones.
+    final declared = <String, String>{
+      for (final spec in usecases) ...?spec.shell?.typeImports,
+    };
+    final names = _referencedTypeNames().difference(declared.keys.toSet());
+    // A type the use case's own library declares (a zorphy part beside the
+    // shell, a type the body part declares) needs no import: importing itself
+    // is a cycle. The resolver answers the owning library for a part
+    // declaration, so its URI is filtered here.
+    final ownLibraries = <String>{
+      if (packageName != null)
+        for (final spec in usecases)
+          'package:$packageName/${spec.resolvedOutputPath.substring('lib/'.length)}',
+    };
+    if (projectRoot == null) return declared;
     final resolution = await TypeLibraryResolver(root: projectRoot)
-        .resolve(_referencedTypeNames());
+        .resolve(names);
     if (!resolution.isComplete) {
       throw UnresolvedTypeException(
         useCase: usecases.map((spec) => spec.resolvedClassName).join(', '),
         resolution: resolution,
       );
     }
-    return resolution.imports;
+    return {
+      for (final entry in resolution.imports.entries)
+        if (!ownLibraries.contains(entry.value)) entry.key: entry.value,
+      ...declared,
+    };
   }
 
   /// Every type name the specs reference: intent, output, each phase's wire
@@ -290,6 +361,13 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       for (final phase in spec.phases) ...[phase.inputType, phase.outputType],
       ...spec.dependencies,
       if (spec.storeFreshness?.storeType case final String storeType) storeType,
+      for (final field in spec.shell?.fields ?? const <UseCaseShellField>[])
+        ...UseCasePatterns.namedTypesIn(field.type),
+      if (spec.shell?.entry case final UseCaseEntrySpec entry) ...[
+        ...UseCasePatterns.namedTypesIn(entry.returnType),
+        for (final parameter in entry.parameters)
+          ...UseCasePatterns.namedTypesIn(parameter.type),
+      ],
     ],
   };
 }
