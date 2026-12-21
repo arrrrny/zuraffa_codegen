@@ -183,7 +183,7 @@ sdks:
     });
 
     test('a consumer declaring zuraffa_flutter keeps no direct zuraffa entry '
-        'or import', () async {
+        'and kernel files import the aggregate', () async {
       writeManifest();
       File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
 name: mine
@@ -201,8 +201,8 @@ dependencies:
 
       expect(dependencies['zuraffa_flutter'], '^8.0.0-dev.51');
       expect(dependencies.containsKey('zuraffa'), isFalse);
-      final directImport = RegExp(
-        r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+      final facadeImport = RegExp(
+        r'''^\s*(?:import|export)\s+['"]package:zuraffa_flutter/''',
         multiLine: true,
       );
       final emitted = [
@@ -216,9 +216,24 @@ dependencies:
       expect(emitted, isNotEmpty);
       for (final file in emitted) {
         expect(
-          directImport.hasMatch(file.readAsStringSync()),
+          facadeImport.hasMatch(file.readAsStringSync()),
           isFalse,
           reason: file.path,
+        );
+      }
+      // The kernel files import the pure aggregate even when the consumer
+      // declares the Flutter facade (zuraffa_codegen#1341): the facade drags
+      // the Flutter binding into a headless kernel closure.
+      for (final path in [
+        'lib/src/app/demo_app.dart',
+        'lib/src/app/demo_app_bootstrap.dart',
+        'lib/src/xray/zfa_xray.dart',
+        'lib/src/xray/xray_test_client.dart',
+      ]) {
+        expect(
+          File(p.join(temp.path, path)).readAsStringSync(),
+          contains("import 'package:zuraffa/zuraffa.dart'"),
+          reason: path,
         );
       }
     });
