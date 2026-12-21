@@ -852,6 +852,96 @@ void main() {
         expect(file.evidence, BranchEvidence.testFirst);
       });
     });
+
+    group('flutter test layouts', () {
+      test('a widget suite under test_flutter/ pairs a Flutter-bound source '
+          'test-first', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(
+          repo,
+          'test_flutter/output_widget_test.dart',
+          "import 'package:app/src/presentation/output/output_widget.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: output widget');
+        _write(
+          repo,
+          'lib/src/presentation/output/output_widget.dart',
+          "import 'package:flutter/widgets.dart';\n"
+              '\n'
+              'class OutputWidget extends StatelessWidget {\n'
+              '  int build() => 1;\n'
+              '}\n',
+        );
+        final libSha = _commit(repo, 'feat: output widget');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/presentation/output/output_widget.dart');
+        expect(file.test, 'test_flutter/output_widget_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+        expect(file.sourceCommit, libSha);
+        expect(audit.verdict, Verdict.pass);
+      });
+
+      test('a test_flutter/ suite that landed after its behaviour is '
+          'TEST_AFTER', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        final libSha = _commit(repo, 'feat: foo');
+        _write(
+          repo,
+          'test_flutter/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.passed, isFalse);
+        final file = audit.files.single;
+        expect(file.test, 'test_flutter/foo_test.dart');
+        expect(file.evidence, BranchEvidence.testAfter);
+        expect(file.sourceCommit, libSha);
+        expect(file.testCommit, testSha);
+      });
+
+      test(
+        'a monorepo package resolves test_flutter/ under its own prefix',
+        () {
+          _write(repo, 'packages/app/pubspec.yaml', 'name: app\n');
+          _commit(repo, 'chore: package scaffold');
+          _write(
+            repo,
+            'packages/app/test_flutter/foo_test.dart',
+            "import 'package:app/src/foo.dart';\n"
+                '\n'
+                'void main() { expect(1, 1); }\n',
+          );
+          final testSha = _commit(repo, 'test: foo');
+          _write(repo, 'packages/app/lib/src/foo.dart', 'int foo() => 1;\n');
+          _commit(repo, 'feat: foo');
+
+          final audit = runBranchAudit(
+            repoRoot: p.join(repo.path, 'packages/app'),
+            base: 'HEAD~2',
+          );
+
+          expect(audit.files, hasLength(1));
+          final file = audit.files.single;
+          expect(file.source, 'packages/app/lib/src/foo.dart');
+          expect(file.test, 'packages/app/test_flutter/foo_test.dart');
+          expect(file.evidence, BranchEvidence.testFirst);
+          expect(file.testCommit, testSha);
+        },
+      );
+    });
   });
 }
 
