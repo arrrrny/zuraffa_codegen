@@ -1,4 +1,4 @@
-## [8.0.0-dev.57] - 2026-12-21
+## [8.0.0-dev.58] - 2026-12-21
 
 ### Added
 
@@ -15,7 +15,7 @@
 
 ### Changed
 
-- Raise the hosted kernel floor to `zuraffa_core` 8.0.0-dev.57 for the coherent framework train.
+- Raise the hosted kernel floor to `zuraffa_core` 8.0.0-dev.58 for the coherent framework train; regenerate every Zorphy part with zorphy 3.10.2 (union sealed-type/GraphQL codec + lens-cast fixes).
 
 ## [8.0.0-dev.56] - 2026-12-21
 
