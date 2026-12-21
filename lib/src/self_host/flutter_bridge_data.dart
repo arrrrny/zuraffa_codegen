@@ -138,7 +138,14 @@ if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
     return false;
   }
   for (final key in a.keys) {
-    if (!b.containsKey(key) || !_wireEquals(a[key], b[key])) {
+    if (!b.containsKey(key)) {
+      return false;
+    }
+    // `value` is a filter's operand, and `ZorphyFilter.matches` compares it
+    // with `==` (identity for lists, maps and sets; value equality for
+    // scalars). Deep-comparing it would call two predicates equal that can
+    // match different rows.
+    if (key == 'value' ? a[key] != b[key] : !_wireEquals(a[key], b[key])) {
       return false;
     }
   }
