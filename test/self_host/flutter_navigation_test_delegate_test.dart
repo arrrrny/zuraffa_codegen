@@ -19,5 +19,20 @@ void main() {
         expect(navigationTestDelegateBody, contains(marker), reason: marker);
       }
     });
+
+    test('simple index interpolations do not carry unnecessary braces', () {
+      expect(navigationTestDelegateBody, contains("name: 'r\$index'"));
+      expect(navigationTestDelegateBody, contains("path: '/r\$index'"));
+      expect(
+        navigationTestDelegateBody,
+        contains("builder: (state) => Text('/r\$index')"),
+      );
+      expect(navigationTestDelegateBody, isNot(contains(r'r${index}')));
+      expect(
+        navigationTestDelegateBody,
+        contains(r"'/r${index + 1}'"),
+        reason: 'arithmetic still requires interpolation braces',
+      );
+    });
   });
 }

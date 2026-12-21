@@ -46,7 +46,8 @@ void main() {
       expect(source, contains('failed.add(adapter);'));
       expect(source, contains('..addAll(failed.reversed);'));
       expect(source, contains('if (failures.isNotEmpty) {'));
-      expect(source, contains('throw StateError('));
+      expect(source, contains('throw AppFailure.storage('));
+      expect(source, isNot(contains('throw StateError(')));
     });
 
     test('container dispose refuses an overlapping drain', () {
@@ -62,7 +63,7 @@ void main() {
       expect(source, contains('if (_disposed || _disposing) {'));
       final guard = source.indexOf('if (_disposed || _disposing) {');
       final entered = source.indexOf('_disposing = true;', guard);
-      final thrown = source.indexOf('throw StateError(', entered);
+      final thrown = source.indexOf('throw AppFailure.storage(', entered);
       final reset = source.indexOf('_disposing = false;', entered);
       final disposed = source.indexOf('_disposed = true;', reset);
       final cleared = source.indexOf('_disposing = false;', disposed);

@@ -465,11 +465,11 @@ group('ZfaRouterDelegate', () {
         home(),
         for (var index = 0; index < ceiling; index++)
           ZfaDestination(
-            name: 'r\${index}',
-            path: '/r\${index}',
+            name: 'r\$index',
+            path: '/r\$index',
             redirect: (state, context) async =>
                 index == ceiling - 1 ? '/terminal' : '/r\${index + 1}',
-            builder: (state) => Text('/r\${index}'),
+            builder: (state) => Text('/r\$index'),
           ),
         ZfaDestination(
           name: 'terminal',

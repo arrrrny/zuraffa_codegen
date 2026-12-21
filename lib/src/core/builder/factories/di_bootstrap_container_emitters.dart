@@ -410,8 +410,8 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '  // Reset the in-flight guard: the failed adapters stay queued,\n'
         '  // so a later call must be able to retry them.\n'
         '  _disposing = false;\n'
-        '  throw StateError(\n'
-        "    'ZfaContainer.dispose could not drain \${failures.length} store '\n"
+        '  throw AppFailure.storage(\n'
+        "    message: 'ZfaContainer.dispose could not drain \${failures.length} store '\n"
         "    'adapter(s); they stay registered for a retry: '\n"
         "    \"\${failures.join('; ')}\",\n"
         '  );\n'
