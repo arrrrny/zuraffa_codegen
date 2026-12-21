@@ -257,4 +257,110 @@ void main() {
       expect(findings(), findings());
     });
   });
+
+  group('repository root resolution (issue #1348)', () {
+    String ciWorkflow() =>
+        'name: CI\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  ci:\n'
+        '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+        '${pinnedRef()}\n';
+
+    String mutationWorkflow() =>
+        'name: mutation\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  mutation:\n'
+        '    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+        'reusable-mutation.yml${pinnedRef()}\n'
+        '    with:\n'
+        '      mode: diff\n';
+
+    /// The package-local half of the wiring: local gate, hooks, dev deps.
+    void writePackageWiring(String package) {
+      write('$package/scripts/local_ci.sh', '#!/usr/bin/env sh\n');
+      write('$package/hooks/pre_commit.sh', '#!/usr/bin/env bash\n');
+      write('$package/hooks/pre_push.sh', '#!/usr/bin/env bash\n');
+      write(
+        '$package/pubspec.yaml',
+        'name: demo_package\n'
+            'dev_dependencies:\n'
+            '  zuraffa_ci: ^1.4.0\n'
+            '  zuraffa_mutation_gate: ^0.17.0\n',
+      );
+    }
+
+    test('a package nested in a checkout is checked against the root', () {
+      Directory(p.join(root.path, '.git')).createSync();
+      write('.github/workflows/ci-v8.yml', ciWorkflow());
+      write('.github/workflows/mutation-v8.yml', mutationWorkflow());
+      writePackageWiring('packages/demo');
+
+      final package = p.join(root.path, 'packages', 'demo');
+
+      expect(CiHealth(root: package).findings(), isEmpty);
+    });
+
+    test('local artifacts kept at the repository root are accepted', () {
+      Directory(p.join(root.path, '.git')).createSync();
+      write('.github/workflows/ci-v8.yml', ciWorkflow());
+      write('.github/workflows/mutation-v8.yml', mutationWorkflow());
+      write('scripts/local_ci.sh', '#!/usr/bin/env sh\n');
+      write('hooks/pre_commit.sh', '#!/usr/bin/env bash\n');
+      write('hooks/pre_push.sh', '#!/usr/bin/env bash\n');
+      write(
+        'pubspec.yaml',
+        'name: workspace\n'
+            'dev_dependencies:\n'
+            '  zuraffa_ci: ^1.4.0\n'
+            '  zuraffa_mutation_gate: ^0.17.0\n',
+      );
+      final package = Directory(p.join(root.path, 'packages', 'demo'))
+        ..createSync(recursive: true);
+
+      expect(CiHealth(root: package.path).findings(), isEmpty);
+    });
+
+    test('a package that is its own repository root keeps reporting', () {
+      Directory(p.join(root.path, '.git')).createSync();
+
+      final messages = findings().join('\n');
+
+      expect(messages, contains('no GitHub workflows: Day-1 CI is not wired'));
+      expect(messages, contains('no zuraffa_ci caller'));
+      expect(messages, contains('no mutation caller'));
+    });
+
+    test('a workflow beside the package does not count as wiring', () {
+      Directory(p.join(root.path, '.git')).createSync();
+      write('packages/demo/.github/workflows/ci.yml', ciWorkflow());
+      write('packages/demo/.github/workflows/mutation.yml', mutationWorkflow());
+
+      final messages = [
+        for (final finding in CiHealth(
+          root: p.join(root.path, 'packages', 'demo'),
+        ).findings())
+          finding.toString(),
+      ].join('\n');
+
+      expect(messages, contains('no GitHub workflows: Day-1 CI is not wired'));
+      expect(messages, contains('no zuraffa_ci caller'));
+      expect(messages, contains('no mutation caller'));
+    });
+
+    test('a directory outside a checkout is its own root', () {
+      expect(CiHealth.findRepositoryRoot(root.path), root.path);
+    });
+
+    test('a .git file (worktree or submodule) marks the root too', () {
+      File(p.join(root.path, '.git')).writeAsStringSync('gitdir: /elsewhere\n');
+      final package = Directory(p.join(root.path, 'examples', 'demo'))
+        ..createSync(recursive: true);
+
+      expect(CiHealth.findRepositoryRoot(package.path), root.path);
+    });
+  });
 }

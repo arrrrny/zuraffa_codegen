@@ -10,6 +10,11 @@
 ///   mutation gate, and the pubspec declares `zuraffa_ci` /
 ///   `zuraffa_mutation_gate`.
 ///
+/// The workflows are read from the repository root, not from the package
+/// directory: GitHub loads `.github/workflows` only from the root of a
+/// checkout, so a package nested in a monorepo must be checked against the
+/// root that owns the wiring (zuraffa_codegen#1348).
+///
 /// It is a pure function of the tree: no network, no subprocess, no clock.
 library;
 
@@ -32,24 +37,60 @@ class CiHealthFinding {
   String toString() => '$path: $message';
 }
 
-/// Checks one tree for the Day-1 CI wiring.
+/// Checks one package for the Day-1 CI wiring.
 class CiHealth {
-  const CiHealth({required this.root});
+  const CiHealth({required this.root, this.repositoryRoot});
 
-  /// The directory to read.
+  /// The package directory to read.
+  ///
+  /// The local gate, the hooks and the pubspec are read here first; the
+  /// repository root is their fallback.
   final String root;
+
+  /// The repository root that owns `.github/workflows`, when the caller
+  /// already resolved one.
+  ///
+  /// Defaults to [findRepositoryRoot] of [root].
+  final String? repositoryRoot;
 
   /// The one-line fix hint printed with the findings.
   static String fixLine() =>
       '--> fix: re-run the scaffold (`zfa init`, `zfa app`, `zfa plugin ci`) '
       'or `zci init --profile <profile>`, then commit the wiring';
 
+  /// The repository root owning [from], or [from] itself outside a checkout.
+  ///
+  /// The nearest ancestor holding a `.git` entry is the root: a directory in a
+  /// normal checkout, a file in a worktree or a submodule (whose worktree root
+  /// is still the directory holding the file). It is a plain filesystem walk,
+  /// so the check stays a pure function of the tree.
+  static String findRepositoryRoot(String from) {
+    final start = p.normalize(p.absolute(from));
+    var directory = start;
+    while (true) {
+      if (FileSystemEntity.typeSync(p.join(directory, '.git')) !=
+          FileSystemEntityType.notFound) {
+        return directory;
+      }
+      final parent = p.dirname(directory);
+      if (parent == directory) return start;
+      directory = parent;
+    }
+  }
+
   /// Every finding, in deterministic path order.
   List<CiHealthFinding> findings() {
     final findings = <CiHealthFinding>[];
+    final repository = repositoryRoot ?? findRepositoryRoot(root);
+    // The package is the primary location of the local artifacts; a monorepo
+    // may keep them at the repository root instead, so that is the fallback.
+    final bases = <String>[root, if (repository != root) repository];
 
-    final workflows = Directory(p.join(root, '.github', 'workflows'));
-    if (!workflows.existsSync()) {
+    final workflowsDirectory = Directory(
+      p.join(repository, '.github', 'workflows'),
+    );
+    final workflows = <String, String>{};
+    if (!workflowsDirectory.existsSync()) {
       findings.add(
         const CiHealthFinding(
           '.github/workflows',
@@ -58,7 +99,7 @@ class CiHealth {
       );
     } else {
       final files =
-          workflows
+          workflowsDirectory
               .listSync()
               .whereType<File>()
               .where(
@@ -69,47 +110,50 @@ class CiHealth {
             ..sort((a, b) => a.path.compareTo(b.path));
       for (final file in files) {
         final relative = p
-            .relative(file.path, from: root)
+            .relative(file.path, from: repository)
             .replaceAll('\\', '/');
-        findings.addAll(_auditWorkflow(relative, file.readAsStringSync()));
+        final text = file.readAsStringSync();
+        workflows[relative] = text;
+        findings.addAll(_auditWorkflow(relative, text));
       }
     }
 
-    final ci = _read('.github/workflows/ci.yml');
-    if (ci == null) {
+    // The caller may be any workflow file: a monorepo names it after the
+    // package it gates (`ci-v8.yml`), not after the scaffold's `ci.yml`.
+    const ciCaller = 'arrrrny/zuraffa_ci/.github/workflows/';
+    if (!workflows.values.any((text) => text.contains(ciCaller))) {
       findings.add(
-        const CiHealthFinding(
-          '.github/workflows/ci.yml',
-          'missing: no zuraffa_ci caller',
-        ),
-      );
-    } else if (!ci.contains('arrrrny/zuraffa_ci/.github/workflows/')) {
-      findings.add(
-        const CiHealthFinding(
-          '.github/workflows/ci.yml',
-          'does not call a zuraffa_ci reusable workflow',
-        ),
+        workflows.containsKey('.github/workflows/ci.yml')
+            ? const CiHealthFinding(
+                '.github/workflows/ci.yml',
+                'does not call a zuraffa_ci reusable workflow',
+              )
+            : const CiHealthFinding(
+                '.github/workflows/ci.yml',
+                'missing: no zuraffa_ci caller',
+              ),
       );
     }
 
-    final mutation = _read('.github/workflows/mutation.yml');
-    if (mutation == null) {
+    const mutationCaller =
+        'arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml';
+    final mutationCallers = <String>[
+      for (final text in workflows.values)
+        if (text.contains(mutationCaller)) text,
+    ];
+    if (mutationCallers.isEmpty) {
       findings.add(
-        const CiHealthFinding(
-          '.github/workflows/mutation.yml',
-          'missing: no mutation caller',
-        ),
+        workflows.containsKey('.github/workflows/mutation.yml')
+            ? const CiHealthFinding(
+                '.github/workflows/mutation.yml',
+                'does not call the reusable mutation gate',
+              )
+            : const CiHealthFinding(
+                '.github/workflows/mutation.yml',
+                'missing: no mutation caller',
+              ),
       );
-    } else if (!mutation.contains(
-      'arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml',
-    )) {
-      findings.add(
-        const CiHealthFinding(
-          '.github/workflows/mutation.yml',
-          'does not call the reusable mutation gate',
-        ),
-      );
-    } else if (!mutation.contains('mode: diff')) {
+    } else if (!mutationCallers.any((text) => text.contains('mode: diff'))) {
       findings.add(
         const CiHealthFinding(
           '.github/workflows/mutation.yml',
@@ -118,23 +162,29 @@ class CiHealth {
       );
     }
 
-    if (!_exists('scripts/local_ci.sh')) {
+    if (!_existsIn(bases, 'scripts/local_ci.sh')) {
       findings.add(
         const CiHealthFinding('scripts/local_ci.sh', 'missing: no local gate'),
       );
     }
 
     for (final hook in <String>['hooks/pre_commit', 'hooks/pre_push']) {
-      if (!_exists('$hook.sh') && !_exists('$hook.dart')) {
+      if (!_existsIn(bases, '$hook.sh') && !_existsIn(bases, '$hook.dart')) {
         findings.add(
           CiHealthFinding('$hook.sh', 'missing: the hook is not wired'),
         );
       }
     }
 
-    final pubspec = _read('pubspec.yaml');
-    if (pubspec != null) {
-      final declared = _devDependencyNames(pubspec);
+    var hasPubspec = false;
+    final declared = <String>{};
+    for (final base in bases) {
+      final pubspec = _readAt(base, 'pubspec.yaml');
+      if (pubspec == null) continue;
+      hasPubspec = true;
+      declared.addAll(_devDependencyNames(pubspec));
+    }
+    if (hasPubspec) {
       for (final package in <String>['zuraffa_ci', 'zuraffa_mutation_gate']) {
         if (!declared.contains(package)) {
           findings.add(
@@ -207,14 +257,16 @@ class CiHealth {
     return findings;
   }
 
-  /// [relative]'s file content, or `null` when it does not exist.
-  String? _read(String relative) {
-    final file = File(p.join(root, relative));
+  /// [relative]'s file content under [base], or `null` when it does not exist.
+  String? _readAt(String base, String relative) {
+    final file = File(p.join(base, relative));
     return file.existsSync() ? file.readAsStringSync() : null;
   }
 
-  /// Whether [relative] exists under [root].
-  bool _exists(String relative) =>
-      FileSystemEntity.typeSync(p.join(root, relative)) !=
-      FileSystemEntityType.notFound;
+  /// Whether [relative] exists under any of [bases].
+  bool _existsIn(List<String> bases, String relative) => bases.any(
+    (base) =>
+        FileSystemEntity.typeSync(p.join(base, relative)) !=
+        FileSystemEntityType.notFound,
+  );
 }
