@@ -42,16 +42,24 @@ final class _Workspace {
   }
 
   static _Workspace? discover(String root) {
-    final declared = _workspaceMembers(root);
+    // A member directory is not a workspace root: its pubspec carries
+    // `resolution: workspace` and no `workspace:` of its own. Auditing it as
+    // one made ZFA019 demand the workspace-level launch CI *inside* the
+    // member (#1350), so an enclosing workspace wins over the invocation
+    // directory.
+    final workspaceRoot = _enclosingWorkspaceRoot(root) ?? root;
+    final declared = _workspaceMembers(workspaceRoot);
     final members = Map<String, String>.of(
-      declared.isNotEmpty ? declared : _directoryMembers(root),
+      declared.isNotEmpty ? declared : _directoryMembers(workspaceRoot),
     );
     // The workspace root is a package like any other, but `pub` rejects it as
     // a `workspace:` entry ("workspace members must be subdirectories"), so
     // it can only ever be a member by discovery. Include it whenever its
     // pubspec is readable so member-scoped audits see it too.
-    final rootName = _readPubspec(p.join(root, 'pubspec.yaml'))?['name'];
-    if (rootName is String) members.putIfAbsent(rootName, () => root);
+    final rootName = _readPubspec(
+      p.join(workspaceRoot, 'pubspec.yaml'),
+    )?['name'];
+    if (rootName is String) members.putIfAbsent(rootName, () => workspaceRoot);
     if (members.isEmpty) return null;
     final interfaces =
         members.keys
@@ -78,11 +86,54 @@ final class _Workspace {
       if (pubspec != null) pubspecs[entry.key] = pubspec;
     }
     return _Workspace(
-      root: root,
+      root: workspaceRoot,
       pluginName: pluginName,
       members: members,
       pubspecs: pubspecs,
     );
+  }
+
+  /// The root of the workspace enclosing [root] when [root] is one of its
+  /// members, else `null`.
+  ///
+  /// [root] is a member when an ancestor pubspec's `workspace:` lists it, or
+  /// when its own pubspec resolves against a workspace (`resolution:
+  /// workspace`) and an ancestor declares one. A directory that declares
+  /// `workspace:` itself is already a root and is never redirected upward.
+  static String? _enclosingWorkspaceRoot(String root) {
+    final own = _readPubspec(p.join(root, 'pubspec.yaml'));
+    if (own == null || own['workspace'] is YamlList) return null;
+    final resolvesWorkspace = own['resolution'] == 'workspace';
+    var directory = Directory(root).absolute;
+    while (true) {
+      final parent = directory.parent;
+      if (parent.path == directory.path) return null;
+      directory = parent;
+      final workspace = _readPubspec(
+        p.join(directory.path, 'pubspec.yaml'),
+      )?['workspace'];
+      if (workspace is! YamlList) continue;
+      if (_declaresMember(workspace, directory.path, root) ||
+          resolvesWorkspace) {
+        return directory.path;
+      }
+    }
+  }
+
+  /// Whether [workspace] (declared at [workspaceRoot]) lists [member].
+  static bool _declaresMember(
+    YamlList workspace,
+    String workspaceRoot,
+    String member,
+  ) {
+    final target = p.normalize(p.absolute(member));
+    for (final entry in workspace) {
+      if (entry is! String) continue;
+      if (p.normalize(p.absolute(p.join(workspaceRoot, entry))) == target) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Members declared by the root pubspec's `workspace:`.
