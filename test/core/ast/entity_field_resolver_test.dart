@@ -121,7 +121,7 @@ abstract final class UserFields {
       expect(info.fields.map((f) => f.name), ['id']);
     });
 
-    test('a field with no recoverable value type reads as dynamic', () {
+    test('a member with no recoverable value type is not a field', () {
       const source = '''
 @ZorphyEntity(principalKey: #id)
 abstract class \$User {
@@ -133,8 +133,7 @@ abstract final class UserFields {
 }
 ''';
       final info = EntityFieldResolver.resolve(source)!;
-      expect(info.fields.single.valueType, 'dynamic');
-      expect(info.fields.single.pointer, '/bare');
+      expect(info.fields, isEmpty);
     });
 
     test('fieldByPointer is exact-match only', () {
