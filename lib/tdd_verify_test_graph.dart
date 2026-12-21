@@ -54,14 +54,15 @@ final class _Directives {
   final String? partOf;
 }
 
-/// The package's test tree, indexed by the `lib/` libraries each test reaches.
+/// The package's test trees, indexed by the `lib/` libraries each test reaches.
 ///
 /// A suite that does not mirror `lib/` still names what it exercises through
 /// imports: a flat feature test imports the source it drives, and a barrel
 /// suite imports `<package>.dart`, which exports it. Reachability follows
 /// imports between test files (a shared harness is a real seam) but, from a
 /// `lib/` library, only its exports and parts: a library's private imports are
-/// not visible to the test that imports it.
+/// not visible to the test that imports it. Both the canonical `test/` root
+/// and the Flutter-bound `test_flutter/` root are indexed.
 final class _TestImportGraph {
   _TestImportGraph({
     required this.root,
@@ -81,19 +82,35 @@ final class _TestImportGraph {
   final Map<String, _Directives> _parsed = {};
   final Map<String, Set<String>> _coverage = {};
 
-  /// Every `test/**/*_test.dart` entry point, repo-relative and sorted.
+  /// The package's test roots, repo-relative and ending in `/`.
+  ///
+  /// `test/` is the canonical suite, `test_flutter/` the Flutter-bound one:
+  /// widget tests need `flutter_test`, which `dart test` cannot load, so a
+  /// package that runs both keeps them apart. A source covered from either
+  /// root is covered.
+  late final List<String> testRoots = _listTestRoots();
+
+  /// Every `test*/**/*_test.dart` entry point, repo-relative and sorted.
   late final List<String> testFiles = _listTestFiles();
 
+  List<String> _listTestRoots() => [
+    for (final name in const ['test', 'test_flutter'])
+      if (Directory(p.join(root, packagePrefix, name)).existsSync())
+        '$packagePrefix$name/',
+  ];
+
   List<String> _listTestFiles() {
-    final directory = Directory(p.join(root, packagePrefix, 'test'));
-    if (!directory.existsSync()) return const [];
-    return directory
-        .listSync(recursive: true)
-        .whereType<File>()
-        .map((file) => p.posix.normalize(p.relative(file.path, from: root)))
-        .where((path) => path.endsWith('_test.dart'))
-        .toList()
-      ..sort();
+    final files = <String>[];
+    for (final testRoot in testRoots) {
+      files.addAll(
+        Directory(p.join(root, testRoot))
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((file) => p.posix.normalize(p.relative(file.path, from: root)))
+            .where((path) => path.endsWith('_test.dart')),
+      );
+    }
+    return files..sort();
   }
 
   /// The `lib/` paths [testPath] reaches.
@@ -107,7 +124,7 @@ final class _TestImportGraph {
     while (queue.isNotEmpty) {
       final path = queue.removeLast();
       if (!seen.add(path)) continue;
-      final isTest = path.startsWith('${packagePrefix}test/');
+      final isTest = testRoots.any(path.startsWith);
       final isLib = path.startsWith('${packagePrefix}lib/');
       if (!isTest && !isLib) continue;
       final directives = _directivesFor(path);
