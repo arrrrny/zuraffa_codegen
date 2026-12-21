@@ -300,14 +300,17 @@ final class ZuraffaPackageEmitter {
   /// The emitter's output is the verify pin, so a file it writes unformatted
   /// makes the facade's `dart format --set-exit-if-changed` gate and
   /// `self-host verify` mutually exclusive: formatting the tree breaks the pin,
-  /// keeping the pin fails the gate (issue #365). The axis factories are
+  /// keeping the pin fails the gate (issue #365). The formatter runs at the
+  /// language version the emitted pubspec pins ([emittedSdkConstraint]), not
+  /// at dart_style's own ceiling, so the pin and the gate parse the tree the
+  /// same way (issue #1353). The axis factories are
   /// code_builder and already formatted, but `_smokeTest` is assembled from
   /// lines and a capability provider can drift, so the pass is over the whole
   /// map rather than a hand-maintained list of suspects. `pubspec.yaml` is not
   /// Dart and is left untouched.
   static void _formatDartFiles(Map<String, String> files) {
     final formatter = DartFormatter(
-      languageVersion: DartFormatter.latestLanguageVersion,
+      languageVersion: sdkLanguageVersion(emittedSdkConstraint),
     );
     for (final path in files.keys.toList(growable: false)) {
       if (!path.endsWith('.dart')) continue;

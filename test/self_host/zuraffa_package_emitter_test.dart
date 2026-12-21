@@ -41,6 +41,15 @@ void main() {
     for (final op in ZuraffaPackageEmitter().emit(m)) op.path: op.content!,
   };
 
+  /// The formatter both format-clean assertions use.
+  ///
+  /// One configuration, at the language version the emitted pubspec pins
+  /// ([emittedSdkConstraint]) rather than dart_style's ceiling: a version
+  /// change then moves one place, and the assertions stay on the language the
+  /// facade's `dart format` gate parses (issue #1353).
+  DartFormatter emittedFormatter() =>
+      DartFormatter(languageVersion: sdkLanguageVersion(emittedSdkConstraint));
+
   group('ZuraffaPackageEmitter', () {
     test('emits a sorted file set composing every axis factory', () {
       final ops = ZuraffaPackageEmitter().emit(manifest);
@@ -293,9 +302,7 @@ void main() {
       // The facade CI gate is `dart format --set-exit-if-changed`, and the
       // verify pin is the emitter's bytes: a file the emitter writes
       // unformatted makes the two gates mutually exclusive (issue #365).
-      final formatter = DartFormatter(
-        languageVersion: DartFormatter.latestLanguageVersion,
-      );
+      final formatter = emittedFormatter();
       emitMap(manifest).forEach((path, content) {
         if (!path.endsWith('.dart')) return;
         expect(
@@ -554,9 +561,7 @@ final class SystemClockProvider implements ClockService {
       // A per-axis chain step moves one axis's pin and the facade gate formats
       // the whole tree it lands in, so every selection must be clean on its
       // own, not just the all-axis default (issue #365).
-      final formatter = DartFormatter(
-        languageVersion: DartFormatter.latestLanguageVersion,
-      );
+      final formatter = emittedFormatter();
       for (final axis in SelfHostAxis.ordered) {
         emitWith({axis}).forEach((path, content) {
           if (!path.endsWith('.dart')) return;

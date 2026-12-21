@@ -4,6 +4,8 @@
 /// `zuraffa_core` kernel line (arrrrny/zuraffa#2257).
 library;
 
+import 'package:pub_semver/pub_semver.dart';
+
 /// The package version of `zuraffa_codegen` (prerelease line `8.0.0-dev.N`).
 const String packageVersion = '8.0.0-dev.58';
 
@@ -49,6 +51,33 @@ const String packageZorphyAnnotationConstraint = '^3.10.2';
 /// output, so a lower floor would be a claim this package cannot keep
 /// (issue #733).
 const String emittedSdkConstraint = packageSdkConstraint;
+
+/// The Dart language version an SDK [constraint] pins: its lower bound.
+///
+/// This is the language of the tree an emitted pubspec describes, never
+/// dart_style's own ceiling (`DartFormatter.latestLanguageVersion`): the
+/// facade's `dart format` gate parses at the `environment: sdk` floor, so the
+/// emitter must format at that same floor. Formatting at the ceiling works
+/// only while the two agree; a future language-version-dependent formatting
+/// rule would put the verify pin and the gate back in disagreement
+/// (issue #1353).
+Version sdkLanguageVersion(String constraint) {
+  final parsed = VersionConstraint.parse(constraint);
+  final min = switch (parsed) {
+    // `Version` itself implements `VersionRange` (`min` is itself), so an
+    // exact pin and a range share this case.
+    VersionRange(:final Version min) => min,
+    _ => null,
+  };
+  if (min == null) {
+    throw ArgumentError.value(
+      constraint,
+      'constraint',
+      'an SDK constraint must declare a lower bound',
+    );
+  }
+  return min;
+}
 
 /// The `environment: flutter` floor every emitted Flutter pubspec declares.
 ///
