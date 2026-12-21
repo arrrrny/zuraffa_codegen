@@ -2,7 +2,7 @@
 
 - **Slug**: federated-audit-string-buffer
 - **Created**: 2026-12-21T02:30:00+03:00
-- **Source**: pasted full-suite failure on codegen master `abe3b99761c64e9215d7e0e4fc982c177af6f5f7`
+- **Source**: https://github.com/arrrrny/zuraffa_codegen/issues/1317 (pasted full-suite failure on codegen master `abe3b99761c64e9215d7e0e4fc982c177af6f5f7`)
 - **Verdict**: valid; reproduced independently on clean master
 - **Severity**: high (master/release-blocking regression introduced by #1309)
 
@@ -66,3 +66,16 @@ High confidence: review-fix commit `4319a26b` from PR #1309 added the `_code` sc
 ## Open Questions
 
 - Does the full merge-result suite contain any additional failure after this one? The run is still in progress and must be read to its final summary.
+
+## This run (implement task)
+
+Reproduced on a fresh clone of master `abe3b997` after `dart pub get --enforce-lockfile`:
+
+```text
+00:03 +0 -1: no source under lib/ or bin/ instantiates StringBuffer [E]
+  Expected: empty
+    Actual: ['lib/src/proof/federated_plugin_audit.dart']
+```
+
+Fix: `_code` accumulates the identical chunks in a `List<String>` and returns
+`join()` (no separator), leaving every branch and boundary untouched.
