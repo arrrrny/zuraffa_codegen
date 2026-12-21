@@ -4,10 +4,11 @@
 ///
 /// - every GitHub Actions workflow references its actions by full commit SHA
 ///   and declares a least-privilege `permissions:` block;
-/// - the `zuraffa_ci` caller (`.github/workflows/ci.yml`), the local gate
-///   (`scripts/local_ci.sh`) and the hooksman hook sources are present;
-/// - the mutation caller (`.github/workflows/mutation.yml`) runs the shared
-///   mutation gate, and the pubspec declares `zuraffa_ci` /
+/// - a `zuraffa_ci` caller (in any workflow file at the repository root), the
+///   local gate (`scripts/local_ci.sh`) and the hooksman hook sources are
+///   present;
+/// - a mutation caller (in any workflow file at the repository root) runs the
+///   shared mutation gate, and the pubspec declares `zuraffa_ci` /
 ///   `zuraffa_mutation_gate`.
 ///
 /// The workflows are read from the repository root, not from the package
@@ -39,19 +40,13 @@ class CiHealthFinding {
 
 /// Checks one package for the Day-1 CI wiring.
 class CiHealth {
-  const CiHealth({required this.root, this.repositoryRoot});
+  const CiHealth({required this.root});
 
   /// The package directory to read.
   ///
   /// The local gate, the hooks and the pubspec are read here first; the
   /// repository root is their fallback.
   final String root;
-
-  /// The repository root that owns `.github/workflows`, when the caller
-  /// already resolved one.
-  ///
-  /// Defaults to [findRepositoryRoot] of [root].
-  final String? repositoryRoot;
 
   /// The one-line fix hint printed with the findings.
   static String fixLine() =>
@@ -81,7 +76,7 @@ class CiHealth {
   /// Every finding, in deterministic path order.
   List<CiHealthFinding> findings() {
     final findings = <CiHealthFinding>[];
-    final repository = repositoryRoot ?? findRepositoryRoot(root);
+    final repository = findRepositoryRoot(root);
     // The package is the primary location of the local artifacts; a monorepo
     // may keep them at the repository root instead, so that is the fallback.
     final bases = <String>[root, if (repository != root) repository];
