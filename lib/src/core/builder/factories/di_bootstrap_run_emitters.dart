@@ -366,6 +366,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      container,',
       '      registry,',
       '      closeStorage,',
+      '      closeStorageOverride,',
       '      closeSyncTransport,',
       '      startedModules,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)

@@ -699,6 +699,7 @@ final class ZuraffaBootstrap {
     ZfaContainer container,
     ZfaTypeRegistry registry,
     this._closeStorage,
+    this._closeStorageOverride,
     this._closeSyncTransport,
     this._startedModules, {
     required this.taskStorage,
@@ -748,6 +749,10 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function() _closeStorage;
 
+  /// The injected storage-close failure (#1325), awaited after
+  /// the real close so the lock is released even when it throws.
+  final Future<void> Function()? _closeStorageOverride;
+
   Future<void> Function()? _closeSyncTransport;
 
   bool _disposed = false;
@@ -768,6 +773,11 @@ final class ZuraffaBootstrap {
   /// `ZfaVirtualClock` drives them deterministically. The per-task
   /// deadline is still a real-time bound (`Future.timeout` schedules a
   /// real timer) (#493).
+  ///
+  /// `closeStorageOverride` is a testing seam: it runs after the real
+  /// storage close (so the single-owner lock is released) and before
+  /// the bootstrap is marked disposed, so an injected failure leaves
+  /// it retryable exactly as a real close failure does.
   static Future<Result<ZuraffaBootstrap, AppFailure>> run({
     required List<ZorphyEntityDescriptor> descriptors,
     List<ZfaModule> modules = const <ZfaModule>[],
@@ -780,6 +790,7 @@ final class ZuraffaBootstrap {
     ZfaContext Function()? context,
     ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
+    Future<void> Function()? closeStorageOverride,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
     ZfaStore? store,
@@ -1053,6 +1064,7 @@ final class ZuraffaBootstrap {
           container,
           registry,
           closeStorage,
+          closeStorageOverride,
           closeSyncTransport,
           startedModules,
           taskStorage: taskStorage,
@@ -1301,6 +1313,10 @@ final class ZuraffaBootstrap {
         Error.throwWithStackTrace(containerError, containerStack!);
       }
       await _closeStorage();
+      final closeStorageOverride = _closeStorageOverride;
+      if (closeStorageOverride != null) {
+        await closeStorageOverride();
+      }
       _disposed = true;
     } finally {
       _disposing = false;
@@ -1555,11 +1571,13 @@ final class _FakeDescriptor implements ZorphyEntityDescriptor<_FakeEntity> {
 Future<ZuraffaBootstrap> _boot(
   ZfaPersistenceDescriptor persistence, {
   void Function(ZfaSupervisor supervisor)? registerUseCases,
+  Future<void> Function()? closeStorageOverride,
 }) async {
   final result = await ZuraffaBootstrap.run(
     descriptors: [],
     persistence: persistence,
     registerUseCases: registerUseCases,
+    closeStorageOverride: closeStorageOverride,
   );
   final bootstrap = result.valueOrNull;
   if (bootstrap == null) {
@@ -1680,6 +1698,33 @@ Future<void> main() async {
   }
   final reopened = await _boot(persistence);
   await reopened.dispose();
+
+  // The storage-close seam (#1325): the real close still runs (the same
+  // single-owner directory boots again below) and the injected failure is
+  // surfaced by dispose, leaving the bootstrap retryable like a real close
+  // failure.
+  var overrideCalls = 0;
+  final seam = await _boot(
+    persistence,
+    closeStorageOverride: () async {
+      overrideCalls++;
+      throw StateError('injected close failure');
+    },
+  );
+  var seamThrew = false;
+  try {
+    await seam.dispose();
+  } on StateError catch (error) {
+    seamThrew = error.message == 'injected close failure';
+  }
+  if (!seamThrew) {
+    throw StateError('the close-storage seam must surface through dispose');
+  }
+  if (overrideCalls != 1) {
+    throw StateError('the seam ran $overrideCalls times, expected 1');
+  }
+  final afterSeam = await _boot(persistence);
+  await afterSeam.dispose();
 
   await dir.delete(recursive: true);
   stdout.writeln('DURABLE_BOOTSTRAP_PROOF_OK');

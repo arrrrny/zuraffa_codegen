@@ -56,6 +56,11 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// and the sync transport are released exactly once even across that
   /// retry, and [_disposed] is set only after storage actually closed, so the
   /// retry can still reach [_closeStorage].
+  ///
+  /// [_closeStorageOverride] is a testing seam (#1325): it runs after the
+  /// real storage close, so the lock is released even when it throws, and
+  /// before [_disposed] is set, so an injected failure leaves the bootstrap
+  /// retryable exactly as a real close failure does.
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
@@ -101,6 +106,10 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '    Error.throwWithStackTrace(containerError, containerStack!);\n'
         '  }\n'
         '  await _closeStorage();\n'
+        '  final closeStorageOverride = _closeStorageOverride;\n'
+        '  if (closeStorageOverride != null) {\n'
+        '    await closeStorageOverride();\n'
+        '  }\n'
         '  _disposed = true;\n'
         '} finally {\n'
         '  _disposing = false;\n'
