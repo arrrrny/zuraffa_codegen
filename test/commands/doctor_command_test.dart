@@ -328,6 +328,85 @@ void main() {
       expect(out, isNot(contains('CI health findings:')));
       expect(out, contains('doctor: OK'));
     });
+
+    test('--strict passes from a monorepo package (issue #1348)', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      // The checkout root owns the workflows GitHub actually loads.
+      Directory('${root.path}/.git').createSync();
+      final workflows = Directory('${root.path}/.github/workflows')
+        ..createSync(recursive: true);
+      File('${workflows.path}/ci-v8.yml').writeAsStringSync(
+        'name: CI\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  ci:\n'
+        '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+        '@${'a' * 40}\n',
+      );
+      File('${workflows.path}/mutation-v8.yml').writeAsStringSync(
+        'name: mutation\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  mutation:\n'
+        '    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+        'reusable-mutation.yml@${'b' * 40}\n'
+        '    with:\n'
+        '      mode: diff\n',
+      );
+      // The package owns the local gate, the hooks and the dev deps.
+      final package = Directory('${root.path}/packages/demo_package')
+        ..createSync(recursive: true);
+      File('${package.path}/scripts/local_ci.sh')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('#!/usr/bin/env sh\n');
+      for (final hook in ['pre_commit', 'pre_push']) {
+        File('${package.path}/hooks/$hook.sh')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('#!/usr/bin/env bash\n');
+      }
+      File('${package.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo_package\n'
+        'dev_dependencies:\n'
+        '  zuraffa_ci: ^1.4.0\n'
+        '  zuraffa_mutation_gate: ^0.17.0\n',
+      );
+      // The skew contract resolves layers from the cwd's package config.
+      Directory('${package.path}/.dart_tool').createSync();
+      File('${root.path}/.dart_tool/package_config.json')
+          .copySync('${package.path}/.dart_tool/package_config.json');
+
+      final out = StringBuffer();
+      final code =
+          await doctorCommand(
+            shadow: PathShadow(environment: const {'PATH': ''}),
+          ).run(
+            ['--strict'],
+            CliRunContext(
+              stdout: out,
+              stderr: StringBuffer(),
+              cwd: package.path,
+            ),
+          );
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), isNot(contains('CI health findings:')));
+      expect(out.toString(), contains('doctor: OK'));
+    });
+
+    test('--strict still fails in a package that is its own root', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      Directory('${root.path}/.git').createSync();
+
+      final (code, _) = await runCaptured(['--strict']);
+
+      expect(code, ExitProtocol.drift);
+    });
   });
 }
 
