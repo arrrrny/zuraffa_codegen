@@ -166,11 +166,21 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
   /// falls back to the kernel's in a tree with no application bootstrap.
   String? _appBootstrapFile(GenerationContext context) {
     final entries = context.fileSystem.listSync('lib/src/app').toList()..sort();
+    final candidates = <String>[];
     for (final entry in entries) {
       final name = entry.split(RegExp(r'[/\\]')).last;
-      if (name.endsWith('_bootstrap.dart')) return name;
+      if (name.endsWith('_bootstrap.dart')) candidates.add(name);
     }
-    return null;
+    // `zfa app` writes exactly `<manifest.name>_bootstrap.dart`, and the
+    // pubspec carries that name. Generation never deletes stale outputs, so
+    // after an app rename the sorted glob can return a leftover bootstrap
+    // whose `ZuraffaBootstrap` is the wrong type (or another class entirely).
+    // Prefer the declared name; keep the glob as the fallback for trees whose
+    // pubspec is absent or names no matching file.
+    final packageName = GenerationContext.packageNameOf(context.pubspec);
+    final own = packageName == null ? null : '${packageName}_bootstrap.dart';
+    if (own != null && candidates.contains(own)) return own;
+    return candidates.isEmpty ? null : candidates.first;
   }
 
   Library _capabilityModule(CapabilityBinding capability) {

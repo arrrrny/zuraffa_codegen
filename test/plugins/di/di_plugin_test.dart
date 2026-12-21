@@ -270,6 +270,57 @@ void main() {
     });
 
     test(
+      'prefers the pubspec-declared bootstrap over a stale sibling',
+      () async {
+        // Generation never deletes stale outputs: after an app rename, a
+        // leftover `<old_name>_bootstrap.dart` can still sit beside the emitted
+        // one and win the sorted lookup, typing the composition against the
+        // wrong `ZuraffaBootstrap` (zuraffa_codegen#1314).
+        fs.seed('pubspec.yaml', 'name: demo_app\n');
+        fs.seed(
+          'lib/src/app/aa_stale_bootstrap.dart',
+          'final class ZuraffaBootstrap {}',
+        );
+        fs.seed(
+          'lib/src/app/demo_app_bootstrap.dart',
+          'final class ZuraffaBootstrap {}',
+        );
+
+        final plan = await DiPlugin(entities: [_product()]).plan(generation);
+        final composition = plan.operations
+            .singleWhere((o) => o.path.endsWith('app_composition.dart'))
+            .content!;
+
+        expect(
+          composition,
+          contains("import '../app/demo_app_bootstrap.dart';"),
+        );
+        expect(composition, isNot(contains('aa_stale_bootstrap.dart')));
+      },
+    );
+
+    test(
+      'falls back to the sorted glob when the pubspec names no bootstrap',
+      () async {
+        fs.seed('pubspec.yaml', 'name: renamed_app\n');
+        fs.seed(
+          'lib/src/app/demo_app_bootstrap.dart',
+          'final class ZuraffaBootstrap {}',
+        );
+
+        final plan = await DiPlugin(entities: [_product()]).plan(generation);
+        final composition = plan.operations
+            .singleWhere((o) => o.path.endsWith('app_composition.dart'))
+            .content!;
+
+        expect(
+          composition,
+          contains("import '../app/demo_app_bootstrap.dart';"),
+        );
+      },
+    );
+
+    test(
       'keeps the kernel bootstrap when no app bootstrap was emitted',
       () async {
         final plan = await DiPlugin(entities: [_product()]).plan(generation);
