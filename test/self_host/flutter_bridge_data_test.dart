@@ -97,6 +97,50 @@ void main() {
   check(!_wireEquals({1, 2}, {1, 3}), 'set values are compared');
   check(!_wireEquals({1}, {1, 2}), 'set length is checked');
 
+  // Issue #1337: a filter's `value` entry is its OPERAND, and
+  // `ZorphyFilter.matches` compares it with `==` — identity for lists,
+  // maps and sets, value equality for scalars. Deep-comparing the operand
+  // would call two predicates equal that can match different rows.
+  final operand = [1, 2];
+  check(
+    _wireEquals(
+      {'field': '/tags', 'op': 'eq', 'value': operand},
+      {'field': '/tags', 'op': 'eq', 'value': operand},
+    ),
+    'the same operand identity stays equal',
+  );
+  check(
+    !_wireEquals(
+      {'field': '/tags', 'op': 'eq', 'value': [1, 2]},
+      {'field': '/tags', 'op': 'eq', 'value': [1, 2]},
+    ),
+    'equal-content but distinct list operands differ',
+  );
+  check(
+    _wireEquals(
+      {'field': '/name', 'op': 'eq', 'value': 'a'},
+      {'field': '/name', 'op': 'eq', 'value': 'a'},
+    ),
+    'scalar operands compare by value',
+  );
+  check(
+    _wireEquals(
+      {
+        'op': 'and',
+        'filters': [
+          {'field': '/name', 'op': 'eq', 'value': 'a'},
+        ],
+      },
+      {
+        'op': 'and',
+        'filters': [
+          {'field': '/name', 'op': 'eq', 'value': 'a'},
+        ],
+      },
+    ),
+    'nested filter wires compare structurally',
+  );
+
   print('ok');
 }
 ''');
