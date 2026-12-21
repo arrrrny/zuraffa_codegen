@@ -410,6 +410,17 @@ final class AppCompositionFactory {
     return "'$escaped'";
   }
 
+  /// The composed application manifest.
+  ///
+  /// A consumer declaring `zuraffa_flutter` gets no `zuraffa:` line
+  /// (zuraffa_codegen#1236): the ecosystem manifest check bans the aggregate
+  /// from production dependencies, and the facade re-exports it anyway. The
+  /// kernel emitters still import `package:zuraffa` directly
+  /// (zuraffa_codegen#1341), so in that configuration the aggregate resolves
+  /// transitively through the facade and `depend_on_referenced_packages`
+  /// reports the generated files that import it. Declaring it here would turn
+  /// `zci manifest-check` red instead; `test/app/app_compiles_clean_test.dart`
+  /// pins the transitive contract end to end.
   String _pubspec(
     AppManifest manifest,
     String coreVersion, {

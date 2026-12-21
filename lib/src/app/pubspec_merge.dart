@@ -26,7 +26,9 @@ const _mergedSections = {'dependencies', 'dev_dependencies'};
 /// `zuraffa_flutter` gets no appended `zuraffa` dependency, because the
 /// aggregate package is banned from production dependencies. The kernel
 /// emitters import `zuraffa` regardless of this answer (zuraffa_codegen#1341);
-/// this set only decides which dependency line the composition owns.
+/// this set only decides which dependency line the composition owns. In that
+/// configuration the aggregate resolves through the facade's re-export, which
+/// is the transitive contract `test/app/app_compiles_clean_test.dart` pins.
 ///
 /// Only production dependencies count. A `zuraffa_flutter` entry under
 /// `dev_dependencies` (widget tests, migration leftovers) exports nothing to

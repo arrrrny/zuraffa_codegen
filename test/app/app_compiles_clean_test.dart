@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import '../support/emitted_facade_gate.dart';
 import '../support/zuraffa_core_gate.dart';
@@ -269,6 +270,122 @@ void main() {
       testPaths: const ['test/registration_proof_test.dart'],
     );
   });
+
+  test(
+    'a zuraffa_flutter consumer resolves the kernel aggregate transitively',
+    () async {
+      // The consumer declares the Flutter facade, which re-exports the pure
+      // aggregate. The kernel files import `package:zuraffa` directly
+      // (zuraffa_codegen#1341), while the composed pubspec deliberately
+      // declares no `zuraffa:` line: the ecosystem manifest check bans the
+      // aggregate from production dependencies (zuraffa_codegen#1236).
+      //
+      // This gate pins that transitive contract end to end: the app resolves,
+      // the imports are satisfied through the facade's re-export, and the only
+      // analyzer finding is `depend_on_referenced_packages` on the generated
+      // files that import it. Any other finding fails here, and so does
+      // silence: the pinned lint disappearing means the contract changed and
+      // this gate must be revisited.
+      const manifest = AppManifest(
+        name: 'zcg_app_facade',
+        persistence: StorePersistence.inMemory,
+        capabilities: [],
+        syncTransport: 'none',
+        cachePolicy: 'none',
+        tasks: [],
+        routes: [],
+        plugins: [],
+      );
+      for (final operation
+          in const AppCompositionFactory()
+              .emit(
+                manifest,
+                coreVersion: resolvedCoreVersion(),
+                declaredDependencies: const {'zuraffa_flutter'},
+              )
+              .operations) {
+        final target = File(p.join(project.path, operation.path));
+        target.parent.createSync(recursive: true);
+        target.writeAsStringSync(operation.content!);
+      }
+      await _writeDiComposition(project);
+
+      final environment = _prepareGate(project);
+
+      // The facade entry lives in the consumer's own pubspec; the composition
+      // preserves it and appends no `zuraffa:` line. The stub reproduces the
+      // one edge the kernel relies on: the facade re-exports the aggregate.
+      // It is pure Dart on purpose, so this gate needs no Flutter toolchain.
+      final facade = Directory(p.join(project.path, 'consumer_facade'))
+        ..createSync();
+      File(p.join(facade.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zuraffa_flutter\n'
+        'environment:\n'
+        '  sdk: $emittedSdkConstraint\n'
+        'dependencies:\n'
+        '  zuraffa: ^$layerLine\n',
+      );
+      File(p.join(facade.path, 'lib', 'zuraffa_flutter.dart'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync("export 'package:zuraffa/zuraffa.dart';\n");
+      final pubspec = File(p.join(project.path, 'pubspec.yaml'));
+      final composed = pubspec.readAsStringSync();
+      expect(
+        composed,
+        isNot(contains('\n  zuraffa: ')),
+        reason:
+            'a zuraffa_flutter consumer must not be composed a direct '
+            'zuraffa dependency: the ecosystem manifest check bans it',
+      );
+      pubspec.writeAsStringSync(
+        composed.replaceFirst(
+          'dependencies:\n',
+          'dependencies:\n  zuraffa_flutter:\n    path: ${facade.path}\n',
+        ),
+      );
+
+      _expectStep(project, environment, [
+        'pub',
+        'get',
+      ], why: 'the composed app does not resolve through the facade');
+
+      final analyze = Process.runSync(
+        Platform.resolvedExecutable,
+        ['analyze'],
+        workingDirectory: project.path,
+        environment: environment,
+        runInShell: false,
+      );
+      final findings = '${analyze.stdout}${analyze.stderr}'
+          .split('\n')
+          .where(
+            (line) => RegExp(r'^\s+(info|warning|error) - ').hasMatch(line),
+          )
+          .toList();
+      expect(
+        findings,
+        isNotEmpty,
+        reason:
+            'the undeclared aggregate import must be pinned, not silently '
+            'clean: revisit this contract if the lint no longer fires',
+      );
+      for (final finding in findings) {
+        expect(
+          finding,
+          contains('depend_on_referenced_packages'),
+          reason: finding,
+        );
+        expect(finding, contains("'zuraffa'"), reason: finding);
+      }
+
+      _expectStep(project, environment, [
+        'test',
+        '-j',
+        '2',
+        'test/app_smoke_test.dart',
+      ], why: 'the app does not boot through the facade');
+    },
+  );
 }
 
 /// The event, outcome and intent types the reaction manifest names.
@@ -473,14 +590,14 @@ void main() {
 }
 ''';
 
-/// Runs the emitted package's gates in order: resolve, analyze, smoke test.
+/// Writes the gate's shared setup into [project] and returns the environment
+/// its dart steps run with.
 ///
-/// The first failure is reported with the command's own output, so a broken
-/// emission names the emitted file and line instead of a bare exit code.
-void _expectClean(
-  Directory project, {
-  List<String> testPaths = const ['test/app_smoke_test.dart'],
-}) {
+/// The setup is what makes a compiles-clean gate measure the generator: the
+/// facade is emitted from this checkout (not the last hosted release), the
+/// zorphy pair is pinned to the one resolved here, and the analysis options
+/// apply the consumer-grade lint set.
+Map<String, String> _prepareGate(Directory project) {
   final environment = <String, String>{
     if (Platform.environment['PUB_CACHE'] case final String cache)
       if (cache.isNotEmpty) 'PUB_CACHE': cache,
@@ -536,23 +653,6 @@ void _expectClean(
     zorphyAnnotationRoot: zorphy.zorphyAnnotation,
   );
 
-  void expectStep(List<String> step, {required String why}) {
-    final result = Process.runSync(
-      Platform.resolvedExecutable,
-      step,
-      workingDirectory: project.path,
-      environment: environment,
-      runInShell: false,
-    );
-    expect(
-      result.exitCode,
-      0,
-      reason:
-          '$why (`dart ${step.join(' ')}` in ${project.path})\n'
-          '${result.stdout}\n${result.stderr}',
-    );
-  }
-
   // `dart analyze` without an options file enables no lints, so a composition
   // full of `prefer_const`, `annotate_overrides` and missing return types
   // still reads clean (zuraffa_codegen#776). Analyze the emitted app under the
@@ -574,12 +674,49 @@ linter:
     - unnecessary_lambdas
 ''');
 
-  expectStep(['pub', 'get'], why: 'the emitted pubspec does not resolve');
-  expectStep([
+  return environment;
+}
+
+/// Runs one dart step of the gate, reporting the command's own output on
+/// failure so a broken emission names the emitted file and line instead of a
+/// bare exit code.
+void _expectStep(
+  Directory project,
+  Map<String, String> environment,
+  List<String> step, {
+  required String why,
+}) {
+  final result = Process.runSync(
+    Platform.resolvedExecutable,
+    step,
+    workingDirectory: project.path,
+    environment: environment,
+    runInShell: false,
+  );
+  expect(
+    result.exitCode,
+    0,
+    reason:
+        '$why (`dart ${step.join(' ')}` in ${project.path})\n'
+        '${result.stdout}\n${result.stderr}',
+  );
+}
+
+/// Runs the emitted package's gates in order: resolve, analyze, smoke test.
+void _expectClean(
+  Directory project, {
+  List<String> testPaths = const ['test/app_smoke_test.dart'],
+}) {
+  final environment = _prepareGate(project);
+  _expectStep(project, environment, [
+    'pub',
+    'get',
+  ], why: 'the emitted pubspec does not resolve');
+  _expectStep(project, environment, [
     'analyze',
     '--fatal-infos',
   ], why: 'the emitted app does not compile against the real v8 packages');
-  expectStep([
+  _expectStep(project, environment, [
     'test',
     '-j',
     '2',

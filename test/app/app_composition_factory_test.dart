@@ -588,8 +588,11 @@ void main() {
         ]) {
           final files = filesFor(declaredDependencies: declared);
           for (final entry in files.entries) {
+            // The emitted X-Ray E2E suite (`test/xray/`) imports the kernel
+            // barrel too, so the regression scan covers it as well.
             if (!entry.key.startsWith('lib/src/app/') &&
-                !entry.key.startsWith('lib/src/xray/')) {
+                !entry.key.startsWith('lib/src/xray/') &&
+                !entry.key.startsWith('test/xray/')) {
               continue;
             }
             expect(
@@ -603,6 +606,7 @@ void main() {
             'lib/src/app/demo_app.dart',
             'lib/src/xray/zfa_xray.dart',
             'lib/src/xray/xray_test_client.dart',
+            'test/xray/zfa_xray_test.dart',
           ]) {
             expect(
               files[path],
