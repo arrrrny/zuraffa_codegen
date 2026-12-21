@@ -18,6 +18,7 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/route_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
@@ -442,7 +443,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.zuraffaFlutter),
+          Directive.import(zuraffaFlutterBarrelUrl),
           Directive.import(SpecUrls.flutterWidgets),
         ])
         ..body.add(tabShellClass(route)),

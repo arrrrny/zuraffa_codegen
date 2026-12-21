@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -69,4 +71,110 @@ void main() {
       expect(source, contains('intent == _lastIntent'));
     });
   });
+
+  /// Issue #1337: a `null` intent must still become the recorded last value
+  /// (without dispatching), so `'go'`, `null`, `'go'` dispatches twice while
+  /// an unchanged value on a parent rebuild stays suppressed.
+  group('reaction listener null reset (issue #1337)', () {
+    test('a null intent resets the last intent so an identical value '
+        'refires', () async {
+      final source = emit('ZfaReactionListener');
+      final onIntent = _extractFunction(source, 'void _onIntent()');
+      final workspace = await Directory.systemTemp.createTemp('zcg_on_intent_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/on_intent_probe.dart')
+        ..writeAsStringSync('''
+import 'dart:async';
+
+class _Signal {
+  _Signal(this.value);
+
+  Object? value;
+}
+
+class _Widget {
+  _Widget(this.intents);
+
+  final _Signal intents;
+}
+
+class _Harness {
+  _Harness(Object? initial) : widget = _Widget(_Signal(initial));
+
+  final _Widget widget;
+
+  Object? _lastIntent;
+
+  final List<Object?> dispatched = [];
+
+  Future<void> _runIntent(Object? intent) async {
+    dispatched.add(intent);
+  }
+
+$onIntent
+}
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) {
+      throw StateError('failed: \$label');
+    }
+  }
+
+  final harness = _Harness('go');
+  harness._onIntent();
+  check(harness.dispatched.length == 1, 'the first intent dispatches');
+
+  harness.widget.intents.value = null;
+  harness._onIntent();
+  check(harness.dispatched.length == 1, 'the null intent dispatches nothing');
+
+  harness.widget.intents.value = 'go';
+  harness._onIntent();
+  check(
+    harness.dispatched.length == 2,
+    'the intent identical to the one before null dispatches again',
+  );
+
+  harness._onIntent();
+  check(
+    harness.dispatched.length == 2,
+    'an unchanged intent stays suppressed',
+  );
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted _onIntent failed its probe:\n'
+            'STDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
+  });
+}
+
+/// Cuts one declared function out of emitted source, from its signature to
+/// the brace that closes it, so a probe can execute the exact emitted text.
+String _extractFunction(String source, String signature) {
+  final start = source.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source declares no $signature');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $signature');
 }

@@ -39,25 +39,24 @@ const String kernelTestingBarrelUrl = 'package:zuraffa_core/testing.dart';
 /// The aggregate Layer 3 facade barrel.
 const String zuraffaBarrelUrl = SpecUrls.zuraffa;
 
-/// The Flutter facade barrel, which re-exports [zuraffaBarrelUrl].
+/// The Flutter facade barrel, which re-exports [zuraffaBarrelUrl] plus the
+/// Flutter bridges.
 ///
-/// A consumer app that declares `zuraffa_flutter` already depends on this
-/// package, so generated app files import it instead of the aggregate
-/// `zuraffa` package the ecosystem manifest check bans from production
-/// dependencies (zuraffa_codegen#1236).
+/// Only Flutter-bound emitters and bridges import it. A kernel file never
+/// does: it is pure Dart by contract (it must run headlessly, with no Flutter
+/// SDK on `PATH`), and this barrel drags the Flutter binding into its import
+/// closure (zuraffa_codegen#1341).
 const String zuraffaFlutterBarrelUrl = SpecUrls.zuraffaFlutter;
 
-/// The kernel barrel a generated app file imports for the packages the
-/// consumer declares: the Flutter facade when it declares `zuraffa_flutter`,
-/// the aggregate facade otherwise.
+/// The barrel every generated kernel file imports: the aggregate facade.
 ///
-/// The aggregate `zuraffa` package is a manifest-check violation as a
-/// production dependency, but a pure-Dart app has no Flutter facade to import
-/// from, so the direct barrel stays its only option.
-String kernelBarrelFor(Set<String> declaredDependencies) =>
-    declaredDependencies.contains('zuraffa_flutter')
-    ? zuraffaFlutterBarrelUrl
-    : zuraffaBarrelUrl;
+/// The kernel emitters use only symbols [zuraffaBarrelUrl] exports, and
+/// [zuraffaFlutterBarrelUrl] merely re-exports them, so declaring
+/// `zuraffa_flutter` in the consumer's dependencies never changes this choice
+/// (zuraffa_codegen#1341). Whether the composed pubspec appends its own
+/// `zuraffa:` line is a separate decision, owned by
+/// `declaredDependencies` in `pubspec_merge.dart`.
+const String kernelBarrelUrl = zuraffaBarrelUrl;
 
 /// The first kernel release that keeps the proof machinery in
 /// [kernelTestingBarrelUrl] only (kernel #294/#302).

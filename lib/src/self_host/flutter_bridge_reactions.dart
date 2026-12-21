@@ -141,10 +141,13 @@ try {
             returns: refer('void'),
             body: Code('''
 final intent = widget.intents.value;
-if (intent == null || intent == _lastIntent) {
+if (intent == _lastIntent) {
   return;
 }
 _lastIntent = intent;
+if (intent == null) {
+  return;
+}
 unawaited(_runIntent(intent));
 '''),
           ),
