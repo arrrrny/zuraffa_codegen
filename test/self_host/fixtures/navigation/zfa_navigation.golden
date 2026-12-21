@@ -1106,8 +1106,8 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
     _disposed = true;
     refreshListenable?.removeListener(_replayDeepLinks);
-    await _states.close();
     super.dispose();
+    await _states.close();
   }
 }
 
