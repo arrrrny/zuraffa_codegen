@@ -31,10 +31,12 @@ import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../emitter_support.dart';
 
 part 'browser_rpc_client_emitters.dart';
+part 'browser_rpc_client_error_emitters.dart';
 part 'browser_rpc_contract_emitters.dart';
 part 'browser_rpc_catalog_emitters.dart';
 part 'browser_rpc_runtime_emitters.dart';
 part 'browser_rpc_contract_test_emitters.dart';
+part 'browser_rpc_contract_test_helpers.dart';
 
 /// The transports a browser RPC seam can ship.
 enum BrowserRpcTransportKind {

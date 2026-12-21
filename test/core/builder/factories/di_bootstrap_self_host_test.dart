@@ -650,10 +650,13 @@ final class ZfaContainer {
       // Reset the in-flight guard: the failed adapters stay queued,
       // so a later call must be able to retry them.
       _disposing = false;
-      throw StateError(
+      throw ZfaMisuseError(
         'ZfaContainer.dispose could not drain ${failures.length} store '
         'adapter(s); they stay registered for a retry: '
         "${failures.join('; ')}",
+        fixHint:
+            'Retry dispose() after the failing store adapter is '
+            'fixed, or dispose that adapter directly',
       );
     }
     _disposed = true;
@@ -1654,11 +1657,11 @@ Future<void> main() async {
   var threw = false;
   try {
     await retry.container.dispose();
-  } on StateError {
+  } on ZfaMisuseError {
     threw = true;
   }
   if (!threw) {
-    throw StateError('the incomplete drain must be rethrown as StateError');
+    throw StateError('the incomplete drain must be rethrown as ZfaMisuseError');
   }
   await retry.container.dispose();
   if (flaky.disposeCalls != 2) {
@@ -1679,7 +1682,7 @@ Future<void> main() async {
   var drainThrew = false;
   try {
     await drain.dispose();
-  } on StateError {
+  } on ZfaMisuseError {
     drainThrew = true;
   }
   if (!drainThrew) {

@@ -3,6 +3,7 @@
 library;
 
 import 'flutter_navigation_test_delegate.dart';
+import 'flutter_navigation_test_delegate_guards.dart';
 import 'flutter_navigation_test_delegate_lifecycle.dart';
 import 'flutter_navigation_test_parser.dart';
 import 'flutter_navigation_test_pattern.dart';
@@ -11,4 +12,5 @@ import 'flutter_navigation_test_pattern.dart';
 /// routing half by the root suite.
 const String navigationTestCoreBody =
     '$navigationTestPatternBody$navigationTestParserBody'
-    '$navigationTestDelegateBody$navigationTestDelegateLifecycleBody';
+    '$navigationTestDelegateBody$navigationTestDelegateGuardBody'
+    '$navigationTestDelegateLifecycleBody';
