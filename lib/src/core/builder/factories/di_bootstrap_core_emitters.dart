@@ -262,6 +262,20 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
       ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
+      // The injected storage-close failure (#1325): awaited AFTER the real
+      // close, so the single-owner lock is always released before it runs.
+      ..fields.add(
+        Field((f) {
+          f
+            ..docs.add(
+              '/// The injected storage-close failure (#1325), awaited after\n'
+              '/// the real close so the lock is released even when it throws.',
+            )
+            ..name = '_closeStorageOverride'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Future<void> Function()?');
+        }),
+      )
       // Mutable: dispose nulls it after the one close, so a retry after an
       // incomplete container drain cannot close the transport twice.
       ..fields.add(
@@ -331,6 +345,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               // private field in the initializer list is
               // `prefer_initializing_formals` (zuraffa_codegen#776).
               _positionalThis('_closeStorage'),
+              _positionalThis('_closeStorageOverride'),
               _positionalThis('_closeSyncTransport'),
               _positionalThis('_startedModules'),
             ])

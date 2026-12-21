@@ -55,7 +55,12 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         '/// Recovery durations are read from `ZfaContext.clock`, so passing a\n'
         '/// `ZfaVirtualClock` drives them deterministically. The per-task\n'
         '/// deadline is still a real-time bound (`Future.timeout` schedules a\n'
-        '/// real timer) (#493).',
+        '/// real timer) (#493).\n'
+        '///\n'
+        '/// `closeStorageOverride` is a testing seam: it runs after the real\n'
+        '/// storage close (so the single-owner lock is released) and before\n'
+        '/// the bootstrap is marked disposed, so an injected failure leaves\n'
+        '/// it retryable exactly as a real close failure does.',
       )
       ..name = 'run'
       ..static = true
@@ -146,6 +151,16 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     Parameter((p) {
       p
         ..name = 'closeSyncTransport'
+        ..named = true
+        ..type = refer('Future<void> Function()?');
+    }),
+    // The testing seam for the durable-storage close (#1325): the real close
+    // runs first (releasing the single-owner lock), then this hook runs so a
+    // consumer can prove its unmount path reports a bootstrap dispose
+    // failure. Null in production.
+    Parameter((p) {
+      p
+        ..name = 'closeStorageOverride'
         ..named = true
         ..type = refer('Future<void> Function()?');
     }),

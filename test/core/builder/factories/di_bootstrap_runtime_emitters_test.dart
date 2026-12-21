@@ -71,6 +71,31 @@ void main() {
       expect(storage, greaterThan(thrown));
     });
 
+    test('dispose exposes a seam that fails after the real storage close', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // #1325: a consumer needs a bootstrap whose dispose() reaches the
+      // durable-storage close and then fails, while the real close (and the
+      // single-owner lock release) still runs.
+      expect(
+        source,
+        contains('Future<void> Function()? closeStorageOverride,'),
+      );
+      expect(
+        source,
+        contains('final Future<void> Function()? _closeStorageOverride;'),
+      );
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final storage = source.indexOf('await _closeStorage();', dispose);
+      final override = source.indexOf('await closeStorageOverride();', dispose);
+      final disposed = source.indexOf('_disposed = true;', dispose);
+      expect(storage, greaterThan(dispose));
+      expect(override, greaterThan(storage));
+      expect(disposed, greaterThan(override));
+    });
+
     test('a retried dispose repeats no teardown step', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
