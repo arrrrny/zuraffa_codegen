@@ -323,6 +323,37 @@ type Product implements Node { id: ID!, title: String! }
     expect(code, contains('String get title;'));
   });
 
+  test('a fragment contributes only the fields that apply to the type', () {
+    final code = emitForSchema(
+      r'''
+type Query { product: Product }
+interface Node { id: ID! }
+type Product implements Node { id: ID!, title: String!, code: String! }
+type Order implements Node { id: ID!, code: String! }
+''',
+      r'''
+query Q {
+  product {
+    id
+    ... on Product { title }
+    ... on Order { code }
+  }
+}
+''',
+    );
+
+    expect(
+      code,
+      contains('String get title;'),
+      reason: 'a fragment on the selection type itself applies',
+    );
+    expect(
+      code,
+      isNot(contains('String get code;')),
+      reason: 'a fragment on a sibling implementation does not apply',
+    );
+  });
+
   test('a rewritten getter keeps its GraphQL name on the wire', () {
     final code = emitForSchema(r'''
 type Query { product: Product }
