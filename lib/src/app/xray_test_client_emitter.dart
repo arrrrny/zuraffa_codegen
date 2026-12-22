@@ -361,6 +361,61 @@ extension XrayTestClientEmitter on XraySeamFactory {
           request: 'const <String, Object?>{}',
         ),
         _clientMethod(
+          name: 'uiAct',
+          probe: 'zfaXrayUiActJson',
+          params: [
+            _named('action', 'String', required: true),
+            _named('target', 'String', required: true),
+            _named(
+              'arguments',
+              'Map<String, Object?>',
+              defaultTo: 'const <String, Object?>{}',
+            ),
+          ],
+          request:
+              '<String, Object?>{\n'
+              "    'action': action,\n"
+              "    'target': target,\n"
+              '    ...arguments,\n'
+              '  }',
+        ),
+        _clientMethod(
+          name: 'uiQuery',
+          probe: 'zfaXrayUiQueryJson',
+          params: [
+            _named('contractId', 'String?'),
+            _named('predicate', 'Map<String, Object?>?'),
+          ],
+          request:
+              '<String, Object?>{\n'
+              "    'contractId': ?contractId,\n"
+              "    'predicate': ?predicate,\n"
+              '  }',
+        ),
+        _clientMethod(
+          name: 'seedStore',
+          probe: 'zfaXraySeedStoreJson',
+          params: [
+            _named('store', 'String', required: true),
+            _named('records', 'List<Map<String, Object?>>', required: true),
+          ],
+          request:
+              '<String, Object?>{\n'
+              "    'store': store,\n"
+              "    'records': records,\n"
+              '  }',
+        ),
+        _clientMethod(
+          name: 'waitTaskIdle',
+          probe: 'zfaXrayWaitTaskIdleJson',
+          params: [_named('taskName', 'String?'), _named('timeoutMs', 'int?')],
+          request:
+              '<String, Object?>{\n'
+              "    'taskName': ?taskName,\n"
+              "    'timeoutMs': ?timeoutMs,\n"
+              '  }',
+        ),
+        _clientMethod(
           name: 'navigate',
           probe: 'zfaXrayNavigateJson',
           params: [

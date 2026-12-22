@@ -54,6 +54,12 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
             ..type = refer('Map<String, ZfaXrayStreamBinding>')
             ..defaultTo = Code('const <String, ZfaXrayStreamBinding>{}'),
         ),
+        Parameter(
+          (p) => p
+            ..name = 'taskRunner'
+            ..named = true
+            ..type = refer('ZfaTaskRunner?'),
+        ),
       ])
       ..docs.add(
         '/// Installs the X-Ray seam over the running app\'s composition\n'
@@ -106,6 +112,7 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
         '    navigation,\n'
         '    intents: intents,\n'
         '    streams: streams,\n'
+        '    taskRunner: taskRunner,\n'
         '  );\n'
         '  if (!_extensionsRegistered) {\n'
         '    _extensionsRegistered = true;\n'

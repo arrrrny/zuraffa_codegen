@@ -17,6 +17,8 @@
 /// `lib/`.
 library;
 
+import 'dart:convert';
+
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_diff.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
@@ -62,16 +64,176 @@ final class XrayBridgeHandlers {
     return decoded as XrayTreeNode;
   }
 
-  /// The structural [XrayDiff] between the `before`/`after` trees the app's
-  /// [kXrayDiffProbe] reports.
+  /// The structural [XrayDiff] the app's [kXrayDiffProbe] reports.
   ///
-  /// Throws a [ZfaMisuseError] when either snapshot is missing or malformed,
-  /// so a diff is never computed against an empty tree by accident.
+  /// Two wire shapes are accepted, because the probe's answer evolved:
+  ///
+  ///  * the canonical `ZfaXrayDiff` payload `zuraffa_ui` emits
+  ///    (`{"enabled":…,"added":[…],"removed":[…],"changed":{…},"moved":[…]}`
+  ///    with optional `before`/`after` roots), optionally wrapped in a `diff`
+  ///    key as either a map or a JSON string;
+  ///  * the legacy `{"before": {…}, "after": {…}}` snapshot pair, from which
+  ///    the diff is computed by node id.
+  ///
+  /// The canonical assertion surface wins when both are present: the roots are
+  /// optional captures, while `added`/`removed`/`changed`/`moved` are what the
+  /// app actually asserted. A malformed payload is a [ZfaMisuseError] naming
+  /// the offending field, never a silently-empty diff.
   Future<XrayDiff> diff() async {
-    final answer = await bridge.evaluate(kXrayDiffProbe, const {});
+    final raw = await bridge.evaluate(kXrayDiffProbe, const {});
+    final answer = _unwrap(raw);
+    if (_isCanonical(answer)) return _canonical(answer);
     final before = _node(answer, 'before');
     final after = _node(answer, 'after');
     return xrayDiffBetween(before, after);
+  }
+
+  /// [answer] with an optional `diff` envelope removed.
+  ///
+  /// The generated probe answers `{"diff": <ZfaXrayDiff>}`; a hook forwarding
+  /// `zuraffa_ui`'s own `diffJson()` puts a JSON string there instead.
+  Map<String, Object?> _unwrap(Map<String, Object?> answer) {
+    final diff = answer['diff'];
+    if (diff == null) return answer;
+    if (diff is Map<String, Object?>) return diff;
+    if (diff is String) {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(diff);
+      } on FormatException catch (error) {
+        throw ZfaMisuseError(
+          'the X-Ray diff answer is not JSON: ${error.message}',
+          fixHint: 'answer $kXrayDiffProbe with the ZfaXrayDiff object',
+        );
+      }
+      if (decoded is Map<String, Object?>) return decoded;
+    }
+    throw ZfaMisuseError(
+      'the X-Ray diff answer carries a non-object "diff": ${_brief(answer)}',
+      fixHint:
+          'answer $kXrayDiffProbe with the ZfaXrayDiff object, not '
+          '${diff.runtimeType}',
+    );
+  }
+
+  /// Whether [answer] carries the canonical `ZfaXrayDiff` assertion surface.
+  bool _isCanonical(Map<String, Object?> answer) =>
+      answer.containsKey('added') ||
+      answer.containsKey('removed') ||
+      answer.containsKey('changed') ||
+      answer.containsKey('moved');
+
+  /// The canonical payload decoded into the bridge's [XrayDiff] model.
+  ///
+  /// `added`/`removed` are the contract ids. `changed` maps each contract id
+  /// to its field-level change; the bridge keeps the node type on each side as
+  /// its `before`/`after` label. `moved` has no counterpart in the id/name
+  /// model, so a move is recorded once per node as its position change
+  /// (`<parent>#<index>`) unless that node already has a field change.
+  XrayDiff _canonical(Map<String, Object?> answer) {
+    final added = _ids(answer, 'added');
+    final removed = _ids(answer, 'removed');
+    final changes = <String, XrayNodeChange>{};
+    final changed = answer['changed'];
+    if (changed != null) {
+      if (changed is! Map<String, Object?>) {
+        throw ZfaMisuseError(
+          'the X-Ray diff "changed" is not an object: '
+          '${_brief(answer)}',
+          fixHint: 'changed maps each contractId to its ZfaXrayNodeChange',
+        );
+      }
+      for (final entry in changed.entries) {
+        final change = entry.value;
+        final fields = change is Map<String, Object?>
+            ? change
+            : const <String, Object?>{};
+        changes[entry.key] = XrayNodeChange(
+          id: entry.key,
+          before: _nodeLabel(fields['before']),
+          after: _nodeLabel(fields['after']),
+        );
+      }
+    }
+    final moved = answer['moved'];
+    if (moved != null) {
+      if (moved is! List) {
+        throw ZfaMisuseError(
+          'the X-Ray diff "moved" is not a list: ${_brief(answer)}',
+          fixHint: 'moved lists one {contractId, from, to} object per move',
+        );
+      }
+      for (final entry in moved) {
+        if (entry is! Map<String, Object?>) {
+          throw ZfaMisuseError(
+            'the X-Ray diff "moved" entry is not an object: ${_brief(answer)}',
+            fixHint: 'moved lists one {contractId, from, to} object per move',
+          );
+        }
+        final id = entry['contractId'];
+        if (id is! String || id.isEmpty) {
+          throw ZfaMisuseError(
+            'the X-Ray diff "moved" entry carries no contractId: '
+            '${_brief(answer)}',
+            fixHint: 'moved lists one {contractId, from, to} object per move',
+          );
+        }
+        changes.putIfAbsent(
+          id,
+          () => XrayNodeChange(
+            id: id,
+            before: _position(entry['from']),
+            after: _position(entry['to']),
+          ),
+        );
+      }
+    }
+    final ordered = changes.values.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return XrayDiff(added: added, removed: removed, changed: ordered);
+  }
+
+  /// The non-empty string ids of a canonical `added`/`removed` list.
+  List<String> _ids(Map<String, Object?> answer, String key) {
+    final raw = answer[key];
+    if (raw == null) return const [];
+    if (raw is! List) {
+      throw ZfaMisuseError(
+        'the X-Ray diff "$key" is not a list: ${_brief(answer)}',
+        fixHint: '"$key" lists contract ids',
+      );
+    }
+    final ids = <String>[];
+    for (final entry in raw) {
+      if (entry is! String || entry.isEmpty) {
+        throw ZfaMisuseError(
+          'the X-Ray diff "$key" entry is not a contract id: '
+          '${_brief(answer)}',
+          fixHint: '"$key" lists contract ids',
+        );
+      }
+      ids.add(entry);
+    }
+    return ids;
+  }
+
+  /// One side of a canonical change: the node type, else its text, else empty.
+  String _nodeLabel(Object? node) {
+    if (node is Map<String, Object?>) {
+      final type = node['nodeType'];
+      if (type is String && type.isNotEmpty) return type;
+      final text = node['text'];
+      if (text is String && text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  /// One side of a canonical move as `<parent>#<index>`.
+  String _position(Object? value) {
+    if (value is! Map<String, Object?>) return '?#?';
+    final parent = value['parent'];
+    final index = value['index'];
+    return '${parent is String ? parent : 'root'}#${index is int ? index : '?'}';
   }
 
   XrayTreeNode _node(Map<String, Object?> answer, String key) {

@@ -43,5 +43,22 @@ void main() {
         contains('Future<String> evaluate(String probe, String requestJson)'),
       );
     });
+
+    test('the client exposes the typed UI, seeding and idle methods', () {
+      final source = client();
+
+      for (final method in const <String>[
+        'uiAct',
+        'uiQuery',
+        'seedStore',
+        'waitTaskIdle',
+      ]) {
+        expect(source, contains('Future<Map<String, Object?>> $method('));
+      }
+      expect(source, contains("'action': action,"));
+      expect(source, contains("'contractId': ?contractId,"));
+      expect(source, contains("{'store': store, 'records': records}"));
+      expect(source, contains("'timeoutMs': ?timeoutMs,"));
+    });
   });
 }

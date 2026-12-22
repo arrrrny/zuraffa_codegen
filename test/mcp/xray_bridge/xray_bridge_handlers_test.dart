@@ -210,6 +210,171 @@ void main() {
       },
     );
 
+    test('diff decodes the canonical ZfaXrayDiff payload', () async {
+      // The exact ZfaXrayDiff.debugJson() shape zuraffa_ui's probe emits:
+      // the assertion surface (added/removed/changed/moved) beside the two
+      // optional root snapshots. The bridge must read it, not demand
+      // `{before, after}`.
+      final canonical = <String, Object?>{
+        'enabled': true,
+        'added': <String>['new-node'],
+        'removed': <String>['gone-node'],
+        'changed': <String, Object?>{
+          'home.button': <String, Object?>{
+            'occurrenceKey': 'home.button',
+            'contractId': 'home.button',
+            'fields': <String>['text'],
+            'before': <String, Object?>{
+              'contractId': 'home.button',
+              'nodeType': 'Button',
+              'text': 'Old',
+            },
+            'after': <String, Object?>{
+              'contractId': 'home.button',
+              'nodeType': 'TextField',
+              'text': 'New',
+            },
+          },
+        },
+        'moved': <Object?>[
+          <String, Object?>{
+            'contractId': 'moved-node',
+            'from': <String, Object?>{'parent': 'a', 'index': 1},
+            'to': <String, Object?>{'parent': 'b', 'index': 0},
+          },
+        ],
+        'before': <String, Object?>{'id': 'root', 'name': 'Scaffold'},
+        'after': <String, Object?>{'id': 'root', 'name': 'Scaffold'},
+      };
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(connection: _FakeVm(() => jsonEncode(canonical))),
+      );
+
+      final diff = await handlers.diff();
+
+      expect(diff.added, <String>['new-node']);
+      expect(diff.removed, <String>['gone-node']);
+      expect(
+        diff.changed.map((change) => change.id),
+        containsAll(<String>['home.button', 'moved-node']),
+      );
+      final renamed = diff.changed.firstWhere(
+        (change) => change.id == 'home.button',
+      );
+      expect(renamed.before, 'Button');
+      expect(renamed.after, 'TextField');
+      final moved = diff.changed.firstWhere(
+        (change) => change.id == 'moved-node',
+      );
+      expect(moved.before, 'a#1');
+      expect(moved.after, 'b#0');
+    });
+
+    test('diff unwraps the generated probe diff key', () async {
+      // The generated zfaXrayDiffJson answers `{"diff": <ZfaXrayDiff>}`, so a
+      // real app's payload arrives one level down.
+      final answer = <String, Object?>{
+        'diff': <String, Object?>{
+          'enabled': true,
+          'added': <String>['only'],
+          'removed': <String>[],
+          'changed': <String, Object?>{},
+          'moved': <Object?>[],
+        },
+      };
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(connection: _FakeVm(() => jsonEncode(answer))),
+      );
+
+      final diff = await handlers.diff();
+
+      expect(diff.added, <String>['only']);
+      expect(diff.changed, isEmpty);
+    });
+
+    test('diff decodes a canonical diff carried as a JSON string', () async {
+      // The zuraffa_ui probe itself answers a JSON *string*; a hook that
+      // forwards it verbatim puts a string under `diff`.
+      final canonical = jsonEncode(<String, Object?>{
+        'enabled': true,
+        'added': <String>[],
+        'removed': <String>['gone'],
+        'changed': <String, Object?>{},
+        'moved': <Object?>[],
+      });
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(
+            () => jsonEncode(<String, Object?>{'diff': canonical}),
+          ),
+        ),
+      );
+
+      final diff = await handlers.diff();
+
+      expect(diff.removed, <String>['gone']);
+    });
+
+    test(
+      'diff prefers the canonical surface over the root snapshots',
+      () async {
+        // A canonical payload also carries before/after roots; the assertion
+        // surface is authoritative, so an identical pair of roots must not hide
+        // a reported addition.
+        final canonical = <String, Object?>{
+          'enabled': true,
+          'added': <String>['reported'],
+          'removed': <String>[],
+          'changed': <String, Object?>{},
+          'moved': <Object?>[],
+          'before': <String, Object?>{'id': 'root', 'name': 'Scaffold'},
+          'after': <String, Object?>{'id': 'root', 'name': 'Scaffold'},
+        };
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(
+            connection: _FakeVm(() => jsonEncode(canonical)),
+          ),
+        );
+
+        final diff = await handlers.diff();
+
+        expect(diff.added, <String>['reported']);
+      },
+    );
+
+    test('diff rejects a malformed canonical payload', () async {
+      Future<ZfaMisuseError> errorFor(Map<String, Object?> answer) async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(connection: _FakeVm(() => jsonEncode(answer))),
+        );
+        try {
+          await handlers.diff();
+        } on ZfaMisuseError catch (error) {
+          return error;
+        }
+        fail('expected a ZfaMisuseError for $answer');
+      }
+
+      expect(
+        (await errorFor(<String, Object?>{'added': 'not-a-list'})).message,
+        contains('"added"'),
+      );
+      expect(
+        (await errorFor(<String, Object?>{
+          'removed': <Object?>[1],
+        })).message,
+        contains('"removed"'),
+      );
+      expect(
+        (await errorFor(<String, Object?>{'changed': <Object?>[]})).message,
+        contains('"changed"'),
+      );
+      expect(
+        (await errorFor(<String, Object?>{'moved': 'not-a-list'})).message,
+        contains('"moved"'),
+      );
+    });
+
     test('diff without a snapshot is a misuse error naming the key', () async {
       Future<ZfaMisuseError> errorFor(String answer) async {
         final handlers = XrayBridgeHandlers(
