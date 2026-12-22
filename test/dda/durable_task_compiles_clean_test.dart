@@ -44,12 +44,43 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+/// A `@ZorphyValue`-shaped identity component: it has no JSON form of its
+/// own, only its wire form.
+final class SellerKey implements ZorphyWireEncodable {
+  const SellerKey({required this.platform, required this.sellerId});
+
+  final String platform;
+  final String sellerId;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{
+    'platform': platform,
+    'sellerId': sellerId,
+  };
+
+  static SellerKey fromWire(Map<String, Object?> wire) => SellerKey(
+    platform: wire['platform']! as String,
+    sellerId: wire['sellerId']! as String,
+  );
+}
+
+enum RefreshMode { full, incremental }
+
 final class RefreshInput
     implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
-  const RefreshInput({required this.sellerId, required this.configVersion});
+  const RefreshInput({
+    required this.sellerId,
+    required this.configVersion,
+    required this.sellerKey,
+    this.optionalSellerKey,
+    required this.mode,
+  });
 
   final String sellerId;
   final int configVersion;
+  final SellerKey sellerKey;
+  final SellerKey? optionalSellerKey;
+  final RefreshMode mode;
 
   // `ZorphyPolymorphicBase.toWire` carries the recursion policy across a
   // generic hop (`{int depth = 0, int maxDepth = 64}`) as of
@@ -60,6 +91,9 @@ final class RefreshInput
       <String, Object?>{
         'sellerId': sellerId,
         'configVersion': configVersion,
+        'sellerKey': sellerKey.toWire(),
+        'optionalSellerKey': optionalSellerKey?.toWire(),
+        'mode': mode.name,
       };
 
   // `ZorphyIntentBase.intentDigest()` (3.7.0) is the canonical digest of the
@@ -75,14 +109,28 @@ final class RefreshInput
   }) {
     final sellerId = wire['sellerId'];
     final configVersion = wire['configVersion'];
-    if (sellerId is! String || configVersion is! int) {
+    final sellerKey = wire['sellerKey'];
+    final optionalSellerKey = wire['optionalSellerKey'];
+    final mode = wire['mode'];
+    if (sellerId is! String ||
+        configVersion is! int ||
+        sellerKey is! Map<String, Object?> ||
+        mode is! String) {
       return BoundaryErr<RefreshInput>(
         targetType: 'RefreshInput',
         violations: const <FieldViolation>[],
       );
     }
     return BoundaryOk<RefreshInput>(
-      RefreshInput(sellerId: sellerId, configVersion: configVersion),
+      RefreshInput(
+        sellerId: sellerId,
+        configVersion: configVersion,
+        sellerKey: SellerKey.fromWire(sellerKey),
+        optionalSellerKey: optionalSellerKey is Map<String, Object?>
+            ? SellerKey.fromWire(optionalSellerKey)
+            : null,
+        mode: RefreshMode.values.byName(mode),
+      ),
     );
   }
 }
@@ -206,7 +254,13 @@ Duration retryBackoff(int attempt) => Duration(seconds: attempt);
 @ZfaDurableTask(
   name: 'RefreshListings',
   version: 1,
-  identity: [#sellerId, #configVersion],
+  identity: [
+    #sellerId,
+    #configVersion,
+    #sellerKey,
+    #optionalSellerKey,
+    #mode,
+  ],
   retryPolicy: ZfaTaskRetryPolicy(
     maxAttempts: 3,
     maxDelay: Duration(seconds: 5),
@@ -286,6 +340,43 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
 );
 ''';
 
+  /// The runtime half of the gate: `ZfaTask.taskId` is the canonical JSON of
+  /// `extractIdentity`, so it is where a raw `@ZorphyValue` / `Enum` identity
+  /// entry throws. It runs in the fixture package, against the REAL emitted
+  /// use case, not a re-typed copy of its identity map.
+  const identityTest = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+
+import 'package:zcg_dda_durable_fixture/refresh_listings.dart';
+import 'package:zcg_dda_durable_fixture/refresh_listings_usecase.dart';
+
+void main() {
+  test('taskId canonicalizes @ZorphyValue, nullable @ZorphyValue? and Enum', () {
+    final runner = ZfaTaskRunner(
+      storage: InMemoryTaskStorage(),
+      ownerId: 'identity-test',
+    );
+    final useCase = RefreshListingsUseCase(runner, const RefreshListings());
+    final task = useCase.buildTask(
+      const RefreshInput(
+        sellerId: 'seller-1',
+        configVersion: 1,
+        sellerKey: SellerKey(platform: 'trendyol', sellerId: 'seller-1'),
+        mode: RefreshMode.full,
+      ),
+    );
+    expect(
+      task.taskId,
+      'RefreshListings@v1#'
+      '{"configVersion":1,"mode":"full","optionalSellerKey":null,'
+      '"sellerId":"seller-1",'
+      '"sellerKey":{"platform":"trendyol","sellerId":"seller-1"}}',
+    );
+  });
+}
+''';
+
   /// Writes the support library, the plugin's emitted use case and the probe
   /// into a fresh package that depends on the resolved `zuraffa_core`,
   /// resolves it, and runs the real analyzer.
@@ -325,12 +416,15 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
       // without a single line of this repo changing.
       '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
       '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n',
+      '    path: ${coreRoot.path}\n'
+      'dev_dependencies:\n'
+      '  test: ^1.34.0\n',
     );
     for (final entry in <String, String>{
       'lib/refresh_listings.dart': taskSource,
       'lib/refresh_listings_usecase.dart': useCase,
       'lib/probe.dart': probe,
+      'test/identity_test.dart': identityTest,
     }.entries) {
       final file = File(p.join(temp.path, entry.key));
       file.parent.createSync(recursive: true);
@@ -363,6 +457,24 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
       await analyzeEmitted();
     },
   );
+
+  test('the declarative durable taskId canonicalizes ZorphyValue and Enum '
+      'identity fields', () async {
+    final temp = await analyzeEmitted();
+    final run = await Process.run(Platform.resolvedExecutable, <String>[
+      'test',
+      '-j',
+      '2',
+      'test/identity_test.dart',
+    ], workingDirectory: temp.path);
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'the emitted extractIdentity is not wire-canonical:\n'
+          '${run.stdout}\n${run.stderr}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

@@ -34,7 +34,10 @@ void main() {
 
       expect(source, contains("name: 'RefreshListings'"));
       expect(source, contains('version: 2'));
-      expect(source, contains("'sellerId': input.sellerId"));
+      expect(
+        source,
+        contains("'sellerId': _zfaIdentityWireValue(input.sellerId)"),
+      );
       expect(source, contains('runtime.memoize<FetchOutput>('));
     });
   });

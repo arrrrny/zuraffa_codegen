@@ -312,7 +312,12 @@ abstract final class DurableUseCaseFactory {
     return Library(
       (b) => b
         ..body.add(cls)
-        ..body.add(register),
+        ..body.add(register)
+        ..body.addAll(<Spec>[
+          // The identity map normalizes wire-only values (an Enum, a Zorphy
+          // archetype) before the kernel canonicalizes it into taskId.
+          if (identityFields.isNotEmpty) identityWireValue(),
+        ]),
     );
   }
 }

@@ -65,6 +65,48 @@ void main() {
       expect(out, contains('buildChildTask'));
       expect(out, contains('parentId: parentId'));
       expect(out, contains('childKey: childKey'));
+      // The rebuilt child is the SAME declaration at a lineage id: a child
+      // that declares a retry schedule must not lose it (issue #1363).
+      expect(out, contains('retryPolicy: child.retryPolicy,'));
+    });
+
+    test('identity entries are wire-normalized and null-safe', () {
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'Scrape',
+          inputType: 'ScrapeIntent',
+          outputType: 'ScrapeReceipt',
+          version: 1,
+          identityFields: const ['target', 'maybeTarget', 'mode', 'plain'],
+          dependencies: const ['ScrapeRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'ScrapeIntent',
+              outputType: 'ScrapeReceipt',
+              serviceField: '_scrapeRepository',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+      );
+      // A @ZorphyValue / Enum identity value has no JSON form of its own:
+      // every entry goes through the one wire normalizer, which also keeps a
+      // nullable identity field null instead of calling a member on null.
+      expect(out, contains("'target': _zfaIdentityWireValue(input.target),"));
+      expect(
+        out,
+        contains("'maybeTarget': _zfaIdentityWireValue(input.maybeTarget),"),
+      );
+      expect(out, contains("'mode': _zfaIdentityWireValue(input.mode),"));
+      expect(out, contains("'plain': _zfaIdentityWireValue(input.plain),"));
+      expect(out, contains('Object? _zfaIdentityWireValue(Object? value)'));
+      expect(out, contains('final Enum enumValue => enumValue.name,'));
+      expect(
+        out,
+        contains('final ZorphyWireEncodable encodable => encodable.toWire(),'),
+      );
+      expect(out, contains('final Object? other => other,'));
     });
 
     test('a phase naming no injected dependency is refused', () {
