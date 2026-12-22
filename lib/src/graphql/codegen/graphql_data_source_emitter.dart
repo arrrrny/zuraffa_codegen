@@ -161,10 +161,7 @@ class GraphqlDataSourceEmitter {
                     ..returns = refer(returnType)
                     ..requiredParameters.addAll(parameters)
                     ..modifier = subscription ? null : MethodModifier.async
-                    ..body = _fakeBody(
-                      subscription: subscription,
-                      hasVariables: variables != null,
-                    ),
+                    ..body = _fakeBody(subscription: subscription),
                 ),
               ),
           ),
@@ -216,7 +213,7 @@ class GraphqlDataSourceEmitter {
     );
   }
 
-  Code _fakeBody({required bool subscription, required bool hasVariables}) {
+  Code _fakeBody({required bool subscription}) {
     if (subscription) {
       return Code(
         'final canned = _result;\n'
