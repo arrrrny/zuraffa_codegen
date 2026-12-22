@@ -5,6 +5,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
@@ -363,6 +364,196 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
       await analyzeEmitted();
     },
   );
+
+  /// The cross-file / cross-package fixture (zuraffa_codegen#1362): the phase
+  /// wire types live in a relative sibling file and a foreign package, and the
+  /// commit phase is fenced with pending compensation and idempotency.
+  ///
+  /// The kernel's `ZfaPhase` does not yet declare the fencing arguments, so
+  /// the fixture declares the annotation locally, exactly as the sibling DDA
+  /// gate declares `ZfaRoute`: the emitted use case only names the kernel's
+  /// `ZfaTaskPhase`, and the analyzer proves the emitted imports and guard.
+  const crossFileTask = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:wire_contract/wire_contract.dart';
+
+import 'phase/fetch_phase.dart';
+
+class ZfaPhase {
+  const ZfaPhase({
+    required this.name,
+    this.compensatePending,
+    this.idempotent = false,
+    this.replaySafe = false,
+  });
+
+  final String name;
+  final Symbol? compensatePending;
+  final bool idempotent;
+  final bool replaySafe;
+}
+
+final class CommitReceipt {
+  const CommitReceipt({required this.receiptId});
+
+  final String receiptId;
+
+  Map<String, Object?> toWire() => <String, Object?>{'receiptId': receiptId};
+
+  static ZorphyBoundaryResult<CommitReceipt> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<CommitReceipt>(
+    CommitReceipt(receiptId: wire['receiptId']! as String),
+  );
+}
+
+@ZfaDurableTask(name: 'ScrapePage', version: 2, identity: [#url])
+class ScrapePage {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<FetchPhaseOutput, AppFailure>> fetch(
+    ScrapeTarget input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(
+    name: 'commit',
+    compensatePending: #undoPending,
+    idempotent: true,
+    replaySafe: true,
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    FetchPhaseOutput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoPending(
+    FetchPhaseOutput pending,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+  test('cross-file and cross-package phase types analyze clean', () async {
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_cross_file_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final files = <String, String>{
+      'pubspec.yaml':
+          'name: zcg_dda_cross_file_fixture\n'
+          'publish_to: none\n'
+          'environment:\n  sdk: ^3.9.0\n'
+          'dependencies:\n'
+          '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n'
+          '  wire_contract:\n'
+          '    path: wire_contract\n',
+      'wire_contract/pubspec.yaml':
+          'name: wire_contract\n'
+          'publish_to: none\n'
+          'environment:\n  sdk: ^3.9.0\n'
+          'dependencies:\n'
+          '  zorphy_annotation: ${lockedZorphyAnnotation()}\n',
+      'wire_contract/lib/wire_contract.dart': "export 'src/target.dart';",
+      'wire_contract/lib/src/target.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+final class ScrapeTarget
+    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+  const ScrapeTarget({required this.url});
+
+  final String url;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'url': url};
+
+  static ZorphyBoundaryResult<ScrapeTarget> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<ScrapeTarget>(
+    ScrapeTarget(url: wire['url']! as String),
+  );
+}
+''',
+      'lib/phase/fetch_phase.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+final class FetchPhaseOutput {
+  const FetchPhaseOutput({required this.body});
+
+  final String body;
+
+  Map<String, Object?> toWire() => <String, Object?>{'body': body};
+
+  static ZorphyBoundaryResult<FetchPhaseOutput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<FetchPhaseOutput>(
+    FetchPhaseOutput(body: wire['body']! as String),
+  );
+}
+''',
+      'lib/scrape_page_task.dart': crossFileTask,
+    };
+    for (final entry in files.entries) {
+      final file = File(p.join(temp.path, entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+    // Scan through the session filesystem, exactly as the pipeline does: the
+    // resolved package_config is what makes the package import resolvable.
+    final fs = DefaultFileSystem(root: temp.path);
+    final node = (await const AstScanner().scanFile(
+      fs,
+      'lib/scrape_page_task.dart',
+    )).single;
+    final plugin = DurableDdaPlugin(fileSystem: fs);
+    final header = plugin.generatedHeader;
+    final useCase = CodeBuilderFactory.emit(
+      Library((library) {
+        if (header != null) library.comments.add(header);
+        library.body.addAll(plugin.emitAll(node));
+      }),
+    );
+    // The gate can only prove what the fixture emits: assert the two exact
+    // cross-file imports and the guard before analyzing them for real.
+    expect(useCase, contains("import 'phase/fetch_phase.dart';"));
+    expect(
+      useCase,
+      contains("import 'package:wire_contract/wire_contract.dart';"),
+    );
+    expect(useCase, contains('compensatePending: (pendingInput, runtime) =>'));
+    expect(useCase, contains('executeOnce<CommitReceipt>('));
+    expect(useCase, contains('replayPolicy: ZfaReplayPolicy.safe'));
+
+    File(p.join(temp.path, 'lib', 'scrape_page_usecase.dart'))
+        .writeAsStringSync(useCase);
+
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted cross-file output does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '${analyze.stderr}\n'
+          '--- emitted use case ---\n$useCase',
+    );
+  });
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

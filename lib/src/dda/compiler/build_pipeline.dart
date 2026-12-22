@@ -73,7 +73,7 @@ class BuildPipeline {
       context.fileSystem,
       context.outputDir,
     );
-    final plugins = _discovery.discover();
+    final plugins = _discovery.discover(fileSystem: context.fileSystem);
     final dispatch = DecoratorDispatcher(plugins)
         .dispatch(scanned, outputDir: context.outputDir);
     final outputs = _assemble(dispatch);

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
@@ -48,13 +51,14 @@ void main() {
   const scanner = AstScanner();
   final plugin = DurableDdaPlugin();
 
-  String emit(String source, {String? origin}) {
+  String emit(String source, {String? origin, DurableDdaPlugin? emitter}) {
     final node = scanner.scan(source, origin: origin).single;
-    final header = plugin.generatedHeader;
+    final active = emitter ?? DurableDdaPlugin();
+    final header = active.generatedHeader;
     return CodeBuilderFactory.emit(
       Library((library) {
         if (header != null) library.comments.add(header);
-        library.body.addAll(plugin.emitAll(node));
+        library.body.addAll(active.emitAll(node));
       }),
     );
   }
@@ -475,6 +479,769 @@ class BadFanOut {
         );
       },
     );
+
+    group('type imports', () {
+      const crossFileTask = '''
+import 'dart:async';
+import '../phase/fetch_phase.dart';
+import 'package:dws_contract/dws_contract.dart';
+
+@ZfaDurableTask(name: 'ScrapePage', version: 2, identity: [#target])
+class ScrapePage {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<FetchPhaseOutput, AppFailure>> fetch(
+    ScrapeTarget input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'project')
+  Future<Result<ScrapeProjection, AppFailure>> project(
+    FetchPhaseOutput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      InMemoryFileSystem crossFileTree() => InMemoryFileSystem()
+        ..seed(
+          '.dart_tool/package_config.json',
+          jsonEncode(<String, Object?>{
+            'configVersion': 2,
+            'packages': <Object?>[
+              <String, Object?>{
+                'name': 'app',
+                'rootUri': '../',
+                'packageUri': 'lib/',
+              },
+              <String, Object?>{
+                'name': 'dws_contract',
+                'rootUri': '../dws_contract',
+                'packageUri': 'lib/',
+              },
+            ],
+          }),
+        )
+        ..seed('lib/phase/fetch_phase.dart', 'class FetchPhaseOutput {}')
+        // A re-export: the import that must be emitted is the entrypoint the
+        // consumer imports, never the private file the type is declared in.
+        ..seed(
+          'dws_contract/lib/dws_contract.dart',
+          "export 'src/scrape.dart';",
+        )
+        ..seed(
+          'dws_contract/lib/src/scrape.dart',
+          'class ScrapeTarget {}\nclass ScrapeProjection {}',
+        )
+        ..seed('lib/tasks/scrape_page_task.dart', crossFileTask);
+
+      test('resolves a relative sibling and a foreign package exactly', () {
+        final emitted = emit(
+          crossFileTask,
+          origin: 'lib/tasks/scrape_page_task.dart',
+          emitter: DurableDdaPlugin(fileSystem: crossFileTree()),
+        );
+
+        expect(emitted, contains("import '../phase/fetch_phase.dart';"));
+        expect(
+          emitted,
+          contains("import 'package:dws_contract/dws_contract.dart';"),
+        );
+        // The annotated library is still imported for the task dependency.
+        expect(emitted, contains("import 'scrape_page_task.dart';"));
+        // Never the raw file the type happens to live in.
+        expect(emitted, isNot(contains('src/scrape.dart')));
+      });
+
+      test('an explicit typeImports override wins over resolution', () {
+        final emitted = emit(
+          crossFileTask,
+          origin: 'lib/tasks/scrape_page_task.dart',
+          emitter: DurableDdaPlugin(
+            fileSystem: crossFileTree(),
+            typeImports: const <String, String>{
+              'ScrapeTarget': 'package:contract/contract.dart',
+              'ScrapeProjection': 'package:contract/contract.dart',
+            },
+          ),
+        );
+
+        expect(emitted, contains("import 'package:contract/contract.dart';"));
+        expect(
+          emitted,
+          isNot(contains("import 'package:dws_contract/dws_contract.dart';")),
+        );
+      });
+
+      test('fails closed when two imports declare the same type', () {
+        final fs = InMemoryFileSystem()
+          ..seed('.dart_tool/package_config.json', '{"packages": []}')
+          ..seed('lib/a.dart', 'class Shared {}')
+          ..seed('lib/b.dart', 'class Shared {}');
+        const source = '''
+import 'a.dart';
+import 'b.dart';
+
+@ZfaDurableTask(name: 'Ambiguous', identity: [#id])
+class Ambiguous {
+  @ZfaPhase(name: 'run')
+  Future<Result<Shared, AppFailure>> run(
+    Shared input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(
+            source,
+            origin: 'lib/task.dart',
+            emitter: DurableDdaPlugin(fileSystem: fs),
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having((error) => error.message, 'message', contains('Shared'))
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('typeImports'),
+                ),
+          ),
+        );
+      });
+
+      test('a show combinator narrows what its import contributes', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', 'class Hidden {}\nclass Other {}')
+          ..seed('lib/b.dart', 'class Hidden {}');
+        const source = '''
+import 'a.dart' show Other;
+import 'b.dart';
+
+@ZfaDurableTask(name: 'Narrowed', identity: [#id])
+class Narrowed {
+  @ZfaPhase(name: 'run')
+  Future<Result<Hidden, AppFailure>> run(
+    Hidden input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'b.dart';"));
+        expect(emitted, isNot(contains("import 'a.dart';")));
+      });
+
+      test('a hide combinator removes a name from its import', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', 'class Hidden {}\nclass Other {}')
+          ..seed('lib/b.dart', 'class Hidden {}');
+        const source = '''
+import 'a.dart' hide Hidden;
+import 'b.dart';
+
+@ZfaDurableTask(name: 'Narrowed', identity: [#id])
+class Narrowed {
+  @ZfaPhase(name: 'run')
+  Future<Result<Hidden, AppFailure>> run(
+    Hidden input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'b.dart';"));
+        expect(emitted, isNot(contains("import 'a.dart';")));
+      });
+
+      test('a package import without a package_config keeps the default', () {
+        final fs = InMemoryFileSystem();
+        const source = '''
+import 'package:contract/contract.dart';
+
+@ZfaDurableTask(name: 'Unresolved', identity: [#id])
+class Unresolved {
+  @ZfaPhase(name: 'run')
+  Future<Result<ContractType, AppFailure>> run(
+    ContractType input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+        expect(emitted, isNot(contains('package:contract')));
+      });
+
+      test('a type reached only through an import prefix is refused', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', 'class Prefixed {}');
+        const source = '''
+import 'a.dart' as a;
+
+@ZfaDurableTask(name: 'PrefixedTask', identity: [#id])
+class PrefixedTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<a.Prefixed, AppFailure>> run(
+    a.Prefixed input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(
+            source,
+            origin: 'lib/task.dart',
+            emitter: DurableDdaPlugin(fileSystem: fs),
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having((error) => error.message, 'message', contains('prefix'))
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('unprefixed'),
+                ),
+          ),
+        );
+      });
+
+      test('an explicit override wins over an ambiguous type', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', 'class Shared {}')
+          ..seed('lib/b.dart', 'class Shared {}');
+        const source = '''
+import 'a.dart';
+import 'b.dart';
+
+@ZfaDurableTask(name: 'Ambiguous', identity: [#id])
+class Ambiguous {
+  @ZfaPhase(name: 'run')
+  Future<Result<Shared, AppFailure>> run(
+    Shared input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(
+            fileSystem: fs,
+            typeImports: const <String, String>{
+              'Shared': 'package:contract/contract.dart',
+            },
+          ),
+        );
+
+        expect(emitted, contains("import 'package:contract/contract.dart';"));
+      });
+
+      const packageTask = '''
+import 'package:contract/contract.dart';
+
+@ZfaDurableTask(name: 'ContractTask', identity: [#id])
+class ContractTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<ContractType, AppFailure>> run(
+    ContractType input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      String packageConfig(Object? packages) => jsonEncode(<String, Object?>{
+        'configVersion': 2,
+        'packages': packages,
+      });
+
+      test('resolves a file: rootUri against an absolute package root', () {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            '.dart_tool/package_config.json',
+            packageConfig(<Object?>[
+              <String, Object?>{
+                'name': 'contract',
+                'rootUri': 'file:///in-memory/contract',
+                'packageUri': 'lib/',
+              },
+            ]),
+          )
+          ..seed(
+            '/in-memory/contract/lib/contract.dart',
+            'class ContractType {}',
+          );
+
+        final emitted = emit(
+          packageTask,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'package:contract/contract.dart';"));
+      });
+
+      test('a packageUri-less entry resolves under lib/', () {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            '.dart_tool/package_config.json',
+            packageConfig(<Object?>[
+              <String, Object?>{'name': 'contract', 'rootUri': '../contract'},
+            ]),
+          )
+          ..seed('contract/lib/contract.dart', 'class ContractType {}');
+
+        final emitted = emit(
+          packageTask,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'package:contract/contract.dart';"));
+      });
+
+      for (final config in <String>['{not json', '[]', '{"packages": 3}']) {
+        test('a malformed package_config ($config) keeps the default', () {
+          final fs = InMemoryFileSystem()
+            ..seed('.dart_tool/package_config.json', config);
+
+          final emitted = emit(
+            packageTask,
+            origin: 'lib/task.dart',
+            emitter: DurableDdaPlugin(fileSystem: fs),
+          );
+
+          expect(emitted, contains("import 'task.dart';"));
+          expect(emitted, isNot(contains('package:contract')));
+        });
+      }
+
+      test('a missing imported file is skipped, not thrown', () {
+        final fs = InMemoryFileSystem();
+        const source = '''
+import 'missing.dart';
+
+@ZfaDurableTask(name: 'MissingTask', identity: [#id])
+class MissingTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<Missing, AppFailure>> run(
+    Missing input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+      });
+
+      test('a cyclic export chain terminates', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', "export 'b.dart';")
+          ..seed('lib/b.dart', "export 'a.dart';");
+        const source = '''
+import 'a.dart';
+
+@ZfaDurableTask(name: 'CyclicTask', identity: [#id])
+class CyclicTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<Nowhere, AppFailure>> run(
+    Nowhere input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+      });
+
+      test('malformed package entries are skipped, not guessed', () {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            '.dart_tool/package_config.json',
+            packageConfig(<Object?>[
+              42,
+              <String, Object?>{'name': 'other', 'rootUri': '../other'},
+              <String, Object?>{'name': 'contract'},
+            ]),
+          );
+
+        final emitted = emit(
+          packageTask,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+        expect(emitted, isNot(contains('package:contract')));
+      });
+
+      test('a re-export chain deeper than the cap falls back', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', "export 'b.dart';")
+          ..seed('lib/b.dart', "export 'c.dart';")
+          ..seed('lib/c.dart', "export 'd.dart';")
+          ..seed('lib/d.dart', "export 'e.dart';")
+          ..seed('lib/e.dart', "export 'f.dart';")
+          ..seed('lib/f.dart', "export 'g.dart';")
+          ..seed('lib/g.dart', "export 'h.dart';")
+          ..seed('lib/h.dart', "export 'i.dart';")
+          ..seed('lib/i.dart', "export 'j.dart';")
+          ..seed('lib/j.dart', 'class Deep {}');
+        const source = '''
+import 'a.dart';
+
+@ZfaDurableTask(name: 'DeepTask', identity: [#id])
+class DeepTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<Deep, AppFailure>> run(
+    Deep input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+        expect(emitted, isNot(contains("import 'a.dart';")));
+      });
+
+      test('a prefixed import with no file is ignored, not thrown', () {
+        final fs = InMemoryFileSystem();
+        const source = '''
+import 'missing.dart' as x;
+
+@ZfaDurableTask(name: 'PrefixTask', identity: [#id])
+class PrefixTask {
+  @ZfaPhase(name: 'run')
+  Future<Result<x.Missing, AppFailure>> run(
+    x.Missing input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'task.dart';"));
+      });
+
+      test('without a FileSystem the origin library stays the default', () {
+        final emitted = emit(
+          crossFileTask,
+          origin: 'lib/tasks/scrape_page_task.dart',
+        );
+
+        expect(emitted, contains("import 'scrape_page_task.dart';"));
+        expect(emitted, isNot(contains('fetch_phase.dart')));
+      });
+    });
+
+    group('pending compensation', () {
+      const pending = '''
+@ZfaDurableTask(name: 'Publish', version: 1, identity: [#orderId])
+class Publish {
+  @ZfaPhase(name: 'publish', compensatePending: #undoPending)
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoPending(
+    PublishInput pending,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      test('wires the pending compensation to its named method', () {
+        final emitted = emit(pending);
+
+        expect(
+          emitted,
+          contains('compensatePending: (pendingInput, runtime) =>'),
+        );
+        expect(emitted, contains('undoPending('));
+        expect(emitted, contains('pendingInput,'));
+      });
+
+      test('rejects a pending compensation naming no method', () {
+        const source = '''
+@ZfaDurableTask(name: 'NoPending', identity: [#id])
+class NoPending {
+  @ZfaPhase(name: 'run', compensatePending: #missingUndo)
+  Future<Result<RunOutput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('missingUndo'),
+            ),
+          ),
+        );
+      });
+    });
+
+    group('idempotency fencing', () {
+      const fenced = '''
+@ZfaDurableTask(name: 'CommitBatch', version: 1, identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: true, replaySafe: true)
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      test('a fenced phase emits executeOnce around the phase body', () {
+        final emitted = emit(fenced);
+
+        expect(emitted, contains('executeOnce<CommitReceipt>('));
+        expect(emitted, contains('replayPolicy: ZfaReplayPolicy.safe'));
+        expect(
+          emitted,
+          contains('final ZfaIdempotencyStore _zfaIdempotencyStore;'),
+        );
+        expect(emitted, contains('final ZfaWalJournal _zfaWalJournal;'));
+        expect(emitted, contains('appendWire('));
+      });
+
+      test('journalFirst: false skips the WAL append', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: true, journalFirst: false)
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(source);
+
+        expect(emitted, contains('executeOnce<CommitReceipt>('));
+        expect(emitted, contains('replayPolicy: ZfaReplayPolicy.unsafe'));
+        expect(emitted, isNot(contains('appendWire(')));
+        expect(emitted, isNot(contains('ZfaWalJournal')));
+      });
+
+      test('commitOnTerminalFailure: false commits only on success', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: true, commitOnTerminalFailure: false)
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(source);
+
+        expect(emitted, contains('if (outcome.isOk) {'));
+        expect(emitted, isNot(contains('isRetryable')));
+      });
+
+      test('an idempotency key expression is emitted verbatim', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(
+    name: 'commit',
+    idempotent: true,
+    idempotencyKey: "runtime.idempotencyKey('commit')",
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(source);
+
+        expect(
+          emitted,
+          contains("requestId: runtime.idempotencyKey('commit')"),
+        );
+      });
+
+      test('rejects non-boolean fencing metadata', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: 'yes')
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('idempotent'),
+            ),
+          ),
+        );
+      });
+
+      test('rejects a non-string idempotency key', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: true, idempotencyKey: 42)
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('idempotencyKey'),
+            ),
+          ),
+        );
+      });
+
+      test('rejects a non-boolean guard knob', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', idempotent: true, journalFirst: 'yes')
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('journalFirst'),
+            ),
+          ),
+        );
+      });
+
+      test('rejects guard knobs without idempotent: true', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'commit', replaySafe: true)
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('replaySafe'),
+            ),
+          ),
+        );
+      });
+
+      test('rejects fencing declared on two phases of one task', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(name: 'first', idempotent: true)
+  Future<Result<BatchOutput, AppFailure>> first(
+    BatchInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'second', idempotent: true)
+  Future<Result<BatchReceipt, AppFailure>> second(
+    BatchOutput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('idempotency'),
+            ),
+          ),
+        );
+      });
+    });
 
     test('rejects a mixed identity list instead of truncating it', () {
       const source = '''

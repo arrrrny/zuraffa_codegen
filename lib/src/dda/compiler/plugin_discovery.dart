@@ -5,6 +5,7 @@
 /// input. The [DecoratorDispatcher] consumes exactly this set.
 library;
 
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/cache/cache_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/di/di_dda_plugin.dart';
@@ -17,11 +18,14 @@ class PluginDiscovery {
   const PluginDiscovery();
 
   /// The DDA plugins, in a fixed, deterministic order.
-  List<DdaPlugin> discover() => <DdaPlugin>[
+  ///
+  /// [fileSystem] is the session filesystem: the durable plugin resolves the
+  /// types it references against the imports of the source it scanned.
+  List<DdaPlugin> discover({FileSystem? fileSystem}) => <DdaPlugin>[
     DIDdaPlugin(),
     RouteDdaPlugin(),
     CacheDdaPlugin(),
     MiddlewareDdaPlugin(),
-    DurableDdaPlugin(),
+    DurableDdaPlugin(fileSystem: fileSystem),
   ];
 }

@@ -21,10 +21,15 @@
 /// phase order is source order and every map is built in a fixed order.
 library;
 
+import 'dart:convert';
+
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
@@ -38,12 +43,24 @@ class DurableDdaPlugin extends DdaPlugin {
   /// Creates the plugin.
   ///
   /// [typeImports] overrides the import URI of named types; a type it does not
-  /// name resolves to the annotated source library, which is colocated with
-  /// the generated file.
-  DurableDdaPlugin({this.typeImports = const <String, String>{}});
+  /// name resolves against the annotated library's import table when
+  /// [fileSystem] is given, and otherwise to the annotated source library,
+  /// which is colocated with the generated file.
+  DurableDdaPlugin({
+    this.typeImports = const <String, String>{},
+    this.fileSystem,
+  });
 
   /// Explicit type name to import URI overrides.
   final Map<String, String> typeImports;
+
+  /// The session filesystem the import table is resolved through.
+  ///
+  /// Null keeps the historical behaviour (every referenced type imports the
+  /// annotated library); the real pipeline always supplies one, so a phase
+  /// type declared in a sibling file or a foreign package imports exactly the
+  /// library the source imported.
+  final FileSystem? fileSystem;
 
   /// Identity names the generator refuses: the `ZFA009` runtime-context
   /// members plus the wall-clock / random / hash tokens the same rule polices.
@@ -110,6 +127,7 @@ class DurableDdaPlugin extends DdaPlugin {
       phases: task.phases,
       retryPolicy: task.retryPolicy,
       typeImports: _typeImportsFor(node, task),
+      durableGuard: task.durableGuard,
     );
   }
 
@@ -181,10 +199,27 @@ class DurableDdaPlugin extends DdaPlugin {
     }
 
     final phases = <DurablePhase>[];
+    UseCaseDurableGuardSpec? durableGuard;
+    String? guardedPhase;
     for (final method in node.methods) {
       final phaseAnnotation = method.annotation('ZfaPhase');
       if (phaseAnnotation == null) continue;
-      phases.add(_readPhase(node, method, phaseAnnotation));
+      final phase = _readPhase(node, method, phaseAnnotation);
+      final guard = _readGuard(phase.name, phaseAnnotation);
+      if (guard != null) {
+        if (durableGuard != null) {
+          throw ZfaMisuseError(
+            'durable task "$name" declares idempotency fencing on both '
+            '"$guardedPhase" and "${phase.name}"',
+            fixHint:
+                'declare it on one phase: the guard wraps every checkpointed '
+                'phase of the task',
+          );
+        }
+        durableGuard = guard;
+        guardedPhase = phase.name;
+      }
+      phases.add(phase);
     }
     if (phases.isEmpty) {
       throw ZfaMisuseError(
@@ -225,6 +260,7 @@ class DurableDdaPlugin extends DdaPlugin {
       identityFields: identityFields,
       phases: phases,
       retryPolicy: retryPolicy,
+      durableGuard: durableGuard,
     );
   }
 

@@ -48,6 +48,7 @@ final class DeclaredTask {
     required this.identityFields,
     required this.phases,
     this.retryPolicy,
+    this.durableGuard,
   });
 
   final String name;
@@ -55,6 +56,13 @@ final class DeclaredTask {
   final List<String> identityFields;
   final List<DurablePhase> phases;
   final DurableInvocation? retryPolicy;
+
+  /// The WAL + idempotency guard a phase's metadata turned on, if any.
+  ///
+  /// It is task-scoped because the guard wraps every checkpointed phase of the
+  /// emitted use case; a `@ZfaPhase` declaring it is the declaration site, not
+  /// a per-phase scope.
+  final UseCaseDurableGuardSpec? durableGuard;
 
   /// The task's input type: what its first phase consumes.
   String get inputType => phases.first.inputType;

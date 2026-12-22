@@ -44,6 +44,39 @@ class $DecoratorField {
   final String type;
 }
 
+/// One import directive of a scanned compilation unit.
+///
+/// The emitter never guesses where a referenced type is declared: it resolves
+/// the name against this table, so a phase type from a sibling file or a
+/// foreign package imports exactly the library the source imported
+/// (zuraffa_codegen#1362). [shown] / [hidden] are the directive's combinators,
+/// kept because `show` narrows what the import actually contributes.
+class DecoratorImport {
+  const DecoratorImport({
+    required this.uri,
+    this.prefix,
+    this.shown = const <String>[],
+    this.hidden = const <String>[],
+  });
+
+  /// The URI as written in the import directive
+  /// (`../phase/fetch_phase.dart`, `package:dws_contract/dws_contract.dart`).
+  final String uri;
+
+  /// The `as <prefix>` name, or null for an unprefixed import.
+  final String? prefix;
+
+  /// The names a `show` combinator keeps (empty when there is none).
+  final List<String> shown;
+
+  /// The names a `hide` combinator removes (empty when there is none).
+  final List<String> hidden;
+
+  /// Whether [name] may come from this import, combinators applied.
+  bool exposes(String name) =>
+      !hidden.contains(name) && (shown.isEmpty || shown.contains(name));
+}
+
 /// One annotated declaration: its name, kind, fields and decorators.
 ///
 /// [methods] carries every method of an annotated class with its own
@@ -51,7 +84,9 @@ class $DecoratorField {
 /// (`@ZfaPhase` on a durable phase method) is read through the same analyzer
 /// pass as the class-level ones. [origin] is the source path the node was
 /// scanned from, when one is known: an emitter that must import the annotated
-/// library resolves it against this.
+/// library resolves it against this. [imports] is that library's import table,
+/// so an emitter referencing a type declared elsewhere resolves its URI
+/// instead of assuming the annotated library declares everything.
 class DecoratorAST {
   const DecoratorAST({
     required this.name,
@@ -60,6 +95,7 @@ class DecoratorAST {
     this.methods = const [],
     this.kind = DecoratorKind.classDeclaration,
     this.origin,
+    this.imports = const <DecoratorImport>[],
   });
 
   /// The annotated declaration's source name.
@@ -81,6 +117,9 @@ class DecoratorAST {
   /// The source path this node was scanned from, or null for an in-memory
   /// scan. Paths are as the caller spelled them (repo-relative in a pipeline).
   final String? origin;
+
+  /// The scanned library's import directives, in source order.
+  final List<DecoratorImport> imports;
 
   /// Every decorator name, in source order.
   Iterable<String> get annotationNames => decorators.map((d) => d.name);
