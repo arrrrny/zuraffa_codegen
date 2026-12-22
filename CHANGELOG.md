@@ -2,7 +2,7 @@
 
 ### Fixed
 
-- Kernel emitters import `zuraffa_flutter` only when it is a production dependency, restoring pure-Dart kernel imports for generated apps (#1341, PR #1342).
+- Kernel emitters always import the pure `package:zuraffa/zuraffa.dart` aggregate, never the `zuraffa_flutter` facade, restoring pure-Dart kernel imports for generated apps (#1341, PR #1342).
 
 ## [8.0.0-dev.58] - 2026-12-21
 
