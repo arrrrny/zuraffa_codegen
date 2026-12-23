@@ -137,7 +137,13 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// Then back to 72 by the mutation ratchet (this PR, `mutation-ratchet/auto`):
 /// three files were promoted from `mutation-scope-exempt.txt` into
 /// `mutation-scope.xml`, so entry count 75 -> 72.
-const int mutationBacklogBudget = 72;
+///
+/// Then to 74 by the X-Ray seam split (zuraffa_codegen#868): the UI probes and
+/// the client transports moved out of `xray_seam_factory.dart` into their own
+/// parts, which the same `test/app` suites pin. The library was already
+/// exempt, so this is entry bookkeeping over the same survivor backlog, not
+/// new unswept logic.
+const int mutationBacklogBudget = 74;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
