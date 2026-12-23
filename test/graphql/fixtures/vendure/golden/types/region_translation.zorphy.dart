@@ -911,7 +911,11 @@ abstract final class RegionTranslationFields {
 
 /// The reflection-free descriptor for [RegionTranslation] (issue #251).
 final class _RegionTranslationDescriptor
-    implements ZorphySingleKeyDescriptor<RegionTranslation> {
+    implements
+        ZorphySingleKeyDescriptor<RegionTranslation>,
+        ZorphyPatchWireDecodable<RegionTranslation>,
+        ZorphyKeyMapDigestible<RegionTranslation>,
+        ZorphySingleKeyDigestible<RegionTranslation> {
   const _RegionTranslationDescriptor._();
 
   String get typeName {
@@ -962,6 +966,13 @@ final class _RegionTranslationDescriptor
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(Object key) {
+    if (key is! String) {
+      throw ArgumentError.value(key, 'id', 'expected String');
+    }
+    return _keySegment('id', key);
   }
 
   Object? keyComponent(RegionTranslation entity, String field) {
@@ -1051,6 +1062,30 @@ final class _RegionTranslationDescriptor
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return RegionTranslation.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<RegionTranslation>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return RegionTranslationPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<RegionTranslation>>>(
+          (value) => BoundaryOk<ZorphyPatch<RegionTranslation>>(value),
+          (error) => BoundaryErr<ZorphyPatch<RegionTranslation>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(_keySegment('id', value)),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Object principalKeyOf(RegionTranslation entity) {
