@@ -390,6 +390,12 @@ List<String> _conventionTail(
 /// The private wire normalizer every generated `extractIdentity` entry runs
 /// through.
 ///
+/// It is a static member of the generated task class, never a library-level
+/// helper: `register<Name>DurableTask` is the one function a durable library
+/// legitimately puts at library scope (ZFC-022 #25), and a second top-level
+/// declaration is indistinguishable from an instance member that leaked out
+/// of its class.
+///
 /// An identity field's static type is not visible to the generator: it lives
 /// on the task input, a type the annotated declaration only names. So the
 /// normalization is by RUNTIME shape, which is also the only form that covers
@@ -413,6 +419,7 @@ List<String> _conventionTail(
 Method identityWireValue() => Method(
   (m) => m
     ..name = '_zfaIdentityWireValue'
+    ..static = true
     ..returns = refer('Object?')
     ..lambda = true
     ..requiredParameters.add(

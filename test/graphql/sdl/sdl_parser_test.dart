@@ -273,5 +273,53 @@ type Query {
       expect(query.fields.single.name, 'old');
       expect(query.fields.single.isDeprecated, isTrue);
     });
+
+    test('rejects an unknown schema root', () {
+      expect(
+        () => SdlParser.parse('schema { bogus: Query }\ntype Query { id: ID }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains('Unknown schema root'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a type declared more than once', () {
+      expect(
+        () => SdlParser.parse('type Query { id: ID }\ntype Query { id: ID }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains('more than once'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a schema root the document never declares', () {
+      expect(
+        () =>
+            SdlParser.parse('schema { query: Missing }\ntype Query { id: ID }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains('Missing'),
+          ),
+        ),
+      );
+    });
+
+    test('parses a directive definition with its locations', () {
+      final schema = SdlParser.parse(
+        'directive @tag(reason: String) repeatable on FIELD | QUERY\n'
+        'type Query { id: ID }',
+      );
+      expect(schema.getQueryType()!.name, 'Query');
+    });
   });
 }
