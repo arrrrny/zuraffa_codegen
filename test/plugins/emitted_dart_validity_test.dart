@@ -160,14 +160,11 @@ void main() {
     });
 
     test('only durable task-registry helpers live at library scope', () {
-      // A durable use case legitimately needs two top-level helpers: the
-      // registration hook the Layer 3 bootstrap calls for `resumeAll`
-      // (ZFC-022 #25), and the private wire normalizer every identity entry
-      // runs through (#1363). Anything else at library scope still means an
-      // instance member leaked out of its class.
-      final helper = RegExp(
-        r'^(register\w+DurableTask|_zfaIdentityWireValue)$',
-      );
+      // A durable use case legitimately needs one top-level helper so the
+      // Layer 3 bootstrap can register it for `resumeAll` (ZFC-022 #25).
+      // Anything else at library scope still means an instance member leaked
+      // out of its class.
+      final helper = RegExp(r'^register\w+DurableTask$');
       for (final entry in emitted.entries) {
         // A generated TEST file legitimately has a top-level `main`; the
         // invariant is about production libraries leaking instance members.
