@@ -1,3 +1,11 @@
+## [8.0.0-dev.61] - 2026-12-23
+
+### Changed
+
+- Align with the 8.0.0-dev.61 framework line: `zorphy`/`zorphy_annotation`
+  ^3.11.1, `zuraffa_core` ^8.0.0-dev.61, `zuraffa_mutation_gate` 0.18.6 and
+  `zuraffa_mutation_test` 2.0.4.
+
 ## [8.0.0-dev.60] - 2026-12-22
 
 ### Changed

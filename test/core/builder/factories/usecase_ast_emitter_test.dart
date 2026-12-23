@@ -435,7 +435,10 @@ void main() {
           '      },',
         ),
       );
-      expect(source, contains('Object? _zfaIdentityWireValue(Object? value)'));
+      expect(
+        source,
+        contains('static Object? _zfaIdentityWireValue(Object? value)'),
+      );
     });
 
     test(
@@ -923,7 +926,7 @@ void main() {
       expect(execute.returns?.symbol, 'Future');
     });
 
-    test('a durable spec builds one class and its top-level helpers', () {
+    test('a durable spec builds one class and its registry helper', () {
       final library = emitter.buildLibrary(durableSpec());
 
       final classes = library.body.whereType<cb.Class>().toList();
@@ -932,21 +935,16 @@ void main() {
       expect(classes, hasLength(1));
       expect(classes.single.name, 'ProcessRefundUseCase');
       expect(classes.single.extend?.symbol, 'ZfaDurableUseCase');
-      expect(functions, hasLength(2));
-      expect(
-        functions.map((function) => function.name),
-        containsAll(<String>[
-          'registerProcessRefundDurableTask',
-          '_zfaIdentityWireValue',
-        ]),
+      expect(functions, hasLength(1));
+      expect(functions.single.name, 'registerProcessRefundDurableTask');
+      expect(functions.single.returns?.symbol, 'void');
+      // The identity normalizer is a static member of the task class, never a
+      // second top-level declaration: only the registry helper is library
+      // scope.
+      final identity = classes.single.methods.singleWhere(
+        (method) => method.name == '_zfaIdentityWireValue',
       );
-      expect(
-        functions
-            .singleWhere((f) => f.name == 'registerProcessRefundDurableTask')
-            .returns
-            ?.symbol,
-        'void',
-      );
+      expect(identity.static, isTrue);
     });
 
     test('every emitted library parses without diagnostics', () {
@@ -990,24 +988,27 @@ void main() {
       }
     });
 
-    test(
-      'the emitted durable declarations are one class and two functions',
-      () {
-        final parsed = parseString(
-          content: emitter.emit(durableSpec()),
-          throwIfDiagnostics: false,
-        );
+    test('the emitted durable declarations are one class and one function', () {
+      final parsed = parseString(
+        content: emitter.emit(durableSpec()),
+        throwIfDiagnostics: false,
+      );
 
-        expect(
-          parsed.unit.declarations.whereType<ClassDeclaration>(),
-          hasLength(1),
-        );
-        expect(
-          parsed.unit.declarations.whereType<FunctionDeclaration>(),
-          hasLength(2),
-        );
-      },
-    );
+      final classes = parsed.unit.declarations
+          .whereType<ClassDeclaration>()
+          .toList();
+      expect(classes, hasLength(1));
+      expect(
+        parsed.unit.declarations.whereType<FunctionDeclaration>(),
+        hasLength(1),
+      );
+      final identity = classes.single.body.members
+          .whereType<MethodDeclaration>()
+          .singleWhere(
+            (method) => method.name.lexeme == '_zfaIdentityWireValue',
+          );
+      expect(identity.isStatic, isTrue);
+    });
   });
 
   group('ZFA009 hygiene parity', () {

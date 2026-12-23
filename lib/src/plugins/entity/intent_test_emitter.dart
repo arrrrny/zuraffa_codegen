@@ -101,15 +101,7 @@ class IntentTestEmitter {
 
   /// The group of the hierarchy rooted at [root].
   Code _hierarchyGroup(String root, List<IntentTestTarget> nodes) {
-    final implemented = <String>{
-      for (final node in nodes)
-        if (node.implementsType != null) node.implementsType!,
-    };
-    // A dispatch node emits a `fromWire` that reads the discriminator tag; a
-    // concrete leaf's never does. Subtypes may be declared outside [nodes], so
-    // the node's own declaration counts too.
-    bool dispatches(IntentTestTarget node) =>
-        node.declaresSubTypes || implemented.contains(node.name);
+    final implemented = _implementedTypes(nodes);
     final byName = <String, IntentTestTarget>{
       for (final node in nodes) node.name: node,
     };
@@ -117,20 +109,86 @@ class IntentTestEmitter {
     // reach a non-intent archetype in the same request, and only intents are
     // passed here. Tolerating the miss keeps the group emitting.
     final rootNode = byName[root];
-    final sealedRoot = rootNode != null && dispatches(rootNode);
-    final leaves = <IntentTestTarget>[
-      for (final node in nodes)
-        if (!dispatches(node)) node,
-    ];
+    final sealedRoot = rootNode != null && _dispatches(rootNode, implemented);
     final tests = <Code>[
       if (rootNode != null && rootNode.hasDescriptor)
         _rootContractTest(rootNode),
       for (final node in nodes)
-        if (!dispatches(node)) ..._leafTests(node, sealedRoot: sealedRoot),
-      if (rootNode != null) ..._codecTests(rootNode, leaves),
+        if (!_dispatches(node, implemented))
+          ..._leafTests(node, sealedRoot: sealedRoot),
     ];
     return _ref('group').call([literalString(root), _closure(tests)]).statement;
   }
+
+  /// The library of the test paired with the reaction-intent codec.
+  ///
+  /// The codec is emitted at the data boundary, away from the intent family,
+  /// so the test imports both: [codecImport] names the codec, [intentImport]
+  /// the family whose `<Leaf>MockData` seeds every round-trip row. [root] is
+  /// the family's sealed root and [nodes] its intent nodes (root included).
+  Library codecTestLibrary({
+    required String codecImport,
+    required String intentImport,
+    required IntentTestTarget root,
+    required List<IntentTestTarget> nodes,
+    bool flutter = false,
+  }) {
+    return Library(
+      (b) => b
+        ..directives.addAll([
+          Directive.import(codecImport),
+          Directive.import(intentImport),
+          Directive.import(
+            flutter
+                ? 'package:flutter_test/flutter_test.dart'
+                : 'package:test/test.dart',
+          ),
+        ])
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block(
+                (block) => block
+                  ..statements.add(
+                    _ref('group').call([
+                      literalString(root.name),
+                      _closure(_codecTests(root, _leavesOf(nodes))),
+                    ]).statement,
+                  ),
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The concrete leaves of [nodes].
+  ///
+  /// The same dispatch test the hierarchy group applies: a node that declares
+  /// subtypes, or that another node implements, is a dispatch root, not a
+  /// leaf.
+  List<IntentTestTarget> _leavesOf(List<IntentTestTarget> nodes) {
+    final implemented = _implementedTypes(nodes);
+    return [
+      for (final node in nodes)
+        if (!_dispatches(node, implemented)) node,
+    ];
+  }
+
+  /// The supertypes implemented by [nodes].
+  Set<String> _implementedTypes(List<IntentTestTarget> nodes) => {
+    for (final node in nodes)
+      if (node.implementsType != null) node.implementsType!,
+  };
+
+  /// Whether [node] dispatches to subtypes instead of being a concrete leaf.
+  ///
+  /// A dispatch node emits a `fromWire` that reads the discriminator tag; a
+  /// concrete leaf's never does. Subtypes may be declared outside [nodes], so
+  /// the node's own declaration counts too.
+  bool _dispatches(IntentTestTarget node, Set<String> implemented) =>
+      node.declaresSubTypes || implemented.contains(node.name);
 
   /// The root row: the sealed root's descriptor carries the hierarchy wire
   /// contract (declared identity, baseline replay decision, discriminator).
