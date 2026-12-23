@@ -1,0 +1,175 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
+
+/// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
+///
+/// The emitter is a pure function of a [Manifest] to the testing surface of
+/// `package:zuraffa_flutter`: the entrypoint barrel, the backend-agnostic E2E
+/// API, the in-process `flutter_test` backend, the live VM-service backend and
+/// the generated suite that runs one E2E function against both. The emitted
+/// tree itself is proven by `flutter_bridges_compiles_clean_test` (analyze)
+/// and by the generated suite (`flutter test`, run in the zuraffa_flutter
+/// checkout); this suite pins what the emitter says and that it is
+/// deterministic.
+void main() {
+  const manifest = Manifest(
+    coreVersion: '8.0.0-dev.1',
+    publicSurface: <String>[],
+    capabilities: <CapabilityDescriptor>[],
+    bridges: <WidgetBridgeDescriptor>[],
+  );
+
+  Map<String, String> emitMap(Manifest m) => {
+    for (final op in const ZuraffaFlutterTestingEmitter().emit(m))
+      op.path: op.content!,
+  };
+
+  group('ZuraffaFlutterTestingEmitter', () {
+    test('emits the testing entrypoint, both backends and their suite', () {
+      final paths = const ZuraffaFlutterTestingEmitter()
+          .emit(manifest)
+          .map((op) => op.path)
+          .toList();
+      expect(paths, orderedEquals(<String>[...paths]..sort()));
+      expect(
+        paths,
+        orderedEquals(<String>[
+          'lib/src/testing/zfa_e2e_driver.dart',
+          'lib/src/testing/zfa_vm_service_e2e_driver.dart',
+          'lib/src/testing/zfa_widget_e2e_driver.dart',
+          'lib/zuraffa_flutter_testing.dart',
+          'test/testing/zfa_e2e_driver_test.dart',
+        ]),
+      );
+    });
+
+    test('the entrypoint exports the API and both backends', () {
+      final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
+      expect(barrel, contains("export 'src/testing/zfa_e2e_driver.dart';"));
+      expect(
+        barrel,
+        contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+      );
+      expect(
+        barrel,
+        contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),
+      );
+    });
+
+    test('the API declares the state plane and the UI plane', () {
+      final api = emitMap(manifest)['lib/src/testing/zfa_e2e_driver.dart']!;
+      for (final member in <String>[
+        'describe',
+        'seedStore<T>',
+        'queryStore<T>',
+        'dispatch',
+        'navigate',
+        'waitForTaskIdle',
+        'abstract interface class ZfaE2eDriver',
+        'abstract interface class ZfaE2eUi',
+        'Future<ZfaE2eNode> tree',
+        'Future<ZfaE2eTreeDiff> diff',
+        'Future<ZfaE2eNode> waitFor',
+        'Future<String?> readText',
+        'Future<void> tap',
+        'Future<void> enterText',
+        'Future<void> toggle',
+        'Future<void> select',
+        'Future<void> scrollTo',
+        'Future<void> waitIdle',
+      ]) {
+        expect(api, contains(member), reason: 'the API is missing $member');
+      }
+    });
+
+    test('the widget backend takes a WidgetTester and in-process probes', () {
+      final widget = emitMap(
+        manifest,
+      )['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+      expect(widget, contains('ZfaWidgetE2eDriver('));
+      expect(widget, contains('WidgetTester tester'));
+      expect(widget, contains('ZfaE2eProbe? probes'));
+      expect(widget, contains('extends ZfaE2eChannelDriver'));
+    });
+
+    test('the VM backend connects from either URI form', () {
+      final vm = emitMap(
+        manifest,
+      )['lib/src/testing/zfa_vm_service_e2e_driver.dart']!;
+      expect(vm, contains('static Future<ZfaVmServiceE2eDriver> connect('));
+      expect(vm, contains('Uri vmServiceUri'));
+      expect(vm, contains('Uri zfaVmServiceWebSocketUri('));
+      expect(vm, contains("case 'http':"));
+      expect(vm, contains("case 'ws':"));
+      expect(vm, contains('selectMainFlutterIsolate'));
+      expect(vm, contains('static Future<ZfaVmServiceE2eDriver> launch('));
+      expect(vm, contains('zfaVmServiceUriFromFlutterRunOutput'));
+    });
+
+    test('a timeout carries route, contract ids and pending tasks', () {
+      final api = emitMap(manifest)['lib/src/testing/zfa_e2e_driver.dart']!;
+      expect(api, contains('final class ZfaE2eTimeout implements Exception'));
+      expect(api, contains('final String? route;'));
+      expect(api, contains('final List<String> visibleContractIds;'));
+      expect(api, contains('final List<String> pendingTasks;'));
+      expect(api, contains("'  route: "));
+      expect(api, contains("'  visible contractIds: "));
+      expect(api, contains("'  pending tasks: "));
+    });
+
+    test('the generated suite runs one E2E function against both backends', () {
+      final suite = emitMap(manifest)['test/testing/zfa_e2e_driver_test.dart']!;
+      expect(suite, contains('Future<void> _runE2eSuite(ZfaE2eDriver driver)'));
+      expect(suite, contains('_runE2eSuite(await _widgetBackend(tester));'));
+      expect(suite, contains('_runE2eSuite(await _vmBackend(tester));'));
+      expect(
+        suite,
+        contains('ZfaVmServiceE2eDriver.withClient(_FakeVmClient('),
+      );
+    });
+
+    test('no emitted driver waits with Future.delayed', () {
+      emitMap(manifest).forEach((path, content) {
+        expect(
+          content,
+          isNot(contains('Future.delayed')),
+          reason:
+              '$path waits on wall-clock time; the driver waits deterministically '
+              '(pumping frames, or an app-side wait extension)',
+        );
+      });
+    });
+
+    test('every emitted Dart file parses and carries the proof.v2 header', () {
+      emitMap(manifest).forEach((path, content) {
+        expect(
+          content,
+          startsWith('// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'),
+          reason: '$path is missing the GENERATED header',
+        );
+        expect(
+          content,
+          contains(
+            '// proof.v2 | package:zuraffa_flutter | layer:3 | '
+            'source:zuraffa_core@8.0.0-dev.1',
+          ),
+          reason: '$path is missing the proof.v2 provenance line',
+        );
+        expect(
+          parseString(
+            content: content,
+            throwIfDiagnostics: false,
+          ).errors.isEmpty,
+          isTrue,
+          reason: '$path does not parse',
+        );
+      });
+    });
+
+    test('emission is byte-deterministic', () {
+      expect(emitMap(manifest), emitMap(manifest));
+    });
+  });
+}

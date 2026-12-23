@@ -19,8 +19,9 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         '///\n'
         '/// The request is `{"action":…,"target":<contractId>,…}` with\n'
         '/// `action` one of `tap`, `longPress`, `enterText`, `toggle`,\n'
-        '/// `select`, `slide`, `scrollIntoView` or `waitFor`; every other key\n'
-        '/// is the action\'s own payload and travels unchanged. The answer is\n'
+        '/// `select`, `slide`, `scrollIntoView`, `waitFor` or `waitIdle`; every\n'
+        '/// other key is the action\'s own payload and travels unchanged. The\n'
+        '/// answer is\n'
         '/// the hook\'s own outcome under `result`.',
       )
       ..body = Code(
@@ -39,7 +40,7 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         "  final action = _stringField(request, 'action');\n"
         '  const actions = <String>{\n'
         "    'tap', 'longPress', 'enterText', 'toggle',\n"
-        "    'select', 'slide', 'scrollIntoView', 'waitFor',\n"
+        "    'select', 'slide', 'scrollIntoView', 'waitFor', 'waitIdle',\n"
         '  };\n'
         '  if (!actions.contains(action)) {\n'
         '    throw AppFailure.boundaryViolation(\n'

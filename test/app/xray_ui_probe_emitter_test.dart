@@ -41,6 +41,7 @@ void main() {
         'slide',
         'scrollIntoView',
         'waitFor',
+        'waitIdle',
       ]) {
         expect(source, contains("'$action'"), reason: '$action is allowed');
       }

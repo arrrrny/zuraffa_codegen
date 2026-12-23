@@ -1,0 +1,438 @@
+part of 'zuraffa_flutter_testing.dart';
+
+extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
+  String _vmFile(String coreVersion) => _file(
+    coreVersion,
+    _library(
+      [
+        Directive.import('dart:async'),
+        Directive.import('dart:convert'),
+        Directive.import('dart:io'),
+        Directive.import('package:flutter/foundation.dart'),
+        Directive.import('package:vm_service/vm_service.dart', as: 'vm'),
+        Directive.import('package:vm_service/vm_service_io.dart', as: 'vm_io'),
+        Directive.import('zfa_e2e_driver.dart'),
+      ],
+      [
+        _isolateRecordClass(),
+        _vmClientInterface(),
+        _liveVmClientClass(),
+        _vmDriverClass(),
+        _webSocketUriFunction(),
+        _flutterRunUriFunction(),
+        _selectIsolateFunction(),
+      ],
+    ),
+  );
+
+  Class _isolateRecordClass() => _finalClass(
+    'ZfaVmIsolate',
+    docs: [
+      '/// One isolate the VM service reports, narrowed to what selection needs.',
+    ],
+    constructors: [
+      _constructor(
+        constant: true,
+        required: [_thisNamed('id', required: true)],
+        optional: [
+          _thisNamed('name'),
+          _thisNamed('extensionRPCs', defaultTo: 'const <String>[]'),
+        ],
+      ),
+    ],
+    fields: [
+      _field(
+        'id',
+        'String',
+        docs: ['/// The isolate id, e.g. `isolates/123`.'],
+      ),
+      _field('name', 'String?', docs: ['/// The isolate\'s own name.']),
+      _field(
+        'extensionRPCs',
+        'List<String>',
+        docs: ['/// The service extensions registered in the isolate.'],
+      ),
+    ],
+    methods: [
+      _method(
+        'toString',
+        returns: 'String',
+        annotations: ['override'],
+        body: r"""    return 'ZfaVmIsolate($id, name: $name)';""",
+      ),
+    ],
+  );
+
+  Class _vmClientInterface() => Class((c) {
+    c
+      ..name = 'ZfaVmServiceClient'
+      ..abstract = true
+      ..modifier = ClassModifier.interface
+      ..docs.addAll([
+        '/// The narrow VM-service surface the driver needs.',
+        '///',
+        '/// Narrow on purpose: the real implementation wraps a live',
+        '/// `VmService`, and a test can answer the same protocol without one.',
+      ]);
+    c.methods.addAll([
+      _method(
+        'isolates',
+        returns: 'Future<List<ZfaVmIsolate>>',
+        docs: ['/// Every isolate the VM currently reports.'],
+      ),
+      _method(
+        'callExtension',
+        returns: 'Future<Map<String, Object?>>',
+        required: [
+          _positional('isolateId', 'String'),
+          _positional('method', 'String'),
+          _positional('args', 'Map<String, Object?>'),
+        ],
+        docs: [
+          '/// Calls [method] in [isolateId] with [args], answering the',
+          '/// extension\'s JSON.',
+        ],
+      ),
+      _method(
+        'close',
+        returns: 'Future<void>',
+        docs: ['/// Releases the connection.'],
+      ),
+    ]);
+  });
+
+  Class _liveVmClientClass() => Class((c) {
+    c
+      ..name = 'LiveVmServiceClient'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('ZfaVmServiceClient'))
+      ..docs.add('/// [ZfaVmServiceClient] over a live [vm.VmService].');
+    c.constructors.add(_constructor(required: [_thisPositional('_service')]));
+    c.fields.add(_field('_service', 'vm.VmService'));
+    c.methods.addAll([
+      _method(
+        'isolates',
+        async: true,
+        returns: 'Future<List<ZfaVmIsolate>>',
+        annotations: ['override'],
+        body: r'''
+    final info = await _service.getVM();
+    final refs = info.isolates ?? const <vm.IsolateRef>[];
+    final result = <ZfaVmIsolate>[];
+    for (final ref in refs) {
+      final id = ref.id;
+      if (id == null) continue;
+      try {
+        final isolate = await _service.getIsolate(id);
+        result.add(
+          ZfaVmIsolate(
+            id: id,
+            name: isolate.name,
+            extensionRPCs:
+                isolate.extensionRPCs ?? const <String>[],
+          ),
+        );
+      } on vm.RPCError {
+        // Service and system isolates refuse getIsolate; they are not
+        // the app isolate, but keep them visible to selection.
+        result.add(ZfaVmIsolate(id: id, name: ref.name));
+      }
+    }
+    return result;''',
+      ),
+      _method(
+        'callExtension',
+        async: true,
+        returns: 'Future<Map<String, Object?>>',
+        annotations: ['override'],
+        required: [
+          _positional('isolateId', 'String'),
+          _positional('method', 'String'),
+          _positional('args', 'Map<String, Object?>'),
+        ],
+        body: r'''
+    final response = await _service.callServiceExtension(
+      method,
+      isolateId: isolateId,
+      args: args,
+    );
+    final json = response.json;
+    if (json == null) return const <String, Object?>{};
+    return Map<String, Object?>.from(json);''',
+      ),
+      _method(
+        'close',
+        async: true,
+        returns: 'Future<void>',
+        annotations: ['override'],
+        body: r'''
+    try {
+      await _service.dispose();
+    } on Object {
+      // The socket may already be gone; closing twice is not a failure.
+    }''',
+      ),
+    ]);
+  });
+
+  Class _vmDriverClass() => Class((c) {
+    c
+      ..name = 'ZfaVmServiceE2eDriver'
+      ..modifier = ClassModifier.final$
+      ..extend = refer('ZfaE2eChannelDriver')
+      ..docs.add('/// The live VM-service backend of [ZfaE2eDriver].');
+    c.constructors.addAll([
+      _constructor(name: '_', required: [_thisPositional('_client')]),
+      Constructor((ctor) {
+        ctor
+          ..name = 'withClient'
+          ..factory = true
+          ..docs.addAll([
+            '/// A driver over an already-built [ZfaVmServiceClient].',
+            '///',
+            '/// The test seam: production connects with [connect], which',
+            '/// owns the socket, the URI normalization and the isolate',
+            '/// discovery this exercises.',
+          ])
+          ..annotations.add(refer('visibleForTesting'))
+          ..requiredParameters.add(_positional('client', 'ZfaVmServiceClient'))
+          ..body = Code('return ZfaVmServiceE2eDriver._(client);');
+      }),
+    ]);
+    c.fields.addAll([
+      _field('_client', 'ZfaVmServiceClient'),
+      _mutableField('_isolateId', 'String?'),
+      _mutableField('_process', 'Process?'),
+      _mutableField('_stdout', 'StreamSubscription<String>?'),
+      _mutableField('_stderr', 'StreamSubscription<String>?'),
+    ]);
+    c.methods.addAll([
+      _method(
+        'connect',
+        static: true,
+        async: true,
+        returns: 'Future<ZfaVmServiceE2eDriver>',
+        required: [_positional('vmServiceUri', 'Uri')],
+        optional: [
+          _named(
+            'timeout',
+            'Duration',
+            defaultTo: 'const Duration(seconds: 30)',
+          ),
+        ],
+        docs: [
+          '/// Attaches to the app whose VM service is at [vmServiceUri].',
+          '///',
+          '/// [vmServiceUri] is either form the tooling prints: the',
+          '/// `http://…/` URI of a `flutter run` banner or the',
+          '/// `ws://…/ws` URI a tool connects with. Both normalize to the',
+          '/// same WebSocket endpoint ([zfaVmServiceWebSocketUri]).',
+        ],
+        body: r'''
+    final webSocketUri = zfaVmServiceWebSocketUri(vmServiceUri);
+    final service = await vm_io
+        .vmServiceConnectUri(webSocketUri.toString())
+        .timeout(timeout);
+    return ZfaVmServiceE2eDriver._(LiveVmServiceClient(service));''',
+      ),
+      _method(
+        'launch',
+        static: true,
+        async: true,
+        returns: 'Future<ZfaVmServiceE2eDriver>',
+        optional: [
+          _named('executable', 'String', defaultTo: "'flutter'"),
+          _named('device', 'String', defaultTo: "'linux'"),
+          _named('arguments', 'List<String>', defaultTo: 'const <String>[]'),
+          _named(
+            'timeout',
+            'Duration',
+            defaultTo: 'const Duration(minutes: 2)',
+          ),
+          _named('onOutput', 'void Function(String line)?'),
+        ],
+        docs: [
+          '/// Starts `flutter run`, parses its VM service URI and attaches.',
+          '///',
+          '/// [arguments] are appended after `run -d <device>`, so a caller',
+          '/// can pass `--target`, `--flavor` or a dart define. Every output',
+          '/// line is forwarded to [onOutput]. The driver owns the process:',
+          '/// [close] kills it.',
+        ],
+        body: r'''
+    final process = await Process.start(executable, <String>[
+      'run',
+      '-d',
+      device,
+      ...arguments,
+    ]);
+    final uri = Completer<Uri>();
+    final stdoutLines = process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    final stderrLines = process.stderr.transform(utf8.decoder);
+    final stdout = stdoutLines.listen((line) {
+      onOutput?.call(line);
+      final parsed = zfaVmServiceUriFromFlutterRunOutput(line);
+      if (parsed != null && !uri.isCompleted) uri.complete(parsed);
+    });
+    final stderr = stderrLines.listen((chunk) {
+      onOutput?.call(chunk.trimRight());
+    });
+    try {
+      final vmServiceUri = await uri.future.timeout(timeout);
+      final driver = await connect(vmServiceUri, timeout: timeout);
+      return driver
+        .._process = process
+        .._stdout = stdout
+        .._stderr = stderr;
+    } on Object {
+      await stdout.cancel();
+      await stderr.cancel();
+      process.kill();
+      rethrow;
+    }''',
+      ),
+      _method(
+        'call',
+        async: true,
+        returns: 'Future<Map<String, Object?>>',
+        annotations: ['override'],
+        required: [_positional('extension', 'String')],
+        optional: [
+          _optional(
+            'request',
+            'Map<String, Object?>',
+            defaultTo: 'const <String, Object?>{}',
+          ),
+        ],
+        body: r'''
+    final isolateId = await _isolate();
+    return _client.callExtension(
+      isolateId,
+      'ext.zuraffa.$extension',
+      request,
+    );''',
+      ),
+      _method(
+        '_isolate',
+        async: true,
+        returns: 'Future<String>',
+        body: r'''
+    final cached = _isolateId;
+    if (cached != null) return cached;
+    final isolates = await _client.isolates();
+    final selected = selectMainFlutterIsolate(isolates);
+    if (selected == null) {
+      throw ZfaE2eUnavailable(
+        'discoverMainFlutterIsolate',
+        'the VM reports no Flutter isolate ($isolates): start the app in '
+        'debug mode so its main isolate registers ext.zuraffa.* or '
+        'ext.flutter.*',
+      );
+    }
+    return _isolateId = selected;''',
+      ),
+      _method(
+        'close',
+        async: true,
+        returns: 'Future<void>',
+        annotations: ['override'],
+        body: r'''
+    await _stdout?.cancel();
+    await _stderr?.cancel();
+    _stdout = null;
+    _stderr = null;
+    _process?.kill();
+    _process = null;
+    await _client.close();''',
+      ),
+    ]);
+  });
+
+  Method _webSocketUriFunction() => _method(
+    'zfaVmServiceWebSocketUri',
+    returns: 'Uri',
+    required: [_positional('uri', 'Uri')],
+    docs: [
+      '/// The WebSocket endpoint of [uri], accepting either VM service form.',
+      '///',
+      '/// `http(s)` maps to `ws(s)` and the path is completed to `<auth>/ws`;',
+      '/// a URI that already ends in `/ws` is kept as is.',
+    ],
+    body: r'''
+  final String scheme;
+  switch (uri.scheme) {
+    case 'ws':
+      scheme = 'ws';
+    case 'wss':
+      scheme = 'wss';
+    case 'http':
+      scheme = 'ws';
+    case 'https':
+      scheme = 'wss';
+    default:
+      throw ArgumentError.value(
+        uri,
+        'vmServiceUri',
+        'must be an http(s) or ws(s) VM Service URI',
+      );
+  }
+  final path = uri.path;
+  final normalized = path.endsWith('/ws')
+      ? path
+      : '${path.endsWith('/') ? path : '$path/'}ws';
+  return uri.replace(scheme: scheme, path: normalized);''',
+  );
+
+  Method _flutterRunUriFunction() => _method(
+    'zfaVmServiceUriFromFlutterRunOutput',
+    returns: 'Uri?',
+    required: [_positional('line', 'String')],
+    docs: [
+      '/// The VM service URI in one `flutter run` output line, or `null`.',
+    ],
+    body: r'''
+  final match = RegExp(
+    r'A Dart VM Service .* is available at: (\S+)',
+  ).firstMatch(line);
+  return match == null ? null : Uri.tryParse(match.group(1)!);''',
+  );
+
+  Method _selectIsolateFunction() => _method(
+    'selectMainFlutterIsolate',
+    returns: 'String?',
+    required: [_positional('isolates', 'Iterable<ZfaVmIsolate>')],
+    docs: [
+      '/// The main Flutter isolate of [isolates], or `null` when there is none.',
+      '///',
+      '/// The order is the app\'s own declarations first, the runtime\'s last:',
+      '/// a `main`-named isolate, then one registering `ext.zuraffa.*`, then',
+      '/// one registering `ext.flutter.*`, then the first isolate that is not',
+      '/// a known service isolate. Deterministic: the input order decides ties.',
+    ],
+    body: r'''
+  final list = isolates.toList(growable: false);
+  if (list.isEmpty) return null;
+  for (final isolate in list) {
+    if (isolate.name == 'main') return isolate.id;
+  }
+  for (final prefix in const <String>['ext.zuraffa.', 'ext.flutter.']) {
+    for (final isolate in list) {
+      if (isolate.extensionRPCs.any((name) => name.startsWith(prefix))) {
+        return isolate.id;
+      }
+    }
+  }
+  const serviceNames = <String>{
+    'vm-service',
+    'kernel-worker',
+    'dartdev',
+    'dds',
+  };
+  for (final isolate in list) {
+    if (!serviceNames.contains(isolate.name)) return isolate.id;
+  }
+  return null;''',
+  );
+}
