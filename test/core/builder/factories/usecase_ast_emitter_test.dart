@@ -429,12 +429,13 @@ void main() {
         source,
         containsIgnoringWhitespace(
           'extractIdentity: (input) => <String, Object?>{\n'
-          "        'deadline': input.deadline,\n"
-          "        'refundId': input.refundId,\n"
-          "        'tenantId': input.tenantId,\n"
+          "        'deadline': _zfaIdentityWireValue(input.deadline),\n"
+          "        'refundId': _zfaIdentityWireValue(input.refundId),\n"
+          "        'tenantId': _zfaIdentityWireValue(input.tenantId),\n"
           '      },',
         ),
       );
+      expect(source, contains('Object? _zfaIdentityWireValue(Object? value)'));
     });
 
     test(
@@ -453,6 +454,13 @@ void main() {
           ),
         );
         expect(source, isNot(contains("'deadline': input.deadline")));
+        expect(
+          source,
+          isNot(contains('_zfaIdentityWireValue')),
+          reason:
+              'a hand-written identityExpression does not use the helper, '
+              'and an unused private function fails --fatal-infos',
+        );
       },
     );
 
@@ -915,7 +923,7 @@ void main() {
       expect(execute.returns?.symbol, 'Future');
     });
 
-    test('a durable spec builds one class and one top-level helper', () {
+    test('a durable spec builds one class and its top-level helpers', () {
       final library = emitter.buildLibrary(durableSpec());
 
       final classes = library.body.whereType<cb.Class>().toList();
@@ -924,9 +932,21 @@ void main() {
       expect(classes, hasLength(1));
       expect(classes.single.name, 'ProcessRefundUseCase');
       expect(classes.single.extend?.symbol, 'ZfaDurableUseCase');
-      expect(functions, hasLength(1));
-      expect(functions.single.name, 'registerProcessRefundDurableTask');
-      expect(functions.single.returns?.symbol, 'void');
+      expect(functions, hasLength(2));
+      expect(
+        functions.map((function) => function.name),
+        containsAll(<String>[
+          'registerProcessRefundDurableTask',
+          '_zfaIdentityWireValue',
+        ]),
+      );
+      expect(
+        functions
+            .singleWhere((f) => f.name == 'registerProcessRefundDurableTask')
+            .returns
+            ?.symbol,
+        'void',
+      );
     });
 
     test('every emitted library parses without diagnostics', () {
@@ -971,7 +991,7 @@ void main() {
     });
 
     test(
-      'the emitted durable declarations are exactly one class and one function',
+      'the emitted durable declarations are one class and two functions',
       () {
         final parsed = parseString(
           content: emitter.emit(durableSpec()),
@@ -984,7 +1004,7 @@ void main() {
         );
         expect(
           parsed.unit.declarations.whereType<FunctionDeclaration>(),
-          hasLength(1),
+          hasLength(2),
         );
       },
     );
