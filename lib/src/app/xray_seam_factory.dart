@@ -33,9 +33,11 @@ import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 part 'xray_wire_helpers.dart';
 part 'xray_probe_emitter.dart';
+part 'xray_ui_probe_emitter.dart';
 part 'xray_extension_registrar_emitter.dart';
 part 'xray_state_emitter.dart';
 part 'xray_test_client_emitter.dart';
+part 'xray_test_client_transport_emitter.dart';
 part 'xray_test_suite_emitter.dart';
 part 'xray_test_fixtures.dart';
 
