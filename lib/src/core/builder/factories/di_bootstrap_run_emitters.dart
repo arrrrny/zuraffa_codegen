@@ -422,46 +422,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
     ];
   }
 
-  /// The task runner, idempotency store, intent registry, WAL journal and
-  /// supervisor, each built from the single-owner storage opened above.
-  ///
-  /// ONE owner identity for the process (#347): both lease-holding seams read
-  /// the same `ownerId` string, so a host-supplied `ownerId` reaches them
-  /// together and a diagnostic can correlate the two leases. Without one the
-  /// generated process-owner capability supplies the identity (#877), so two
-  /// processes never collide on a bare pid and no host without procfs derives a
-  /// different id than that capability. The identity is a plain `String`: a
-  /// private `IdempotencyOwnerService` implementation emitted here was a
-  /// `ZFA002` finding on the generated facade (arrrrny/zuraffa_codegen#1179).
-  List<String> _runtimeWiringStatements() => <String>[
-    '  final processOwnerId = '
-        'ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;',
-    '  final taskRegistry = ZfaTaskRegistry();',
-    '  final taskRunner = taskRunnerForTeardown = ZfaTaskRunner(',
-    '    storage: taskStorage,',
-    '    registry: taskRegistry,',
-    '    ownerId: processOwnerId,',
-    // The host's lease length (#1364): a bootstrapped app is not locked to
-    // the kernel's 30s default, and a long phase renews against this value.
-    '    leaseDuration: leaseDuration,',
-    '    connectivity: connectivity,',
-    '    telemetry: telemetry,',
-    '    retryPolicy: retryPolicy,',
-    '  );',
-    '  final idempotencyStore = ZfaIdempotencyStore(',
-    '    storage: idempotencyStorage,',
-    '    ownerId: processOwnerId,',
-    '  );',
-    '  final intentRegistry = ZfaIntentRegistry();',
-    '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
-    '  final supervisor = ZfaSupervisor(',
-    '    storage: journalStorage,',
-    '    registry: intentRegistry,',
-    '    journal: walJournal,',
-    '  );',
-    '  final registeredTaskNames = <String>{};',
-  ];
-
   /// One instantiation, one registration and one bookkeeping add per durable
   /// use case.
   List<String> _durableUseCaseStatements(DiBootstrapSpec spec) => <String>[

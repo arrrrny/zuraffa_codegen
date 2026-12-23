@@ -49,6 +49,7 @@
     <file>lib/src/core/builder/factories/bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_factory.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_specs.dart</file>
+    <file>lib/src/core/builder/factories/durable_fan_out_helpers.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_helpers.dart</file>
