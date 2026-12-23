@@ -23,10 +23,12 @@ import '../core/plugin_system/plugin_registry.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
 import '../core/transaction/pre_commit_pipeline.dart' show EmptyPlanException;
+import '../plugins/mock/port_spec.dart';
 import '../proof/receipt_verifier.dart';
 import 'check_sandbox.dart';
 import 'make_step.dart';
 import 'plugin_from_step.dart';
+import 'port_spec_resolver.dart';
 import 'type_library_resolver.dart';
 
 /// What one `zfa make` run produced.
@@ -59,6 +61,7 @@ class MakeOutcome {
 typedef MakePluginResolver = ZuraffaCodegenPlugin Function(
   MakeStep step, {
   String? root,
+  Map<String, PortSpec> ports,
 });
 
 /// Runs [steps] against [root].
@@ -87,11 +90,21 @@ Future<MakeOutcome> runMake({
     root: root,
     options: GenerationOptions(dryRun: dryRun),
   );
+  // Resolve capability ports once: the closure and the wiring both read the
+  // verdict (a port must not synthesize an entity dependency).
+  final ports = await resolveMockPorts(
+    targets: [
+      for (final step in steps)
+        if (step.plugin == 'mock' && step.target != null) step.target!,
+    ],
+    root: root,
+  );
   final closure = await _withCapabilityClosure(
     steps,
     registry: registry,
     withDeps: withDeps,
     root: root,
+    ports: ports,
   );
   final ordered = _order(closure.steps, registry: registry);
   final packageName = GenerationContext.packageNameOf(context.pubspec);
@@ -109,7 +122,7 @@ Future<MakeOutcome> runMake({
     context.store.set(plannedOutputPathsKey, <String>{
       for (final operation in operations) operation.path,
     });
-    final plugin = pluginResolver(step, root: root);
+    final plugin = pluginResolver(step, root: root, ports: ports);
     final plan = await plugin.plan(context);
     // A closure-synthesized step exists only to satisfy a capability. Its
     // planned creates that already exist on disk are dropped operation by
@@ -273,6 +286,7 @@ _withCapabilityClosure(
   required PluginRegistry registry,
   required bool withDeps,
   required String root,
+  Map<String, PortSpec> ports = const <String, PortSpec>{},
 }) async {
   if (!withDeps) {
     return (
@@ -304,6 +318,13 @@ _withCapabilityClosure(
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
+      // A port is not an entity: never synthesize `entity:<Port>` for it.
+      if (provider == 'entity' &&
+          step.plugin == 'mock' &&
+          step.target != null &&
+          ports.containsKey(step.target)) {
+        continue;
+      }
       final target = dependencyTargetFor(providerId: provider, step: step);
       // The consumer's own tree decides whether the entity dependency is
       // already satisfied: a type it declares is referenced by the generated

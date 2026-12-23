@@ -115,6 +115,80 @@ void main() {
     );
   });
 
+  test('a declared port plans its scripted fake, not a data source', () async {
+    // zuraffa_codegen#1435: `mock:<Port>` names an interface, so the closure
+    // must not synthesize an entity for it and the emitter must plan the
+    // scripted fake plus the shared driver.
+    seedConsumerPackage(temp, types: const ['Placeholder']);
+    final portFile = File('${temp.path}/lib/src/ports/http_transport.dart')
+      ..createSync(recursive: true);
+    portFile.writeAsStringSync('''
+abstract interface class HttpTransport {
+  Future<Result<String, AppFailure>> send(String request, {required ZfaContext context});
+}
+''');
+
+    final outcome = await runMake(
+      steps: [parseStepToken('mock:HttpTransport')],
+      root: temp.path,
+      dryRun: true,
+    );
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(outcome.operations.map((operation) => operation.path), [
+      'lib/src/testing/mock_script.dart',
+      'lib/src/testing/fakes/fake_http_transport.dart',
+    ]);
+    expect(
+      outcome.operations.map((operation) => operation.path),
+      isNot(contains(contains('mock_http_transport_data_source'))),
+    );
+    expect(
+      outcome.diagnostics.join('\n'),
+      isNot(contains('reused existing entity:HttpTransport')),
+    );
+  });
+
+  test('two port steps plan the shared driver once', () async {
+    // The review of #1439: every step plans before the single transaction
+    // commits, so a per-step driver plan stages the same path twice and the
+    // atomic batch rolls back with `duplicate operation in one batch`.
+    seedConsumerPackage(temp, types: const ['Placeholder']);
+    for (final entry in {
+      'http_transport': 'HttpTransport',
+      'storage': 'Storage',
+    }.entries) {
+      File('${temp.path}/lib/src/ports/${entry.key}.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+abstract interface class ${entry.value} {
+  Future<Result<String, AppFailure>> call();
+}
+''');
+    }
+
+    final outcome = await runMake(
+      steps: [
+        parseStepToken('mock:HttpTransport'),
+        parseStepToken('mock:Storage'),
+      ],
+      root: temp.path,
+      withDeps: false,
+    );
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.operations.where(
+        (operation) => operation.path == 'lib/src/testing/mock_script.dart',
+      ),
+      hasLength(1),
+    );
+    expect(
+      outcome.operations.map((operation) => operation.path),
+      contains('lib/src/testing/fakes/fake_storage.dart'),
+    );
+  });
+
   test('the closure reuses an entity that already exists on disk', () async {
     seedConsumerPackage(
       temp,
@@ -1003,9 +1077,9 @@ final class Listing {}
 /// emitter can produce the diagnostics / empty-reason shapes the runner must
 /// handle on a fully-reused step (zuraffa_codegen#547).
 MakePluginResolver _stubEntityResolver(GenerationPlan plan) =>
-    (step, {root}) => step.plugin == 'entity'
+    (step, {root, ports = const {}}) => step.plugin == 'entity'
     ? _StubPlugin(plan: plan)
-    : pluginFromStep(step, root: root);
+    : pluginFromStep(step, root: root, ports: ports);
 
 /// A plugin with a fixed plan.
 class _StubPlugin extends ZuraffaCodegenPlugin {
