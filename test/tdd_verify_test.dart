@@ -652,6 +652,134 @@ void main() {
       );
     });
 
+    group('test-after waiver', () {
+      test('a recorded exact-path waiver accepts a TEST_AFTER row and stays '
+          'visible in the verdict', () {
+        _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+        _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+        _commit(repo, 'test: pin foo');
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          '# accepted test-after\n'
+              'lib/foo.dart  behaviour-preserving move; the red test '
+              'follows in #1234\n',
+        );
+        _commit(repo, 'chore: record waiver');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        expect(audit.passed, isTrue);
+        expect(audit.verdict, Verdict.passWithGaps);
+        final file = audit.files.single;
+        expect(file.evidence, BranchEvidence.testAfter);
+        expect(file.waived, isTrue);
+        expect(file.waiverReason, contains('behaviour-preserving'));
+        expect(file.detail, contains('waived'));
+        expect(file.detail, contains('behaviour-preserving'));
+        expect(
+          audit.evidenceLine,
+          contains('1 waived'),
+          reason: 'a waiver must be visible in the verdict, never silent',
+        );
+      });
+
+      test('a glob waiver records every matching row', () {
+        _write(repo, 'lib/src/legacy/a.dart', 'int a() => 1;\n');
+        _write(repo, 'lib/src/legacy/b.dart', 'int b() => 1;\n');
+        _commit(repo, 'feat: legacy pair');
+        _write(
+          repo,
+          'test/src/legacy/a_test.dart',
+          'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/src/legacy/b_test.dart',
+          'void main() { expect(1, 1); }\n',
+        );
+        _commit(repo, 'test: legacy pair');
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          'lib/src/legacy/*.dart  accepted: the tests landed in the '
+              'follow-up\n',
+        );
+        _commit(repo, 'chore: record waiver');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        expect(audit.files, hasLength(2));
+        expect(audit.files.every((f) => f.waived), isTrue);
+        expect(audit.passed, isTrue);
+      });
+
+      test('an unrecorded red row still fails the branch', () {
+        _write(repo, 'lib/a.dart', 'int a() => 1;\n');
+        _write(repo, 'lib/b.dart', 'int b() => 1;\n');
+        _commit(repo, 'feat: pair');
+        _write(repo, 'test/a_test.dart', 'void main() { expect(1, 1); }\n');
+        _write(repo, 'test/b_test.dart', 'void main() { expect(1, 1); }\n');
+        _commit(repo, 'test: pair');
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          'lib/a.dart  accepted test-after\n',
+        );
+        _commit(repo, 'chore: record waiver');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        expect(audit.passed, isFalse);
+        expect(audit.verdict, Verdict.fail);
+        expect(
+          audit.files.singleWhere((f) => f.source == 'lib/a.dart').waived,
+          isTrue,
+        );
+        expect(
+          audit.files.singleWhere((f) => f.source == 'lib/b.dart').waived,
+          isFalse,
+        );
+      });
+
+      test('a waiver entry with no reason is a misuse error, never a silent '
+          'waive', () {
+        _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+        _write(repo, '.zfa/tdd-waiver.txt', 'lib/foo.dart\n');
+        _commit(repo, 'chore: record waiver');
+
+        expect(
+          () => runBranchAudit(repoRoot: repo.path, base: 'HEAD~2'),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      });
+
+      test('a crashed audit is never waived', () {
+        _write(repo, '.zfa/tdd-waiver.txt', 'lib/foo.dart  accepted\n');
+        _commit(repo, 'chore: record waiver');
+
+        expect(
+          () => runBranchAudit(repoRoot: repo.path, base: 'no-such-ref'),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      });
+
+      test('a non-git directory is never waived by a waiver file', () {
+        final plain = Directory.systemTemp.createTempSync('zfa-not-a-repo-');
+        addTearDown(() => plain.deleteSync(recursive: true));
+        File(p.join(plain.path, '.zfa/tdd-waiver.txt'))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('lib/foo.dart  accepted\n');
+
+        expect(
+          () => runBranchAudit(repoRoot: plain.path, base: 'HEAD'),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      });
+    });
+
     group('non-mirror test layouts', () {
       test(
         'a flat feature suite resolves the test that imports the source',

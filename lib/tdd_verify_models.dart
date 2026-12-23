@@ -115,7 +115,18 @@ class BranchFileAudit {
     required this.sourceCommit,
     required this.testCommit,
     required this.evidence,
+    this.waiverReason,
   });
+
+  /// The same row with its accepted test-after waiver recorded.
+  BranchFileAudit withWaiver(String reason) => BranchFileAudit(
+    source: source,
+    test: test,
+    sourceCommit: sourceCommit,
+    testCommit: testCommit,
+    evidence: evidence,
+    waiverReason: reason,
+  );
 
   /// The changed `lib/` path, relative to the repository root.
   final String source;
@@ -134,19 +145,34 @@ class BranchFileAudit {
   /// What the commit order proves.
   final BranchEvidence evidence;
 
-  /// The one-line verdict this file's row prints.
-  String get detail => switch (evidence) {
-    BranchEvidence.testFirst =>
-      'test commit $testCommit before behaviour commit $sourceCommit ($test)',
-    BranchEvidence.sameCommit =>
-      'test and behaviour in commit $sourceCommit ($test)',
-    BranchEvidence.testAfter =>
-      'behaviour commit $sourceCommit before test commit $testCommit ($test)',
-    BranchEvidence.existingTest =>
-      '$test untouched; behaviour changed in $sourceCommit',
-    BranchEvidence.noTest =>
-      'no paired test for behaviour commit $sourceCommit (expected $test)',
-  };
+  /// The reason recorded in `.zfa/tdd-waiver.txt` for accepting this row, or
+  /// null when it is not waived.
+  final String? waiverReason;
+
+  /// Whether an accepted test-after waiver covers this blocking row.
+  bool get waived => waiverReason != null;
+
+  /// The one-line verdict this file's row prints. A waived row keeps its
+  /// evidence visible and names the reason, so a waiver is never silent.
+  String get detail {
+    final evidenceDetail = switch (evidence) {
+      BranchEvidence.testFirst =>
+        'test commit $testCommit before behaviour commit $sourceCommit ($test)',
+      BranchEvidence.sameCommit =>
+        'test and behaviour in commit $sourceCommit ($test)',
+      BranchEvidence.testAfter =>
+        'behaviour commit $sourceCommit before test commit $testCommit ($test)',
+      BranchEvidence.existingTest =>
+        '$test untouched; behaviour changed in $sourceCommit',
+      BranchEvidence.noTest =>
+        'no paired test for behaviour commit $sourceCommit (expected $test)',
+    };
+    final reason = waiverReason;
+    return reason == null
+        ? evidenceDetail
+        : '${evidence.label} waived ($tddWaiverPath): $reason '
+              '($evidenceDetail)';
+  }
 }
 
 /// The test-first evidence over one branch's own commits.
@@ -166,14 +192,17 @@ class BranchAudit {
   /// One row per changed `lib/` behaviour source, sorted by path.
   final List<BranchFileAudit> files;
 
+  /// Rows accepted by a recorded test-after waiver.
+  List<BranchFileAudit> get waived => files.where((f) => f.waived).toList();
+
   /// `lib/` changes proven test-first.
   int get provenCount => files.where((f) => f.evidence.proven).length;
 
   /// Whether no file blocks (the reverse order, an untouched test, or a
-  /// missing test).
-  bool get passed => files.every((f) => !f.evidence.blocks);
+  /// missing test) unless a recorded waiver accepted it.
+  bool get passed => files.every((f) => !f.evidence.blocks || f.waived);
 
-  /// PASS, PASS_WITH_GAPS (same commit) or FAIL.
+  /// PASS, PASS_WITH_GAPS (same commit or a waived row) or FAIL.
   Verdict get verdict {
     if (!passed) return Verdict.fail;
     if (files.every((f) => f.evidence.proven)) return Verdict.pass;
@@ -181,10 +210,13 @@ class BranchAudit {
   }
 
   /// The record a pull request body carries as its TDD-gate evidence.
-  String get evidenceLine =>
-      'zfa tdd verify --branch: ${verdict.label} '
-      '($provenCount/${files.length} lib file(s) test-first, '
-      'base $base, head $head)';
+  String get evidenceLine {
+    final waivedCount = waived.length;
+    final waivedNote = waivedCount == 0 ? '' : ', $waivedCount waived';
+    return 'zfa tdd verify --branch: ${verdict.label} '
+        '($provenCount/${files.length} lib file(s) test-first$waivedNote, '
+        'base $base, head $head)';
+  }
 }
 
 /// Audits this branch's own commits: for every `lib/` behaviour change, did

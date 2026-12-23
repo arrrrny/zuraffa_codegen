@@ -23,32 +23,17 @@ import 'cli_runner.dart';
 import 'exit_protocol.dart';
 import 'process_manager.dart';
 
-/// The `zfa tdd` family usage.
-const String _tddUsage =
-    'usage: zfa tdd <verify> [arguments]\n'
-    '\n'
-    'verify  audit TDD evidence for a feature, or for this branch (--branch)';
-
-/// The `zfa tdd verify` usage.
-const String _verifyUsage =
-    'usage: zfa tdd verify <feature-dir> [quick|deep|branch] [--no-tasks]\n'
-    '       zfa tdd verify --branch [--base <ref>]\n'
-    '\n'
-    'Audits test-first evidence and prints the record a PR body carries.\n'
-    '\n'
-    '<feature-dir>  a speckit feature directory (spec.md, tdd/test-list.md,\n'
-    '               tdd/cycle-log.md); delegates to the deterministic auditor\n'
-    '  quick        skip the scoped mutation check\n'
-    '  deep         mutate every touched file, not only sources\n'
-    '  branch       restrict the feature audit to the branch\'s commits\n'
-    '  --no-tasks   do not append remediation stubs to tasks.md\n'
-    '  --branch     audit this branch\'s own commits instead: for each lib/\n'
-    '               behaviour change, did its failing test land first?\n'
-    '  --base <ref> the ref --branch audits against (default: origin/HEAD,\n'
-    '               then origin/master, origin/main, master, main)\n'
-    '\n'
-    'Exit codes: 0 evidence passes, 1 a behaviour is test-after or untested,\n'
-    '2 usage error.';
+/// The test-after waiver grammar, shared by the group and verify help.
+///
+/// It lives in [CliCommand.help], not [CliCommand.usage]: the one-line usage
+/// stays renderable in the command table.
+const String _waiverUsage =
+    'Test-after waiver ($tddWaiverPath at the repository root):\n'
+    '  <path-or-glob>  <reason>\n'
+    '  one entry per line, matched against the changed lib/ path (a glob\n'
+    '  may use *, **, ? and [...]); the reason is mandatory. A waived row\n'
+    '  still prints, labelled WAIVED, and no longer fails --branch. Blank\n'
+    '  lines and lines starting with # are ignored.';
 
 /// Builds the `tdd` command group.
 ///
@@ -59,12 +44,14 @@ CliCommand tddCommand({ZfaProcessManager? processManager}) {
   return CliCommand(
     name: 'tdd',
     usage: 'audit test-first evidence (verify)',
+    help: _waiverUsage,
     execute: (results, context) => _runGroup(results, context),
     children: [
       CliCommand(
         name: 'verify',
         usage:
             'audit TDD evidence for a feature, or for this branch (--branch)',
+        help: _waiverUsage,
         configure: _configureVerify,
         acceptsPositionals: true,
         execute: (results, context) => _runVerify(results, context, processes),
@@ -74,10 +61,6 @@ CliCommand tddCommand({ZfaProcessManager? processManager}) {
 }
 
 Future<int> _runGroup(ArgResults results, CliRunContext context) async {
-  if (results['help'] == true) {
-    context.stdout.writeln(_tddUsage);
-    return ExitProtocol.success;
-  }
   throw CliUsageException('tdd: missing subcommand');
 }
 
@@ -99,10 +82,6 @@ Future<int> _runVerify(
   CliRunContext context,
   ZfaProcessManager processes,
 ) async {
-  if (results['help'] == true) {
-    context.stdout.writeln(_verifyUsage);
-    return ExitProtocol.success;
-  }
   const modifierNames = {'quick', 'deep', 'branch'};
   final rest = results.rest;
   final positional = rest.where((a) => !modifierNames.contains(a)).toList();
@@ -178,9 +157,8 @@ void _writeBranchAudit(BranchAudit audit, CliRunContext context) {
     context.stdout.writeln('  no lib/ behaviour changes on this branch');
   }
   for (final file in audit.files) {
-    context.stdout.writeln(
-      '  ${file.evidence.label.padRight(13)} ${file.source}  ${file.detail}',
-    );
+    final label = (file.waived ? 'WAIVED' : file.evidence.label).padRight(13);
+    context.stdout.writeln('  $label ${file.source}  ${file.detail}');
   }
   if (audit.passed) {
     context.stdout.writeln(audit.evidenceLine);
@@ -188,8 +166,8 @@ void _writeBranchAudit(BranchAudit audit, CliRunContext context) {
     context.stderr.writeln(audit.evidenceLine);
     context.stderr.writeln(
       ExitProtocol.fixLine(
-        'record the failing test before the behaviour commit, or add the '
-        'test-after waiver line to the PR body',
+        'record the failing test before the behaviour commit, or record the '
+        'test-after waiver in $tddWaiverPath',
       ),
     );
   }

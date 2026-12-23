@@ -119,6 +119,33 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
 
+### Test-after waivers (`zfa tdd verify --branch`)
+
+`zfa tdd verify --branch` grades each changed `lib/` source by commit order:
+the paired test must land before (or with) the behaviour. When a red row is
+accepted deliberately — a behaviour-preserving move, or a legacy file whose
+test follows in a tracked follow-up — record it in `.zfa/tdd-waiver.txt` at the
+repository root:
+
+```text
+# one entry per line: <path-or-glob>  <reason>
+lib/src/adapters/dws/dws_background_graph.dart  accepted test-after: parser split; test pinned by #1204
+lib/src/legacy/*.dart  legacy surface: each test lands with the file's next change
+```
+
+- The first whitespace-delimited token is a repository-root-relative path or a
+  glob (`*`, `**`, `?`, `[...]`); the rest of the line is the **mandatory**
+  reason.
+- Blank lines and lines starting with `#` are ignored. An entry without a
+  reason, or with an invalid glob, is a usage error.
+- A waived row still prints (labelled `WAIVED`, with its reason and its
+  original evidence) and the verdict counts it, so a waiver is visible, never
+  silent.
+- Waivers apply only to a verdict the audit produced: a crashed audit (an
+  unresolvable `--base`, no git repository) is never waived.
+- The file is read from the checkout, never from the network: the audit stays
+  deterministic and offline.
+
 Migrating from v7? [`doc/capability-ports.md`](doc/capability-ports.md)
 documents the v8 capability-port shape (`*Service` + trailing `ZfaContext` +
 `Result<T, AppFailure>`) and the `ZfaStreamUseCase` progress-streaming pattern
