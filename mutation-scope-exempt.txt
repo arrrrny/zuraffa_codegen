@@ -16,7 +16,6 @@
 # artifact). Removing a line means adding that file to the manifest that owns
 # its tree, and then killing every survivor it brings in.
 #
-lib/src/app/xray_extension_registrar_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_extension_registrar_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_seam_factory.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_seam_factory_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
@@ -46,7 +45,6 @@ lib/src/core/ast/node_finder.dart	widening backlog: 31 measured mutants, unswept
 lib/src/core/builder/code_builder_factory.dart	widening backlog: 32 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/factories/di_bootstrap_container_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/di_bootstrap_core_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
-lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/di_bootstrap_run_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/di_bootstrap_runtime_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_class_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
@@ -88,5 +86,4 @@ lib/src/tdd/mutation_gate/tdd_pairing_auditor.dart	widening backlog: 24 measured
 lib/tdd_verify.dart	widening backlog: 289 measured mutants, unswept until they are killed (#184)
 lib/tdd_verify_audit.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_branch.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
-lib/tdd_verify_models.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_test_graph.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
