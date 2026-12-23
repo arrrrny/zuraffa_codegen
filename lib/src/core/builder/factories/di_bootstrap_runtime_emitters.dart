@@ -40,10 +40,16 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// Oracle Guardrail 3: `ZuraffaAppRunner` may call it before a retry and
   /// `State.dispose()` calls it again, so the second call must be a clean
   /// no-op rather than a double close.
-  /// `dispose` unwinds the started modules in reverse order, closes the sync
-  /// transport hook, disposes the container (the one owner of the hydrated
-  /// adapters and of everything registered on it later), and releases the
-  /// single-owner storage lock.
+  ///
+  /// Shutdown is ordered and bounded (#1364, zuraffa#2574 findings 1-2): the
+  /// module-contributed background schedules are cancelled first, then the
+  /// in-flight durable work drains producers-first ([ZfaReactionBus] ->
+  /// [ZfaSupervisor] -> [ZfaTaskRunner]) under ONE [drainTimeout] deadline, so
+  /// a reaction hop or a dispatch accepted before its drain can still submit a
+  /// task while the runner accepts. Only after the drain do the started
+  /// modules stop, the sync transport close, the container dispose and the
+  /// single-owner storage lock release, so an in-flight task never finishes
+  /// against torn-down dependencies.
   ///
   /// Idempotent: a call while another is in flight is a clean no-op, and a
   /// call after a completed run is one too, so a runner may call it before a
@@ -62,14 +68,9 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// before [_disposed] is set, so an injected failure leaves the bootstrap
   /// retryable exactly as a real close failure does.
   ///
-  /// In-flight durable work settles before the storage closes (#1364):
-  /// [ZfaTaskRunner.drainAndClose], [ZfaSupervisor.drainAndClose] and
-  /// [ZfaReactionBus.drainAndClose] each get [drainTimeout], so a phase, a
-  /// dispatch or a reaction already accepted finishes writing before the lock
-  /// is released. A run that outlives the budget is never torn down
-  /// mid-phase; it keeps running to its own settle, and [drainTimedOut]
-  /// records that the budget expired so a host can tell a clean shutdown from
-  /// a bounded one.
+  /// A run that outlives the budget is never torn down mid-phase; it keeps
+  /// running to its own settle, and [drainTimedOut] records that the budget
+  /// expired so a host can tell a clean shutdown from a bounded one.
   ///
   /// The drain is emitted only for a kernel that declares it
   /// ([kernelShipsDrainAndClose]): the emitter still targets older kernels,
@@ -86,6 +87,41 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '}',
           '_disposing = true;',
           'try {',
+          // A schedule is a producer: a wakeup firing during or after the
+          // drain would submit to a closed runner, so cancel them first.
+          if (kernelShipsBackgroundSchedulerPort(coreVersion)) ...<String>[
+            '  final scheduler = backgroundScheduler;',
+            '  if (scheduler != null) {',
+            '    try {',
+            '      await scheduler.cancelAll(_runContext);',
+            '    } on Object {',
+            '      // Isolated: a scheduler that fails to cancel must not',
+            '      // skip the drain or the storage lock.',
+            '    }',
+            '  }',
+          ],
+          // In-flight durable phases, supervised dispatches and reactions
+          // settle BEFORE the modules and the storage they write through are
+          // closed (#1364). Producers drain before the sink, and the three
+          // drains share ONE deadline: three full timeouts in sequence would
+          // make shutdown take 3 x drainTimeout.
+          if (kernelShipsDrainAndClose(coreVersion)) ...<String>[
+            '  final drainStartedAt = Stopwatch()..start();',
+            '  Duration remainingDrain() {',
+            '    final remaining = drainTimeout - drainStartedAt.elapsed;',
+            '    return remaining.isNegative ? Duration.zero : remaining;',
+            '  }',
+            '  final reactionDrain = await _container.reactionBus',
+            '      .drainAndClose(remainingDrain());',
+            '  final supervisorDrain = await supervisor',
+            '      .drainAndClose(remainingDrain());',
+            '  final taskDrain = await taskRunner',
+            '      .drainAndClose(remainingDrain());',
+            '  drainTimedOut =',
+            '      reactionDrain == ZfaDrainOutcome.timedOut ||',
+            '      supervisorDrain == ZfaDrainOutcome.timedOut ||',
+            '      taskDrain == ZfaDrainOutcome.timedOut;',
+          ],
           '  for (final module in _startedModules.reversed) {',
           '    try {',
           '      await module.stop();',
@@ -104,21 +140,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '      // the container or the storage lock.',
           '    }',
           '  }',
-          // In-flight durable phases, supervised dispatches and reactions
-          // settle BEFORE the storage they write through is closed (#1364):
-          // the runner drains first (a task may still dispatch through the
-          // supervisor), then the supervisor, then the reaction bus. Each
-          // seam is bounded by drainTimeout, and a run that outlives the
-          // budget is never torn down mid-phase (it keeps running to its own
-          // settle) while the close still proceeds.
-          if (kernelShipsDrainAndClose(coreVersion)) ...<String>[
-            '  final taskDrain = await taskRunner.drainAndClose(drainTimeout);',
-            '  final supervisorDrain = await supervisor.drainAndClose(drainTimeout);',
-            '  final reactionDrain = await _container.reactionBus.drainAndClose(drainTimeout);',
-            '  drainTimedOut = taskDrain == ZfaDrainOutcome.timedOut ||',
-            '      supervisorDrain == ZfaDrainOutcome.timedOut ||',
-            '      reactionDrain == ZfaDrainOutcome.timedOut;',
-          ],
           '  Object? containerError;',
           '  StackTrace? containerStack;',
           '  try {',

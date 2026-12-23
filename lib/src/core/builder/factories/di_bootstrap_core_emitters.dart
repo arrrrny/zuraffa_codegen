@@ -307,16 +307,17 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         }),
       )
       // The bounded-shutdown verdict (#1364): set when the drain budget
-      // expired with durable work still in flight. The close proceeds either
-      // way, so a host reads this to tell a clean shutdown from a bounded one.
+      // expired with durable work still in flight. The storage close proceeds
+      // unless the container drain fails, so a host reads this to tell a clean
+      // shutdown from a bounded one.
       ..fields.add(
         Field((f) {
           f
             ..docs.add(
               '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
-              '/// work still in flight. The storage close proceeds either\n'
-              '/// way, so a host reads this to tell a clean shutdown from a\n'
-              '/// bounded one.',
+              '/// work still in flight. The storage close proceeds unless the\n'
+              '/// container drain fails, so a host reads this to tell a clean\n'
+              '/// shutdown from a bounded one.',
             )
             ..name = 'drainTimedOut'
             ..type = refer('bool')
@@ -341,8 +342,9 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
-      // The bounded shutdown budget (#1364): dispose() drains the task runner
-      // and the supervisor for at most this long before closing storage.
+      // The bounded shutdown budget (#1364): dispose() cancels the module
+      // schedules, then drains the reaction bus, the supervisor and the task
+      // runner within this ONE shared deadline before closing storage.
       ..fields.add(_finalField('drainTimeout', 'Duration'))
       ..fields.addAll(<Field>[
         if (kernelShipsModuleContract(coreVersion))
@@ -352,6 +354,19 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         // or a background runner can reach the same instance.
         if (kernelShipsBackgroundSchedulerPort(coreVersion))
           _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
+        // Retained so dispose() can cancel the module schedules registered on
+        // that scheduler: the port's cancelAll takes the ambient context.
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          Field((f) {
+            f
+              ..docs.add(
+                '/// The context [run] composed the application under, kept so\n'
+                '/// [dispose] can cancel the module schedules it registered.',
+              )
+              ..name = '_runContext'
+              ..modifier = FieldModifier.final$
+              ..type = refer('ZfaContext');
+          }),
       ])
       ..constructors.add(
         Constructor((c) {
@@ -368,6 +383,8 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               _positionalThis('_closeStorageOverride'),
               _positionalThis('_closeSyncTransport'),
               _positionalThis('_startedModules'),
+              if (kernelShipsBackgroundSchedulerPort(coreVersion))
+                _positionalThis('_runContext'),
             ])
             ..optionalParameters.addAll(
               allFields.map((f) => _namedThis(f.name)),
