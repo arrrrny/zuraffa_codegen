@@ -272,6 +272,108 @@ void main() {
       );
     });
 
+    test('a setter with no getter is emitted with its exact signature', () {
+      final source = _source(
+        FakePortEmitter(
+          port: const PortSpec(
+            name: 'Registry',
+            libraryUri: 'package:shop_app/src/ports/registry.dart',
+            imports: {
+              'Result': SpecUrls.zuraffaCore,
+              'AppFailure': SpecUrls.zuraffaCore,
+            },
+            members: [
+              PortMemberSpec(
+                name: 'retries',
+                kind: PortMemberKind.setter,
+                parameters: [
+                  PortParameterSpec(
+                    name: 'value',
+                    type: 'int',
+                    named: false,
+                    required: true,
+                  ),
+                ],
+              ),
+              PortMemberSpec(
+                name: 'read',
+                kind: PortMemberKind.method,
+                returnType: 'Future<Result<int, AppFailure>>',
+              ),
+            ],
+          ),
+        ).fakeLibrary(),
+      );
+
+      // No mutable field can satisfy a setter-only member, so the fake declares
+      // the setter explicitly instead of failing to implement the port.
+      expect(source, contains('set retries(int value)'));
+      expect(source, isNot(contains('int retries;')));
+      expect(source, contains('FakeRegistry.retries is not scripted'));
+    });
+
+    test('a Result scoped to the method type parameter is left unscripted', () {
+      final emitter = FakePortEmitter(
+        port: const PortSpec(
+          name: 'Finder',
+          libraryUri: 'package:shop_app/src/ports/finder.dart',
+          imports: {
+            'Result': SpecUrls.zuraffaCore,
+            'AppFailure': SpecUrls.zuraffaCore,
+          },
+          members: [
+            PortMemberSpec(
+              name: 'find',
+              kind: PortMemberKind.method,
+              returnType: 'Future<Result<T, AppFailure>>',
+              typeParameters: [PortTypeParameterSpec(name: 'T')],
+            ),
+          ],
+        ),
+      );
+
+      final source = _source(emitter.fakeLibrary());
+
+      // The cassette field is class-level: it cannot name the method's own T,
+      // so no broken field/constructor is emitted.
+      expect(source, isNot(contains('_findScript')));
+      expect(source, contains('Future<Result<T, AppFailure>> find<T>()'));
+      expect(source, contains('FakeFinder.find is not scripted'));
+      expect(emitter.diagnostics.join('\n'), contains('find'));
+      expect(emitter.diagnostics.join('\n'), contains('T'));
+    });
+
+    test('an override keeps the declared type parameter bound', () {
+      final source = _source(
+        FakePortEmitter(
+          port: const PortSpec(
+            name: 'Numbers',
+            libraryUri: 'package:shop_app/src/ports/numbers.dart',
+            members: [
+              PortMemberSpec(
+                name: 'pick',
+                kind: PortMemberKind.method,
+                returnType: 'void',
+                typeParameters: [
+                  PortTypeParameterSpec(name: 'T', bound: 'num'),
+                ],
+              ),
+            ],
+          ),
+        ).fakeLibrary(),
+      );
+
+      expect(source, contains('void pick<T extends num>()'));
+    });
+
+    test('the empty scenario answers with a typed not-found Result', () {
+      final source = _source(emitter.fakeLibrary());
+
+      expect(source, contains('onEmpty: () =>'));
+      expect(source, contains('AppFailure.notFound('));
+      expect(source, contains("code: 'port.empty'"));
+    });
+
     test('a bare Result method replays without a future', () {
       final source = _source(
         FakePortEmitter(

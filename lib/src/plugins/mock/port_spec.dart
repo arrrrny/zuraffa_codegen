@@ -58,6 +58,21 @@ final class PortParameterSpec {
       'named: $named, required: $required)';
 }
 
+/// One generic type parameter of a port member (`T`, `T extends num`).
+final class PortTypeParameterSpec {
+  /// Creates a type-parameter spec.
+  const PortTypeParameterSpec({required this.name, this.bound});
+
+  /// The parameter name (`T`).
+  final String name;
+
+  /// The declared bound source (`num` in `T extends num`), when any.
+  final String? bound;
+
+  @override
+  String toString() => bound == null ? name : '$name extends $bound';
+}
+
 /// One member the fake must implement.
 final class PortMemberSpec {
   /// Creates a member spec.
@@ -66,7 +81,7 @@ final class PortMemberSpec {
     required this.kind,
     this.returnType,
     this.parameters = const <PortParameterSpec>[],
-    this.typeParameters = const <String>[],
+    this.typeParameters = const <PortTypeParameterSpec>[],
   });
 
   /// The member name (`send`, `capabilities`).
@@ -81,8 +96,9 @@ final class PortMemberSpec {
   /// The method's parameters, in declaration order.
   final List<PortParameterSpec> parameters;
 
-  /// The method's own generic type parameters (`<T>`), in declaration order.
-  final List<String> typeParameters;
+  /// The method's own generic type parameters (`<T extends num>`), in
+  /// declaration order.
+  final List<PortTypeParameterSpec> typeParameters;
 
   /// Whether this member is a method (the shape a script replays).
   bool get isMethod => kind == PortMemberKind.method;

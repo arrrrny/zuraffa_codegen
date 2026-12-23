@@ -235,6 +235,12 @@ final class FakeHttpTransport implements HttpTransport {
       },
       onFailure: (failure) =>
           Result<HttpTransportResponse, AppFailure>.err(failure),
+      onEmpty: () => Result<HttpTransportResponse, AppFailure>.err(
+        AppFailure.notFound(
+          message: 'scenario empty for HttpTransport.send',
+          code: 'port.empty',
+        ),
+      ),
     );
   }
 

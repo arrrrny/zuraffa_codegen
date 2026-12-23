@@ -119,12 +119,16 @@ _PortShape? _readPort(String target, String uri, String root) {
   if (path == null) return null;
   final file = File(path);
   if (!file.existsSync()) return null;
-  final units = _unitsOf(path);
-  final declaration = _classNamed(units, target);
-  if (declaration == null || !_isPort(declaration)) return null;
-  final members = _membersOf(declaration);
+  final scope = _PortScope(root: root);
+  final declaration = _classNamed(scope.unitsAt(path), target);
+  if (declaration == null) return null;
+  final shape = _shapeOf(declaration, path);
+  if (shape == null) return null;
+  final members = _membersOf(shape, scope);
+  if (members == null || !_isPort(declaration, members)) return null;
   final typeParameters = <String>{
-    for (final member in members) ...member.typeParameters,
+    for (final member in members)
+      for (final parameter in member.typeParameters) parameter.name,
   };
   return _PortShape(
     name: target,
@@ -135,6 +139,8 @@ _PortShape? _readPort(String target, String uri, String root) {
         if (member.returnType case final type?) ..._namedTypesIn(type),
         for (final parameter in member.parameters)
           if (parameter.type case final type?) ..._namedTypesIn(type),
+        for (final parameter in member.typeParameters)
+          if (parameter.bound case final bound?) ..._namedTypesIn(bound),
       },
     }..removeAll(typeParameters),
   );
@@ -168,29 +174,140 @@ ClassDeclaration? _classNamed(List<CompilationUnit> units, String name) {
   return null;
 }
 
-/// Whether [declaration] is a capability port: abstract, and carrying at least
-/// one instance member whose type names `Result`.
-bool _isPort(ClassDeclaration declaration) {
+/// One class or mixin declaration, with the library path it came from.
+final class _TypeShape {
+  const _TypeShape({
+    required this.name,
+    required this.path,
+    required this.members,
+    required this.supertypes,
+    required this.generic,
+  });
+
+  final String name;
+  final String path;
+  final List<ClassMember> members;
+  final List<NamedType> supertypes;
+  final bool generic;
+}
+
+/// The port's library plus every library its imports can name, read on demand.
+///
+/// A port can inherit members from a supertype declared in another library;
+/// the fake `implements` the port and must implement those too, so the reader
+/// follows the supertype chain through the same `package_config.json` the
+/// target library was resolved from.
+final class _PortScope {
+  _PortScope({required String root})
+    : _packages = PackageConfigLookup(
+        projectRoot: p.normalize(p.absolute(root)),
+      );
+
+  final PackageConfigLookup _packages;
+  final Map<String, List<CompilationUnit>> _units = {};
+
+  /// The units of the library at [path] (the library plus its parts).
+  List<CompilationUnit> unitsAt(String path) => _units[path] ??= _unitsOf(path);
+
+  /// Resolves [name], written with the optional [prefix], as seen from the
+  /// library at [from].
+  _TypeShape? resolve(String name, String? prefix, {required String from}) {
+    final units = unitsAt(from);
+    for (final unit in units) {
+      final shape = _shapeNamed(unit, name, from);
+      if (shape != null) return shape;
+    }
+    for (final unit in units) {
+      for (final directive in unit.directives.whereType<ImportDirective>()) {
+        if (directive.prefix?.name != prefix) continue;
+        final uri = directive.uri.stringValue;
+        if (uri == null) continue;
+        final target = _pathOf(uri, from);
+        if (target == null || !File(target).existsSync()) continue;
+        for (final imported in unitsAt(target)) {
+          final shape = _shapeNamed(imported, name, target);
+          if (shape != null) return shape;
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _pathOf(String uri, String from) {
+    final parsed = Uri.tryParse(uri);
+    switch (parsed?.scheme) {
+      case 'package':
+        return _packages.packageUriPath(parsed!);
+      case 'file':
+        return p.normalize(parsed!.toFilePath());
+      case '':
+        return p.normalize(p.join(p.dirname(from), uri));
+      default:
+        // `dart:` (and any other SDK scheme) is not a file this reader can
+        // walk; an unresolvable supertype keeps the target on the entity path.
+        return null;
+    }
+  }
+}
+
+_TypeShape? _shapeNamed(CompilationUnit unit, String name, String path) {
+  for (final declaration in unit.declarations) {
+    final shape = _shapeOf(declaration, path);
+    if (shape != null && shape.name == name) return shape;
+  }
+  return null;
+}
+
+_TypeShape? _shapeOf(CompilationUnitMember declaration, String path) {
+  switch (declaration) {
+    case ClassDeclaration():
+      return _TypeShape(
+        name: declaration.namePart.typeName.lexeme,
+        path: path,
+        members: declaration.body.members,
+        supertypes: [
+          if (declaration.extendsClause case final clause?) clause.superclass,
+          if (declaration.withClause case final clause?) ...clause.mixinTypes,
+          if (declaration.implementsClause case final clause?)
+            ...clause.interfaces,
+        ],
+        generic: declaration.namePart.typeName.next?.lexeme == '<',
+      );
+    case MixinDeclaration():
+      return _TypeShape(
+        name: declaration.name.lexeme,
+        path: path,
+        members: declaration.body.members,
+        supertypes: [
+          if (declaration.onClause case final clause?)
+            ...clause.superclassConstraints,
+          if (declaration.implementsClause case final clause?)
+            ...clause.interfaces,
+        ],
+        generic: declaration.typeParameters != null,
+      );
+    default:
+      return null;
+  }
+}
+
+/// Whether [declaration] is a capability port: abstract, non-generic, and
+/// carrying at least one instance member whose type names `Result`.
+///
+/// [members] is the full contract ([_membersOf]), so a `Result` member
+/// inherited from a supertype is enough to recognize the port.
+bool _isPort(ClassDeclaration declaration, List<PortMemberSpec> members) {
   if (declaration.abstractKeyword == null) return false;
   // A generic port would need its type parameters re-declared on the fake;
   // until that shape is specified, leave it on the entity path.
   if (declaration.namePart.typeName.next?.lexeme == '<') return false;
-  for (final member in declaration.body.members) {
-    if (member is MethodDeclaration) {
-      if (member.isStatic || _isPrivate(member.name.lexeme)) continue;
-      if (_namesResult(member.returnType)) return true;
-    } else if (member is FieldDeclaration) {
-      if (member.isStatic) continue;
-      if (_namesResult(member.fields.type)) return true;
-    }
-  }
-  return false;
+  return members.any(
+    (member) => member.returnType != null && _namesResult(member.returnType),
+  );
 }
 
-bool _namesResult(TypeAnnotation? type) {
-  if (type == null) return false;
-  return _namedTypesIn(type.toSource()).contains('Result');
-}
+bool _namesResult(String? source) =>
+    source != null && _namedTypesIn(source).contains('Result');
 
 Set<String> _namedTypesIn(String source) {
   try {
@@ -202,15 +319,53 @@ Set<String> _namedTypesIn(String source) {
 
 bool _isPrivate(String name) => name.startsWith('_');
 
-/// Every member the fake must implement, in declaration order.
-List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
+/// Every member the fake must implement, in declaration order: the
+/// declaration's own members, then each supertype's.
+///
+/// The fake `implements` the port, so inherited interface members are part of
+/// the contract. Returns `null` when a supertype cannot be read faithfully
+/// (unresolvable, or generic, where every inherited signature would need its
+/// type arguments substituted).
+List<PortMemberSpec>? _membersOf(_TypeShape declaration, _PortScope scope) {
   final members = <PortMemberSpec>[];
-  for (final member in declaration.body.members) {
+  final collected = <String>{};
+  final visited = <String>{};
+
+  bool visit(_TypeShape shape) {
+    if (!visited.add('${shape.path}#${shape.name}')) return true;
+    if (shape.generic) return false;
+    for (final member in _ownMembersOf(shape.members)) {
+      if (collected.add('${member.kind.name}:${member.name}')) {
+        members.add(member);
+      }
+    }
+    for (final supertype in shape.supertypes) {
+      final name = supertype.name.lexeme;
+      // Every class has Object; it contributes nothing to implement.
+      if (name == 'Object') continue;
+      if (supertype.typeArguments != null) return false;
+      final resolved = scope.resolve(
+        name,
+        supertype.importPrefix?.name.lexeme,
+        from: shape.path,
+      );
+      if (resolved == null || !visit(resolved)) return false;
+    }
+    return true;
+  }
+
+  return visit(declaration) ? members : null;
+}
+
+/// The members declared directly by [members] (no supertype walk).
+List<PortMemberSpec> _ownMembersOf(List<ClassMember> members) {
+  final specs = <PortMemberSpec>[];
+  for (final member in members) {
     if (member is MethodDeclaration) {
       final name = member.name.lexeme;
       if (member.isStatic || _isPrivate(name)) continue;
       if (member.isGetter) {
-        members.add(
+        specs.add(
           PortMemberSpec(
             name: name,
             kind: PortMemberKind.getter,
@@ -218,7 +373,7 @@ List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
           ),
         );
       } else if (member.isSetter) {
-        members.add(
+        specs.add(
           PortMemberSpec(
             name: name,
             kind: PortMemberKind.setter,
@@ -226,7 +381,7 @@ List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
           ),
         );
       } else {
-        members.add(
+        specs.add(
           PortMemberSpec(
             name: name,
             kind: PortMemberKind.method,
@@ -235,7 +390,10 @@ List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
             typeParameters: [
               if (member.typeParameters case final list?)
                 for (final parameter in list.typeParameters)
-                  parameter.name.lexeme,
+                  PortTypeParameterSpec(
+                    name: parameter.name.lexeme,
+                    bound: parameter.bound?.toSource(),
+                  ),
             ],
           ),
         );
@@ -246,7 +404,7 @@ List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
       for (final variable in member.fields.variables) {
         final name = variable.name.lexeme;
         if (_isPrivate(name)) continue;
-        members.add(
+        specs.add(
           PortMemberSpec(
             name: name,
             kind: PortMemberKind.getter,
@@ -254,12 +412,12 @@ List<PortMemberSpec> _membersOf(ClassDeclaration declaration) {
           ),
         );
         if (!member.fields.isFinal && !member.fields.isConst) {
-          members.add(PortMemberSpec(name: name, kind: PortMemberKind.setter));
+          specs.add(PortMemberSpec(name: name, kind: PortMemberKind.setter));
         }
       }
     }
   }
-  return members;
+  return specs;
 }
 
 List<PortParameterSpec> _parametersOf(FormalParameterList? list) {

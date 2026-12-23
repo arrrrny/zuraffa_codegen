@@ -75,6 +75,39 @@ final class FakePortEmitter {
 
   Reference _portReference() => refer(port.name);
 
+  /// Whether [member] gets a cassette-backed method.
+  bool _isScripted(PortMemberSpec member) {
+    final result = _resultOf(_reference(member.returnType ?? 'void'));
+    return result != null && !_resultNamesOwnTypeParameter(member, result);
+  }
+
+  /// Whether [result] names one of [member]'s own type parameters.
+  ///
+  /// The cassette field is class-level, so a `Result` scoped to the method
+  /// (`Future<Result<T, AppFailure>> find<T>()`) cannot be expressed there:
+  /// the field would name a `T` that is not in scope. Such a member is left
+  /// unscripted instead of emitting code that cannot compile.
+  bool _resultNamesOwnTypeParameter(PortMemberSpec member, Reference result) {
+    if (member.typeParameters.isEmpty) return false;
+    final own = {for (final parameter in member.typeParameters) parameter.name};
+    return _namedTypesIn(_render(result)).any(own.contains);
+  }
+
+  /// Members the emitter had to leave unscripted, with the reason.
+  ///
+  /// The make plan surfaces these; the emitted method also throws them.
+  Iterable<String> get diagnostics sync* {
+    for (final member in port.methods) {
+      final result = _resultOf(_reference(member.returnType ?? 'void'));
+      if (result == null) continue;
+      if (_resultNamesOwnTypeParameter(member, result)) {
+        yield '${port.fakeName}.${member.name}: not scripted — its Result type '
+            'names the method type parameter '
+            '${member.typeParameters.map((parameter) => parameter.name).join(', ')}';
+      }
+    }
+  }
+
   /// The emitted `Fake<Port>` library.
   Library fakeLibrary() {
     final fields = <Field>[];
@@ -125,7 +158,7 @@ final class FakePortEmitter {
     for (final member in port.methods) {
       final returnType = _reference(member.returnType ?? 'void');
       final result = _resultOf(returnType);
-      if (result == null) {
+      if (result == null || _resultNamesOwnTypeParameter(member, result)) {
         methods.add(_unscriptedMethod(member, returnType));
         continue;
       }
@@ -166,6 +199,17 @@ final class FakePortEmitter {
       methods.add(_scriptedMethod(member, returnType, result, scriptField));
     }
 
+    // A setter with no matching getter cannot be satisfied by a field (there
+    // is no field to make mutable), so it gets an explicit stub carrying its
+    // declared parameter signature.
+    for (final setter in port.members.where(
+      (member) =>
+          member.isSetter &&
+          !port.getters.any((getter) => getter.name == member.name),
+    )) {
+      methods.add(_setterStub(setter));
+    }
+
     optionalParameters.add(
       Parameter(
         (p) => p
@@ -201,6 +245,9 @@ final class FakePortEmitter {
     final uris = <String>{
       port.libraryUri,
       SpecUrls.zuraffaCoreTesting,
+      // The empty-scenario branch answers with a typed AppFailure, so the
+      // kernel core library is needed even when no signature names it.
+      if (port.methods.any(_isScripted)) SpecUrls.zuraffaCore,
       for (final uri in _typeImports.values) uri,
     }.toList()..sort();
     return [
@@ -229,6 +276,23 @@ final class FakePortEmitter {
         );
       });
 
+  /// A setter-only member: the fake has no field to make mutable, so it
+  /// implements the setter explicitly and fails loudly instead of not
+  /// implementing the port at all.
+  Method _setterStub(PortMemberSpec member) => Method((m) {
+    m.name = member.name;
+    m.type = MethodType.setter;
+    m.annotations.add(refer('override'));
+    final parameter = member.parameters.isNotEmpty
+        ? member.parameters.first
+        : const PortParameterSpec(name: 'value', named: false, required: true);
+    m.requiredParameters.add(_parameterFor(parameter));
+    m.body = Code(
+      "throw UnimplementedError('${port.fakeName}.${member.name} is not "
+      "scripted');",
+    );
+  });
+
   Method _method(
     PortMemberSpec member,
     Reference returnType,
@@ -237,7 +301,16 @@ final class FakePortEmitter {
     m.name = member.name;
     m.returns = returnType;
     m.annotations.add(refer('override'));
-    m.types.addAll(member.typeParameters.map(refer));
+    for (final parameter in member.typeParameters) {
+      m.types.add(
+        TypeReference((b) {
+          b.symbol = parameter.name;
+          // An override must keep the declared bound: `find<T extends num>`
+          // re-emitted as `find<T>()` is an invalid override.
+          if (parameter.bound case final bound?) b.bound = _reference(bound);
+        }),
+      );
+    }
     for (final parameter in member.parameters) {
       final built = _parameterFor(parameter);
       if (parameter.named || !parameter.required) {
@@ -292,6 +365,12 @@ return switch (step) {
     $replay
   },
   onFailure: (failure) => $resultSource.err(failure),
+  onEmpty: () => $resultSource.err(
+    AppFailure.notFound(
+      message: 'scenario empty for ${port.name}.${member.name}',
+      code: 'port.empty',
+    ),
+  ),
 )''';
 
     return _method(member, returnType, (m) {

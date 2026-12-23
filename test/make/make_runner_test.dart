@@ -149,6 +149,46 @@ abstract interface class HttpTransport {
     );
   });
 
+  test('two port steps plan the shared driver once', () async {
+    // The review of #1439: every step plans before the single transaction
+    // commits, so a per-step driver plan stages the same path twice and the
+    // atomic batch rolls back with `duplicate operation in one batch`.
+    seedConsumerPackage(temp, types: const ['Placeholder']);
+    for (final entry in {
+      'http_transport': 'HttpTransport',
+      'storage': 'Storage',
+    }.entries) {
+      File('${temp.path}/lib/src/ports/${entry.key}.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+abstract interface class ${entry.value} {
+  Future<Result<String, AppFailure>> call();
+}
+''');
+    }
+
+    final outcome = await runMake(
+      steps: [
+        parseStepToken('mock:HttpTransport'),
+        parseStepToken('mock:Storage'),
+      ],
+      root: temp.path,
+      withDeps: false,
+    );
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.operations.where(
+        (operation) => operation.path == 'lib/src/testing/mock_script.dart',
+      ),
+      hasLength(1),
+    );
+    expect(
+      outcome.operations.map((operation) => operation.path),
+      contains('lib/src/testing/fakes/fake_storage.dart'),
+    );
+  });
+
   test('the closure reuses an entity that already exists on disk', () async {
     seedConsumerPackage(
       temp,

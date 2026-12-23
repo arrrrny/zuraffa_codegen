@@ -120,11 +120,75 @@ abstract class Registry {
       'method:onEach',
     ]);
     final read = port.members.firstWhere((member) => member.name == 'read');
-    expect(read.typeParameters, ['T']);
+    expect(read.typeParameters.map((parameter) => parameter.name), ['T']);
     // A method type parameter names no declaration to import.
     expect(port.imports.keys, isNot(contains('T')));
     final onEach = port.members.firstWhere((member) => member.name == 'onEach');
     expect(onEach.parameters.single.type, 'void Function(int event)');
+  });
+
+  test('keeps a type parameter bound on the member', () async {
+    _write(consumer, 'lib/src/ports/registry.dart', '''
+abstract class Registry {
+  Future<Result<int, AppFailure>> read<T extends num>(T seed);
+}
+''');
+
+    final port = (await resolve(['Registry']))['Registry']!;
+    final read = port.members.single;
+
+    expect(read.typeParameters.single.name, 'T');
+    expect(read.typeParameters.single.bound, 'num');
+  });
+
+  test('reads members inherited from a supertype in the same library', () async {
+    _write(consumer, 'lib/src/ports/transport.dart', '''
+abstract interface class Transport {
+  Future<Result<int, AppFailure>> send();
+  int get retries;
+}
+
+abstract interface class HttpTransport implements Transport {
+  String get label;
+}
+''');
+
+    // HttpTransport's own members name no Result: the port verdict itself must
+    // see the inherited one.
+    final port = (await resolve(['HttpTransport']))['HttpTransport']!;
+
+    expect(port.members.map((member) => '${member.kind.name}:${member.name}'), [
+      'getter:label',
+      'method:send',
+      'getter:retries',
+    ]);
+  });
+
+  test('reads members inherited through an import and a mixin', () async {
+    _write(consumer, 'lib/src/ports/base.dart', '''
+abstract interface class Transport {
+  Future<Result<int, AppFailure>> send();
+}
+
+mixin Logging {
+  void log(String message);
+}
+''');
+    _write(consumer, 'lib/src/ports/http_transport.dart', '''
+import 'base.dart';
+
+abstract interface class HttpTransport with Logging implements Transport {
+  String get label;
+}
+''');
+
+    final port = (await resolve(['HttpTransport']))['HttpTransport']!;
+
+    expect(port.members.map((member) => '${member.kind.name}:${member.name}'), [
+      'getter:label',
+      'method:log',
+      'method:send',
+    ]);
   });
 
   test('a generic port stays on the entity path', () async {
