@@ -103,11 +103,9 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-/// `zuraffa` is held at 8.0.0-dev.51: the kernel is now 8.0.0-dev.57, and the
-/// facade cannot be a dev-dependency at dev.57 until after codegen publishes and
-/// the facade emit/publish stops complete. Remove the hold once `zuraffa`
-/// publishes the matching line.
-const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.51'};
+/// Empty: the facade now publishes on the same line as the kernel, so there is
+/// no hold to sanction. Re-add an entry only for a real, commented hold.
+const _heldFacadeVersions = <String, String>{};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 
