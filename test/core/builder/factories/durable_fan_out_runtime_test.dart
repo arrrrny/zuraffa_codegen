@@ -386,6 +386,27 @@ void main() {
     expect(repository.committed, isNull);
   });
 
+  test('bounded fail-fast stops admitting after the first failure', () async {
+    final repository = ShippingRepository(childCount: 5);
+    final useCase = ShipBoundedUseCase(_runner(), repository);
+    final task = useCase.buildTask(const ShipIntent('root'));
+    final runtime = _FakeRuntime(<String, Result<ShipLineReceipt, AppFailure>>{
+      'child-0': Result<ShipLineReceipt, AppFailure>.err(_failure('stop')),
+      for (final key in ShippingRepository.keys(5).skip(1)) key: _ok(key),
+    });
+
+    final outcome = await task.phases.first.execute(
+      const ShipIntent('root'),
+      runtime,
+    );
+
+    expect(outcome.errorOrNull?.message, 'stop');
+    expect(repository.committed, isNull);
+    // Only the initial window was admitted: after child-0 failed, child-1
+    // drained through pool.close() and no later child ever started.
+    expect(runtime.started, <String>['child-0', 'child-1']);
+  });
+
   test('partial failures complete siblings and hand both maps', () async {
     final repository = ShippingRepository(childCount: 4);
     final useCase = ShipPartialUseCase(_runner(), repository);

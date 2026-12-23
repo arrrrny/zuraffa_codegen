@@ -396,19 +396,55 @@ $declarations
   final committed =
       '''          final committed = <String, ${a(childOutRef)}>{};''';
   if (!fanOut.partialFailures) {
-    return '''$open
-$pool
-$committed
-          for (final entry in children.entries) {
-            final outcome = settled[entry.key]!;
+    // A sliding window keeps both the bound and the fail-fast: admit at most
+    // `concurrency` children, settle them in child order, admit the next only
+    // after a success, and on the first failure stop admitting, drain the
+    // in-flight ones through `pool.close()`, then return.
+    final failFastPool =
+        '''          final pool = ${a(poolRef)}(${fanOut.concurrency});
+          final entries = children.entries.toList(growable: false);
+          final inFlight = <Future<$childResult>>[];
+          var next = 0;
+          void admit() {
+            final entry = entries[next++];
+            inFlight.add(
+              pool
+                  .withResource<$childResult>(
+                    () => $childTask,
+                  )
+                  .then(
+                    (outcome) => outcome.fold(
+                      (child) => child,
+                      (failure) =>
+                          ${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>.err(
+                            failure,
+                          ),
+                    ),
+                  ),
+            );
+          }
+          while (next < entries.length &&
+              inFlight.length < ${fanOut.concurrency}) {
+            admit();
+          }
+          final committed = <String, ${a(childOutRef)}>{};
+          for (var index = 0; index < entries.length; index++) {
+            final outcome = await inFlight.removeAt(0);
             final failure = outcome.errorOrNull;
             if (failure != null) {
+              await pool.close();
               return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
                 failure,
               );
             }
-            committed[entry.key] = outcome.valueOrNull!;
+            committed[entries[index].key] = outcome.valueOrNull!;
+            if (next < entries.length) {
+              admit();
+            }
           }
+          await pool.close();''';
+    return '''$open
+$failFastPool
           return $aggregate;
         }''';
   }

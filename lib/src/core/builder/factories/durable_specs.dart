@@ -104,18 +104,19 @@ final class DurableFanOut {
 
   /// The maximum number of children in flight at once.
   ///
-  /// `1` keeps the historical sequential loop; a value above one starts the
-  /// child calls through a `ZfaPool(concurrency)` and still settles them in
-  /// child-map order, so the result order never depends on completion order.
+  /// `1` keeps the historical sequential loop; a value above one runs the
+  /// children through a `ZfaPool(concurrency)` window and still settles them
+  /// in child-map order, so the result order never depends on completion
+  /// order.
   final int concurrency;
 
   /// Whether a failing child is retained instead of aborting the phase.
   ///
   /// `false` (the default) is fail-fast: the first failure in child order ends
-  /// the phase after every started child has settled. `true` completes the
-  /// healthy siblings and hands the phase method both the committed outputs
-  /// and the failures, so one bad child becomes an aggregate row instead of
-  /// discarding the rest.
+  /// the phase after every started child has settled, and no further child is
+  /// admitted once the failure is seen. `true` completes the healthy siblings
+  /// and hands the phase method both the committed outputs and the failures,
+  /// so one bad child becomes an aggregate row instead of discarding the rest.
   final bool partialFailures;
 }
 

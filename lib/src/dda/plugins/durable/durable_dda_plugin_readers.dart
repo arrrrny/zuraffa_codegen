@@ -33,7 +33,10 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
     final children = _symbols(annotation.arguments['children']);
     final memoized = annotation.arguments['memoized'] == true;
     final concurrency = _concurrency(annotation.arguments['concurrency'], name);
-    final partialFailures = annotation.arguments['partialFailures'] == true;
+    final partialFailures = _partialFailures(
+      annotation.arguments['partialFailures'],
+      name,
+    );
     DurableFanOut? fanOut;
     if (children.isNotEmpty) {
       if (children.length != 1) {
@@ -125,6 +128,11 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         childOutputType: childTypes.output,
         concurrency: concurrency,
         partialFailures: partialFailures,
+      );
+    } else if (concurrency != 1 || partialFailures) {
+      throw ZfaMisuseError(
+        'durable phase "$name" declares fan-out metadata without children',
+        fixHint: 'add `children: [#childTasks]` or drop the fan-out options',
       );
     }
 
@@ -224,6 +232,18 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       throw ZfaMisuseError(
         'durable phase "$phase" declares concurrency "$value"',
         fixHint: 'set `concurrency` to 1 (sequential) or more',
+      );
+    }
+    return value;
+  }
+
+  /// The partial-failure flag: absent means fail-fast.
+  bool _partialFailures(Object? value, String phase) {
+    if (value == null) return false;
+    if (value is! bool) {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares partialFailures "$value"',
+        fixHint: 'set `partialFailures` to true or false',
       );
     }
     return value;

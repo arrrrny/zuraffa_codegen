@@ -585,6 +585,69 @@ class ZeroFanOut {
       );
     });
 
+    test('rejects fan-out metadata on a phase without children', () {
+      const source = '''
+@ZfaDurableTask(name: 'OrphanFanOut', identity: [#id])
+class OrphanFanOut {
+  @ZfaPhase(name: 'run', concurrency: 4)
+  Future<Result<RunInput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('without children'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('children:'),
+              ),
+        ),
+      );
+    });
+
+    test(
+      'rejects a non-bool partialFailures instead of reading it as false',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'BadPartialFlag', identity: [#id])
+class BadPartialFlag {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks], partialFailures: 'yes')
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, ChildOutput> committed,
+    Map<String, AppFailure> failed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    FanOutInput input,
+  ) => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('partialFailures'),
+            ),
+          ),
+        );
+      },
+    );
+
     test('rejects a mixed identity list instead of truncating it', () {
       const source = '''
 @ZfaDurableTask(name: 'Mixed', identity: [#sellerId, 'tenantId'])

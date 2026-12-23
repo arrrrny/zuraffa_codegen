@@ -133,13 +133,18 @@ void main() {
         out,
         contains('.withResource<Result<ShipLineReceipt, AppFailure>>('),
       );
-      // Every child is started before any is awaited, and the settled map is
-      // filled in the child map's own order: the result order never depends on
-      // which child finishes first.
-      expect(out, contains('final pending ='));
-      expect(out, contains('for (final entry in children.entries)'));
-      expect(out, contains('settled[entry.key] = await pending[entry.key]!;'));
-      expect(out, contains('await pool.close();'));
+      // A sliding window keeps both the bound and the fail-fast: at most
+      // `concurrency` children are admitted, they settle in the child map's
+      // own order (the result order never depends on which child finishes
+      // first), and no further child is admitted after the first failure.
+      final flat = _flat(out);
+      expect(flat, contains('void admit() {'));
+      expect(
+        flat,
+        contains('while (next < entries.length && inFlight.length < 4) {'),
+      );
+      expect(flat, contains('final outcome = await inFlight.removeAt(0);'));
+      expect(flat, contains('await pool.close();'));
       // Fail-fast keeps the pre-existing verdict: the first failure in child
       // order aborts the phase after every started child has settled.
       expect(
