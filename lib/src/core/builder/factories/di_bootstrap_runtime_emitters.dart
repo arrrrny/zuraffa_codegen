@@ -61,6 +61,12 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// real storage close, so the lock is released even when it throws, and
   /// before [_disposed] is set, so an injected failure leaves the bootstrap
   /// retryable exactly as a real close failure does.
+  ///
+  /// In-flight durable work settles before the storage closes (#1364):
+  /// [ZfaTaskRunner.drainAndClose] and [ZfaSupervisor.drainAndClose] each get
+  /// [drainTimeout], so a phase or dispatch already accepted finishes writing
+  /// before the lock is released. A run that outlives the budget is never
+  /// torn down mid-phase; it keeps running to its own settle.
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
@@ -90,6 +96,14 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '      // the container or the storage lock.\n'
         '    }\n'
         '  }\n'
+        // In-flight durable phases and supervised dispatches settle BEFORE
+        // the storage they write through is closed (#1364): the runner drains
+        // first (a task may still dispatch through the supervisor), then the
+        // supervisor. Each seam is bounded by drainTimeout, and a run that
+        // outlives the budget is never torn down mid-phase (it keeps running
+        // to its own settle) while the close still proceeds.
+        '  await taskRunner.drainAndClose(drainTimeout);\n'
+        '  await supervisor.drainAndClose(drainTimeout);\n'
         '  Object? containerError;\n'
         '  StackTrace? containerStack;\n'
         '  try {\n'

@@ -130,6 +130,20 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..type = refer('Duration')
         ..defaultTo = Code('const Duration(minutes: 5)');
     }),
+    // The task runner's lease length (#1364): forwarded to ZfaTaskRunner, so a
+    // bootstrapped app is not locked to the kernel's 30s default.
+    _optionalNamed(
+      'leaseDuration',
+      'Duration',
+      Code('const Duration(seconds: 30)'),
+    ),
+    // The bounded shutdown budget (#1364): dispose() drains the task runner and
+    // the supervisor for at most this long before closing storage.
+    _optionalNamed(
+      'drainTimeout',
+      'Duration',
+      Code('const Duration(seconds: 10)'),
+    ),
     Parameter((p) {
       p
         ..name = 'context'

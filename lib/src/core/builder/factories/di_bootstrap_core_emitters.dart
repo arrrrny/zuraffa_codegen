@@ -324,6 +324,9 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
+      // The bounded shutdown budget (#1364): dispose() drains the task runner
+      // and the supervisor for at most this long before closing storage.
+      ..fields.add(_finalField('drainTimeout', 'Duration'))
       ..fields.addAll(<Field>[
         if (kernelShipsModuleContract(coreVersion))
           _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
@@ -357,6 +360,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               _namedThis('startupReport'),
               _namedThis('syncTransport'),
               _namedThis('cachePolicy'),
+              _namedThis('drainTimeout'),
               if (kernelShipsModuleContract(coreVersion))
                 _namedThis('failureClassifier'),
               if (kernelShipsBackgroundSchedulerPort(coreVersion))

@@ -211,6 +211,30 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // (zuraffa_codegen#782). The hook receives the name set, and the
       // completeness check runs AFTER it, so a host-registered task name is
       // validated instead of being invisible to the check (#1158).
+      // Module-contributed registrars run BEFORE the host hook and the
+      // completeness check (zuraffa_core#496): a module's durable task is
+      // hydrated in the same boot, and the check runs after the registration.
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion)) ...[
+        '  for (final registrar in moduleBuilder.taskRegistrars) {',
+        '    registrar(taskRegistry, taskRunner);',
+        '  }',
+        // Module-contributed OS wakeups are registered beside their tasks,
+        // after the registrars and before recovery. Registration is a typed
+        // Result, and a failure is a startup failure like any other wiring
+        // error (the outer catch tears the boot down).
+        '  final scheduler = backgroundScheduler;',
+        '  if (scheduler != null) {',
+        '    for (final schedule in moduleBuilder.backgroundSchedules) {',
+        '      final scheduled = await scheduler.schedulePeriodic(',
+        '        schedule,',
+        '        effectiveContext,',
+        '      );',
+        '      if (scheduled.isErr) {',
+        '        throw scheduled.errorOrNull!;',
+        '      }',
+        '    }',
+        '  }',
+      ],
       '  registerTasks?.call(',
       '    container,',
       '    taskRegistry,',
@@ -377,6 +401,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      startupReport: startupReport,',
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
+      '      drainTimeout: drainTimeout,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      backgroundScheduler: backgroundScheduler,',
@@ -414,6 +439,9 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
     '    ownerId: processOwnerId,',
+    // The host's lease length (#1364): a bootstrapped app is not locked to
+    // the kernel's 30s default, and a long phase renews against this value.
+    '    leaseDuration: leaseDuration,',
     '    connectivity: connectivity,',
     '    telemetry: telemetry,',
     '    retryPolicy: retryPolicy,',

@@ -717,6 +717,7 @@ final class ZuraffaBootstrap {
     required this.startupReport,
     required this.syncTransport,
     required this.cachePolicy,
+    required this.drainTimeout,
   }) : _container = container,
        _registry = registry;
 
@@ -768,6 +769,8 @@ final class ZuraffaBootstrap {
 
   final CachePolicy? cachePolicy;
 
+  final Duration drainTimeout;
+
   /// Composes the application root and resumes interrupted durable work.
   ///
   /// Recovery durations are read from `ZfaContext.clock`, so passing a
@@ -788,6 +791,8 @@ final class ZuraffaBootstrap {
     ZfaPool? recoveryPool,
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
+    Duration leaseDuration = const Duration(seconds: 30),
+    Duration drainTimeout = const Duration(seconds: 10),
     ZfaContext Function()? context,
     ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
@@ -874,6 +879,7 @@ final class ZuraffaBootstrap {
         storage: taskStorage,
         registry: taskRegistry,
         ownerId: processOwnerId,
+        leaseDuration: leaseDuration,
         connectivity: connectivity,
         telemetry: telemetry,
         retryPolicy: retryPolicy,
@@ -1082,6 +1088,7 @@ final class ZuraffaBootstrap {
           startupReport: startupReport,
           syncTransport: sync,
           cachePolicy: cache,
+          drainTimeout: drainTimeout,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -1298,6 +1305,8 @@ final class ZuraffaBootstrap {
           // the container or the storage lock.
         }
       }
+      await taskRunner.drainAndClose(drainTimeout);
+      await supervisor.drainAndClose(drainTimeout);
       Object? containerError;
       StackTrace? containerStack;
       try {

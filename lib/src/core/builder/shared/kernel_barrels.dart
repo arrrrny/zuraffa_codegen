@@ -116,6 +116,38 @@ bool kernelShipsBackgroundSchedulerPort(String coreVersion) {
   return parsed > kernelBackgroundSchedulerAbsentThrough;
 }
 
+/// The last kernel release that predates the module-contributed task
+/// registrars and background schedules (`ZfaBootstrapBuilder.taskRegistrars` /
+/// `.backgroundSchedules`, zuraffa_core#496).
+///
+/// The contributions merged into the kernel's master after this release, and
+/// every later release is cut from that master, so the gate compares against
+/// the last release WITHOUT them instead of guessing the next release's
+/// number.
+final Version kernelModuleRegistrationsAbsentThrough = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.60',
+);
+
+/// Whether [coreVersion]'s kernel declares the module-contributed task
+/// registrars and background schedules.
+///
+/// An unparsable version answers `false`, the same degradation
+/// [kernelShipsBackgroundSchedulerPort] makes: an unknown target keeps the
+/// shape that already shipped instead of naming a member the kernel may not
+/// declare.
+bool kernelShipsModuleRegistrations(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed > kernelModuleRegistrationsAbsentThrough;
+}
+
 /// Whether [coreVersion]'s kernel declares the module lifecycle contract.
 ///
 /// An unparsable version answers `false`, the same degradation
