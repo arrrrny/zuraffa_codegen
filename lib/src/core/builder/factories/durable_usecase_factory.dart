@@ -278,6 +278,10 @@ abstract final class DurableUseCaseFactory {
         ..methods.addAll(<Method>[
           buildTask,
           if (hasFanOut) ...<Method>[buildChildTask, buildTaskCore],
+          // The identity map normalizes wire-only values (an Enum, a Zorphy
+          // archetype) before the kernel canonicalizes it into taskId. It is a
+          // static member: only the registry helper is library scope.
+          if (identityFields.isNotEmpty) identityWireValue(),
         ]),
     );
 
@@ -312,12 +316,7 @@ abstract final class DurableUseCaseFactory {
     return Library(
       (b) => b
         ..body.add(cls)
-        ..body.add(register)
-        ..body.addAll(<Spec>[
-          // The identity map normalizes wire-only values (an Enum, a Zorphy
-          // archetype) before the kernel canonicalizes it into taskId.
-          if (identityFields.isNotEmpty) identityWireValue(),
-        ]),
+        ..body.add(register),
     );
   }
 }

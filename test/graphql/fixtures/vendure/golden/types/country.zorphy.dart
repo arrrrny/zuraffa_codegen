@@ -1954,7 +1954,12 @@ abstract final class CountryFields {
 }
 
 /// The reflection-free descriptor for [Country] (issue #251).
-final class _CountryDescriptor implements ZorphySingleKeyDescriptor<Country> {
+final class _CountryDescriptor
+    implements
+        ZorphySingleKeyDescriptor<Country>,
+        ZorphyPatchWireDecodable<Country>,
+        ZorphyKeyMapDigestible<Country>,
+        ZorphySingleKeyDigestible<Country> {
   const _CountryDescriptor._();
 
   String get typeName {
@@ -2005,6 +2010,13 @@ final class _CountryDescriptor implements ZorphySingleKeyDescriptor<Country> {
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(Object key) {
+    if (key is! String) {
+      throw ArgumentError.value(key, 'id', 'expected String');
+    }
+    return _keySegment('id', key);
   }
 
   Object? keyComponent(Country entity, String field) {
@@ -2124,6 +2136,30 @@ final class _CountryDescriptor implements ZorphySingleKeyDescriptor<Country> {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return Country.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<Country>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return CountryPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<Country>>>(
+          (value) => BoundaryOk<ZorphyPatch<Country>>(value),
+          (error) => BoundaryErr<ZorphyPatch<Country>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(_keySegment('id', value)),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Object principalKeyOf(Country entity) {

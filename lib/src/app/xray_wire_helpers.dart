@@ -349,6 +349,41 @@ extension XrayWireHelpers on XraySeamFactory {
       );
   });
 
+  Method _guardAsyncHelper() => Method((m) {
+    m
+      ..name = '_guardAsync'
+      ..modifier = MethodModifier.async
+      ..returns = refer('Future<String>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'body'
+            ..type = refer('Future<Map<String, Object?>> Function()'),
+        ),
+      )
+      ..docs.add(
+        '/// Runs an asynchronous [body] and answers JSON: its object, or the\n'
+        '/// structured failure it raised. The awaited sibling of `_guard`, for\n'
+        '/// a probe that must await the app (a UI action, a task drain).',
+      )
+      ..body = Code(
+        'try {\n'
+        '  return jsonEncode(await body());\n'
+        '} on AppFailure catch (failure) {\n'
+        '  return jsonEncode(_failure(failure));\n'
+        '} on Object catch (error) {\n'
+        '  return jsonEncode(\n'
+        '    _failure(\n'
+        '      AppFailure.unexpected(\n'
+        "        message: '\$error',\n"
+        "        code: 'xray.internal',\n"
+        '      ),\n'
+        '    ),\n'
+        '  );\n'
+        '}',
+      );
+  });
+
   String _header(String appName, String coreVersion) =>
       '${XraySeamFactory.generatedHeader}\n'
       '// proof.v2 | package:$appName | layer:3 | '

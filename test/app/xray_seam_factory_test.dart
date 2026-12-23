@@ -78,7 +78,7 @@ void main() {
       }
     });
 
-    test('the seam registers the nine ext.zuraffa.* extensions', () {
+    test('the seam registers the thirteen ext.zuraffa.* extensions', () {
       final source = seam();
       for (final name in const <String>[
         'describe',
@@ -90,10 +90,17 @@ void main() {
         'navigate',
         'tree',
         'diff',
+        'ui.act',
+        'ui.query',
+        'store.seed',
+        'task.waitIdle',
       ]) {
         expect(source, contains("'ext.zuraffa.$name'"));
       }
-      expect('ext.zuraffa.'.allMatches(source).length, greaterThanOrEqualTo(9));
+      expect(
+        'ext.zuraffa.'.allMatches(source).length,
+        greaterThanOrEqualTo(13),
+      );
     });
 
     test('every extension registration lives behind the assert guard', () {
@@ -101,12 +108,12 @@ void main() {
 
       expect(
         'developer.registerExtension('.allMatches(span).length,
-        9,
-        reason: 'all nine registrations must be inside the assert closure',
+        13,
+        reason: 'all thirteen registrations must be inside the assert closure',
       );
       expect(
         'developer.registerExtension('.allMatches(seam()).length,
-        9,
+        13,
         reason: 'no registration may exist outside the assert closure',
       );
       expect(span, contains('_extensionsRegistered = true;'));
@@ -232,6 +239,18 @@ void main() {
       expect(source, contains('void zfaXrayClearUiHook('));
     });
 
+    test('the UI hook carries the query and act operations', () {
+      final source = seam();
+      expect(source, contains('Map<String, Object?> query('));
+      expect(source, contains('Future<Map<String, Object?>> act('));
+    });
+
+    test('the install binds the durable task runner', () {
+      final source = seam();
+      expect(source, contains('ZfaTaskRunner? taskRunner,'));
+      expect(source, contains('taskRunner: taskRunner,'));
+    });
+
     test('the test client drives both transports through one interface', () {
       final source = files()[XraySeamFactory.testClientPath]!;
       expect(source, contains('abstract interface class XrayProbeTransport'));
@@ -248,6 +267,10 @@ void main() {
         'openStream',
         'pollStream',
         'cancelStream',
+        'uiAct',
+        'uiQuery',
+        'seedStore',
+        'waitTaskIdle',
       ]) {
         expect(source, contains('Future<Map<String, Object?>> $method('));
       }
@@ -265,6 +288,10 @@ void main() {
         'cancelStream',
         'tree',
         'diff',
+        'uiAct',
+        'uiQuery',
+        'seedStore',
+        'waitTaskIdle',
       ]) {
         expect(
           source,

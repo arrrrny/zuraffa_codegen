@@ -114,6 +114,48 @@ testWidgets('ZuraffaAppRunner renders loading while boot is pending', (
         builder: (context, bootstrap) => const SizedBox.shrink())));
   expect(find.text('booting'), findsOneWidget);
 });
+
+testWidgets('ZuraffaAppRunner attaches X-Ray and detaches on dispose', (
+  tester,
+) async {
+  final completer = Completer<Result<ZuraffaBootstrap, AppFailure>>();
+  final registrar = _RecordingXrayRegistrar();
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZuraffaAppRunner(
+        bootstrap: () => completer.future,
+        loading: (context) => const Text('booting'),
+        builder: (context, bootstrap) => const SizedBox.shrink(),
+        xrayRegistrar: registrar)));
+  expect(registrar.attaches, 1);
+  expect(registrar.detaches, 0);
+  await tester.pumpWidget(const SizedBox.shrink());
+  expect(registrar.detaches, 1);
+});
+
+testWidgets('ZuraffaAppRunner re-wires X-Ray when the registrar changes', (
+  tester,
+) async {
+  final completer = Completer<Result<ZuraffaBootstrap, AppFailure>>();
+  final first = _RecordingXrayRegistrar();
+  final second = _RecordingXrayRegistrar();
+  Widget mount(_RecordingXrayRegistrar registrar) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZuraffaAppRunner(
+      bootstrap: () => completer.future,
+      loading: (context) => const Text('booting'),
+      builder: (context, bootstrap) => const SizedBox.shrink(),
+      xrayRegistrar: registrar));
+  await tester.pumpWidget(mount(first));
+  expect(first.attaches, 1);
+  await tester.pumpWidget(mount(second));
+  expect(first.detaches, 1);
+  expect(second.attaches, 1);
+  expect(second.detaches, 0);
+  await tester.pumpWidget(const SizedBox.shrink());
+  expect(second.detaches, 1);
+});
 ''',
   'ZfaMarketScope' =>
     '''
@@ -139,73 +181,7 @@ testWidgets('ZfaMarketScope exposes its market to the subtree', (tester) async {
   expect(find.text('US'), findsOneWidget);
 });
 ''',
-  'ZfaComputeBuilder' =>
-    '''
-testWidgets('ZfaComputeBuilder reruns when its input changes', (tester) async {
-  Widget app(int input, int Function(int) work) => Directionality(
-    textDirection: TextDirection.ltr,
-    child: ZfaComputeBuilder<int, int>(
-      pool: const InlineComputePool(),
-      input: input,
-      work: work,
-      builder: (context, snapshot) =>
-          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
-    ),
-  );
-  int work(int value) => value * 2;
-  await tester.pumpWidget(app(1, work));
-  await tester.pumpAndSettle();
-  expect(find.text('2'), findsOneWidget);
-  await tester.pumpWidget(app(2, work));
-  await tester.pumpAndSettle();
-  expect(find.text('4'), findsOneWidget);
-});
-
-testWidgets('ZfaComputeBuilder reruns when its work closure changes', (
-  tester,
-) async {
-  Widget app(int Function(int) work) => Directionality(
-    textDirection: TextDirection.ltr,
-    child: ZfaComputeBuilder<int, int>(
-      pool: const InlineComputePool(),
-      input: 1,
-      work: work,
-      builder: (context, snapshot) =>
-          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
-    ),
-  );
-  await tester.pumpWidget(app((value) => value * 2));
-  await tester.pumpAndSettle();
-  expect(find.text('2'), findsOneWidget);
-  await tester.pumpWidget(app((value) => value * 3));
-  await tester.pumpAndSettle();
-  expect(find.text('3'), findsOneWidget);
-});
-
-testWidgets('ZfaComputeBuilder does not rerun identical work', (tester) async {
-  var runs = 0;
-  int work(int value) {
-    runs++;
-    return value * 2;
-  }
-  Widget app() => Directionality(
-    textDirection: TextDirection.ltr,
-    child: ZfaComputeBuilder<int, int>(
-      pool: const InlineComputePool(),
-      input: 1,
-      work: work,
-      builder: (context, snapshot) =>
-          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
-    ),
-  );
-  await tester.pumpWidget(app());
-  await tester.pumpAndSettle();
-  expect(runs, 1);
-  await tester.pumpWidget(app());
-  await tester.pumpAndSettle();
-  expect(runs, 1);
-});
-''',
+  'ZfaComputeBuilder' => _computeBuilderSmokeTest,
   'ZfaConnectivityBanner' =>
     '''
 testWidgets('ZfaConnectivityBanner follows the link state', (tester) async {

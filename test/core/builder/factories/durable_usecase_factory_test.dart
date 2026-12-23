@@ -100,7 +100,10 @@ void main() {
       );
       expect(out, contains("'mode': _zfaIdentityWireValue(input.mode),"));
       expect(out, contains("'plain': _zfaIdentityWireValue(input.plain),"));
-      expect(out, contains('Object? _zfaIdentityWireValue(Object? value)'));
+      expect(
+        out,
+        contains('static Object? _zfaIdentityWireValue(Object? value)'),
+      );
       expect(out, contains('final Enum enumValue => enumValue.name,'));
       expect(
         out,

@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 

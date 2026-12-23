@@ -48,6 +48,47 @@ extension XrayTestFixtures on XraySeamFactory {
               '};',
             ),
         ),
+        Method(
+          (m) => m
+            ..name = 'query'
+            ..returns = refer('Map<String, Object?>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'request'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..body = const Code(
+              'return <String, Object?>{\n'
+              "  'contractId': request['contractId'],\n"
+              "  'text': 'fake',\n"
+              "  'hitTestable': true,\n"
+              '};',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'act'
+            ..modifier = MethodModifier.async
+            ..returns = refer('Future<Map<String, Object?>>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'request'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..body = const Code(
+              'return <String, Object?>{\n'
+              "  'acted': true,\n"
+              "  'action': request['action'],\n"
+              "  'target': request['target'],\n"
+              '};',
+            ),
+        ),
       ]);
   });
   Class _fakeNavigationClass() => Class((c) {
