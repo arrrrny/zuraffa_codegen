@@ -237,6 +237,18 @@ union SearchResult = | Product | Order
       );
     });
 
+    test('accepts a leading pipe in directive locations', () {
+      // A directive definition is consumed and ignored, but its location list
+      // is still grammar: a leading '|' is legal SDL and must be consumed as
+      // punctuation, not read as a location name (issue #1371).
+      final schema = SdlParser.parse('''
+directive @tag(name: String) on | FIELD_DEFINITION | OBJECT
+type Query { id: ID }
+''');
+
+      expect(schema.getType('Query'), isA<GraphQLObjectType>());
+    });
+
     test('rejects a malformed numeric literal with its line', () {
       expect(
         // Line 2 carries the malformed literal.
