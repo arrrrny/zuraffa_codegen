@@ -122,6 +122,16 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return ThemePlugin(spec: const ThemeSpec());
     case 'tui':
       return TuiPlugin(screen: _tuiScreen(step));
+    case 'dda.durable':
+      // A DDA step runs one emitter over the whole source tree; a target would
+      // be silently ignored, so it is refused instead.
+      if (step.target != null) {
+        throw CliUsageException(
+          'step "${step.label}" scans the source tree: drop the '
+          '":${step.target}" target',
+        );
+      }
+      return DdaMakePlugin(plugin: DurableDdaPlugin());
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',

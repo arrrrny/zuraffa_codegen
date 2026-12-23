@@ -286,9 +286,13 @@ class RefreshListings {
   Future<Result<FetchOutput, AppFailure>> fetch(
     RefreshInput input,
     ZfaPhaseRuntime runtime,
-  ) async => Result<FetchOutput, AppFailure>.ok(
-    FetchOutput(listingId: input.sellerId),
-  );
+  ) async {
+    // The phase body owns the runtime, so a long phase renews its lease here.
+    await runtime.renewLease();
+    return Result<FetchOutput, AppFailure>.ok(
+      FetchOutput(listingId: input.sellerId),
+    );
+  }
 
   @ZfaPhase(name: 'publish', compensate: #undoPublish)
   Future<Result<PublishSummary, AppFailure>> publish(
@@ -416,6 +420,13 @@ void main() {
       useCase,
       contains('retryPolicy: ZfaTaskRetryPolicy('),
       reason: 'the fixture must exercise the retry-policy emission',
+    );
+    // The fixture's `fetch` REQUIRES the runtime (it renews its lease in the
+    // body), so the analyze below fails if the emitter ever stops passing it.
+    expect(
+      useCase,
+      contains('refreshListings.fetch('),
+      reason: 'the phase body receives the runtime it renews its lease through',
     );
 
     final temp = await Directory.systemTemp.createTemp('zcg_dda_durable_');
