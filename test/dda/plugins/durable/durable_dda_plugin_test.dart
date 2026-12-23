@@ -482,6 +482,109 @@ class BadFanOut {
       },
     );
 
+    test('reads bounded-concurrency and partial-failure fan-out metadata', () {
+      const source = '''
+@ZfaDurableTask(name: 'BulkFanOut', identity: [#id])
+class BulkFanOut {
+  @ZfaPhase(
+    name: 'fanOut',
+    children: [#childTasks],
+    concurrency: 3,
+    partialFailures: true,
+  )
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, ChildOutput> committed,
+    Map<String, AppFailure> failed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    FanOutInput input,
+  ) => throw UnimplementedError();
+}
+''';
+
+      final emitted = emit(source);
+
+      expect(emitted, contains('final pool = ZfaPool(3);'));
+      expect(emitted, contains('final failed = <String, AppFailure>{};'));
+      expect(
+        emitted,
+        contains('_bulkFanOut.fanOut(stepInput, committed, failed, runtime);'),
+      );
+    });
+
+    test('rejects a partial-failure phase without its failed map', () {
+      const source = '''
+@ZfaDurableTask(name: 'BadPartial', identity: [#id])
+class BadPartial {
+  @ZfaPhase(
+    name: 'fanOut',
+    children: [#childTasks],
+    partialFailures: true,
+  )
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    FanOutInput input,
+  ) => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('partial-failure'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('Map<String, AppFailure> failed'),
+              ),
+        ),
+      );
+    });
+
+    test('rejects a non-positive fan-out concurrency', () {
+      const source = '''
+@ZfaDurableTask(name: 'ZeroFanOut', identity: [#id])
+class ZeroFanOut {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks], concurrency: 0)
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    FanOutInput input,
+  ) => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((error) => error.message, 'message', contains('0'))
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('concurrency'),
+              ),
+        ),
+      );
+    });
+
     test('rejects a mixed identity list instead of truncating it', () {
       const source = '''
 @ZfaDurableTask(name: 'Mixed', identity: [#sellerId, 'tenantId'])
