@@ -45,10 +45,8 @@ void main() {
       ]) {
         expect(source, contains("'$action'"), reason: '$action is allowed');
       }
-      expect(
-        source,
-        contains("final target = _stringField(request, 'target');"),
-      );
+      expect(source, contains("final target = action == 'waitIdle'"));
+      expect(source, contains("if (target != null) 'target': target,"));
       expect(source, contains("'xray.ui.action'"));
       expect(source, contains("'xray.ui.query'"));
       expect(source, contains("'xray.ui.unavailable'"));

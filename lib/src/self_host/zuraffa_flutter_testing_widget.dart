@@ -255,22 +255,17 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<ZfaE2eNode>',
         annotations: ['override'],
         required: [_positional('contractId', 'String')],
-        optional: [
-          _named(
-            'timeout',
-            'Duration',
-            defaultTo: 'const Duration(seconds: 10)',
-          ),
-        ],
+        optional: [_named('timeout', 'Duration?')],
         body: r'''
+    final budget = timeout ?? _driver.timeout;
     final watch = Stopwatch()..start();
     while (true) {
       final node = (await tree()).find(contractId);
       if (node != null) return node;
-      if (watch.elapsed >= timeout) {
-        throw await _timeout('ui.waitFor($contractId)', timeout);
+      if (watch.elapsed >= budget) {
+        throw await _timeout('ui.waitFor($contractId)', budget);
       }
-      await _tester.pump();
+      await _tester.pump(const Duration(milliseconds: 16));
     }''',
       ),
       _method(
@@ -361,7 +356,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
       throw ZfaE2eProtocolError(
         'ui',
         const <String, Object?>{},
-        'contract $contractId is not in the widget tree',
+        detail: 'contract $contractId is not in the widget tree',
       );
     }
     return finder.evaluate().first;''',
@@ -377,7 +372,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
       throw ZfaE2eProtocolError(
         'ui',
         const <String, Object?>{},
-        'contract $contractId is not in the widget tree',
+        detail: 'contract $contractId is not in the widget tree',
       );
     }
     final element = finder.evaluate().first;

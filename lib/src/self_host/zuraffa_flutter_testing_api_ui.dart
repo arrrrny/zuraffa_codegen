@@ -260,6 +260,10 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
     '_signature',
     returns: 'String',
     required: [_positional('node', 'ZfaE2eNode')],
-    body: "    return '\${node.text}|\${node.value}|\${node.enabled}|\${node.visible}';",
+    body:
+        '    final children =\n'
+        "        node.children.map((child) => child.contractId).join(',');\n"
+        "    return '\${node.text}|\${node.value}|\${node.enabled}|\${node.visible}'\n"
+        "        '|\${node.bounds}|\$children';",
   );
 }

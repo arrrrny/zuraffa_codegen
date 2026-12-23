@@ -170,7 +170,6 @@ ZfaE2eStore<_Product>(
         ? method.substring('ext.zuraffa.'.length)
         : method;
     if (extension == 'tree' ||
-        extension == 'diff' ||
         extension.startsWith('ui.')) {
       return _callUi(extension, args);
     }
@@ -188,14 +187,6 @@ ZfaE2eStore<_Product>(
     switch (extension) {
       case 'tree':
         return <String, Object?>{'tree': (await _widget.ui.tree()).toJson()};
-      case 'diff':
-        final before = args['before'];
-        final diff = await _widget.ui.diff(
-          before: before is Map<String, Object?>
-              ? ZfaE2eNode.fromJson(before)
-              : null,
-        );
-        return <String, Object?>{'diff': diff.toJson()};
       case 'ui.query':
         final contractId = args['contractId']! as String;
         final node = (await _widget.ui.tree()).find(contractId);

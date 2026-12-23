@@ -94,6 +94,7 @@ extension ZuraffaFlutterTestingApiDiagnostics on ZuraffaFlutterTestingEmitter {
           Parameter(
             (p) => p
               ..name = 'detail'
+              ..named = true
               ..toThis = true,
           ),
         ],

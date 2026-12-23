@@ -116,10 +116,9 @@ final class ZuraffaFlutterPackageEmitter {
       // through `package:vm_service` (issue #1431).
       '  vm_service: ^15.4.0',
       'dev_dependencies:',
-      // The emitted root widget suites (issue #740) run under the Flutter
-      // test binding; flutter_test re-exports `test`'s matchers.
-      '  flutter_test:',
-      '    sdk: flutter',
+      // flutter_test is declared once, as a regular dependency above: the
+      // testing entrypoint lives in `lib/`, so a dev entry would be redundant.
+      //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).

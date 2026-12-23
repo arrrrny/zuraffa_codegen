@@ -74,7 +74,7 @@ extension ZuraffaFlutterTestingApiChannel on ZuraffaFlutterTestingEmitter {
       throw ZfaE2eProtocolError(
         'store.seed',
         answer,
-        'expected an int "seeded"',
+        detail: 'expected an int "seeded"',
       );
     }
     return seeded;''',
@@ -113,19 +113,27 @@ extension ZuraffaFlutterTestingApiChannel on ZuraffaFlutterTestingEmitter {
     );
     final records = answer['records'];
     if (records is! List<Object?>) {
-      throw ZfaE2eProtocolError('query', answer, 'expected a "records" list');
+      throw ZfaE2eProtocolError(
+        'query',
+        answer,
+        detail: 'expected a "records" list',
+      );
     }
     final decoded = <T>[];
     for (final record in records) {
       if (record is! Map<String, Object?>) {
-        throw ZfaE2eProtocolError('query', answer, 'a record is not an object');
+        throw ZfaE2eProtocolError(
+          'query',
+          answer,
+          detail: 'a record is not an object',
+        );
       }
       final value = record['value'];
       if (value is! Map<String, Object?>) {
         throw ZfaE2eProtocolError(
           'query',
           answer,
-          'a record carries no "value" object',
+          detail: 'a record carries no "value" object',
         );
       }
       decoded.add(descriptor.decode(value));
@@ -215,6 +223,7 @@ extension ZuraffaFlutterTestingApiChannel on ZuraffaFlutterTestingEmitter {
         }),
       );
     } on ZfaE2eFailure catch (failure) {
+      if (failure.code != 'xray.task.timeout') rethrow;
       throw await _timeout(
         'waitForTaskIdle${taskName == null ? '' : '($taskName)'}',
         timeout,

@@ -56,9 +56,13 @@ void main() {
     });
 
     test('waits by pumping until the contract appears', () {
+      expect(widget, contains('final budget = timeout ?? _driver.timeout;'));
       expect(widget, contains('final watch = Stopwatch()..start();'));
-      expect(widget, contains('if (watch.elapsed >= timeout) {'));
-      expect(widget, contains('await _tester.pump();'));
+      expect(widget, contains('if (watch.elapsed >= budget) {'));
+      expect(
+        widget,
+        contains('await _tester.pump(const Duration(milliseconds: 16));'),
+      );
     });
   });
 }

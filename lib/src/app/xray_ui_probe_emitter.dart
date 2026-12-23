@@ -49,10 +49,12 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         "      code: 'xray.ui.action',\n"
         '    );\n'
         '  }\n'
-        "  final target = _stringField(request, 'target');\n"
+        "  final target = action == 'waitIdle'\n"
+        '      ? null\n'
+        "      : _stringField(request, 'target');\n"
         '  return <String, Object?>{\n'
         "    'action': action,\n"
-        "    'target': target,\n"
+        "    if (target != null) 'target': target,\n"
         "    'result': await hook.act(request),\n"
         '  };\n'
         '});',

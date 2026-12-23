@@ -269,7 +269,7 @@ extension ZuraffaFlutterTestingApiDriver on ZuraffaFlutterTestingEmitter {
           BoundaryErr<E>(:final violations) => throw ZfaE2eProtocolError(
             descriptor.typeName,
             wire,
-            'boundary violations: $violations',
+            detail: 'boundary violations: $violations',
           ),
         };
       },

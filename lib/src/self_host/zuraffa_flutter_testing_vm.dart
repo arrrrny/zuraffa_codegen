@@ -279,6 +279,15 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
     final stderr = stderrLines.listen((chunk) {
       onOutput?.call(chunk.trimRight());
     });
+    unawaited(process.exitCode.then((code) {
+      if (!uri.isCompleted) {
+        uri.completeError(
+          StateError(
+            'flutter run exited with $code before printing the VM service URI',
+          ),
+        );
+      }
+    }));
     try {
       final vmServiceUri = await uri.future.timeout(timeout);
       final driver = await connect(vmServiceUri, timeout: timeout);
@@ -308,11 +317,22 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         ],
         body: r'''
     final isolateId = await _isolate();
-    return _client.callExtension(
-      isolateId,
-      'ext.zuraffa.$extension',
-      request,
-    );''',
+    try {
+      return await _client.callExtension(
+        isolateId,
+        'ext.zuraffa.$extension',
+        request,
+      );
+    } on vm.RPCError {
+      // A hot restart replaces the app isolate: the cached id is stale, so
+      // rediscover once and replay the call.
+      _isolateId = null;
+      return _client.callExtension(
+        await _isolate(),
+        'ext.zuraffa.$extension',
+        request,
+      );
+    }''',
       ),
       _method(
         '_isolate',
