@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Run this repository's GitHub Actions workflows through zuraffa_ci.
 # The full pull_request workflow is budgeted for 360m: verify's 300m job
-# timeout (the ~240m full suite, #1432) plus the remaining jobs.
+# timeout (the ~240m full suite, #1432) plus a 60m margin for the remaining
+# jobs (mutation-pr, proof, tdd-verify, consumer-fixtures, zorphy-parts,
+# snippets). The release test pins that margin, not merely gate > verify.
 # gate-timeout: 21600
 set -euo pipefail
 
