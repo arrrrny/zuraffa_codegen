@@ -67,6 +67,9 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// Emits the paired test beside every `@ZorphyEntity` library.
   final EntityTestEmitter _testEmitter = const EntityTestEmitter();
 
+  /// Emits the paired test beside every reaction-intent codec library.
+  final IntentTestEmitter _intentTestEmitter = const IntentTestEmitter();
+
   @override
   String get id => 'entity';
 
@@ -137,20 +140,48 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
                 intents: [
                   for (final entity in entry.value)
                     if (entity.archetype == ZorphyArchetype.intent)
-                      IntentTestTarget(
-                        name: entity.name,
-                        root: _hierarchyRootName(entity),
-                        discriminator: _hierarchyDiscriminator(entity),
-                        implementsType: entity.implementsType,
-                        intentName: entity.intentName,
-                        replaySafe: entity.replaySafe,
-                        fields: entity.fields,
-                        declaresSubTypes: entity.explicitSubTypes.isNotEmpty,
-                      ),
+                      _intentTarget(entity),
                 ],
               ),
             ),
           ),
+        // The reaction-intent codec decodes a wire map, so it is not a domain
+        // declaration: it is emitted as its own library at the data boundary
+        // that owns persistence, never beside the intents it encodes (ZFA004,
+        // #1398). Each codec ships with the test pinning its round trip.
+        for (final root in _codecRoots(entry.value)) ...[
+          FileOperation.create(
+            path: _codecPath(root),
+            content: CodeBuilderFactory.emit(
+              _codecLibrary(root, entry.key, packageName),
+            ),
+          ),
+          FileOperation.create(
+            path: _testEmitter.testPathFor(_codecPath(root)),
+            content: CodeBuilderFactory.emit(
+              _intentTestEmitter.codecTestLibrary(
+                codecImport: _importUri(
+                  _codecPath(root),
+                  _testEmitter.testPathFor(_codecPath(root)),
+                  packageName,
+                ),
+                intentImport: _importUri(
+                  entry.key,
+                  _testEmitter.testPathFor(_codecPath(root)),
+                  packageName,
+                ),
+                flutter: flutter,
+                root: _intentTarget(root),
+                nodes: [
+                  for (final entity in entry.value)
+                    if (entity.archetype == ZorphyArchetype.intent &&
+                        _hierarchyRootName(entity) == root.name)
+                      _intentTarget(entity),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     ];
     return GenerationPlan(
@@ -199,38 +230,55 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   String _hierarchyDiscriminator(EntitySpec entity) =>
       _hierarchyRoot(entity).discriminator ?? 'kind';
 
-  Library _library(String path, List<EntitySpec> group, List<String> imports) {
-    // One reaction codec per intent family: a family is a hierarchy sharing
-    // its root, and only a hierarchy whose ROOT is itself an intent declares
-    // the `intentName` / `toWire` / `fromWire` surface the codec delegates to.
-    // Insertion follows the declaration order of [group], so the output is
-    // deterministic.
-    final codecRoots = <String, EntitySpec>{};
+  /// The test target of one `@ZorphyIntent` node of [entity]'s hierarchy.
+  IntentTestTarget _intentTarget(EntitySpec entity) => IntentTestTarget(
+    name: entity.name,
+    root: _hierarchyRootName(entity),
+    discriminator: _hierarchyDiscriminator(entity),
+    implementsType: entity.implementsType,
+    intentName: entity.intentName,
+    replaySafe: entity.replaySafe,
+    fields: entity.fields,
+    declaresSubTypes: entity.explicitSubTypes.isNotEmpty,
+  );
+
+  /// The intent families in [group] that own a reaction-intent codec.
+  ///
+  /// A family is a hierarchy sharing its root, and only a hierarchy whose ROOT
+  /// is itself an intent declares the `intentName` / `toWire` / `fromWire`
+  /// surface the codec delegates to. Insertion follows the declaration order
+  /// of [group], so the output is deterministic.
+  Iterable<EntitySpec> _codecRoots(List<EntitySpec> group) {
+    final roots = <String, EntitySpec>{};
     for (final entity in group) {
       if (entity.archetype != ZorphyArchetype.intent) continue;
       final root = _hierarchyRoot(entity);
       if (root.archetype == ZorphyArchetype.intent) {
-        codecRoots.putIfAbsent(root.name, () => root);
+        roots.putIfAbsent(root.name, () => root);
       }
     }
-    final kernelImport =
-        codecRoots.isNotEmpty && !imports.contains(SpecUrls.zuraffaCore)
-        ? <String>[SpecUrls.zuraffaCore]
-        : const <String>[];
+    return roots.values;
+  }
+
+  /// The data-boundary library the reaction-intent codec for [root] lives in.
+  ///
+  /// The codec decodes a persisted wire map, so it belongs to the layer that
+  /// owns persistence: keeping it beside the intent declarations put logic and
+  /// a `.fromWire(...)` call into a pure domain library (ZFA004, #1398).
+  String _codecPath(EntitySpec root) =>
+      'lib/src/data/reaction/${snakeCase(root.name)}_reaction_intent_codec.dart';
+
+  Library _library(String path, List<EntitySpec> group, List<String> imports) {
     final classes = <Spec>[
       for (final entity in group) ...[
         _archetypeClass(entity),
         for (final intent in entity.intents) _intentClass(intent),
       ],
-      for (final root in codecRoots.values) _reactionIntentCodec(root),
     ];
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.addAll([
-          for (final uri in [...kernelImport, ...imports])
-            Directive.import(uri),
-        ])
+        ..directives.addAll([for (final uri in imports) Directive.import(uri)])
         ..directives.add(
           Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )
@@ -396,6 +444,15 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     forms.add(_packageUriOf(target, packageName));
     return forms;
   }
+
+  /// The import URI by which the library at [from] reaches [target].
+  ///
+  /// A consumer package is imported by its package URI; without one (a bare
+  /// plugin test, no pubspec) the relative path keeps the output analyzable.
+  static String _importUri(String target, String from, String? packageName) =>
+      packageName != null && p.isWithin('lib', target)
+      ? _packageUriOf(target, packageName)
+      : p.posix.relative(target, from: p.posix.dirname(from));
 
   /// The package URI of the library at [path], e.g.
   /// `package:shop_app/src/domain/entities/navigation_state/...`.
