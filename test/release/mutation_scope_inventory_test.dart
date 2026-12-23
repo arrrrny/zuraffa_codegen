@@ -137,7 +137,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// Then back to 72 by the mutation ratchet (this PR, `mutation-ratchet/auto`):
 /// three files were promoted from `mutation-scope-exempt.txt` into
 /// `mutation-scope.xml`, so entry count 75 -> 72.
-const int mutationBacklogBudget = 72;
+const int mutationBacklogBudget = 69;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

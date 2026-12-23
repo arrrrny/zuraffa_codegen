@@ -233,6 +233,9 @@
     <file>lib/src/skew/pubspec_reader.dart</file>
     <file>lib/src/version.dart</file>
     <file>lib/zuraffa_codegen.dart</file>
+    <file>lib/src/app/xray_extension_registrar_emitter.dart</file>
+    <file>lib/tdd_verify_models.dart</file>
+    <file>lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
