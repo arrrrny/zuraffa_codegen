@@ -715,6 +715,29 @@ void main() {
         expect(audit.passed, isTrue);
       });
 
+      test('a waiver accepts NO_TEST and EXISTING_TEST rows too', () {
+        _write(repo, 'test/existing_test.dart', 'void main() {}\n');
+        final base = _commit(repo, 'test: pre-existing pair');
+        _write(repo, 'lib/untested.dart', 'int u() => 1;\n');
+        _write(repo, 'lib/existing.dart', 'int e() => 1;\n');
+        _commit(repo, 'feat: two rows');
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          'lib/untested.dart  accepted\n'
+              'lib/existing.dart  accepted\n',
+        );
+        _commit(repo, 'chore: record waivers');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        expect(
+          audit.files.map((f) => f.evidence),
+          unorderedEquals([BranchEvidence.noTest, BranchEvidence.existingTest]),
+        );
+        expect(audit.files.every((f) => f.waived), isTrue);
+        expect(audit.passed, isTrue);
+      });
+
       test('an unrecorded red row still fails the branch', () {
         _write(repo, 'lib/a.dart', 'int a() => 1;\n');
         _write(repo, 'lib/b.dart', 'int b() => 1;\n');
@@ -753,6 +776,32 @@ void main() {
         expect(
           () => runBranchAudit(repoRoot: repo.path, base: 'HEAD~2'),
           throwsA(isA<ZfaMisuseError>()),
+        );
+      });
+
+      test('a waiver entry with an invalid glob is a misuse error naming '
+          'its file and line', () {
+        _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          '# accepted\n'
+              'lib/[abc  accepted\n',
+        );
+        _commit(repo, 'chore: record waiver');
+
+        expect(
+          () => runBranchAudit(repoRoot: repo.path, base: 'HEAD~2'),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  contains('.zfa/tdd-waiver.txt:2'),
+                )
+                .having((e) => e.message, 'message', contains('invalid glob')),
+          ),
         );
       });
 
