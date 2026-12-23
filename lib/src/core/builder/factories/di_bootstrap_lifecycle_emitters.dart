@@ -130,6 +130,20 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..type = refer('Duration')
         ..defaultTo = Code('const Duration(minutes: 5)');
     }),
+    // The task runner's lease length (#1364): forwarded to ZfaTaskRunner, so a
+    // bootstrapped app is not locked to the kernel's 30s default.
+    _optionalNamed(
+      'leaseDuration',
+      'Duration',
+      Code('const Duration(seconds: 30)'),
+    ),
+    // The bounded shutdown budget (#1364): dispose() drains the task runner and
+    // the supervisor for at most this long before closing storage.
+    _optionalNamed(
+      'drainTimeout',
+      'Duration',
+      Code('const Duration(seconds: 10)'),
+    ),
     Parameter((p) {
       p
         ..name = 'context'
@@ -308,4 +322,31 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     RecoverOnStartupPolicy() => 'const ZfaRecoveryPolicy.recoverOnStartup()',
     DeferRecoveryPolicy() => 'const ZfaRecoveryPolicy.deferRecovery()',
   };
+
+  /// Module-contributed task registrars and OS wakeups (zuraffa_core#496).
+  ///
+  /// The call site owns the kernel gate: these statements name members only a
+  /// kernel that declares them has. Registrars run before the host hook and
+  /// the completeness check, so a module's durable task is hydrated in the
+  /// same boot and validated by the check. Schedules register beside their
+  /// tasks, after the registrars and before recovery; registration is a typed
+  /// `Result`, and a failure is a startup failure like any other wiring error
+  /// (the outer catch tears the boot down).
+  List<String> _moduleRegistrationStatements() => <String>[
+    '  for (final registrar in moduleBuilder.taskRegistrars) {',
+    '    registrar(taskRegistry, taskRunner);',
+    '  }',
+    '  final scheduler = backgroundScheduler;',
+    '  if (scheduler != null) {',
+    '    for (final schedule in moduleBuilder.backgroundSchedules) {',
+    '      final scheduled = await scheduler.schedulePeriodic(',
+    '        schedule,',
+    '        effectiveContext,',
+    '      );',
+    '      if (scheduled.isErr) {',
+    '        throw scheduled.errorOrNull!;',
+    '      }',
+    '    }',
+    '  }',
+  ];
 }

@@ -61,59 +61,89 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// real storage close, so the lock is released even when it throws, and
   /// before [_disposed] is set, so an injected failure leaves the bootstrap
   /// retryable exactly as a real close failure does.
-  Method _disposeMethod() => Method((m) {
+  ///
+  /// In-flight durable work settles before the storage closes (#1364):
+  /// [ZfaTaskRunner.drainAndClose], [ZfaSupervisor.drainAndClose] and
+  /// [ZfaReactionBus.drainAndClose] each get [drainTimeout], so a phase, a
+  /// dispatch or a reaction already accepted finishes writing before the lock
+  /// is released. A run that outlives the budget is never torn down
+  /// mid-phase; it keeps running to its own settle, and [drainTimedOut]
+  /// records that the budget expired so a host can tell a clean shutdown from
+  /// a bounded one.
+  ///
+  /// The drain is emitted only for a kernel that declares it
+  /// ([kernelShipsDrainAndClose]): the emitter still targets older kernels,
+  /// where naming the member would make the generated bootstrap uncompilable.
+  Method _disposeMethod(String coreVersion) => Method((m) {
     m
       ..name = 'dispose'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = const Code(
-        'if (_disposed || _disposing) {\n'
-        '  return;\n'
-        '}\n'
-        '_disposing = true;\n'
-        'try {\n'
-        '  for (final module in _startedModules.reversed) {\n'
-        '    try {\n'
-        '      await module.stop();\n'
-        '    } on Object {\n'
-        '      // Isolated: one failing stop must not skip the rest.\n'
-        '    }\n'
-        '  }\n'
-        '  _startedModules.clear();\n'
-        '  final closeSyncTransport = _closeSyncTransport;\n'
-        '  _closeSyncTransport = null;\n'
-        '  if (closeSyncTransport != null) {\n'
-        '    try {\n'
-        '      await closeSyncTransport();\n'
-        '    } on Object {\n'
-        '      // Isolated: a transport that fails to close must not skip\n'
-        '      // the container or the storage lock.\n'
-        '    }\n'
-        '  }\n'
-        '  Object? containerError;\n'
-        '  StackTrace? containerStack;\n'
-        '  try {\n'
-        '    await _container.dispose();\n'
-        '  } on Object catch (error, stackTrace) {\n'
-        '    containerError = error;\n'
-        '    containerStack = stackTrace;\n'
-        '  }\n'
-        '  taskRunner.dispose();\n'
-        '  if (containerError != null) {\n'
-        '    // The container could not drain every adapter: keep the\n'
-        '    // storage lock open for the still-running accepted write and\n'
-        '    // let the caller retry the container.\n'
-        '    Error.throwWithStackTrace(containerError, containerStack!);\n'
-        '  }\n'
-        '  await _closeStorage();\n'
-        '  final closeStorageOverride = _closeStorageOverride;\n'
-        '  if (closeStorageOverride != null) {\n'
-        '    await closeStorageOverride();\n'
-        '  }\n'
-        '  _disposed = true;\n'
-        '} finally {\n'
-        '  _disposing = false;\n'
-        '}',
+      ..body = Code(
+        <String>[
+          'if (_disposed || _disposing) {',
+          '  return;',
+          '}',
+          '_disposing = true;',
+          'try {',
+          '  for (final module in _startedModules.reversed) {',
+          '    try {',
+          '      await module.stop();',
+          '    } on Object {',
+          '      // Isolated: one failing stop must not skip the rest.',
+          '    }',
+          '  }',
+          '  _startedModules.clear();',
+          '  final closeSyncTransport = _closeSyncTransport;',
+          '  _closeSyncTransport = null;',
+          '  if (closeSyncTransport != null) {',
+          '    try {',
+          '      await closeSyncTransport();',
+          '    } on Object {',
+          '      // Isolated: a transport that fails to close must not skip',
+          '      // the container or the storage lock.',
+          '    }',
+          '  }',
+          // In-flight durable phases, supervised dispatches and reactions
+          // settle BEFORE the storage they write through is closed (#1364):
+          // the runner drains first (a task may still dispatch through the
+          // supervisor), then the supervisor, then the reaction bus. Each
+          // seam is bounded by drainTimeout, and a run that outlives the
+          // budget is never torn down mid-phase (it keeps running to its own
+          // settle) while the close still proceeds.
+          if (kernelShipsDrainAndClose(coreVersion)) ...<String>[
+            '  final taskDrain = await taskRunner.drainAndClose(drainTimeout);',
+            '  final supervisorDrain = await supervisor.drainAndClose(drainTimeout);',
+            '  final reactionDrain = await _container.reactionBus.drainAndClose(drainTimeout);',
+            '  drainTimedOut = taskDrain == ZfaDrainOutcome.timedOut ||',
+            '      supervisorDrain == ZfaDrainOutcome.timedOut ||',
+            '      reactionDrain == ZfaDrainOutcome.timedOut;',
+          ],
+          '  Object? containerError;',
+          '  StackTrace? containerStack;',
+          '  try {',
+          '    await _container.dispose();',
+          '  } on Object catch (error, stackTrace) {',
+          '    containerError = error;',
+          '    containerStack = stackTrace;',
+          '  }',
+          '  taskRunner.dispose();',
+          '  if (containerError != null) {',
+          '    // The container could not drain every adapter: keep the',
+          '    // storage lock open for the still-running accepted write and',
+          '    // let the caller retry the container.',
+          '    Error.throwWithStackTrace(containerError, containerStack!);',
+          '  }',
+          '  await _closeStorage();',
+          '  final closeStorageOverride = _closeStorageOverride;',
+          '  if (closeStorageOverride != null) {',
+          '    await closeStorageOverride();',
+          '  }',
+          '  _disposed = true;',
+          '} finally {',
+          '  _disposing = false;',
+          '}',
+        ].join('\n'),
       );
   });
 
