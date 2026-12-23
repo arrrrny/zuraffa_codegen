@@ -33,6 +33,7 @@ lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 13
 lib/src/core/builder/factories/di_bootstrap_factory.dart 2
 lib/src/core/builder/factories/di_bootstrap_specs.dart 0
+lib/src/core/builder/factories/durable_fanout_helpers.dart 31
 lib/src/core/builder/factories/durable_specs.dart 51
 lib/src/core/builder/factories/durable_usecase_factory.dart 40
 lib/src/core/builder/factories/durable_usecase_helpers.dart 65
@@ -687,6 +688,28 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/builder/factories/bootstrap_specs.dart 145 1
 # mutant-line lib/src/core/builder/factories/di_bootstrap_factory.dart 86 1
 # mutant-line lib/src/core/builder/factories/di_bootstrap_factory.dart 91 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 21 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 23 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 28 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 32 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 36 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 37 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 38 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 39 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 40 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 48 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 77 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 85 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 91 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 101 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 125 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 131 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 136 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 146 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 161 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 163 2
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 168 1
+# mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 185 2
 # mutant-line lib/src/core/builder/factories/durable_specs.dart 52 1
 # mutant-line lib/src/core/builder/factories/durable_specs.dart 53 1
 # mutant-line lib/src/core/builder/factories/durable_specs.dart 187 3
@@ -3250,6 +3273,28 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/builder/factories/bootstrap_specs.dart 145 146
 # mutant-span lib/src/core/builder/factories/di_bootstrap_factory.dart 86 86
 # mutant-span lib/src/core/builder/factories/di_bootstrap_factory.dart 91 91
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 21 21
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 23 23
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 28 31
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 32 35
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 36 36
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 37 37
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 38 38
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 39 39
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 40 40
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 48 59
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 77 77
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 85 85
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 91 91
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 101 101
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 125 125
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 131 131
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 136 151
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 146 151
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 161 161
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 163 165
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 168 168
+# mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 185 185
 # mutant-span lib/src/core/builder/factories/durable_specs.dart 52 185
 # mutant-span lib/src/core/builder/factories/durable_specs.dart 53 53
 # mutant-span lib/src/core/builder/factories/durable_specs.dart 187 187
