@@ -8,6 +8,7 @@
 mutation-out/*.html
 mutation-out/*.md
 mutation-out/*.xml
+mutation-out/*.json
 mutation-out/lib/
 !mutation-out/shard-scope.xml
 *.lock

@@ -134,9 +134,11 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// Entry count 74 -> 75 (the 77 above was lowered to 74 by ratchet
 /// promotions since), the same survivor backlog.
 ///
-/// Then back to 72 by the mutation ratchet (this PR, `mutation-ratchet/auto`):
-/// three files were promoted from `mutation-scope-exempt.txt` into
-/// `mutation-scope.xml`, so entry count 75 -> 72.
+/// The mutation ratchet (`mutation-ratchet/auto`) lowers it further on every
+/// batch: promoted files move from `mutation-scope-exempt.txt` into
+/// `mutation-scope.xml`, so the entry count falls by the batch size
+/// (75 -> 72 -> 69 across the batches so far) and the constant below is
+/// lowered in the same PR. It is a ceiling, never a target.
 const int mutationBacklogBudget = 69;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
