@@ -74,6 +74,12 @@ void main() {
       await fs.createDir('lib');
       expect(fs.isDirectorySync('lib'), isFalse);
     });
+
+    test('resolve is the identity: a flat store has no root', () {
+      final fs = InMemoryFileSystem();
+      expect(fs.resolve('lib/src'), 'lib/src');
+      expect(fs.resolve('/abs/x.dart'), '/abs/x.dart');
+    });
   });
 
   group('DefaultFileSystem', () {

@@ -123,12 +123,17 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
     case 'tui':
       return TuiPlugin(screen: _tuiScreen(step));
     case 'dda.durable':
-      // A DDA step runs one emitter over the whole source tree; a target would
-      // be silently ignored, so it is refused instead.
+      // A DDA step runs one emitter over the whole source tree; a target or a
+      // spec payload would be silently ignored, so both are refused instead.
       if (step.target != null) {
         throw CliUsageException(
           'step "${step.label}" scans the source tree: drop the '
           '":${step.target}" target',
+        );
+      }
+      if (step.spec.isNotEmpty) {
+        throw CliUsageException(
+          'step "${step.label}" takes no --spec: it scans the source tree',
         );
       }
       return DdaMakePlugin(plugin: DurableDdaPlugin());

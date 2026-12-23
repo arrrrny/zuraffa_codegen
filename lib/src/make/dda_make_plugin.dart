@@ -47,11 +47,13 @@ class DdaMakePlugin extends ZuraffaCodegenPlugin {
     final plan = await _pipeline.plan(context);
     return GenerationPlan(
       operations: plan.operations,
+      // `plan.dispatch.undispatched` is not a diagnostic here: the step runs
+      // ONE emitter, so every entry is an annotation another DDA plugin owns
+      // (the scanner only records the known DDA set) and a healthy consumer
+      // tree would print a pile of ominous lines for nothing.
       diagnostics: <String>[
         'DDA ${plugin.id} scanned ${plan.scanned.length} declaration(s); '
             'emitted ${plan.outputs.length} file(s)',
-        for (final annotation in plan.dispatch.undispatched)
-          'undispatched DDA annotation: $annotation',
       ],
       // A scan that finds no annotated declaration is a declared no-op, not a
       // fail-closed empty plan: the step names a tree, not one artifact.

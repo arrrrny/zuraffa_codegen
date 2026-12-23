@@ -44,6 +44,14 @@ abstract class FileSystem {
 
   /// Synchronous form of [list].
   List<String> listSync(String path, {bool recursive = false});
+
+  /// Resolves [path] against the session root, returning an absolute path.
+  ///
+  /// A relative path a listed entry is compared with must go through this:
+  /// listing returns the backend's own paths (absolute under a rooted
+  /// [DefaultFileSystem]), so a relative directory compared as-is would be
+  /// absolutized against the process cwd instead of the session root.
+  String resolve(String path);
 }
 
 /// The `dart:io` [FileSystem], optionally confined to [root].
@@ -54,6 +62,7 @@ class DefaultFileSystem implements FileSystem {
   final String? root;
 
   /// Resolves [path] against [root].
+  @override
   String resolve(String path) {
     final rootPath = root == null ? null : p.canonicalize(root!);
     if (rootPath == null || p.isAbsolute(path)) return p.canonicalize(path);
@@ -168,6 +177,11 @@ class InMemoryFileSystem implements FileSystem {
   @override
   List<String> listSync(String path, {bool recursive = false}) =>
       _list(path, recursive);
+
+  /// The in-memory tree has no root to resolve against: its keys are already
+  /// the paths a caller names, so [path] is returned unchanged.
+  @override
+  String resolve(String path) => path;
 
   List<String> _list(String path, bool recursive) {
     final prefix = path.endsWith('/') ? path : '$path/';
