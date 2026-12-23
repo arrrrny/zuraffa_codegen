@@ -181,6 +181,23 @@ type ProductVariant { sku: String! }
       );
     });
 
+    test('rejects a schema header root the document never declares', () {
+      // The header's root names are resolved like any other reference: a
+      // `query: Ghost` root with no `type Ghost` must fail instead of
+      // silently producing a schema whose query type does not exist
+      // (mutation survivor builtin.function.removeVoidCall2_0, issue #1370).
+      expect(
+        () => SdlParser.parse('schema { query: Ghost }\ntype Query { id: ID }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains("Type 'Ghost' referenced but not found in schema"),
+          ),
+        ),
+      );
+    });
+
     test('rejects an unknown top-level construct with its line', () {
       expect(
         () => SdlParser.parse('type Query { ok: String }\nfrobnicate Query'),
