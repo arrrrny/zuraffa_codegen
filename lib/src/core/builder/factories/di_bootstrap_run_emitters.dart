@@ -132,6 +132,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // local declared inside the `try` is out of its scope (zuraffa#2540
       // finding 3).
       'ZfaTaskRunner? taskRunnerForTeardown;',
+      // Declared beside the teardown handles for the same reason: the module
+      // schedules are armed before the remaining startup steps (the host
+      // registration hook, the completeness check, recovery, the resume
+      // sweep) can throw, and no bootstrap is constructed on that path whose
+      // dispose could release them (zuraffa#2574).
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
+        'var moduleSchedulesRegistered = false;',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
@@ -395,6 +402,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
+      // The schedules are producers: a periodic wakeup still firing after
+      // this catch would submit to a disposed runner and reach modules that
+      // are about to stop, so release them exactly as dispose() does.
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion)) ...[
+        '  if (moduleSchedulesRegistered) {',
+        '    await backgroundScheduler?.cancelAll(effectiveContext);',
+        '  }',
+      ],
       '  taskRunnerForTeardown?.dispose();',
       '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',

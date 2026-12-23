@@ -319,6 +319,47 @@ void main() {
       expect(thrown, greaterThan(cancel));
     });
 
+    test('a startup failure after the module schedules are armed cancels '
+        'them in the outer catch before the module teardown', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.61',
+      );
+
+      final schedules = source.indexOf('moduleBuilder.backgroundSchedules');
+      final armed = source.indexOf('moduleSchedulesRegistered = true;');
+      expect(schedules, isNonNegative);
+      expect(armed, greaterThan(schedules));
+
+      // The outer catch is the one after run()'s success return: the storage
+      // switch, the module start loop and dispose() each carry their own.
+      final okReturn = source.indexOf(
+        'return Ok<ZuraffaBootstrap, AppFailure>(',
+      );
+      expect(okReturn, isNonNegative);
+      final outerCatch = source.indexOf(
+        '} on Object catch (error, stackTrace) {',
+        okReturn,
+      );
+      final guarded = source.indexOf(
+        'if (moduleSchedulesRegistered) {',
+        outerCatch,
+      );
+      final cancel = source.indexOf(
+        'await backgroundScheduler?.cancelAll(effectiveContext);',
+        outerCatch,
+      );
+      final teardown = source.indexOf(
+        'await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
+        outerCatch,
+      );
+      expect(outerCatch, isNonNegative);
+      expect(guarded, greaterThan(outerCatch));
+      expect(cancel, greaterThan(guarded));
+      // A wakeup must not reach a module that is already being stopped.
+      expect(teardown, greaterThan(cancel));
+    });
+
     test('dispose cancels the module background schedules through the run '
         'context it retains', () {
       final source = const DiBootstrapFactory().emitBootstrap(

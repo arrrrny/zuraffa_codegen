@@ -346,8 +346,10 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
   /// Module-contributed OS wakeups (zuraffa_core#496).
   ///
   /// Registered after the modules start and before recovery. A failed
-  /// registration cancels the ones already made: this path answers Err, so no
-  /// bootstrap exists whose dispose could release them.
+  /// registration cancels the ones already made, and each successful one arms
+  /// `moduleSchedulesRegistered` so run()'s outer catch releases them when a
+  /// later startup step throws: either path answers Err, so no bootstrap
+  /// exists whose dispose could release them.
   List<String> _moduleScheduleStatements() => <String>[
     '  final scheduler = backgroundScheduler;',
     '  if (scheduler != null) {',
@@ -360,6 +362,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '        await scheduler.cancelAll(effectiveContext);',
     '        throw scheduled.errorOrNull!;',
     '      }',
+    '      moduleSchedulesRegistered = true;',
     '    }',
     '  }',
   ];
