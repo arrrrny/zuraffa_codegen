@@ -41,7 +41,9 @@ class AstScanner {
   /// can import the library it generates for.
   List<DecoratorAST> scan(String source, {String? origin}) {
     final unit = FileParser.parseString(source);
-    final imports = _importsOf(unit);
+    // One unmodifiable table for every node of the unit: the model is
+    // immutable, so a consumer can never mutate what its siblings see.
+    final imports = List<DecoratorImport>.unmodifiable(_importsOf(unit));
     final nodes = <DecoratorAST>[];
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;

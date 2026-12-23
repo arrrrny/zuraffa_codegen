@@ -671,6 +671,37 @@ class Narrowed {
         expect(emitted, isNot(contains("import 'a.dart';")));
       });
 
+      test('a show combinator on an export narrows what it re-exports', () {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/a.dart', "export 'b.dart' show Other;")
+          ..seed('lib/b.dart', 'class Hidden {}\nclass Other {}')
+          ..seed('lib/c.dart', 'class Hidden {}');
+        const source = '''
+import 'a.dart';
+import 'c.dart';
+
+@ZfaDurableTask(name: 'Reexported', identity: [#id])
+class Reexported {
+  @ZfaPhase(name: 'run')
+  Future<Result<Hidden, AppFailure>> run(
+    Hidden input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        // `a.dart` does not expose `Hidden`, so it is not a candidate: the
+        // resolving import is the one that really declares it.
+        expect(emitted, contains("import 'c.dart';"));
+        expect(emitted, isNot(contains("import 'a.dart';")));
+      });
+
       test('a package import without a package_config keeps the default', () {
         final fs = InMemoryFileSystem();
         const source = '''
@@ -912,6 +943,30 @@ class CyclicTask {
         expect(emitted, isNot(contains('package:contract')));
       });
 
+      test('a malformed package entry does not abort a later valid one', () {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            '.dart_tool/package_config.json',
+            packageConfig(<Object?>[
+              <String, Object?>{'name': 'contract'},
+              <String, Object?>{
+                'name': 'contract',
+                'rootUri': '../contract',
+                'packageUri': 'lib/',
+              },
+            ]),
+          )
+          ..seed('contract/lib/contract.dart', 'class ContractType {}');
+
+        final emitted = emit(
+          packageTask,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(emitted, contains("import 'package:contract/contract.dart';"));
+      });
+
       test('a re-export chain deeper than the cap falls back', () {
         final fs = InMemoryFileSystem()
           ..seed('lib/a.dart', "export 'b.dart';")
@@ -1119,6 +1174,95 @@ class CommitBatch {
         expect(
           emitted,
           contains("requestId: runtime.idempotencyKey('commit')"),
+        );
+      });
+
+      test('an idempotency key may name the phase input', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(
+    name: 'commit',
+    idempotent: true,
+    idempotencyKey: "stepInput.batchId",
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final emitted = emit(source);
+
+        expect(emitted, contains('requestId: stepInput.batchId'));
+      });
+
+      test('rejects an idempotency key that is not an expression', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(
+    name: 'commit',
+    idempotent: true,
+    idempotencyKey: "stepInput.",
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('idempotencyKey'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('runtime.idempotencyKey'),
+                ),
+          ),
+        );
+      });
+
+      test('rejects an idempotency key naming an out-of-scope identifier', () {
+        const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(
+    name: 'commit',
+    idempotent: true,
+    idempotencyKey: "phaseInput.batchId",
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('phaseInput'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('stepInput'),
+                ),
+          ),
         );
       });
 

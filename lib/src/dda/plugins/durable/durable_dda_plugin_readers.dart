@@ -227,6 +227,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
             'omit it to use runtime.idempotencyKey()',
       );
     }
+    if (key is String) _validateIdempotencyKey(key, phase: phase);
     return UseCaseDurableGuardSpec(
       journalFirst: flag('journalFirst', true),
       commitOnTerminalFailure: flag('commitOnTerminalFailure', true),
@@ -235,6 +236,69 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
           : UseCaseReplayPolicy.unsafe,
       idempotencyKeyTemplate: key as String?,
     );
+  }
+
+  /// The identifiers an `idempotencyKey` template may name: the emitted phase
+  /// closure's own parameters (see [UseCaseDurableGuardSpec]).
+  static const Set<String> _idempotencyKeyScope = <String>{
+    'stepInput',
+    'runtime',
+  };
+
+  /// Refuses an `idempotencyKey` that is not one expression over the phase
+  /// scope.
+  ///
+  /// The template is spliced verbatim into `requestId: <template>` inside the
+  /// emitted `(stepInput, runtime)` closure, so a malformed expression or a
+  /// name outside [_idempotencyKeyScope] would reach the generated source and
+  /// fail there as an opaque compile error instead of a [ZfaMisuseError].
+  static void _validateIdempotencyKey(
+    String template, {
+    required String phase,
+  }) {
+    final trimmed = template.trim();
+    if (trimmed.isEmpty) return;
+    const fixHint =
+        'pass one expression over the phase scope, e.g. '
+        '"runtime.idempotencyKey(\'commit\')" or "stepInput.<field>"';
+    final CompilationUnit unit;
+    try {
+      unit = FileParser.parseStrict('final _zfaKey = $trimmed;');
+    } on FileParserException {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares idempotencyKey: "$trimmed", which is '
+        'not a Dart expression',
+        fixHint: fixHint,
+      );
+    }
+    final declaration = unit.declarations.length == 1
+        ? unit.declarations.single
+        : null;
+    final variable =
+        declaration is TopLevelVariableDeclaration &&
+            declaration.variables.variables.length == 1
+        ? declaration.variables.variables.single
+        : null;
+    final expression = variable?.initializer;
+    if (expression == null) {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares idempotencyKey: "$trimmed", which is '
+        'not exactly one Dart expression',
+        fixHint: fixHint,
+      );
+    }
+    final named = _NamedIdentifiers();
+    expression.accept(named);
+    final unknown = named.names.difference(_idempotencyKeyScope).toList()
+      ..sort();
+    if (unknown.isNotEmpty) {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares idempotencyKey: "$trimmed", which '
+        'names ${unknown.map((name) => '"$name"').join(', ')} outside the '
+        'phase scope',
+        fixHint: fixHint,
+      );
+    }
   }
 
   /// The `O` of a `Future<Result<O, AppFailure>>` return type.
@@ -404,7 +468,9 @@ class _TypeImportResolver {
     for (final entry in decoded['packages'] as List) {
       if (entry is! Map || entry['name'] != segments.first) continue;
       final rootUri = entry['rootUri'];
-      if (rootUri is! String) return null;
+      // A malformed entry is skipped, never guessed: leaving the loop on the
+      // first one would hide a later valid entry for the same package.
+      if (rootUri is! String) continue;
       final root = _resolveRootUri(rootUri, configDir);
       final packageUri = entry['packageUri'];
       final lib = packageUri is String
@@ -462,11 +528,37 @@ class _TypeImportResolver {
         _ => null,
       };
       if (uri == null) continue;
+      // An export's combinators narrow what it re-exports, exactly as an
+      // import's narrow what it contributes; a part contributes everything.
+      final exposed = switch (directive) {
+        ExportDirective() => _exportExposes(directive.combinators, name),
+        PartDirective() => true,
+        _ => false,
+      };
+      if (!exposed) continue;
       final target = _pathOf(uri, from: p.dirname(path));
       if (target == null) continue;
       if (_declares(target, name, visited, depth + 1)) return true;
     }
     return false;
+  }
+
+  /// Whether an export directive's combinators let [name] through.
+  ///
+  /// The same rule [DecoratorImport.exposes] applies to an import: `hide`
+  /// removes a name, and a `show` list keeps only the names it names.
+  static bool _exportExposes(List<Combinator> combinators, String name) {
+    final shown = <String>[];
+    final hidden = <String>[];
+    for (final combinator in combinators) {
+      switch (combinator) {
+        case ShowCombinator():
+          shown.addAll(combinator.shownNames.map((name) => name.name));
+        case HideCombinator():
+          hidden.addAll(combinator.hiddenNames.map((name) => name.name));
+      }
+    }
+    return !hidden.contains(name) && (shown.isEmpty || shown.contains(name));
   }
 
   /// The names of every top-level type declaration in [unit].
@@ -485,4 +577,26 @@ class _TypeImportResolver {
     }
     return names;
   }
+}
+
+/// Collects the identifiers an expression names as values.
+///
+/// A property name, a method name and a named-argument label are not
+/// references: `runtime.idempotencyKey('x')` names only `runtime`.
+final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_isReference(node)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
+    PropertyAccess(:final propertyName) => !identical(propertyName, node),
+    MethodInvocation(:final methodName) => !identical(methodName, node),
+    Label() => false,
+    _ => true,
+  };
 }

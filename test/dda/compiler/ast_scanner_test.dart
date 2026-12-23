@@ -247,6 +247,27 @@ class Scrape {}
       expect(import.shown, isEmpty);
     });
 
+    test('hands every node an unmodifiable import table', () {
+      const source = '''
+import 'package:dws_contract/dws_contract.dart';
+
+@ZfaDurableTask(name: 'Scrape', identity: [#target])
+class Scrape {}
+
+@ZfaDurableTask(name: 'Hydrate', identity: [#facet])
+class Hydrate {}
+''';
+
+      final nodes = scanner.scan(source);
+
+      for (final node in nodes) {
+        expect(
+          () => node.imports.add(const DecoratorImport(uri: 'other.dart')),
+          throwsUnsupportedError,
+        );
+      }
+    });
+
     test('captures annotated methods with their signature', () {
       const source = '''
 @ZfaDurableTask(name: 'Refresh', version: 1, identity: [#sellerId])
