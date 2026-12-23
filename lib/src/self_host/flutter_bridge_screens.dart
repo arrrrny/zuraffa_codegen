@@ -1,150 +1,8 @@
-/// The clean-view and app-runner bridges of [flutterBridgeLibrary],
+/// The app-runner bridge of [flutterBridgeLibrary], kept in a part of the
+/// same library so every bridge shares the one set of code_builder helpers.
 /// kept in a part of the same library so every bridge shares the one
 /// set of code_builder helpers.
 part of 'flutter_bridges.dart';
-
-/// `CleanView<T>`: renders an `AsyncSlice` and scopes a `ZfaContext`.
-Library _cleanView() {
-  const widget = 'CleanView';
-  const state = '_CleanViewState';
-  const scope = '_ZfaContextScope';
-  final t = refer('T');
-  final widgetType = _type(widget, [t]);
-  final failureSlot = _function(_flutter('Widget'), [
-    _flutter('BuildContext'),
-    _zfa('AppFailure'),
-  ]);
-
-  return _library(
-    [_flutterImport, _zuraffaImport],
-    [
-      _class(
-        widget,
-        modifier: ClassModifier.final$,
-        extend: _flutter('StatefulWidget'),
-        types: [t],
-        docs: [
-          '/// `$widget` bridge widget (Layer 3).',
-          '///',
-          '/// The feature-view shell: it renders the [AsyncSlice] slot the slice',
-          '/// is in and scopes a [ZfaContext] for the subtree, so a view never',
-          '/// reaches for an ambient context of its own.',
-          '///',
-          '/// With no ancestor scope, each mounted element falls back to its own',
-          '/// root [ZfaContext] — never one shared app-wide — so fallback',
-          '/// dispatches keep distinct trace identity and cancellation.',
-        ],
-        constructors: [
-          Constructor((c) {
-            c.constant = true;
-            c.optionalParameters.addAll([
-              _key(),
-              _namedToThis('slice'),
-              _namedToThis('ready'),
-              _namedToThis('loading', required: false),
-              _namedToThis('empty', required: false),
-              _namedToThis('error', required: false),
-              _namedToThis('context', required: false),
-            ]);
-          }),
-        ],
-        fields: [
-          _field('slice', _zfa('AsyncSlice', [t])),
-          _field(
-            'ready',
-            _function(_flutter('Widget'), [_flutter('BuildContext'), t]),
-          ),
-          _field('loading', _nullable(_flutter('WidgetBuilder'))),
-          _field('empty', _nullable(_flutter('WidgetBuilder'))),
-          _field('error', _nullable(failureSlot)),
-          _field('context', _nullable(_zfa('ZfaContext'))),
-        ],
-        methods: [
-          _method(
-            'of',
-            static: true,
-            returns: _zfa('ZfaContext'),
-            required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final scope = context.dependOnInheritedWidgetOfExactType<$scope>();
-return scope?.context ?? ZfaContext.root();
-'''),
-            docs: ['/// The context scoped by the nearest [CleanView].'],
-          ),
-          _method(
-            'createState',
-            returns: _type('State', [widgetType]),
-            override: true,
-            body: Code('return $state<T>();'),
-          ),
-        ],
-      ),
-      _class(
-        state,
-        modifier: ClassModifier.final$,
-        extend: _type('State', [widgetType]),
-        types: [t],
-        fields: [
-          _field(
-            '_rootContext',
-            _zfa('ZfaContext'),
-            assignment: Code('ZfaContext.root()'),
-          ),
-        ],
-        methods: [
-          _method(
-            'build',
-            override: true,
-            returns: _flutter('Widget'),
-            required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final inherited = context.dependOnInheritedWidgetOfExactType<$scope>();
-final scoped = widget.context ?? inherited?.context ?? _rootContext;
-return $scope(
-  context: scoped,
-  child: Builder(
-    builder: (context) => switch (widget.slice) {
-      AsyncSliceIdle<T>() =>
-        widget.empty?.call(context) ?? const SizedBox.shrink(),
-      AsyncSliceLoading<T>() =>
-        widget.loading?.call(context) ?? const SizedBox.shrink(),
-      AsyncSliceReady<T>(:final data) => widget.ready(context, data),
-      AsyncSliceFailed<T>(:final failure) =>
-        widget.error?.call(context, failure) ?? const SizedBox.shrink(),
-    },
-  ),
-);
-'''),
-          ),
-        ],
-      ),
-      _class(
-        scope,
-        modifier: ClassModifier.final$,
-        extend: _flutter('InheritedWidget'),
-        constructors: [
-          Constructor((c) {
-            c.constant = true;
-            c.optionalParameters.addAll([
-              _namedToThis('context'),
-              _superNamed('child'),
-            ]);
-          }),
-        ],
-        fields: [_field('context', _zfa('ZfaContext'))],
-        methods: [
-          _method(
-            'updateShouldNotify',
-            override: true,
-            returns: refer('bool'),
-            required: [_param('oldWidget', _type(scope))],
-            body: Code('return !identical(oldWidget.context, context);'),
-          ),
-        ],
-      ),
-    ],
-  );
-}
 
 /// `ZuraffaAppRunner`: boots the durable runtime and mounts its container.
 Library _appRunner() {
@@ -157,8 +15,40 @@ Library _appRunner() {
   ]);
 
   return _library(
-    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [_dartAsyncImport, _flutterImport, _foundationImport, _zuraffaImport],
     [
+      _class(
+        'ZfaXrayUiRegistrar',
+        abstract: true,
+        modifier: ClassModifier.interface,
+        docs: [
+          '/// The neutral X-Ray UI attach point [$widget] drives.',
+          '///',
+          '/// The contract is declared here, never in `zuraffa_ui`: the UI',
+          '/// kit depends on this package, so this package importing it back',
+          '/// would be a cycle. A consumer supplies an implementation that',
+          '/// owns its live UI driver, and the runner only owns the lifecycle.',
+          '///',
+          '/// Both calls happen only when `!kReleaseMode`, so a release build',
+          '/// folds them away with the branch that guards them.',
+        ],
+        methods: [
+          _method(
+            'attach',
+            returns: refer('void'),
+            docs: [
+              '/// Starts the UI driver; called once when the runner mounts.',
+            ],
+          ),
+          _method(
+            'detach',
+            returns: refer('void'),
+            docs: [
+              '/// Stops the UI driver; called once when the runner disposes.',
+            ],
+          ),
+        ],
+      ),
       _class(
         widget,
         modifier: ClassModifier.final$,
@@ -177,6 +67,11 @@ Library _appRunner() {
           '/// The router is a seam, not a `go_router` mount: `go_router` is a',
           '/// Flutter-consumer concern deliberately absent from the Layer 3',
           '/// boundary (#99 / #417), so the application supplies its router.',
+          '///',
+          '/// [xrayRegistrar] is the optional X-Ray UI attach point: the runner',
+          '/// calls it when it mounts and tears it down when it disposes, only',
+          '/// outside a release build (`!kReleaseMode`, so debug and profile',
+          '/// attach and a release build folds the calls away).',
         ],
         constructors: [
           Constructor((c) {
@@ -188,6 +83,7 @@ Library _appRunner() {
               _namedToThis('loading', required: false),
               _namedToThis('error', required: false),
               _namedToThis('router', required: false),
+              _namedToThis('xrayRegistrar', required: false),
             ]);
             c.initializers.add(
               Code('assert(builder != null || router != null)'),
@@ -228,6 +124,7 @@ Library _appRunner() {
               ]),
             ),
           ),
+          _field('xrayRegistrar', _nullable(_type('ZfaXrayUiRegistrar'))),
         ],
         methods: [
           _method(
@@ -294,10 +191,29 @@ return scope.container;
             'initState',
             returns: refer('void'),
             override: true,
-            body: Block.of([
-              refer('super').property('initState').call([]).statement,
-              refer('unawaited').call([refer('_run').call([])]).statement,
-            ]),
+            body: Code('''
+super.initState();
+if (!kReleaseMode) {
+  widget.xrayRegistrar?.attach();
+}
+unawaited(_run());
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {
+  return;
+}
+if (!kReleaseMode) {
+  oldWidget.xrayRegistrar?.detach();
+  widget.xrayRegistrar?.attach();
+}
+'''),
           ),
           _method(
             '_run',
@@ -366,6 +282,20 @@ return bootstrap.dispose().catchError((Object error, StackTrace stack) {
             returns: refer('void'),
             override: true,
             body: Code('''
+if (!kReleaseMode) {
+  try {
+    widget.xrayRegistrar?.detach();
+  } on Object catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'zuraffa_flutter',
+        context: ErrorDescription('while detaching the X-Ray UI driver'),
+      ),
+    );
+  }
+}
 _generation++;
 final bootstrap = _bootstrap;
 _bootstrap = null;

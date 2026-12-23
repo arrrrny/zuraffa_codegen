@@ -717,7 +717,11 @@ abstract final class SearchResultAssetFields {
 
 /// The reflection-free descriptor for [SearchResultAsset] (issue #251).
 final class _SearchResultAssetDescriptor
-    implements ZorphySingleKeyDescriptor<SearchResultAsset> {
+    implements
+        ZorphySingleKeyDescriptor<SearchResultAsset>,
+        ZorphyPatchWireDecodable<SearchResultAsset>,
+        ZorphyKeyMapDigestible<SearchResultAsset>,
+        ZorphySingleKeyDigestible<SearchResultAsset> {
   const _SearchResultAssetDescriptor._();
 
   String get typeName {
@@ -768,6 +772,13 @@ final class _SearchResultAssetDescriptor
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(Object key) {
+    if (key is! String) {
+      throw ArgumentError.value(key, 'id', 'expected String');
+    }
+    return _keySegment('id', key);
   }
 
   Object? keyComponent(SearchResultAsset entity, String field) {
@@ -847,6 +858,30 @@ final class _SearchResultAssetDescriptor
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return SearchResultAsset.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<SearchResultAsset>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return SearchResultAssetPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<SearchResultAsset>>>(
+          (value) => BoundaryOk<ZorphyPatch<SearchResultAsset>>(value),
+          (error) => BoundaryErr<ZorphyPatch<SearchResultAsset>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(_keySegment('id', value)),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Object principalKeyOf(SearchResultAsset entity) {

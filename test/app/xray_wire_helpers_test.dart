@@ -56,6 +56,12 @@ void main() {
         source,
         contains('String _guard(Map<String, Object?> Function() body)'),
       );
+      expect(
+        source,
+        contains('Future<String> _guardAsync('),
+        reason: 'the awaited probes share one async failure envelope',
+      );
+      expect(source, contains('Future<Map<String, Object?>> Function() body'));
     });
   });
 }

@@ -49,6 +49,47 @@ void main() {
       );
     });
 
+    test('emits the UI action and query probes', () {
+      final source = seam();
+
+      expect(
+        source,
+        contains('Future<String> zfaXrayUiActJson(String requestJson)'),
+      );
+      expect(source, contains('String zfaXrayUiQueryJson(String requestJson)'));
+      for (final action in const <String>[
+        'tap',
+        'longPress',
+        'enterText',
+        'toggle',
+        'select',
+        'slide',
+        'scrollIntoView',
+        'waitFor',
+      ]) {
+        expect(source, contains("'$action'"), reason: '$action is allowed');
+      }
+      expect(source, contains('await hook.act(request)'));
+      expect(source, contains('hook.query(request)'));
+    });
+
+    test('emits the store seeding and task idle probes', () {
+      final source = seam();
+
+      expect(
+        source,
+        contains('String zfaXraySeedStoreJson(String requestJson)'),
+      );
+      expect(source, contains('.fromWire(entry, mode: ZorphyWireMode.strict)'));
+      expect(source, contains('state.store.upsert(descriptor, entity);'));
+      expect(
+        source,
+        contains('Future<String> zfaXrayWaitTaskIdleJson(String requestJson)'),
+      );
+      expect(source, contains('runner.storage.listIncompleteTasks()'));
+      expect(source, contains("'xray.task.timeout'"));
+    });
+
     test('the dispatch probe decodes through the registered binding', () {
       final source = seam();
 

@@ -53,12 +53,14 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
           const <String, ZfaXrayIntentBinding>{},
       Map<String, ZfaXrayStreamBinding> streams =
           const <String, ZfaXrayStreamBinding>{},
+      ZfaTaskRunner? taskRunner,
     }) {
       zfaXrayInstall(
         store: ZfaStore(registry: ZfaTypeRegistry()),
         navigation: navigation ?? _FakeNavigation(),
         intents: intents,
         streams: streams,
+        taskRunner: taskRunner,
       );
     }
 
@@ -98,14 +100,22 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
       expect(zfaXrayDispatchIntentJson, isA<String Function(String)>());
       expect(zfaXrayTreeJson, isA<String Function(String)>());
       expect(zfaXrayDiffJson, isA<String Function(String)>());
+      expect(zfaXrayUiQueryJson, isA<String Function(String)>());
+      expect(zfaXraySeedStoreJson, isA<String Function(String)>());
+      expect(zfaXrayUiActJson, isA<Future<String> Function(String)>());
+      expect(zfaXrayWaitTaskIdleJson, isA<Future<String> Function(String)>());
     });
 
-    test('an uninstalled seam answers structured failures, never throws', () {
+    test('an uninstalled seam answers structured failures, never throws', () async {
       for (final answer in <String>[
         zfaXrayQueryStoreJson('{"store":"Product"}'),
         zfaXrayDispatchIntentJson('{"intent":"AddToCart"}'),
         zfaXrayTreeJson('{}'),
         zfaXrayDiffJson('{}'),
+        zfaXrayUiQueryJson('{"contractId":"home"}'),
+        zfaXraySeedStoreJson('{"store":"Product"}'),
+        await zfaXrayUiActJson('{"action":"tap","target":"home"}'),
+        await zfaXrayWaitTaskIdleJson('{}'),
       ]) {
         final decoded = jsonDecode(answer) as Map<String, Object?>;
         final failure = decoded['failure'] as Map<String, Object?>;
@@ -184,6 +194,89 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
       expect(diff['diff'], isA<Map<String, Object?>>());
     });
 
+    test('ui act and query answer the attached hook', () async {
+      installSeam();
+      zfaXrayRegisterUiHook(_FakeUiHook());
+      final act = jsonDecode(
+        await zfaXrayUiActJson('{"action":"tap","target":"home.button"}'),
+      ) as Map<String, Object?>;
+      expect(act['action'], 'tap');
+      expect(act['target'], 'home.button');
+      expect((act['result'] as Map<String, Object?>)['acted'], isTrue);
+      final query = jsonDecode(
+        zfaXrayUiQueryJson('{"contractId":"home.button"}'),
+      ) as Map<String, Object?>;
+      final result = query['result'] as Map<String, Object?>;
+      expect(result['contractId'], 'home.button');
+      expect(result['hitTestable'], isTrue);
+    });
+
+    test('ui act rejects an unknown action', () async {
+      installSeam();
+      zfaXrayRegisterUiHook(_FakeUiHook());
+      final decoded = jsonDecode(
+        await zfaXrayUiActJson('{"action":"explode","target":"home"}'),
+      ) as Map<String, Object?>;
+      expect(
+        (decoded['failure'] as Map<String, Object?>)['code'],
+        'xray.ui.action',
+      );
+    });
+
+    test('ui query needs a selector', () {
+      installSeam();
+      zfaXrayRegisterUiHook(_FakeUiHook());
+      final decoded = jsonDecode(zfaXrayUiQueryJson('{}'))
+          as Map<String, Object?>;
+      expect(
+        (decoded['failure'] as Map<String, Object?>)['code'],
+        'xray.ui.query',
+      );
+    });
+
+    test('store seed needs a registered entity type', () {
+      installSeam();
+      final decoded = jsonDecode(
+        zfaXraySeedStoreJson('{"store":"Product","records":[]}'),
+      ) as Map<String, Object?>;
+      expect(
+        (decoded['failure'] as Map<String, Object?>)['code'],
+        'xray.store.unknown',
+      );
+    });
+
+    test('task waitIdle drains the durable queue', () async {
+      final storage = InMemoryTaskStorage();
+      installSeam(
+        taskRunner: ZfaTaskRunner(storage: storage, ownerId: 'xray-e2e'),
+      );
+      final idle = jsonDecode(await zfaXrayWaitTaskIdleJson('{}'))
+          as Map<String, Object?>;
+      expect(idle['idle'], isTrue);
+      await storage.upsertTask(
+        const ZfaTaskRecord(
+          taskId: 'held-task',
+          taskName: 'HeldTask',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: <String, Object?>{},
+          ownerId: 'xray-e2e',
+          leaseExpiresAtMillis: 0,
+        ),
+      );
+      final filtered = jsonDecode(
+        await zfaXrayWaitTaskIdleJson('{"taskName":"OtherTask"}'),
+      ) as Map<String, Object?>;
+      expect(filtered['idle'], isTrue);
+      final timedOut = jsonDecode(
+        await zfaXrayWaitTaskIdleJson('{"taskName":"HeldTask","timeoutMs":50}'),
+      ) as Map<String, Object?>;
+      expect(
+        (timedOut['failure'] as Map<String, Object?>)['code'],
+        'xray.task.timeout',
+      );
+    });
+
     test('stream open and cancel round-trip', () async {
       installSeam(
         streams: <String, ZfaXrayStreamBinding>{
@@ -233,6 +326,10 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
           XrayProbeSet.cancelStream: zfaXrayCancelStreamJson,
           XrayProbeSet.tree: zfaXrayTreeJson,
           XrayProbeSet.diff: zfaXrayDiffJson,
+          XrayProbeSet.uiAct: zfaXrayUiActJson,
+          XrayProbeSet.uiQuery: zfaXrayUiQueryJson,
+          XrayProbeSet.seedStore: zfaXraySeedStoreJson,
+          XrayProbeSet.waitTaskIdle: zfaXrayWaitTaskIdleJson,
         }),
       );
       expect(await client.describe(), isNotEmpty);
@@ -241,6 +338,19 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
         throwsA(isA<AppFailure>()),
       );
       await expectLater(client.tree(), throwsA(isA<AppFailure>()));
+      await expectLater(
+        client.uiAct(action: 'tap', target: 'home'),
+        throwsA(isA<AppFailure>()),
+      );
+      await expectLater(
+        client.uiQuery(contractId: 'home'),
+        throwsA(isA<AppFailure>()),
+      );
+      await expectLater(
+        client.seedStore(store: 'Product', records: const []),
+        throwsA(isA<AppFailure>()),
+      );
+      await expectLater(client.waitTaskIdle(), throwsA(isA<AppFailure>()));
     });
 
     test('the live VM-service transport drives the same probes', () async {

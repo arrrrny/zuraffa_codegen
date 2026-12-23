@@ -120,6 +120,15 @@ Library _passThrough(WidgetBridgeDescriptor bridge) {
 /// The `package:flutter/widgets.dart` import directive.
 final Directive _flutterImport = Directive.import(_flutterWidgets);
 
+/// The `package:flutter/foundation.dart` import for the release guard.
+///
+/// `kReleaseMode` is a compile-time constant, so the guarded branch (and
+/// everything it references) is eliminated from a release build.
+final Directive _foundationImport = Directive.import(
+  'package:flutter/foundation.dart',
+  show: ['kReleaseMode'],
+);
+
 /// The scheduler types a bridge names when it must defer a rebuild out of the
 /// build phase (`setState` during `persistentCallbacks` throws).
 final Directive _flutterSchedulerImport = Directive.import(
@@ -346,6 +355,7 @@ Class _class(
   String name, {
   Reference? extend,
   ClassModifier? modifier,
+  bool abstract = false,
   List<Reference> types = const [],
   List<Constructor> constructors = const [],
   List<Field> fields = const [],
@@ -355,6 +365,7 @@ Class _class(
   b.name = name;
   if (extend != null) b.extend = extend;
   if (modifier != null) b.modifier = modifier;
+  b.abstract = abstract;
   b.types.addAll(types);
   b.constructors.addAll(constructors);
   b.fields.addAll(fields);
