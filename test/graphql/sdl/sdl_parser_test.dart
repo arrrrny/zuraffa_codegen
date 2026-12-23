@@ -197,6 +197,22 @@ type ProductVariant { sku: String! }
       );
     });
 
+    test('rejects an unknown schema root with its line', () {
+      expect(
+        () => SdlParser.parse('schema { frobnicate: Query }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            // The whole sentence is asserted on purpose: a contains() on the
+            // root name alone let the `_fail` call be deleted with the suite
+            // green (issue #1368).
+            "Unknown schema root 'frobnicate' (line 1)",
+          ),
+        ),
+      );
+    });
+
     test('accepts a leading ampersand in implements', () {
       final schema = SdlParser.parse('''
 interface A { id: ID }
