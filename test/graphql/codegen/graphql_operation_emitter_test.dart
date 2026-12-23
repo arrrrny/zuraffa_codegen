@@ -345,6 +345,38 @@ type Product { id: ID!, title: String! }
     expect(code, contains('String get title;'));
   });
 
+  group('referencedTypes', () {
+    /// The type names [source]'s operation references, as the library's
+    /// import decision reads them.
+    Set<String> referenced(String source) {
+      final schema = SdlParser.parse(_sdl);
+      final document = GraphqlDocumentParser.parse(source);
+      return GraphqlOperationEmitter(
+        schema: schema,
+        typeMapper: TypeMapper(),
+      ).referencedTypes(document.operation(), fragments: document.fragments);
+    }
+
+    test('an enum leaf nested under an object field is referenced', () {
+      expect(
+        referenced(
+          'query Q { product(id: "1") { variants { id } currencyCode } }',
+        ),
+        contains('CurrencyCode'),
+      );
+    });
+
+    test('a named fragment spread references its enum leaf', () {
+      expect(
+        referenced(r'''
+query Q { product(id: "1") { ...ProductFields } }
+fragment ProductFields on Product { currencyCode }
+'''),
+        contains('CurrencyCode'),
+      );
+    });
+  });
+
   test('a selected __typename is not a data-class field', () {
     final code = emitForSchema(r'''
 type Query { node: Node }
