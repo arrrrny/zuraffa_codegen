@@ -114,6 +114,25 @@ testWidgets('ZuraffaAppRunner renders loading while boot is pending', (
         builder: (context, bootstrap) => const SizedBox.shrink())));
   expect(find.text('booting'), findsOneWidget);
 });
+
+testWidgets('ZuraffaAppRunner attaches X-Ray and detaches on dispose', (
+  tester,
+) async {
+  final completer = Completer<Result<ZuraffaBootstrap, AppFailure>>();
+  final registrar = _RecordingXrayRegistrar();
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZuraffaAppRunner(
+        bootstrap: () => completer.future,
+        loading: (context) => const Text('booting'),
+        builder: (context, bootstrap) => const SizedBox.shrink(),
+        xrayRegistrar: registrar)));
+  expect(registrar.attaches, 1);
+  expect(registrar.detaches, 0);
+  await tester.pumpWidget(const SizedBox.shrink());
+  expect(registrar.detaches, 1);
+});
 ''',
   'ZfaMarketScope' =>
     '''

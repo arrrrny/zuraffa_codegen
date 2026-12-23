@@ -39,5 +39,29 @@ void main() {
       );
       expect(source, contains('ZuraffaBootstrap'));
     });
+
+    test('the app runner owns the X-Ray registrar lifecycle', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('abstract interface class ZfaXrayUiRegistrar'));
+      expect(source, contains('final ZfaXrayUiRegistrar? xrayRegistrar;'));
+      expect(
+        source,
+        contains(
+          'if (!kReleaseMode) {\n'
+          '      widget.xrayRegistrar?.attach();\n'
+          '    }',
+        ),
+        reason: 'attach must sit behind the release guard',
+      );
+      expect(
+        source,
+        contains(
+          'if (!kReleaseMode) {\n'
+          '      widget.xrayRegistrar?.detach();\n'
+          '    }',
+        ),
+        reason: 'dispose must tear the driver down behind the release guard',
+      );
+    });
   });
 }
