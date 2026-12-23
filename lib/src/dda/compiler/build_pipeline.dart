@@ -74,8 +74,13 @@ class BuildPipeline {
       context.outputDir,
     );
     final plugins = _discovery.discover();
-    final dispatch = DecoratorDispatcher(plugins)
-        .dispatch(scanned, outputDir: context.outputDir);
+    // The scanner's origins are the backend's own paths (absolute under a
+    // rooted filesystem), so the directory they are made relative to must be
+    // resolved the same way. Operation paths stay session-relative.
+    final dispatch = DecoratorDispatcher(plugins).dispatch(
+      scanned,
+      outputDir: context.fileSystem.resolve(context.outputDir),
+    );
     final outputs = _assemble(dispatch);
     final operations = <FileOperation>[
       for (final entry in outputs.entries)

@@ -105,6 +105,7 @@ lib/src/graphql/codegen/graphql_union_emitter.dart 6
 lib/src/graphql/document/document_builder.dart 10
 lib/src/graphql/types/graphql_type.dart 9
 lib/src/make/dart_toolchain_paths.dart 4
+lib/src/make/dda_make_plugin.dart 5
 lib/src/make/make_chain.dart 11
 lib/src/make/make_step.dart 8
 lib/src/make/package_config_lookup.dart 44
@@ -1262,6 +1263,10 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/make/dart_toolchain_paths.dart 75 1
 # mutant-line lib/src/make/dart_toolchain_paths.dart 79 1
 # mutant-line lib/src/make/dart_toolchain_paths.dart 99 2
+# mutant-line lib/src/make/dda_make_plugin.dart 50 1
+# mutant-line lib/src/make/dda_make_plugin.dart 51 1
+# mutant-line lib/src/make/dda_make_plugin.dart 52 1
+# mutant-line lib/src/make/dda_make_plugin.dart 59 2
 # mutant-line lib/src/make/make_chain.dart 28 1
 # mutant-line lib/src/make/make_chain.dart 29 1
 # mutant-line lib/src/make/make_chain.dart 34 1
@@ -3847,6 +3852,10 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/make/dart_toolchain_paths.dart 75 87
 # mutant-span lib/src/make/dart_toolchain_paths.dart 79 79
 # mutant-span lib/src/make/dart_toolchain_paths.dart 99 100
+# mutant-span lib/src/make/dda_make_plugin.dart 50 55
+# mutant-span lib/src/make/dda_make_plugin.dart 51 51
+# mutant-span lib/src/make/dda_make_plugin.dart 52 62
+# mutant-span lib/src/make/dda_make_plugin.dart 59 62
 # mutant-span lib/src/make/make_chain.dart 28 28
 # mutant-span lib/src/make/make_chain.dart 29 31
 # mutant-span lib/src/make/make_chain.dart 34 34

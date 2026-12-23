@@ -14,14 +14,23 @@ import 'package:zuraffa_codegen/src/dda/plugins/route/route_dda_plugin.dart';
 
 /// Discovers the built-in DDA plugins.
 class PluginDiscovery {
-  const PluginDiscovery();
+  const PluginDiscovery({this.only});
+
+  /// When non-null, discovery keeps only the plugins whose id is in this set.
+  ///
+  /// A make step runs ONE emitter (`zfa make dda.durable`), so the pipeline it
+  /// drives must not also emit the other plugins' files.
+  final Set<String>? only;
 
   /// The DDA plugins, in a fixed, deterministic order.
-  List<DdaPlugin> discover() => <DdaPlugin>[
-    DIDdaPlugin(),
-    RouteDdaPlugin(),
-    CacheDdaPlugin(),
-    MiddlewareDdaPlugin(),
-    DurableDdaPlugin(),
-  ];
+  List<DdaPlugin> discover() =>
+      <DdaPlugin>[
+            DIDdaPlugin(),
+            RouteDdaPlugin(),
+            CacheDdaPlugin(),
+            MiddlewareDdaPlugin(),
+            DurableDdaPlugin(),
+          ]
+          .where((plugin) => only?.contains(plugin.id) ?? true)
+          .toList(growable: false);
 }
