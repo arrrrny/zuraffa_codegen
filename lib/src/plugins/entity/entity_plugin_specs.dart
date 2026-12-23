@@ -136,6 +136,30 @@ extension _EntityPluginSpecs on EntityPlugin {
     );
   }
 
+  /// The library carrying [root]'s reaction-intent codec.
+  ///
+  /// [intentPath] is the library that declares the family, so the codec
+  /// imports it; [packageName] selects the package URI when the consumer is
+  /// known, else a relative import keeps the output analyzable without a
+  /// pubspec.
+  Library _codecLibrary(
+    EntitySpec root,
+    String intentPath,
+    String? packageName,
+  ) {
+    final codecPath = _codecPath(root);
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.add(
+          Directive.import(
+            EntityPlugin._importUri(intentPath, codecPath, packageName),
+          ),
+        )
+        ..body.add(_reactionIntentCodec(root)),
+    );
+  }
+
   /// The `ZfaReactionIntentCodec` for the intent family rooted at [root].
   ///
   /// The kernel's reaction bus persists an arbitrary intent through a codec

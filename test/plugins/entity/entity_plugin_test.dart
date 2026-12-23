@@ -10,6 +10,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 GenerationContext context() =>
     GenerationContext.create(fileSystem: InMemoryFileSystem());
@@ -123,83 +124,171 @@ void main() {
     );
   });
 
-  test(
-    'emits a sealed @ZorphyIntent hierarchy and its boundary test (issue #633)',
-    () async {
-      const path = 'lib/src/intent/agent_session_intent.dart';
-      final plugin = EntityPlugin(
-        entities: const [
-          EntitySpec(
-            name: 'AgentSessionIntent',
-            archetype: ZorphyArchetype.intent,
-            path: path,
-            discriminator: 'kind',
-            intentName: 'agentSession',
-            explicitSubTypes: ['SessionStarted'],
-          ),
-          EntitySpec(
-            name: 'SessionStarted',
-            archetype: ZorphyArchetype.intent,
-            path: path,
-            implementsType: 'AgentSessionIntent',
-            intentName: 'sessionStarted',
-            replaySafe: true,
-            fields: [PatternField(name: 'id', type: 'String')],
-          ),
-        ],
-      );
-      final plan = await plugin.plan(context());
-      final library = plan.operations.singleWhere(
-        (operation) => operation.path == path,
-      );
-      expect(
-        library.content,
-        contains(
-          '@ZorphyIntent(\n'
-          '  replaySafe: false,\n'
-          "  name: r'agentSession',\n"
-          "  discriminator: 'kind',\n"
-          '  explicitSubTypes: [\$SessionStarted],\n'
-          ')',
+  test('emits a sealed @ZorphyIntent hierarchy and its boundary test (issue #633)', () async {
+    const path =
+        'lib/src/domain/entities/agent_session_intent/agent_session_intent.dart';
+    final plugin = EntityPlugin(
+      entities: const [
+        EntitySpec(
+          name: 'AgentSessionIntent',
+          archetype: ZorphyArchetype.intent,
+          path: path,
+          discriminator: 'kind',
+          intentName: 'agentSession',
+          explicitSubTypes: ['SessionStarted'],
         ),
-      );
-      expect(library.content, contains('abstract class \$SessionStarted'));
-      expect(library.content, contains('implements \$AgentSessionIntent'));
-      // The family ships its reaction-intent codec, and the kernel import the
-      // codec's interface needs.
-      expect(
-        library.content,
-        contains('final class AgentSessionIntentReactionIntentCodec'),
-      );
-      expect(library.content, contains('implements ZfaReactionIntentCodec'));
-      expect(
-        library.content,
-        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
-      );
-      final test = plan.operations.singleWhere(
-        (operation) =>
-            operation.path == 'test/intent/agent_session_intent_test.dart',
-      );
-      expect(test.content, contains("group('AgentSessionIntent'"));
-      expect(test.content, contains('SessionStartedMockData.single()'));
-      expect(
-        test.content,
-        contains('AgentSessionIntent.fromWire(intent.toWire())'),
-      );
-      // The paired test pins the codec's round trip and its refusals.
-      expect(test.content, contains('AgentSessionIntentReactionIntentCodec()'));
-      expect(
-        test.content,
-        contains('codec.decode(codec.intentName(intent), wire)'),
-      );
-      expect(test.content, contains('throwsArgumentError'));
-    },
-  );
+        EntitySpec(
+          name: 'SessionStarted',
+          archetype: ZorphyArchetype.intent,
+          path: path,
+          implementsType: 'AgentSessionIntent',
+          intentName: 'sessionStarted',
+          replaySafe: true,
+          fields: [PatternField(name: 'id', type: 'String')],
+        ),
+      ],
+    );
+    final fileSystem = InMemoryFileSystem()
+      ..seed('pubspec.yaml', 'name: demo_app\n');
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final library = plan.operations.singleWhere(
+      (operation) => operation.path == path,
+    );
+    expect(
+      library.content,
+      contains(
+        '@ZorphyIntent(\n'
+        '  replaySafe: false,\n'
+        "  name: r'agentSession',\n"
+        "  discriminator: 'kind',\n"
+        '  explicitSubTypes: [\$SessionStarted],\n'
+        ')',
+      ),
+    );
+    expect(library.content, contains('abstract class \$SessionStarted'));
+    expect(library.content, contains('implements \$AgentSessionIntent'));
+    // The pure domain library stays declaration-only (ZFA004): the codec is
+    // not emitted beside the declarations it encodes, and the kernel import
+    // it needs does not leak into the domain library.
+    expect(library.content, isNot(contains('ReactionIntentCodec')));
+    expect(library.content, isNot(contains('.fromWire(')));
+    expect(
+      library.content,
+      isNot(contains("import 'package:zuraffa_core/zuraffa_core.dart';")),
+    );
+    // The issue's first gate: `zfa doctor` grades ZFA004 over the emitted
+    // library at its real domain path.
+    expect(
+      const BoundaryHygieneAuditor()
+          .auditSource(source: library.content!, filePath: path)
+          .where((violation) => violation.code == 'ZFA004'),
+      isEmpty,
+    );
+    final test = plan.operations.singleWhere(
+      (operation) => operation.path == 'test/domain/entities/agent_session_intent/agent_session_intent_test.dart',
+    );
+    expect(test.content, contains("group('AgentSessionIntent'"));
+    expect(test.content, contains('SessionStartedMockData.single()'));
+    expect(
+      test.content,
+      contains('AgentSessionIntent.fromWire(intent.toWire())'),
+    );
+    expect(test.content, isNot(contains('ReactionIntentCodec')));
+
+    // The codec lives at the data boundary, as its own library with the
+    // paired test pinning its round trip and refusals.
+    const codecPath =
+        'lib/src/data/reaction/agent_session_intent_reaction_intent_codec.dart';
+    final codec = plan.operations.singleWhere(
+      (operation) => operation.path == codecPath,
+    );
+    expect(
+      codec.content,
+      contains('final class AgentSessionIntentReactionIntentCodec'),
+    );
+    expect(codec.content, contains('implements ZfaReactionIntentCodec'));
+    expect(
+      codec.content,
+      contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+    );
+    expect(
+      codec.content,
+      contains(
+        "import 'package:demo_app/src/domain/entities/agent_session_intent/"
+        "agent_session_intent.dart';",
+      ),
+    );
+    final codecTest = plan.operations.singleWhere(
+      (operation) =>
+          operation.path ==
+          'test/data/reaction/'
+              'agent_session_intent_reaction_intent_codec_test.dart',
+    );
+    expect(
+      codecTest.content,
+      contains('AgentSessionIntentReactionIntentCodec()'),
+    );
+    expect(
+      codecTest.content,
+      contains('codec.decode(codec.intentName(intent), wire)'),
+    );
+    expect(codecTest.content, contains('throwsArgumentError'));
+    expect(
+      codecTest.content,
+      contains(
+        "import 'package:demo_app/src/domain/entities/agent_session_intent/"
+        "agent_session_intent.dart';",
+      ),
+    );
+    expect(
+      codecTest.content,
+      contains(
+        "import 'package:demo_app/src/data/reaction/"
+        "agent_session_intent_reaction_intent_codec.dart';",
+      ),
+    );
+  });
 
   test('an empty entity list plans no operations', () async {
     final plan = await EntityPlugin(entities: const []).plan(context());
     expect(plan.operations, isEmpty);
   });
+
+  test(
+    'no codec for an intent family rooted at a non-intent archetype',
+    () async {
+      const path = 'lib/src/domain/entities/session.dart';
+      final plugin = EntityPlugin(
+        entities: const [
+          EntitySpec(
+            name: 'Session',
+            path: path,
+            fields: [PatternField(name: 'id', type: 'String')],
+          ),
+          EntitySpec(
+            name: 'Started',
+            archetype: ZorphyArchetype.intent,
+            path: path,
+            implementsType: 'Session',
+            replaySafe: true,
+          ),
+        ],
+      );
+      final plan = await plugin.plan(context());
+      expect(
+        plan.operations.map((operation) => operation.path),
+        isNot(anyElement(contains('reaction'))),
+      );
+      expect(
+        plan.operations
+            .singleWhere((operation) => operation.path == path)
+            .content,
+        isNot(contains('ReactionIntentCodec')),
+      );
+    },
+  );
 
   test('emission is deterministic', () async {
     final first = (await plugin.plan(context())).operations;

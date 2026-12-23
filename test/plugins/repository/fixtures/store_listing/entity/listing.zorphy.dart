@@ -641,7 +641,11 @@ final class ListingKeyField {
 
 /// The reflection-free descriptor for [Listing] (issue #251).
 final class _ListingDescriptor
-    implements ZorphyCompositeKeyDescriptor<Listing, ListingKey> {
+    implements
+        ZorphyCompositeKeyDescriptor<Listing, ListingKey>,
+        ZorphyPatchWireDecodable<Listing>,
+        ZorphyKeyMapDigestible<Listing>,
+        ZorphyCompositeKeyDigestible<Listing, ListingKey> {
   const _ListingDescriptor._();
 
   String get typeName {
@@ -694,6 +698,10 @@ final class _ListingDescriptor
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(ListingKey key) {
+    return _keySegment('sellerId', key.sellerId) + _keySegment('sku', key.sku);
   }
 
   Object? keyComponent(Listing entity, String field) {
@@ -780,6 +788,32 @@ final class _ListingDescriptor
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return Listing.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<Listing>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return ListingPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<Listing>>>(
+          (value) => BoundaryOk<ZorphyPatch<Listing>>(value),
+          (error) => BoundaryErr<ZorphyPatch<Listing>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(
+        _keySegment('sellerId', value.sellerId) + _keySegment('sku', value.sku),
+      ),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Field<Listing, Object?>? fieldByPath(String jsonPointer) {
