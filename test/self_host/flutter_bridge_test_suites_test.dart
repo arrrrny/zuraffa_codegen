@@ -52,6 +52,14 @@ void main() {
       expect(runner, contains('expect(registrar.attaches, 1);'));
       expect(runner, contains('expect(registrar.detaches, 0);'));
       expect(runner, contains('expect(registrar.detaches, 1);'));
+      expect(
+        runner,
+        contains('re-wires X-Ray when the registrar changes'),
+        reason: 'a rebuild with a new registrar must be covered',
+      );
+      expect(runner, contains('expect(first.detaches, 1);'));
+      expect(runner, contains('expect(second.attaches, 1);'));
+      expect(runner, contains('expect(second.detaches, 1);'));
     });
   });
 }

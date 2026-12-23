@@ -133,6 +133,29 @@ testWidgets('ZuraffaAppRunner attaches X-Ray and detaches on dispose', (
   await tester.pumpWidget(const SizedBox.shrink());
   expect(registrar.detaches, 1);
 });
+
+testWidgets('ZuraffaAppRunner re-wires X-Ray when the registrar changes', (
+  tester,
+) async {
+  final completer = Completer<Result<ZuraffaBootstrap, AppFailure>>();
+  final first = _RecordingXrayRegistrar();
+  final second = _RecordingXrayRegistrar();
+  Widget mount(_RecordingXrayRegistrar registrar) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZuraffaAppRunner(
+      bootstrap: () => completer.future,
+      loading: (context) => const Text('booting'),
+      builder: (context, bootstrap) => const SizedBox.shrink(),
+      xrayRegistrar: registrar));
+  await tester.pumpWidget(mount(first));
+  expect(first.attaches, 1);
+  await tester.pumpWidget(mount(second));
+  expect(first.detaches, 1);
+  expect(second.attaches, 1);
+  expect(second.detaches, 0);
+  await tester.pumpWidget(const SizedBox.shrink());
+  expect(second.detaches, 1);
+});
 ''',
   'ZfaMarketScope' =>
     '''

@@ -100,6 +100,18 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
     unawaited(_run());
   }
 
+  @override
+  void didUpdateWidget(ZuraffaAppRunner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {
+      return;
+    }
+    if (!kReleaseMode) {
+      oldWidget.xrayRegistrar?.detach();
+      widget.xrayRegistrar?.attach();
+    }
+  }
+
   Future<void> _run() async {
     final generation = ++_generation;
     final pending = _pendingDispose;
@@ -155,7 +167,18 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
   @override
   void dispose() {
     if (!kReleaseMode) {
-      widget.xrayRegistrar?.detach();
+      try {
+        widget.xrayRegistrar?.detach();
+      } on Object catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'zuraffa_flutter',
+            context: ErrorDescription('while detaching the X-Ray UI driver'),
+          ),
+        );
+      }
     }
     _generation++;
     final bootstrap = _bootstrap;

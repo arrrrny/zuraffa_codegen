@@ -296,10 +296,20 @@ void main() {
         source,
         contains(
           'if (!kReleaseMode) {\n'
-          '      widget.xrayRegistrar?.detach();\n'
-          '    }',
+          '      try {\n'
+          '        widget.xrayRegistrar?.detach();\n',
         ),
         reason: 'a release build must eliminate the detach call',
+      );
+      expect(
+        source,
+        contains(
+          'if (!kReleaseMode) {\n'
+          '      oldWidget.xrayRegistrar?.detach();\n'
+          '      widget.xrayRegistrar?.attach();\n'
+          '    }',
+        ),
+        reason: 'a release build must eliminate the didUpdateWidget re-wire',
       );
       expect(
         source,

@@ -342,6 +342,22 @@ unawaited(_run());
 '''),
           ),
           _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {
+  return;
+}
+if (!kReleaseMode) {
+  oldWidget.xrayRegistrar?.detach();
+  widget.xrayRegistrar?.attach();
+}
+'''),
+          ),
+          _method(
             '_run',
             returns: _type('Future', [refer('void')]),
             async: true,
@@ -409,7 +425,18 @@ return bootstrap.dispose().catchError((Object error, StackTrace stack) {
             override: true,
             body: Code('''
 if (!kReleaseMode) {
-  widget.xrayRegistrar?.detach();
+  try {
+    widget.xrayRegistrar?.detach();
+  } on Object catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'zuraffa_flutter',
+        context: ErrorDescription('while detaching the X-Ray UI driver'),
+      ),
+    );
+  }
 }
 _generation++;
 final bootstrap = _bootstrap;
