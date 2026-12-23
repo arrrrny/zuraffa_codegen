@@ -33,7 +33,7 @@ lib/src/core/builder/factories/bootstrap_ast_emitter.dart 67
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 13
 lib/src/core/builder/factories/di_bootstrap_factory.dart 2
-lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 7
+lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 26
 lib/src/core/builder/factories/di_bootstrap_specs.dart 0
 lib/src/core/builder/factories/durable_fanout_helpers.dart 31
 lib/src/core/builder/factories/durable_specs.dart 51
@@ -703,10 +703,26 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 12 1
 # mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 24 1
 # mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 93 1
-# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 145 1
-# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 212 1
-# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 223 1
-# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 262 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 138 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 146 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 160 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 227 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 238 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 277 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 337 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 342 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 353 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 355 2
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 361 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 376 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 384 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 389 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 396 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 399 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 405 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 416 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 419 1
+# mutant-line lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 436 3
 # mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 21 1
 # mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 23 1
 # mutant-line lib/src/core/builder/factories/durable_fanout_helpers.dart 28 2
@@ -3414,10 +3430,26 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 12 19
 # mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 24 31
 # mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 93 100
-# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 145 145
-# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 212 213
-# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 223 224
-# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 262 263
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 138 138
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 146 146
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 160 160
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 227 228
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 238 239
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 277 278
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 337 344
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 342 342
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 353 368
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 355 355
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 361 361
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 376 396
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 384 430
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 389 389
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 396 403
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 399 399
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 405 416
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 416 423
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 419 419
+# mutant-span lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 436 437
 # mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 21 21
 # mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 23 23
 # mutant-span lib/src/core/builder/factories/durable_fanout_helpers.dart 28 31

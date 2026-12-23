@@ -60,68 +60,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '                .toList(growable: false),',
         '          );',
       ],
-      'late final ZfaTaskStorage taskStorage;',
-      'late final ZfaIdempotencyStorage idempotencyStorage;',
-      'late final ZfaJournalStorage journalStorage;',
-      'late final ZfaOutboxStorage outboxStorage;',
-      'Future<void> Function() closeStorage = () async {};',
-      'try {',
-      '  switch (persistence) {',
-      if (spec.emitsJsonlStorage)
-        '    case FileWalPersistenceDescriptor(:final directoryPath):'
-      else
-        '    case FileWalPersistenceDescriptor():',
-      if (spec.emitsJsonlStorage) ...<String>[
-        "      final jsonlFile = File('\$directoryPath/zuraffa_durable.jsonl');",
-        '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
-        '      taskStorage = jsonlStorage;',
-        '      idempotencyStorage = jsonlStorage;',
-        '      journalStorage = jsonlStorage;',
-        '      outboxStorage = jsonlStorage;',
-        '      closeStorage = jsonlStorage.close;',
-      ] else ...<String>[
-        '      throw AppFailure.storage(',
-        "        message: 'FileWalPersistenceDescriptor does not support "
-            'single-owner durable storage in this facade '
-            "--> fix: select the file_wal persistence backend.',",
-        "        code: 'storage.unsupported_backend',",
-        '      );',
-      ],
-      '    case SqlitePersistenceDescriptor():',
-      if (spec.emitsSqliteStorage) ...<String>[
-        '      final dbFile = File(sqliteDatabasePath);',
-        '      final sqliteStorage = await SqliteDurableStorage.open(',
-        '        dbFile,',
-        '        database: sqliteDatabase,',
-        '      );',
-        '      taskStorage = sqliteStorage;',
-        '      idempotencyStorage = sqliteStorage;',
-        '      journalStorage = sqliteStorage;',
-        '      outboxStorage = sqliteStorage;',
-        '      closeStorage = sqliteStorage.close;',
-      ] else ...<String>[
-        '      throw AppFailure.storage(',
-        "        message: 'SqlitePersistenceDescriptor does not support "
-            'single-owner durable storage in this facade '
-            "--> fix: select the sqlite persistence backend.',",
-        "        code: 'storage.unsupported_backend',",
-        '      );',
-      ],
-      '    case InMemoryPersistenceDescriptor():',
-      '      taskStorage = InMemoryTaskStorage();',
-      '      idempotencyStorage = InMemoryIdempotencyStorage();',
-      '      journalStorage = InMemoryJournalStorage();',
-      '      outboxStorage = InMemoryOutboxStorage();',
-      '  }',
-      '} on Object catch (error, stackTrace) {',
-      '  await closeStorage();',
-      '  return Err<${spec.className}, AppFailure>(',
-      if (hasModuleContract)
-        '    AppFailure.from(error, stackTrace, failureClassifier),'
-      else
-        '    AppFailure.from(error, stackTrace),',
-      '  );',
-      '}',
+      ..._storageOpenBody(spec, hasModuleContract),
       'final startedModules = <ZfaModule>[];',
       // Declared beside `startedModules`: the outer failure catch must dispose
       // every adapter hydrated before the failure, exactly like the module
