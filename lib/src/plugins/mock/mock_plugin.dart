@@ -16,6 +16,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
@@ -23,17 +24,27 @@ import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/emitter_support.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
+import 'package:zuraffa_codegen/src/plugins/mock/mock_script_emitter.dart';
+import 'package:zuraffa_codegen/src/plugins/mock/port_fake_emitter.dart';
+import 'package:zuraffa_codegen/src/plugins/mock/port_spec.dart';
 
 /// The v8 mock emitter.
 final class MockPlugin extends ZuraffaCodegenPlugin {
   /// Creates a mock plugin for [entities] and optional [capabilities].
-  MockPlugin({required this.entities, this.capabilities = const []});
+  MockPlugin({
+    required this.entities,
+    this.capabilities = const [],
+    this.ports = const [],
+  });
 
   /// The entities to emit `Mock<Entity>DataSource` for.
   final List<EntityDescriptor> entities;
 
   /// The clean capability names to emit `Mock<Capability>Provider` for.
   final List<String> capabilities;
+
+  /// The capability ports to emit a scripted `Fake<Port>` for.
+  final List<PortSpec> ports;
 
   @override
   String get id => 'mock';
@@ -62,8 +73,33 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
               'lib/src/data/providers/mock_${_snake(capability)}_provider.dart',
           spec: _mockProvider(capability),
         ),
+      if (ports.isNotEmpty) _driverOperation(context),
+      for (final port in ports)
+        generatedFile(
+          path: FakePortEmitter(port: port).fakePath,
+          spec: FakePortEmitter(port: port).fakeLibrary(),
+        ),
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// The shared driver artifact: a create the first time, an update after, so
+  /// a second `mock:<Port>` step in another run repairs the file instead of
+  /// conflicting with it.
+  FileOperation _driverOperation(GenerationContext context) {
+    const path = MockScriptEmitter.path;
+    final content =
+        '$generatedFileHeader\n\n'
+        '${CodeBuilderFactory.emit(MockScriptEmitter.driverLibrary())}';
+    final files = context.fileSystem;
+    if (files.existsSync(path)) {
+      return FileOperation.update(
+        path: path,
+        content: content,
+        previousContent: files.readSync(path),
+      );
+    }
+    return FileOperation.create(path: path, content: content);
   }
 
   Library _mockDataSource(EntityDescriptor entity) {

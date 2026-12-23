@@ -1,6 +1,10 @@
 part of 'plugin_from_step.dart';
 
-ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
+ZuraffaCodegenPlugin pluginFromStep(
+  MakeStep step, {
+  String? root,
+  Map<String, PortSpec> ports = const <String, PortSpec>{},
+}) {
   switch (step.plugin) {
     case 'entity':
       return EntityPlugin(entities: _entitySpecs(step), root: root);
@@ -78,6 +82,8 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
     case 'provider':
       return ProviderPlugin(providers: [_providerSpec(step)]);
     case 'mock':
+      final port = step.target == null ? null : ports[step.target!];
+      if (port != null) return MockPlugin(entities: const [], ports: [port]);
       return MockPlugin(
         entities: [_entityDescriptor(step)],
         capabilities: _stringList(step.spec['capabilities']),

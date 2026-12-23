@@ -108,6 +108,7 @@
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/package_config_lookup.dart</file>
     <file>lib/src/make/plugin_from_step.dart</file>
+    <file>lib/src/make/port_spec_resolver.dart</file>
     <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/migration/legacy_symbol_migration.dart</file>
@@ -155,6 +156,9 @@
     <file>lib/src/plugins/presentation_test/presentation_matrix_test_emitter.dart</file>
     <file>lib/src/commands/test_command.dart</file>
     <file>lib/src/plugins/mock/mock_plugin.dart</file>
+    <file>lib/src/plugins/mock/mock_script_emitter.dart</file>
+    <file>lib/src/plugins/mock/port_fake_emitter.dart</file>
+    <file>lib/src/plugins/mock/port_spec.dart</file>
     <file>lib/src/plugins/module/module_plugin.dart</file>
     <file>lib/src/plugins/package/package_plugin.dart</file>
     <file>lib/src/plugins/platform/platform_method_channel.dart</file>

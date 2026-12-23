@@ -46,6 +46,7 @@ import '../plugins/entity_descriptor.dart';
 import '../plugins/form/form_plugin.dart';
 import '../plugins/i18n/i18n_plugin.dart';
 import '../plugins/mock/mock_plugin.dart';
+import '../plugins/mock/port_spec.dart';
 import '../plugins/module/module_plugin.dart';
 import '../plugins/package/package_plugin.dart';
 import '../plugins/platform/platform_plugin.dart';
