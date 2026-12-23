@@ -1506,6 +1506,12 @@ final class ZfaStartupReport {
           reason: 'proof marker missing:\n${run.stdout}\n${run.stderr}',
         );
       },
+      // The compile-and-spawn gate resolves a throwaway package, analyzes the
+      // emitted tree and runs the emitted bootstrap: ~90s idle, and over the
+      // suite's 120s default under a loaded shared host (load 10 on budapest,
+      // #1407). 5 minutes is the toolchain budget the other analyze gates in
+      // this suite declare.
+      timeout: const Timeout(Duration(minutes: 5)),
     );
   });
 }
