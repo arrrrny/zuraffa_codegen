@@ -1,0 +1,221 @@
+part of 'zuraffa_flutter_testing.dart';
+
+extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
+  String _testFile(String coreVersion) => _file(
+    coreVersion,
+    Library((lib) {
+      lib
+        ..ignoreForFile.add('deprecated_member_use')
+        ..directives.addAll([
+          Directive.import('package:flutter/material.dart'),
+          Directive.import('package:flutter_test/flutter_test.dart'),
+          Directive.import(
+            'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
+          ),
+        ])
+        ..body.addAll([
+          _mainFunction(),
+          _widgetBackendFunction(),
+          _vmBackendFunction(),
+          _e2eSuiteFunction(),
+          _productClass(),
+          _productsConstant(),
+          _fakeAppClass(),
+          _fakeVmClientClass(),
+          _harnessClass(),
+          _harnessStateClass(),
+        ]);
+    }),
+  );
+
+  Method _mainFunction() => _method(
+    'main',
+    returns: 'void',
+    docs: [
+      '/// The emitted entrypoint\'s own suite.',
+      '///',
+      '/// The load-bearing test is the first one: ONE test function, run',
+      '/// unchanged against the in-process widget backend and against the',
+      '/// VM-service backend (over a fake VM client, the only fake in the',
+      '/// test), so the two backends are provably interchangeable. The rest',
+      '/// pin the URI normalization, the isolate discovery and the',
+      '/// structured timeout.',
+    ],
+    body: r'''
+  testWidgets('one E2E test runs green against both backends', (
+    tester,
+  ) async {
+    await _runE2eSuite(await _widgetBackend(tester));
+    await _runE2eSuite(await _vmBackend(tester));
+  });
+
+  group('VM Service URI', () {
+    test('normalizes the http form flutter run prints', () {
+      expect(
+        zfaVmServiceWebSocketUri(
+          Uri.parse('http://127.0.0.1:1234/abc=/'),
+        ).toString(),
+        'ws://127.0.0.1:1234/abc=/ws',
+      );
+    });
+
+    test('keeps the ws form a tool connects with', () {
+      expect(
+        zfaVmServiceWebSocketUri(
+          Uri.parse('ws://127.0.0.1:1234/abc=/ws'),
+        ).toString(),
+        'ws://127.0.0.1:1234/abc=/ws',
+      );
+    });
+
+    test('rejects a URI that carries no VM service', () {
+      expect(
+        () => zfaVmServiceWebSocketUri(Uri.parse('file:///tmp/app')),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses the flutter run banner', () {
+      expect(
+        zfaVmServiceUriFromFlutterRunOutput(
+          'A Dart VM Service on Linux is available at: '
+          'http://127.0.0.1:1234/abc=/',
+        ),
+        Uri.parse('http://127.0.0.1:1234/abc=/'),
+      );
+      expect(zfaVmServiceUriFromFlutterRunOutput('Launching...'), isNull);
+    });
+  });
+
+  group('main Flutter isolate discovery', () {
+    test('prefers main, then ext.zuraffa, then ext.flutter', () {
+      const isolates = <ZfaVmIsolate>[
+        ZfaVmIsolate(id: 'isolates/1', name: 'kernel-worker'),
+        ZfaVmIsolate(id: 'isolates/2', name: 'app'),
+        ZfaVmIsolate(
+          id: 'isolates/3',
+          name: 'main',
+          extensionRPCs: <String>['ext.flutter.inspector'],
+        ),
+        ZfaVmIsolate(
+          id: 'isolates/4',
+          name: 'other',
+          extensionRPCs: <String>['ext.zuraffa.describe'],
+        ),
+      ];
+      expect(selectMainFlutterIsolate(isolates), 'isolates/3');
+      expect(
+        selectMainFlutterIsolate(
+          isolates.where((isolate) => isolate.name != 'main'),
+        ),
+        'isolates/4',
+      );
+    });
+
+    test('skips service isolates when nothing declares extensions', () {
+      expect(
+        selectMainFlutterIsolate(const <ZfaVmIsolate>[
+          ZfaVmIsolate(id: 'isolates/1', name: 'vm-service'),
+          ZfaVmIsolate(id: 'isolates/2', name: 'app'),
+        ]),
+        'isolates/2',
+      );
+      expect(
+        selectMainFlutterIsolate(const <ZfaVmIsolate>[
+          ZfaVmIsolate(id: 'isolates/1', name: 'vm-service'),
+        ]),
+        isNull,
+      );
+    });
+  });
+
+  testWidgets('a timeout reports route, contract ids and pending tasks', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_Harness(key: UniqueKey()));
+    final app = _FakeApp()..pendingTasks = 1;
+    final driver = ZfaWidgetE2eDriver(tester, probes: app.call);
+    try {
+      await driver.ui.waitFor(
+        'zfa.missing',
+        timeout: const Duration(milliseconds: 50),
+      );
+      fail('expected a ZfaE2eTimeout');
+    } on ZfaE2eTimeout catch (timeout) {
+      expect(timeout.route, '/');
+      expect(timeout.pendingTasks, <String>['sync']);
+      expect(timeout.visibleContractIds, contains('zfa.button.save'));
+      expect(timeout.toString(), contains('route: /'));
+    }
+  });''',
+  );
+
+  Method _widgetBackendFunction() => _method(
+    '_widgetBackend',
+    async: true,
+    returns: 'Future<ZfaE2eDriver>',
+    required: [_positional('tester', 'WidgetTester')],
+    body: r'''
+  await tester.pumpWidget(_Harness(key: UniqueKey()));
+  return ZfaWidgetE2eDriver(tester, probes: _FakeApp().call);''',
+  );
+
+  Method _vmBackendFunction() => _method(
+    '_vmBackend',
+    async: true,
+    returns: 'Future<ZfaE2eDriver>',
+    required: [_positional('tester', 'WidgetTester')],
+    body: r'''
+  await tester.pumpWidget(_Harness(key: UniqueKey()));
+  final app = _FakeApp();
+  final widgetDriver = ZfaWidgetE2eDriver(tester, probes: app.call);
+  return ZfaVmServiceE2eDriver.withClient(_FakeVmClient(app, widgetDriver));''',
+  );
+
+  Method _e2eSuiteFunction() => _method(
+    '_runE2eSuite',
+    async: true,
+    returns: 'Future<void>',
+    required: [_positional('driver', 'ZfaE2eDriver')],
+    docs: ['/// THE test: one function, every plane, both backends.'],
+    body: r'''
+  final described = await driver.describe();
+  expect(described['route'], '/');
+
+  const first = _Product(id: 'p1', name: 'Widget');
+  const second = _Product(id: 'p2', name: 'Gadget');
+  expect(await driver.seedStore(_products, const [first, second]), 2);
+  final found = await driver.queryStore(_products);
+  expect(found.map((product) => product.name), <String>['Widget', 'Gadget']);
+
+  final dispatched = await driver.dispatch('RefreshProducts');
+  expect(dispatched['accepted'], isTrue);
+
+  await driver.navigate(
+    '/details',
+    pathParameters: <String, String>{'id': 'p1'},
+  );
+  expect((await driver.describe())['route'], '/details');
+  await driver.waitForTaskIdle(
+    taskName: 'sync',
+    timeout: const Duration(seconds: 1),
+  );
+
+  await driver.ui.waitFor('zfa.button.save');
+  expect(await driver.ui.readText('zfa.label.count'), '0');
+  await driver.ui.tap('zfa.button.save');
+  expect(await driver.ui.readText('zfa.label.count'), '1');
+
+  await driver.ui.enterText('zfa.form.name', 'hello');
+  await driver.ui.toggle('zfa.toggle.active');
+  await driver.ui.select('zfa.select.color', 'blue');
+  await driver.ui.scrollTo('zfa.button.far');
+
+  final before = await driver.ui.tree();
+  await driver.ui.tap('zfa.button.save');
+  final diff = await driver.ui.diff(before: before);
+  expect(diff.changed, contains('zfa.label.count'));
+  await driver.ui.waitIdle();
+  await driver.close();''',
+  );
+}
