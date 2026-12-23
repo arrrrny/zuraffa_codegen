@@ -36,6 +36,15 @@ void main() {
         source,
         contains('XrayTestClient drives the same probes headless'),
       );
+      for (final probe in const <String>[
+        'ui act and query answer the attached hook',
+        'ui act rejects an unknown action',
+        'ui query needs a selector',
+        'store seed needs a registered entity type',
+        'task waitIdle drains the durable queue',
+      ]) {
+        expect(source, contains(probe), reason: '$probe must be exercised');
+      }
     });
 
     test('pins the release guard', () {

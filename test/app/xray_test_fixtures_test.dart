@@ -31,5 +31,14 @@ void main() {
       expect(source, contains('Map<String, Object?> before,'));
       expect(source, contains('Map<String, Object?> after,'));
     });
+
+    test('the fake answers query and act too', () {
+      final source = suite();
+
+      expect(source, contains('Map<String, Object?> query('));
+      expect(source, contains('Future<Map<String, Object?>> act('));
+      expect(source, contains("'hitTestable': true,"));
+      expect(source, contains("'action': request['action'],"));
+    });
   });
 }

@@ -43,6 +43,17 @@ void main() {
       );
     });
 
+    test('install binds the durable task runner', () {
+      final source = seam();
+      final install = source.substring(
+        source.indexOf('void zfaXrayInstall'),
+        source.indexOf('void zfaXrayUninstall'),
+      );
+
+      expect(install, contains('ZfaTaskRunner? taskRunner,'));
+      expect(install, contains('taskRunner: taskRunner,'));
+    });
+
     test('uninstall releases the stream subscriptions and the state', () {
       final source = seam();
       final uninstall = source.substring(

@@ -65,8 +65,14 @@ void main() {
     expect(op.content, contains('super.runner'));
     // Identity is structural: the fields become the extractIdentity map, so the
     // kernel derives taskId and a trace id can never leak into it (ZFA009).
-    expect(op.content, contains("'tenantId': input.tenantId,"));
-    expect(op.content, contains("'orderId': input.orderId,"));
+    expect(
+      op.content,
+      contains("'tenantId': _zfaIdentityWireValue(input.tenantId),"),
+    );
+    expect(
+      op.content,
+      contains("'orderId': _zfaIdentityWireValue(input.orderId),"),
+    );
     expect(op.content, isNot(contains('traceId')));
     expect(op.content, isNot(contains('UnimplementedError')));
     // Every effect is keyed so the kernel enforces exactly-once.

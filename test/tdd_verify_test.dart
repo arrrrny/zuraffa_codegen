@@ -360,7 +360,11 @@ void main() {
         expect(file.evidence, BranchEvidence.testFirst);
         expect(file.testCommit, testSha);
         expect(file.sourceCommit, libSha);
-        expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: PASS'));
+        expect(
+          audit.evidenceLine,
+          'zfa tdd verify --branch: PASS (1/1 lib file(s) test-first, '
+          'base ${audit.base}, head ${audit.head})',
+        );
       },
     );
 
@@ -387,7 +391,11 @@ void main() {
         lessThan(file.detail.indexOf(testSha)),
         reason: 'the detail must name the behaviour commit before the test',
       );
-      expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: FAIL'));
+      expect(
+        audit.evidenceLine,
+        'zfa tdd verify --branch: FAIL (0/1 lib file(s) test-first, '
+        'base ${audit.base}, head ${audit.head})',
+      );
     });
 
     test('test and behaviour in one commit is SAME_COMMIT, a gap not a '
@@ -441,7 +449,11 @@ void main() {
       expect(file.testCommit, isNull);
       expect(file.sourceCommit, libSha);
       expect(file.detail, contains('untouched'));
-      expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: FAIL'));
+      expect(
+        audit.evidenceLine,
+        'zfa tdd verify --branch: FAIL (0/1 lib file(s) test-first, '
+        'base ${audit.base}, head ${audit.head})',
+      );
     });
 
     test('a subdirectory is resolved to the repository root', () {

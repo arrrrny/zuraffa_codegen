@@ -30,6 +30,16 @@ void main() {
           '  );',
         ),
       );
+      expect(
+        source,
+        contains('Map<String, Object?> query(Map<String, Object?> request);'),
+      );
+      expect(
+        source,
+        contains(
+          'Future<Map<String, Object?>> act(Map<String, Object?> request);',
+        ),
+      );
     });
 
     test('emits the intent and stream bindings', () {
@@ -65,6 +75,7 @@ void main() {
       expect(source, contains('final class _ZfaXrayState'));
       expect(source, contains('final Map<String, _ZfaXrayStream> openStreams'));
       expect(source, contains('ZfaXrayUiHook? ui;'));
+      expect(source, contains('final ZfaTaskRunner? taskRunner;'));
       expect(source, contains('_ZfaXrayState? _state;'));
     });
 

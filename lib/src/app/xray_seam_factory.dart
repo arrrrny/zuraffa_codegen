@@ -7,12 +7,14 @@
 ///  * `lib/src/xray/zfa_xray.dart` — the debug/profile-only seam. It exposes
 ///    the probes the codegen MCP X-Ray bridge evaluates by name
 ///    (`zfaXrayQueryStoreJson`, `zfaXrayDispatchIntentJson`,
-///    `zfaXrayTreeJson`, `zfaXrayDiffJson`), registers the nine
-///    `ext.zuraffa.*` VM-service extensions (`describe`, `query`, `dispatch`,
-///    `stream.open`, `stream.poll`, `stream.cancel`, `navigate`, `tree`,
-///    `diff`), and carries the narrow `ZfaXrayUiHook` seam `zuraffa_ui`
-///    attaches its `UiNode` tree/diff serializer to when mounted
-///    (arrrrny/zuraffa_ui#181).
+///    `zfaXrayTreeJson`, `zfaXrayDiffJson`, `zfaXrayUiActJson`,
+///    `zfaXrayUiQueryJson`, `zfaXraySeedStoreJson`, `zfaXrayWaitTaskIdleJson`),
+///    registers the thirteen `ext.zuraffa.*` VM-service extensions
+///    (`describe`, `query`, `dispatch`, `stream.open`, `stream.poll`,
+///    `stream.cancel`, `navigate`, `tree`, `diff`, `ui.act`, `ui.query`,
+///    `store.seed`, `task.waitIdle`), and carries the narrow `ZfaXrayUiHook`
+///    seam `zuraffa_ui` attaches its `UiNode` tree/diff serializer to when
+///    mounted (arrrrny/zuraffa_ui#181).
 ///  * `lib/src/xray/xray_test_client.dart` — `XrayTestClient`, the typed E2E
 ///    harness both a headless `dart test` and a live Flutter VM-service
 ///    attachment drive through one transport interface.
@@ -31,9 +33,11 @@ import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 part 'xray_wire_helpers.dart';
 part 'xray_probe_emitter.dart';
+part 'xray_ui_probe_emitter.dart';
 part 'xray_extension_registrar_emitter.dart';
 part 'xray_state_emitter.dart';
 part 'xray_test_client_emitter.dart';
+part 'xray_test_client_transport_emitter.dart';
 part 'xray_test_suite_emitter.dart';
 part 'xray_test_fixtures.dart';
 
@@ -129,6 +133,10 @@ final class XraySeamFactory {
               _dispatchProbe(),
               _treeProbe(),
               _diffProbe(),
+              _uiActProbe(),
+              _uiQueryProbe(),
+              _seedStoreProbe(),
+              _waitTaskIdleProbe(),
               _openStreamProbe(),
               _pollStreamProbe(),
               _cancelStreamProbe(),
@@ -138,6 +146,7 @@ final class XraySeamFactory {
               _stringField(),
               _failureHelper(),
               _guardHelper(),
+              _guardAsyncHelper(),
             ]);
         }),
       );
@@ -212,6 +221,34 @@ final class XraySeamFactory {
       function: 'zfaXrayDiffJson',
       request: true,
       awaited: false,
+    ),
+    (
+      probe: 'uiAct',
+      extension: 'ui.act',
+      function: 'zfaXrayUiActJson',
+      request: true,
+      awaited: true,
+    ),
+    (
+      probe: 'uiQuery',
+      extension: 'ui.query',
+      function: 'zfaXrayUiQueryJson',
+      request: true,
+      awaited: false,
+    ),
+    (
+      probe: 'seedStore',
+      extension: 'store.seed',
+      function: 'zfaXraySeedStoreJson',
+      request: true,
+      awaited: false,
+    ),
+    (
+      probe: 'waitTaskIdle',
+      extension: 'task.waitIdle',
+      function: 'zfaXrayWaitTaskIdleJson',
+      request: true,
+      awaited: true,
     ),
   ];
 

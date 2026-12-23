@@ -107,8 +107,14 @@ void main() {
         source,
         contains('extractIdentity: (input) => <String, Object?>{'),
       );
-      expect(source, contains("'sellerId': input.sellerId"));
-      expect(source, contains("'configVersion': input.configVersion"));
+      expect(
+        source,
+        contains("'sellerId': _zfaIdentityWireValue(input.sellerId)"),
+      );
+      expect(
+        source,
+        contains("'configVersion': _zfaIdentityWireValue(input.configVersion)"),
+      );
 
       // Phase 1 is memoized through the runtime, never recomputed on resume.
       expect(source, contains('runtime.memoize<FetchOutput>('));

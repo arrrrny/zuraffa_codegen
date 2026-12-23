@@ -44,6 +44,37 @@ extension XrayStateEmitter on XraySeamFactory {
               '/// `contractId`.',
             ),
         ),
+        Method(
+          (m) => m
+            ..name = 'query'
+            ..returns = refer('Map<String, Object?>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'request'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..docs.add(
+              '/// The live resolved state (text, value, bounds,\n'
+              '/// hit-testability) of a `contractId` or predicate.',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'act'
+            ..returns = refer('Future<Map<String, Object?>>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'request'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..docs.add(
+              '/// Performs one UI action on a target and answers its outcome.',
+            ),
+        ),
       ]);
   });
 
@@ -254,6 +285,12 @@ extension XrayStateEmitter on XraySeamFactory {
         ),
         Field(
           (f) => f
+            ..name = 'taskRunner'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaTaskRunner?'),
+        ),
+        Field(
+          (f) => f
             ..name = 'lastTree'
             ..type = refer('Map<String, Object?>?'),
         ),
@@ -301,6 +338,12 @@ extension XrayStateEmitter on XraySeamFactory {
                   ..name = 'streams'
                   ..named = true
                   ..defaultTo = Code('const <String, ZfaXrayStreamBinding>{}')
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'taskRunner'
+                  ..named = true
                   ..toThis = true,
               ),
             ]);
