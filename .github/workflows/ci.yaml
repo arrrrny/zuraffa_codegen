@@ -183,7 +183,8 @@ jobs:
     # every `lib/` behaviour this branch changes, did its failing test land
     # first? One script owns the audit, the PR verdict comment and the gate, so
     # `scripts/local_ci.sh` runs exactly what CI runs. A red verdict blocks
-    # unless the PR body carries an explicit `test-after` waiver line.
+    # unless the row is recorded in the tracked `.zfa/tdd-waiver.txt` (the
+    # legacy PR-body `test-after` line is still honoured as a fallback).
     runs-on: ubuntu-latest
     permissions:
       contents: read

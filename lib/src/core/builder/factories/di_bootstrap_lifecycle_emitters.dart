@@ -367,74 +367,43 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '  }',
   ];
 
-  /// The storage-open statements of the emitted `run` body: the four
-  /// single-owner storages, the exhaustive `switch (persistence)` that opens
-  /// them, and the `closeStorage` handle every failure path releases.
-  List<String> _storageOpenBody(
-    DiBootstrapSpec spec,
-    bool hasModuleContract,
-  ) => <String>[
-    'late final ZfaTaskStorage taskStorage;',
-    'late final ZfaIdempotencyStorage idempotencyStorage;',
-    'late final ZfaJournalStorage journalStorage;',
-    'late final ZfaOutboxStorage outboxStorage;',
-    'Future<void> Function() closeStorage = () async {};',
-    'try {',
-    '  switch (persistence) {',
-    if (spec.emitsJsonlStorage)
-      '    case FileWalPersistenceDescriptor(:final directoryPath):'
-    else
-      '    case FileWalPersistenceDescriptor():',
-    if (spec.emitsJsonlStorage) ...<String>[
-      "      final jsonlFile = File('\$directoryPath/zuraffa_durable.jsonl');",
-      '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
-      '      taskStorage = jsonlStorage;',
-      '      idempotencyStorage = jsonlStorage;',
-      '      journalStorage = jsonlStorage;',
-      '      outboxStorage = jsonlStorage;',
-      '      closeStorage = jsonlStorage.close;',
-    ] else ...<String>[
-      '      throw AppFailure.storage(',
-      "        message: 'FileWalPersistenceDescriptor does not support "
-          'single-owner durable storage in this facade '
-          "--> fix: select the file_wal persistence backend.',",
-      "        code: 'storage.unsupported_backend',",
-      '      );',
-    ],
-    '    case SqlitePersistenceDescriptor():',
-    if (spec.emitsSqliteStorage) ...<String>[
-      '      final dbFile = File(sqliteDatabasePath);',
-      '      final sqliteStorage = await SqliteDurableStorage.open(',
-      '        dbFile,',
-      '        database: sqliteDatabase,',
-      '      );',
-      '      taskStorage = sqliteStorage;',
-      '      idempotencyStorage = sqliteStorage;',
-      '      journalStorage = sqliteStorage;',
-      '      outboxStorage = sqliteStorage;',
-      '      closeStorage = sqliteStorage.close;',
-    ] else ...<String>[
-      '      throw AppFailure.storage(',
-      "        message: 'SqlitePersistenceDescriptor does not support "
-          'single-owner durable storage in this facade '
-          "--> fix: select the sqlite persistence backend.',",
-      "        code: 'storage.unsupported_backend',",
-      '      );',
-    ],
-    '    case InMemoryPersistenceDescriptor():',
-    '      taskStorage = InMemoryTaskStorage();',
-    '      idempotencyStorage = InMemoryIdempotencyStorage();',
-    '      journalStorage = InMemoryJournalStorage();',
-    '      outboxStorage = InMemoryOutboxStorage();',
-    '  }',
-    '} on Object catch (error, stackTrace) {',
-    '  await closeStorage();',
-    '  return Err<${spec.className}, AppFailure>(',
-    if (hasModuleContract)
-      '    AppFailure.from(error, stackTrace, failureClassifier),'
-    else
-      '    AppFailure.from(error, stackTrace),',
+  /// The task runner, idempotency store, intent registry, WAL journal and
+  /// supervisor, each built from the single-owner storage opened above.
+  ///
+  /// ONE owner identity for the process (#347): both lease-holding seams read
+  /// the same `ownerId` string, so a host-supplied `ownerId` reaches them
+  /// together and a diagnostic can correlate the two leases. Without one the
+  /// generated process-owner capability supplies the identity (#877), so two
+  /// processes never collide on a bare pid and no host without procfs derives a
+  /// different id than that capability. The identity is a plain `String`: a
+  /// private `IdempotencyOwnerService` implementation emitted here was a
+  /// `ZFA002` finding on the generated facade (arrrrny/zuraffa_codegen#1179).
+  List<String> _runtimeWiringStatements() => <String>[
+    '  final processOwnerId = '
+        'ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;',
+    '  final taskRegistry = ZfaTaskRegistry();',
+    '  final taskRunner = taskRunnerForTeardown = ZfaTaskRunner(',
+    '    storage: taskStorage,',
+    '    registry: taskRegistry,',
+    '    ownerId: processOwnerId,',
+    // The host's lease length (#1364): a bootstrapped app is not locked to
+    // the kernel's 30s default, and a long phase renews against this value.
+    '    leaseDuration: leaseDuration,',
+    '    connectivity: connectivity,',
+    '    telemetry: telemetry,',
+    '    retryPolicy: retryPolicy,',
     '  );',
-    '}',
+    '  final idempotencyStore = ZfaIdempotencyStore(',
+    '    storage: idempotencyStorage,',
+    '    ownerId: processOwnerId,',
+    '  );',
+    '  final intentRegistry = ZfaIntentRegistry();',
+    '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
+    '  final supervisor = ZfaSupervisor(',
+    '    storage: journalStorage,',
+    '    registry: intentRegistry,',
+    '    journal: walJournal,',
+    '  );',
+    '  final registeredTaskNames = <String>{};',
   ];
 }

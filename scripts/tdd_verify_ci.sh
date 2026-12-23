@@ -11,10 +11,13 @@
 #
 # The verdict is posted as a PR comment whenever a PR is in context
 # (`GH_TOKEN` plus a pull request number in `GITHUB_EVENT_PATH`). A red verdict
-# fails this script unless the PR body carries an explicit
-# `test-after waiver: <reason>` line AND the audit actually produced a verdict
-# (a repo-wide rule, not a per-file exemption): a waiver excuses a red verdict,
-# never a missing one, so a crash of the audit itself stays a failure.
+# fails this script unless it is accepted by a recorded waiver: the tracked
+# `.zfa/tdd-waiver.txt` entries are applied by the audit itself (a waived row
+# stays visible and the audit turns green on its own). The legacy PR-body
+# `test-after waiver: <reason>` line is still honoured as a fallback, and only
+# when the audit actually produced a verdict (a repo-wide rule, not a per-file
+# exemption): a waiver excuses a red verdict, never a missing one, so a crash
+# of the audit itself stays a failure.
 set -uo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +52,9 @@ if [ -z "$pr" ] && command -v gh >/dev/null 2>&1; then
   fi
 fi
 
+# Legacy fallback only: the supported waiver is `.zfa/tdd-waiver.txt`, which
+# the audit itself applies. The PR body's `test-after waiver:` line still
+# excuses a red verdict so an in-flight PR does not lose its gate.
 waived=0
 if [ -n "$pr" ]; then
   body="$(gh pr view "$pr" --json body --jq .body 2>/dev/null || true)"
@@ -72,9 +78,9 @@ if [ -n "$pr" ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
     if [ "$code" -ne 0 ]; then
       echo
       if [ "$waived" -eq 1 ]; then
-        echo 'The verdict is red; the PR body carries an explicit `test-after` waiver, so the gate allows it.'
+        echo 'The verdict is red; the PR body carries an explicit `test-after` waiver (legacy fallback), so the gate allows it.'
       else
-        echo 'The verdict is red: add an explicit `test-after` waiver line to the PR body, or let the failing test land before the code.'
+        echo 'The verdict is red: record each accepted row in `.zfa/tdd-waiver.txt` (repo-tracked), or let the failing test land before the code.'
       fi
     fi
   } > "$comment"

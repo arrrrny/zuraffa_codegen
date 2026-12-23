@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
+import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -20,6 +21,7 @@ part 'tdd_verify_models.dart';
 part 'tdd_verify_audit.dart';
 part 'tdd_verify_branch.dart';
 part 'tdd_verify_test_graph.dart';
+part 'tdd_verify_waiver.dart';
 
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});

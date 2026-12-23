@@ -194,6 +194,80 @@ void main() {
       expect(err.toString(), contains('zfa tdd verify --branch: FAIL'));
       expect(err.toString(), contains('--> fix:'));
     });
+
+    test('tdd --help documents the waiver grammar', () async {
+      final code = await runner.run(['tdd', '--help'], out: out, err: err);
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('.zfa/tdd-waiver.txt'));
+      expect(out.toString(), contains('<path-or-glob>'));
+      expect(out.toString(), contains('<reason>'));
+    });
+
+    test('verify --help documents the waiver grammar', () async {
+      final code = await runner.run(
+        ['tdd', 'verify', '--help'],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('.zfa/tdd-waiver.txt'));
+      expect(out.toString(), contains('<path-or-glob>'));
+      expect(out.toString(), contains('<reason>'));
+    });
+
+    test('verify --branch accepts a recorded waiver and prints the waived '
+        'row', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin foo');
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/foo.dart  accepted test-after: pinned by the follow-up\n',
+      );
+      _commit(repo, 'chore: record waiver');
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'HEAD~3', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('WAIVED'));
+      expect(out.toString(), contains('accepted test-after'));
+      expect(out.toString(), contains('1 waived'));
+      expect(out.toString(), isNot(contains(': FAIL')));
+    });
+
+    test('verify --branch keeps failing on an unrecorded red row', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+      _write(repo, 'lib/a.dart', 'int a() => 1;\n');
+      _write(repo, 'lib/b.dart', 'int b() => 1;\n');
+      _commit(repo, 'feat: pair');
+      _write(repo, 'test/a_test.dart', 'void main() { expect(1, 1); }\n');
+      _write(repo, 'test/b_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pair');
+      _write(repo, '.zfa/tdd-waiver.txt', 'lib/a.dart  accepted test-after\n');
+      _commit(repo, 'chore: record waiver');
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'HEAD~3', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.failure);
+      expect(err.toString(), contains('zfa tdd verify --branch: FAIL'));
+      expect(out.toString(), contains('WAIVED'));
+      expect(out.toString(), contains('TEST_AFTER'));
+    });
   });
 
   group('bin/zfa.dart tdd verify', () {
