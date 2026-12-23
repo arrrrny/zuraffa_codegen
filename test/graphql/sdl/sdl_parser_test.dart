@@ -168,6 +168,25 @@ type ProductVariant { sku: String! }
       expect(variant.fields.map((f) => f.name), contains('sku'));
     });
 
+    test('rejects a type declared more than once', () {
+      // Every named type is created once into a single map: a repeated name
+      // must fail instead of silently overwriting the first declaration
+      // (mutation survivor at `_resolve`, issue #1369).
+      expect(
+        () => SdlParser.parse('''
+type Query { id: ID }
+type Query { name: String }
+'''),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains("Type 'Query' is declared more than once"),
+          ),
+        ),
+      );
+    });
+
     test('rejects a reference to a type the document never declares', () {
       expect(
         () => SdlParser.parse('type Query { ghost: Missing }'),
