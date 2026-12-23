@@ -270,6 +270,25 @@ void main() {
       expect(moved.after, 'b#0');
     });
 
+    test('diff sorts the canonical added/removed ids', () async {
+      // $XrayDiff documents both id lists sorted (the legacy path sorts them
+      // through xrayDiffBetween), so a hook answering wire order must not leak
+      // a non-deterministic tool result.
+      final canonical = <String, Object?>{
+        'added': <String>['b-node', 'a-node'],
+        'removed': <String>['z-node', 'y-node'],
+        'changed': <String, Object?>{},
+      };
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(connection: _FakeVm(() => jsonEncode(canonical))),
+      );
+
+      final diff = await handlers.diff();
+
+      expect(diff.added, <String>['a-node', 'b-node']);
+      expect(diff.removed, <String>['y-node', 'z-node']);
+    });
+
     test('diff unwraps the generated probe diff key', () async {
       // The generated zfaXrayDiffJson answers `{"diff": <ZfaXrayDiff>}`, so a
       // real app's payload arrives one level down.
@@ -368,6 +387,12 @@ void main() {
       expect(
         (await errorFor(<String, Object?>{'changed': <Object?>[]})).message,
         contains('"changed"'),
+      );
+      expect(
+        (await errorFor(<String, Object?>{
+          'changed': <String, Object?>{'home.button': 'not-an-object'},
+        })).message,
+        contains('"home.button"'),
       );
       expect(
         (await errorFor(<String, Object?>{'moved': 'not-a-list'})).message,

@@ -145,13 +145,17 @@ final class XrayBridgeHandlers {
       }
       for (final entry in changed.entries) {
         final change = entry.value;
-        final fields = change is Map<String, Object?>
-            ? change
-            : const <String, Object?>{};
+        if (change is! Map<String, Object?>) {
+          throw ZfaMisuseError(
+            'the X-Ray diff "changed" entry "${entry.key}" is not an object: '
+            '${change.runtimeType}',
+            fixHint: 'changed maps each contractId to its ZfaXrayNodeChange',
+          );
+        }
         changes[entry.key] = XrayNodeChange(
           id: entry.key,
-          before: _nodeLabel(fields['before']),
-          after: _nodeLabel(fields['after']),
+          before: _nodeLabel(change['before']),
+          after: _nodeLabel(change['after']),
         );
       }
     }
@@ -193,7 +197,8 @@ final class XrayBridgeHandlers {
     return XrayDiff(added: added, removed: removed, changed: ordered);
   }
 
-  /// The non-empty string ids of a canonical `added`/`removed` list.
+  /// The non-empty string ids of a canonical `added`/`removed` list, sorted
+  /// so the tool result is deterministic regardless of wire order.
   List<String> _ids(Map<String, Object?> answer, String key) {
     final raw = answer[key];
     if (raw == null) return const [];
@@ -214,7 +219,7 @@ final class XrayBridgeHandlers {
       }
       ids.add(entry);
     }
-    return ids;
+    return ids..sort();
   }
 
   /// One side of a canonical change: the node type, else its text, else empty.
