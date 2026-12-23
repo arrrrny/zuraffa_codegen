@@ -137,6 +137,7 @@ final class DurablePhase {
     required this.serviceField,
     required this.executeMethod,
     this.compensateMethod,
+    this.compensatePendingMethod,
     this.arguments,
     this.call,
     this.memoized = false,
@@ -160,6 +161,13 @@ final class DurablePhase {
 
   /// The capability method that reverses it, when the effect is compensatable.
   final String? compensateMethod;
+
+  /// The capability method that reverses a FAILED attempt's partial effect.
+  ///
+  /// The kernel hands it the phase's pending input (the attempt never
+  /// committed an output), so it is a different method from
+  /// [compensateMethod], which reads the committed output.
+  final String? compensatePendingMethod;
 
   /// The positional arguments the capability method takes before the
   /// convention's trailing argument, as Dart expressions in the phase scope

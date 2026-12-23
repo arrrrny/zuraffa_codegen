@@ -154,4 +154,31 @@ class RefreshListings {
       expect(generated, contains("import 'refresh_listings.dart';"));
     },
   );
+
+  test(
+    'the session FileSystem reaches the durable import resolution',
+    () async {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/src/phase/fetch_phase.dart', 'class FetchPhaseOutput {}')
+        ..seed('lib/src/domain/tasks/scrape_page.dart', '''
+import '../../phase/fetch_phase.dart';
+
+@ZfaDurableTask(name: 'ScrapePage', identity: [#target])
+class ScrapePage {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<FetchPhaseOutput, AppFailure>> fetch(
+    ScrapeTarget input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+
+      final result = await BuildPipeline().run(_context(fs));
+
+      expect(result.success, isTrue);
+      final generated =
+          fs.files['lib/src/domain/tasks/scrape_page_usecase.dart']!;
+      expect(generated, contains("import '../../phase/fetch_phase.dart';"));
+    },
+  );
 }

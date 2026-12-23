@@ -203,6 +203,71 @@ class X {}
       expect(arguments['identity'], isNull);
     });
 
+    test('records the compilation unit import table on every node', () {
+      const source = '''
+import 'dart:async';
+import '../phase/fetch_phase.dart';
+import 'package:dws_contract/dws_contract.dart' show ScrapeTarget;
+import 'package:dws_contract/other.dart' as other;
+
+@ZfaDurableTask(name: 'Scrape', identity: [#target])
+class Scrape {}
+
+@ZfaDurableTask(name: 'Hydrate', identity: [#facet])
+class Hydrate {}
+''';
+
+      final nodes = scanner.scan(source);
+
+      for (final node in nodes) {
+        expect(node.imports.map((import) => import.uri), <String>[
+          'dart:async',
+          '../phase/fetch_phase.dart',
+          'package:dws_contract/dws_contract.dart',
+          'package:dws_contract/other.dart',
+        ]);
+      }
+      final imports = nodes.first.imports;
+      expect(imports[2].shown, <String>['ScrapeTarget']);
+      expect(imports[2].prefix, isNull);
+      expect(imports[3].prefix, 'other');
+    });
+
+    test('records a hidden import combinator', () {
+      const source = '''
+import 'package:dws_contract/dws_contract.dart' hide InternalOnly;
+
+@ZfaDurableTask(name: 'Scrape', identity: [#target])
+class Scrape {}
+''';
+
+      final import = scanner.scan(source).single.imports.single;
+
+      expect(import.hidden, <String>['InternalOnly']);
+      expect(import.shown, isEmpty);
+    });
+
+    test('hands every node an unmodifiable import table', () {
+      const source = '''
+import 'package:dws_contract/dws_contract.dart';
+
+@ZfaDurableTask(name: 'Scrape', identity: [#target])
+class Scrape {}
+
+@ZfaDurableTask(name: 'Hydrate', identity: [#facet])
+class Hydrate {}
+''';
+
+      final nodes = scanner.scan(source);
+
+      for (final node in nodes) {
+        expect(
+          () => node.imports.add(const DecoratorImport(uri: 'other.dart')),
+          throwsUnsupportedError,
+        );
+      }
+    });
+
     test('captures annotated methods with their signature', () {
       const source = '''
 @ZfaDurableTask(name: 'Refresh', version: 1, identity: [#sellerId])

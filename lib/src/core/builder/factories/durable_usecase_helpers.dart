@@ -83,6 +83,9 @@ String _durablePhase(
   final compensate = phase.compensateMethod == null
       ? ''
       : _compensateExpression(phase, resolved.call);
+  final compensatePending = phase.compensatePendingMethod == null
+      ? ''
+      : _compensatePendingExpression(phase, resolved.call);
   // `typed<T>` derives all four codecs from one pair, so it is only valid
   // when the phase's input and output are the same wire shape. A fan-out
   // phase keeps the explicit constructor: its execute closure builds
@@ -95,7 +98,7 @@ String _durablePhase(
           decodeInput: (wire) =>
               ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
           encodeOutput: (value) => value.toWire(),
-          execute: $execute,$compensate
+          execute: $execute,$compensate$compensatePending
         ),''';
   }
   return '''
@@ -107,7 +110,7 @@ String _durablePhase(
           decodeOutput: (wire) =>
               ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
           encodeOutput: (value) => value.toWire(),
-          execute: $execute,$compensate
+          execute: $execute,$compensate$compensatePending
         ),''';
 }
 
@@ -463,6 +466,23 @@ $committed
           }
           return $aggregate;
         }''';
+}
+
+/// The `compensatePending` closure of one phase.
+///
+/// A failed attempt never committed an output, so the kernel hands this
+/// closure the phase's PENDING input instead of the committed result; the
+/// method takes that input and the same trailing argument as `execute`.
+String _compensatePendingExpression(DurablePhase phase, DurablePhaseCall call) {
+  final arguments = [
+    'pendingInput',
+    ..._conventionTail(call, 'runtime', idempotencySuffix: 'compensatePending'),
+  ].join(', ');
+  return '''
+        compensatePending: (pendingInput, runtime) =>
+            ${phase.serviceField}.${phase.compensatePendingMethod}(
+              $arguments,
+            ),''';
 }
 
 /// The `compensate` closure of one phase.

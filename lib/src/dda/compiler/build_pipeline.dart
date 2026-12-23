@@ -73,7 +73,7 @@ class BuildPipeline {
       context.fileSystem,
       context.outputDir,
     );
-    final plugins = _discovery.discover();
+    final plugins = _discovery.discover(fileSystem: context.fileSystem);
     // The scanner's origins are the backend's own paths (absolute under a
     // rooted filesystem), so the directory they are made relative to must be
     // resolved the same way. Operation paths stay session-relative.
