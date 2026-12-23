@@ -503,6 +503,10 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       p.join(copy.path, 'lib/src/durable/module/zfa_module.dart'),
     );
     final source = module.readAsStringSync();
+    // The resolved kernel already carries the merged shape when
+    // zuraffa_core#496 has shipped: patching it again declares
+    // `_taskRegistrars` twice and the emitted code stops compiling.
+    if (source.contains('get taskRegistrars')) return copy;
     final patched = source
         .replaceFirst(
           "import '../../runtime/pipeline/zfa_reaction_bus.dart';",
