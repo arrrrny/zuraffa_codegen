@@ -54,7 +54,7 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         "      : _stringField(request, 'target');\n"
         '  return <String, Object?>{\n'
         "    'action': action,\n"
-        "    if (target != null) 'target': target,\n"
+        "    'target': ?target,\n"
         "    'result': await hook.act(request),\n"
         '  };\n'
         '});',
