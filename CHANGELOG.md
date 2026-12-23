@@ -1,3 +1,11 @@
+## [8.0.0-dev.62] - 2026-12-23
+
+### Added
+
+- Emit the `ZuraffaAppRunner` X-Ray registrar seam: an optional
+  `xrayRegistrar` (`ZfaXrayUiRegistrar`) that attaches and detaches with the
+  runner's lifecycle, giving the UI its tree/diff hook (#1411, PR #1420).
+
 ## [8.0.0-dev.61] - 2026-12-23
 
 ### Changed

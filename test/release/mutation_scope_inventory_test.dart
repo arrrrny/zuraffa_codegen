@@ -138,11 +138,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// three files were promoted from `mutation-scope-exempt.txt` into
 /// `mutation-scope.xml`, so entry count 75 -> 72.
 ///
-/// Then to 74 by the X-Ray seam split (zuraffa_codegen#868): the UI probes and
-/// the client transports moved out of `xray_seam_factory.dart` into their own
-/// parts, which the same `test/app` suites pin. The library was already
-/// exempt, so this is entry bookkeeping over the same survivor backlog, not
-/// new unswept logic.
+/// Then to 74 by the module-size decomposition of the X-Ray seam (split by
+/// #868): `xray_probe_emitter.dart` and `xray_test_client_emitter.dart` each
+/// crossed the 500-line ceiling, so the UI probes moved into
+/// `xray_ui_probe_emitter.dart` and the client transports into
+/// `xray_test_client_transport_emitter.dart`. Both are parts of the same
+/// library, already exempt as a whole under #757, so the entries are
+/// bookkeeping just like the #1160 pair above: entry count 72 -> 74, the same
+/// survivor backlog. Each split file carries its paired test.
 const int mutationBacklogBudget = 74;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.

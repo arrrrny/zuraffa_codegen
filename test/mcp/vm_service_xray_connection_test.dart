@@ -736,7 +736,10 @@ void main() {
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                contains('--vm-service http://127.0.0.1:8181/TOKEN=/'),
+                equals(
+                  'pass the --vm-service URI the app printed, e.g. '
+                  '--vm-service http://127.0.0.1:8181/TOKEN=/',
+                ),
               ),
         ),
       );

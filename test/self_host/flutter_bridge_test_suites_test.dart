@@ -41,5 +41,25 @@ void main() {
         contains('does not rerun identical work'),
       );
     });
+
+    test('the app runner suite covers X-Ray attach and detach', () {
+      final runner = emit('ZuraffaAppRunner');
+      expect(
+        runner,
+        contains('_RecordingXrayRegistrar implements ZfaXrayUiRegistrar'),
+      );
+      expect(runner, contains('xrayRegistrar: registrar'));
+      expect(runner, contains('expect(registrar.attaches, 1);'));
+      expect(runner, contains('expect(registrar.detaches, 0);'));
+      expect(runner, contains('expect(registrar.detaches, 1);'));
+      expect(
+        runner,
+        contains('re-wires X-Ray when the registrar changes'),
+        reason: 'a rebuild with a new registrar must be covered',
+      );
+      expect(runner, contains('expect(first.detaches, 1);'));
+      expect(runner, contains('expect(second.attaches, 1);'));
+      expect(runner, contains('expect(second.detaches, 1);'));
+    });
   });
 }
