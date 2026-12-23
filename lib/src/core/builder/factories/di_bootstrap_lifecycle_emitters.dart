@@ -137,8 +137,9 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       'Duration',
       Code('const Duration(seconds: 30)'),
     ),
-    // The bounded shutdown budget (#1364): dispose() drains the task runner and
-    // the supervisor for at most this long before closing storage.
+    // The bounded shutdown budget (#1364): dispose() cancels the module
+    // schedules, then drains the reaction bus, the supervisor and the task
+    // runner within this ONE shared deadline before closing storage.
     _optionalNamed(
       'drainTimeout',
       'Duration',
@@ -323,19 +324,31 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     DeferRecoveryPolicy() => 'const ZfaRecoveryPolicy.deferRecovery()',
   };
 
-  /// Module-contributed task registrars and OS wakeups (zuraffa_core#496).
+  /// Module-contributed task registrars (zuraffa_core#496).
   ///
-  /// The call site owns the kernel gate: these statements name members only a
-  /// kernel that declares them has. Registrars run before the host hook and
-  /// the completeness check, so a module's durable task is hydrated in the
-  /// same boot and validated by the check. Schedules register beside their
-  /// tasks, after the registrars and before recovery; registration is a typed
-  /// `Result`, and a failure is a startup failure like any other wiring error
-  /// (the outer catch tears the boot down).
-  List<String> _moduleRegistrationStatements() => <String>[
+  /// Invoked BEFORE the module start loop: a module's `start()` may submit one
+  /// of the durable tasks its own registrar hydrates, and a hydrator installed
+  /// afterwards answers `unregistered_durable_task` (zuraffa#2574 finding 3).
+  ///
+  /// The kernel's registrar hook receives only the registry and the runner, so
+  /// a name a module registers here is invisible to
+  /// [verifyTaskRegistryCompleteness]: modules must not register the
+  /// bootstrap's declared durable use-case tasks.
+  List<String> _moduleTaskRegistrarStatements() => <String>[
+    "  // A registrar receives no registered-name set, so the bootstrap's",
+    '  // completeness check cannot see a name a module registers here:',
+    "  // modules must not register the bootstrap's declared durable tasks.",
     '  for (final registrar in moduleBuilder.taskRegistrars) {',
     '    registrar(taskRegistry, taskRunner);',
     '  }',
+  ];
+
+  /// Module-contributed OS wakeups (zuraffa_core#496).
+  ///
+  /// Registered after the modules start and before recovery. A failed
+  /// registration cancels the ones already made: this path answers Err, so no
+  /// bootstrap exists whose dispose could release them.
+  List<String> _moduleScheduleStatements() => <String>[
     '  final scheduler = backgroundScheduler;',
     '  if (scheduler != null) {',
     '    for (final schedule in moduleBuilder.backgroundSchedules) {',
@@ -344,6 +357,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '        effectiveContext,',
     '      );',
     '      if (scheduled.isErr) {',
+    '        await scheduler.cancelAll(effectiveContext);',
     '        throw scheduled.errorOrNull!;',
     '      }',
     '    }',

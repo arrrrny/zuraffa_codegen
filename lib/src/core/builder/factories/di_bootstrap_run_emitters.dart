@@ -185,6 +185,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // Phase 3 (post-store, pre-recovery, the kernel's numbering): module ports
       // such as a transport or a session are live now, so recovery and the resume
       // sweep can use them.
+      // Module-contributed task registrars run BEFORE the modules start: a
+      // module that submits one of its own durable tasks from start() needs
+      // the hydrator its registrar installs to exist first (zuraffa#2574
+      // finding 3). Their hook carries no registered-name set, so a module
+      // must not register the bootstrap's declared durable tasks.
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
+        ..._moduleTaskRegistrarStatements(),
       '  for (final module in orderedModules) {',
       '    try {',
       // The module joins the teardown list BEFORE its start result is
@@ -211,11 +218,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // (zuraffa_codegen#782). The hook receives the name set, and the
       // completeness check runs AFTER it, so a host-registered task name is
       // validated instead of being invisible to the check (#1158).
-      // Module-contributed registrars run BEFORE the host hook and the
-      // completeness check (zuraffa_core#496): a module's durable task is
-      // hydrated in the same boot, and the check runs after the registration.
       if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
-        ..._moduleRegistrationStatements(),
+        ..._moduleScheduleStatements(),
       '  registerTasks?.call(',
       '    container,',
       '    taskRegistry,',
@@ -374,6 +378,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      closeStorageOverride,',
       '      closeSyncTransport,',
       '      startedModules,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      effectiveContext,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)
         '      ${field.name}: ${field.name},',
       for (final useCase in spec.durableUseCases)

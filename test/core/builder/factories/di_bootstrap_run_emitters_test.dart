@@ -155,38 +155,73 @@ void main() {
       expect(runnerCall, contains('leaseDuration: leaseDuration'));
     });
 
-    test('dispose drains the task runner, the supervisor and the reaction bus '
-        'before closing storage', () {
+    test('dispose drains the producers before the task runner and does it '
+        'before the module and transport teardown', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
       );
 
       final dispose = source.indexOf('Future<void> dispose() async {');
       expect(dispose, isNonNegative);
-      final taskDrain = source.indexOf(
-        'await taskRunner.drainAndClose(drainTimeout);',
-        dispose,
-      );
-      final supervisorDrain = source.indexOf(
-        'await supervisor.drainAndClose(',
-        dispose,
-      );
       final reactionDrain = source.indexOf(
-        'await _container.reactionBus.drainAndClose(',
+        'await _container.reactionBus',
         dispose,
       );
+      final supervisorDrain = source.indexOf('await supervisor', dispose);
+      final taskDrain = source.indexOf(
+        'await taskRunner.drainAndClose(',
+        dispose,
+      );
+      final moduleStop = source.indexOf(
+        'for (final module in _startedModules.reversed) {',
+        dispose,
+      );
+      final transport = source.indexOf('_closeSyncTransport = null;', dispose);
       final containerDispose = source.indexOf(
         'await _container.dispose();',
         dispose,
       );
       final runnerDispose = source.indexOf('taskRunner.dispose();', dispose);
       final storage = source.indexOf('await _closeStorage();', dispose);
-      expect(taskDrain, greaterThan(dispose));
-      expect(supervisorDrain, greaterThan(taskDrain));
-      expect(reactionDrain, greaterThan(supervisorDrain));
-      expect(containerDispose, greaterThan(reactionDrain));
+      // Producers first, sink last: a reaction hop or a dispatch accepted
+      // before its own drain can still submit a task while the runner accepts.
+      expect(reactionDrain, greaterThan(dispose));
+      expect(supervisorDrain, greaterThan(reactionDrain));
+      expect(taskDrain, greaterThan(supervisorDrain));
+      // The drain runs BEFORE the module and sync-transport teardown, so an
+      // in-flight task never finishes against torn-down dependencies.
+      expect(moduleStop, greaterThan(taskDrain));
+      expect(transport, greaterThan(moduleStop));
+      expect(containerDispose, greaterThan(transport));
       expect(runnerDispose, greaterThan(containerDispose));
       expect(storage, greaterThan(runnerDispose));
+    });
+
+    test('dispose shares ONE deadline across the three drains', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final started = source.indexOf('Stopwatch()..start()', dispose);
+      final helper = source.indexOf('Duration remainingDrain()', dispose);
+      final reaction = source.indexOf('reactionBus.drainAndClose', dispose);
+      final supervisor = source.indexOf('supervisor.drainAndClose', dispose);
+      final task = source.indexOf('taskRunner.drainAndClose', dispose);
+      expect(started, greaterThan(dispose));
+      expect(helper, greaterThan(started));
+      expect(reaction, greaterThan(helper));
+      // Every seam reads the same elapsed budget: three full timeouts in
+      // sequence would make shutdown take 3 x drainTimeout.
+      expect(
+        source.substring(reaction, reaction + 120),
+        contains('remainingDrain()'),
+      );
+      expect(
+        source.substring(supervisor, supervisor + 120),
+        contains('remainingDrain()'),
+      );
+      expect(source.substring(task, task + 120), contains('remainingDrain()'));
     });
 
     test('dispose records a timed-out drain instead of dropping it', () {
@@ -196,12 +231,23 @@ void main() {
 
       expect(source, contains('bool drainTimedOut = false;'));
       expect(source, contains('drainTimedOut ='));
-      expect(source, contains('taskDrain == ZfaDrainOutcome.timedOut ||'));
+      expect(source, contains('reactionDrain == ZfaDrainOutcome.timedOut ||'));
       expect(
         source,
         contains('supervisorDrain == ZfaDrainOutcome.timedOut ||'),
       );
-      expect(source, contains('reactionDrain == ZfaDrainOutcome.timedOut;'));
+      expect(source, contains('taskDrain == ZfaDrainOutcome.timedOut;'));
+    });
+
+    test('drainTimedOut documents that a failed container drain keeps the '
+        'storage lock', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      expect(source, isNot(contains('The storage close proceeds either')));
+      expect(source, contains('The storage close proceeds unless the'));
+      expect(source, contains('container drain fails'));
     });
 
     test('a kernel without the coordinated drain emits no drain call', () {
@@ -217,7 +263,7 @@ void main() {
     });
 
     test('a kernel carrying the module registrations invokes the task '
-        'registrars before the completeness check and registers the module '
+        'registrars before the module starts and registers the module '
         'schedules', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
@@ -227,11 +273,18 @@ void main() {
       final registrars = source.indexOf(
         'for (final registrar in moduleBuilder.taskRegistrars)',
       );
+      final moduleStart = source.indexOf(
+        'final started = await module.start(effectiveContext);',
+      );
       final verify = source.indexOf(
         'verifyTaskRegistryCompleteness(registeredTaskNames);',
       );
       expect(registrars, isNonNegative);
+      expect(moduleStart, isNonNegative);
       expect(source, contains('registrar(taskRegistry, taskRunner);'));
+      // A module that submits one of its own durable tasks from start()
+      // needs the hydrator its registrar installs to exist first.
+      expect(moduleStart, greaterThan(registrars));
       expect(verify, greaterThan(registrars));
       expect(source, contains('moduleBuilder.backgroundSchedules'));
       expect(
@@ -242,7 +295,62 @@ void main() {
           ),
         ),
       );
+      // The schedules are registered after the modules started, so a wakeup
+      // cannot reach a half-started module.
+      final schedules = source.indexOf('moduleBuilder.backgroundSchedules');
+      expect(schedules, greaterThan(moduleStart));
     });
+
+    test('a failed module schedule cancels the registrations it already '
+        'made', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.61',
+      );
+
+      final failed = source.indexOf('if (scheduled.isErr) {');
+      final cancel = source.indexOf(
+        'await scheduler.cancelAll(effectiveContext);',
+        failed,
+      );
+      final thrown = source.indexOf('throw scheduled.errorOrNull!;', failed);
+      expect(failed, isNonNegative);
+      expect(cancel, greaterThan(failed));
+      expect(thrown, greaterThan(cancel));
+    });
+
+    test('dispose cancels the module background schedules through the run '
+        'context it retains', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.61',
+      );
+
+      expect(source, contains('final ZfaContext _runContext;'));
+      expect(source, contains('this._runContext,'));
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final cancel = source.indexOf(
+        'await scheduler.cancelAll(_runContext);',
+        dispose,
+      );
+      final drain = source.indexOf('drainStartedAt', dispose);
+      expect(cancel, greaterThan(dispose));
+      // Schedules are producers: cancel them before the drain waits.
+      expect(drain, greaterThan(cancel));
+    });
+
+    test(
+      'a kernel without the scheduler port emits no schedule cancellation',
+      () {
+        final source = const DiBootstrapFactory().emitBootstrap(
+          demoBootstrapSpec,
+          coreVersion: '8.0.0-dev.51',
+        );
+
+        expect(source, isNot(contains('_runContext')));
+        expect(source, isNot(contains('cancelAll')));
+      },
+    );
 
     test('the current kernel emits no module registration wiring', () {
       final source = const DiBootstrapFactory().emitBootstrap(
