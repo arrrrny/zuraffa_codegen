@@ -320,9 +320,18 @@ exit 0
           'without timeout-minutes the engine caps every step at 45m and '
           'kills the coverage suite mid-run (issue #1258)',
     );
-    // The 503-file suite at -j 2 measured >45m while still progressing at the
-    // kill; 90m is the doubled budget the issue's retry ladder uses.
-    expect(int.parse(declared!.group(1)!), greaterThanOrEqualTo(90));
+    // The 527-file suite at -j 2 measured ~7m per batch on moskva: batch
+    // 17/34 after 119m32s at the 120m kill, so the full suite needs ~240m and
+    // was still progressing (#1432). The budget must outlast that with
+    // headroom; a lower one kills the run before the coverage step reports.
+    expect(
+      int.parse(declared!.group(1)!),
+      greaterThanOrEqualTo(300),
+      reason:
+          'the 527-file suite at -j 2 needs ~240m on a 2-core shared host '
+          '(batch 17/34 after 119m32s at the 120m kill, #1432); a lower '
+          'budget kills the run before the coverage step reports',
+    );
   });
 
   test('the local adapter declares the gate budget gate-run.sh reads', () {
@@ -346,8 +355,11 @@ exit 0
     );
     expect(
       int.parse(header!.group(1)!),
-      greaterThan(minutes * 60),
-      reason: 'the outer gate budget must outlast the verify job it wraps',
+      greaterThanOrEqualTo(minutes * 60 + 3600),
+      reason:
+          'the outer gate budget must outlast the verify job it wraps plus '
+          'a 60m margin for the jobs after it (mutation-pr, proof, '
+          'tdd-verify, consumer-fixtures, zorphy-parts, snippets)',
     );
   });
 }
