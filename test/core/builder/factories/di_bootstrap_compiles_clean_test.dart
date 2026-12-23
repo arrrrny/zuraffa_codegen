@@ -844,6 +844,69 @@ Future<void> main() async {
 ''', marker: 'DRAIN_BEFORE_CLOSE_OK');
   });
 
+  test('dispose() flips drainTimedOut when the shared budget expires under a '
+      'still-running phase (#1364)', () async {
+    final temp = await analyzeEmitted(emittedPackageFiles());
+
+    await runDriver(temp, '''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class _BlockingInventory implements InventoryService {
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  Future<Result<Receipt, AppFailure>> reserve(
+    CheckoutInput input,
+    ZfaContext context,
+  ) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    return Result<Receipt, AppFailure>.ok(
+      Receipt(receiptId: 'rcpt-\${input.orderId}'),
+    );
+  }
+}
+
+Future<void> main() async {
+  final inventory = _BlockingInventory();
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    inventory: inventory,
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    drainTimeout: const Duration(milliseconds: 20),
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  final running = bootstrap.orderCheckout.call(
+    const CheckoutInput(orderId: 'ord-timeout', cents: 100),
+    ZfaContext.root(),
+  );
+  await inventory.started.future;
+  await bootstrap.dispose();
+  if (!bootstrap.drainTimedOut) {
+    stderr.writeln('a blocked phase with a 20ms budget did not time out');
+    exitCode = 1;
+  }
+  // A timed-out drain never tears the phase down mid-flight: let it settle.
+  inventory.release.complete();
+  await running;
+  stdout.writeln('DRAIN_TIMEOUT_RECORDED');
+}
+''', marker: 'DRAIN_TIMEOUT_RECORDED');
+  });
+
   test(
     'an in-memory-only emission analyzes clean: no unused dart:io',
     () async {
@@ -1323,6 +1386,7 @@ final class _CheckoutModule extends ZfaModule {
 
   final InventoryService inventory;
   int registrarCalls = 0;
+  bool registrarRanBeforeStart = false;
 
   @override
   String get id => 'checkout_module';
@@ -1343,11 +1407,27 @@ final class _CheckoutModule extends ZfaModule {
         interval: Duration(minutes: 15),
       ),
     );
+    builder.registerBackgroundSchedule(
+      const ZfaBackgroundSchedule(
+        id: 'checkout-retry',
+        taskName: 'OrderCheckout',
+        interval: Duration(minutes: 30),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    // The registrar must already have run: a module that submits one of its
+    // own durable tasks from start() needs its hydrator to exist.
+    registrarRanBeforeStart = registrarCalls > 0;
+    return const Ok<void, AppFailure>(null);
   }
 }
 
 final class _RecordingScheduler implements ZfaBackgroundSchedulerPort {
   final List<ZfaBackgroundSchedule> scheduled = <ZfaBackgroundSchedule>[];
+  int cancelAllCalls = 0;
 
   @override
   Future<Result<void, AppFailure>> schedulePeriodic(
@@ -1371,8 +1451,10 @@ final class _RecordingScheduler implements ZfaBackgroundSchedulerPort {
   ) async => const Ok<void, AppFailure>(null);
 
   @override
-  Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async =>
-      const Ok<void, AppFailure>(null);
+  Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async {
+    cancelAllCalls++;
+    return const Ok<void, AppFailure>(null);
+  }
 
   @override
   Future<Result<List<ZfaBackgroundSchedule>, AppFailure>> listScheduled(
@@ -1469,6 +1551,12 @@ Future<void> main() async {
     await bootstrap.dispose();
     return;
   }
+  if (!module.registrarRanBeforeStart) {
+    stderr.writeln('the module registrar ran after the module started');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
   if (bootstrap.startupReport.recoveredTasks != 1) {
     stderr.writeln(
       'recoveredTasks was \${bootstrap.startupReport.recoveredTasks}, not 1',
@@ -1491,16 +1579,40 @@ Future<void> main() async {
     await bootstrap.dispose();
     return;
   }
-  if (scheduler.scheduled.length != 1 ||
-      scheduler.scheduled.single.id != 'checkout-sync') {
+  if (scheduler.scheduled.length != 2 ||
+      scheduler.scheduled.first.id != 'checkout-sync' ||
+      scheduler.scheduled.last.id != 'checkout-retry') {
     stderr.writeln(
-      'the module schedule did not reach the scheduler: \${scheduler.scheduled}',
+      'the module schedules did not reach the scheduler: \${scheduler.scheduled}',
     );
     exitCode = 1;
     await bootstrap.dispose();
     return;
   }
   await bootstrap.dispose();
+  if (scheduler.cancelAllCalls != 1) {
+    stderr.writeln(
+      'dispose cancelled the schedules \${scheduler.cancelAllCalls} time(s), not once',
+    );
+    exitCode = 1;
+    return;
+  }
+
+  // Without a scheduler the module schedules are skipped, not fatal.
+  final bareModule = _CheckoutModule(RecordingInventoryService());
+  final bare = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    modules: <ZfaModule>[bareModule],
+  );
+  if (bare.isErr) {
+    stderr.writeln(
+      'a module schedule without a scheduler failed: \${bare.errorOrNull}',
+    );
+    exitCode = 1;
+    return;
+  }
+  await bare.valueOrNull!.dispose();
   directory.deleteSync(recursive: true);
   stdout.writeln('MODULE_TASK_REGISTRAR_OK');
 }

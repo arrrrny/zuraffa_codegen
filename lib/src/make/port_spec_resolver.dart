@@ -1,0 +1,467 @@
+/// Reads an existing capability-port declaration into a [PortSpec].
+///
+/// `zfa make mock:<Port>` resolves the target through the consumer package's
+/// type graph the same way every other make spec does
+/// ([TypeLibraryResolver]), but a port is not a `@Zorphy*` archetype: the
+/// entity reader answers nothing for it and the mock emitter would fall back to
+/// an entity-backed data source. This resolver is the port half of that read:
+/// it locates the declaring library (following `part` directives), decides
+/// whether the declaration really is a capability port, recovers every
+/// member's exact signature from the AST, and resolves the imports those
+/// signatures need.
+///
+/// Everything is element-shaped, never a string match: a class is a candidate
+/// only when the parsed AST declares the requested name, and a type is a port
+/// member only when its parsed return type names `Result`
+/// (`UseCasePatterns.namedTypesIn`, the same type parser the use-case emitter
+/// uses).
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/ast/ast.dart';
+
+import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
+import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/plugins/mock/port_spec.dart';
+
+import 'package_config_lookup.dart';
+import 'type_library_resolver.dart';
+
+/// Kernel types a port signature may name, mapped to the library that serves
+/// them.
+///
+/// [TypeLibraryResolver] searches the *app's* package graph, so a kernel type
+/// (which lives in the pub cache) would come back unresolved; these are known
+/// by contract, exactly as every other emitter references them through
+/// [SpecUrls].
+const Map<String, String> _kernelTypeUris = <String, String>{
+  'AppFailure': SpecUrls.zuraffaCore,
+  'Result': SpecUrls.zuraffaCore,
+  'ZfaContext': SpecUrls.zuraffaCore,
+  'ZfaDocument': SpecUrls.zuraffaCore,
+  'ZfaQuery': SpecUrls.zuraffaCore,
+  'ZfaSignal': SpecUrls.zuraffaCore,
+  'ZfaStore': SpecUrls.zuraffaCore,
+  'MockScenarioPolicy': SpecUrls.zuraffaCoreTesting,
+};
+
+/// Resolves every [targets] entry that is a capability port, keyed by name.
+///
+/// A target that is not declared, or is declared as anything but an abstract
+/// capability port, is simply absent: the caller keeps the entity path for it.
+Future<Map<String, PortSpec>> resolveMockPorts({
+  required Iterable<String> targets,
+  required String root,
+}) async {
+  final names = targets.toSet();
+  if (names.isEmpty) return const <String, PortSpec>{};
+  final resolver = TypeLibraryResolver(root: root);
+  final targetResolution = await resolver.resolve(names);
+  final shapes = <String, _PortShape>{};
+  for (final target in names) {
+    final uri = targetResolution.imports[target];
+    if (uri == null) continue;
+    final shape = _readPort(target, uri, root);
+    if (shape != null) shapes[target] = shape;
+  }
+  if (shapes.isEmpty) return const <String, PortSpec>{};
+  final referenced = <String>{
+    for (final shape in shapes.values) ...shape.namedTypes,
+  };
+  final importResolution = referenced.isEmpty
+      ? TypeImportResolution.empty
+      : await resolver.resolve(referenced);
+  return <String, PortSpec>{
+    for (final entry in shapes.entries)
+      entry.key: entry.value.toSpec(importResolution),
+  };
+}
+
+/// One port declaration, read but not yet import-resolved.
+final class _PortShape {
+  _PortShape({
+    required this.name,
+    required this.uri,
+    required this.members,
+    required this.namedTypes,
+  });
+
+  final String name;
+  final String uri;
+  final List<PortMemberSpec> members;
+  final Set<String> namedTypes;
+
+  PortSpec toSpec(TypeImportResolution resolution) {
+    final imports = <String, String>{
+      for (final entry in resolution.imports.entries)
+        if (entry.value != uri && namedTypes.contains(entry.key))
+          entry.key: entry.value,
+      for (final name in namedTypes) name: ?_kernelTypeUris[name],
+    };
+    return PortSpec(
+      name: name,
+      libraryUri: uri,
+      members: members,
+      imports: imports,
+    );
+  }
+}
+
+/// Reads [target] from the library [uri] names under [root], or `null` when the
+/// declaration is not a capability port.
+_PortShape? _readPort(String target, String uri, String root) {
+  final path = PackageConfigLookup(projectRoot: p.normalize(p.absolute(root)))
+      .packageUriPath(Uri.parse(uri));
+  if (path == null) return null;
+  final file = File(path);
+  if (!file.existsSync()) return null;
+  final scope = _PortScope(root: root);
+  final declaration = _classNamed(scope.unitsAt(path), target);
+  if (declaration == null) return null;
+  final shape = _shapeOf(declaration, path);
+  if (shape == null) return null;
+  final members = _membersOf(shape, scope);
+  if (members == null || !_isPort(declaration, members)) return null;
+  final typeParameters = <String>{
+    for (final member in members)
+      for (final parameter in member.typeParameters) parameter.name,
+  };
+  return _PortShape(
+    name: target,
+    uri: uri,
+    members: members,
+    namedTypes: {
+      for (final member in members) ...{
+        if (member.returnType case final type?) ..._namedTypesIn(type),
+        for (final parameter in member.parameters)
+          if (parameter.type case final type?) ..._namedTypesIn(type),
+        for (final parameter in member.typeParameters)
+          if (parameter.bound case final bound?) ..._namedTypesIn(bound),
+      },
+    }..removeAll(typeParameters),
+  );
+}
+
+/// The library unit at [path] plus every part it names, in directive order.
+List<CompilationUnit> _unitsOf(String path) {
+  final unit = FileParser.parseString(File(path).readAsStringSync());
+  final units = <CompilationUnit>[unit];
+  for (final directive in unit.directives.whereType<PartDirective>()) {
+    final part = directive.uri.stringValue;
+    if (part == null) continue;
+    final partFile = File(p.join(p.dirname(path), part));
+    if (partFile.existsSync()) {
+      units.add(FileParser.parseString(partFile.readAsStringSync()));
+    }
+  }
+  return units;
+}
+
+/// The first class named [name] across [units].
+ClassDeclaration? _classNamed(List<CompilationUnit> units, String name) {
+  for (final unit in units) {
+    for (final declaration in unit.declarations) {
+      if (declaration is ClassDeclaration &&
+          declaration.namePart.typeName.lexeme == name) {
+        return declaration;
+      }
+    }
+  }
+  return null;
+}
+
+/// One class or mixin declaration, with the library path it came from.
+final class _TypeShape {
+  const _TypeShape({
+    required this.name,
+    required this.path,
+    required this.members,
+    required this.supertypes,
+    required this.generic,
+  });
+
+  final String name;
+  final String path;
+  final List<ClassMember> members;
+  final List<NamedType> supertypes;
+  final bool generic;
+}
+
+/// The port's library plus every library its imports can name, read on demand.
+///
+/// A port can inherit members from a supertype declared in another library;
+/// the fake `implements` the port and must implement those too, so the reader
+/// follows the supertype chain through the same `package_config.json` the
+/// target library was resolved from.
+final class _PortScope {
+  _PortScope({required String root})
+    : _packages = PackageConfigLookup(
+        projectRoot: p.normalize(p.absolute(root)),
+      );
+
+  final PackageConfigLookup _packages;
+  final Map<String, List<CompilationUnit>> _units = {};
+
+  /// The units of the library at [path] (the library plus its parts).
+  List<CompilationUnit> unitsAt(String path) => _units[path] ??= _unitsOf(path);
+
+  /// Resolves [name], written with the optional [prefix], as seen from the
+  /// library at [from].
+  _TypeShape? resolve(String name, String? prefix, {required String from}) {
+    final units = unitsAt(from);
+    for (final unit in units) {
+      final shape = _shapeNamed(unit, name, from);
+      if (shape != null) return shape;
+    }
+    for (final unit in units) {
+      for (final directive in unit.directives.whereType<ImportDirective>()) {
+        if (directive.prefix?.name != prefix) continue;
+        final uri = directive.uri.stringValue;
+        if (uri == null) continue;
+        final target = _pathOf(uri, from);
+        if (target == null || !File(target).existsSync()) continue;
+        for (final imported in unitsAt(target)) {
+          final shape = _shapeNamed(imported, name, target);
+          if (shape != null) return shape;
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _pathOf(String uri, String from) {
+    final parsed = Uri.tryParse(uri);
+    switch (parsed?.scheme) {
+      case 'package':
+        return _packages.packageUriPath(parsed!);
+      case 'file':
+        return p.normalize(parsed!.toFilePath());
+      case '':
+        return p.normalize(p.join(p.dirname(from), uri));
+      default:
+        // `dart:` (and any other SDK scheme) is not a file this reader can
+        // walk; an unresolvable supertype keeps the target on the entity path.
+        return null;
+    }
+  }
+}
+
+_TypeShape? _shapeNamed(CompilationUnit unit, String name, String path) {
+  for (final declaration in unit.declarations) {
+    final shape = _shapeOf(declaration, path);
+    if (shape != null && shape.name == name) return shape;
+  }
+  return null;
+}
+
+_TypeShape? _shapeOf(CompilationUnitMember declaration, String path) {
+  switch (declaration) {
+    case ClassDeclaration():
+      return _TypeShape(
+        name: declaration.namePart.typeName.lexeme,
+        path: path,
+        members: declaration.body.members,
+        supertypes: [
+          if (declaration.extendsClause case final clause?) clause.superclass,
+          if (declaration.withClause case final clause?) ...clause.mixinTypes,
+          if (declaration.implementsClause case final clause?)
+            ...clause.interfaces,
+        ],
+        generic: declaration.namePart.typeName.next?.lexeme == '<',
+      );
+    case MixinDeclaration():
+      return _TypeShape(
+        name: declaration.name.lexeme,
+        path: path,
+        members: declaration.body.members,
+        supertypes: [
+          if (declaration.onClause case final clause?)
+            ...clause.superclassConstraints,
+          if (declaration.implementsClause case final clause?)
+            ...clause.interfaces,
+        ],
+        generic: declaration.typeParameters != null,
+      );
+    default:
+      return null;
+  }
+}
+
+/// Whether [declaration] is a capability port: abstract, non-generic, and
+/// carrying at least one instance member whose type names `Result`.
+///
+/// [members] is the full contract ([_membersOf]), so a `Result` member
+/// inherited from a supertype is enough to recognize the port.
+bool _isPort(ClassDeclaration declaration, List<PortMemberSpec> members) {
+  if (declaration.abstractKeyword == null) return false;
+  // A generic port would need its type parameters re-declared on the fake;
+  // until that shape is specified, leave it on the entity path.
+  if (declaration.namePart.typeName.next?.lexeme == '<') return false;
+  return members.any(
+    (member) => member.returnType != null && _namesResult(member.returnType),
+  );
+}
+
+bool _namesResult(String? source) =>
+    source != null && _namedTypesIn(source).contains('Result');
+
+Set<String> _namedTypesIn(String source) {
+  try {
+    return UseCasePatterns.namedTypesIn(source);
+  } on ZfaMisuseError {
+    return const <String>{};
+  }
+}
+
+bool _isPrivate(String name) => name.startsWith('_');
+
+/// Every member the fake must implement, in declaration order: the
+/// declaration's own members, then each supertype's.
+///
+/// The fake `implements` the port, so inherited interface members are part of
+/// the contract. Returns `null` when a supertype cannot be read faithfully
+/// (unresolvable, or generic, where every inherited signature would need its
+/// type arguments substituted).
+List<PortMemberSpec>? _membersOf(_TypeShape declaration, _PortScope scope) {
+  final members = <PortMemberSpec>[];
+  final collected = <String>{};
+  final visited = <String>{};
+
+  bool visit(_TypeShape shape) {
+    if (!visited.add('${shape.path}#${shape.name}')) return true;
+    if (shape.generic) return false;
+    for (final member in _ownMembersOf(shape.members)) {
+      if (collected.add('${member.kind.name}:${member.name}')) {
+        members.add(member);
+      }
+    }
+    for (final supertype in shape.supertypes) {
+      final name = supertype.name.lexeme;
+      // Every class has Object; it contributes nothing to implement.
+      if (name == 'Object') continue;
+      if (supertype.typeArguments != null) return false;
+      final resolved = scope.resolve(
+        name,
+        supertype.importPrefix?.name.lexeme,
+        from: shape.path,
+      );
+      if (resolved == null || !visit(resolved)) return false;
+    }
+    return true;
+  }
+
+  return visit(declaration) ? members : null;
+}
+
+/// The members declared directly by [members] (no supertype walk).
+List<PortMemberSpec> _ownMembersOf(List<ClassMember> members) {
+  final specs = <PortMemberSpec>[];
+  for (final member in members) {
+    if (member is MethodDeclaration) {
+      final name = member.name.lexeme;
+      if (member.isStatic || _isPrivate(name)) continue;
+      if (member.isGetter) {
+        specs.add(
+          PortMemberSpec(
+            name: name,
+            kind: PortMemberKind.getter,
+            returnType: member.returnType?.toSource(),
+          ),
+        );
+      } else if (member.isSetter) {
+        specs.add(
+          PortMemberSpec(
+            name: name,
+            kind: PortMemberKind.setter,
+            parameters: _parametersOf(member.parameters),
+          ),
+        );
+      } else {
+        specs.add(
+          PortMemberSpec(
+            name: name,
+            kind: PortMemberKind.method,
+            returnType: member.returnType?.toSource() ?? 'void',
+            parameters: _parametersOf(member.parameters),
+            typeParameters: [
+              if (member.typeParameters case final list?)
+                for (final parameter in list.typeParameters)
+                  PortTypeParameterSpec(
+                    name: parameter.name.lexeme,
+                    bound: parameter.bound?.toSource(),
+                  ),
+            ],
+          ),
+        );
+      }
+    } else if (member is FieldDeclaration) {
+      if (member.isStatic) continue;
+      final type = member.fields.type?.toSource();
+      for (final variable in member.fields.variables) {
+        final name = variable.name.lexeme;
+        if (_isPrivate(name)) continue;
+        specs.add(
+          PortMemberSpec(
+            name: name,
+            kind: PortMemberKind.getter,
+            returnType: type,
+          ),
+        );
+        if (!member.fields.isFinal && !member.fields.isConst) {
+          specs.add(PortMemberSpec(name: name, kind: PortMemberKind.setter));
+        }
+      }
+    }
+  }
+  return specs;
+}
+
+List<PortParameterSpec> _parametersOf(FormalParameterList? list) {
+  if (list == null) return const <PortParameterSpec>[];
+  final parameters = <PortParameterSpec>[];
+  for (final parameter in list.parameters) {
+    final name = parameter.name?.lexeme;
+    if (name == null) continue;
+    parameters.add(
+      PortParameterSpec(
+        name: name,
+        type: _typeOf(parameter),
+        named: parameter.isNamed,
+        required: parameter.isRequired,
+        defaultValue: parameter.defaultClause?.value.toSource(),
+      ),
+    );
+  }
+  return parameters;
+}
+
+/// The declared type of [parameter], read from the source before its name.
+///
+/// Slicing before the name token keeps function-typed parameters
+/// (`void Function(int) callback`) whole, which `parameter.type` alone does
+/// not express; the modifiers `code_builder` renders itself (`required`,
+/// `covariant`, `final`, `const`, `var`) are stripped from the slice.
+String? _typeOf(FormalParameter parameter) {
+  final name = parameter.name;
+  if (name == null) return null;
+  final source = parameter.toSource();
+  final end = name.offset - parameter.offset;
+  if (end <= 0 || end > source.length) return null;
+  var type = source.substring(0, end).trim();
+  for (final modifier in const [
+    'required ',
+    'covariant ',
+    'final ',
+    'const ',
+    'var ',
+  ]) {
+    while (type.startsWith(modifier)) {
+      type = type.substring(modifier.length).trimLeft();
+    }
+  }
+  return type.isEmpty ? null : type;
+}

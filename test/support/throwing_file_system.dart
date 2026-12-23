@@ -50,6 +50,9 @@ class ThrowingFileSystem implements FileSystem {
   List<String> listSync(String path, {bool recursive = false}) =>
       _inner.listSync(path, recursive: recursive);
 
+  @override
+  String resolve(String path) => _inner.resolve(path);
+
   /// The files left behind, post-rollback.
   Map<String, String> get files => _inner.files;
 }

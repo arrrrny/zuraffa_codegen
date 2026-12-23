@@ -181,6 +181,23 @@ type ProductVariant { sku: String! }
       );
     });
 
+    test('rejects a schema header root the document never declares', () {
+      // The header's root names are resolved like any other reference: a
+      // `query: Ghost` root with no `type Ghost` must fail instead of
+      // silently producing a schema whose query type does not exist
+      // (mutation survivor builtin.function.removeVoidCall2_0, issue #1370).
+      expect(
+        () => SdlParser.parse('schema { query: Ghost }\ntype Query { id: ID }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains("Type 'Ghost' referenced but not found in schema"),
+          ),
+        ),
+      );
+    });
+
     test('rejects an unknown top-level construct with its line', () {
       expect(
         () => SdlParser.parse('type Query { ok: String }\nfrobnicate Query'),
@@ -192,6 +209,22 @@ type ProductVariant { sku: String! }
             // token alone let a mutant that rewrote "top-level" to "top+level"
             // survive with the suite green (issue #1367).
             "Unexpected top-level construct 'frobnicate' (line 2)",
+          ),
+        ),
+      );
+    });
+
+    test('rejects an unknown schema root with its line', () {
+      expect(
+        () => SdlParser.parse('schema { frobnicate: Query }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            // The whole sentence is asserted on purpose: a contains() on the
+            // root name alone let the `_fail` call be deleted with the suite
+            // green (issue #1368).
+            "Unknown schema root 'frobnicate' (line 1)",
           ),
         ),
       );
@@ -219,6 +252,18 @@ union SearchResult = | Product | Order
         (schema.getType('SearchResult')! as GraphQLUnionType).possibleTypes,
         ['Product', 'Order'],
       );
+    });
+
+    test('accepts a leading pipe in directive locations', () {
+      // A directive definition is consumed and ignored, but its location list
+      // is still grammar: a leading '|' is legal SDL and must be consumed as
+      // punctuation, not read as a location name (issue #1371).
+      final schema = SdlParser.parse('''
+directive @tag(name: String) on | FIELD_DEFINITION | OBJECT
+type Query { id: ID }
+''');
+
+      expect(schema.getType('Query'), isA<GraphQLObjectType>());
     });
 
     test('rejects a malformed numeric literal with its line', () {

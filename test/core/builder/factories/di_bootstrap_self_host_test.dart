@@ -762,9 +762,9 @@ final class ZuraffaBootstrap {
   bool _disposing = false;
 
   /// Whether the last [dispose] hit [drainTimeout] with durable
-  /// work still in flight. The storage close proceeds either
-  /// way, so a host reads this to tell a clean shutdown from a
-  /// bounded one.
+  /// work still in flight. The storage close proceeds unless the
+  /// container drain fails, so a host reads this to tell a clean
+  /// shutdown from a bounded one.
   bool drainTimedOut = false;
 
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;

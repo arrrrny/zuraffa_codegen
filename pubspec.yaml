@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.62
+version: 8.0.0-dev.63
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.11.1
+  zorphy: ^3.11.2
   # The kernel declares its own floor (`zuraffa_core` depends on
   # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.11.1
+  zorphy_annotation: ^3.11.2
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -41,7 +41,7 @@ dependencies:
   # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart. The facade
   # dev-dependency cannot move to dev.57 before that facade is hosted; this is the
   # release-train bootstrap cycle, not a runtime dependency hold.
-  zuraffa_core: ^8.0.0-dev.61
+  zuraffa_core: ^8.0.0-dev.63
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -81,7 +81,7 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.18.6
+  zuraffa_mutation_gate: ^0.18.7
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
@@ -94,7 +94,7 @@ dev_dependencies:
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
-  zuraffa_mutation_test: ^2.0.4
+  zuraffa_mutation_test: ^2.0.5
   # Validates the fenced `dart` samples in README.md against the example/
   # sources they cite (`dart run snippets validate` in CI). #162.
   snippets: ^0.9.0

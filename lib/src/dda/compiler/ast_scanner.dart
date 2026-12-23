@@ -41,6 +41,9 @@ class AstScanner {
   /// can import the library it generates for.
   List<DecoratorAST> scan(String source, {String? origin}) {
     final unit = FileParser.parseString(source);
+    // One unmodifiable table for every node of the unit: the model is
+    // immutable, so a consumer can never mutate what its siblings see.
+    final imports = List<DecoratorImport>.unmodifiable(_importsOf(unit));
     final nodes = <DecoratorAST>[];
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
@@ -53,10 +56,44 @@ class AstScanner {
           fields: _fieldsOf(declaration),
           methods: _methodsOf(declaration),
           origin: origin,
+          imports: imports,
         ),
       );
     }
     return nodes;
+  }
+
+  /// The compilation unit's import table, in source order.
+  ///
+  /// Only imports are recorded: an export makes names visible to importers of
+  /// this library, never to this library itself, so it cannot contribute a
+  /// type the annotated source references.
+  List<DecoratorImport> _importsOf(CompilationUnit unit) {
+    final imports = <DecoratorImport>[];
+    for (final directive in unit.directives) {
+      if (directive is! ImportDirective) continue;
+      final uri = directive.uri.stringValue;
+      if (uri == null) continue;
+      final shown = <String>[];
+      final hidden = <String>[];
+      for (final combinator in directive.combinators) {
+        switch (combinator) {
+          case ShowCombinator():
+            shown.addAll(combinator.shownNames.map((name) => name.name));
+          case HideCombinator():
+            hidden.addAll(combinator.hiddenNames.map((name) => name.name));
+        }
+      }
+      imports.add(
+        DecoratorImport(
+          uri: uri,
+          prefix: directive.prefix?.name,
+          shown: shown,
+          hidden: hidden,
+        ),
+      );
+    }
+    return imports;
   }
 
   /// Reads [path] through [fileSystem] and scans it.

@@ -5,6 +5,7 @@
 /// input. The [DecoratorDispatcher] consumes exactly this set.
 library;
 
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/cache/cache_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/di/di_dda_plugin.dart';
@@ -14,14 +15,26 @@ import 'package:zuraffa_codegen/src/dda/plugins/route/route_dda_plugin.dart';
 
 /// Discovers the built-in DDA plugins.
 class PluginDiscovery {
-  const PluginDiscovery();
+  const PluginDiscovery({this.only});
+
+  /// When non-null, discovery keeps only the plugins whose id is in this set.
+  ///
+  /// A make step runs ONE emitter (`zfa make dda.durable`), so the pipeline it
+  /// drives must not also emit the other plugins' files.
+  final Set<String>? only;
 
   /// The DDA plugins, in a fixed, deterministic order.
-  List<DdaPlugin> discover() => <DdaPlugin>[
-    DIDdaPlugin(),
-    RouteDdaPlugin(),
-    CacheDdaPlugin(),
-    MiddlewareDdaPlugin(),
-    DurableDdaPlugin(),
-  ];
+  ///
+  /// [fileSystem] is the session filesystem: the durable plugin resolves the
+  /// types it references against the imports of the source it scanned.
+  List<DdaPlugin> discover({FileSystem? fileSystem}) =>
+      <DdaPlugin>[
+            DIDdaPlugin(),
+            RouteDdaPlugin(),
+            CacheDdaPlugin(),
+            MiddlewareDdaPlugin(),
+            DurableDdaPlugin(fileSystem: fileSystem),
+          ]
+          .where((plugin) => only?.contains(plugin.id) ?? true)
+          .toList(growable: false);
 }

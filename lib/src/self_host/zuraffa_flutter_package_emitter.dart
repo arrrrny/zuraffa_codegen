@@ -20,6 +20,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
 final class ZuraffaFlutterPackageEmitter {
@@ -52,6 +53,12 @@ final class ZuraffaFlutterPackageEmitter {
         manifest,
         bridge,
       );
+    }
+    // The testing entrypoint (issue #1431): the backend-agnostic E2E driver,
+    // its in-process widget backend, its live VM-service backend and the
+    // generated suite that runs one E2E function against both.
+    for (final testing in const ZuraffaFlutterTestingEmitter().emit(manifest)) {
+      files[testing.path] = testing.content!;
     }
     // The zero-`go_router` Navigator 2.0 engine (issue #769): the runtime and
     // its root suite, emitted beside the bridge widgets.
@@ -99,12 +106,19 @@ final class ZuraffaFlutterPackageEmitter {
     // shipped once (issue #417).
     lines.add('  zuraffa: $coreVersion');
     lines.addAll([
-      'dev_dependencies:',
-      // The emitted root widget suites (issue #740) run under the Flutter
-      // test binding; flutter_test re-exports `test`'s matchers, so no
-      // second dev dependency is declared.
+      // The testing entrypoint (issue #1431) lives in `lib/`, so the widget
+      // backend's `flutter_test` import and the VM backend's `vm_service`
+      // import are regular dependencies, not dev ones: a dev dependency is
+      // not part of the package a consumer resolves.
       '  flutter_test:',
       '    sdk: flutter',
+      // The VM-service backend of the E2E driver speaks to a live app
+      // through `package:vm_service` (issue #1431).
+      '  vm_service: ^15.4.0',
+      'dev_dependencies:',
+      // flutter_test is declared once, as a regular dependency above: the
+      // testing entrypoint lives in `lib/`, so a dev entry would be redundant.
+      //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).

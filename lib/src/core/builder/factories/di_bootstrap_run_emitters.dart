@@ -132,6 +132,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // local declared inside the `try` is out of its scope (zuraffa#2540
       // finding 3).
       'ZfaTaskRunner? taskRunnerForTeardown;',
+      // Declared beside the teardown handles for the same reason: the module
+      // schedules are armed before the remaining startup steps (the host
+      // registration hook, the completeness check, recovery, the resume
+      // sweep) can throw, and no bootstrap is constructed on that path whose
+      // dispose could release them (zuraffa#2574).
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
+        'var moduleSchedulesRegistered = false;',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
@@ -185,6 +192,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // Phase 3 (post-store, pre-recovery, the kernel's numbering): module ports
       // such as a transport or a session are live now, so recovery and the resume
       // sweep can use them.
+      // Module-contributed task registrars run BEFORE the modules start: a
+      // module that submits one of its own durable tasks from start() needs
+      // the hydrator its registrar installs to exist first (zuraffa#2574
+      // finding 3). Their hook carries no registered-name set, so a module
+      // must not register the bootstrap's declared durable tasks.
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
+        ..._moduleTaskRegistrarStatements(),
       '  for (final module in orderedModules) {',
       '    try {',
       // The module joins the teardown list BEFORE its start result is
@@ -211,11 +225,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // (zuraffa_codegen#782). The hook receives the name set, and the
       // completeness check runs AFTER it, so a host-registered task name is
       // validated instead of being invisible to the check (#1158).
-      // Module-contributed registrars run BEFORE the host hook and the
-      // completeness check (zuraffa_core#496): a module's durable task is
-      // hydrated in the same boot, and the check runs after the registration.
       if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
-        ..._moduleRegistrationStatements(),
+        ..._moduleScheduleStatements(),
       '  registerTasks?.call(',
       '    container,',
       '    taskRegistry,',
@@ -374,6 +385,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      closeStorageOverride,',
       '      closeSyncTransport,',
       '      startedModules,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      effectiveContext,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)
         '      ${field.name}: ${field.name},',
       for (final useCase in spec.durableUseCases)
@@ -389,6 +402,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
+      // The schedules are producers: a periodic wakeup still firing after
+      // this catch would submit to a disposed runner and reach modules that
+      // are about to stop, so release them exactly as dispose() does.
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion)) ...[
+        '  if (moduleSchedulesRegistered) {',
+        '    await backgroundScheduler?.cancelAll(effectiveContext);',
+        '  }',
+      ],
       '  taskRunnerForTeardown?.dispose();',
       '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',

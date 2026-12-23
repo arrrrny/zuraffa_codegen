@@ -35,6 +35,13 @@ void main() {
       expect(first, second);
     });
 
+    test('only keeps the named plugin, for a single-emitter make step', () {
+      final plugins = const PluginDiscovery(only: <String>{'dda.durable'})
+          .discover();
+
+      expect(plugins.map((p) => p.id), <String>['dda.durable']);
+    });
+
     test('the discovered set covers every default DDA annotation', () {
       final handled = <String>{
         for (final plugin in discovery.discover())

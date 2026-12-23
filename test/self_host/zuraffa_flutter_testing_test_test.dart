@@ -1,0 +1,62 @@
+import 'package:test/test.dart';
+
+import 'zuraffa_flutter_testing_support.dart';
+
+/// The generated suite: one E2E function against both backends, plus the
+/// protocol-level checks that do not need a widget tree.
+void main() {
+  final suite = emitTesting()['test/testing/zfa_e2e_driver_test.dart']!;
+
+  group('the generated suite', () {
+    test('runs the same function against both backends', () {
+      expect(suite, contains('one E2E test runs green against both backends'));
+      expect(suite, contains('Future<void> _runE2eSuite(ZfaE2eDriver driver)'));
+      expect(suite, contains('_runE2eSuite(await _widgetBackend(tester));'));
+      expect(suite, contains('_runE2eSuite(await _vmBackend(tester));'));
+    });
+
+    test('the VM backend is the real driver over one fake client', () {
+      expect(
+        suite,
+        contains('ZfaVmServiceE2eDriver.withClient(_FakeVmClient('),
+      );
+      expect(
+        suite,
+        contains('return ZfaWidgetE2eDriver(tester, probes: _FakeApp().call);'),
+      );
+    });
+
+    test('exercises every plane of the API', () {
+      for (final call in <String>[
+        'driver.describe()',
+        'driver.seedStore(_products,',
+        'driver.queryStore(_products)',
+        "driver.dispatch('RefreshProducts')",
+        'driver.navigate(',
+        'driver.waitForTaskIdle(',
+        "driver.ui.waitFor('zfa.button.save')",
+        "driver.ui.readText('zfa.label.count')",
+        "driver.ui.tap('zfa.button.save')",
+        "driver.ui.enterText('zfa.form.name', 'hello')",
+        "driver.ui.toggle('zfa.toggle.active')",
+        "driver.ui.select('zfa.select.color', 'blue')",
+        "driver.ui.scrollTo('zfa.button.far')",
+        'driver.ui.tree()',
+        'driver.ui.diff(before: before)',
+        'driver.ui.waitIdle()',
+      ]) {
+        expect(suite, contains(call), reason: 'the suite never runs $call');
+      }
+    });
+
+    test('pins the URI, the isolate and the timeout contracts', () {
+      expect(suite, contains("Uri.parse('http://127.0.0.1:1234/abc=/')"));
+      expect(
+        suite,
+        contains("selectMainFlutterIsolate(isolates), 'isolates/3'"),
+      );
+      expect(suite, contains('on ZfaE2eTimeout catch (timeout)'));
+      expect(suite, contains("expect(timeout.route, '/');"));
+    });
+  });
+}

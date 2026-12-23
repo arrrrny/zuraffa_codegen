@@ -65,13 +65,7 @@ void main() {
             'whose interface it does not implement',
       );
 
-      const toolTime = [
-        'analyzer',
-        'code_builder',
-        'dart_style',
-        'vm_service',
-        'args',
-      ];
+      const toolTime = ['analyzer', 'code_builder', 'dart_style', 'args'];
       for (final pkg in toolTime) {
         expect(
           deps.keys,
@@ -79,6 +73,14 @@ void main() {
           reason: 'Layer 3 must not depend on tool-time package $pkg',
         );
       }
+      expect(
+        deps.keys,
+        contains('vm_service'),
+        reason:
+            'the testing entrypoint\'s VM-service backend imports '
+            'package:vm_service (issue #1431), so the emitted pubspec declares '
+            'it as a real dependency',
+      );
     });
 
     test('every pubspec dependency is imported by an emitted Dart file', () {
@@ -177,9 +179,11 @@ void main() {
         final devDependencies = doc['dev_dependencies'] as YamlMap;
 
         expect(
-          (devDependencies['flutter_test'] as YamlMap)['sdk'],
+          (dependencies['flutter_test'] as YamlMap)['sdk'],
           'flutter',
-          reason: 'the emitted widget suites import package:flutter_test',
+          reason:
+              'the emitted widget suites and the testing entrypoint import '
+              'package:flutter_test from lib/, so it is a regular dependency',
         );
         expect(
           devDependencies.keys,

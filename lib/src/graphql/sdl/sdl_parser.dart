@@ -456,7 +456,7 @@ final class _SdlReader {
     if (_checkName('repeatable')) _advance();
     if (_checkName('on')) {
       _advance();
-      _checkPunctuation('|');
+      if (_checkPunctuation('|')) _advance();
       _expectName();
       while (_checkPunctuation('|')) {
         _advance();

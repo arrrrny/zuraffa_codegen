@@ -134,7 +134,10 @@ void main() {
 
       // Recovery durations come from the context clock, so a ZfaVirtualClock
       // drives them; assert the reads themselves, not the doc text that names
-      // the clock (#493 review). No Stopwatch/Timer is emitted. Whitespace is
+      // the clock (#493 review). No Stopwatch/Timer is emitted for recovery.
+      // The ONE real-time read is dispose()'s shared drain deadline (the
+      // kernel's own drainAndClose times its budget the same way), so the
+      // assertion is scoped to everything before dispose. Whitespace is
       // tolerated because the emitter formats its output.
       expect(
         emitted,
@@ -148,8 +151,12 @@ void main() {
         emitted,
         matches(RegExp(r'clock\.now\s*\.difference\(startedAt\)')),
       );
-      expect(emitted, isNot(contains('Stopwatch()')));
-      expect(emitted, isNot(contains('Timer(')));
+      final beforeDispose = emitted.substring(
+        0,
+        emitted.indexOf('Future<void> dispose() async {'),
+      );
+      expect(beforeDispose, isNot(contains('Stopwatch()')));
+      expect(beforeDispose, isNot(contains('Timer(')));
       // A masked/unreadable procfs entry and the wall-clock fallback are the
       // process-owner capability's ladder now (#877): the bootstrap consumes
       // its identity and derives nothing itself.
