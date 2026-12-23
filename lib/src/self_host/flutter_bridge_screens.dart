@@ -157,8 +157,40 @@ Library _appRunner() {
   ]);
 
   return _library(
-    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [_dartAsyncImport, _flutterImport, _foundationImport, _zuraffaImport],
     [
+      _class(
+        'ZfaXrayUiRegistrar',
+        abstract: true,
+        modifier: ClassModifier.interface,
+        docs: [
+          '/// The neutral X-Ray UI attach point [$widget] drives.',
+          '///',
+          '/// The contract is declared here, never in `zuraffa_ui`: the UI',
+          '/// kit depends on this package, so this package importing it back',
+          '/// would be a cycle. A consumer supplies an implementation that',
+          '/// owns its live UI driver, and the runner only owns the lifecycle.',
+          '///',
+          '/// Both calls happen only when `!kReleaseMode`, so a release build',
+          '/// folds them away with the branch that guards them.',
+        ],
+        methods: [
+          _method(
+            'attach',
+            returns: refer('void'),
+            docs: [
+              '/// Starts the UI driver; called once when the runner mounts.',
+            ],
+          ),
+          _method(
+            'detach',
+            returns: refer('void'),
+            docs: [
+              '/// Stops the UI driver; called once when the runner disposes.',
+            ],
+          ),
+        ],
+      ),
       _class(
         widget,
         modifier: ClassModifier.final$,
@@ -177,6 +209,11 @@ Library _appRunner() {
           '/// The router is a seam, not a `go_router` mount: `go_router` is a',
           '/// Flutter-consumer concern deliberately absent from the Layer 3',
           '/// boundary (#99 / #417), so the application supplies its router.',
+          '///',
+          '/// [xrayRegistrar] is the optional X-Ray UI attach point: the runner',
+          '/// calls it when it mounts and tears it down when it disposes, only',
+          '/// outside a release build (`!kReleaseMode`, so debug and profile',
+          '/// attach and a release build folds the calls away).',
         ],
         constructors: [
           Constructor((c) {
@@ -188,6 +225,7 @@ Library _appRunner() {
               _namedToThis('loading', required: false),
               _namedToThis('error', required: false),
               _namedToThis('router', required: false),
+              _namedToThis('xrayRegistrar', required: false),
             ]);
             c.initializers.add(
               Code('assert(builder != null || router != null)'),
@@ -228,6 +266,7 @@ Library _appRunner() {
               ]),
             ),
           ),
+          _field('xrayRegistrar', _nullable(_type('ZfaXrayUiRegistrar'))),
         ],
         methods: [
           _method(
@@ -294,10 +333,29 @@ return scope.container;
             'initState',
             returns: refer('void'),
             override: true,
-            body: Block.of([
-              refer('super').property('initState').call([]).statement,
-              refer('unawaited').call([refer('_run').call([])]).statement,
-            ]),
+            body: Code('''
+super.initState();
+if (!kReleaseMode) {
+  widget.xrayRegistrar?.attach();
+}
+unawaited(_run());
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {
+  return;
+}
+if (!kReleaseMode) {
+  oldWidget.xrayRegistrar?.detach();
+  widget.xrayRegistrar?.attach();
+}
+'''),
           ),
           _method(
             '_run',
@@ -366,6 +424,20 @@ return bootstrap.dispose().catchError((Object error, StackTrace stack) {
             returns: refer('void'),
             override: true,
             body: Code('''
+if (!kReleaseMode) {
+  try {
+    widget.xrayRegistrar?.detach();
+  } on Object catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'zuraffa_flutter',
+        context: ErrorDescription('while detaching the X-Ray UI driver'),
+      ),
+    );
+  }
+}
 _generation++;
 final bootstrap = _bootstrap;
 _bootstrap = null;

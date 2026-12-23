@@ -63,6 +63,7 @@ bool _bridgeTestUsesWidgets(String widget) => const {
 /// The top-level fakes the refresh-ownership widget tests mount with: Dart has
 /// no local classes, so they are emitted beside `main`, never inside it.
 List<Class> _bridgeTestSupport(String widget) => switch (widget) {
+  'ZuraffaAppRunner' => [_recordingXrayRegistrar()],
   'ZfaTaskProgressBuilder' => [_stallingTaskStorage()],
   'ZfaSyncStatusBuilder' => [
     _testEntity(),
@@ -71,6 +72,33 @@ List<Class> _bridgeTestSupport(String widget) => switch (widget) {
   ],
   _ => const [],
 };
+
+/// A [ZfaXrayUiRegistrar] recording the runner's attach/detach calls.
+Class _recordingXrayRegistrar() => Class((c) {
+  c.name = '_RecordingXrayRegistrar';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(refer('ZfaXrayUiRegistrar'));
+  c.fields.addAll([_counterField('attaches'), _counterField('detaches')]);
+  c.methods.addAll([
+    _counterMethod('attach', 'attaches'),
+    _counterMethod('detach', 'detaches'),
+  ]);
+});
+
+/// `int <name> = 0;` — one recorded call count.
+Field _counterField(String name) => Field((f) {
+  f.name = name;
+  f.type = refer('int');
+  f.assignment = Code('0');
+});
+
+/// A [method] override counting itself into [counter].
+Method _counterMethod(String method, String counter) => Method((m) {
+  m.name = method;
+  m.annotations.add(refer('override'));
+  m.returns = refer('void');
+  m.body = Code('$counter++;');
+});
 
 /// A [ZfaTaskStorage] whose one read waits on a gate, so a widget test can
 /// hold it in flight across a `didUpdateWidget`.
