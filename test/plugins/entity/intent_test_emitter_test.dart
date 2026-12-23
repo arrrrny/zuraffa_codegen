@@ -22,6 +22,16 @@ void main() {
     ),
   );
 
+  String emitCodec(IntentTestTarget root, List<IntentTestTarget> nodes) =>
+      CodeBuilderFactory.emit(
+        emitter.codecTestLibrary(
+          codecImport: 'reaction_codec.dart',
+          intentImport: 'intents.dart',
+          root: root,
+          nodes: nodes,
+        ),
+      );
+
   const root = IntentTestTarget(
     name: 'AgentSessionIntent',
     root: 'AgentSessionIntent',
@@ -51,6 +61,14 @@ void main() {
     expect(content, isNot(contains("group('SessionStarted'")));
   });
 
+  test('the intent group carries no reaction-codec rows', () {
+    // The codec is a data-boundary artifact (#1398): its rows live in the
+    // codec's paired test, never in the pure intent library's test.
+    final content = emit([root, started, ended]);
+    expect(content, isNot(contains('ReactionIntentCodec')));
+    expect(content, isNot(contains('codec.decode')));
+  });
+
   test('pins the root wire contract from the root descriptor', () {
     final content = emit([root, started]);
     expect(
@@ -70,7 +88,7 @@ void main() {
   });
 
   test('emits a reaction-codec round trip per leaf', () {
-    final content = emit([root, started, ended]);
+    final content = emitCodec(root, [root, started, ended]);
     expect(
       content,
       contains('final codec = AgentSessionIntentReactionIntentCodec()'),
@@ -83,18 +101,46 @@ void main() {
   });
 
   test('emits the reaction-codec refusals', () {
-    final content = emit([root, started]);
+    final content = emitCodec(root, [root, started]);
     expect(content, contains("codec.decode('not-sessionStarted', wire)"));
     expect(content, contains("codec.decode('any',"));
     expect(content, contains('throwsArgumentError'));
   });
 
   test('a standalone intent is its own codec family', () {
-    final content = emit([
-      const IntentTestTarget(name: 'Ping', root: 'Ping', discriminator: 'kind'),
-    ]);
+    const ping = IntentTestTarget(
+      name: 'Ping',
+      root: 'Ping',
+      discriminator: 'kind',
+    );
+    final content = emitCodec(ping, [ping]);
     expect(content, contains('final codec = PingReactionIntentCodec()'));
     expect(content, contains('isA<Ping>()'));
+  });
+
+  test('the codec test imports the codec, the family and the harness', () {
+    final content = emitCodec(root, [root, started]);
+    expect(content, contains("import 'reaction_codec.dart';"));
+    expect(content, contains("import 'intents.dart';"));
+    expect(content, contains("import 'package:test/test.dart';"));
+    expect(content, contains("group('AgentSessionIntent'"));
+  });
+
+  test('a Flutter consumer gets the flutter_test harness', () {
+    final content = CodeBuilderFactory.emit(
+      emitter.codecTestLibrary(
+        codecImport: 'reaction_codec.dart',
+        intentImport: 'intents.dart',
+        root: root,
+        nodes: [root, started],
+        flutter: true,
+      ),
+    );
+    expect(
+      content,
+      contains("import 'package:flutter_test/flutter_test.dart';"),
+    );
+    expect(content, isNot(contains("import 'package:test/test.dart';")));
   });
 
   test('round-trips every leaf through the sealed root', () {

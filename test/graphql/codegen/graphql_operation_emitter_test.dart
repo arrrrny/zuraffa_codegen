@@ -323,6 +323,37 @@ type Product implements Node { id: ID!, title: String! }
     expect(code, contains('String get title;'));
   });
 
+  test('a fragment contributes only the fields that apply to the type', () {
+    final code = emitForSchema(
+      r'''
+type Query { product: Product }
+interface Node { id: ID! }
+type Product implements Node { id: ID!, title: String!, code: String! }
+type Order implements Node { id: ID!, code: String! }
+''',
+      r'''
+query Q {
+  product {
+    id
+    ... on Product { title }
+    ... on Order { code }
+  }
+}
+''',
+    );
+
+    expect(
+      code,
+      contains('String get title;'),
+      reason: 'a fragment on the selection type itself applies',
+    );
+    expect(
+      code,
+      isNot(contains('String get code;')),
+      reason: 'a fragment on a sibling implementation does not apply',
+    );
+  });
+
   test('a rewritten getter keeps its GraphQL name on the wire', () {
     final code = emitForSchema(r'''
 type Query { product: Product }
@@ -343,6 +374,38 @@ type Product { id: ID!, title: String! }
     expect(code, contains(r'abstract class $QDataProduct'));
     expect(code, contains('String get id;'));
     expect(code, contains('String get title;'));
+  });
+
+  group('referencedTypes', () {
+    /// The type names [source]'s operation references, as the library's
+    /// import decision reads them.
+    Set<String> referenced(String source) {
+      final schema = SdlParser.parse(_sdl);
+      final document = GraphqlDocumentParser.parse(source);
+      return GraphqlOperationEmitter(
+        schema: schema,
+        typeMapper: TypeMapper(),
+      ).referencedTypes(document.operation(), fragments: document.fragments);
+    }
+
+    test('an enum leaf nested under an object field is referenced', () {
+      expect(
+        referenced(
+          'query Q { product(id: "1") { variants { id } currencyCode } }',
+        ),
+        contains('CurrencyCode'),
+      );
+    });
+
+    test('a named fragment spread references its enum leaf', () {
+      expect(
+        referenced(r'''
+query Q { product(id: "1") { ...ProductFields } }
+fragment ProductFields on Product { currencyCode }
+'''),
+        contains('CurrencyCode'),
+      );
+    });
   });
 
   test('a selected __typename is not a data-class field', () {
