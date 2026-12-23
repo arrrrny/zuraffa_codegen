@@ -89,6 +89,8 @@ final class DurableFanOut {
     required this.childMapMethod,
     required this.childInputType,
     required this.childOutputType,
+    this.concurrency = 1,
+    this.partialFailures = false,
   });
 
   /// The task method returning `Map<String, ZfaTask<ChildInput, ChildOutput>>`.
@@ -99,6 +101,23 @@ final class DurableFanOut {
 
   /// The child task's output type.
   final String childOutputType;
+
+  /// The maximum number of children in flight at once.
+  ///
+  /// `1` keeps the historical sequential loop; a value above one runs the
+  /// children through a `ZfaPool(concurrency)` window and still settles them
+  /// in child-map order, so the result order never depends on completion
+  /// order.
+  final int concurrency;
+
+  /// Whether a failing child is retained instead of aborting the phase.
+  ///
+  /// `false` (the default) is fail-fast: the first failure in child order ends
+  /// the phase after every started child has settled, and no further child is
+  /// admitted once the failure is seen. `true` completes the healthy siblings
+  /// and hands the phase method both the committed outputs and the failures,
+  /// so one bad child becomes an aggregate row instead of discarding the rest.
+  final bool partialFailures;
 }
 
 /// One checkpointed step of a durable use case.

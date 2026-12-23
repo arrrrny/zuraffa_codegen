@@ -399,10 +399,14 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
   );
 
   /// Writes [files] into a fresh package that depends on the resolved
-  /// `zuraffa_core`, resolves it, and runs the real analyzer. The package
-  /// directory is handed back so a test can go on to execute the emitted
-  /// code; it is removed when that test ends.
-  Future<Directory> analyzeEmitted(Map<String, String> files) async {
+  /// `zuraffa_core` (or [kernelRoot] when a test needs a patched copy of it),
+  /// resolves it, and runs the real analyzer. The package directory is handed
+  /// back so a test can go on to execute the emitted code; it is removed when
+  /// that test ends.
+  Future<Directory> analyzeEmitted(
+    Map<String, String> files, {
+    Directory? kernelRoot,
+  }) async {
     final temp = await Directory.systemTemp.createTemp('zcg_di_compiles_');
     addTearDown(() {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
@@ -420,7 +424,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       '  zuraffa_core: any\n'
       'dependency_overrides:\n'
       '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n'
+      '    path: ${(kernelRoot ?? coreRoot).path}\n'
       '  sqlite3: ^3.0.0\n',
     );
     for (final entry in files.entries) {
@@ -466,6 +470,84 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       reason: 'emitted code failed to run:\n${run.stdout}\n${run.stderr}',
     );
     expect(run.stdout, contains(marker));
+  }
+
+  /// A copy of the resolved kernel carrying zuraffa_core#496's module
+  /// registrations, for the acceptance test that must read
+  /// `ZfaBootstrapBuilder.taskRegistrars` before a kernel release ships it.
+  ///
+  /// The resolved kernel predates that release, so the emitted wiring cannot
+  /// be compiled against it as-is. The members below are the merged upstream
+  /// shape, copied from `zuraffa_core` master's
+  /// `lib/src/durable/module/zfa_module.dart`; a kernel that already declares
+  /// them is used directly instead.
+  Future<Directory> kernelWithModuleRegistrations() async {
+    final temp = await Directory.systemTemp.createTemp('zcg_kernel_496_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final copy = Directory(p.join(temp.path, 'zuraffa_core'))..createSync();
+    for (final entry in <String>['pubspec.yaml', 'lib']) {
+      final copied = await Process.run('cp', <String>[
+        '-R',
+        p.join(coreRoot.path, entry),
+        copy.path,
+      ]);
+      expect(
+        copied.exitCode,
+        0,
+        reason: 'kernel copy failed: ${copied.stderr}',
+      );
+    }
+    final module = File(
+      p.join(copy.path, 'lib/src/durable/module/zfa_module.dart'),
+    );
+    final source = module.readAsStringSync();
+    // The resolved kernel already carries the merged shape when
+    // zuraffa_core#496 has shipped: patching it again declares
+    // `_taskRegistrars` twice and the emitted code stops compiling.
+    if (source.contains('get taskRegistrars')) return copy;
+    final patched = source
+        .replaceFirst(
+          "import '../../runtime/pipeline/zfa_reaction_bus.dart';",
+          "import '../../runtime/pipeline/zfa_reaction_bus.dart';\n"
+              "import '../background/zfa_background_schedule.dart';\n"
+              "import '../task/zfa_task_runner.dart';",
+        )
+        .replaceFirst(RegExp(r'\}\s*$'), '''
+  final List<void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>
+      _taskRegistrars =
+      <void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>[];
+  final List<ZfaBackgroundSchedule> _backgroundSchedules =
+      <ZfaBackgroundSchedule>[];
+
+  void registerTaskRegistrar(
+    void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner) registrar,
+  ) {
+    _taskRegistrars.add(registrar);
+  }
+
+  void registerBackgroundSchedule(ZfaBackgroundSchedule schedule) {
+    _backgroundSchedules.add(schedule);
+  }
+
+  List<void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>
+      get taskRegistrars =>
+          List<
+            void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)
+          >.unmodifiable(_taskRegistrars);
+
+  List<ZfaBackgroundSchedule> get backgroundSchedules =>
+      List<ZfaBackgroundSchedule>.unmodifiable(_backgroundSchedules);
+}
+''');
+    module.writeAsStringSync(patched);
+    expect(
+      patched,
+      contains('get taskRegistrars'),
+      reason: 'the kernel patch did not apply to ${module.path}',
+    );
+    return copy;
   }
 
   /// The bootstrap under test: one durable use case with an injected
@@ -624,6 +706,142 @@ Future<void> main() async {
   stdout.writeln('BACKGROUND_SCHEDULER_OK');
 }
 ''', marker: 'BACKGROUND_SCHEDULER_OK');
+  });
+
+  test(
+    'run(leaseDuration:) configures the task runner lease (#1364)',
+    () async {
+      final temp = await analyzeEmitted(emittedPackageFiles());
+
+      await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<void> main() async {
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    inventory: RecordingInventoryService(),
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    leaseDuration: const Duration(minutes: 3),
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  if (bootstrap.taskRunner.leaseDuration != const Duration(minutes: 3)) {
+    stderr.writeln(
+      'the runner lease was \${bootstrap.taskRunner.leaseDuration}, not 3m',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  stdout.writeln('LEASE_DURATION_OK');
+}
+''', marker: 'LEASE_DURATION_OK');
+    },
+  );
+
+  test('dispose() drains an in-flight durable phase before closing storage '
+      '(#1364)', () async {
+    final temp = await analyzeEmitted(emittedPackageFiles());
+
+    // The phase blocks inside the inventory call; dispose() is started while
+    // it is in flight, and the phase is released only afterwards. The
+    // storage-close seam records when the real close ran, so the event order
+    // is the proof: a dispose without the drain closes storage first.
+    await runDriver(temp, '''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class _BlockingInventory implements InventoryService {
+  _BlockingInventory(this.events);
+
+  final List<String> events;
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  Future<Result<Receipt, AppFailure>> reserve(
+    CheckoutInput input,
+    ZfaContext context,
+  ) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    events.add('phase-finished');
+    return Result<Receipt, AppFailure>.ok(
+      Receipt(receiptId: 'rcpt-\${input.orderId}'),
+    );
+  }
+}
+
+Future<void> main() async {
+  final events = <String>[];
+  final inventory = _BlockingInventory(events);
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    inventory: inventory,
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    closeStorageOverride: () async {
+      events.add('storage-closed');
+    },
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  final running = bootstrap.orderCheckout.call(
+    const CheckoutInput(orderId: 'ord-drain', cents: 100),
+    ZfaContext.root(),
+  );
+  await inventory.started.future;
+  final disposing = bootstrap.dispose();
+  // Let dispose reach its drains, then let the phase finish.
+  await Future<void>.delayed(const Duration(milliseconds: 50));
+  // The drain is the property under test: dispose must still be waiting on
+  // the blocked phase, so a close that already ran would make the final
+  // ordering assertion pass without proving anything.
+  if (events.contains('storage-closed')) {
+    stderr.writeln('dispose closed storage while the phase was blocked');
+    exitCode = 1;
+    return;
+  }
+  inventory.release.complete();
+  await disposing;
+  final outcome = await running;
+  if (outcome.isErr) {
+    stderr.writeln('the drained task failed: \${outcome.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final phase = events.indexOf('phase-finished');
+  final closed = events.indexOf('storage-closed');
+  if (phase < 0 || closed < 0 || phase > closed) {
+    stderr.writeln(
+      'the in-flight phase did not finish before storage closed: \$events',
+    );
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('DRAIN_BEFORE_CLOSE_OK');
+}
+''', marker: 'DRAIN_BEFORE_CLOSE_OK');
   });
 
   test(
@@ -1070,6 +1288,223 @@ Future<void> main() async {
   stdout.writeln('REGISTER_BEFORE_RECOVERY_OK');
 }
 ''', marker: 'REGISTER_BEFORE_RECOVERY_OK');
+  });
+
+  test('a module registering a durable task via registerTaskRegistrar is '
+      'hydrated automatically on run() (#1364)', () async {
+    // The resolved kernel predates the release carrying zuraffa_core#496, so
+    // the emitted wiring is compiled against a copy carrying the merged API.
+    final kernelRoot = await kernelWithModuleRegistrations();
+    final temp = await analyzeEmitted(<String, String>{
+      ...emittedPackageFiles(),
+      // A bootstrap that knows NOTHING about the durable use case: only the
+      // module's task registrar can put its hydrator on the registry.
+      'lib/bootstrap_module.g.dart': const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(
+          processOwnerImport: 'process_idempotency_owner_provider.dart',
+        ),
+        coreVersion: '8.0.0-dev.61',
+      ),
+    }, kernelRoot: kernelRoot);
+
+    await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap_module.g.dart';
+import 'package:zcg_di_compiles_fixture/checkout_usecase.g.dart';
+import 'package:zcg_di_compiles_fixture/jsonl_durable_storage.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class _CheckoutModule extends ZfaModule {
+  _CheckoutModule(this.inventory);
+
+  final InventoryService inventory;
+  int registrarCalls = 0;
+
+  @override
+  String get id => 'checkout_module';
+
+  @override
+  void configure(ZfaBootstrapBuilder builder) {
+    builder.registerTaskRegistrar((registry, runner) {
+      registrarCalls++;
+      registerOrderCheckoutDurableTask(
+        registry,
+        OrderCheckoutUseCase(runner, inventoryService: inventory),
+      );
+    });
+    builder.registerBackgroundSchedule(
+      const ZfaBackgroundSchedule(
+        id: 'checkout-sync',
+        taskName: 'OrderCheckout',
+        interval: Duration(minutes: 15),
+      ),
+    );
+  }
+}
+
+final class _RecordingScheduler implements ZfaBackgroundSchedulerPort {
+  final List<ZfaBackgroundSchedule> scheduled = <ZfaBackgroundSchedule>[];
+
+  @override
+  Future<Result<void, AppFailure>> schedulePeriodic(
+    ZfaBackgroundSchedule schedule,
+    ZfaContext context,
+  ) async {
+    scheduled.add(schedule);
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> scheduleOneOff(
+    ZfaBackgroundSchedule schedule,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<void, AppFailure>> cancel(
+    String taskId,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async =>
+      const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<List<ZfaBackgroundSchedule>, AppFailure>> listScheduled(
+    ZfaContext context,
+  ) async => const Ok<List<ZfaBackgroundSchedule>, AppFailure>(
+    <ZfaBackgroundSchedule>[],
+  );
+}
+
+Future<String> seedCrashedTask(Directory directory, String name) async {
+  final file = File('\${directory.path}/\$name.jsonl');
+  final storage = await JsonlDurableStorage.open(file);
+  final input = CheckoutInput(orderId: 'ord-11', cents: 100);
+  await storage.upsertTask(
+    ZfaTaskRecord.fromTrusted(
+      taskId:
+          'OrderCheckout@v1#' +
+          zfaCanonicalJson(<String, Object?>{'orderId': 'ord-11'}),
+      taskName: 'OrderCheckout',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: input.toWire(),
+      ownerId: '',
+      leaseExpiresAtMillis: 0,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
+    ),
+  );
+  await storage.close();
+  return file.path;
+}
+
+Future<void> main() async {
+  final directory = Directory.systemTemp.createTempSync('zcg_module_registrar_');
+  await seedCrashedTask(directory, 'with_module');
+
+  // Control: no module, so the hydrator is absent when recovery runs and the
+  // crashed task cannot be resumed.
+  final controlDir = Directory('\${directory.path}/without_module')..createSync();
+  File('\${directory.path}/with_module.jsonl')
+      .copySync('\${controlDir.path}/zuraffa_durable.jsonl');
+  final control = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(
+      directoryPath: controlDir.path,
+    ),
+  );
+  if (control.isErr) {
+    stderr.writeln('control run failed: \${control.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final controlBootstrap = control.valueOrNull!;
+  if (controlBootstrap.startupReport.recoveredTasks != 0) {
+    stderr.writeln('an unregistered task must not be resumed');
+    exitCode = 1;
+    await controlBootstrap.dispose();
+    return;
+  }
+  if (controlBootstrap.startupReport.failedRecoveries.isEmpty) {
+    stderr.writeln('the unregistered task must surface as a failed recovery');
+    exitCode = 1;
+    await controlBootstrap.dispose();
+    return;
+  }
+  await controlBootstrap.dispose();
+
+  // The module: its registrar runs inside run, before recovery, so the same
+  // crashed record is hydrated and resumed in this boot.
+  final moduleDir = Directory('\${directory.path}/with_module')..createSync();
+  File('\${directory.path}/with_module.jsonl')
+      .copySync('\${moduleDir.path}/zuraffa_durable.jsonl');
+  final inventory = RecordingInventoryService();
+  final module = _CheckoutModule(inventory);
+  final scheduler = _RecordingScheduler();
+  final booted = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(directoryPath: moduleDir.path),
+    modules: <ZfaModule>[module],
+    backgroundScheduler: scheduler,
+  );
+  if (booted.isErr) {
+    stderr.writeln('module run failed: \${booted.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = booted.valueOrNull!;
+  if (module.registrarCalls != 1) {
+    stderr.writeln(
+      'the module registrar ran \${module.registrarCalls} time(s), not once',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.startupReport.recoveredTasks != 1) {
+    stderr.writeln(
+      'recoveredTasks was \${bootstrap.startupReport.recoveredTasks}, not 1',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.startupReport.failedRecoveries.isNotEmpty) {
+    stderr.writeln('unexpected failed recoveries');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (inventory.reserved.length != 1) {
+    stderr.writeln(
+      'the resumed task ran \${inventory.reserved.length} phase(s), not 1',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (scheduler.scheduled.length != 1 ||
+      scheduler.scheduled.single.id != 'checkout-sync') {
+    stderr.writeln(
+      'the module schedule did not reach the scheduler: \${scheduler.scheduled}',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  directory.deleteSync(recursive: true);
+  stdout.writeln('MODULE_TASK_REGISTRAR_OK');
+}
+''', marker: 'MODULE_TASK_REGISTRAR_OK');
   });
 
   test('a file WAL with one corrupt record boots Err(AppFailure.storage) '

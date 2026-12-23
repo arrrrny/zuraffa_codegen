@@ -266,7 +266,12 @@ promote() {
         echo "Touched: $files"
     } > "$pr_body"
 
-    git add -A
+    # Stage tracked changes only. The sweep empties and rewrites
+    # `mutation-out/`, so an untracked report swept in by `git add -A` would
+    # commit scratch output as a coverage claim (and ship it in the published
+    # archive, whose `.pubignore` mirrors `.gitignore`). The promotion only
+    # ever edits tracked manifests, so `-u` is exactly its diff.
+    git add -u
     git commit -F "$commit_msg"
     local batch
     batch="$(git rev-parse HEAD)"

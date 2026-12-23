@@ -717,6 +717,7 @@ final class ZuraffaBootstrap {
     required this.startupReport,
     required this.syncTransport,
     required this.cachePolicy,
+    required this.drainTimeout,
   }) : _container = container,
        _registry = registry;
 
@@ -760,6 +761,12 @@ final class ZuraffaBootstrap {
 
   bool _disposing = false;
 
+  /// Whether the last [dispose] hit [drainTimeout] with durable
+  /// work still in flight. The storage close proceeds either
+  /// way, so a host reads this to tell a clean shutdown from a
+  /// bounded one.
+  bool drainTimedOut = false;
+
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
 
   final ZfaStartupReport startupReport;
@@ -767,6 +774,8 @@ final class ZuraffaBootstrap {
   final ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? syncTransport;
 
   final CachePolicy? cachePolicy;
+
+  final Duration drainTimeout;
 
   /// Composes the application root and resumes interrupted durable work.
   ///
@@ -788,6 +797,8 @@ final class ZuraffaBootstrap {
     ZfaPool? recoveryPool,
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
+    Duration leaseDuration = const Duration(seconds: 30),
+    Duration drainTimeout = const Duration(seconds: 10),
     ZfaContext Function()? context,
     ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
@@ -874,6 +885,7 @@ final class ZuraffaBootstrap {
         storage: taskStorage,
         registry: taskRegistry,
         ownerId: processOwnerId,
+        leaseDuration: leaseDuration,
         connectivity: connectivity,
         telemetry: telemetry,
         retryPolicy: retryPolicy,
@@ -1082,6 +1094,7 @@ final class ZuraffaBootstrap {
           startupReport: startupReport,
           syncTransport: sync,
           cachePolicy: cache,
+          drainTimeout: drainTimeout,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -1493,6 +1506,12 @@ final class ZfaStartupReport {
           reason: 'proof marker missing:\n${run.stdout}\n${run.stderr}',
         );
       },
+      // The compile-and-spawn gate resolves a throwaway package, analyzes the
+      // emitted tree and runs the emitted bootstrap: ~90s idle, and over the
+      // suite's 120s default under a loaded shared host (load 10 on budapest,
+      // #1407). 5 minutes is the toolchain budget the other analyze gates in
+      // this suite declare.
+      timeout: const Timeout(Duration(minutes: 5)),
     );
   });
 }

@@ -45,6 +45,11 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
 
     final children = _symbols(annotation.arguments['children']);
     final memoized = annotation.arguments['memoized'] == true;
+    final concurrency = _concurrency(annotation.arguments['concurrency'], name);
+    final partialFailures = _partialFailures(
+      annotation.arguments['partialFailures'],
+      name,
+    );
     DurableFanOut? fanOut;
     if (children.isNotEmpty) {
       if (children.length != 1) {
@@ -66,15 +71,24 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         );
       }
       final childTypes = _childTypes(childMethod.returnType);
-      if (method.parameters.length != 3) {
+      final expectedParameters = partialFailures ? 4 : 3;
+      if (method.parameters.length != expectedParameters) {
+        final label = partialFailures
+            ? 'partial-failure fan-out phase'
+            : 'fan-out phase';
         throw ZfaMisuseError(
-          'fan-out phase "$name" takes ${method.parameters.length} '
+          '$label "$name" takes ${method.parameters.length} '
           'parameter(s)',
-          fixHint:
-              'declare it as '
-              'Future<Result<Output, AppFailure>> $name(Input input, '
-              'Map<String, ${childTypes.output}> committed, '
-              'ZfaPhaseRuntime runtime)',
+          fixHint: partialFailures
+              ? 'declare it as '
+                    'Future<Result<Output, AppFailure>> $name(Input input, '
+                    'Map<String, ${childTypes.output}> committed, '
+                    'Map<String, AppFailure> failed, '
+                    'ZfaPhaseRuntime runtime)'
+              : 'declare it as '
+                    'Future<Result<Output, AppFailure>> $name(Input input, '
+                    'Map<String, ${childTypes.output}> committed, '
+                    'ZfaPhaseRuntime runtime)',
         );
       }
       final committedMapType = method.parameters[1].type;
@@ -95,6 +109,24 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
               'Map<String, ${childTypes.output}>',
         );
       }
+      if (partialFailures) {
+        final failedMapType = method.parameters[2].type;
+        final failedOpen = failedMapType.indexOf('Map<');
+        final failedArgs = failedOpen < 0
+            ? const <String>[]
+            : splitTopLevel(
+                typeArguments(failedMapType, failedOpen + 'Map'.length),
+              );
+        if (failedArgs.length != 2 ||
+            failedArgs.first.trim() != 'String' ||
+            failedArgs.last.trim() != 'AppFailure') {
+          throw ZfaMisuseError(
+            'partial-failure fan-out phase "$name" takes "$failedMapType" as '
+            'its failed map',
+            fixHint: 'type the third parameter Map<String, AppFailure>',
+          );
+        }
+      }
       if (memoized) {
         throw ZfaMisuseError(
           'fan-out phase "$name" is also memoized',
@@ -107,6 +139,13 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         childMapMethod: childMethod.name,
         childInputType: childTypes.input,
         childOutputType: childTypes.output,
+        concurrency: concurrency,
+        partialFailures: partialFailures,
+      );
+    } else if (concurrency != 1 || partialFailures) {
+      throw ZfaMisuseError(
+        'durable phase "$name" declares fan-out metadata without children',
+        fixHint: 'add `children: [#childTasks]` or drop the fan-out options',
       );
     }
 
@@ -353,6 +392,30 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
   }
 
   String? _string(Object? value) => value is String ? value : null;
+
+  /// The fan-out concurrency: absent means the historical sequential loop.
+  int _concurrency(Object? value, String phase) {
+    if (value == null) return 1;
+    if (value is! int || value < 1) {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares concurrency "$value"',
+        fixHint: 'set `concurrency` to 1 (sequential) or more',
+      );
+    }
+    return value;
+  }
+
+  /// The partial-failure flag: absent means fail-fast.
+  bool _partialFailures(Object? value, String phase) {
+    if (value == null) return false;
+    if (value is! bool) {
+      throw ZfaMisuseError(
+        'durable phase "$phase" declares partialFailures "$value"',
+        fixHint: 'set `partialFailures` to true or false',
+      );
+    }
+    return value;
+  }
 
   DecoratorSymbol? _symbol(Object? value) =>
       value is DecoratorSymbol ? value : null;

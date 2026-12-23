@@ -71,6 +71,66 @@ void main() {
     });
   });
 
+  group('kernelShipsModuleRegistrations', () {
+    test('is false through the last release without them', () {
+      for (final version in <String>[
+        '8.0.0-dev.1',
+        '8.0.0-dev.51',
+        '8.0.0-dev.60',
+      ]) {
+        expect(
+          kernelShipsModuleRegistrations(version),
+          isFalse,
+          reason: '$version predates zuraffa_core#496',
+        );
+      }
+    });
+
+    test('is true for every release cut after them', () {
+      // The contributions merged into master after dev.60, so ANY later
+      // version carries them: the gate compares against the last release
+      // without them instead of guessing the next release number.
+      expect(kernelShipsModuleRegistrations('8.0.0-dev.61'), isTrue);
+      expect(kernelShipsModuleRegistrations('8.0.0-dev.100'), isTrue);
+      expect(kernelShipsModuleRegistrations('8.0.0'), isTrue);
+    });
+
+    test('an unparsable target keeps the shipped shape', () {
+      expect(kernelShipsModuleRegistrations(''), isFalse);
+      expect(kernelShipsModuleRegistrations('not-a-version'), isFalse);
+    });
+  });
+
+  group('kernelShipsDrainAndClose', () {
+    test('is false through the last release without the drain', () {
+      for (final version in <String>[
+        '8.0.0-dev.1',
+        '8.0.0-dev.34',
+        '8.0.0-dev.40',
+      ]) {
+        expect(
+          kernelShipsDrainAndClose(version),
+          isFalse,
+          reason: '$version predates zuraffa_core#345',
+        );
+      }
+    });
+
+    test('is true for every release cut after it', () {
+      // The drain merged into master after dev.40, so ANY later version
+      // carries it: the gate compares against the last release without it
+      // instead of guessing the next release number.
+      expect(kernelShipsDrainAndClose('8.0.0-dev.41'), isTrue);
+      expect(kernelShipsDrainAndClose('8.0.0-dev.100'), isTrue);
+      expect(kernelShipsDrainAndClose('8.0.0'), isTrue);
+    });
+
+    test('an unparsable target keeps the shipped shape', () {
+      expect(kernelShipsDrainAndClose(''), isFalse);
+      expect(kernelShipsDrainAndClose('not-a-version'), isFalse);
+    });
+  });
+
   group('virtualClockLivesInRuntime', () {
     test('is true before the proof machinery moved to testing', () {
       expect(virtualClockLivesInRuntime('8.0.0-dev.33'), isTrue);

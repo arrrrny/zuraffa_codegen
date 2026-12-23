@@ -32,6 +32,7 @@ import '../core/builder/patterns/vpc_patterns.dart';
 import '../core/builder/shared/entity_key.dart';
 import '../core/builder/shared/naming.dart';
 import '../core/plugin_system/plugin_interface.dart';
+import '../dda/plugins/durable/durable_dda_plugin.dart';
 import '../plugins/agent_tools/agent_tools_plugin.dart';
 import '../plugins/browser_rpc/browser_rpc_plugin.dart';
 import '../plugins/cache/cache_plugin.dart';
@@ -65,6 +66,7 @@ import '../plugins/theme/theme_plugin.dart';
 import '../plugins/tui/tui_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
 import '../plugins/view/view_plugin.dart';
+import 'dda_make_plugin.dart';
 import 'make_step.dart';
 import 'package_config_lookup.dart';
 

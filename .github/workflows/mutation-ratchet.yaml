@@ -123,9 +123,9 @@ jobs:
       # directory first, so a stale report can never be graded as this run's.
       # `mutation-out/shard-scope.xml` is tracked on purpose (.gitignore
       # whitelists it, .pubignore ships it, the shard step parses it), and the
-      # promotion step commits with `git add -A` — without this restore the
-      # first clean batch would land the fixture's deletion and its own PR
-      # would fail on the missing manifest.
+      # promotion step stages tracked changes with `git add -u` — without this
+      # restore the first clean batch would land the fixture's deletion and its
+      # own PR would fail on the missing manifest.
       - name: Restore the tracked shard fixture
         if: always()
         run: git checkout -- mutation-out/shard-scope.xml
