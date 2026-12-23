@@ -155,8 +155,8 @@ void main() {
       expect(runnerCall, contains('leaseDuration: leaseDuration'));
     });
 
-    test('dispose drains the task runner and the supervisor before closing '
-        'storage', () {
+    test('dispose drains the task runner, the supervisor and the reaction bus '
+        'before closing storage', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
       );
@@ -171,12 +171,49 @@ void main() {
         'await supervisor.drainAndClose(',
         dispose,
       );
+      final reactionDrain = source.indexOf(
+        'await _container.reactionBus.drainAndClose(',
+        dispose,
+      );
+      final containerDispose = source.indexOf(
+        'await _container.dispose();',
+        dispose,
+      );
       final runnerDispose = source.indexOf('taskRunner.dispose();', dispose);
       final storage = source.indexOf('await _closeStorage();', dispose);
       expect(taskDrain, greaterThan(dispose));
       expect(supervisorDrain, greaterThan(taskDrain));
-      expect(runnerDispose, greaterThan(supervisorDrain));
+      expect(reactionDrain, greaterThan(supervisorDrain));
+      expect(containerDispose, greaterThan(reactionDrain));
+      expect(runnerDispose, greaterThan(containerDispose));
       expect(storage, greaterThan(runnerDispose));
+    });
+
+    test('dispose records a timed-out drain instead of dropping it', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      expect(source, contains('bool drainTimedOut = false;'));
+      expect(source, contains('drainTimedOut ='));
+      expect(source, contains('taskDrain == ZfaDrainOutcome.timedOut ||'));
+      expect(
+        source,
+        contains('supervisorDrain == ZfaDrainOutcome.timedOut ||'),
+      );
+      expect(source, contains('reactionDrain == ZfaDrainOutcome.timedOut;'));
+    });
+
+    test('a kernel without the coordinated drain emits no drain call', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.40',
+      );
+
+      expect(source, isNot(contains('drainAndClose')));
+      expect(source, isNot(contains('ZfaDrainOutcome')));
+      // The budget field stays: it is a plain Duration, not a kernel member.
+      expect(source, contains('final Duration drainTimeout;'));
     });
 
     test('a kernel carrying the module registrations invokes the task '

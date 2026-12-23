@@ -306,6 +306,23 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
             ..assignment = literalFalse.code;
         }),
       )
+      // The bounded-shutdown verdict (#1364): set when the drain budget
+      // expired with durable work still in flight. The close proceeds either
+      // way, so a host reads this to tell a clean shutdown from a bounded one.
+      ..fields.add(
+        Field((f) {
+          f
+            ..docs.add(
+              '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
+              '/// work still in flight. The storage close proceeds either\n'
+              '/// way, so a host reads this to tell a clean shutdown from a\n'
+              '/// bounded one.',
+            )
+            ..name = 'drainTimedOut'
+            ..type = refer('bool')
+            ..assignment = literalFalse.code;
+        }),
+      )
       // Q26: recovery outcomes are retained for the application to inspect.
       ..fields.add(
         _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
@@ -383,7 +400,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         _sortModulesMethod(),
         _moduleFailureMethod(),
         _teardownModulesMethod(),
-        _disposeMethod(),
+        _disposeMethod(coreVersion),
       ]);
   });
 

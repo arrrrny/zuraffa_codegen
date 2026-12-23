@@ -810,6 +810,14 @@ Future<void> main() async {
   final disposing = bootstrap.dispose();
   // Let dispose reach its drains, then let the phase finish.
   await Future<void>.delayed(const Duration(milliseconds: 50));
+  // The drain is the property under test: dispose must still be waiting on
+  // the blocked phase, so a close that already ran would make the final
+  // ordering assertion pass without proving anything.
+  if (events.contains('storage-closed')) {
+    stderr.writeln('dispose closed storage while the phase was blocked');
+    exitCode = 1;
+    return;
+  }
   inventory.release.complete();
   await disposing;
   final outcome = await running;

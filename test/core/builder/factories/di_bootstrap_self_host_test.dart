@@ -761,6 +761,12 @@ final class ZuraffaBootstrap {
 
   bool _disposing = false;
 
+  /// Whether the last [dispose] hit [drainTimeout] with durable
+  /// work still in flight. The storage close proceeds either
+  /// way, so a host reads this to tell a clean shutdown from a
+  /// bounded one.
+  bool drainTimedOut = false;
+
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
 
   final ZfaStartupReport startupReport;
@@ -1305,8 +1311,6 @@ final class ZuraffaBootstrap {
           // the container or the storage lock.
         }
       }
-      await taskRunner.drainAndClose(drainTimeout);
-      await supervisor.drainAndClose(drainTimeout);
       Object? containerError;
       StackTrace? containerStack;
       try {

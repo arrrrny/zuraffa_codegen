@@ -148,6 +148,35 @@ bool kernelShipsModuleRegistrations(String coreVersion) {
   return parsed > kernelModuleRegistrationsAbsentThrough;
 }
 
+/// The last kernel release that predates the coordinated drain
+/// (`ZfaTaskRunner.drainAndClose` / `ZfaSupervisor.drainAndClose` /
+/// `ZfaReactionBus.drainAndClose`, zuraffa_core#345).
+///
+/// The drain merged into the kernel's master after this release, and every
+/// later release is cut from that master, so the gate compares against the
+/// last release WITHOUT it instead of guessing the next release's number.
+final Version kernelDrainAndCloseAbsentThrough = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.40',
+);
+
+/// Whether [coreVersion]'s kernel declares the coordinated drain.
+///
+/// An unparsable version answers `false`, the same degradation
+/// [kernelShipsModuleRegistrations] makes: an unknown target keeps the shape
+/// that already shipped instead of naming a member the kernel may not declare.
+bool kernelShipsDrainAndClose(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed > kernelDrainAndCloseAbsentThrough;
+}
+
 /// Whether [coreVersion]'s kernel declares the module lifecycle contract.
 ///
 /// An unparsable version answers `false`, the same degradation

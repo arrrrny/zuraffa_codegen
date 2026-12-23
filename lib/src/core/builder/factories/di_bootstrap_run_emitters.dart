@@ -214,27 +214,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // Module-contributed registrars run BEFORE the host hook and the
       // completeness check (zuraffa_core#496): a module's durable task is
       // hydrated in the same boot, and the check runs after the registration.
-      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion)) ...[
-        '  for (final registrar in moduleBuilder.taskRegistrars) {',
-        '    registrar(taskRegistry, taskRunner);',
-        '  }',
-        // Module-contributed OS wakeups are registered beside their tasks,
-        // after the registrars and before recovery. Registration is a typed
-        // Result, and a failure is a startup failure like any other wiring
-        // error (the outer catch tears the boot down).
-        '  final scheduler = backgroundScheduler;',
-        '  if (scheduler != null) {',
-        '    for (final schedule in moduleBuilder.backgroundSchedules) {',
-        '      final scheduled = await scheduler.schedulePeriodic(',
-        '        schedule,',
-        '        effectiveContext,',
-        '      );',
-        '      if (scheduled.isErr) {',
-        '        throw scheduled.errorOrNull!;',
-        '      }',
-        '    }',
-        '  }',
-      ],
+      if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
+        ..._moduleRegistrationStatements(),
       '  registerTasks?.call(',
       '    container,',
       '    taskRegistry,',
