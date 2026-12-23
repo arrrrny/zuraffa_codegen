@@ -93,10 +93,6 @@ final class UseCaseAstEmitter {
           if (spec.isDurable) ...<Spec>[
             _buildDurableUseCaseClass(spec),
             _buildRegistryHelperFunction(spec),
-            // The identity map normalizes wire-only values (an Enum, a Zorphy
-            // archetype, a collection of either) before the kernel
-            // canonicalizes it into taskId.
-            if (_usesIdentityFields(spec)) identityWireValue(),
           ] else
             _buildStandardUseCaseClass(spec),
         ]),
@@ -205,7 +201,14 @@ final class UseCaseAstEmitter {
               ),
           ),
         )
-        ..methods.add(_buildBuildTaskMethod(spec)),
+        ..methods.addAll(<Method>[
+          _buildBuildTaskMethod(spec),
+          // The identity map normalizes wire-only values (an Enum, a Zorphy
+          // archetype, a collection of either) before the kernel
+          // canonicalizes it into taskId. It lives on the class: only the
+          // registry helper belongs at library scope.
+          if (_usesIdentityFields(spec)) identityWireValue(),
+        ]),
     );
   }
 
