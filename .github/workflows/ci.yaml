@@ -27,11 +27,12 @@ jobs:
     # analyze, test. The conformance scans (dependency boundary, code_builder
     # purity, role naming, AOT spawn) run as part of `dart test`.
     runs-on: ubuntu-latest
-    # The 503-file suite at -j 2 measured >45m on a shared host and was still
-    # progressing when the cap killed it (#1258). local_ci's engine caps a step
-    # at 45m unless the job declares its own budget: with timeout-minutes the
-    # step takes what is left of the job instead.
-    timeout-minutes: 120
+    # The full 527-file suite at -j 2 needs ~240m on a 2-core shared host and
+    # was killed at batch 17/34 by the 120m budget while still progressing
+    # (#1432; the successor of #1258, which set this job budget because the
+    # engine otherwise caps a step at 45m). With timeout-minutes the step
+    # takes what is left of the job, so the job budget is the suite's.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
