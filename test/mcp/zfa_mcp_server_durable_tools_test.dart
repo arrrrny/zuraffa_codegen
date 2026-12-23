@@ -216,8 +216,14 @@ void main() {
 
         final code = content['code']! as String;
         expect(code, contains('registerOrderCheckoutDurableTask'));
-        expect(code, contains("'orderId': input.orderId"));
-        expect(code, contains("'tenantId': input.tenantId"));
+        expect(
+          code,
+          contains("'orderId': _zfaIdentityWireValue(input.orderId)"),
+        );
+        expect(
+          code,
+          contains("'tenantId': _zfaIdentityWireValue(input.tenantId)"),
+        );
         expect(
           parseString(content: code, throwIfDiagnostics: false).errors,
           isEmpty,
