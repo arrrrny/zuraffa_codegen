@@ -118,18 +118,72 @@ class IntentTestEmitter {
     // passed here. Tolerating the miss keeps the group emitting.
     final rootNode = byName[root];
     final sealedRoot = rootNode != null && dispatches(rootNode);
-    final leaves = <IntentTestTarget>[
-      for (final node in nodes)
-        if (!dispatches(node)) node,
-    ];
     final tests = <Code>[
       if (rootNode != null && rootNode.hasDescriptor)
         _rootContractTest(rootNode),
       for (final node in nodes)
         if (!dispatches(node)) ..._leafTests(node, sealedRoot: sealedRoot),
-      if (rootNode != null) ..._codecTests(rootNode, leaves),
     ];
     return _ref('group').call([literalString(root), _closure(tests)]).statement;
+  }
+
+  /// The library of the test paired with the reaction-intent codec.
+  ///
+  /// The codec is emitted at the data boundary, away from the intent family,
+  /// so the test imports both: [codecImport] names the codec, [intentImport]
+  /// the family whose `<Leaf>MockData` seeds every round-trip row. [root] is
+  /// the family's sealed root and [nodes] its intent nodes (root included).
+  Library codecTestLibrary({
+    required String codecImport,
+    required String intentImport,
+    required IntentTestTarget root,
+    required List<IntentTestTarget> nodes,
+    bool flutter = false,
+  }) {
+    return Library(
+      (b) => b
+        ..directives.addAll([
+          Directive.import(codecImport),
+          Directive.import(intentImport),
+          Directive.import(
+            flutter
+                ? 'package:flutter_test/flutter_test.dart'
+                : 'package:test/test.dart',
+          ),
+        ])
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block(
+                (block) => block
+                  ..statements.add(
+                    _ref('group').call([
+                      literalString(root.name),
+                      _closure(_codecTests(root, _leavesOf(nodes))),
+                    ]).statement,
+                  ),
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The concrete leaves of [nodes].
+  ///
+  /// The same dispatch test the hierarchy group applies: a node that declares
+  /// subtypes, or that another node implements, is a dispatch root, not a
+  /// leaf.
+  List<IntentTestTarget> _leavesOf(List<IntentTestTarget> nodes) {
+    final implemented = <String>{
+      for (final node in nodes)
+        if (node.implementsType != null) node.implementsType!,
+    };
+    return [
+      for (final node in nodes)
+        if (!node.declaresSubTypes && !implemented.contains(node.name)) node,
+    ];
   }
 
   /// The root row: the sealed root's descriptor carries the hierarchy wire
