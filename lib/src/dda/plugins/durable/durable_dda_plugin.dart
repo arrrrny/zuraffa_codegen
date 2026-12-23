@@ -21,8 +21,6 @@
 /// phase order is source order and every map is built in a fixed order.
 library;
 
-import 'dart:convert';
-
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:code_builder/code_builder.dart';
