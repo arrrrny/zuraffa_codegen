@@ -188,7 +188,10 @@ type ProductVariant { sku: String! }
           isA<SchemaParseError>().having(
             (e) => e.message,
             'message',
-            allOf(contains('frobnicate'), contains('line 2')),
+            // The whole sentence is asserted on purpose: a contains() on the
+            // token alone let a mutant that rewrote "top-level" to "top+level"
+            // survive with the suite green (issue #1367).
+            "Unexpected top-level construct 'frobnicate' (line 2)",
           ),
         ),
       );
