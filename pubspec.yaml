@@ -41,7 +41,7 @@ dependencies:
   # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart. The facade
   # dev-dependency cannot move to dev.57 before that facade is hosted; this is the
   # release-train bootstrap cycle, not a runtime dependency hold.
-  zuraffa_core: ^8.0.0-dev.61
+  zuraffa_core: ^8.0.0-dev.63
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
