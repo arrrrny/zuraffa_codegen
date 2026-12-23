@@ -289,9 +289,8 @@ final class UseCaseAstEmitter {
     }.toList()..sort();
     final mapEntries = <Expression, Expression>{
       for (final field in sortedFields)
-        literalString(field): refer('_zfaIdentityWireValue').call(
-          <Expression>[refer('input').property(field)],
-        ),
+        literalString(field): refer('_zfaIdentityWireValue')
+            .call(<Expression>[refer('input').property(field)]),
     };
 
     return Method(
