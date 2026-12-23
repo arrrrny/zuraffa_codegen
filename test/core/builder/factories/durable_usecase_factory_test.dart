@@ -106,6 +106,20 @@ void main() {
         out,
         contains('final ZorphyWireEncodable encodable => encodable.toWire(),'),
       );
+      // A collection identity is legal, and its elements need the same
+      // normalization as a top-level value: `zfaCanonicalJson` understands a
+      // List, not a Set, and never looks inside an unnormalized element.
+      expect(out, contains('final Map<Object?, Object?> map =>'));
+      expect(out, contains('_zfaIdentityWireValue(entry.value)'));
+      expect(out, contains('final Iterable<Object?> values =>'));
+      expect(
+        out,
+        contains('for (final value in values) _zfaIdentityWireValue(value),'),
+      );
+      expect(
+        out.indexOf('final Map<Object?, Object?> map'),
+        lessThan(out.indexOf('final Iterable<Object?> values')),
+      );
       expect(out, contains('final Object? other => other,'));
     });
 

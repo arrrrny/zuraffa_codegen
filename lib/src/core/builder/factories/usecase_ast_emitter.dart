@@ -5,8 +5,8 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
 import '../../../proof/proof_diagnostic.dart';
-import '../shared/durable_identity_wire.dart';
 import '../shared/spec_library.dart';
+import 'durable_usecase_factory.dart';
 import 'usecase_ast_validator.dart';
 import 'usecase_emission_spec.dart';
 import 'usecase_template_bodies.dart' as template_bodies;
