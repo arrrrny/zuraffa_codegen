@@ -10,6 +10,7 @@ import '../shared/spec_library.dart';
 import 'durable_specs.dart';
 import 'usecase_template_specs.dart';
 part 'durable_usecase_helpers.dart';
+part 'durable_fanout_helpers.dart';
 
 abstract final class DurableUseCaseFactory {
   /// A durable use case: `class <Name>UseCase extends ZfaDurableUseCase<I, O>`
