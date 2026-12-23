@@ -73,6 +73,7 @@ final class RefreshInput
     required this.configVersion,
     required this.sellerKey,
     this.optionalSellerKey,
+    required this.sellerKeys,
     required this.mode,
   });
 
@@ -80,6 +81,7 @@ final class RefreshInput
   final int configVersion;
   final SellerKey sellerKey;
   final SellerKey? optionalSellerKey;
+  final List<SellerKey> sellerKeys;
   final RefreshMode mode;
 
   // `ZorphyPolymorphicBase.toWire` carries the recursion policy across a
@@ -93,6 +95,9 @@ final class RefreshInput
         'configVersion': configVersion,
         'sellerKey': sellerKey.toWire(),
         'optionalSellerKey': optionalSellerKey?.toWire(),
+        'sellerKeys': <Object?>[
+          for (final key in sellerKeys) key.toWire(),
+        ],
         'mode': mode.name,
       };
 
@@ -111,10 +116,12 @@ final class RefreshInput
     final configVersion = wire['configVersion'];
     final sellerKey = wire['sellerKey'];
     final optionalSellerKey = wire['optionalSellerKey'];
+    final sellerKeys = wire['sellerKeys'];
     final mode = wire['mode'];
     if (sellerId is! String ||
         configVersion is! int ||
         sellerKey is! Map<String, Object?> ||
+        sellerKeys is! List<Object?> ||
         mode is! String) {
       return BoundaryErr<RefreshInput>(
         targetType: 'RefreshInput',
@@ -129,6 +136,10 @@ final class RefreshInput
         optionalSellerKey: optionalSellerKey is Map<String, Object?>
             ? SellerKey.fromWire(optionalSellerKey)
             : null,
+        sellerKeys: <SellerKey>[
+          for (final key in sellerKeys)
+            SellerKey.fromWire(key as Map<String, Object?>),
+        ],
         mode: RefreshMode.values.byName(mode),
       ),
     );
@@ -259,6 +270,7 @@ Duration retryBackoff(int attempt) => Duration(seconds: attempt);
     #configVersion,
     #sellerKey,
     #optionalSellerKey,
+    #sellerKeys,
     #mode,
   ],
   retryPolicy: ZfaTaskRetryPolicy(
@@ -363,6 +375,10 @@ void main() {
         sellerId: 'seller-1',
         configVersion: 1,
         sellerKey: SellerKey(platform: 'trendyol', sellerId: 'seller-1'),
+        sellerKeys: <SellerKey>[
+          SellerKey(platform: 'trendyol', sellerId: 'seller-1'),
+          SellerKey(platform: 'hepsiburada', sellerId: 'seller-2'),
+        ],
         mode: RefreshMode.full,
       ),
     );
@@ -371,7 +387,9 @@ void main() {
       'RefreshListings@v1#'
       '{"configVersion":1,"mode":"full","optionalSellerKey":null,'
       '"sellerId":"seller-1",'
-      '"sellerKey":{"platform":"trendyol","sellerId":"seller-1"}}',
+      '"sellerKey":{"platform":"trendyol","sellerId":"seller-1"},'
+      '"sellerKeys":[{"platform":"trendyol","sellerId":"seller-1"},'
+      '{"platform":"hepsiburada","sellerId":"seller-2"}]}',
     );
   });
 }

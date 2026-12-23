@@ -5,6 +5,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../errors/zfa_misuse_error.dart';
+import '../shared/durable_identity_wire.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
 import 'durable_specs.dart';

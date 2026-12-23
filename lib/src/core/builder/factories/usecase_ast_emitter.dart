@@ -5,6 +5,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
 import '../../../proof/proof_diagnostic.dart';
+import '../shared/durable_identity_wire.dart';
 import '../shared/spec_library.dart';
 import 'usecase_ast_validator.dart';
 import 'usecase_emission_spec.dart';
@@ -92,6 +93,10 @@ final class UseCaseAstEmitter {
           if (spec.isDurable) ...<Spec>[
             _buildDurableUseCaseClass(spec),
             _buildRegistryHelperFunction(spec),
+            // The identity map normalizes wire-only values (an Enum, a Zorphy
+            // archetype, a collection of either) before the kernel
+            // canonicalizes it into taskId.
+            if (_usesIdentityFields(spec)) identityWireValue(),
           ] else
             _buildStandardUseCaseClass(spec),
         ]),
@@ -263,6 +268,16 @@ final class UseCaseAstEmitter {
     );
   }
 
+  /// Whether [spec]'s `extractIdentity` is built from
+  /// [UseCaseEmissionSpec.identityFields] (and therefore references the
+  /// emitted `_zfaIdentityWireValue` helper) rather than a hand-written
+  /// [UseCaseEmissionSpec.identityExpression].
+  bool _usesIdentityFields(UseCaseEmissionSpec spec) {
+    final customExpr = spec.identityExpression?.trim();
+    return (customExpr == null || customExpr.isEmpty) &&
+        spec.identityFields.isNotEmpty;
+  }
+
   Expression _buildExtractIdentity(UseCaseEmissionSpec spec) {
     final customExpr = spec.identityExpression?.trim();
     if (customExpr != null && customExpr.isNotEmpty) {
@@ -274,7 +289,9 @@ final class UseCaseAstEmitter {
     }.toList()..sort();
     final mapEntries = <Expression, Expression>{
       for (final field in sortedFields)
-        literalString(field): refer('input').property(field),
+        literalString(field): refer('_zfaIdentityWireValue').call(
+          <Expression>[refer('input').property(field)],
+        ),
     };
 
     return Method(
