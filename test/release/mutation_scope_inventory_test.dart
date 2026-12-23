@@ -150,7 +150,13 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// Both lines together: 74 raised, then 3 promoted by the ratchet, so entry
 /// count 74 -> 71 and the constant follows to 71. The ratchet keeps lowering
 /// it on every batch: it is a ceiling, never a target.
-const int mutationBacklogBudget = 71;
+///
+/// Then to 72 by the test-after waiver reader (zuraffa_codegen#1440):
+/// `lib/tdd_verify_waiver.dart` is a new part of the already-exempt
+/// `lib/tdd_verify.dart` library, so the entry is bookkeeping exactly like the
+/// #1160 pair above and the sweep grades none of it. Entry count 71 -> 72, the
+/// same survivor backlog.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

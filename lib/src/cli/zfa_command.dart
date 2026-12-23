@@ -59,6 +59,7 @@ final class CliCommand {
   CliCommand({
     required this.name,
     required this.usage,
+    this.help,
     this.configure,
     this.acceptsPositionals = false,
     List<CliCommand> children = const [],
@@ -70,6 +71,12 @@ final class CliCommand {
 
   /// The one-line description shown in help listings.
   final String usage;
+
+  /// Optional long help, printed by `--help` after the generated usage.
+  ///
+  /// [usage] stays one line because the command listings render it in a table;
+  /// the grammar and examples that would break that table live here instead.
+  final String? help;
 
   /// Declares this command's flags and options on [ArgParser].
   ///
@@ -118,6 +125,8 @@ final class CliCommand {
       context.stdout
         ..writeln(usage)
         ..writeln(parser.usage.trimRight());
+      final longHelp = help;
+      if (longHelp != null) context.stdout.writeln('\n$longHelp');
       return Future.value(ExitProtocol.success);
     }
     if (children.isNotEmpty && results.rest.isNotEmpty) {

@@ -110,6 +110,15 @@ BranchAudit runBranchAudit({
     );
   }
   files.sort((a, b) => a.source.compareTo(b.source));
+  // Waivers are applied only after the audit produced its rows: a crashed
+  // audit (an unresolvable base, no git repository) throws above this line, so
+  // it can never be waived.
+  final waivers = _readTddWaivers(root);
+  for (var i = 0; i < files.length; i++) {
+    if (!files[i].evidence.blocks) continue;
+    final waiver = _matchingWaiver(waivers, files[i].source);
+    if (waiver != null) files[i] = files[i].withWaiver(waiver.reason);
+  }
   return BranchAudit(base: resolvedBase, head: head, files: files);
 }
 

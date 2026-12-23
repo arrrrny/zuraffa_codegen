@@ -114,7 +114,11 @@ final class _ArgsCommand extends Command<int> {
   bool get takesArguments => node.acceptsPositionals;
 
   @override
-  void printUsage() => _out.writeln(usage);
+  void printUsage() {
+    _out.writeln(usage);
+    final longHelp = node.help;
+    if (longHelp != null) _out.writeln('\n$longHelp');
+  }
 
   @override
   Future<int> run() async {
