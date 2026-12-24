@@ -278,6 +278,15 @@ void main() {
       );
       expect(sqlite, hasLength(DurableStorageFactory.importUris.length + 1));
       expect(jsonl, hasLength(DurableStorageFactory.importUris.length));
+      // Order matters: the driver is inserted directly after dart:io. A
+      // toSet()/length assertion cannot see a reordered insert, so the
+      // index is pinned: a `+1` → `-1` insertion would move the driver
+      // before dart:io and fail here.
+      expect(
+        sqlite.indexOf('package:sqlite3/sqlite3.dart'),
+        sqlite.indexOf('dart:io') + 1,
+        reason: 'the native driver is imported directly after dart:io',
+      );
     });
 
     // This acceptance half materializes a sandbox (`pub get`) and runs a
