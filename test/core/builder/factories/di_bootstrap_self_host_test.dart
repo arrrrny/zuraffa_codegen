@@ -1099,7 +1099,13 @@ final class ZuraffaBootstrap {
       );
     } on Object catch (error, stackTrace) {
       taskRunnerForTeardown?.dispose();
-      await _teardownModules(startedModules, hydratedAdapters, closeStorage);
+      try {
+        await _teardownModules(startedModules, hydratedAdapters, closeStorage);
+      } on Object {
+        // Isolated: the startup failure below is reported as Err; a
+        // teardown failure must not replace it with a raw error outside
+        // the Err contract.
+      }
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
       );

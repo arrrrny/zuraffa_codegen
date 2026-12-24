@@ -311,7 +311,7 @@ void main() {
 
       final failed = source.indexOf('if (scheduled.isErr) {');
       final cancel = source.indexOf(
-        'await scheduler.cancelAll(effectiveContext);',
+        'withoutCancellation',
         failed,
       );
       final thrown = source.indexOf('throw scheduled.errorOrNull!;', failed);
@@ -347,7 +347,7 @@ void main() {
         outerCatch,
       );
       final cancel = source.indexOf(
-        'await backgroundScheduler?.cancelAll(effectiveContext);',
+        'withoutCancellation',
         outerCatch,
       );
       final teardown = source.indexOf(
@@ -372,7 +372,7 @@ void main() {
       expect(source, contains('this._runContext,'));
       final dispose = source.indexOf('Future<void> dispose() async {');
       final cancel = source.indexOf(
-        'await scheduler.cancelAll(_runContext);',
+        'withoutCancellation',
         dispose,
       );
       final drain = source.indexOf('drainStartedAt', dispose);
