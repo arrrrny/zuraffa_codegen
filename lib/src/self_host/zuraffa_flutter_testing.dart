@@ -30,6 +30,8 @@ part 'zuraffa_flutter_testing_api_driver.dart';
 part 'zuraffa_flutter_testing_api_ui.dart';
 part 'zuraffa_flutter_testing_widget.dart';
 part 'zuraffa_flutter_testing_vm.dart';
+part 'zuraffa_flutter_testing_xray.dart';
+part 'zuraffa_flutter_testing_facet.dart';
 part 'zuraffa_flutter_testing_test.dart';
 part 'zuraffa_flutter_testing_test_fixtures.dart';
 
@@ -50,8 +52,21 @@ final class ZuraffaFlutterTestingEmitter {
   /// The live VM-service backend.
   static const String vmPath = 'lib/src/testing/zfa_vm_service_e2e_driver.dart';
 
+  /// The live widget-tree walker + gesture injector (zuraffa_flutter#110).
+  static const String xrayPath = 'lib/src/testing/zfa_flutter_xray_driver.dart';
+
+  /// The durable hydration-facet refresh task (zuraffa_flutter#1709).
+  static const String facetPath = 'lib/src/testing/hydrate_facet.dart';
+
   /// The generated suite.
   static const String testPath = 'test/testing/zfa_e2e_driver_test.dart';
+
+  /// The driver's widget test.
+  static const String xrayTestPath =
+      'test/testing/zfa_flutter_xray_driver_test.dart';
+
+  /// The facet's test.
+  static const String facetTestPath = 'test/testing/hydrate_facet_test.dart';
 
   /// Plans the testing entrypoint files, in sorted path order.
   List<FileOperation> emit(Manifest manifest) {
@@ -60,7 +75,11 @@ final class ZuraffaFlutterTestingEmitter {
       apiPath: _apiFile(manifest.coreVersion),
       widgetPath: _widgetFile(manifest.coreVersion),
       vmPath: _vmFile(manifest.coreVersion),
+      xrayPath: _xrayFile(manifest.coreVersion),
+      facetPath: _facetFile(manifest.coreVersion),
       testPath: _testFile(manifest.coreVersion),
+      xrayTestPath: _xrayTestFile(manifest.coreVersion),
+      facetTestPath: _facetTestFile(manifest.coreVersion),
     };
     final paths = files.keys.toList()..sort();
     return [
@@ -77,6 +96,8 @@ final class ZuraffaFlutterTestingEmitter {
         Directive.export('src/testing/zfa_e2e_driver.dart'),
         Directive.export('src/testing/zfa_vm_service_e2e_driver.dart'),
         Directive.export('src/testing/zfa_widget_e2e_driver.dart'),
+        Directive.export('src/testing/zfa_flutter_xray_driver.dart'),
+        Directive.export('src/testing/hydrate_facet.dart'),
       ]);
     }),
   );

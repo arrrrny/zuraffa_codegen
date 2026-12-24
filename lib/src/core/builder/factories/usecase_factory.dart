@@ -250,6 +250,7 @@ abstract final class UseCaseFactory {
     DurableInvocation? retryPolicy,
     Map<String, String> typeImports = const <String, String>{},
     UseCaseDurableGuardSpec? durableGuard,
+    String? phaseWrapper,
   }) => DurableUseCaseFactory.durableUseCase(
     name: name,
     inputType: inputType,
@@ -261,6 +262,7 @@ abstract final class UseCaseFactory {
     retryPolicy: retryPolicy,
     typeImports: typeImports,
     durableGuard: durableGuard,
+    phaseWrapper: phaseWrapper,
   );
 
   static Method _execute(

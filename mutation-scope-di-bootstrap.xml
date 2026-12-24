@@ -107,8 +107,10 @@
     <file>lib/src/self_host/zuraffa_flutter_testing_api_ui.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing_test.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing_test_fixtures.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_facet.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing_vm.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing_widget.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_xray.dart</file>
     <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_package_pubspec.dart</file>
     <file>lib/src/self_host/zuraffa_package_smoke_emitter.dart</file>
