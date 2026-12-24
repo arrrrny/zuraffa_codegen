@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -60,6 +62,30 @@ void main() {
       expect(api, contains('Map<String, Object?> _success('));
       expect(api, contains("final failure = answer['failure'];"));
       expect(api, contains('throw ZfaE2eFailure(operation, failure);'));
+    });
+
+    test('declares the optional detail parameter _timeout passes through', () {
+      // Mutation survivor #1601: the emitter's _timeout descriptor carries
+      // optional: [_named('detail', 'String?')]. Its emitted body calls
+      // _timeout(..., detail: ...) and builds ZfaE2eTimeout(detail: detail),
+      // so the generated signature must keep that optional named parameter;
+      // dropping it leaves the generated class uncompilable, and no other
+      // assertion here notices. This one pins the declaration.
+      final result = parseString(content: api, throwIfDiagnostics: false);
+      expect(result.errors, isEmpty);
+      final driver = result.unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (c) => c.namePart.typeName.lexeme == 'ZfaE2eChannelDriver',
+          );
+      final timeout = driver.body.members
+          .whereType<MethodDeclaration>()
+          .singleWhere((m) => m.name.lexeme == '_timeout');
+      final detail = timeout.parameters!.parameters.singleWhere(
+        (p) => p.name?.lexeme == 'detail',
+        orElse: () => fail('_timeout lost its optional "detail" parameter'),
+      );
+      expect(detail.type?.toSource(), 'String?');
     });
   });
 }
