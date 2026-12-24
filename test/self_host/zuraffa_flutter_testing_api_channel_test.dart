@@ -39,6 +39,18 @@ void main() {
       expect(api, contains('} else if (intent is String) {'));
       expect(api, contains("'intent': intent,"));
       expect(api, contains('throw ArgumentError.value('));
+      // A swapped-argument mutant (builtin.function.arg2_0) rewrote the
+      // forwarded dispatch call to `call( request),'dispatch')` and the suite
+      // still passed: none of the assertions above reach the line that hands
+      // the request to [call]. Pin the emitted return verbatim — the
+      // extension name first, the request map second, one [call] — so the
+      // swap can no longer pass silently (issue #1592).
+      expect(
+        api,
+        contains(
+          "return _success('dispatch', await call('dispatch', request));",
+        ),
+      );
     });
 
     test('navigates by name with path and query parameters', () {
