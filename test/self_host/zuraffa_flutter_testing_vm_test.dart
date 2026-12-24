@@ -77,6 +77,29 @@ void main() {
       );
       expect(vm, contains("r'A Dart VM Service .* is available at: (\\S+)'"));
     });
+
+    test('returns null only when the flutter run banner is absent', () {
+      // Mutation survivor: builtin.op.eq_0 flips the match guard at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:419
+      // (`match == null` -> `match != null`), so a real banner returns null
+      // and a banner-less line dereferences a null match. The old substring
+      // assertions matched both shapes. Pin the emitted return and forbid the
+      // inverted form (issue #1643).
+      expect(
+        vm,
+        contains(
+          'return match == null ? null : Uri.tryParse(match.group(1)!);',
+        ),
+      );
+      expect(
+        vm,
+        isNot(
+          contains(
+            'return match != null ? null : Uri.tryParse(match.group(1)!);',
+          ),
+        ),
+      );
+    });
   });
 
   group('main isolate discovery', () {
