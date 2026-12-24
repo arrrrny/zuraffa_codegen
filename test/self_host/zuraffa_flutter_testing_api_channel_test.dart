@@ -107,6 +107,27 @@ void main() {
       },
     );
 
+    test('waitForTaskIdle defaults its timeout to thirty seconds', () {
+      // Mutation survivor: builtin.number.negative_0 flipped the default
+      // timeout at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:212 from
+      // `const Duration(seconds: 30)` to `-30` and the suite passed silently.
+      // The abstract driver emits the same default into the same generated
+      // file, so a bare contains('Duration(seconds: 30)') still matches that
+      // other site under the mutation; pin the channel driver's own emitted
+      // signature and forbid the negated form (issue #1596).
+      expect(
+        api,
+        contains('''
+  @override
+  Future<void> waitForTaskIdle({
+    String? taskName,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {'''),
+      );
+      expect(api, isNot(contains('const Duration(seconds: -30)')));
+    });
+
     test('surfaces the app failure wire as a typed exception', () {
       expect(api, contains('Map<String, Object?> _success('));
       expect(api, contains("final failure = answer['failure'];"));
