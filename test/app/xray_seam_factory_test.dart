@@ -62,6 +62,15 @@ void main() {
       expect(files(), files());
     });
 
+    test('the three path constants are pinned literally, so a slash mutation cannot hide', () {
+      expect(XraySeamFactory.seamPath, 'lib/src/xray/zfa_xray.dart');
+      expect(
+        XraySeamFactory.testClientPath,
+        'lib/src/xray/xray_test_client.dart',
+      );
+      expect(XraySeamFactory.testPath, 'test/xray/zfa_xray_test.dart');
+    });
+
     test('the seam exposes the four documented probes', () {
       final source = seam();
       for (final probe in const <String>[
