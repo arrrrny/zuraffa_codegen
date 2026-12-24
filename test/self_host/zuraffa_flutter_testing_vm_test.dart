@@ -112,5 +112,28 @@ void main() {
       expect(vm, contains("'vm-service',"));
       expect(vm, contains("'kernel-worker',"));
     });
+
+    test('selects an isolate that registers a matching extension prefix', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:442 (now 456).
+      // Negating the prefix guard selects the first isolate that does NOT
+      // register the prefix, and the old substring assertions still matched
+      // the negated form. Pin the exact guard and forbid its negation so the
+      // flip cannot survive (issue #1644).
+      expect(
+        vm,
+        contains(
+          'if (isolate.extensionRPCs.any((name) => name.startsWith(prefix))) {',
+        ),
+      );
+      expect(
+        vm,
+        isNot(
+          contains(
+            'if (!(isolate.extensionRPCs.any((name) => name.startsWith(prefix)))) {',
+          ),
+        ),
+      );
+    });
   });
 }
