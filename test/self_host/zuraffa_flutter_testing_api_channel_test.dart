@@ -76,7 +76,7 @@ void main() {
       expect(signature, isNotNull, reason: 'the emitted navigate method');
       final params = signature!.group(1)!;
       expect(params, contains('String route'));
-      expect(params, contains('{'));
+      expect(params, contains('String route, {'));
       expect(
         params,
         contains(
