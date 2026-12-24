@@ -84,5 +84,26 @@ void main() {
         reason: 'an ambiguous option match must be rejected, not guessed',
       );
     });
+
+    test('rejects a missing contract before reading the first element', () {
+      expect(
+        widget,
+        contains(
+          '  Element _element(String contractId) {\n'
+          '    final finder = _finder(contractId);\n'
+          '    if (finder.evaluate().isEmpty) {',
+        ),
+        reason: 'a missing contract throws the protocol error, never .first',
+      );
+      expect(
+        widget,
+        contains(
+          '  Future<void> _ensureVisible(String contractId) async {\n'
+          '    final finder = _finder(contractId);\n'
+          '    if (finder.evaluate().isEmpty) {',
+        ),
+        reason: 'scrolling a missing contract throws the same protocol error',
+      );
+    });
   });
 }
