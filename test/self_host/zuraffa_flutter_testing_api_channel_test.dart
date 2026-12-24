@@ -47,6 +47,36 @@ void main() {
       expect(api, contains("'queryParameters': queryParameters,"));
     });
 
+    test('declares navigate path and query parameters as optional named', () {
+      // The emitted signature is the contract the body relies on: emptying
+      // the `optional:` list drops both named parameters while the body
+      // still references them, and the body-only assertions above would
+      // not notice. Pin the concrete `navigate` signature so the change
+      // cannot pass silently. (Mutation survivor: builtin.list.clear_0 on
+      // the `optional:` list of the `navigate` method, issue #1594.)
+      final channel = api.substring(
+        api.indexOf('abstract base class ZfaE2eChannelDriver'),
+      );
+      final signature = RegExp(r'Future<void> navigate\(([\s\S]*?)\)\s*async')
+          .firstMatch(channel);
+      expect(signature, isNotNull, reason: 'the emitted navigate method');
+      final params = signature!.group(1)!;
+      expect(params, contains('String route'));
+      expect(params, contains('{'));
+      expect(
+        params,
+        contains(
+          'Map<String, String> pathParameters = const <String, String>{}',
+        ),
+      );
+      expect(
+        params,
+        contains(
+          'Map<String, String> queryParameters = const <String, String>{}',
+        ),
+      );
+    });
+
     test(
       'waits for durable task idle and turns its timeout into diagnostics',
       () {
