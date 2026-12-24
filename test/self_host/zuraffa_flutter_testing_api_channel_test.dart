@@ -85,6 +85,34 @@ void main() {
     );
 
     test(
+      'waitForTaskIdle names its operation with the task in parentheses only '
+      'when a task name is given',
+      () {
+        // Mutation survivor: builtin.op.eq_0 on the operation string at
+        // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:228
+        // (and :235). The template inverted `taskName == null` to
+        // `taskName != null`, which swapped the suffix in both directions and
+        // still passed the old substring assertions. Pin the exact emitted
+        // template in both directions: the original present, and the inverted
+        // form absent, so no subset of the flip can pass silently.
+        expect(
+          api,
+          contains(
+            r"'waitForTaskIdle${taskName == null ? '' : '($taskName)'}'",
+          ),
+        );
+        expect(
+          api,
+          isNot(
+            contains(
+              r"'waitForTaskIdle${taskName != null ? '' : '($taskName)'}'",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
       'waitForTaskIdle names the operation after the task in its timeout',
       () {
         // The operation name a timeout reports must carry the task when one
