@@ -106,23 +106,23 @@ final class ZuraffaFlutterPackageEmitter {
     // shipped once (issue #417).
     lines.add('  zuraffa: $coreVersion');
     lines.addAll([
-      // The testing entrypoint (issue #1431) lives in `lib/`, so the widget
-      // backend's `flutter_test` import and the VM backend's `vm_service`
-      // import are regular dependencies, not dev ones: a dev dependency is
-      // not part of the package a consumer resolves.
-      '  flutter_test:',
-      '    sdk: flutter',
       // The VM-service backend of the E2E driver speaks to a live app
-      // through `package:vm_service` (issue #1431).
+      // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
+      // is a regular dependency, not a dev one: a dev dependency is not part
+      // of the package a consumer resolves.
       '  vm_service: ^15.4.0',
       'dev_dependencies:',
-      // flutter_test is declared once, as a regular dependency above: the
-      // testing entrypoint lives in `lib/`, so a dev entry would be redundant.
+      // Issue 1445 finding 8: the flutter_test-based WidgetTester backend is
+      // emitted under `test/src/testing/`, outside production `lib/`, so it
+      // never pulls flutter_test into the dependencies above; flutter_test is
+      // a dev dependency for this package's own suite under test/ only.
       //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).
       '  flutter_lints: ^6.0.0',
+      '  flutter_test:',
+      '    sdk: flutter',
     ]);
     return '${lines.join('\n')}\n';
   }

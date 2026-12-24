@@ -44,25 +44,19 @@ void main() {
       final source = emit('ZuraffaAppRunner');
       expect(source, contains('abstract interface class ZfaXrayUiRegistrar'));
       expect(source, contains('final ZfaXrayUiRegistrar? xrayRegistrar;'));
+      // Finding 2: an attach failure must not stop _run() — initState routes
+      // the attach through the reporting helper and then always boots.
+      expect(source, contains('_attachXray(widget.xrayRegistrar);'));
+      expect(source, contains('unawaited(_run());'));
       expect(
         source,
-        contains(
-          'if (!kReleaseMode) {\n'
-          '      widget.xrayRegistrar?.attach();\n'
-          '    }',
-        ),
-        reason: 'attach must sit behind the release guard',
+        isNot(contains('widget.xrayRegistrar?.attach();')),
+        reason: 'the unguarded direct attach must be gone',
       );
-      expect(
-        source,
-        contains(
-          'if (!kReleaseMode) {\n'
-          '      try {\n'
-          '        widget.xrayRegistrar?.detach();\n'
-          '      } on Object catch (error, stack) {',
-        ),
-        reason: 'a throwing detach must not skip the bootstrap teardown',
-      );
+      // Finding 2: a throwing detach must not prevent the replacement attach
+      // — detach and attach are independent reported calls.
+      expect(source, contains('_detachXray(previous);'));
+      expect(source, contains('_attachXray(next);'));
       expect(
         source,
         contains(
@@ -73,21 +67,79 @@ void main() {
       expect(
         source,
         contains(
-          'if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {\n'
-          '      return;\n'
-          '    }',
+          "context: ErrorDescription('while attaching the X-Ray UI driver'),",
         ),
-        reason: 'a rebuilt runner must re-wire a replaced registrar',
+        reason: 'the attach failure is reported, never swallowed',
       );
+      // Finding 2 + the related architecture note: the runner tracks the
+      // registrar it actually attached, so dispose detaches THAT registrar
+      // and a failed detach cannot wedge the replacement.
+      expect(source, contains('ZfaXrayUiRegistrar? _attachedRegistrar;'));
+      expect(source, contains('_detachXray(_attachedRegistrar);'));
+      expect(source, contains('_attachedRegistrar = null;'));
+      // The wedge: an unchanged registrar that is NOT attached re-attaches
+      // instead of early-returning and leaving the attachment missing.
       expect(
         source,
         contains(
-          'if (!kReleaseMode) {\n'
-          '      oldWidget.xrayRegistrar?.detach();\n'
-          '      widget.xrayRegistrar?.attach();\n'
+          'if (identical(previous, next) && '
+          'identical(_attachedRegistrar, next)) {\n'
+          '      return;\n'
           '    }',
         ),
-        reason: 'the re-wire must sit behind the release guard too',
+        reason: 'the early return requires the registrar to be attached',
+      );
+      expect(
+        source,
+        contains('re-attach to recover'),
+        reason: 'an unattached-but-same registrar must re-attach',
+      );
+      expect(source, contains('_attachXray(next);'));
+    });
+
+    test('the X-Ray lifecycle is isolated per call and never propagates', () {
+      final source = emit('ZuraffaAppRunner');
+      // Each lifecycle failure is caught and reported independently.
+      expect(source, contains('} on Object catch (error, stack) {'));
+      expect(source, contains('FlutterError.reportError('));
+      // The attach helper treats a throwing attach as not-attached so the
+      // runner can recover on a later rebuild.
+      expect(
+        source,
+        contains('_attachedRegistrar = null;'),
+        reason: 'a throwing attach must not leave a stale attachment',
+      );
+      // Replacement path detaches the old registrar before attaching the new
+      // one, each in its own guard, so either failure is contained.
+      expect(
+        source,
+        contains('_detachXray(previous);\n    _attachXray(next);'),
+      );
+    });
+
+    test('the release seam lets a test drive the release path in debug', () {
+      final source = emit('ZuraffaAppRunner');
+      // Finding 9: the seam is a nullable predicate defaulting to the release
+      // build default, so a debug test can select the release path (no
+      // attach/detach) without a release build.
+      expect(source, contains('bool Function()? xrayLifecycleEnabled'));
+      expect(
+        source,
+        contains(
+          'return widget.xrayLifecycleEnabled?.call() ?? !kReleaseMode;',
+        ),
+        reason: 'the default must remain the kReleaseMode guard',
+      );
+      // The lifecycle calls are all behind the seam.
+      expect(source, contains('if (_xrayActive())'));
+      expect(
+        source,
+        isNot(contains('assert(() {\n      widget.xrayRegistrar')),
+      );
+      expect(
+        source,
+        contains('package:flutter/foundation.dart'),
+        reason: 'the default guard reads the const kReleaseMode',
       );
     });
   });

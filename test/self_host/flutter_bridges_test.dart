@@ -276,47 +276,39 @@ void main() {
       expect(source, contains('widget.builder!(context, bootstrap)'));
     });
 
-    test('ZuraffaAppRunner const-folds the X-Ray attach point away', () {
-      final source = emit('ZuraffaAppRunner');
-      expect(
-        source,
-        contains('package:flutter/foundation.dart'),
-        reason: 'the release guard reads the const kReleaseMode',
-      );
-      expect(
-        source,
-        contains(
-          'if (!kReleaseMode) {\n'
-          '      widget.xrayRegistrar?.attach();\n'
-          '    }',
-        ),
-        reason: 'a release build must eliminate the attach call',
-      );
-      expect(
-        source,
-        contains(
-          'if (!kReleaseMode) {\n'
-          '      try {\n'
-          '        widget.xrayRegistrar?.detach();\n',
-        ),
-        reason: 'a release build must eliminate the detach call',
-      );
-      expect(
-        source,
-        contains(
-          'if (!kReleaseMode) {\n'
-          '      oldWidget.xrayRegistrar?.detach();\n'
-          '      widget.xrayRegistrar?.attach();\n'
-          '    }',
-        ),
-        reason: 'a release build must eliminate the didUpdateWidget re-wire',
-      );
-      expect(
-        source,
-        isNot(contains('assert(() {\n      widget.xrayRegistrar')),
-        reason: 'assert alone would skip the profile attach point',
-      );
-    });
+    test(
+      'ZuraffaAppRunner routes the X-Ray lifecycle through the release seam',
+      () {
+        final source = emit('ZuraffaAppRunner');
+        expect(
+          source,
+          contains('package:flutter/foundation.dart'),
+          reason: 'the default guard reads the const kReleaseMode',
+        );
+        // Finding 9: the seam defaults to !kReleaseMode, so a release build
+        // (no seam) runs no attach/detach, and the calls are behind the seam
+        // rather than a bare assert.
+        expect(
+          source,
+          contains(
+            'return widget.xrayLifecycleEnabled?.call() ?? !kReleaseMode;',
+          ),
+          reason: 'the default must remain the kReleaseMode guard',
+        );
+        expect(source, contains('if (_xrayActive())'));
+        expect(
+          source,
+          isNot(contains('assert(() {\n      widget.xrayRegistrar')),
+        );
+        expect(
+          source,
+          isNot(contains('widget.xrayRegistrar?.attach();')),
+          reason: 'the direct attach is gone; attach goes through the helper',
+        );
+        expect(source, contains('_attachXray(widget.xrayRegistrar);'));
+        expect(source, contains('_detachXray(_attachedRegistrar);'));
+      },
+    );
 
     test('ZfaSignalBuilder allocates the leak detector only under asserts', () {
       final source = emit('ZfaSignalBuilder');
