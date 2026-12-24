@@ -149,10 +149,13 @@ class GraphqlEntityEmitter {
       GraphQLObjectType() ||
       GraphQLInputObjectType() ||
       GraphQLInterfaceType() => '\$${TypeMapper.className(type.name)}',
-      // A union field decodes through the GraphQL wire codec the union
-      // declares (`__typename`), never the native Zorphy discriminator
-      // (zuraffa_codegen#1154).
-      GraphQLUnionType() => '${TypeMapper.className(type.name)}GraphqlWire',
+      // A union field is the zorphy sealed root (`<Union>`), not the wire
+      // interface: the mock then seeds it from `<Union>MockData` and zorro
+      // routes its decode through the union's interface wire codec (`__typename`),
+      // so the sealed type keeps #1154's `__typename` decoding
+      // (zuraffa_codegen#1328, arrrrny/zorphy#1241). Emitting `<Union>GraphqlWire`
+      // instead loses assignability and mock seeding (zuraffa_vendure#54).
+      GraphQLUnionType() => TypeMapper.className(type.name),
       GraphQLEnumType() => TypeMapper.className(type.name),
       _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
     };

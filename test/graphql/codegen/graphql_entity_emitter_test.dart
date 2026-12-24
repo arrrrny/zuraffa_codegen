@@ -205,7 +205,7 @@ void main() {
     expect(code, contains(r'$ProductFilter? get filter;'));
   });
 
-  test('union-typed fields decode through the union\'s GraphQL wire codec', () {
+  test('union-typed fields reference the sealed root, not the wire interface (#1328)', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(
       emitter.emitObject(
@@ -221,7 +221,13 @@ void main() {
         partName: 'order.zorphy.dart',
       ),
     );
-    expect(code, contains(r'OrderResultGraphqlWire? get result;'));
+    // #1328: the field type is the zorphy sealed root (`OrderResult`), so the
+    // mock seeds it from OrderResultMockData and zorro routes its decode
+    // through the union's `__typename` wire codec (#1154 stays fixed via the
+    // routing rule, arrrrny/zorphy#1241). Emitting `OrderResultGraphqlWire`
+    // instead loses assignability and mock seeding (zuraffa_vendure#54).
+    expect(code, contains(r'OrderResult? get result;'));
+    expect(code, isNot(contains(r'OrderResultGraphqlWire? get result;')));
   });
 
   test('enum-typed fields reference the generated enum class', () {

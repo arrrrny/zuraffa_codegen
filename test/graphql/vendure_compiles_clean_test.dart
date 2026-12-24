@@ -169,6 +169,20 @@ ${supportsV8Runtime ? '''
       '\${search.price.runtimeType} / \${search.priceWithTax.runtimeType}',
     );
   }
+  // #1328 criterion 2: the union field is the sealed root (`SearchResultPrice`
+  // ), so the decoded value is assignable to it without a cast. On the pre-fix
+  // emitter the field is `SearchResultPriceGraphqlWire`, so this does not
+  // compile. (Criterion 1 — the mock seeds the field — is asserted at runtime
+  // in the zu... vendure regeneration, criterion 5; the zuraffa_codegen vendure
+  // fixture maps its union money fields to ZfaMoney, which zorphy 3.11.2's mock
+  // emitter cannot seed — pre-existing arrrrny/zorphy#1315, merged to zorphy
+  // master 2026-12-24, unpublished; the real zu... vendure members are doubles
+  // and seed cleanly.)
+  final SearchResultPrice assignable = search.price;
+  if (assignable is! SearchResultPricePriceRange &&
+      assignable is! SearchResultPriceSinglePrice) {
+    throw StateError('the union field is not the sealed root member: \$assignable');
+  }
   // The union's own toWire() emits the native Zorphy shape, and the adapter
   // falls back to the root decoder, so the round trip closes (#1156).
   final roundTripped = SearchResult.fromWire(search.toWire()).getOrThrow();

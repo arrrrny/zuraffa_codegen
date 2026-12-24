@@ -14,8 +14,8 @@ abstract class $SearchResult {
   String get description;
   List<String> get facetIds;
   List<String> get facetValueIds;
-  SearchResultPriceGraphqlWire get price;
-  SearchResultPriceGraphqlWire get priceWithTax;
+  SearchResultPrice get price;
+  SearchResultPrice get priceWithTax;
   $SearchResultAsset? get productAsset;
   String get productId;
   String get productName;
