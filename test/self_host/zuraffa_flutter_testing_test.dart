@@ -51,7 +51,10 @@ void main() {
       // Finding 8: the flutter_test-based widget backend is emitted under
       // `test/`, outside `lib/`, so the production barrel must NOT re-export
       // it — otherwise the facade would pull flutter_test into lib/.
-      expect(barrel, isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")));
+      expect(
+        barrel,
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+      );
       expect(
         barrel,
         contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),

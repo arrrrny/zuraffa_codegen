@@ -12,7 +12,9 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         // testing entrypoint barrel (issue 1445 finding 8): it lives under
         // `test/` rather than `lib/`, so it imports the package barrel, not a
         // relative sibling under `lib/`.
-        Directive.import('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+        Directive.import(
+          'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
+        ),
       ],
       [_probeTypedef(), _widgetDriverClass(), _widgetUiClass()],
     ),

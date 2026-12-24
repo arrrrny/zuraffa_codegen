@@ -51,7 +51,8 @@ final class ZuraffaFlutterTestingEmitter {
   /// is emitted under `test/` — outside production `lib/` — and is referenced
   /// by the generated suite through a relative import. It is a test-only
   /// companion file, not part of the published `lib/`.
-  static const String widgetPath = 'test/src/testing/zfa_widget_e2e_driver.dart';
+  static const String widgetPath =
+      'test/src/testing/zfa_widget_e2e_driver.dart';
 
   /// The live VM-service backend.
   static const String vmPath = 'lib/src/testing/zfa_vm_service_e2e_driver.dart';
