@@ -49,6 +49,25 @@ void main() {
       }
     });
 
+    test('the first save tap is asserted to produce count 1', () {
+      // The mutation survivor removed this assertion from the generated
+      // template and the suite still passed: the old 'exercises every plane'
+      // check only proved the readText call exists, which the '0' assertion
+      // before the tap also satisfies. Pin the adjacency instead — the first
+      // tap must be followed by the assertion that it produced count 1.
+      const tap = "await driver.ui.tap('zfa.button.save');";
+      const counted =
+          "expect(await driver.ui.readText('zfa.label.count'), '1');";
+      final firstTap = suite.indexOf(tap);
+      expect(firstTap, isNot(-1), reason: 'the suite never taps save');
+      final afterFirstTap = suite.substring(firstTap + tap.length);
+      expect(
+        afterFirstTap,
+        contains(counted),
+        reason: 'the first save tap is not asserted to have produced count 1',
+      );
+    });
+
     test('pins the URI, the isolate and the timeout contracts', () {
       expect(suite, contains("Uri.parse('http://127.0.0.1:1234/abc=/')"));
       expect(
