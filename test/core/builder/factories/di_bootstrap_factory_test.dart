@@ -245,6 +245,7 @@ void main() {
             r'final startedModules = <ZfaModule>\[\];\s*'
             r'final hydratedAdapters = <ZfaStoreAdapter>\[\];\s*'
             r'ZfaTaskRunner\? taskRunnerForTeardown;\s*'
+            r'var moduleSchedulesRegistered = false;\s*'
             r'try \{',
           ),
         ),
@@ -713,7 +714,8 @@ void main() {
         emitted,
         contains(
           '    this._closeSyncTransport,\n'
-          '    this._startedModules, {',
+          '    this._startedModules,\n'
+          '    this._runContext, {',
         ),
       );
       expect(emitted, isNot(contains('this._storeAdapters,')));
