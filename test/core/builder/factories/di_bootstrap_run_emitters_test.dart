@@ -53,6 +53,8 @@ void main() {
     test('a kernel without the port emits no scheduler parameter (#1166)', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
+        // dev.51 is the last kernel without the background scheduler port
+        // (it ships for > dev.51), so this is the negative case (#1166).
         coreVersion: '8.0.0-dev.51',
       );
 
@@ -361,8 +363,8 @@ void main() {
       expect(teardown, greaterThan(cancel));
     });
 
-    test('dispose cancels the module background schedules through the run '
-        'context it retains', () {
+    test('dispose cancels the module background schedules through a cleanup '
+        'context derived from the run context it retains', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
         coreVersion: '8.0.0-dev.61',
@@ -371,11 +373,20 @@ void main() {
       expect(source, contains('final ZfaContext _runContext;'));
       expect(source, contains('this._runContext,'));
       final dispose = source.indexOf('Future<void> dispose() async {');
+      // #1452: dispose derives a non-cancellable cleanup context from the
+      // retained run context and cancels through it (not the live/abortable
+      // _runContext), and handles the cancelAll Result as isolated.
+      final cleanup = source.indexOf(
+        '_runContext.withoutCancellation()',
+        dispose,
+      );
       final cancel = source.indexOf(
-        'await scheduler.cancelAll(_runContext);',
+        'await scheduler.cancelAll(cleanupContext);',
         dispose,
       );
       final drain = source.indexOf('drainStartedAt', dispose);
+      expect(cleanup, greaterThanOrEqualTo(0));
+      expect(cleanup, lessThan(cancel));
       expect(cancel, greaterThan(dispose));
       // Schedules are producers: cancel them before the drain waits.
       expect(drain, greaterThan(cancel));
@@ -394,7 +405,10 @@ void main() {
       },
     );
 
-    test('a kernel before the module registrations emits no module registration wiring', () {
+    // The current kernel wires module registrations intentionally
+    // (bbd150f1/4d2cd3b2; they ship for > dev.60), so the negative is tested
+    // with a kernel that lacks them (dev.60), not the default.
+    test('a kernel without module registrations emits no module registration wiring', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
         coreVersion: '8.0.0-dev.60',
@@ -403,5 +417,41 @@ void main() {
       expect(source, isNot(contains('moduleBuilder.taskRegistrars')));
       expect(source, isNot(contains('moduleBuilder.backgroundSchedules')));
     });
+
+    test(
+      'the startup-rollback catch guards cancelAll and _teardownModules so '
+      'a throwing cancelAll still yields the typed Err and runs the teardown',
+      () {
+        final source = const DiBootstrapFactory().emitBootstrap(
+          demoBootstrapSpec,
+        );
+        final catchIdx = source.indexOf('on Object catch (error, stackTrace)');
+        expect(catchIdx, greaterThanOrEqualTo(0));
+        final region = source
+            .substring(catchIdx)
+            .replaceAll(RegExp(r'\s+'), ' ');
+
+        // cancelAll is isolated: a try { wraps it and } on Object { closes
+        // it, inside the catch, so a throwing scheduler cannot escape the
+        // catch before the typed Err.
+        expect(
+          region,
+          contains(
+            'try { await backgroundScheduler?.cancelAll(effectiveContext); '
+            '} on Object {',
+          ),
+        );
+        // _teardownModules is isolated the same way and still runs.
+        expect(
+          region,
+          contains(
+            'try { await _teardownModules(startedModules, hydratedAdapters, '
+            'closeStorage); } on Object {',
+          ),
+        );
+        // the typed Err is still returned after the guarded teardown.
+        expect(region, contains('return Err<'));
+      },
+    );
   });
 }

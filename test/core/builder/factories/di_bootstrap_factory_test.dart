@@ -245,7 +245,10 @@ void main() {
             r'final startedModules = <ZfaModule>\[\];\s*'
             r'final hydratedAdapters = <ZfaStoreAdapter>\[\];\s*'
             r'ZfaTaskRunner\? taskRunnerForTeardown;\s*'
-            r'var moduleSchedulesRegistered = false;\s*'
+            // #1434/#2574 legitimately arm module schedules before the main
+            // try; the three teardown handles stay outside it either way, so
+            // the single extra line is tolerated (zuraffa#2540 scoping holds).
+            r'(?:var moduleSchedulesRegistered = false;\s*)?'
             r'try \{',
           ),
         ),
@@ -710,12 +713,19 @@ void main() {
       );
       // The adapter list is teardown state, not a bootstrap field: the
       // container owns the adapters, so the constructor no longer takes them.
+      // The private container ctor takes the closers as positional formals;
+      // _runContext may precede the named params when the core ships the
+      // background scheduler port (core_emitters.dart), and the adapter list
+      // is not a constructor parameter (asserted below). (zuraffa#739/#2515)
       expect(
         emitted,
-        contains(
-          '    this._closeSyncTransport,\n'
-          '    this._startedModules,\n'
-          '    this._runContext, {',
+        matches(
+          RegExp(
+            r'    this\._closeSyncTransport,\n'
+            r'    this\._startedModules,\n'
+            r'(?:    this\._runContext,\s*)?'
+            r'\s*\{',
+          ),
         ),
       );
       expect(emitted, isNot(contains('this._storeAdapters,')));
