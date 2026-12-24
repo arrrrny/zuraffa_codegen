@@ -142,6 +142,9 @@ final class DurablePhase {
     this.call,
     this.memoized = false,
     this.fanOut,
+    this.executeWrapper,
+    this.compensateWrapper,
+    this.compensatePendingWrapper,
   });
 
   /// The phase name recorded in every checkpoint.
@@ -192,6 +195,22 @@ final class DurablePhase {
 
   /// The child-task seam, when this phase fans out.
   final DurableFanOut? fanOut;
+
+  /// When non-null, the phase invokes this same-library wrapper function
+  /// (declared in the annotated library) instead of calling [executeMethod] on
+  /// [serviceField] directly. The wrapper receives the service as its first
+  /// argument followed by the phase's leading arguments, exactly as the direct
+  /// call would pass the leading arguments after the receiver. It is the safe
+  /// shim for a private `@ZfaPhase` method: the generated library cannot reach
+  /// a library-private member, so the call routes through a wrapper that lives
+  /// in the annotated library (issue #1760).
+  final String? executeWrapper;
+
+  /// The wrapper for [compensateMethod], when that method is private.
+  final String? compensateWrapper;
+
+  /// The wrapper for [compensatePendingMethod], when that method is private.
+  final String? compensatePendingWrapper;
 }
 
 /// Resolves one phase's call convention and leading arguments.

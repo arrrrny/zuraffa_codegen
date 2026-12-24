@@ -30,6 +30,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
@@ -127,6 +128,7 @@ class DurableDdaPlugin extends DdaPlugin {
       retryPolicy: task.retryPolicy,
       typeImports: _typeImportsFor(node, task),
       durableGuard: task.durableGuard,
+      phaseWrapper: task.phaseWrapper,
     );
   }
 
@@ -253,6 +255,10 @@ class DurableDdaPlugin extends DdaPlugin {
     final retryPolicy = annotation.arguments.containsKey('retryPolicy')
         ? _readRetryPolicy(name, annotation.arguments['retryPolicy'])
         : null;
+    final phaseWrapper = _readPhaseWrapper(
+      name,
+      annotation.arguments['phaseWrapper'],
+    );
     return DeclaredTask(
       name: name,
       version: version is int ? version : 1,
@@ -260,7 +266,43 @@ class DurableDdaPlugin extends DdaPlugin {
       phases: phases,
       retryPolicy: retryPolicy,
       durableGuard: durableGuard,
+      phaseWrapper: phaseWrapper,
     );
+  }
+
+  /// The public generic function named by `phaseWrapper:` on
+  /// `@ZfaDurableTask`, or null when the task declares none.
+  ///
+  /// Accepts a string literal or a bare identifier, refuses a private name
+  /// (the generated library cannot call one) and any non-name value, so a
+  /// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
+  /// (issue #1760).
+  static String? _readPhaseWrapper(String task, Object? value) {
+    if (value == null) return null;
+    final String name;
+    if (value is String) {
+      name = value;
+    } else if (value is DecoratorIdentifier) {
+      name = value.name;
+    } else {
+      throw ZfaMisuseError(
+        'durable task "$task" declares phaseWrapper: $value, which is not a '
+        'function name',
+        fixHint:
+            'name a public generic function in the annotated library, e.g. '
+            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+      );
+    }
+    if (name.startsWith('_')) {
+      throw ZfaMisuseError(
+        'durable task "$task" declares phaseWrapper: "$name", which is '
+        'library-private',
+        fixHint:
+            'the generated library cannot call a private name; use a public '
+            'top-level generic function',
+      );
+    }
+    return name;
   }
 
   /// The `retryPolicy:` invocation of a durable task, re-emitted verbatim.
@@ -369,5 +411,98 @@ class DurableDdaPlugin extends DdaPlugin {
       constructor: invocation.constructor,
       arguments: arguments,
     );
+  }
+
+  /// The same-library wrapper that calls [methodName] when it is
+  /// library-private, or null when it is public and callable directly.
+  ///
+  /// Deterministic and collision-free per task: the task name with the
+  /// private method's underscore kept, so `_fetch` on `PrivateTask` becomes
+  /// `zfaPrivateTask_fetch`. The readers and the companion emitter share this
+  /// one function so the generated call and the appended definition always
+  /// name the same wrapper (issue #1760).
+  static String? _wrapperName(String taskName, String methodName) =>
+      methodName.startsWith('_') ? 'zfa$taskName$methodName' : null;
+
+  /// A top-level function in the ANNOTATED library that calls one private
+  /// method, so the generated library can reach it through a public name.
+  ///
+  /// The wrapper mirrors the method's signature with the instance prepended
+  /// and delegates, keeping the private call inside the library that owns the
+  /// privacy (issue #1760). It is emitted into the annotated library by
+  /// [companionOperations], never into the generated file.
+  static String _wrapperSource(
+    String taskName,
+    String methodName,
+    DecoratorMethod method,
+  ) {
+    final wrapper = _wrapperName(taskName, methodName)!;
+    final params = method.parameters;
+    final String signature;
+    if (params.isEmpty) {
+      signature = '$taskName instance';
+    } else {
+      final rendered = params.map((p) => '${p.type} ${p.name}').join(', ');
+      signature = '$taskName instance, $rendered';
+    }
+    final args = params.map((p) => p.name).join(', ');
+    return '${method.returnType} $wrapper($signature) => '
+        'instance.$methodName($args);';
+  }
+
+  /// Companion operation: append the same-library wrappers for this
+  /// declaration's private phase/compensate methods to the annotated library,
+  /// so the generated use case can call them (issue #1760).
+  ///
+  /// Idempotent: a wrapper whose name is already in the annotated library is
+  /// not appended again, so re-running the emitter never duplicates a
+  /// declaration. Returns empty when the task has no private method (the
+  /// common case) or when the filesystem is unavailable (direct emission in a
+  /// unit test, which does not commit companions).
+  @override
+  List<FileOperation> companionOperations(DecoratorAST node) {
+    final origin = node.origin;
+    if (origin == null || fileSystem == null) return const <FileOperation>[];
+    final task = _readTask(node);
+    final missing = <MapEntry<String, String>>[];
+    final seen = <String>{};
+    for (final phase in task.phases) {
+      // Every non-null wrapper per phase: a phase with a private execute AND a
+      // private compensate (or compensatePending) needs both companions — the
+      // generated use case calls each one, so dropping the second is an
+      // undefined-method in the emitted package (issue #1760).
+      final roles = <(String?, String?)>[
+        (phase.executeWrapper, phase.executeMethod),
+        (phase.compensateWrapper, phase.compensateMethod),
+        (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+      ];
+      for (final role in roles) {
+        final wrapper = role.$1;
+        if (wrapper == null) continue;
+        final methodName = role.$2!;
+        final wrapperName = _wrapperName(node.name, methodName)!;
+        if (seen.contains(wrapperName)) continue;
+        seen.add(wrapperName);
+        final method = node.method(methodName);
+        if (method == null) continue;
+        missing.add(
+          MapEntry(wrapperName, _wrapperSource(node.name, methodName, method)),
+        );
+      }
+    }
+    if (missing.isEmpty) return const <FileOperation>[];
+    final existing = fileSystem!.readSync(origin);
+    final toAppend = missing
+        .where((entry) => !existing.contains(entry.key))
+        .map((entry) => entry.value)
+        .join('\n\n');
+    if (toAppend.isEmpty) return const <FileOperation>[];
+    return [
+      FileOperation.append(
+        path: origin,
+        previousContent: existing,
+        content: '\n\n$toAppend',
+      ),
+    ];
   }
 }
