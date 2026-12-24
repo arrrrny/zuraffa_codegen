@@ -8,7 +8,13 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         Directive.import('dart:async'),
         Directive.import('package:flutter/widgets.dart'),
         Directive.import('package:flutter_test/flutter_test.dart'),
-        Directive.import('zfa_e2e_driver.dart'),
+        // The in-process backend reaches the backend-agnostic API through the
+        // testing entrypoint barrel (issue 1445 finding 8): it lives under
+        // `test/` rather than `lib/`, so it imports the package barrel, not a
+        // relative sibling under `lib/`.
+        Directive.import(
+          'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
+        ),
       ],
       [_probeTypedef(), _widgetDriverClass(), _widgetUiClass()],
     ),
@@ -327,8 +333,24 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         body: r'''
     await tap(contractId);
     await _tester.pumpAndSettle();
-    final optionFinder = find.text(option).last;
-    await _tester.tap(optionFinder);
+    // Issue 1445 finding 7: resolve the option inside the opened control and
+    // REJECT an ambiguous match instead of tapping the last matching text in
+    // the whole tree — that could hit a different hittable widget and leave
+    // the requested field unchanged.
+    final scoped = find.descendant(
+      of: _finder(contractId),
+      matching: find.text(option),
+    );
+    final candidates = scoped.evaluate().isNotEmpty
+        ? scoped
+        : find.text(option);
+    if (candidates.evaluate().length > 1) {
+      throw StateError(
+        'select("$contractId", "$option"): the option matches '
+        '${candidates.evaluate().length} elements; refusing to guess',
+      );
+    }
+    await _tester.tap(candidates.first);
     await _tester.pumpAndSettle();''',
       ),
       _method(
@@ -393,8 +415,13 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
     String? route;
     var pending = const <String>[];
     var visible = const <String>[];
+    // Finding 3: a short diagnostic deadline per request, so explaining a
+    // timeout can never block the expired wait itself. On expiry the partial
+    // fallbacks collected so far are kept and the caller's ZfaE2eTimeout still
+    // reaches the caller.
+    final deadline = const Duration(milliseconds: 250);
     try {
-      final described = await _driver.describe();
+      final described = await _driver.describe().timeout(deadline);
       final value = described['route'];
       if (value is String) route = value;
       final tasks = described['pendingTasks'];
@@ -405,15 +432,17 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         ];
       }
     } on Object {
-      // Diagnostics are best effort.
+      // Diagnostics are best effort; a diagnostic deadline expiry keeps the
+      // fallbacks collected so far.
     }
     try {
       visible = <String>[
-        for (final node in (await tree()).flattened)
+        for (final node in (await tree().timeout(deadline)).flattened)
           if (node.visible) node.contractId,
       ];
     } on Object {
-      // Same.
+      // Same; a diagnostic deadline expiry keeps the fallbacks collected so
+      // far.
     }
     return ZfaE2eTimeout(
       operation: operation,

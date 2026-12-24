@@ -23,6 +23,35 @@ void main() {
       expect(vm, contains("'ext.zuraffa.\$extension',"));
     });
 
+    // Issue 1445 finding 5: the RPCError retry must bind to the intended
+    // isolate. Re-discovering and replaying onto whatever the inventory now
+    // selects could land a mutating command on a different app instance after
+    // a hot restart, with the caller never told the target changed.
+    test('replays an RPCError only against the intended isolate, else reports unknown', () {
+      expect(vm, contains('final discovered = await _isolate();'));
+      expect(
+        vm,
+        contains('if (discovered != isolateId) {'),
+        reason: 'a changed isolate must not be replayed onto',
+      );
+      expect(
+        vm,
+        contains('the command outcome is unknown'),
+        reason: 'a changed isolate reports an unknown outcome requiring revalidation',
+      );
+      expect(
+        vm,
+        contains('must be revalidated before retrying'),
+        reason: 'the caller is told to revalidate, not silently retried',
+      );
+      // The replay still happens, but only after the same-isolate check passes.
+      expect(
+        vm.indexOf('if (discovered != isolateId) {'),
+        lessThan(vm.indexOf('_isolateId = null;')),
+        reason: 'the replay is gated behind the same-isolate check',
+      );
+    });
+
     test('launches flutter run and owns the process', () {
       expect(vm, contains('static Future<ZfaVmServiceE2eDriver> launch('));
       expect(vm, contains("'run',"));

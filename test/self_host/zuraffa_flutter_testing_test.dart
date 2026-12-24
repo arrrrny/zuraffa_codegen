@@ -40,8 +40,8 @@ void main() {
           'lib/src/testing/zfa_e2e_driver.dart',
           'lib/src/testing/zfa_flutter_xray_driver.dart',
           'lib/src/testing/zfa_vm_service_e2e_driver.dart',
-          'lib/src/testing/zfa_widget_e2e_driver.dart',
           'lib/zuraffa_flutter_testing.dart',
+          'test/src/testing/zfa_widget_e2e_driver.dart',
           'test/testing/hydrate_facet_test.dart',
           'test/testing/zfa_e2e_driver_test.dart',
           'test/testing/zfa_flutter_xray_driver_test.dart',
@@ -49,12 +49,15 @@ void main() {
       );
     });
 
-    test('the entrypoint exports the API and both backends', () {
+    test('the entrypoint exports the API and the VM backend only (issue 1445 finding 8)', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
       expect(barrel, contains("export 'src/testing/zfa_e2e_driver.dart';"));
+      // Finding 8: the flutter_test-based widget backend is emitted under
+      // `test/`, outside `lib/`, so the production barrel must NOT re-export
+      // it — otherwise the facade would pull flutter_test into lib/.
       expect(
         barrel,
-        contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
       );
       expect(
         barrel,
@@ -91,7 +94,7 @@ void main() {
     test('the widget backend takes a WidgetTester and in-process probes', () {
       final widget = emitMap(
         manifest,
-      )['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+      )['test/src/testing/zfa_widget_e2e_driver.dart']!;
       expect(widget, contains('ZfaWidgetE2eDriver('));
       expect(widget, contains('WidgetTester tester'));
       expect(widget, contains('ZfaE2eProbe? probes'));

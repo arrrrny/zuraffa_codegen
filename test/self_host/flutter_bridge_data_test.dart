@@ -51,10 +51,9 @@ void main() {
     /// maps by identity would still pass them. Extract the emitted helper and
     /// execute it with every case it exists for.
     test('the emitted _wireEquals compares wire values semantically', () async {
-      final helper = _extractFunction(
-        emit('ZfaStoreQueryBuilder'),
-        'bool _wireEquals(',
-      );
+      final source = emit('ZfaStoreQueryBuilder');
+      final helper = _extractFunction(source, 'bool _wireEquals(');
+      final operandsHelper = _extractFunction(source, 'bool _operandsEqual(');
       final workspace = await Directory.systemTemp.createTemp(
         'zcg_wire_equals_',
       );
@@ -64,6 +63,7 @@ void main() {
       final probe = File('${workspace.path}/wire_equals_probe.dart')
         ..writeAsStringSync('''
 $helper
+$operandsHelper
 
 void main() {
   void check(bool actual, String label) {
@@ -139,6 +139,39 @@ void main() {
       },
     ),
     'nested filter wires compare structurally',
+  );
+
+  // Issue 1445: `in` matches by MEMBERSHIP (`ZorphyIn.matches` is
+  // `values.contains(...)`), so two equal-content operand lists are
+  // equivalent predicates; every other operator keeps operand identity
+  // (#1337).
+  check(
+    _wireEquals(
+      {'field': '/status', 'op': 'in', 'value': ['a', 'b']},
+      {'field': '/status', 'op': 'in', 'value': ['a', 'b']},
+    ),
+    'in: equal-content distinct operand lists are equal',
+  );
+  check(
+    !_wireEquals(
+      {'field': '/status', 'op': 'in', 'value': ['a', 'b']},
+      {'field': '/status', 'op': 'in', 'value': ['b', 'a']},
+    ),
+    'in: operand order matters',
+  );
+  check(
+    !_wireEquals(
+      {'field': '/status', 'op': 'in', 'value': ['a', 'b']},
+      {'field': '/status', 'op': 'in', 'value': ['a', 'b', 'c']},
+    ),
+    'in: operand length is checked',
+  );
+  check(
+    !_wireEquals(
+      {'field': '/tags', 'op': 'eq', 'value': [1, 2]},
+      {'field': '/tags', 'op': 'eq', 'value': [1, 2]},
+    ),
+    'eq: equal-content distinct operands still differ (identity)',
   );
 
   print('ok');

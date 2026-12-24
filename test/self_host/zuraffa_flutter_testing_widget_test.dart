@@ -5,7 +5,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The in-process backend: real tester gestures, contract-keyed tree reads
 /// and frame pumping instead of sleeping.
 void main() {
-  final widget = emitTesting()['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+  final widget = emitTesting()['test/src/testing/zfa_widget_e2e_driver.dart']!;
 
   group('ZfaWidgetE2eDriver', () {
     test('is a channel driver over a WidgetTester', () {
@@ -62,6 +62,26 @@ void main() {
       expect(
         widget,
         contains('await _tester.pump(const Duration(milliseconds: 16));'),
+      );
+    });
+
+    // Issue 1445 finding 7: select must resolve the option inside the opened
+    // control and reject an ambiguous match, not tap the last matching text in
+    // the whole tree (which could hit a different widget and leave the field
+    // unchanged).
+    test('select scopes the option to the control and rejects ambiguity', () {
+      expect(
+        widget,
+        isNot(contains('find.text(option).last')),
+        reason: 'the whole-tree .last pick is gone',
+      );
+      expect(widget, contains('find.descendant('));
+      expect(widget, contains('of: _finder(contractId)'));
+      expect(widget, contains('refusing to guess'));
+      expect(
+        widget,
+        contains('if (candidates.evaluate().length > 1) {'),
+        reason: 'an ambiguous option match must be rejected, not guessed',
       );
     });
   });
