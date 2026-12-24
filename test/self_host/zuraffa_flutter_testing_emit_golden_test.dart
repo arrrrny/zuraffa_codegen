@@ -41,8 +41,9 @@ void main() {
   group('zuraffa_flutter testing entrypoint golden', () {
     for (final path in emitted.keys.toList()..sort()) {
       test('emits $path byte-identically', () {
-        final fixture =
-            File('test/self_host/fixtures/testing_emit/${_fixtureFor[path]}');
+        final fixture = File(
+          'test/self_host/fixtures/testing_emit/${_fixtureFor[path]}',
+        );
         expect(
           fixture.existsSync(),
           isTrue,
@@ -51,7 +52,8 @@ void main() {
         expect(
           emitted[path],
           fixture.readAsStringSync(),
-          reason: 'emitted $path differs from the golden — a generator source '
+          reason:
+              'emitted $path differs from the golden — a generator source '
               'mutation changed the emitted output',
         );
       });
