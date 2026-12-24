@@ -23,6 +23,24 @@ void main() {
       expect(vm, contains("'ext.zuraffa.\$extension',"));
     });
 
+    test('declares call extension as a required positional parameter', () {
+      // Mutation survivor: builtin.list.clear_0 on the `required:` list of
+      // the `call` method at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:310. Emptying the
+      // list drops the `extension` positional parameter the body reads, yet
+      // the body-only assertion above still passes. Pin the emitted
+      // signature itself so the change cannot pass silently.
+      expect(
+        vm,
+        contains('''
+  @override
+  Future<Map<String, Object?>> call(
+    String extension, [
+    Map<String, Object?> request = const <String, Object?>{},
+  ]) async {'''),
+      );
+    });
+
     // Issue 1445 finding 5: the RPCError retry must bind to the intended
     // isolate. Re-discovering and replaying onto whatever the inventory now
     // selects could land a mutating command on a different app instance after
