@@ -55,6 +55,17 @@ void main() {
       );
     });
 
+    test('takes an already-built map intent as the request itself', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:158. The
+      // map-intent guard was negated to
+      // `if (!(intent is Map<String, Object?>)) {` and the old substring
+      // assertions (the `else if` branch and the throw) still passed. Pin the
+      // guard itself and reject its negation so the flip cannot survive.
+      expect(api, contains('if (intent is Map<String, Object?>) {'));
+      expect(api, isNot(contains('if (!(intent is Map<String, Object?>)) {')));
+    });
+
     test('declares dispatch arguments as an optional named parameter with a '
         'default', () {
       // Mutation survivor: builtin.list.clear_0 on the `optional:` list
