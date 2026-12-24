@@ -79,8 +79,9 @@ void main() {
     });
 
     test('returns null only when the flutter run banner is absent', () {
-      // Mutation survivor: builtin.op.eq_0 flips the match guard at
-      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:419
+      // Mutation survivor: builtin.op.eq_0 flips the match guard in
+      // zfaVmServiceUriFromFlutterRunOutput at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:433
       // (`match == null` -> `match != null`), so a real banner returns null
       // and a banner-less line dereferences a null match. The old substring
       // assertions matched both shapes. Pin the emitted return and forbid the
