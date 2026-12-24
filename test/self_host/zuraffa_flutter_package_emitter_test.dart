@@ -179,11 +179,20 @@ void main() {
         final devDependencies = doc['dev_dependencies'] as YamlMap;
 
         expect(
-          (dependencies['flutter_test'] as YamlMap)['sdk'],
+          dependencies,
+          isNot(contains('flutter_test')),
+          reason:
+              'issue 1445 finding 8: flutter_test must not be a production '
+              'dependency — the facade must never pull the test package into '
+              "a consumer's dependency graph",
+        );
+        expect(
+          (devDependencies['flutter_test'] as YamlMap)['sdk'],
           'flutter',
           reason:
-              'the emitted widget suites and the testing entrypoint import '
-              'package:flutter_test from lib/, so it is a regular dependency',
+              'flutter_test stays a dev dependency: the generated widget '
+              'suite and the in-process widget backend (both under test/) '
+              'use it, and neither is shipped in lib/',
         );
         expect(
           devDependencies.keys,
@@ -214,6 +223,45 @@ void main() {
             );
           }
         });
+      });
+
+      test('finding 8: nothing under lib/ imports flutter_test and the widget backend stays out of lib/', () {
+        final files = emitMap(manifest);
+        for (final entry in files.entries.where(
+          (e) => e.key.startsWith('lib/') && e.key.endsWith('.dart'),
+        )) {
+          expect(
+            entry.value,
+            isNot(contains('package:flutter_test/')),
+            reason:
+                'issue 1445 finding 8: lib/${entry.key.substring(4)} imports '
+                'package:flutter_test, which would pull the test package into '
+                'the facade\'s production dependency graph',
+          );
+        }
+        expect(
+          files.keys,
+          isNot(contains('lib/src/testing/zfa_widget_e2e_driver.dart')),
+          reason:
+              'issue 1445 finding 8: the flutter_test-based widget backend '
+              'must not be emitted into production lib/',
+        );
+        expect(
+          files.keys,
+          contains('test/src/testing/zfa_widget_e2e_driver.dart'),
+          reason:
+              'issue 1445 finding 8: the widget backend is emitted under '
+              'test/ as the test-only home for the flutter_test backend',
+        );
+        // The barrel stays the lib/ testing entrypoint and must not re-export
+        // the test-only widget backend.
+        expect(
+          files['lib/zuraffa_flutter_testing.dart'],
+          isNot(contains('zfa_widget_e2e_driver.dart')),
+          reason:
+              'issue 1445 finding 8: the lib/ barrel must not re-export the '
+              'flutter_test-based widget backend',
+        );
       });
     });
 

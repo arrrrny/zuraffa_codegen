@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -31,8 +33,93 @@ void main() {
       expect(api, contains('final removed = <String>['));
       expect(
         api,
-        contains('if (_signature(previous) != _signature(entry.value))'),
+        contains('if (!_sameZfaE2eNode(previous, entry.value))'),
+        reason: 'the change check compares fields structurally',
       );
+      expect(
+        api,
+        isNot(contains('if (_signature(previous) != _signature(entry.value))')),
+        reason: 'the delimiter-joined signature is gone',
+      );
+    });
+
+    // Issue 1445 finding 4: the old `_signature` joined fields with `|`, so
+    // `text: 'a|b', value: 'c'` and `text: 'a', value: 'b|c'` produced the
+    // same signature and the diff reported no change. Extract the emitted
+    // structural comparator and prove the collision now reads as a change.
+    test('the structural comparator reads a text/value delimiter collision as a change', () async {
+      final helper = _extractFunction(api, 'bool _sameZfaE2eNode(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_signature_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/signature_probe.dart')
+        ..writeAsStringSync('''
+class ZfaE2eRect {
+  ZfaE2eRect({required this.left, required this.top, required this.width, required this.height});
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+}
+
+class ZfaE2eNode {
+  ZfaE2eNode({required this.contractId, this.text, this.value, this.enabled = true, this.visible = true, this.bounds, this.children = const <ZfaE2eNode>[]});
+  final String contractId;
+  final String? text;
+  final Object? value;
+  final bool enabled;
+  final bool visible;
+  final ZfaE2eRect? bounds;
+  final List<ZfaE2eNode> children;
+}
+
+$helper
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final rect = ZfaE2eRect(left: 0, top: 0, width: 10, height: 10);
+  // The old signature conflated these two; structurally they differ in `text`
+  // and `value`.
+  final swappedText = ZfaE2eNode(contractId: 'x', text: 'a|b', value: 'c', bounds: rect);
+  final swappedValue = ZfaE2eNode(contractId: 'x', text: 'a', value: 'b|c', bounds: rect);
+  check(!_sameZfaE2eNode(swappedText, swappedValue), 'text/value delimiter collision is a change');
+  // Truly identical nodes are equal.
+  check(
+    _sameZfaE2eNode(swappedText, ZfaE2eNode(contractId: 'x', text: 'a|b', value: 'c', bounds: rect)),
+    'identical nodes are equal',
+  );
+  // A nested child change is detected recursively.
+  final withChild = ZfaE2eNode(contractId: 'r', children: [
+    ZfaE2eNode(contractId: 'c1', text: 'one'),
+  ]);
+  final withChangedChild = ZfaE2eNode(contractId: 'r', children: [
+    ZfaE2eNode(contractId: 'c1', text: 'two'),
+  ]);
+  check(!_sameZfaE2eNode(withChild, withChangedChild), 'nested child text change is detected');
+  // Bounds change is detected structurally.
+  check(
+    !_sameZfaE2eNode(
+      ZfaE2eNode(contractId: 'x', bounds: ZfaE2eRect(left: 0, top: 0, width: 10, height: 10)),
+      ZfaE2eNode(contractId: 'x', bounds: ZfaE2eRect(left: 0, top: 0, width: 11, height: 10)),
+    ),
+    'bounds change is detected',
+  );
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted structural comparator failed its probe:\n'
+            'STDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
   });
 
@@ -45,4 +132,118 @@ void main() {
       );
     });
   });
+
+  // Issue 1445 finding 6: an adapter reply that carries no JSON becomes an
+  // empty map, and the old `_answer` returned it as success, so tap/waitIdle
+  // reported completion with no evidence the action ran. Extract the emitted
+  // `_answer` and prove an empty (absent-ack) reply now throws an unknown
+  // outcome while a real failure and a normal result still behave.
+  group('the UI _answer', () {
+    test(
+      'an empty acknowledgment is an unknown outcome, not success',
+      () async {
+        final answer = _extractFunction(api, 'Map<String, Object?> _answer(');
+        final workspace = await Directory.systemTemp.createTemp('zcg_answer_');
+        addTearDown(() {
+          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        });
+        final probe = File('${workspace.path}/answer_probe.dart')
+          ..writeAsStringSync('''
+class ZfaE2eFailure implements Exception {
+  ZfaE2eFailure(this.operation, this.details);
+  final String operation;
+  final Map<String, Object?> details;
+  @override
+  String toString() => 'ZfaE2eFailure(\$operation)';
+}
+
+class ZfaE2eUnavailable implements Exception {
+  ZfaE2eUnavailable(this.operation, this.message);
+  final String operation;
+  final String message;
+  @override
+  String toString() => 'ZfaE2eUnavailable(\$operation)';
+}
+
+$answer
+
+void main() {
+  bool throwsUnavailable(Map<String, Object?> answer) {
+    try {
+      _answer('ui.act', answer);
+      return false;
+    } on ZfaE2eUnavailable {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool throwsFailure(Map<String, Object?> answer) {
+    try {
+      _answer('ui.act', answer);
+      return false;
+    } on ZfaE2eFailure {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  // The absent ack (empty map, no JSON) must NOT be a silent success.
+  check(throwsUnavailable(const <String, Object?>{}), 'empty ack throws unknown outcome');
+  // A structured top-level failure still throws ZfaE2eFailure.
+  check(
+    throwsFailure(const <String, Object?>{
+      'failure': {'code': 'nope'},
+    }),
+    'a structured failure still throws ZfaE2eFailure',
+  );
+  // A normal result passes through untouched.
+  final normal = <String, Object?>{'ok': true, 'result': {'id': '1'}};
+  check(
+    _answer('ui.act', normal) == normal,
+    'a normal result passes through',
+  );
+  print('ok');
+}
+''');
+        final run = await Process.run(Platform.resolvedExecutable, [
+          probe.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'the emitted _answer failed its probe:\n'
+              'STDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+        );
+        expect(run.stdout, contains('ok'));
+      },
+    );
+  });
+}
+
+/// Cuts one declared function out of emitted source, from its signature to
+/// the brace that closes it, so a probe can execute the exact emitted text.
+String _extractFunction(String source, String signature) {
+  final start = source.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source declares no $signature');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $signature');
 }

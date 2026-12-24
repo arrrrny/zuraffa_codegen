@@ -49,6 +49,19 @@ void main() {
       }
     });
 
+    test('pins the label-count assertion after the save tap', () {
+      // The mutant `builtin.function.arg2_0` swaps the readText arguments on
+      // this line (issue #1758): the generated suite must still carry the
+      // exact `'1'` expectation, which a swapped-argument emission drops.
+      expect(
+        suite,
+        contains("expect(await driver.ui.readText('zfa.label.count'), '1');"),
+        reason:
+            'the suite must assert the count is 1 after tapping save; '
+            'a swapped-argument readText emission would drop this assertion',
+      );
+    });
+
     test('the first save tap is asserted to produce count 1', () {
       // The mutation survivor removed this assertion from the generated
       // template and the suite still passed: the old 'exercises every plane'

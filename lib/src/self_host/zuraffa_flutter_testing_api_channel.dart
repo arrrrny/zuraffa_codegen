@@ -257,21 +257,28 @@ extension ZuraffaFlutterTestingApiChannel on ZuraffaFlutterTestingEmitter {
     String? route;
     var pending = const <String>[];
     var visible = const <String>[];
+    // Finding 3: a short diagnostic deadline per request, so explaining a
+    // timeout can never block the expired wait itself. On expiry the partial
+    // fallbacks collected so far are kept and the caller's ZfaE2eTimeout still
+    // reaches the caller.
+    final deadline = const Duration(milliseconds: 250);
     try {
-      final described = await describe();
+      final described = await describe().timeout(deadline);
       final value = described['route'];
       if (value is String) route = value;
       pending = _stringList(described['pendingTasks']);
     } on Object {
-      // The timeout is the failure; diagnostics are optional.
+      // The timeout is the failure; diagnostics are optional, and a diagnostic
+      // deadline expiry keeps the fallbacks collected so far.
     }
     try {
       visible = <String>[
-        for (final node in (await ui.tree()).flattened)
+        for (final node in (await ui.tree().timeout(deadline)).flattened)
           if (node.visible) node.contractId,
       ];
     } on Object {
-      // Same: the tree may be exactly what is broken.
+      // Same: the tree may be exactly what is broken, and a diagnostic
+      // deadline expiry keeps the fallbacks collected so far.
     }
     return ZfaE2eTimeout(
       operation: operation,
