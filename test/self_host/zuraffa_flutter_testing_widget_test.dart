@@ -65,6 +65,24 @@ void main() {
       );
     });
 
+    // Issue 1707: a timeout explains itself from the last describe probe,
+    // collecting every String entry of `pendingTasks` and skipping the rest.
+    // Emptying the collection literal (`pending = <String>[]`) passed the
+    // suite, so pin the comprehension itself.
+    test('reports the pending task names collected on timeout', () {
+      expect(widget, contains("final tasks = described['pendingTasks'];"));
+      expect(widget, contains('if (tasks is List<Object?>) {'));
+      expect(
+        widget,
+        contains('''
+        pending = <String>[
+          for (final task in tasks)
+            if (task is String) task,
+        ];'''),
+      );
+      expect(widget, contains('pendingTasks: pending,'));
+    });
+
     // Issue 1445 finding 7: select must resolve the option inside the opened
     // control and reject an ambiguous match, not tap the last matching text in
     // the whole tree (which could hit a different widget and leave the field
