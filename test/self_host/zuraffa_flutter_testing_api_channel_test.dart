@@ -35,6 +35,29 @@ void main() {
       expect(api, contains('decoded.add(descriptor.decode(value));'));
     });
 
+    test('rejects a record that is not an object before decoding it', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:124
+      // negated the record guard
+      // (`if (record is! Map<String, Object?>)` -> `!(` guard `)`), which
+      // inverted the check so a valid record was rejected and every earlier
+      // substring assertion still matched. Pin the exact emitted guard and its
+      // throw, and forbid the negated form (issue #1585).
+      expect(
+        api,
+        contains(r'''
+    for (final record in records) {
+      if (record is! Map<String, Object?>) {
+        throw ZfaE2eProtocolError(
+          'query',
+          answer,
+          detail: 'a record is not an object',
+        );
+      }'''),
+      );
+      expect(api, isNot(contains('if (!(record is! Map<String, Object?>)) {')));
+    });
+
     test('rejects a record whose value is not an object', () {
       // Mutation survivor: builtin.if_0 negated the guard at
       // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:132
