@@ -31,7 +31,7 @@ const Map<String, String> _fixtureFor = {
       'zfa_flutter_xray_driver.dart',
   'lib/src/testing/zfa_vm_service_e2e_driver.dart':
       'zfa_vm_service_e2e_driver.dart',
-  'lib/src/testing/zfa_widget_e2e_driver.dart': 'zfa_widget_e2e_driver.dart',
+  'test/src/testing/zfa_widget_e2e_driver.dart': 'zfa_widget_e2e_driver.dart',
   'lib/zuraffa_flutter_testing.dart': 'zuraffa_flutter_testing.dart',
   'test/testing/hydrate_facet_test.dart': 'hydrate_facet_suite.dart',
   'test/testing/zfa_e2e_driver_test.dart': 'generated_suite.dart',
