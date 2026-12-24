@@ -1,0 +1,60 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
+
+/// Golden for the `zuraffa_flutter` testing entrypoint emitted by
+/// [ZuraffaFlutterTestingEmitter] (the barrel, the backend-agnostic API with
+/// its channel, the widget and VM-service backends, and the generated suite).
+///
+/// The self_host emitters build these five files out of code_builder
+/// specifications; a mutation in any of that generator source changes the
+/// emitted bytes. Pinning the emitted bytes here means such a mutation fails
+/// this test instead of passing silently — the assertion the per-file substring
+/// tests did not provide.
+const Manifest _goldenManifest = Manifest(
+  coreVersion: '8.0.0-dev.1',
+  publicSurface: <String>[],
+  capabilities: <CapabilityDescriptor>[],
+  bridges: <WidgetBridgeDescriptor>[],
+);
+
+/// Emitted path -> flat fixture file name. The generated suite is stored as
+/// `generated_suite.dart` (not `*_test.dart`) so the test runner does not
+/// collect the golden fixture as a test of its own.
+const Map<String, String> _fixtureFor = {
+  'lib/src/testing/zfa_e2e_driver.dart': 'zfa_e2e_driver.dart',
+  'lib/src/testing/zfa_vm_service_e2e_driver.dart':
+      'zfa_vm_service_e2e_driver.dart',
+  'lib/src/testing/zfa_widget_e2e_driver.dart': 'zfa_widget_e2e_driver.dart',
+  'lib/zuraffa_flutter_testing.dart': 'zuraffa_flutter_testing.dart',
+  'test/testing/zfa_e2e_driver_test.dart': 'generated_suite.dart',
+};
+
+void main() {
+  final emitted = <String, String>{
+    for (final op in ZuraffaFlutterTestingEmitter().emit(_goldenManifest))
+      op.path: op.content!,
+  };
+
+  group('zuraffa_flutter testing entrypoint golden', () {
+    for (final path in emitted.keys.toList()..sort()) {
+      test('emits $path byte-identically', () {
+        final fixture =
+            File('test/self_host/fixtures/testing_emit/${_fixtureFor[path]}');
+        expect(
+          fixture.existsSync(),
+          isTrue,
+          reason: 'missing fixture for $path',
+        );
+        expect(
+          emitted[path],
+          fixture.readAsStringSync(),
+          reason: 'emitted $path differs from the golden — a generator source '
+              'mutation changed the emitted output',
+        );
+      });
+    }
+  });
+}

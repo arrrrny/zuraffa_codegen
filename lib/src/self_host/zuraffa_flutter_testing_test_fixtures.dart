@@ -58,8 +58,18 @@ ZfaE2eStore<_Product>(
         'Map<String, List<Map<String, Object?>>>',
         assignment: '<String, List<Map<String, Object?>>>{}',
       ),
-      _mutableField('route', 'String', assignment: "'/'"),
-      _mutableField('pendingTasks', 'int', assignment: '0'),
+      _mutableField(
+        'route',
+        'String',
+        docs: ['/// The route the harness reports.'],
+        assignment: "'/'",
+      ),
+      _mutableField(
+        'pendingTasks',
+        'int',
+        docs: ['/// The pending tasks the harness reports.'],
+        assignment: '0',
+      ),
     ],
     methods: [
       _method(
