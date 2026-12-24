@@ -77,6 +77,19 @@ void main() {
       );
       expect(vm, contains("r'A Dart VM Service .* is available at: (\\S+)'"));
     });
+
+    test('carries the flutter run banner docs', () {
+      // The doc line is emitted verbatim on the helper. Emptying the `docs:`
+      // list leaves the signature and regex body assertions above intact, so
+      // pin the docs themselves to kill that mutant (builtin.list.clear_0 on
+      // the `docs:` list of `_flutterRunUriFunction`, issue #1642).
+      expect(
+        vm,
+        contains(
+          '/// The VM service URI in one `flutter run` output line, or `null`.',
+        ),
+      );
+    });
   });
 
   group('main isolate discovery', () {
