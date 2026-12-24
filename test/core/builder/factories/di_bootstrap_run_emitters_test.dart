@@ -53,6 +53,8 @@ void main() {
     test('a kernel without the port emits no scheduler parameter (#1166)', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
+        // dev.51 is the last kernel without the background scheduler port
+        // (it ships for > dev.51), so this is the negative case (#1166).
         coreVersion: '8.0.0-dev.51',
       );
 
@@ -394,7 +396,10 @@ void main() {
       },
     );
 
-    test('a kernel before the module registrations emits no module registration wiring', () {
+    // The current kernel wires module registrations intentionally
+    // (bbd150f1/4d2cd3b2; they ship for > dev.60), so the negative is tested
+    // with a kernel that lacks them (dev.60), not the default.
+    test('a kernel without module registrations emits no module registration wiring', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
         coreVersion: '8.0.0-dev.60',
