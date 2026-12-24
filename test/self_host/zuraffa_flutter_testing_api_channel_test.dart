@@ -97,6 +97,22 @@ void main() {
       );
     });
 
+    test('declares dispatch intent as a required positional parameter', () {
+      // The emitted signature is the contract this method's body depends
+      // on: emptying the `required:` list would drop the `intent`
+      // parameter the body reads, and the body-only assertions above
+      // would not notice. Pin the signature itself so the change cannot
+      // pass silently. (Mutation survivor: builtin.list.clear_0 on the
+      // `required:` list of the `dispatch` method.)
+      final signature = RegExp(
+        r'Future<Map<String, Object\?>> dispatch\(([^)]*)\)\s*async',
+      ).firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted dispatch method');
+      final params = signature!.group(1)!;
+      expect(params, contains('Object intent'));
+      expect(params, isNot(contains('Object? intent')));
+    });
+
     test('navigates by name with path and query parameters', () {
       expect(api, contains("'name': route,"));
       expect(api, contains("'pathParameters': pathParameters,"));
