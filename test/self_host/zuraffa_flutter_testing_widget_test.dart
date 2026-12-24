@@ -55,6 +55,21 @@ void main() {
       expect(widget, isNot(contains('Future.delayed')));
     });
 
+    test('scrolls an element into view only when it has a scrollable', () {
+      // Mutation survivor: builtin.op.neq_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_widget.dart:401 inverted the
+      // guard (`Scrollable.maybeOf(element) != null` -> `== null`), which
+      // skipped the scroll for a scrollable element and ran it for a
+      // non-scrollable one; the old substring assertion on
+      // `Scrollable.ensureVisible` still matched. Pin the exact emitted guard
+      // and forbid the inverted form (issue #1705).
+      expect(widget, contains('if (Scrollable.maybeOf(element) != null) {'));
+      expect(
+        widget,
+        isNot(contains('if (Scrollable.maybeOf(element) == null) {')),
+      );
+    });
+
     test('waits by pumping until the contract appears', () {
       expect(widget, contains('final budget = timeout ?? _driver.timeout;'));
       expect(widget, contains('final watch = Stopwatch()..start();'));
