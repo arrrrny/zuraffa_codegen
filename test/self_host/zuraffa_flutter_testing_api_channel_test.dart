@@ -38,7 +38,21 @@ void main() {
     test('dispatches an intent name or an already-built request', () {
       expect(api, contains('} else if (intent is String) {'));
       expect(api, contains("'intent': intent,"));
-      expect(api, contains('throw ArgumentError.value('));
+      // Mutation survivor: builtin.function.arg4_0 swapped the first two
+      // arguments of this ArgumentError.value, making the string
+      // `'intent'` the invalid value and `intent` the parameter name. The
+      // loose `throw ArgumentError.value(` assertion passed through it, so
+      // pin the exact emitted call: invalidValue is `intent`, the name is
+      // `'intent'` (issue #1590).
+      expect(
+        api,
+        contains('''
+      throw ArgumentError.value(
+        intent,
+        'intent',
+        'is not an intent name or a wire request map',
+      );'''),
+      );
     });
 
     test('navigates by name with path and query parameters', () {
@@ -75,6 +89,23 @@ void main() {
           'Map<String, String> queryParameters = const <String, String>{}',
         ),
       );
+    });
+
+    test('declares route as a required positional parameter of navigate', () {
+      // The emitted signature is the contract navigate's body depends on:
+      // emptying the `required:` list drops the `route` parameter the body
+      // encodes, and a body-only assertion would not notice. Pin the
+      // signature itself so the change cannot pass silently. (Mutation
+      // survivor: builtin.list.clear_0 on the `required:` list of the
+      // `navigate` method.)
+      final signature = RegExp(r'Future<void> navigate\(([^)]*)\)\s*async')
+          .firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted navigate method');
+      final params = signature!.group(1)!.trim();
+      expect(params, startsWith('String route,'));
+      expect(params, isNot(contains('String? route')));
+      expect(params, contains('Map<String, String> pathParameters'));
+      expect(params, contains('Map<String, String> queryParameters'));
     });
 
     test(
@@ -136,6 +167,27 @@ void main() {
         );
       },
     );
+
+    test('waitForTaskIdle defaults its timeout to thirty seconds', () {
+      // Mutation survivor: builtin.number.negative_0 flipped the default
+      // timeout at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:212 from
+      // `const Duration(seconds: 30)` to `-30` and the suite passed silently.
+      // The abstract driver emits the same default into the same generated
+      // file, so a bare contains('Duration(seconds: 30)') still matches that
+      // other site under the mutation; pin the channel driver's own emitted
+      // signature and forbid the negated form (issue #1596).
+      expect(
+        api,
+        contains('''
+  @override
+  Future<void> waitForTaskIdle({
+    String? taskName,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {'''),
+      );
+      expect(api, isNot(contains('const Duration(seconds: -30)')));
+    });
 
     test('surfaces the app failure wire as a typed exception', () {
       expect(api, contains('Map<String, Object?> _success('));
