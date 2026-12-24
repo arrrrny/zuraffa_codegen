@@ -66,6 +66,25 @@ void main() {
       expect(api, isNot(contains('if (!(intent is Map<String, Object?>)) {')));
     });
 
+    test('declares dispatch arguments as an optional named parameter with a '
+        'default', () {
+      // Mutation survivor: builtin.list.clear_0 on the `optional:` list
+      // of the `dispatch` method at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:149.
+      // Emptying the list drops the named `arguments` parameter the
+      // body reads, yet the body-only assertions above still pass. Pin
+      // the emitted signature itself so the change cannot pass silently.
+      expect(
+        api,
+        contains('''
+  @override
+  Future<Map<String, Object?>> dispatch(
+    Object intent, {
+    Map<String, Object?> arguments = const <String, Object?>{},
+  }) async {'''),
+      );
+    });
+
     test('navigates by name with path and query parameters', () {
       expect(api, contains("'name': route,"));
       expect(api, contains("'pathParameters': pathParameters,"));
