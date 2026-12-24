@@ -40,6 +40,24 @@ void main() {
     );
   });
 
+  test(
+    'the processIdempotencyOwner probe pins the sysctl executable order',
+    () {
+      // A mutation survivor (issue #1604): the probe is emitted as a string, so
+      // a swapped `expect(executable, 'sysctl')` passes at runtime — the fake
+      // sysctl always receives 'sysctl'. Only the emitted text pins the order.
+      final ownerManifest = Manifest(
+        coreVersion: '8.0.0-dev.45',
+        publicSurface: ['Result'],
+        capabilities: [CapabilityDescriptor(name: 'idempotency_owner')],
+        bridges: [],
+      );
+      final source = smoke(ownerManifest, {SelfHostAxis.capability});
+      expect(source, contains("expect(executable, 'sysctl');"));
+      expect(source, isNot(contains("expect('sysctl', executable)")));
+    },
+  );
+
   test('the durable acceptance follows the testing axis of a proof-in-testing kernel', () {
     final withTesting = smoke(manifest, {SelfHostAxis.testing});
     expect(

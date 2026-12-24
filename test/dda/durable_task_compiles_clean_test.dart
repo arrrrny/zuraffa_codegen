@@ -5,8 +5,11 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/context/context_store.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/build_pipeline.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
 import '../core/builder/factories/locked_zorphy_annotation.dart';
@@ -694,6 +697,526 @@ final class FetchPhaseOutput {
           '${run.stdout}\n${run.stderr}',
     );
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  /// Issue #1760 bug: the DDA emitter calls a private `@ZfaPhase` method from
+  /// the generated library, which is a separate library, so the emitted
+  /// `.zfa.dart` fails to compile on cross-library private access. This is
+  /// the reproduction; it goes green when the emitter emits private-safe
+  /// output (a same-library part or a safe shim).
+  const privatePhaseTask = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class FetchIn implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+  const FetchIn({required this.id});
+  final String id;
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  String intentDigest() => ZorphyIntentDigest.compute('FetchIn', toWire());
+  static ZorphyBoundaryResult<FetchIn> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<FetchIn>(FetchIn(id: wire['id']! as String));
+}
+
+final class FetchOut {
+  const FetchOut({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => <String, Object?>{'value': value};
+  static ZorphyBoundaryResult<FetchOut> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<FetchOut>(FetchOut(value: wire['value']! as String));
+}
+
+@ZfaDurableTask(name: 'PrivateTask', version: 1, identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<FetchOut, AppFailure>> _fetch(
+    FetchIn input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'parse')
+  Future<Result<FetchOut, AppFailure>> _parse(
+    FetchOut input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+  test(
+    'a private @ZfaPhase method emits a .zfa.dart that analyzes clean',
+    () async {
+      // Drive the real pipeline: the scanner routes the task, the emitter emits
+      // the use case calling same-library wrappers, and the companion operation
+      // appends those wrappers to the annotated library — all in one commit.
+      final fs = InMemoryFileSystem()
+        ..seed('lib/private_task.dart', privatePhaseTask);
+      final result = await BuildPipeline().run(
+        GenerationContext(
+          fileSystem: fs,
+          store: ContextStore(),
+          options: const GenerationOptions(outputDir: 'lib'),
+        ),
+      );
+      expect(result.success, isTrue, reason: 'pipeline commit failed');
+      final annotated = fs.files['lib/private_task.dart']!;
+      final useCase = fs.files['lib/private_task_usecase.dart']!;
+      // The generated file calls the wrapper, not the private method directly.
+      expect(useCase, contains('zfaPrivateTask_fetch('));
+      expect(useCase, contains('zfaPrivateTask_parse('));
+      expect(useCase, isNot(contains('_privateTask._fetch')));
+      // The companion appended the delegating wrapper to the annotated library.
+      expect(annotated, contains('zfaPrivateTask_fetch('));
+      expect(annotated, contains('zfaPrivateTask_parse('));
+      expect(annotated, contains('instance._fetch('));
+      expect(annotated, contains('instance._parse('));
+
+      final temp = await Directory.systemTemp.createTemp('zcg_dda_private_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zcg_dda_private_fixture\n'
+        'publish_to: none\n'
+        'environment:\n  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        'dev_dependencies:\n'
+        '  test: ^1.34.0\n',
+      );
+      for (final entry in <String, String>{
+        'lib/private_task.dart': annotated,
+        'lib/private_task_usecase.dart': useCase,
+      }.entries) {
+        final file = File(p.join(temp.path, entry.key));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted output does not analyze clean:\n'
+            '${analyze.stdout}\n'
+            '--- emitted use case ---\n$useCase',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  /// Issue #1760 acceptance 1: the DDA emitter exposes a phase-wrap extension
+  /// so a consumer injects cross-cutting phase behavior (here a generic tracker)
+  /// into every generated phase execute closure, without a hand-built ZfaTask
+  /// literal. Driven through the real pipeline and compiled clean.
+  const wrappedPhaseTask = r'''
+import 'dart:async';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+// The kernel's ZfaDurableTask does not yet declare a `phaseWrapper` parameter
+// (an upstream zuraffa_core annotation addition); the fixture declares it
+// locally with the argument, exactly as the cross-file gate declares its local
+// ZfaPhase, so the fixture compiles and the emitter reads the argument.
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart' hide ZfaDurableTask;
+
+class ZfaDurableTask {
+  const ZfaDurableTask({
+    required this.name,
+    required this.version,
+    required this.identity,
+    this.phaseWrapper,
+  });
+  final String name;
+  final int version;
+  final List<Symbol> identity;
+  final String? phaseWrapper;
+}
+
+/// The consumer's cross-cutting phase tracker, generic so the emitter can
+/// instantiate it per phase. Returns a `Future` (not `FutureOr`) so the
+/// generated non-async execute closure matches the kernel's execute context.
+/// A real tracker would observe the phase; here it calls through, proving the
+/// seam compiles and the closure is preserved.
+Future<Result<O, AppFailure>> trackPhase<I, O>(
+  Future<Result<O, AppFailure>> Function(I, ZfaPhaseRuntime) execute,
+  I stepInput,
+  ZfaPhaseRuntime runtime,
+) async => execute(stepInput, runtime);
+
+final class WrapIn implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
+  const WrapIn({required this.id});
+  final String id;
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': id};
+  @override
+  String intentDigest() => ZorphyIntentDigest.compute('WrapIn', toWire());
+  static ZorphyBoundaryResult<WrapIn> fromWire(Map<String, Object?> wire, {required ZorphyWireMode mode}) =>
+      BoundaryOk<WrapIn>(WrapIn(id: wire['id']! as String));
+}
+
+final class WrapOut {
+  const WrapOut({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => {'value': value};
+  static ZorphyBoundaryResult<WrapOut> fromWire(Map<String, Object?> wire, {required ZorphyWireMode mode}) =>
+      BoundaryOk<WrapOut>(WrapOut(value: wire['value']! as String));
+}
+
+@ZfaDurableTask(name: 'WrappedTask', version: 1, identity: [#id], phaseWrapper: 'trackPhase')
+class WrappedTask {
+  @ZfaPhase(name: 'one')
+  Future<Result<WrapOut, AppFailure>> one(WrapIn input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'two')
+  Future<Result<WrapOut, AppFailure>> two(WrapOut input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+}
+''';
+
+  test('a phaseWrapper wraps every phase execute and analyzes clean', () async {
+    final fs = InMemoryFileSystem()
+      ..seed('lib/wrapped_task.dart', wrappedPhaseTask);
+    final result = await BuildPipeline().run(
+      GenerationContext(
+        fileSystem: fs,
+        store: ContextStore(),
+        options: const GenerationOptions(outputDir: 'lib'),
+      ),
+    );
+    expect(result.success, isTrue, reason: 'pipeline commit failed');
+    final annotated = fs.files['lib/wrapped_task.dart']!;
+    final useCase = fs.files['lib/wrapped_task_usecase.dart']!;
+    // Every phase execute is wrapped in a per-phase instantiation of the
+    // consumer's generic tracker.
+    expect(useCase, contains('trackPhase<'));
+    expect(useCase, contains('trackPhase<WrapIn, WrapOut>'));
+    expect(useCase, contains('trackPhase<WrapOut, WrapOut>'));
+    // The tracker itself is the consumer's, already in the annotated library.
+    expect(
+      annotated,
+      contains('Future<Result<O, AppFailure>> trackPhase<I, O>('),
+    );
+
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_wrap_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: zcg_dda_wrap_fixture\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      'dev_dependencies:\n'
+      '  test: ^1.34.0\n',
+    );
+    for (final entry in <String, String>{
+      'lib/wrapped_task.dart': annotated,
+      'lib/wrapped_task_usecase.dart': useCase,
+    }.entries) {
+      final file = File(p.join(temp.path, entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted output does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '--- emitted use case ---\n$useCase',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  /// Review finding on #1763 (durable_dda_plugin.dart:470): a phase with a
+  /// private execute AND a private compensate used to emit only the execute
+  /// wrapper — the ternary picked one method per phase — so the generated use
+  /// case called an undefined `zfa..._undo` in the emitted package. This
+  /// fixture pins that combination (the fix also collects the
+  /// compensatePending wrapper); it fails (undefined_method on the compensate
+  /// wrapper) before the fix.
+  const privateCompensateTask = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class CompIn implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+  const CompIn({required this.id});
+  final String id;
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  String intentDigest() => ZorphyIntentDigest.compute('CompIn', toWire());
+  static ZorphyBoundaryResult<CompIn> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<CompIn>(CompIn(id: wire['id']! as String));
+}
+
+final class CompOut {
+  const CompOut({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => <String, Object?>{'value': value};
+  static ZorphyBoundaryResult<CompOut> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<CompOut>(CompOut(value: wire['value']! as String));
+}
+
+@ZfaDurableTask(name: 'CompTask', version: 1, identity: [#id])
+class CompTask {
+  @ZfaPhase(name: 'd', compensate: #_undo)
+  Future<Result<CompOut, AppFailure>> _two(
+    CompIn input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<CompOut, AppFailure>> _undo(
+    CompOut input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+  test(
+    'a phase with private execute and private compensate appends every wrapper',
+    () async {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/comp_task.dart', privateCompensateTask);
+      final result = await BuildPipeline().run(
+        GenerationContext(
+          fileSystem: fs,
+          store: ContextStore(),
+          options: const GenerationOptions(outputDir: 'lib'),
+        ),
+      );
+      expect(result.success, isTrue, reason: 'pipeline commit failed');
+      final annotated = fs.files['lib/comp_task.dart']!;
+      final useCase = fs.files['lib/comp_task_usecase.dart']!;
+      // The use case calls all three wrappers...
+      expect(useCase, contains('zfaCompTask_two('));
+      expect(useCase, contains('zfaCompTask_undo('));
+      // ...and the companion appended the delegating wrapper — before the fix
+      // only the execute wrapper was appended.
+      expect(annotated, contains('zfaCompTask_two('));
+      expect(annotated, contains('zfaCompTask_undo('));
+      expect(annotated, contains('instance._undo('));
+
+      final temp = await Directory.systemTemp.createTemp('zcg_dda_comp_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zcg_dda_comp_fixture\n'
+        'publish_to: none\n'
+        'environment:\n  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        'dev_dependencies:\n'
+        '  test: ^1.34.0\n',
+      );
+      for (final entry in <String, String>{
+        'lib/comp_task.dart': annotated,
+        'lib/comp_task_usecase.dart': useCase,
+      }.entries) {
+        final file = File(p.join(temp.path, entry.key));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted output does not analyze clean:\n'
+            '${analyze.stdout}\n'
+            '--- emitted annotated library ---\n$annotated',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  /// Review finding on #1763 (decorator_dispatcher.dart:155): two tasks in one
+  /// annotated file each needing a same-library companion emitted one append
+  /// op per declaration on the same path, and the transaction rejected the
+  /// batch (`duplicate operation in one batch`) — the whole generation failed.
+  /// The dispatcher now merges companion appends per path into a single append;
+  /// this fixture fails the commit before that fix.
+  const twoPrivateTasksOneFile = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class AlphaIn implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+  const AlphaIn({required this.id});
+  final String id;
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  String intentDigest() => ZorphyIntentDigest.compute('AlphaIn', toWire());
+  static ZorphyBoundaryResult<AlphaIn> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<AlphaIn>(AlphaIn(id: wire['id']! as String));
+}
+
+final class AlphaOut {
+  const AlphaOut({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => <String, Object?>{'value': value};
+  static ZorphyBoundaryResult<AlphaOut> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<AlphaOut>(AlphaOut(value: wire['value']! as String));
+}
+
+final class BetaIn implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+  const BetaIn({required this.id});
+  final String id;
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  String intentDigest() => ZorphyIntentDigest.compute('BetaIn', toWire());
+  static ZorphyBoundaryResult<BetaIn> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<BetaIn>(BetaIn(id: wire['id']! as String));
+}
+
+final class BetaOut {
+  const BetaOut({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => <String, Object?>{'value': value};
+  static ZorphyBoundaryResult<BetaOut> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) => BoundaryOk<BetaOut>(BetaOut(value: wire['value']! as String));
+}
+
+@ZfaDurableTask(name: 'TaskA', version: 1, identity: [#id])
+class TaskA {
+  @ZfaPhase(name: 'run')
+  Future<Result<AlphaOut, AppFailure>> _runA(
+    AlphaIn input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+
+@ZfaDurableTask(name: 'TaskB', version: 1, identity: [#id])
+class TaskB {
+  @ZfaPhase(name: 'run')
+  Future<Result<BetaOut, AppFailure>> _runB(
+    BetaIn input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+  test(
+    'two private-phase tasks in one annotated file commit and analyze clean',
+    () async {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/multi_task.dart', twoPrivateTasksOneFile);
+      final result = await BuildPipeline().run(
+        GenerationContext(
+          fileSystem: fs,
+          store: ContextStore(),
+          options: const GenerationOptions(outputDir: 'lib'),
+        ),
+      );
+      expect(
+        result.success,
+        isTrue,
+        reason: 'pipeline commit failed: ${result.commit.conflicts}',
+      );
+      final annotated = fs.files['lib/multi_task.dart']!;
+      // One merged companion append carries BOTH tasks' wrappers.
+      expect(annotated, contains('zfaTaskA_runA('));
+      expect(annotated, contains('zfaTaskB_runB('));
+      expect(annotated, contains('instance._runA('));
+      expect(annotated, contains('instance._runB('));
+      // Both generated use cases call their wrapper.
+      final useCases = fs.files.entries
+          .where((e) => e.key.endsWith('_usecase.dart'))
+          .map((e) => e.value)
+          .join();
+      expect(useCases, contains('zfaTaskA_runA('));
+      expect(useCases, contains('zfaTaskB_runB('));
+
+      final temp = await Directory.systemTemp.createTemp('zcg_dda_multi_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zcg_dda_multi_fixture\n'
+        'publish_to: none\n'
+        'environment:\n  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        'dev_dependencies:\n'
+        '  test: ^1.34.0\n',
+      );
+      for (final entry in fs.files.entries) {
+        final file = File(p.join(temp.path, entry.key));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted output does not analyze clean:\n'
+            '${analyze.stdout}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
