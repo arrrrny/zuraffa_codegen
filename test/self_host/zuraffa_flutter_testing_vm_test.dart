@@ -52,6 +52,36 @@ void main() {
       );
     });
 
+    test(
+      'caches the main isolate and refuses a VM with no Flutter isolate',
+      () {
+        // Mutation survivor: builtin.op.eq_0 flipped the null guard at
+        // lib/src/self_host/zuraffa_flutter_testing_vm.dart:346
+        // (`if (selected == null)` -> `if (selected != null)`), which throws
+        // ZfaE2eUnavailable on every discovered isolate and caches a null
+        // `_isolateId`. No assertion reached that guard, so pin the emitted
+        // block and forbid the flipped form (issue #1639).
+        expect(
+          vm,
+          contains(r'''
+    final cached = _isolateId;
+    if (cached != null) return cached;
+    final isolates = await _client.isolates();
+    final selected = selectMainFlutterIsolate(isolates);
+    if (selected == null) {
+      throw ZfaE2eUnavailable(
+        'discoverMainFlutterIsolate',
+        'the VM reports no Flutter isolate ($isolates): start the app in '
+            'debug mode so its main isolate registers ext.zuraffa.* or '
+            'ext.flutter.*',
+      );
+    }
+    return _isolateId = selected;'''),
+        );
+        expect(vm, isNot(contains('if (selected != null) {')));
+      },
+    );
+
     test('launches flutter run and owns the process', () {
       expect(vm, contains('static Future<ZfaVmServiceE2eDriver> launch('));
       expect(vm, contains("'run',"));
