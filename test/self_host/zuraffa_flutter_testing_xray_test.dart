@@ -19,31 +19,43 @@ void main() {
     final test = files['test/testing/zfa_flutter_xray_driver_test.dart'];
     expect(driver, isNotNull, reason: 'the driver file is not emitted');
     expect(test, isNotNull, reason: 'the widget test file is not emitted');
-    for (final path in <String>['lib/src/testing/zfa_flutter_xray_driver.dart', 'test/testing/zfa_flutter_xray_driver_test.dart']) {
+    for (final path in <String>[
+      'lib/src/testing/zfa_flutter_xray_driver.dart',
+      'test/testing/zfa_flutter_xray_driver_test.dart',
+    ]) {
       expect(
-        parseString(content: files[path]!, throwIfDiagnostics: false).errors.isEmpty,
+        parseString(
+          content: files[path]!,
+          throwIfDiagnostics: false,
+        ).errors.isEmpty,
         isTrue,
         reason: '$path does not parse',
       );
       expect(
         files[path],
-        contains('// proof.v2 | package:zuraffa_flutter | layer:3 | '
-            'source:zuraffa_core@8.0.0-dev.1'),
+        contains(
+          '// proof.v2 | package:zuraffa_flutter | layer:3 | '
+          'source:zuraffa_core@8.0.0-dev.1',
+        ),
       );
     }
   });
 
-  test('the driver is production-only: no flutter_test in lib/, test imports it', () {
-    final files = emitTesting();
-    final driver = files['lib/src/testing/zfa_flutter_xray_driver.dart']!;
-    final test = files['test/testing/zfa_flutter_xray_driver_test.dart']!;
-    expect(driver, isNot(contains('flutter_test')));
-    expect(driver, contains('package:flutter/widgets.dart'));
-    expect(test, contains('package:flutter_test/flutter_test.dart'));
-  });
+  test(
+    'the driver is production-only: no flutter_test in lib/, test imports it',
+    () {
+      final files = emitTesting();
+      final driver = files['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+      final test = files['test/testing/zfa_flutter_xray_driver_test.dart']!;
+      expect(driver, isNot(contains('flutter_test')));
+      expect(driver, contains('package:flutter/widgets.dart'));
+      expect(test, contains('package:flutter_test/flutter_test.dart'));
+    },
+  );
 
   test('the driver exposes the injection surface and the release guard', () {
-    final driver = emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+    final driver =
+        emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
     for (final member in <String>[
       'final class ZfaFlutterXrayDriver',
       'WidgetsBinding.instance.rootElement',
@@ -61,16 +73,20 @@ void main() {
     }
   });
 
-  test('the widget test walks a real tree, an overlay, and injects gestures', () {
-    final test = emitTesting()['test/testing/zfa_flutter_xray_driver_test.dart']!;
-    expect(test, contains('testWidgets('));
-    expect(test, contains('ZfaFlutterXrayDriver'));
-    expect(test, contains('showDialog'));
-    expect(test, contains('enterText'));
-    expect(test, contains('scrollIntoView'));
-    expect(test, contains('waitIdle'));
-    expect(test, isNot(contains('Future.delayed')));
-  });
+  test(
+    'the widget test walks a real tree, an overlay, and injects gestures',
+    () {
+      final test =
+          emitTesting()['test/testing/zfa_flutter_xray_driver_test.dart']!;
+      expect(test, contains('testWidgets('));
+      expect(test, contains('ZfaFlutterXrayDriver'));
+      expect(test, contains('showDialog'));
+      expect(test, contains('enterText'));
+      expect(test, contains('scrollIntoView'));
+      expect(test, contains('waitIdle'));
+      expect(test, isNot(contains('Future.delayed')));
+    },
+  );
 
   test('xray emission is byte-deterministic', () {
     expect(emitTesting(), emitTesting());

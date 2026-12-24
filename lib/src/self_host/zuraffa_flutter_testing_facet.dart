@@ -15,9 +15,7 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
   String _facetFile(String coreVersion) => _file(
     coreVersion,
     _library(
-      [
-        Directive.import('package:zuraffa/zuraffa.dart'),
-      ],
+      [Directive.import('package:zuraffa/zuraffa.dart')],
       [
         _facetRefresherTypeDef(),
         _facetRequestClass(),
@@ -39,7 +37,9 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
       ])
       ..definition = FunctionType((f) {
         f
-          ..returnType = refer('Future<Result<HydrateFacetSummary, AppFailure>>')
+          ..returnType = refer(
+            'Future<Result<HydrateFacetSummary, AppFailure>>',
+          )
           ..requiredParameters.addAll([
             refer('HydrateFacetRequest'),
             refer('ZfaPhaseRuntime'),
@@ -65,9 +65,21 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
       ),
     ],
     fields: [
-      _field('facetId', 'String', docs: ['/// The facet\'s stable identity, e.g. `price`.']),
-      _field('configVersion', 'int', docs: ['/// The config version the refresh targets.']),
-      _field('refreshKey', 'String?', docs: ['/// Optional discriminator between same-input refreshes.']),
+      _field(
+        'facetId',
+        'String',
+        docs: ['/// The facet\'s stable identity, e.g. `price`.'],
+      ),
+      _field(
+        'configVersion',
+        'int',
+        docs: ['/// The config version the refresh targets.'],
+      ),
+      _field(
+        'refreshKey',
+        'String?',
+        docs: ['/// Optional discriminator between same-input refreshes.'],
+      ),
     ],
   );
 
@@ -90,9 +102,21 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
     ],
     fields: [
       _field('facetId', 'String', docs: ['/// The refreshed facet.']),
-      _field('refreshedCount', 'int', docs: ['/// How many rows the refresh covered.']),
-      _field('elapsedMillis', 'int', docs: ['/// The refresh\'s wall cost, for observability.']),
-      _field('ok', 'bool', docs: ['/// Whether the refresh completed without failure.']),
+      _field(
+        'refreshedCount',
+        'int',
+        docs: ['/// How many rows the refresh covered.'],
+      ),
+      _field(
+        'elapsedMillis',
+        'int',
+        docs: ['/// The refresh\'s wall cost, for observability.'],
+      ),
+      _field(
+        'ok',
+        'bool',
+        docs: ['/// Whether the refresh completed without failure.'],
+      ),
     ],
   );
 
@@ -132,9 +156,7 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
         'build',
         returns: 'ZfaTask<HydrateFacetRequest, HydrateFacetSummary>',
         required: [_positional('request', 'HydrateFacetRequest')],
-        docs: [
-          '/// Builds the durable task for [request].',
-        ],
+        docs: ['/// Builds the durable task for [request].'],
         body: r'''
     Map<String, Object?> encodeRequest(HydrateFacetRequest i) => <String, Object?>{
           'facetId': i.facetId,
@@ -192,7 +214,9 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
       [
         Directive.import('package:flutter_test/flutter_test.dart'),
         Directive.import('package:zuraffa/zuraffa.dart'),
-        Directive.import('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+        Directive.import(
+          'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
+        ),
       ],
       [
         Method((m) {

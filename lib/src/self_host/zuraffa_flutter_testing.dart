@@ -62,7 +62,8 @@ final class ZuraffaFlutterTestingEmitter {
   static const String testPath = 'test/testing/zfa_e2e_driver_test.dart';
 
   /// The driver's widget test.
-  static const String xrayTestPath = 'test/testing/zfa_flutter_xray_driver_test.dart';
+  static const String xrayTestPath =
+      'test/testing/zfa_flutter_xray_driver_test.dart';
 
   /// The facet's test.
   static const String facetTestPath = 'test/testing/hydrate_facet_test.dart';

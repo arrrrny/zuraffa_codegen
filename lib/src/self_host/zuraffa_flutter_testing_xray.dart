@@ -27,32 +27,30 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
             ..modifier = ClassModifier.final$
             ..docs.addAll([
               '/// The live Flutter widget-tree walker and gesture injector '
-              '(zuraffa_flutter#110).',
+                  '(zuraffa_flutter#110).',
               '///',
               '/// Walks the running app\'s widget tree across every route and '
-              '`Overlay`, resolving each contract-addressed node\'s bounds, '
-              'text and state, and injects real pointer gestures and text '
-              'edits so Flutter\'s gesture arena, focus and validation run '
-              'exactly as for a human. Every entry point is a no-op in '
-              '`kReleaseMode`; a release build that does not reference the '
-              'driver tree-shakes it completely.',
+                  '`Overlay`, resolving each contract-addressed node\'s bounds, '
+                  'text and state, and injects real pointer gestures and text '
+                  'edits so Flutter\'s gesture arena, focus and validation run '
+                  'exactly as for a human. Every entry point is a no-op in '
+                  '`kReleaseMode`; a release build that does not reference the '
+                  'driver tree-shakes it completely.',
             ]);
           c
             ..fields.add(
-              Field((f) => f
-                ..name = '_nextPointer'
-                ..type = refer('int')
-                ..docs.addAll(
-                  ['/// Monotonic pointer id, so down/up pairs stay distinct.'],
-                )
-                ..static = true
-                ..assignment = Code('100')),
-            )
-            ..constructors.add(
-              _constructor(
-                constant: true,
+              Field(
+                (f) => f
+                  ..name = '_nextPointer'
+                  ..type = refer('int')
+                  ..docs.addAll([
+                    '/// Monotonic pointer id, so down/up pairs stay distinct.',
+                  ])
+                  ..static = true
+                  ..assignment = Code('100'),
               ),
-            );
+            )
+            ..constructors.add(_constructor(constant: true));
           c.methods.addAll([
             _method(
               'tree',
@@ -94,7 +92,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               required: [_positional('contractId', 'String')],
               docs: [
                 '/// Holds a primary button down through several frames, then '
-                'releases — the live long-press hold (zuraffa_flutter#110).',
+                    'releases — the live long-press hold (zuraffa_flutter#110).',
               ],
               body: r'''
     if (kReleaseMode) return;
@@ -120,8 +118,8 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               ],
               docs: [
                 '/// Types [text] into the editable field behind [contractId] '
-                'through `EditableTextState.userUpdateTextEditingValue`, so '
-                'the field\'s controller and validation run for real.',
+                    'through `EditableTextState.userUpdateTextEditingValue`, so '
+                    'the field\'s controller and validation run for real.',
               ],
               body: r'''
     if (kReleaseMode) return;
@@ -146,7 +144,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               required: [_positional('contractId', 'String')],
               docs: [
                 '/// Scrolls the nearest `Scrollable` so [contractId] is '
-                'visible, via `Scrollable.ensureVisible`.',
+                    'visible, via `Scrollable.ensureVisible`.',
               ],
               body: r'''
     if (kReleaseMode) return;
@@ -167,7 +165,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               async: true,
               docs: [
                 '/// Waits until the scheduler has no frames queued — frame '
-                'settle, never a wall-clock sleep.',
+                    'settle, never a wall-clock sleep.',
               ],
               body: r'''
     if (kReleaseMode) return;
@@ -376,7 +374,9 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
       [
         Directive.import('package:flutter/material.dart'),
         Directive.import('package:flutter_test/flutter_test.dart'),
-        Directive.import('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+        Directive.import(
+          'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
+        ),
       ],
       [
         Method((m) {

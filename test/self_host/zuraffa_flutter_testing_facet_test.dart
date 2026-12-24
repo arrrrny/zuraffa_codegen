@@ -23,36 +23,44 @@ void main() {
       'test/testing/hydrate_facet_test.dart',
     ]) {
       expect(
-        parseString(content: files[path]!, throwIfDiagnostics: false).errors.isEmpty,
+        parseString(
+          content: files[path]!,
+          throwIfDiagnostics: false,
+        ).errors.isEmpty,
         isTrue,
         reason: '$path does not parse',
       );
       expect(
         files[path],
-        contains('// proof.v2 | package:zuraffa_flutter | layer:3 | '
-            'source:zuraffa_core@8.0.0-dev.1'),
+        contains(
+          '// proof.v2 | package:zuraffa_flutter | layer:3 | '
+          'source:zuraffa_core@8.0.0-dev.1',
+        ),
       );
     }
   });
 
-  test('HydrateFacet is a durable task named HydrateFacet with facet identity', () {
-    final facet = emitTesting()['lib/src/testing/hydrate_facet.dart']!;
-    for (final member in <String>[
-      '@ZfaDurableTask',
-      "'HydrateFacet'",
-      'class HydrateFacet',
-      'class HydrateFacetRequest',
-      'class HydrateFacetSummary',
-      'HydrateFacetRefresher',
-      'String facetId',
-      'int configVersion',
-      'ZfaTask<HydrateFacetRequest, HydrateFacetSummary>',
-      'extractIdentity',
-      'phases:',
-    ]) {
-      expect(facet, contains(member), reason: 'the facet is missing $member');
-    }
-  });
+  test(
+    'HydrateFacet is a durable task named HydrateFacet with facet identity',
+    () {
+      final facet = emitTesting()['lib/src/testing/hydrate_facet.dart']!;
+      for (final member in <String>[
+        '@ZfaDurableTask',
+        "'HydrateFacet'",
+        'class HydrateFacet',
+        'class HydrateFacetRequest',
+        'class HydrateFacetSummary',
+        'HydrateFacetRefresher',
+        'String facetId',
+        'int configVersion',
+        'ZfaTask<HydrateFacetRequest, HydrateFacetSummary>',
+        'extractIdentity',
+        'phases:',
+      ]) {
+        expect(facet, contains(member), reason: 'the facet is missing $member');
+      }
+    },
+  );
 
   test('the facet test pins build and the phase wire round trip', () {
     final test = emitTesting()['test/testing/hydrate_facet_test.dart']!;
