@@ -95,5 +95,21 @@ void main() {
       expect(vm, contains("'vm-service',"));
       expect(vm, contains("'kernel-worker',"));
     });
+
+    test('names the ext.zuraffa and ext.flutter extensions when none is found', () {
+      expect(
+        vm,
+        contains(
+          "'the VM reports no Flutter isolate (\$isolates): start the app in '",
+        ),
+      );
+      expect(
+        vm,
+        contains(
+          "'debug mode so its main isolate registers ext.zuraffa.* or '",
+        ),
+      );
+      expect(vm, contains("'ext.flutter.*',"));
+    });
   });
 }
