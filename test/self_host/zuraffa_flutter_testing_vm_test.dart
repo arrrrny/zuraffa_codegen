@@ -23,6 +23,23 @@ void main() {
       expect(vm, contains("'ext.zuraffa.\$extension',"));
     });
 
+    // A mutation survivor (issue #1637): the mutant `builtin.list.clear_0`
+    // emptied the `call` method's optional parameter list and the suite still
+    // passed — nothing asserted the request map the driver forwards to the
+    // extension. Pin the optional signature so the mutant dies.
+    test('call takes the optional request map with its empty default', () {
+      expect(
+        vm,
+        contains(
+          'Future<Map<String, Object?>> call(\n'
+          '    String extension, [\n'
+          '    Map<String, Object?> request = const <String, Object?>{},\n'
+          '  ]) async {',
+        ),
+        reason: 'the call signature must accept the optional request map',
+      );
+    });
+
     // Issue 1445 finding 5: the RPCError retry must bind to the intended
     // isolate. Re-discovering and replaying onto whatever the inventory now
     // selects could land a mutating command on a different app instance after
