@@ -56,6 +56,34 @@ void main() {
       },
     );
 
+    test(
+      'declares taskName and timeout as named parameters of waitForTaskIdle',
+      () {
+        // The channel driver's `waitForTaskIdle` exposes `taskName` and `timeout`
+        // as named optional parameters. Emptying the `optional:` list that builds
+        // them (builtin.list.clear_0) drops both parameters while the body keeps
+        // referencing `taskName`/`timeout` — a compile error the substring-only
+        // body assertions never notice. Pin the signature so the change cannot
+        // pass silently. The match is scoped to `ZfaE2eChannelDriver` (not the
+        // `ZfaE2eDriver` interface, which is untouched by this mutant) so the
+        // assertion actually grades the mutated file.
+        // (Mutation survivor:
+        // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:207,
+        // builtin.list.clear_0 — issue #1595.)
+        final channel = api.substring(
+          api.indexOf('abstract base class ZfaE2eChannelDriver'),
+        );
+        final signature = RegExp(
+          r'waitForTaskIdle\(([\s\S]*?)\)\s*async',
+        ).firstMatch(channel);
+        expect(signature, isNotNull, reason: 'the emitted waitForTaskIdle method');
+        final params = signature!.group(1)!;
+        expect(params, contains('String? taskName'));
+        expect(params, contains('Duration timeout'));
+        expect(params, contains('const Duration(seconds: 30)'));
+      },
+    );
+
     test('surfaces the app failure wire as a typed exception', () {
       expect(api, contains('Map<String, Object?> _success('));
       expect(api, contains("final failure = answer['failure'];"));
