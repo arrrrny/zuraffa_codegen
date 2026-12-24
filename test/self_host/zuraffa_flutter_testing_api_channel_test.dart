@@ -86,6 +86,7 @@ void main() {
         orElse: () => fail('_timeout lost its optional "detail" parameter'),
       );
       expect(detail.type?.toSource(), 'String?');
+      expect(detail.isOptional, isTrue);
     });
   });
 }
