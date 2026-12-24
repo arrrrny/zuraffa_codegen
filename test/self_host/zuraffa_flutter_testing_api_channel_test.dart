@@ -47,6 +47,23 @@ void main() {
       expect(api, contains("'queryParameters': queryParameters,"));
     });
 
+    test('declares route as a required positional parameter of navigate', () {
+      // The emitted signature is the contract navigate's body depends on:
+      // emptying the `required:` list drops the `route` parameter the body
+      // encodes, and a body-only assertion would not notice. Pin the
+      // signature itself so the change cannot pass silently. (Mutation
+      // survivor: builtin.list.clear_0 on the `required:` list of the
+      // `navigate` method.)
+      final signature = RegExp(r'Future<void> navigate\(([^)]*)\)\s*async')
+          .firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted navigate method');
+      final params = signature!.group(1)!.trim();
+      expect(params, startsWith('String route,'));
+      expect(params, isNot(contains('String? route')));
+      expect(params, contains('Map<String, String> pathParameters'));
+      expect(params, contains('Map<String, String> queryParameters'));
+    });
+
     test(
       'waits for durable task idle and turns its timeout into diagnostics',
       () {
