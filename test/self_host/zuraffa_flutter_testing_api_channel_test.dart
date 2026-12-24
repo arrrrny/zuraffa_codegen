@@ -61,5 +61,22 @@ void main() {
       expect(api, contains("final failure = answer['failure'];"));
       expect(api, contains('throw ZfaE2eFailure(operation, failure);'));
     });
+
+    test(
+      'carries the _timeout docs: diagnostics never replace the failure',
+      () {
+        expect(api, contains('/// Collects the live state a timeout reports.'));
+        expect(
+          api,
+          contains(
+            '/// Best effort by design: a probe failing while we explain a',
+          ),
+        );
+        expect(
+          api,
+          contains('/// failure must never replace the failure itself.'),
+        );
+      },
+    );
   });
 }
