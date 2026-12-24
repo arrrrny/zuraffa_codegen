@@ -59,7 +59,22 @@ void main() {
     test('surfaces the app failure wire as a typed exception', () {
       expect(api, contains('Map<String, Object?> _success('));
       expect(api, contains("final failure = answer['failure'];"));
-      expect(api, contains('throw ZfaE2eFailure(operation, failure);'));
+      // The channel driver's own `_success`, pinned by its signature: the
+      // UI backend ships an equivalent `_answer` helper, and a loose
+      // `contains('throw ZfaE2eFailure(operation, failure);')` matched that
+      // other site, so a swapped-argument mutant in the channel driver
+      // survived (issue #1603).
+      expect(
+        api,
+        contains('''
+  Map<String, Object?> _success(String operation, Map<String, Object?> answer) {
+    final failure = answer['failure'];
+    if (failure is Map<String, Object?>) {
+      throw ZfaE2eFailure(operation, failure);
+    }
+    return answer;
+  }'''),
+      );
     });
   });
 }
