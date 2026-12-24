@@ -17,9 +17,7 @@
 # its tree, and then killing every survivor it brings in.
 #
 lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
-lib/src/app/xray_seam_factory.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_seam_factory_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
-lib/src/app/xray_test_client_transport_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_transport_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_suite_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_suite_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_ui_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_ui_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_wire_helpers.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_wire_helpers_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
@@ -50,7 +48,6 @@ lib/src/core/builder/factories/di_bootstrap_runtime_emitters.dart	widening backl
 lib/src/core/builder/factories/durable_storage_class_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_container_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_engine_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
-lib/src/core/builder/factories/durable_storage_factory.dart	widening backlog: 142 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_task_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)

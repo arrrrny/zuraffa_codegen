@@ -155,8 +155,11 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// `lib/tdd_verify_waiver.dart` is a new part of the already-exempt
 /// `lib/tdd_verify.dart` library, so the entry is bookkeeping exactly like the
 /// #1160 pair above and the sweep grades none of it. Entry count 71 -> 72, the
-/// same survivor backlog.
-const int mutationBacklogBudget = 72;
+/// same survivor backlog. #1453 then promoted the xray seam batch
+/// (xray_seam_factory, xray_test_client_transport_emitter,
+/// durable_storage_factory) once their mutants were killed, so entry count
+/// 72 -> 69 and the constant follows to 69.
+const int mutationBacklogBudget = 69;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
