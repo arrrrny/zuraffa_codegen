@@ -61,5 +61,23 @@ void main() {
       expect(api, contains("final failure = answer['failure'];"));
       expect(api, contains('throw ZfaE2eFailure(operation, failure);'));
     });
+
+    test('declares _timeout operation and timeout as required positional parameters', () {
+      // The emitted signature is the contract this method's body
+      // depends on: emptying the `required:` list would drop the
+      // parameters the body uses, and a body-only assertion would not
+      // notice. Pin the signature itself so the change cannot pass
+      // silently. (Mutation survivor: builtin.list.clear_0 on the
+      // `required:` list of the `_timeout` method.)
+      final signature = RegExp(
+        r'Future<ZfaE2eTimeout> _timeout\(([\s\S]*?)\)\s*async',
+      ).firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted _timeout method');
+      final params = signature!.group(1)!;
+      expect(params, contains('String operation'));
+      expect(params, contains('Duration timeout'));
+      expect(params, isNot(contains('String? operation')));
+      expect(params, isNot(contains('Duration? timeout')));
+    });
   });
 }
