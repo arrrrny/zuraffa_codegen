@@ -84,6 +84,29 @@ void main() {
       },
     );
 
+    test(
+      'waitForTaskIdle names the operation after the task in its timeout',
+      () {
+        // The operation name a timeout reports must carry the task when one
+        // was given and drop the parentheses when it was not. Mutant
+        // builtin.op.eq_0 inverted this ternary (== null -> != null) and the
+        // suite passed silently, so the emitted expression is pinned
+        // directly: the flipped form must not appear and both timeout
+        // branches build the name the same way (issue #1599).
+        const correct =
+            r"waitForTaskIdle${taskName == null ? '' : '($taskName)'}";
+        const flipped =
+            r"waitForTaskIdle${taskName != null ? '' : '($taskName)'}";
+        expect(api, contains(correct));
+        expect(api, isNot(contains(flipped)));
+        expect(
+          RegExp(RegExp.escape(correct)).allMatches(api).length,
+          greaterThanOrEqualTo(2),
+          reason: 'both timeout branches name the operation the same way',
+        );
+      },
+    );
+
     test('surfaces the app failure wire as a typed exception', () {
       expect(api, contains('Map<String, Object?> _success('));
       expect(api, contains("final failure = answer['failure'];"));
