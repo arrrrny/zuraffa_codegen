@@ -58,6 +58,7 @@ final class DeclaredTask {
     required this.phases,
     this.retryPolicy,
     this.durableGuard,
+    this.phaseWrapper,
   });
 
   final String name;
@@ -65,6 +66,19 @@ final class DeclaredTask {
   final List<String> identityFields;
   final List<DurablePhase> phases;
   final DurableInvocation? retryPolicy;
+
+  /// A public generic function in the annotated library the emitter wraps
+  /// every phase's execute closure with, or null for none (issue #1760).
+  ///
+  /// The function must be generic over the phase's input and output types (two
+  /// type parameters, the phase input and the phase output), taking the inner
+  /// execute closure (a function from the phase input and phase runtime to a
+  /// Future result) plus the phase scope, and returning a Future result, so
+  /// the emitter can instantiate it per phase and the generated closure
+  /// matches the kernel's execute context. It is how a consumer injects
+  /// cross-cutting phase behavior (the ScrapeRun tracker) without a hand-built
+  /// `ZfaTask` literal.
+  final String? phaseWrapper;
 
   /// The WAL + idempotency guard a phase's metadata turned on, if any.
   ///
