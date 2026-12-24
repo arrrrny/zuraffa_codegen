@@ -7,7 +7,9 @@ lib/src/app/app_manifest.dart 42
 lib/src/app/app_manifest_parsing.dart 68
 lib/src/app/pubspec_merge.dart 81
 lib/src/app/xray_extension_registrar_emitter.dart 6
+lib/src/app/xray_seam_factory.dart 10
 lib/src/app/xray_state_emitter.dart 1
+lib/src/app/xray_test_client_transport_emitter.dart 8
 lib/src/app/xray_test_fixtures.dart 6
 lib/src/app/zfa_json.dart 48
 lib/src/ci/ci_scaffold.dart 137
@@ -37,6 +39,7 @@ lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 17
 lib/src/core/builder/factories/di_bootstrap_specs.dart 0
 lib/src/core/builder/factories/durable_fan_out_helpers.dart 31
 lib/src/core/builder/factories/durable_specs.dart 51
+lib/src/core/builder/factories/durable_storage_factory.dart 10
 lib/src/core/builder/factories/durable_usecase_factory.dart 39
 lib/src/core/builder/factories/durable_usecase_helpers.dart 54
 lib/src/core/builder/factories/identity_expression_inspector.dart 31
