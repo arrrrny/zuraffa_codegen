@@ -29,9 +29,10 @@ void main() {
       // cancelAll must not lose the original scheduled failure: the cancelAll
       // is isolated and the original error is what propagates.
       final guardIdx = norm.indexOf(
-        'try { await scheduler.cancelAll(effectiveContext); } on Object {',
+        'try { final cancelResult = await scheduler.cancelAll(',
       );
       expect(guardIdx, greaterThanOrEqualTo(0));
+      expect(norm.indexOf('if (cancelResult.isErr)'), greaterThan(guardIdx));
       expect(
         norm.indexOf('throw scheduled.errorOrNull!;'),
         greaterThan(guardIdx),

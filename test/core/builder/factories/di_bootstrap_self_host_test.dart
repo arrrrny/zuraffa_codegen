@@ -1102,8 +1102,9 @@ final class ZuraffaBootstrap {
       try {
         await _teardownModules(startedModules, hydratedAdapters, closeStorage);
       } on Object {
-        // Isolated: a failing teardown must not skip the typed Err;
-        // the resources were released as far as they could be.
+        // Isolated: the startup failure below is reported as Err; a
+        // teardown failure must not replace it with a raw error outside
+        // the Err contract.
       }
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),

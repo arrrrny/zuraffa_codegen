@@ -312,10 +312,7 @@ void main() {
       );
 
       final failed = source.indexOf('if (scheduled.isErr) {');
-      final cancel = source.indexOf(
-        'await scheduler.cancelAll(effectiveContext);',
-        failed,
-      );
+      final cancel = source.indexOf('withoutCancellation', failed);
       final thrown = source.indexOf('throw scheduled.errorOrNull!;', failed);
       expect(failed, isNonNegative);
       expect(cancel, greaterThan(failed));
@@ -348,10 +345,7 @@ void main() {
         'if (moduleSchedulesRegistered) {',
         outerCatch,
       );
-      final cancel = source.indexOf(
-        'await backgroundScheduler?.cancelAll(effectiveContext);',
-        outerCatch,
-      );
+      final cancel = source.indexOf('withoutCancellation', outerCatch);
       final teardown = source.indexOf(
         'await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
         outerCatch,
@@ -380,10 +374,7 @@ void main() {
         '_runContext.withoutCancellation()',
         dispose,
       );
-      final cancel = source.indexOf(
-        'await scheduler.cancelAll(cleanupContext);',
-        dispose,
-      );
+      final cancel = source.indexOf('withoutCancellation', dispose);
       final drain = source.indexOf('drainStartedAt', dispose);
       expect(cleanup, greaterThanOrEqualTo(0));
       expect(cleanup, lessThan(cancel));
@@ -437,10 +428,13 @@ void main() {
         expect(
           region,
           contains(
-            'try { await backgroundScheduler?.cancelAll(effectiveContext); '
-            '} on Object {',
+            'final cancelResult = await backgroundScheduler?.cancelAll(',
           ),
         );
+        expect(region, contains('effectiveContext.withoutCancellation()'));
+        expect(region, contains('if (cancelResult.isErr)'));
+        expect(region, contains('throw cancelResult.errorOrNull!;'));
+        expect(region, contains('} on Object {'));
         // _teardownModules is isolated the same way and still runs.
         expect(
           region,

@@ -131,8 +131,12 @@ void main() {
       // one, and the cancelAll Result is handled (Err isolated) rather
       // than discarded or allowed to escape.
       expect(region, contains('_runContext.withoutCancellation()'));
-      expect(region, contains('await scheduler.cancelAll(cleanupContext)'));
-      expect(region, contains('if (cancelled.isErr)'));
+      expect(
+        region,
+        contains('final cancelResult = await scheduler.cancelAll('),
+      );
+      expect(region, contains('if (cancelResult.isErr)'));
+      expect(region, contains('throw cancelResult.errorOrNull!;'));
       // The live context is no longer passed to cancelAll in dispose.
       expect(region, isNot(contains('scheduler.cancelAll(_runContext)')));
     });
