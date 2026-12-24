@@ -199,6 +199,26 @@ void main() {
       },
     );
 
+    test('waitForTaskIdle rethrows non-timeout failures and converts only the timeout', () {
+      // Mutation survivor: builtin.op.neq_0 on
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:226
+      // flipped `!=` to `==`. With `==`, every failure BUT the timeout
+      // would be converted into a ZfaE2eTimeout and the real failure
+      // swallowed. Pin the emitted catch clause so the swapped operator
+      // cannot pass silently. (The #1603 lesson: a loose `contains`
+      // matched another site — this is the only `failure.code`
+      // comparison in the emitted driver, and the pair of pins is what
+      // kills the mutant.)
+      expect(
+        api,
+        contains("if (failure.code != 'xray.task.timeout') rethrow;"),
+      );
+      expect(
+        api,
+        isNot(contains("if (failure.code == 'xray.task.timeout') rethrow;")),
+      );
+    });
+
     test('declares taskName and timeout as named parameters of waitForTaskIdle', () {
       // The channel driver's `waitForTaskIdle` exposes `taskName` and `timeout`
       // as named optional parameters. Emptying the `optional:` list that builds
