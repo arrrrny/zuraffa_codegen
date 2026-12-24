@@ -35,16 +35,159 @@ void main() {
       expect(api, contains('decoded.add(descriptor.decode(value));'));
     });
 
+    test('rejects a record whose value is not an object', () {
+      // Mutation survivor: builtin.if_0 negated the guard at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:132
+      // (`value is! Map<String, Object?>` -> `!(value is! ...)`), which
+      // throws on every valid value and lets a non-object reach
+      // descriptor.decode while the old substring assertions still matched
+      // the negated form. Pin the exact emitted guard and its protocol
+      // error, and forbid the negated form (issue #1586).
+      expect(
+        api,
+        contains('''
+      final value = record['value'];
+      if (value is! Map<String, Object?>) {
+        throw ZfaE2eProtocolError(
+          'query',
+          answer,
+          detail: 'a record carries no "value" object',
+        );
+      }
+      decoded.add(descriptor.decode(value));'''),
+      );
+      expect(api, isNot(contains('if (!(value is! Map<String, Object?>))')));
+    });
+
     test('dispatches an intent name or an already-built request', () {
       expect(api, contains('} else if (intent is String) {'));
       expect(api, contains("'intent': intent,"));
-      expect(api, contains('throw ArgumentError.value('));
+      // Mutation survivor: builtin.function.arg4_0 swapped the first two
+      // arguments of this ArgumentError.value, making the string
+      // `'intent'` the invalid value and `intent` the parameter name. The
+      // loose `throw ArgumentError.value(` assertion passed through it, so
+      // pin the exact emitted call: invalidValue is `intent`, the name is
+      // `'intent'` (issue #1590).
+      expect(
+        api,
+        contains('''
+      throw ArgumentError.value(
+        intent,
+        'intent',
+        'is not an intent name or a wire request map',
+      );'''),
+      );
+      // A swapped-argument mutant (builtin.function.arg2_0) rewrote the
+      // forwarded dispatch call to `call( request),'dispatch')` and the suite
+      // still passed: none of the assertions above reach the line that hands
+      // the request to [call]. Pin the emitted return verbatim — the
+      // extension name first, the request map second, one [call] — so the
+      // swap can no longer pass silently (issue #1592).
+      expect(
+        api,
+        contains(
+          "return _success('dispatch', await call('dispatch', request));",
+        ),
+      );
+    });
+
+    test('takes an already-built map intent as the request itself', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:158. The
+      // map-intent guard was negated to
+      // `if (!(intent is Map<String, Object?>)) {` and the old substring
+      // assertions (the `else if` branch and the throw) still passed. Pin the
+      // guard itself and reject its negation so the flip cannot survive.
+      expect(api, contains('if (intent is Map<String, Object?>) {'));
+      expect(api, isNot(contains('if (!(intent is Map<String, Object?>)) {')));
+    });
+
+    test('declares dispatch arguments as an optional named parameter with a '
+        'default', () {
+      // Mutation survivor: builtin.list.clear_0 on the `optional:` list
+      // of the `dispatch` method at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:149.
+      // Emptying the list drops the named `arguments` parameter the
+      // body reads, yet the body-only assertions above still pass. Pin
+      // the emitted signature itself so the change cannot pass silently.
+      expect(
+        api,
+        contains('''
+  @override
+  Future<Map<String, Object?>> dispatch(
+    Object intent, {
+    Map<String, Object?> arguments = const <String, Object?>{},
+  }) async {'''),
+      );
+    });
+
+    test('declares dispatch intent as a required positional parameter', () {
+      // The emitted signature is the contract this method's body depends
+      // on: emptying the `required:` list would drop the `intent`
+      // parameter the body reads, and the body-only assertions above
+      // would not notice. Pin the signature itself so the change cannot
+      // pass silently. (Mutation survivor: builtin.list.clear_0 on the
+      // `required:` list of the `dispatch` method.)
+      final signature = RegExp(
+        r'Future<Map<String, Object\?>> dispatch\(([^)]*)\)\s*async',
+      ).firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted dispatch method');
+      final params = signature!.group(1)!;
+      expect(params, contains('Object intent'));
+      expect(params, isNot(contains('Object? intent')));
     });
 
     test('navigates by name with path and query parameters', () {
       expect(api, contains("'name': route,"));
       expect(api, contains("'pathParameters': pathParameters,"));
       expect(api, contains("'queryParameters': queryParameters,"));
+    });
+
+    test('declares navigate path and query parameters as optional named', () {
+      // The emitted signature is the contract the body relies on: emptying
+      // the `optional:` list drops both named parameters while the body
+      // still references them, and the body-only assertions above would
+      // not notice. Pin the concrete `navigate` signature so the change
+      // cannot pass silently. (Mutation survivor: builtin.list.clear_0 on
+      // the `optional:` list of the `navigate` method, issue #1594.)
+      final channel = api.substring(
+        api.indexOf('abstract base class ZfaE2eChannelDriver'),
+      );
+      final signature = RegExp(r'Future<void> navigate\(([\s\S]*?)\)\s*async')
+          .firstMatch(channel);
+      expect(signature, isNotNull, reason: 'the emitted navigate method');
+      final params = signature!.group(1)!;
+      expect(params, contains('String route'));
+      expect(params, contains('String route, {'));
+      expect(
+        params,
+        contains(
+          'Map<String, String> pathParameters = const <String, String>{}',
+        ),
+      );
+      expect(
+        params,
+        contains(
+          'Map<String, String> queryParameters = const <String, String>{}',
+        ),
+      );
+    });
+
+    test('declares route as a required positional parameter of navigate', () {
+      // The emitted signature is the contract navigate's body depends on:
+      // emptying the `required:` list drops the `route` parameter the body
+      // encodes, and a body-only assertion would not notice. Pin the
+      // signature itself so the change cannot pass silently. (Mutation
+      // survivor: builtin.list.clear_0 on the `required:` list of the
+      // `navigate` method.)
+      final signature = RegExp(r'Future<void> navigate\(([^)]*)\)\s*async')
+          .firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted navigate method');
+      final params = signature!.group(1)!.trim();
+      expect(params, startsWith('String route,'));
+      expect(params, isNot(contains('String? route')));
+      expect(params, contains('Map<String, String> pathParameters'));
+      expect(params, contains('Map<String, String> queryParameters'));
     });
 
     test(
@@ -74,6 +217,106 @@ void main() {
         api,
         isNot(contains("if (failure.code == 'xray.task.timeout') rethrow;")),
       );
+    });
+
+    test('declares taskName and timeout as named parameters of waitForTaskIdle', () {
+      // The channel driver's `waitForTaskIdle` exposes `taskName` and `timeout`
+      // as named optional parameters. Emptying the `optional:` list that builds
+      // them (builtin.list.clear_0) drops both parameters while the body keeps
+      // referencing `taskName`/`timeout` — a compile error the substring-only
+      // body assertions never notice. Pin the signature so the change cannot
+      // pass silently. The match is scoped to `ZfaE2eChannelDriver` (not the
+      // `ZfaE2eDriver` interface, which is untouched by this mutant) so the
+      // assertion actually grades the mutated file.
+      // (Mutation survivor:
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:207,
+      // builtin.list.clear_0 — issue #1595.)
+      final channel = api.substring(
+        api.indexOf('abstract base class ZfaE2eChannelDriver'),
+      );
+      final signature = RegExp(r'waitForTaskIdle\(([\s\S]*?)\)\s*async')
+          .firstMatch(channel);
+      expect(
+        signature,
+        isNotNull,
+        reason: 'the emitted waitForTaskIdle method',
+      );
+      final params = signature!.group(1)!;
+      expect(params, contains('String? taskName'));
+      expect(params, contains('Duration timeout'));
+      expect(params, contains('const Duration(seconds: 30)'));
+    });
+
+    test(
+      'waitForTaskIdle names its operation with the task in parentheses only '
+      'when a task name is given',
+      () {
+        // Mutation survivor: builtin.op.eq_0 on the operation string at
+        // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:228
+        // (and :235). The template inverted `taskName == null` to
+        // `taskName != null`, which swapped the suffix in both directions and
+        // still passed the old substring assertions. Pin the exact emitted
+        // template in both directions: the original present, and the inverted
+        // form absent, so no subset of the flip can pass silently.
+        expect(
+          api,
+          contains(
+            r"'waitForTaskIdle${taskName == null ? '' : '($taskName)'}'",
+          ),
+        );
+        expect(
+          api,
+          isNot(
+            contains(
+              r"'waitForTaskIdle${taskName != null ? '' : '($taskName)'}'",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'waitForTaskIdle names the operation after the task in its timeout',
+      () {
+        // The operation name a timeout reports must carry the task when one
+        // was given and drop the parentheses when it was not. Mutant
+        // builtin.op.eq_0 inverted this ternary (== null -> != null) and the
+        // suite passed silently, so the emitted expression is pinned
+        // directly: the flipped form must not appear and both timeout
+        // branches build the name the same way (issue #1599).
+        const correct =
+            r"waitForTaskIdle${taskName == null ? '' : '($taskName)'}";
+        const flipped =
+            r"waitForTaskIdle${taskName != null ? '' : '($taskName)'}";
+        expect(api, contains(correct));
+        expect(api, isNot(contains(flipped)));
+        expect(
+          RegExp(RegExp.escape(correct)).allMatches(api).length,
+          greaterThanOrEqualTo(2),
+          reason: 'both timeout branches name the operation the same way',
+        );
+      },
+    );
+
+    test('waitForTaskIdle defaults its timeout to thirty seconds', () {
+      // Mutation survivor: builtin.number.negative_0 flipped the default
+      // timeout at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:212 from
+      // `const Duration(seconds: 30)` to `-30` and the suite passed silently.
+      // The abstract driver emits the same default into the same generated
+      // file, so a bare contains('Duration(seconds: 30)') still matches that
+      // other site under the mutation; pin the channel driver's own emitted
+      // signature and forbid the negated form (issue #1596).
+      expect(
+        api,
+        contains('''
+  @override
+  Future<void> waitForTaskIdle({
+    String? taskName,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {'''),
+      );
+      expect(api, isNot(contains('const Duration(seconds: -30)')));
     });
 
     test('surfaces the app failure wire as a typed exception', () {
@@ -114,5 +357,22 @@ void main() {
       expect(params, isNot(contains('String? operation')));
       expect(params, isNot(contains('Duration? timeout')));
     });
+
+    test(
+      'carries the _timeout docs: diagnostics never replace the failure',
+      () {
+        expect(api, contains('/// Collects the live state a timeout reports.'));
+        expect(
+          api,
+          contains(
+            '/// Best effort by design: a probe failing while we explain a',
+          ),
+        );
+        expect(
+          api,
+          contains('/// failure must never replace the failure itself.'),
+        );
+      },
+    );
   });
 }
