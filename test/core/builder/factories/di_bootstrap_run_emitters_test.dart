@@ -53,6 +53,7 @@ void main() {
     test('a kernel without the port emits no scheduler parameter (#1166)', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.51',
       );
 
       expect(source, isNot(contains('backgroundScheduler')));
@@ -393,9 +394,10 @@ void main() {
       },
     );
 
-    test('the current kernel emits no module registration wiring', () {
+    test('a kernel before the module registrations emits no module registration wiring', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.60',
       );
 
       expect(source, isNot(contains('moduleBuilder.taskRegistrars')));
