@@ -157,6 +157,16 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       executeMethod: method.name,
       compensateMethod: compensate?.name,
       compensatePendingMethod: compensatePending?.name,
+      // A private @ZfaPhase method cannot be called from the generated library
+      // (library privacy), so the emitter routes it through a same-library
+      // wrapper appended to the annotated library (issue #1760).
+      executeWrapper: DurableDdaPlugin._wrapperName(node.name, method.name),
+      compensateWrapper: compensate == null
+          ? null
+          : DurableDdaPlugin._wrapperName(node.name, compensate.name),
+      compensatePendingWrapper: compensatePending == null
+          ? null
+          : DurableDdaPlugin._wrapperName(node.name, compensatePending.name),
       call: DurablePhaseCall.phaseRuntime,
       memoized: memoized,
       fanOut: fanOut,

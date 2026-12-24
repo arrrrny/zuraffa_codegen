@@ -16,6 +16,7 @@ Code _taskBody({
   required bool lineage,
   DurableInvocation? retryPolicy,
   UseCaseDurableGuardSpec? durableGuard,
+  String? phaseWrapper,
 }) {
   return Code.scope((a) {
     final retryPolicyRef = refer('ZfaTaskRetryPolicy', SpecUrls.zuraffaCore);
@@ -35,6 +36,7 @@ Code _taskBody({
           injected: injected,
           identityFields: identityFields,
           durableGuard: durableGuard,
+          phaseWrapper: phaseWrapper,
         ),
     ].join('\n');
     return '''
@@ -67,19 +69,31 @@ String _durablePhase(
   required Map<String, String> injected,
   required List<String> identityFields,
   UseCaseDurableGuardSpec? durableGuard,
+  String? phaseWrapper,
 }) {
   final inRef = refer(phase.inputType, typeImports[phase.inputType]);
   final outRef = refer(phase.outputType, typeImports[phase.outputType]);
   final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
   final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
   final resolved = resolvedPhaseCall(phase, injected, identityFields);
-  final execute = _executeExpression(
+  var execute = _executeExpression(
     a,
     phase,
     typeImports: typeImports,
     resolved: resolved,
     durableGuard: durableGuard,
   );
+  // The phase-wrap extension (issue #1760): when the task declares a
+  // phaseWrapper, every execute closure is wrapped in a call to that public
+  // generic function, instantiated per phase, so a consumer can inject
+  // cross-cutting phase behavior (the ScrapeRun tracker) without a hand-built
+  // ZfaTask literal. The wrapper receives the inner closure and the phase
+  // scope, exactly as the kernel calls the phase.
+  if (phaseWrapper != null) {
+    execute =
+        '(stepInput, runtime) => '
+        '${a(refer(phaseWrapper))}<${a(inRef)}, ${a(outRef)}>($execute, stepInput, runtime)';
+  }
   final compensate = phase.compensateMethod == null
       ? ''
       : _compensateExpression(phase, resolved.call);
@@ -146,7 +160,9 @@ String _executeExpression(
     ...resolved.arguments,
     ..._conventionTail(resolved.call, 'runtime'),
   ].join(', ');
-  final call = '$service.$method($arguments)';
+  final call = phase.executeWrapper != null
+      ? '${phase.executeWrapper}($service, $arguments)'
+      : '$service.$method($arguments)';
   final outType = phase.outputType;
   final outRef = refer(outType, typeImports[outType]);
   final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
@@ -286,11 +302,12 @@ String _compensatePendingExpression(DurablePhase phase, DurablePhaseCall call) {
     'pendingInput',
     ..._conventionTail(call, 'runtime', idempotencySuffix: 'compensatePending'),
   ].join(', ');
+  final target = phase.compensatePendingWrapper != null
+      ? '${phase.compensatePendingWrapper}(${phase.serviceField}, $arguments)'
+      : '${phase.serviceField}.${phase.compensatePendingMethod}($arguments)';
   return '''
         compensatePending: (pendingInput, runtime) =>
-            ${phase.serviceField}.${phase.compensatePendingMethod}(
-              $arguments,
-            ),''';
+            $target,''';
 }
 
 /// The `compensate` closure of one phase.
@@ -299,11 +316,12 @@ String _compensateExpression(DurablePhase phase, DurablePhaseCall call) {
     'committedOutput',
     ..._conventionTail(call, 'runtime', idempotencySuffix: 'compensate'),
   ].join(', ');
+  final target = phase.compensateWrapper != null
+      ? '${phase.compensateWrapper}(${phase.serviceField}, $arguments)'
+      : '${phase.serviceField}.${phase.compensateMethod}($arguments)';
   return '''
         compensate: (committedOutput, runtime) =>
-            ${phase.serviceField}.${phase.compensateMethod}(
-              $arguments,
-            ),''';
+            $target,''';
 }
 
 /// The convention's own trailing argument(s) for [call].
