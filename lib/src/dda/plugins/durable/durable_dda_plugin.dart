@@ -467,22 +467,28 @@ class DurableDdaPlugin extends DdaPlugin {
     final missing = <MapEntry<String, String>>[];
     final seen = <String>{};
     for (final phase in task.phases) {
-      final methodName = phase.executeWrapper != null
-          ? phase.executeMethod
-          : phase.compensateWrapper != null
-          ? phase.compensateMethod
-          : phase.compensatePendingWrapper != null
-          ? phase.compensatePendingMethod
-          : null;
-      if (methodName == null) continue;
-      final wrapper = _wrapperName(node.name, methodName)!;
-      if (seen.contains(wrapper)) continue;
-      seen.add(wrapper);
-      final method = node.method(methodName);
-      if (method == null) continue;
-      missing.add(
-        MapEntry(wrapper, _wrapperSource(node.name, methodName, method)),
-      );
+      // Every non-null wrapper per phase: a phase with a private execute AND a
+      // private compensate (or compensatePending) needs both companions — the
+      // generated use case calls each one, so dropping the second is an
+      // undefined-method in the emitted package (issue #1760).
+      final roles = <(String?, String?)>[
+        (phase.executeWrapper, phase.executeMethod),
+        (phase.compensateWrapper, phase.compensateMethod),
+        (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+      ];
+      for (final role in roles) {
+        final wrapper = role.$1;
+        if (wrapper == null) continue;
+        final methodName = role.$2!;
+        final wrapperName = _wrapperName(node.name, methodName)!;
+        if (seen.contains(wrapperName)) continue;
+        seen.add(wrapperName);
+        final method = node.method(methodName);
+        if (method == null) continue;
+        missing.add(
+          MapEntry(wrapperName, _wrapperSource(node.name, methodName, method)),
+        );
+      }
     }
     if (missing.isEmpty) return const <FileOperation>[];
     final existing = fileSystem!.readSync(origin);

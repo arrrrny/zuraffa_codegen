@@ -180,10 +180,38 @@ class DecoratorDispatcher {
         }
       }
     }
+    // Companion appends are one per file: several nodes in one annotated file
+    // each needing a same-library shim would otherwise emit one append op per
+    // declaration on the same path, and the transaction rejects a batch with
+    // two operations on one path (`duplicate operation in one batch`). Merge
+    // them into a single append — concatenated content, one previousContent
+    // read — identical to applying the appends in order (issue #1760).
+    final companionsByPath = <String, List<FileOperation>>{};
+    for (final companion in companionOperations) {
+      (companionsByPath[companion.path] ??= <FileOperation>[]).add(companion);
+    }
+    final mergedCompanions = <FileOperation>[];
+    for (final entry in companionsByPath.entries) {
+      final companions = entry.value;
+      final appends = companions
+          .where((c) => c.type == FileOperationType.append)
+          .toList();
+      if (appends.length == companions.length && appends.length > 1) {
+        mergedCompanions.add(
+          FileOperation.append(
+            path: entry.key,
+            previousContent: appends.first.previousContent!,
+            content: appends.map((c) => c.content!).join(),
+          ),
+        );
+      } else {
+        mergedCompanions.addAll(companions);
+      }
+    }
     return DispatchResult(
       results: results,
       undispatched: undispatched,
-      companionOperations: companionOperations,
+      companionOperations: mergedCompanions,
     );
   }
 }
