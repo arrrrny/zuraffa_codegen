@@ -1099,7 +1099,12 @@ final class ZuraffaBootstrap {
       );
     } on Object catch (error, stackTrace) {
       taskRunnerForTeardown?.dispose();
-      await _teardownModules(startedModules, hydratedAdapters, closeStorage);
+      try {
+        await _teardownModules(startedModules, hydratedAdapters, closeStorage);
+      } on Object {
+        // Isolated: a failing teardown must not skip the typed Err;
+        // the resources were released as far as they could be.
+      }
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
       );
