@@ -35,6 +35,30 @@ void main() {
       expect(api, contains('decoded.add(descriptor.decode(value));'));
     });
 
+    test('rejects a record whose value is not an object', () {
+      // Mutation survivor: builtin.if_0 negated the guard at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:132
+      // (`value is! Map<String, Object?>` -> `!(value is! ...)`), which
+      // throws on every valid value and lets a non-object reach
+      // descriptor.decode while the old substring assertions still matched
+      // the negated form. Pin the exact emitted guard and its protocol
+      // error, and forbid the negated form (issue #1586).
+      expect(
+        api,
+        contains('''
+      final value = record['value'];
+      if (value is! Map<String, Object?>) {
+        throw ZfaE2eProtocolError(
+          'query',
+          answer,
+          detail: 'a record carries no "value" object',
+        );
+      }
+      decoded.add(descriptor.decode(value));'''),
+      );
+      expect(api, isNot(contains('if (!(value is! Map<String, Object?>))')));
+    });
+
     test('dispatches an intent name or an already-built request', () {
       expect(api, contains('} else if (intent is String) {'));
       expect(api, contains("'intent': intent,"));
