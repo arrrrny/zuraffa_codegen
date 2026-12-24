@@ -39,7 +39,7 @@ dependencies:
   # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
   # publishes on the same line and tracks it in the lock; no hold is sanctioned
   # (`_heldFacadeVersions` in test/release/facade_lock_line_test.dart is empty).
-  zuraffa_core: ^8.0.0-dev.63
+  zuraffa_core: ^8.0.0-dev.64
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
