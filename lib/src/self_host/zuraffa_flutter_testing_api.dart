@@ -23,7 +23,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
         _extensionUiClass(),
         _numberHelper(),
         _textOfHelper(),
-        _signatureHelper(),
+        _sameNodeHelper(),
         _stringListHelper(),
       ],
     ),
@@ -269,7 +269,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     for (final entry in afterById.entries) {
       final previous = beforeById[entry.key];
       if (previous == null) continue;
-      if (_signature(previous) != _signature(entry.value)) {
+      if (!_sameZfaE2eNode(previous, entry.value)) {
         changed.add(entry.key);
       }
     }

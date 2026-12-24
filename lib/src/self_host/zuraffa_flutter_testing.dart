@@ -5,10 +5,11 @@
 ///
 /// - `lib/zuraffa_flutter_testing.dart` — the testing entrypoint barrel,
 /// - `lib/src/testing/zfa_e2e_driver.dart` — the backend-agnostic E2E API,
-/// - `lib/src/testing/zfa_widget_e2e_driver.dart` — the in-process
-///   `flutter_test` backend,
 /// - `lib/src/testing/zfa_vm_service_e2e_driver.dart` — the live VM-service
 ///   backend,
+/// - `test/src/testing/zfa_widget_e2e_driver.dart` — the in-process
+///   `flutter_test` backend (issue 1445 finding 8: emitted under `test/`,
+///   outside production `lib/`, since it imports `flutter_test`),
 /// - `test/testing/zfa_e2e_driver_test.dart` — the generated suite that runs
 ///   one E2E function against both backends.
 ///
@@ -45,7 +46,12 @@ final class ZuraffaFlutterTestingEmitter {
   static const String apiPath = 'lib/src/testing/zfa_e2e_driver.dart';
 
   /// The in-process `flutter_test` backend.
-  static const String widgetPath = 'lib/src/testing/zfa_widget_e2e_driver.dart';
+  ///
+  /// Issue 1445 finding 8: this backend imports `package:flutter_test`, so it
+  /// is emitted under `test/` — outside production `lib/` — and is referenced
+  /// by the generated suite through a relative import. It is a test-only
+  /// companion file, not part of the published `lib/`.
+  static const String widgetPath = 'test/src/testing/zfa_widget_e2e_driver.dart';
 
   /// The live VM-service backend.
   static const String vmPath = 'lib/src/testing/zfa_vm_service_e2e_driver.dart';
@@ -69,14 +75,20 @@ final class ZuraffaFlutterTestingEmitter {
     ];
   }
 
-  /// The testing entrypoint: the API and both backends.
+  /// The testing entrypoint: the API and the VM-service backend.
+  ///
+  /// Issue 1445 finding 8: the `flutter_test`-based WidgetTester backend is
+  /// emitted under `test/` (not `lib/`) and is deliberately NOT exported here,
+  /// so production `lib/` never imports `package:flutter_test` and the facade
+  /// pubspec keeps `flutter_test` in `dev_dependencies` only. Consumers get
+  /// the backend-agnostic API and the live VM-service backend from the barrel;
+  /// the in-process backend stays test-only beside the generated suite.
   String _testingBarrel(String coreVersion) => _file(
     coreVersion,
     Library((lib) {
       lib.directives.addAll([
         Directive.export('src/testing/zfa_e2e_driver.dart'),
         Directive.export('src/testing/zfa_vm_service_e2e_driver.dart'),
-        Directive.export('src/testing/zfa_widget_e2e_driver.dart'),
       ]);
     }),
   );

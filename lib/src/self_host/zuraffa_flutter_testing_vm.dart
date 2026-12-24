@@ -324,8 +324,22 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         request,
       );
     } on vm.RPCError {
-      // A hot restart replaces the app isolate: the cached id is stale, so
-      // rediscover once and replay the call.
+      // Issue 1445 finding 5: clearing the cached isolate and replaying onto
+      // "whatever the inventory now selects" can land a mutating command on a
+      // DIFFERENT app instance after a hot restart or inventory change, and
+      // the caller is never told the target changed. Bind the retry to the
+      // intended instance: if the isolate is unchanged, replay against it; if
+      // it changed, report an unknown outcome and require revalidation
+      // instead of replaying onto a different app.
+      final discovered = await _isolate();
+      if (discovered != isolateId) {
+        throw ZfaE2eUnavailable(
+          'call',
+          'the app isolate changed under $extension ($isolateId -> '
+          '$discovered) after an RPCError; the command outcome is unknown '
+          'and must be revalidated before retrying',
+        );
+      }
       _isolateId = null;
       return _client.callExtension(
         await _isolate(),
