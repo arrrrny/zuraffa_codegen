@@ -59,6 +59,27 @@ void main() {
       expect(vm, contains('await uri.future.timeout(timeout);'));
       expect(vm, contains('process.kill();'));
     });
+
+    test('reports an exit before the VM service URI as a StateError', () {
+      // Mutation survivor builtin.function.arg3_0 (issue #1635): the regex
+      // mutant rewrote this emitted call into
+      // `completeError(StateError(), 'flutter run exited…')`, moving the
+      // message out of the StateError and into completeError's stackTrace
+      // slot. The loose substring assertions above passed through it, so pin
+      // the emitted call verbatim.
+      expect(
+        vm,
+        contains(r'''
+          uri.completeError(
+            StateError(
+              'flutter run exited with $code before printing the VM service URI',
+            ),
+          );'''),
+        reason:
+            'the exit-before-URI error must stay a StateError carrying the '
+            'exact message, not a StateError with the message moved out',
+      );
+    });
   });
 
   group('URI normalization', () {
