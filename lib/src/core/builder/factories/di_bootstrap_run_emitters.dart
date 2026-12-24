@@ -407,11 +407,25 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // are about to stop, so release them exactly as dispose() does.
       if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion)) ...[
         '  if (moduleSchedulesRegistered) {',
-        '    await backgroundScheduler?.cancelAll(effectiveContext);',
+        '    try {',
+        '      final cancelResult = await backgroundScheduler?.cancelAll(effectiveContext.withoutCancellation());',
+        '      if (cancelResult != null && cancelResult.isErr) {',
+        '        throw cancelResult.errorOrNull!;',
+        '      }',
+        '    } on Object {',
+        '      // Isolated: a scheduler that fails to cancel must not skip the',
+        '      // teardown or the startup error reported below.',
+        '    }',
         '  }',
       ],
       '  taskRunnerForTeardown?.dispose();',
-      '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
+      '  try {',
+      '    await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
+      '  } on Object {',
+      '    // Isolated: the startup failure below is reported as Err; a',
+      '    // teardown failure must not replace it with a raw error outside',
+      '    // the Err contract.',
+      '  }',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
         '    AppFailure.from(error, stackTrace, failureClassifier),'

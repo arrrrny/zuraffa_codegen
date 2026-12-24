@@ -36,11 +36,15 @@ void main() {
       expect(
         paths,
         orderedEquals(<String>[
+          'lib/src/testing/hydrate_facet.dart',
           'lib/src/testing/zfa_e2e_driver.dart',
+          'lib/src/testing/zfa_flutter_xray_driver.dart',
           'lib/src/testing/zfa_vm_service_e2e_driver.dart',
           'lib/zuraffa_flutter_testing.dart',
           'test/src/testing/zfa_widget_e2e_driver.dart',
+          'test/testing/hydrate_facet_test.dart',
           'test/testing/zfa_e2e_driver_test.dart',
+          'test/testing/zfa_flutter_xray_driver_test.dart',
         ]),
       );
     });
@@ -173,6 +177,65 @@ void main() {
 
     test('emission is byte-deterministic', () {
       expect(emitMap(manifest), emitMap(manifest));
+    });
+
+    group('the xray driver and the facet (issue #1709)', () {
+      test('the barrel exports the driver and the facet', () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
+        expect(
+          barrel,
+          contains("export 'src/testing/zfa_flutter_xray_driver.dart';"),
+        );
+        expect(barrel, contains("export 'src/testing/hydrate_facet.dart';"));
+      });
+
+      test('ZfaFlutterXrayDriver is a release-guarded widget walker + gesture injector', () {
+        final xray = emitMap(
+          manifest,
+        )['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+        for (final member in <String>[
+          'final class ZfaFlutterXrayDriver',
+          'WidgetsBinding.instance.rootElement',
+          'handlePointerEvent',
+          'EditableTextState',
+          'Future<void> tap(',
+          'Future<void> longPress(',
+          'Future<void> enterText(',
+          'Future<void> scrollIntoView(',
+          'Future<void> waitIdle(',
+          'kReleaseMode',
+        ]) {
+          expect(
+            xray,
+            contains(member),
+            reason: 'the driver is missing $member',
+          );
+        }
+      });
+
+      test(
+        'HydrateFacet is a durable task named HydrateFacet with facet identity',
+        () {
+          final facet = emitMap(
+            manifest,
+          )['lib/src/testing/hydrate_facet.dart']!;
+          for (final member in <String>[
+            'class HydrateFacet',
+            '@ZfaDurableTask',
+            "'HydrateFacet'",
+            'String facetId',
+            'int configVersion',
+            'ZfaTask<',
+            'extractIdentity',
+          ]) {
+            expect(
+              facet,
+              contains(member),
+              reason: 'the facet is missing $member',
+            );
+          }
+        },
+      );
     });
   });
 }

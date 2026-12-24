@@ -1,3 +1,17 @@
+## [8.0.0-dev.65] - 2026-12-24
+
+### Added
+
+- Self-host emitters for `ZfaFlutterXrayDriver` and `HydrateFacet` into `zuraffa_flutter` (#1709), so the generated Flutter facade testing library ships both alongside the v8 E2E/X-Ray drivers. Lockstep `8.0.0-dev.65` train release.
+
+## [8.0.0-dev.64] - 2026-12-24
+
+### Changed
+
+- Align with the 8.0.0-dev.64 framework line: `zuraffa_core` ^8.0.0-dev.64,
+  `zorphy`/`zorphy_annotation` ^3.11.3, `zuraffa_mutation_gate` 0.18.8 and
+  `zuraffa_mutation_test` 2.0.6.
+
 ## [8.0.0-dev.63] - 2026-12-23
 
 ### Changed

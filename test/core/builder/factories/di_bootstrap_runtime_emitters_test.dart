@@ -117,5 +117,28 @@ void main() {
       expect(cleared, greaterThan(modules));
       expect(transport, greaterThan(cleared));
     });
+
+    test('dispose cancels schedules through a withoutCancellation cleanup '
+        'context and handles the cancelAll Result instead of _runContext', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      expect(dispose, greaterThanOrEqualTo(0));
+      final region = source.substring(dispose).replaceAll(RegExp(r'\s+'), ' ');
+
+      // A cleanup context derived without cancellation replaces the live
+      // one, and the cancelAll Result is handled (Err isolated) rather
+      // than discarded or allowed to escape.
+      expect(region, contains('_runContext.withoutCancellation()'));
+      expect(
+        region,
+        contains('final cancelResult = await scheduler.cancelAll('),
+      );
+      expect(region, contains('if (cancelResult.isErr)'));
+      expect(region, contains('throw cancelResult.errorOrNull!;'));
+      // The live context is no longer passed to cancelAll in dispose.
+      expect(region, isNot(contains('scheduler.cancelAll(_runContext)')));
+    });
   });
 }

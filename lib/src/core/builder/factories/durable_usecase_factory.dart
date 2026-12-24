@@ -50,6 +50,7 @@ abstract final class DurableUseCaseFactory {
     DurableInvocation? retryPolicy,
     Map<String, String> typeImports = const <String, String>{},
     UseCaseDurableGuardSpec? durableGuard,
+    String? phaseWrapper,
   }) {
     // Every type the spec names is referenced with the url its library was
     // resolved to (zuraffa_codegen#349), so the emitter's allocator imports
@@ -196,6 +197,7 @@ abstract final class DurableUseCaseFactory {
       lineage: hasFanOut,
       retryPolicy: retryPolicy,
       durableGuard: durableGuard,
+      phaseWrapper: phaseWrapper,
     );
 
     final buildTask = Method(

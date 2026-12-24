@@ -89,6 +89,10 @@ class BuildPipeline {
           content: entry.value,
           force: context.force,
         ),
+      // Companion operations (e.g. an annotated-library append a same-library
+      // shim needs) commit with the outputs in the same atomic transaction
+      // (issue #1760).
+      ...dispatch.companionOperations,
     ];
     return BuildPlan(
       scanned: scanned,

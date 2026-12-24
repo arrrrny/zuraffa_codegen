@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.63
+version: 8.0.0-dev.65
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -39,7 +39,7 @@ dependencies:
   # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
   # publishes on the same line and tracks it in the lock; no hold is sanctioned
   # (`_heldFacadeVersions` in test/release/facade_lock_line_test.dart is empty).
-  zuraffa_core: ^8.0.0-dev.63
+  zuraffa_core: ^8.0.0-dev.64
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -85,7 +85,7 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  zuraffa: ^8.0.0-dev.63
+  zuraffa: ^8.0.0-dev.64
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
   zuraffa_graphql: ^8.0.0-dev.63

@@ -61,5 +61,35 @@ void main() {
       );
       expect(source, contains('return jsonEncode(result);'));
     });
+
+    test('the null guards, the ArgumentError argument order and the in-process '
+        'constructor are pinned', () {
+      final source = client();
+
+      // In-process transport: the required `probes` parameter and the null
+      // guard. A swapped constructor or an inverted guard changes neither the
+      // class name nor the evaluate body's throw, so they need pinning here.
+      expect(source, contains('XrayInProcessTransport(this.probes)'));
+      expect(source, contains('if (function == null) {'));
+
+      // VM-service transport: both null guards. The arg3 mutants swap the three
+      // arguments of ArgumentError.value; the order is part of the emitted
+      // contract, so it is asserted literally rather than loosely.
+      expect(source, contains('if (extension == null) {'));
+      expect(
+        source,
+        contains(
+          "throw ArgumentError.value(probe, 'probe', 'is not a generated probe');",
+        ),
+        reason: 'the probe argument stays first, the message last',
+      );
+      expect(source, contains('if (result == null) {'));
+      expect(
+        source,
+        contains(
+          "throw StateError('The VM service answered no result for \$extension');",
+        ),
+      );
+    });
   });
 }
