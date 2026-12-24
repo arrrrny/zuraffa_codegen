@@ -38,7 +38,21 @@ void main() {
     test('dispatches an intent name or an already-built request', () {
       expect(api, contains('} else if (intent is String) {'));
       expect(api, contains("'intent': intent,"));
-      expect(api, contains('throw ArgumentError.value('));
+      // Mutation survivor: builtin.function.arg4_0 swapped the first two
+      // arguments of this ArgumentError.value, making the string
+      // `'intent'` the invalid value and `intent` the parameter name. The
+      // loose `throw ArgumentError.value(` assertion passed through it, so
+      // pin the exact emitted call: invalidValue is `intent`, the name is
+      // `'intent'` (issue #1590).
+      expect(
+        api,
+        contains('''
+      throw ArgumentError.value(
+        intent,
+        'intent',
+        'is not an intent name or a wire request map',
+      );'''),
+      );
     });
 
     test('navigates by name with path and query parameters', () {
