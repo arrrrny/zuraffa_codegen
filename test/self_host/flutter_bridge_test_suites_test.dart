@@ -13,6 +13,14 @@ void main() {
     flutterBridgeTestLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
 
+  String rawMainBody(String widgetClass) {
+    final spec = flutterBridgeTestLibrary(
+      WidgetBridgeDescriptor(widgetClass: widgetClass),
+    );
+    final main = spec.body.whereType<Method>().single;
+    return main.body.toString();
+  }
+
   group('bridge mount-test suites', () {
     test('the generation-scoped suites retain replacement ownership', () {
       final task = emit('ZfaTaskProgressBuilder');
@@ -43,6 +51,38 @@ void main() {
       );
     });
 
+    // Mutation survivor (issue #1504): builtin.function.arg3_0 matched
+    // ` SizedBox.shrink(),\n    ),\n  );` at
+    // lib/src/self_host/flutter_bridge_test_suites.dart:263 and rewrote it to
+    // ` SizedBox.shrink(\n    ),),\n  );` — a token-equivalent whitespace
+    // rearrangement the formatter normalises away, so the formatted `emit()`
+    // output is byte-identical. Pin the raw spec body instead so the shuffle
+    // cannot pass silently.
+    test('pins the reaction listener unchanged-intent closers', () {
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+      );
+      final main = library.body.whereType<Method>().singleWhere(
+        (method) => method.name == 'main',
+      );
+      final raw = main.body!.accept<StringSink>(DartEmitter()).toString();
+      expect(
+        raw,
+        contains(
+          '      child: const SizedBox.shrink(),\n'
+          '    ),\n'
+          '  );\n'
+          '  await tester.pumpWidget(app());',
+        ),
+        reason: 'the unchanged-intent test closes its widgets at column zero',
+      );
+      expect(
+        raw,
+        isNot(contains('      child: const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant spreads the shrink call across lines',
+      );
+    });
+
     test('the app runner suite covers X-Ray attach and detach', () {
       final runner = emit('ZuraffaAppRunner');
       expect(
@@ -61,6 +101,28 @@ void main() {
       expect(runner, contains('expect(first.detaches, 1);'));
       expect(runner, contains('expect(second.attaches, 1);'));
       expect(runner, contains('expect(second.detaches, 1);'));
+    });
+
+    // Issue #1505 mutation survivor: builtin.function.arg3_0 matched the
+    // `SizedBox.shrink()` call across the trailing closers inside the
+    // reaction-listener suite and spread its empty argument list across lines.
+    // Documented code paths format the emitted suite, so the golden and the
+    // marker assertions still passed; pin the raw template instead.
+    test('the reaction listener suite pins its SizedBox.shrink closers', () {
+      final body = rawMainBody('ZfaReactionListener');
+      expect(
+        body,
+        contains(
+          '      child: const SizedBox.shrink(),\n'
+          '    ),\n'
+          '  );',
+        ),
+      );
+      expect(
+        body,
+        isNot(contains('child: const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant rearranges the shrink call tokens',
+      );
     });
 
     // Issue 1506 mutation survivor: builtin.function.arg3_0 matched the
