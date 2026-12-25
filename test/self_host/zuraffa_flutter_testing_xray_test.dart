@@ -59,7 +59,9 @@ void main() {
     for (final member in <String>[
       'final class ZfaFlutterXrayDriver',
       'WidgetsBinding.instance.rootElement',
-      'handlePointerEvent',
+      'hitTestInView',
+      'mouseTracker.updateWithEvent',
+      'FlutterError.reportError',
       'EditableTextState',
       'Scrollable.ensureVisible',
       'kReleaseMode',
@@ -71,6 +73,41 @@ void main() {
     ]) {
       expect(driver, contains(member), reason: 'the driver is missing $member');
     }
+    expect(
+      driver,
+      isNot(contains('handlePointerEvent')),
+      reason: '#1860: no handlePointerEvent routing',
+    );
+    expect(
+      driver,
+      contains('buttons: 0'),
+      reason: '#1860: PointerUpEvent must carry buttons: 0',
+    );
+    expect(
+      driver,
+      contains('kPrimaryButton'),
+      reason: '#1860: PointerDownEvent should use kPrimaryButton',
+    );
+    expect(
+      driver,
+      contains('kLongPressTimeout'),
+      reason: '#1860: longPress must hold kLongPressTimeout',
+    );
+    expect(
+      driver,
+      contains("startsWith('zfa:')"),
+      reason: '#1860: _contractIdOf accepts zfa:',
+    );
+    expect(
+      driver,
+      contains("startsWith('zfa.')"),
+      reason: '#1860: _contractIdOf accepts zfa.',
+    );
+    expect(
+      driver,
+      contains("substring('zfa:'.length)"),
+      reason: '#1860: _contractIdOf strips the zfa: prefix',
+    );
   });
 
   test(

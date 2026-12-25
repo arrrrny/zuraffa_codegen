@@ -196,7 +196,6 @@ void main() {
         for (final member in <String>[
           'final class ZfaFlutterXrayDriver',
           'WidgetsBinding.instance.rootElement',
-          'handlePointerEvent',
           'EditableTextState',
           'Future<void> tap(',
           'Future<void> longPress(',
@@ -236,6 +235,72 @@ void main() {
           }
         },
       );
+    });
+
+    group('issue #1860 — ZfaFlutterXrayDriver emitter alignment', () {
+      test(
+        'the emitted driver dispatches by hit test, never handlePointerEvent',
+        () {
+          final xray = emitMap(
+            manifest,
+          )['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+          expect(
+            xray,
+            isNot(contains('handlePointerEvent')),
+            reason:
+                '#1860: synthetic taps must not route through '
+                'WidgetsBinding.handlePointerEvent',
+          );
+          expect(
+            xray,
+            contains('hitTestInView'),
+            reason: '#1860: needs direct hit-test dispatch',
+          );
+          expect(
+            xray,
+            contains('mouseTracker.updateWithEvent'),
+            reason: '#1860: the mouse tracker must be updated per event',
+          );
+          expect(
+            xray,
+            contains('FlutterError.reportError'),
+            reason: '#1860: per-target handleEvent must be wrapped',
+          );
+        },
+      );
+
+      test('PointerUpEvent releases with buttons: 0 and longPress holds the '
+          'real timeout', () {
+        final xray = emitMap(
+          manifest,
+        )['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+        expect(
+          xray,
+          contains('buttons: 0'),
+          reason: '#1860: PointerUpEvent must carry buttons: 0',
+        );
+        expect(
+          xray,
+          contains('kPrimaryButton'),
+          reason: '#1860: PointerDownEvent should use kPrimaryButton',
+        );
+        expect(
+          xray,
+          contains('kLongPressTimeout'),
+          reason: '#1860: longPress must hold kLongPressTimeout, not 3 frames',
+        );
+      });
+
+      test('_contractIdOf accepts contract:, zfa: and zfa. prefixes', () {
+        final xray = emitMap(
+          manifest,
+        )['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+        expect(xray, contains("startsWith('contract:')"));
+        expect(xray, contains("startsWith('zfa:')"));
+        expect(xray, contains("startsWith('zfa.')"));
+        expect(xray, contains("substring('zfa:'.length)"));
+        expect(xray, contains("substring('zfa.'.length)"));
+      });
     });
   });
 }
