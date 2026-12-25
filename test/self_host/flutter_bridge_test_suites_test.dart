@@ -2,6 +2,7 @@
 /// shared `flutter_bridges.dart` library; a part is not importable on its own.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -39,6 +40,38 @@ void main() {
       expect(
         emit('ZfaComputeBuilder'),
         contains('does not rerun identical work'),
+      );
+    });
+
+    // Mutation survivor (issue #1504): builtin.function.arg3_0 matched
+    // ` SizedBox.shrink(),\n    ),\n  );` at
+    // lib/src/self_host/flutter_bridge_test_suites.dart:263 and rewrote it to
+    // ` SizedBox.shrink(\n    ),),\n  );` — a token-equivalent whitespace
+    // rearrangement the formatter normalises away, so the formatted `emit()`
+    // output is byte-identical. Pin the raw spec body instead so the shuffle
+    // cannot pass silently.
+    test('pins the reaction listener unchanged-intent closers', () {
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+      );
+      final main = library.body.whereType<Method>().singleWhere(
+        (method) => method.name == 'main',
+      );
+      final raw = main.body!.accept<StringSink>(DartEmitter()).toString();
+      expect(
+        raw,
+        contains(
+          '      child: const SizedBox.shrink(),\n'
+          '    ),\n'
+          '  );\n'
+          '  await tester.pumpWidget(app());',
+        ),
+        reason: 'the unchanged-intent test closes its widgets at column zero',
+      );
+      expect(
+        raw,
+        isNot(contains('      child: const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant spreads the shrink call across lines',
       );
     });
 
