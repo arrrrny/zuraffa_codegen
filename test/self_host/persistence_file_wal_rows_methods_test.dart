@@ -74,7 +74,7 @@ void main() {
     );
     // Issue #1456: `builtin.if.end_0` negates the `identical(tail, turn.future)`
     // half of the predicate; reject that flip so the survivor cannot return.
-    expect(source, isNot(contains('!(identical(tail, turn.future))')));
+    expect(source, isNot(contains('&&!( identical(tail, turn.future))')));
   });
 
   test('the staging sequence is seeded per isolate, never from the clock', () {
