@@ -148,5 +148,176 @@ void main() {
         throwsA(isA<ZfaMisuseError>()),
       );
     });
+
+    test('a task without a fan-out phase still emits lineage', () {
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 2,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+
+      expect(out, contains('return _buildTask(input);'));
+      expect(
+        out,
+        contains('ZfaTask<UpdateProductInput, Product> buildChildTask('),
+      );
+      expect(
+        out,
+        contains(
+          'return _buildTask(input, parentId: parentId, childKey: childKey);',
+        ),
+      );
+      expect(out, contains('parentId: parentId,'));
+      expect(out, contains('childKey: childKey,'));
+      expect(out, contains('buildTask: useCase.buildTask,'));
+      expect(out, contains('buildChildTask: useCase.buildChildTask,'));
+    });
+
+    test('task and phase codecs replace every hardcoded default', () {
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'Scrape',
+          inputType: 'ScrapeIntent',
+          outputType: 'Object?',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ScrapeDecl'],
+          decodeInitialInput: const DurableCodec('decodeIntent'),
+          encodeInitialInput: const DurableCodec('encodeIntent'),
+          decodeFinalOutput: const DurableCodec(
+            'decodeFinal',
+            receiver: '_scrapeDecl',
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'project',
+              inputType: 'ScrapeIntent',
+              outputType: 'Object?',
+              serviceField: '_scrapeDecl',
+              executeMethod: 'project',
+              decodeInput: DurableCodec('decodeIntent'),
+              encodeInput: DurableCodec('encodeIntent'),
+              decodeOutput: DurableCodec(
+                'decodeProject',
+                receiver: '_scrapeDecl',
+              ),
+              encodeOutput: DurableCodec(
+                'encodeProject',
+                receiver: '_scrapeDecl',
+              ),
+            ),
+          ],
+        ),
+      );
+      final flat = out.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(flat, contains('decodeInput: (wire) => decodeIntent(wire)'));
+      expect(flat, contains('encodeInput: (value) => encodeIntent(value)'));
+      expect(
+        flat,
+        contains(
+          'decodeOutput: (wire) => _scrapeDecl.decodeProject(input, wire)',
+        ),
+      );
+      expect(
+        flat,
+        contains(
+          'encodeOutput: (value) => _scrapeDecl.encodeProject(input, value)',
+        ),
+      );
+      expect(
+        flat,
+        contains('encodeInitialInput: (value) => encodeIntent(value)'),
+      );
+      expect(
+        flat,
+        contains(
+          'decodeFinalOutput: (wire) => _scrapeDecl.decodeFinal(input, wire)',
+        ),
+      );
+      expect(
+        flat,
+        contains('decodeInitialInput: (wire) => decodeIntent(wire)'),
+      );
+      expect(out, isNot(contains('Object?.fromWire')));
+      expect(out, isNot(contains('(value) => value.toWire()')));
+    });
+
+    test('a top-level codec is imported from its declaring library', () {
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'Scrape',
+          inputType: 'ScrapeIntent',
+          outputType: 'Receipt',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ScrapeRepository'],
+          decodeFinalOutput: const DurableCodec(
+            'decodeReceipt',
+            importUri: 'codecs.dart',
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'ScrapeIntent',
+              outputType: 'Receipt',
+              serviceField: '_scrapeRepository',
+              executeMethod: 'fetch',
+              executeWrapper: null,
+            ),
+          ],
+        ),
+      );
+      final flat = out.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(out, contains("import 'codecs.dart';"));
+      expect(
+        flat,
+        contains('decodeFinalOutput: (wire) => decodeReceipt(wire)'),
+      );
+    });
+
+    test('a non-wire output type without a codec is refused', () {
+      expect(
+        () => DurableUseCaseFactory.durableUseCase(
+          name: 'Dynamic',
+          inputType: 'DynamicIntent',
+          outputType: 'Object?',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['DynamicDecl'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'DynamicIntent',
+              outputType: 'Object?',
+              serviceField: '_dynamicDecl',
+              executeMethod: 'run',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            contains('decodeOutput on @ZfaPhase "run"'),
+          ),
+        ),
+      );
+    });
   });
 }

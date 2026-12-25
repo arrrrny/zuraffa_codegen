@@ -149,6 +149,17 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       );
     }
 
+    DurableCodec? codec(String argument, String signature) =>
+        DurableDdaPlugin._readCodec(
+          node,
+          annotation.arguments[argument],
+          argument: argument,
+          annotation: '@ZfaPhase',
+          parameters: 2,
+          signature: signature,
+          fileSystem: fileSystem,
+        );
+
     return DurablePhase(
       name: name,
       inputType: inputType,
@@ -170,6 +181,20 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       call: DurablePhaseCall.phaseRuntime,
       memoized: memoized,
       fanOut: fanOut,
+      // Custom wire codecs: a top-level function name for any phase wire, or
+      // a declaration method that also receives the task input, so a
+      // hand-tuned strict decoder or a runtime-resolved registry codec
+      // replaces the hardcoded `.fromWire(...).getOrThrow()` / `.toWire()`.
+      decodeInput: codec(
+        'decodeInput',
+        '(taskInput, Map<String, Object?> wire)',
+      ),
+      encodeInput: codec('encodeInput', '(taskInput, $inputType value)'),
+      decodeOutput: codec(
+        'decodeOutput',
+        '(taskInput, Map<String, Object?> wire)',
+      ),
+      encodeOutput: codec('encodeOutput', '(taskInput, $outputType value)'),
     );
   }
 

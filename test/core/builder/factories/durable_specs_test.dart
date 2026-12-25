@@ -428,4 +428,54 @@ void main() {
       });
     });
   });
+
+  group('DurableCodec', () {
+    test('a receiver marks a declaration method and carries no import', () {
+      const fn = DurableCodec('decodeOut', importUri: 'codecs.dart');
+      const method = DurableCodec('decodeOut', receiver: '_decl');
+      expect(fn.isMethod, isFalse);
+      expect(fn.importUri, 'codecs.dart');
+      expect(fn.receiver, isNull);
+      expect(method.isMethod, isTrue);
+      expect(method.receiver, '_decl');
+      expect(method.importUri, isNull);
+    });
+
+    test('hasCustomCodec is true for any one of the four hooks', () {
+      DurablePhase phase({
+        DurableCodec? decodeInput,
+        DurableCodec? encodeInput,
+        DurableCodec? decodeOutput,
+        DurableCodec? encodeOutput,
+      }) => DurablePhase(
+        name: 'run',
+        inputType: 'In',
+        outputType: 'Out',
+        serviceField: '_decl',
+        executeMethod: 'run',
+        decodeInput: decodeInput,
+        encodeInput: encodeInput,
+        decodeOutput: decodeOutput,
+        encodeOutput: encodeOutput,
+      );
+
+      expect(phase().hasCustomCodec, isFalse);
+      expect(
+        phase(decodeInput: const DurableCodec('d')).hasCustomCodec,
+        isTrue,
+      );
+      expect(
+        phase(encodeInput: const DurableCodec('e')).hasCustomCodec,
+        isTrue,
+      );
+      expect(
+        phase(decodeOutput: const DurableCodec('d')).hasCustomCodec,
+        isTrue,
+      );
+      expect(
+        phase(encodeOutput: const DurableCodec('e')).hasCustomCodec,
+        isTrue,
+      );
+    });
+  });
 }

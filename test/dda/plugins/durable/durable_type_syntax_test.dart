@@ -1,5 +1,8 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_specs.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_type_syntax.dart';
 
 /// The type-syntax helpers the durable plugin splits type arguments with, and
@@ -64,6 +67,111 @@ void main() {
       );
       expect(task.inputType, 'Order');
       expect(task.outputType, 'Receipt');
+    });
+  });
+
+  group('TypeImportResolver functions', () {
+    TypeImportResolver resolver(
+      InMemoryFileSystem fs, {
+      required List<DecoratorImport> imports,
+    }) => TypeImportResolver(
+      fileSystem: fs,
+      origin: 'lib/task.dart',
+      imports: imports,
+    );
+
+    test('a function declared by the annotated library resolves to it', () {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/task.dart',
+          'Object? decodeOut(Map<String, Object?> w) => w;',
+        );
+      final r = resolver(fs, imports: const []);
+      expect(r.functionUriFor('decodeOut'), 'task.dart');
+    });
+
+    test('a function declared by an import resolves to that import', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Task {}')
+        ..seed(
+          'lib/codecs.dart',
+          'Object? decodeOut(Map<String, Object?> w) => w;',
+        );
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'codecs.dart')],
+      );
+      expect(r.functionUriFor('decodeOut'), 'codecs.dart');
+    });
+
+    test('a function no library declares resolves to null', () {
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', 'class Task {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'codecs.dart')],
+      );
+      expect(r.functionUriFor('missing'), isNull);
+    });
+
+    test('a function declared by two imports is refused as ambiguous', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Task {}')
+        ..seed('lib/a.dart', 'Object? decodeOut(Map<String, Object?> w) => w;')
+        ..seed('lib/b.dart', 'Object? decodeOut(Map<String, Object?> w) => w;');
+      final r = resolver(
+        fs,
+        imports: const [
+          DecoratorImport(uri: 'a.dart'),
+          DecoratorImport(uri: 'b.dart'),
+        ],
+      );
+      expect(
+        () => r.functionUriFor('decodeOut'),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('function "decodeOut"'), contains('more than one')),
+          ),
+        ),
+      );
+    });
+
+    test('a hidden import does not expose its function', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Task {}')
+        ..seed(
+          'lib/codecs.dart',
+          'Object? decodeOut(Map<String, Object?> w) => w;',
+        );
+      final r = resolver(
+        fs,
+        imports: const [
+          DecoratorImport(uri: 'codecs.dart', hidden: <String>['decodeOut']),
+        ],
+      );
+      expect(r.functionUriFor('decodeOut'), isNull);
+    });
+
+    test('codecFunctionUri reads the node origin and imports', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Task {}')
+        ..seed(
+          'lib/codecs.dart',
+          'Object? decodeOut(Map<String, Object?> w) => w;',
+        );
+      const node = DecoratorAST(
+        name: 'Task',
+        decorators: <DecoratorAnnotation>[],
+        origin: 'lib/task.dart',
+        imports: <DecoratorImport>[DecoratorImport(uri: 'codecs.dart')],
+      );
+      expect(codecFunctionUri(node, 'decodeOut', fs), 'codecs.dart');
+      const memoryOnly = DecoratorAST(
+        name: 'Task',
+        decorators: <DecoratorAnnotation>[],
+      );
+      expect(codecFunctionUri(memoryOnly, 'decodeOut', fs), isNull);
     });
   });
 }

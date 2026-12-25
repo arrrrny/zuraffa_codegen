@@ -4,6 +4,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../../core/dart_reserved_words.dart';
 import '../../errors/zfa_misuse_error.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
@@ -37,8 +38,15 @@ abstract final class DurableUseCaseFactory {
   /// `ZfaTaskPhase.typed`, so its wire plumbing is derived from ONE codec pair
   /// instead of four hand-written closures. A [DurablePhase.fanOut] phase runs
   /// its declared children through `ZfaPhaseRuntime.childTask` at the
-  /// deterministic `parentId/childKey` lineage id, and the task's registry
-  /// helper then registers a child hydrator as well.
+  /// deterministic `parentId/childKey` lineage id, and EVERY task (fan-out or
+  /// not) emits the `buildChildTask`/`_buildTask(input, parentId:, childKey:)`
+  /// lineage pair so the kernel can spawn it as a child too (issue #1844).
+  ///
+  /// A custom wire codec (`decodeInitialInput`, `encodeInitialInput`,
+  /// `decodeFinalOutput`; per-phase on [DurablePhase]) replaces the hardcoded
+  /// `<Type>.fromWire(...).getOrThrow()` / `value.toWire()` default for that
+  /// hook, so a hand-tuned strict decoder or a runtime-resolved registry codec
+  /// is called instead.
   static Library durableUseCase({
     required String name,
     required String inputType,
@@ -51,6 +59,9 @@ abstract final class DurableUseCaseFactory {
     Map<String, String> typeImports = const <String, String>{},
     UseCaseDurableGuardSpec? durableGuard,
     String? phaseWrapper,
+    DurableCodec? decodeInitialInput,
+    DurableCodec? encodeInitialInput,
+    DurableCodec? decodeFinalOutput,
   }) {
     // Every type the spec names is referenced with the url its library was
     // resolved to (zuraffa_codegen#349), so the emitter's allocator imports
@@ -76,9 +87,9 @@ abstract final class DurableUseCaseFactory {
         ..url = SpecUrls.zuraffaCore
         ..types.addAll(<Reference>[inputRef, outputRef]),
     );
-    // A fan-out task also persists children, so it registers a child
-    // hydrator and builds them at their lineage id (kernel dev.18).
-    final hasFanOut = phases.any((phase) => phase.fanOut != null);
+    // Every task carries the lineage pair, not only a fan-out one: the kernel
+    // spawns any declared task through ZfaPhaseRuntime.childTask, and a child
+    // record hydrates through buildChildTask (kernel dev.18, issue #1844).
 
     // A phase names the field it calls through [DurablePhase.serviceField],
     // so that name is what the class must declare. With one dependency there
@@ -190,14 +201,17 @@ abstract final class DurableUseCaseFactory {
       phases: phases,
       typeImports: typeImports,
       taskType: taskType,
+      inputType: inputType,
+      outputType: outputType,
       outputRef: outputRef,
       wireModeRef: wireModeRef,
       phaseRef: phaseRef,
       injected: injected,
-      lineage: hasFanOut,
       retryPolicy: retryPolicy,
       durableGuard: durableGuard,
       phaseWrapper: phaseWrapper,
+      encodeInitialInput: encodeInitialInput,
+      decodeFinalOutput: decodeFinalOutput,
     );
 
     final buildTask = Method(
@@ -212,11 +226,12 @@ abstract final class DurableUseCaseFactory {
               ..type = inputRef,
           ),
         )
-        ..body = hasFanOut ? const Code('return _buildTask(input);') : taskBody,
+        ..body = const Code('return _buildTask(input);'),
     );
 
-    // A child task is the same declaration resumed at a lineage id: the
-    // registry's `buildChildTask` hook is what makes a fan-out resumable.
+    // A child task is the same declaration resumed at a lineage id: every
+    // declared task is spawnable through ZfaPhaseRuntime.childTask, so every
+    // task carries the registry's child hydrator (issue #1844).
     final buildChildTask = Method(
       (m) => m
         ..name = 'buildChildTask'
@@ -280,7 +295,8 @@ abstract final class DurableUseCaseFactory {
         ..constructors.add(constructor)
         ..methods.addAll(<Method>[
           buildTask,
-          if (hasFanOut) ...<Method>[buildChildTask, buildTaskCore],
+          buildChildTask,
+          buildTaskCore,
           // The identity map normalizes wire-only values (an Enum, a Zorphy
           // archetype) before the kernel canonicalizes it into taskId. It is a
           // static member: only the registry helper is library scope.
@@ -304,16 +320,29 @@ abstract final class DurableUseCaseFactory {
               ..type = refer(className),
           ),
         ])
-        ..body = Code.scope(
-          (a) =>
-              '''
+        ..body = Code.scope((a) {
+          final decodeInitial = decodeInitialInput == null
+              ? _defaultDecode(
+                  a,
+                  inputRef,
+                  wireModeRef,
+                  inputType,
+                  hook: 'decodeInitialInput on @ZfaDurableTask',
+                )
+              : _codecCall(
+                  a,
+                  decodeInitialInput,
+                  'wire',
+                  receiverPrefix: 'useCase.',
+                );
+          return '''
     ${a(refer('registry'))}.register<${a(inputRef)}, ${a(outputRef)}>(
       taskName: ${literalString(taskName)},
-      decodeInitialInput: (wire) =>
-          ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
-      buildTask: useCase.buildTask,${hasFanOut ? '\n      buildChildTask: useCase.buildChildTask,' : ''}
-    );''',
-        ),
+      decodeInitialInput: (wire) => $decodeInitial,
+      buildTask: useCase.buildTask,
+      buildChildTask: useCase.buildChildTask,
+    );''';
+        }),
     );
 
     return Library(
@@ -322,4 +351,95 @@ abstract final class DurableUseCaseFactory {
         ..body.add(register),
     );
   }
+}
+
+/// One wire-codec call: a declaration method (`receiver != null`) is called
+/// on the injected field with [taskInput] prepended when the hook's context
+/// carries one (and [receiverPrefix] before the field); a top-level function
+/// is referenced through [a] so its declaring library is imported.
+String _codecCall(
+  String Function(Reference) a,
+  DurableCodec codec,
+  String argument, {
+  String? taskInput,
+  String receiverPrefix = '',
+}) {
+  if (!codec.isMethod) {
+    return '${a(refer(codec.name, codec.importUri))}($argument)';
+  }
+  final arguments = taskInput == null ? argument : '$taskInput, $argument';
+  return '$receiverPrefix${codec.receiver}.${codec.name}($arguments)';
+}
+
+/// The `(wire) => ...` decoder of one wire hook: the custom [codec] when one
+/// is declared, otherwise `<Type>.fromWire(wire, mode: strict).getOrThrow()`.
+///
+/// The default is only emitted for a wire-codec class name. A type like
+/// `Object?` or `List<X>` cannot carry `.fromWire`, so without a custom codec
+/// it is refused here instead of emitting uncompilable code (issue #1844).
+String _decodeClosure(
+  String Function(Reference) a,
+  DurableCodec? codec,
+  Reference typeRef,
+  Reference wireModeRef,
+  String typeName, {
+  required String hook,
+  String? taskInput,
+}) => codec == null
+    ? '(wire) => ${_defaultDecode(a, typeRef, wireModeRef, typeName, hook: hook)}'
+    : '(wire) => ${_codecCall(a, codec, 'wire', taskInput: taskInput)}';
+
+/// The `(value) => ...` encoder of one wire hook: the custom [codec] when one
+/// is declared, otherwise `value.toWire()` for a wire-codec class name.
+String _encodeClosure(
+  String Function(Reference) a,
+  DurableCodec? codec,
+  String typeName, {
+  required String hook,
+  String? taskInput,
+}) {
+  if (codec != null) {
+    return '(value) => ${_codecCall(a, codec, 'value', taskInput: taskInput)}';
+  }
+  _requireWireType(typeName, hook: hook);
+  return '(value) => value.toWire()';
+}
+
+/// The strict zorphy decoder expression for [typeRef].
+String _defaultDecode(
+  String Function(Reference) a,
+  Reference typeRef,
+  Reference wireModeRef,
+  String typeName, {
+  required String hook,
+}) {
+  _requireWireType(typeName, hook: hook);
+  return '${a(typeRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict)'
+      '.getOrThrow()';
+}
+
+/// The class-name shapes a generated `.fromWire`/`.toWire` default can call.
+final RegExp _wireTypeName = RegExp(
+  r'^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$',
+);
+
+/// Built-in non-class type names (Dart's reserved words are refused beside
+/// these) a generated `.fromWire`/`.toWire` default can never call.
+const Set<String> _nonWireTypeNames = <String>{'Null', 'Object'};
+
+/// Refuses a wire type the generated default codec cannot call.
+void _requireWireType(String type, {required String hook}) {
+  final name = type.trim();
+  if (_wireTypeName.hasMatch(name) &&
+      !dartReservedWords.contains(name) &&
+      !_nonWireTypeNames.contains(name)) {
+    return;
+  }
+  throw ZfaMisuseError(
+    'the wire type "$type" cannot use the generated `.fromWire`/`.toWire` '
+    'codec',
+    fixHint:
+        'declare `$hook` (a public function name or a #method on the '
+        'declaration) for "$type", or use a wire-codec class type',
+  );
 }
