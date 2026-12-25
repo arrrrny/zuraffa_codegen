@@ -22,6 +22,29 @@ void main() {
     expect(source, contains('.normalizePath()'));
   });
 
+  // Issue #1510 mutation survivor: `builtin.arith.sub_0` turned the emitted
+  // guard message's `file-name` into `file+name` and the suite stayed green.
+  // Pin the whole throw so a renamed message cannot slip through silently.
+  test('the collection guard carries the plain file-name message', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+    expect(
+      source,
+      contains(
+        '      throw ArgumentError.value(\n'
+        '        collection,\n'
+        "        'collection',\n"
+        "        'must be one plain file-name segment',\n"
+        '      );',
+      ),
+      reason: 'the guard must name the one-plain-file-name-segment contract',
+    );
+    expect(
+      source,
+      isNot(contains('file+name')),
+      reason: 'the builtin.arith.sub_0 mutant must not pass silently',
+    );
+  });
+
   test('the resolved-path guard keeps the directory separator check', () {
     // Issue #1511 mutation survivor (builtin.arith.div_0): rewriting the
     // emitted guard's `/` separator to `*` left the suite green because
