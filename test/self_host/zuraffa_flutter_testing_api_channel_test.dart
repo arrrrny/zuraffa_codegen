@@ -35,6 +35,29 @@ void main() {
       expect(api, contains('decoded.add(descriptor.decode(value));'));
     });
 
+    test('rejects a record that is not an object before decoding it', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:124
+      // negated the record guard
+      // (`if (record is! Map<String, Object?>)` -> `!(` guard `)`), which
+      // inverted the check so a valid record was rejected and every earlier
+      // substring assertion still matched. Pin the exact emitted guard and its
+      // throw, and forbid the negated form (issue #1585).
+      expect(
+        api,
+        contains(r'''
+    for (final record in records) {
+      if (record is! Map<String, Object?>) {
+        throw ZfaE2eProtocolError(
+          'query',
+          answer,
+          detail: 'a record is not an object',
+        );
+      }'''),
+      );
+      expect(api, isNot(contains('if (!(record is! Map<String, Object?>)) {')));
+    });
+
     test('rejects a record whose value is not an object', () {
       // Mutation survivor: builtin.if_0 negated the guard at
       // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:132
@@ -198,6 +221,26 @@ void main() {
         expect(api, contains("if (answer['idle'] != true) {"));
       },
     );
+
+    test('waitForTaskIdle rethrows non-timeout failures and converts only the timeout', () {
+      // Mutation survivor: builtin.op.neq_0 on
+      // lib/src/self_host/zuraffa_flutter_testing_api_channel.dart:226
+      // flipped `!=` to `==`. With `==`, every failure BUT the timeout
+      // would be converted into a ZfaE2eTimeout and the real failure
+      // swallowed. Pin the emitted catch clause so the swapped operator
+      // cannot pass silently. (The #1603 lesson: a loose `contains`
+      // matched another site — this is the only `failure.code`
+      // comparison in the emitted driver, and the pair of pins is what
+      // kills the mutant.)
+      expect(
+        api,
+        contains("if (failure.code != 'xray.task.timeout') rethrow;"),
+      );
+      expect(
+        api,
+        isNot(contains("if (failure.code == 'xray.task.timeout') rethrow;")),
+      );
+    });
 
     test('declares taskName and timeout as named parameters of waitForTaskIdle', () {
       // The channel driver's `waitForTaskIdle` exposes `taskName` and `timeout`
