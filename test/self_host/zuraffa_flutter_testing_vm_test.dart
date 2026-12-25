@@ -23,6 +23,24 @@ void main() {
       expect(vm, contains("'ext.zuraffa.\$extension',"));
     });
 
+    test('declares call extension as a required positional parameter', () {
+      // Mutation survivor: builtin.list.clear_0 on the `required:` list of
+      // the `call` method at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:310. Emptying the
+      // list drops the `extension` positional parameter the body reads, yet
+      // the body-only assertion above still passes. Pin the emitted
+      // signature itself so the change cannot pass silently.
+      expect(
+        vm,
+        contains('''
+  @override
+  Future<Map<String, Object?>> call(
+    String extension, [
+    Map<String, Object?> request = const <String, Object?>{},
+  ]) async {'''),
+      );
+    });
+
     // A mutation survivor (issue #1637): the mutant `builtin.list.clear_0`
     // emptied the `call` method's optional parameter list and the suite still
     // passed — nothing asserted the request map the driver forwards to the
