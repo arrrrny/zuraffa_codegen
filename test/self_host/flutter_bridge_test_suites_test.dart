@@ -157,5 +157,36 @@ void main() {
         reason: 'the arg3 mutant rearranges the shrink call tokens',
       );
     });
+
+    // Issue 1506 mutation survivor: builtin.function.arg3_0 matched the
+    // whitespace between `SizedBox.shrink()` and the closing lines and moved
+    // the inner parens across lines. The formatter normalizes the emitted
+    // output, so the formatted golden passes straight through the rewrite; pin
+    // the raw template text before formatting so it cannot pass silently.
+    test('pins the task-progress refresh-ownership template verbatim', () {
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaTaskProgressBuilder'),
+      );
+      final main = library.body.whereType<Method>().firstWhere(
+        (method) => method.name == 'main',
+      );
+      final raw = main.body.toString();
+      expect(
+        raw,
+        contains(
+          '      child: ZfaTaskProgressBuilder(\n'
+          '        storage: storage,\n'
+          '        interval: const Duration(seconds: 1),\n'
+          '        builder: (context, value) => const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    );',
+        ),
+      );
+      expect(
+        raw,
+        isNot(contains('const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant rearranges the shrink call tokens',
+      );
+    });
   });
 }
