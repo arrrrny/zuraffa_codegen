@@ -37,13 +37,9 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
-  // Mutation survivor (issue #1456): `builtin.if.end_0` negated the
-  // `identical(tail, turn.future)` half of `_serialized`'s `_tails.removeWhere`
-  // predicate. The negated form leaves the finishing turn's own entry behind
-  // and drops the newer turn's entry when operations overlap, yet nothing
-  // asserted the emitted predicate. Pin the exact predicate and reject the
-  // negated form so the flip cannot survive.
-  test('the serialized tail cleanup drops only its own completed turn', () {
+  /// Issue #1455 (`builtin.and_0` on the serialized-chain cleanup): a turn
+  /// ending must drop only its own tail entry, never a successor's.
+  test('the serialized chain keeps a queued successor when a turn ends', () {
     final source = CodeBuilderFactory.emit(factory.fileWalRows());
 
     expect(
@@ -51,13 +47,34 @@ void main() {
       contains(
         '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
       ),
-      reason: 'the finally must remove only the entry this turn installed',
+    );
+  });
+
+  test('the serialization tail is cleared only for its own completed turn', () {
+    // Mutation survivor: builtin.op.eq_0 at
+    // lib/src/self_host/persistence_file_wal_rows_methods.dart:250 flips
+    // `tailKey == key` to `tailKey != key`, so the completed tail is never
+    // removed from `_tails`. Pin the emitted guard and forbid the inverted
+    // form (issue #1457).
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
     );
     expect(
       source,
-      isNot(contains('!(identical(tail, turn.future))')),
-      reason: 'the negated predicate would drop another turn\'s entry',
+      isNot(
+        contains(
+          '(tailKey, tail) => tailKey != key && identical(tail, turn.future),',
+        ),
+      ),
     );
+    // Issue #1456: `builtin.if.end_0` negates the `identical(tail, turn.future)`
+    // half of the predicate; reject that flip so the survivor cannot return.
+    expect(source, isNot(contains('!(identical(tail, turn.future))')));
   });
 
   test('the staging sequence is seeded per isolate, never from the clock', () {
