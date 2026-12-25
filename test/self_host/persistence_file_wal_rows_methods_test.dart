@@ -37,6 +37,19 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
+  /// Issue #1455 (`builtin.and_0` on the serialized-chain cleanup): a turn
+  /// ending must drop only its own tail entry, never a successor's.
+  test('the serialized chain keeps a queued successor when a turn ends', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
+    );
+  });
+
   test('the staging sequence is seeded per isolate, never from the clock', () {
     final source = CodeBuilderFactory.emit(factory.fileWalRows());
 
