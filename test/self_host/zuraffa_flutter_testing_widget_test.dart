@@ -55,6 +55,30 @@ void main() {
       expect(widget, isNot(contains('Future.delayed')));
     });
 
+    // Mutation survivor: builtin.if_0 at
+    // lib/src/self_host/zuraffa_flutter_testing_widget.dart:401 negated the
+    // scrollable guard
+    // (`if (Scrollable.maybeOf(element) != null)` -> `if (!(...))`), which
+    // skipped the scroll for a scrollable contract — and ran it for a
+    // non-scrollable one — while the bare `ensureVisible` assertion still
+    // matched. Pin the exact guard around the scroll and forbid the negated
+    // form (issue #1704).
+    test('scrolls a contract into view only inside a scrollable', () {
+      expect(
+        widget,
+        contains(r'''
+    final element = finder.evaluate().first;
+    if (Scrollable.maybeOf(element) != null) {
+      await Scrollable.ensureVisible(element);
+      await _tester.pumpAndSettle();
+    }'''),
+      );
+      expect(
+        widget,
+        isNot(contains('if (!(Scrollable.maybeOf(element) != null)) {')),
+      );
+    });
+
     test('scrolls an element into view only when it has a scrollable', () {
       // Mutation survivor: builtin.op.neq_0 at
       // lib/src/self_host/zuraffa_flutter_testing_widget.dart:401 inverted the
