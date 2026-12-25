@@ -44,4 +44,30 @@ void main() {
       reason: 'the builtin.arith.sub_0 mutant must not pass silently',
     );
   });
+
+  test('the resolved-path guard keeps the directory separator check', () {
+    // Issue #1511 mutation survivor (builtin.arith.div_0): rewriting the
+    // emitted guard's `/` separator to `*` left the suite green because
+    // nothing asserted the remainder check. Pin the emitted guard verbatim
+    // and forbid the mutated form.
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '    final remainder = segment.path.startsWith(root.path)\n'
+        '        ? segment.path.substring(root.path.length)\n'
+        "        : '';\n"
+        "    if (remainder.isEmpty || remainder.contains('/')) {\n",
+      ),
+      reason:
+          'a resolved segment leaving the directory is rejected by its '
+          'path separator',
+    );
+    expect(
+      source,
+      isNot(contains("remainder.contains('*')")),
+      reason: 'the guard must test the path separator, not a wildcard',
+    );
+  });
 }
