@@ -8,6 +8,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
 /// One DDA emitter: it claims a set of decorators and emits a spec for each.
@@ -71,6 +72,16 @@ abstract class DdaPlugin {
   /// The provenance header written at the top of every file this plugin
   /// contributes to, or null for none.
   String? get generatedHeader => null;
+
+  /// Extra file operations this plugin wants committed alongside [node]'s
+  /// emission, or empty for the common case.
+  ///
+  /// A plugin that must touch a file its [outputFile] does not own — e.g. an
+  /// annotated-library companion a same-library shim needs — returns the
+  /// operations here; the [BuildPipeline] commits them with the outputs in one
+  /// atomic transaction (issue #1760).
+  List<FileOperation> companionOperations(DecoratorAST node) =>
+      const <FileOperation>[];
 }
 
 /// One plugin's emission for one decorator on one node.
@@ -98,13 +109,22 @@ class DdaEmitResult {
 
 /// The outcome of one dispatch pass.
 class DispatchResult {
-  const DispatchResult({required this.results, required this.undispatched});
+  const DispatchResult({
+    required this.results,
+    required this.undispatched,
+    this.companionOperations = const <FileOperation>[],
+  });
 
   /// Every successful emission, in node-then-decorator order.
   final List<DdaEmitResult> results;
 
   /// Decorator names no plugin handled.
   final List<String> undispatched;
+
+  /// Extra file operations the handling plugins contribute alongside their
+  /// outputs (same-library shims that must also touch the annotated library),
+  /// deduplicated by path and content (issue #1760).
+  final List<FileOperation> companionOperations;
 }
 
 /// Routes [DecoratorAST] decorators to the plugins that handle them.
@@ -116,6 +136,8 @@ class DecoratorDispatcher {
   DispatchResult dispatch(List<DecoratorAST> nodes, {String outputDir = '.'}) {
     final results = <DdaEmitResult>[];
     final undispatched = <String>[];
+    final companionOperations = <FileOperation>[];
+    final seenCompanions = <String>{};
     for (final node in nodes) {
       final handled = <String>{};
       for (final plugin in plugins) {
@@ -125,6 +147,13 @@ class DecoratorDispatcher {
         }
         if (matched.isEmpty) continue;
         handled.addAll(matched.map((d) => d.name));
+        // A plugin may contribute companion operations (a same-library shim
+        // that also touches the annotated library); collect them once per
+        // node and commit them with the outputs.
+        for (final companion in plugin.companionOperations(node)) {
+          final key = '${companion.path}\u0000${companion.content}';
+          if (seenCompanions.add(key)) companionOperations.add(companion);
+        }
         // Emit every spec the plugin produces once per matched decorator, so
         // a node carrying two decorators the SAME plugin handles (e.g.
         // @Auth + @Retry) records both instead of silently dropping all but
@@ -151,6 +180,38 @@ class DecoratorDispatcher {
         }
       }
     }
-    return DispatchResult(results: results, undispatched: undispatched);
+    // Companion appends are one per file: several nodes in one annotated file
+    // each needing a same-library shim would otherwise emit one append op per
+    // declaration on the same path, and the transaction rejects a batch with
+    // two operations on one path (`duplicate operation in one batch`). Merge
+    // them into a single append — concatenated content, one previousContent
+    // read — identical to applying the appends in order (issue #1760).
+    final companionsByPath = <String, List<FileOperation>>{};
+    for (final companion in companionOperations) {
+      (companionsByPath[companion.path] ??= <FileOperation>[]).add(companion);
+    }
+    final mergedCompanions = <FileOperation>[];
+    for (final entry in companionsByPath.entries) {
+      final companions = entry.value;
+      final appends = companions
+          .where((c) => c.type == FileOperationType.append)
+          .toList();
+      if (appends.length == companions.length && appends.length > 1) {
+        mergedCompanions.add(
+          FileOperation.append(
+            path: entry.key,
+            previousContent: appends.first.previousContent!,
+            content: appends.map((c) => c.content!).join(),
+          ),
+        );
+      } else {
+        mergedCompanions.addAll(companions);
+      }
+    }
+    return DispatchResult(
+      results: results,
+      undispatched: undispatched,
+      companionOperations: mergedCompanions,
+    );
   }
 }

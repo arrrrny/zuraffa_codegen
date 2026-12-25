@@ -87,9 +87,12 @@ void main() {
     // snapshot fix (zorphy#1040), the generic-collection wire encoding
     // (zorphy#1039) and the memberless archetype bases plus
     // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
-    // it is the line this release emits against.
+    // it is the line this release emits against. The lock also follows the
+    // facade's runtime half: zuraffa 8.0.0-dev.64 declares
+    // `zorphy_annotation ^3.11.3`, so the annotation is 3.11.3 while the
+    // builder stays on zorphy 3.11.2 (its floor still admits it).
     const constraint = {'zorphy': '3.11.2', 'zorphy_annotation': '3.11.2'};
-    const locked = {'zorphy': '3.11.2', 'zorphy_annotation': '3.11.2'};
+    const locked = {'zorphy': '3.11.2', 'zorphy_annotation': '3.11.3'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

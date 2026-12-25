@@ -30,6 +30,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
@@ -127,6 +128,7 @@ class DurableDdaPlugin extends DdaPlugin {
       retryPolicy: task.retryPolicy,
       typeImports: _typeImportsFor(node, task),
       durableGuard: task.durableGuard,
+      phaseWrapper: task.phaseWrapper,
     );
   }
 
@@ -251,8 +253,12 @@ class DurableDdaPlugin extends DdaPlugin {
       }
     }
     final retryPolicy = annotation.arguments.containsKey('retryPolicy')
-        ? _readRetryPolicy(name, annotation.arguments['retryPolicy'])
+        ? readRetryPolicy(name, annotation.arguments['retryPolicy'])
         : null;
+    final phaseWrapper = _readPhaseWrapper(
+      name,
+      annotation.arguments['phaseWrapper'],
+    );
     return DeclaredTask(
       name: name,
       version: version is int ? version : 1,
@@ -260,114 +266,135 @@ class DurableDdaPlugin extends DdaPlugin {
       phases: phases,
       retryPolicy: retryPolicy,
       durableGuard: durableGuard,
+      phaseWrapper: phaseWrapper,
     );
   }
 
-  /// The `retryPolicy:` invocation of a durable task, re-emitted verbatim.
+  /// The public generic function named by `phaseWrapper:` on
+  /// `@ZfaDurableTask`, or null when the task declares none.
   ///
-  /// Only a `ZfaTaskRetryPolicy(...)` invocation is accepted: the policy is
-  /// read from the task declaration and handed to the runner, never
-  /// reconstructed from loose fields. An argument the scanner could not decode
-  /// is refused instead of dropped, so a declared policy never silently
-  /// disappears from the generated task.
-  static DurableInvocation? _readRetryPolicy(String task, Object? value) {
-    if (value is! DecoratorInvocation || value.name != 'ZfaTaskRetryPolicy') {
+  /// Accepts a string literal or a bare identifier, refuses a private name
+  /// (the generated library cannot call one) and any non-name value, so a
+  /// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
+  /// (issue #1760).
+  static String? _readPhaseWrapper(String task, Object? value) {
+    if (value == null) return null;
+    final String name;
+    if (value is String) {
+      name = value;
+    } else if (value is DecoratorIdentifier) {
+      name = value.name;
+    } else {
       throw ZfaMisuseError(
-        'durable task "$task" declares retryPolicy: $value, which is not a '
-        'ZfaTaskRetryPolicy invocation',
+        'durable task "$task" declares phaseWrapper: $value, which is not a '
+        'function name',
         fixHint:
-            'declare it as retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, '
-            'backoff: retryBackoff) or ZfaTaskRetryPolicy.noRetry()',
+            'name a public generic function in the annotated library, e.g. '
+            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
       );
     }
-    return _invocation(task, value, path: 'retryPolicy');
+    if (name.startsWith('_')) {
+      throw ZfaMisuseError(
+        'durable task "$task" declares phaseWrapper: "$name", which is '
+        'library-private',
+        fixHint:
+            'the generated library cannot call a private name; use a public '
+            'top-level generic function',
+      );
+    }
+    return name;
   }
 
-  /// The type names a nested invocation may name without an import of its
-  /// own: `dart:core` is implicitly imported in every generated library, so
-  /// `Duration(...)` resolves there while any other type would need a
-  /// provenance the re-emission does not carry.
-  static const Set<String> _coreInvocationTypes = <String>{
-    'Duration',
-    'DateTime',
-    'Uri',
-    'BigInt',
-    'RegExp',
-  };
-
-  /// Converts one scanned argument into the factory's re-emittable shape.
+  /// The same-library wrapper that calls [methodName] when it is
+  /// library-private, or null when it is public and callable directly.
   ///
-  /// Fail-closed on what the generated library could not resolve: a private
-  /// identifier is library-private to its declaration and no import makes it
-  /// visible from the generated library, and a nested invocation of a
-  /// non-`dart:core` type would be emitted without its import. Both are
-  /// refused here instead of written into uncompilable output.
-  static Object? _convertArgument(
-    String task,
-    Object? value, {
-    required String path,
-  }) => switch (value) {
-    DecoratorIdentifier(:final name) when name.startsWith('_') =>
-      throw ZfaMisuseError(
-        'durable task "$task" declares $path as the private identifier '
-        '"$name"',
-        fixHint:
-            'reference a public top-level in the task declaration library '
-            '(a private name is never visible from the generated library)',
-      ),
-    DecoratorIdentifier(:final name) => DurableIdentifier(name),
-    DecoratorInvocation(:final name)
-        when !_coreInvocationTypes.contains(name) =>
-      throw ZfaMisuseError(
-        'durable task "$task" declares $path as a nested $name(...) '
-        'invocation',
-        fixHint:
-            'use a literal or a dart:core invocation '
-            '(${_coreInvocationTypes.join(', ')}); the generated library '
-            'carries no import for $name',
-      ),
-    DecoratorInvocation invocation => _invocation(task, invocation, path: path),
-    List<Object?> elements => <Object?>[
-      for (var index = 0; index < elements.length; index++)
-        _convertArgument(task, elements[index], path: '$path[$index]'),
-    ],
-    _ => value,
-  };
+  /// Deterministic and collision-free per task: the task name with the
+  /// private method's underscore kept, so `_fetch` on `PrivateTask` becomes
+  /// `zfaPrivateTask_fetch`. The readers and the companion emitter share this
+  /// one function so the generated call and the appended definition always
+  /// name the same wrapper (issue #1760).
+  static String? _wrapperName(String taskName, String methodName) =>
+      methodName.startsWith('_') ? 'zfa$taskName$methodName' : null;
 
-  /// Converts one scanned invocation into the factory's re-emittable shape.
-  static DurableInvocation _invocation(
-    String task,
-    DecoratorInvocation invocation, {
-    required String path,
-  }) {
-    final arguments = <String, Object?>{};
-    for (final entry in invocation.arguments.entries) {
-      if (entry.key == DecoratorAnnotation.positionalKey) {
-        throw ZfaMisuseError(
-          'durable task "$task" declares a positional argument in $path',
-          fixHint: 'pass every ${invocation.name} argument by name',
-        );
-      }
-      final value = entry.value;
-      if (value == null) {
-        throw ZfaMisuseError(
-          'durable task "$task" declares $path.${entry.key} as an expression '
-          'the generator cannot re-emit',
-          fixHint:
-              'use a literal, a Duration(...) invocation or an identifier '
-              '(omit an argument you mean to leave null)',
-        );
-      }
-      arguments[entry.key] = _convertArgument(
-        task,
-        value,
-        path: '$path.${entry.key}',
-      );
+  /// A top-level function in the ANNOTATED library that calls one private
+  /// method, so the generated library can reach it through a public name.
+  ///
+  /// The wrapper mirrors the method's signature with the instance prepended
+  /// and delegates, keeping the private call inside the library that owns the
+  /// privacy (issue #1760). It is emitted into the annotated library by
+  /// [companionOperations], never into the generated file.
+  static String _wrapperSource(
+    String taskName,
+    String methodName,
+    DecoratorMethod method,
+  ) {
+    final wrapper = _wrapperName(taskName, methodName)!;
+    final params = method.parameters;
+    final String signature;
+    if (params.isEmpty) {
+      signature = '$taskName instance';
+    } else {
+      final rendered = params.map((p) => '${p.type} ${p.name}').join(', ');
+      signature = '$taskName instance, $rendered';
     }
-    return DurableInvocation(
-      type: invocation.name,
-      constructor: invocation.constructor,
-      arguments: arguments,
-    );
+    final args = params.map((p) => p.name).join(', ');
+    return '${method.returnType} $wrapper($signature) => '
+        'instance.$methodName($args);';
+  }
+
+  /// Companion operation: append the same-library wrappers for this
+  /// declaration's private phase/compensate methods to the annotated library,
+  /// so the generated use case can call them (issue #1760).
+  ///
+  /// Idempotent: a wrapper whose name is already in the annotated library is
+  /// not appended again, so re-running the emitter never duplicates a
+  /// declaration. Returns empty when the task has no private method (the
+  /// common case) or when the filesystem is unavailable (direct emission in a
+  /// unit test, which does not commit companions).
+  @override
+  List<FileOperation> companionOperations(DecoratorAST node) {
+    final origin = node.origin;
+    if (origin == null || fileSystem == null) return const <FileOperation>[];
+    final task = _readTask(node);
+    final missing = <MapEntry<String, String>>[];
+    final seen = <String>{};
+    for (final phase in task.phases) {
+      // Every non-null wrapper per phase: a phase with a private execute AND a
+      // private compensate (or compensatePending) needs both companions — the
+      // generated use case calls each one, so dropping the second is an
+      // undefined-method in the emitted package (issue #1760).
+      final roles = <(String?, String?)>[
+        (phase.executeWrapper, phase.executeMethod),
+        (phase.compensateWrapper, phase.compensateMethod),
+        (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+      ];
+      for (final role in roles) {
+        final wrapper = role.$1;
+        if (wrapper == null) continue;
+        final methodName = role.$2!;
+        final wrapperName = _wrapperName(node.name, methodName)!;
+        if (seen.contains(wrapperName)) continue;
+        seen.add(wrapperName);
+        final method = node.method(methodName);
+        if (method == null) continue;
+        missing.add(
+          MapEntry(wrapperName, _wrapperSource(node.name, methodName, method)),
+        );
+      }
+    }
+    if (missing.isEmpty) return const <FileOperation>[];
+    final existing = fileSystem!.readSync(origin);
+    final toAppend = missing
+        .where((entry) => !existing.contains(entry.key))
+        .map((entry) => entry.value)
+        .join('\n\n');
+    if (toAppend.isEmpty) return const <FileOperation>[];
+    return [
+      FileOperation.append(
+        path: origin,
+        previousContent: existing,
+        content: '\n\n$toAppend',
+      ),
+    ];
   }
 }

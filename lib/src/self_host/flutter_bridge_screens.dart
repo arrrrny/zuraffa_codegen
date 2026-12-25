@@ -72,6 +72,13 @@ Library _appRunner() {
           '/// calls it when it mounts and tears it down when it disposes, only',
           '/// outside a release build (`!kReleaseMode`, so debug and profile',
           '/// attach and a release build folds the calls away).',
+          '///',
+          '/// [xrayLifecycleEnabled] is the test seam: when non-null it replaces',
+          '/// the `!kReleaseMode` default, so a debug test can drive the release',
+          '/// path (or a forced debug path) without a release build. Each lifecycle',
+          '/// call is caught and reported independently, and the runner tracks the',
+          '/// registrar it actually attached so a failed detach cannot wedge the',
+          '/// replacement or leave `dispose()` detaching the wrong registrar.',
         ],
         constructors: [
           Constructor((c) {
@@ -84,6 +91,7 @@ Library _appRunner() {
               _namedToThis('error', required: false),
               _namedToThis('router', required: false),
               _namedToThis('xrayRegistrar', required: false),
+              _namedToThis('xrayLifecycleEnabled', required: false),
             ]);
             c.initializers.add(
               Code('assert(builder != null || router != null)'),
@@ -125,6 +133,10 @@ Library _appRunner() {
             ),
           ),
           _field('xrayRegistrar', _nullable(_type('ZfaXrayUiRegistrar'))),
+          _field(
+            'xrayLifecycleEnabled',
+            _nullable(_function(refer('bool'), [])),
+          ),
         ],
         methods: [
           _method(
@@ -185,6 +197,11 @@ return scope.container;
             assignment: Code('false'),
             finalField: false,
           ),
+          _field(
+            '_attachedRegistrar',
+            _nullable(_type('ZfaXrayUiRegistrar')),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -193,8 +210,8 @@ return scope.container;
             override: true,
             body: Code('''
 super.initState();
-if (!kReleaseMode) {
-  widget.xrayRegistrar?.attach();
+if (_xrayActive()) {
+  _attachXray(widget.xrayRegistrar);
 }
 unawaited(_run());
 '''),
@@ -206,13 +223,23 @@ unawaited(_run());
             required: [_param('oldWidget', _type(widget))],
             body: Code('''
 super.didUpdateWidget(oldWidget);
-if (identical(oldWidget.xrayRegistrar, widget.xrayRegistrar)) {
+if (!_xrayActive()) {
   return;
 }
-if (!kReleaseMode) {
-  oldWidget.xrayRegistrar?.detach();
-  widget.xrayRegistrar?.attach();
+final previous = oldWidget.xrayRegistrar;
+final next = widget.xrayRegistrar;
+if (identical(previous, next) && identical(_attachedRegistrar, next)) {
+  return;
 }
+if (identical(previous, next)) {
+  // The registrar is unchanged but a previous detach failed and the
+  // replacement attach never ran: re-attach to recover instead of
+  // early-returning and leaving the attachment missing.
+  _attachXray(next);
+  return;
+}
+_detachXray(previous);
+_attachXray(next);
 '''),
           ),
           _method(
@@ -282,19 +309,9 @@ return bootstrap.dispose().catchError((Object error, StackTrace stack) {
             returns: refer('void'),
             override: true,
             body: Code('''
-if (!kReleaseMode) {
-  try {
-    widget.xrayRegistrar?.detach();
-  } on Object catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'zuraffa_flutter',
-        context: ErrorDescription('while detaching the X-Ray UI driver'),
-      ),
-    );
-  }
+if (_xrayActive()) {
+  _detachXray(_attachedRegistrar);
+  _attachedRegistrar = null;
 }
 _generation++;
 final bootstrap = _bootstrap;
@@ -304,6 +321,79 @@ if (bootstrap != null) {
 }
 super.dispose();
 '''),
+          ),
+          _method(
+            '_xrayActive',
+            returns: refer('bool'),
+            body: Code(
+              'return widget.xrayLifecycleEnabled?.call() ?? !kReleaseMode;',
+            ),
+            docs: [
+              '/// Whether the X-Ray lifecycle calls run: the test seam when one is',
+              '/// supplied, otherwise the release build default `!kReleaseMode`.',
+            ],
+          ),
+          _method(
+            '_attachXray',
+            returns: refer('void'),
+            required: [
+              _param('registrar', _nullable(_type('ZfaXrayUiRegistrar'))),
+            ],
+            body: Code('''
+if (registrar == null) {
+  _attachedRegistrar = null;
+  return;
+}
+try {
+  registrar.attach();
+  _attachedRegistrar = registrar;
+} on Object catch (error, stack) {
+  // A throwing attach leaves the runner with nothing tracked as attached;
+  // the registrar must be idempotent so a later re-attach is safe.
+  _attachedRegistrar = null;
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+      context: ErrorDescription('while attaching the X-Ray UI driver'),
+    ),
+  );
+}
+'''),
+            docs: [
+              '/// Attaches [registrar] and tracks it as the attached registrar.',
+              '/// A throwing attach is reported and treated as not attached; it',
+              '/// never propagates into the widget lifecycle.',
+            ],
+          ),
+          _method(
+            '_detachXray',
+            returns: refer('void'),
+            required: [
+              _param('registrar', _nullable(_type('ZfaXrayUiRegistrar'))),
+            ],
+            body: Code('''
+if (registrar == null) {
+  return;
+}
+try {
+  registrar.detach();
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+      context: ErrorDescription('while detaching the X-Ray UI driver'),
+    ),
+  );
+}
+'''),
+            docs: [
+              '/// Detaches [registrar], reporting a failure instead of propagating',
+              '/// it, so a throwing detach never blocks a replacement attach.',
+            ],
           ),
           _method(
             '_retry',
