@@ -2,6 +2,7 @@
 /// shared `flutter_bridges.dart` library; a part is not importable on its own.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -60,6 +61,40 @@ void main() {
       expect(runner, contains('expect(first.detaches, 1);'));
       expect(runner, contains('expect(second.attaches, 1);'));
       expect(runner, contains('expect(second.detaches, 1);'));
+    });
+
+    test('the reaction listener suite pins its raw emitted source shape', () {
+      // Issue #1502 mutation survivor: builtin.function.arg4_0 rearranges the
+      // closers after `child: const SizedBox.shrink()` inside the
+      // ZfaReactionListener suite. CodeBuilderFactory.emit runs DartFormatter
+      // over the source, so the whitespace-only shuffle formats away; only the
+      // raw pre-format body shows it.
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+      );
+      final main = library.body.whereType<Method>().singleWhere(
+        (m) => m.name == 'main',
+      );
+      final raw = main.body!.accept<StringSink>(DartEmitter()).toString();
+
+      expect(
+        raw,
+        contains(
+          "        onRun: (result) => throw StateError('onRun failed'),\n"
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+        reason:
+            'the raw emitted body is the contract: the arg4 whitespace '
+            'shuffle formats away, so the reaction-listener suite must pin it',
+      );
+      expect(
+        raw,
+        isNot(contains('child: const SizedBox.shrink(\n')),
+        reason: 'the arg4 mutant rearranges the shrink call tokens',
+      );
     });
   });
 }
