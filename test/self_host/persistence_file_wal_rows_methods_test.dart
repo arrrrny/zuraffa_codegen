@@ -339,6 +339,44 @@ Future<void> main() async {
       expect(linesOf(run), <String>['STALE=false', 'FRESH=true']);
     });
 
+    // Mutation survivor 1460: `builtin.or_0` at
+    // lib/src/self_host/persistence_file_wal_rows_methods.dart:431 flips the
+    // staging filter from `!startsWith || !endsWith` to `&&`, which sweeps a
+    // stale file matching only one of the two guards. Only a file that is
+    // both `<segment>.`-prefixed and `.tmp`-suffixed may be deleted.
+    test('a stale file matching only one staging guard is kept', () async {
+      final run = await runDriver(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_sweep_guards_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  final old = DateTime.now().subtract(const Duration(days: 1));
+  final stale = File('${dir.path}/C.wal.999.1.tmp')..writeAsStringSync('STALE');
+  final prefixOnly = File('${dir.path}/C.wal.backup')
+    ..writeAsStringSync('PREFIX');
+  final suffixOnly = File('${dir.path}/other.tmp')
+    ..writeAsStringSync('SUFFIX');
+  stale.setLastModifiedSync(old);
+  prefixOnly.setLastModifiedSync(old);
+  suffixOnly.setLastModifiedSync(old);
+  await driver.compact('C');
+  stdout.writeln('STALE=${stale.existsSync()}');
+  stdout.writeln('PREFIX=${prefixOnly.existsSync()}');
+  stdout.writeln('SUFFIX=${suffixOnly.existsSync()}');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>[
+        'STALE=false',
+        'PREFIX=true',
+        'SUFFIX=true',
+      ]);
+    });
+
     test('a large segment folds while streaming', () async {
       final run = await runDriver(r'''
 import 'dart:convert';
