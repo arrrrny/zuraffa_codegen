@@ -263,6 +263,37 @@ Future<void> main() async {
       expect(linesOf(run), <String>['SENTINEL=SENTINEL', 'LEFTOVERS=']);
     });
 
+    // Mutation survivor 1458: a corrupt line that is not the last one reports
+    // its own 1-based line number, never an off-by-two one.
+    test('a corrupt middle line reports its own line number', () async {
+      final run = await runDriver(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_corrupt_line_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  await File('${dir.path}/C.wal')
+      .writeAsString('not json\n', mode: FileMode.append);
+  await driver.put('C', 'k2', <String, Object?>{'v': 2});
+  var lineNumber = -1;
+  var tornTail = true;
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption catch (error) {
+    lineNumber = error.lineNumber;
+    tornTail = error.tornTail;
+  }
+  stdout.writeln('LINE=$lineNumber');
+  stdout.writeln('TORN=$tornTail');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>['LINE=2', 'TORN=false']);
+    });
+
     test('a stale staging file is swept, a fresh one is kept', () async {
       final run = await runDriver(r'''
 import 'dart:io';

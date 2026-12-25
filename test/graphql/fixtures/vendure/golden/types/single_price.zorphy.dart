@@ -171,8 +171,13 @@ class SinglePriceMockData {
   SinglePriceMockData._();
 
   static SinglePrice single({int seed = 0, int depth = 0}) {
-    throw UnsupportedError(
-      'SinglePriceMockData has no seedable value: value is ZfaMoney, which this emitter cannot seed',
+    if (depth > 8) {
+      throw UnsupportedError(
+        'SinglePriceMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return SinglePrice.fromTrusted(
+      value: ZfaMoneyMockData.single(seed: seed, depth: depth + 1),
     );
   }
 
