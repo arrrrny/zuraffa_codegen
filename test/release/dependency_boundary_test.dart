@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.64',
+        '^8.0.0-dev.66',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.64 hosted release',
+            '8.0.0-dev.66 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.64',
+      '8.0.0-dev.66',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.64 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.66 '
           'hosted release',
     );
   });
@@ -88,10 +88,10 @@ void main() {
     // (zorphy#1039) and the memberless archetype bases plus
     // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
     // it is the line this release emits against. The lock also follows the
-    // facade's runtime half: zuraffa 8.0.0-dev.64 declares
-    // `zorphy_annotation ^3.11.3`, so both resolve on the 3.11.3 line.
-    const constraint = {'zorphy': '3.11.3', 'zorphy_annotation': '3.11.3'};
-    const locked = {'zorphy': '3.11.3', 'zorphy_annotation': '3.11.3'};
+    // facade's runtime half: zuraffa 8.0.0-dev.65 declares
+    // `zorphy_annotation ^3.11.4`, so both resolve on the 3.11.4 line.
+    const constraint = {'zorphy': '3.11.4', 'zorphy_annotation': '3.11.4'};
+    const locked = {'zorphy': '3.11.4', 'zorphy_annotation': '3.11.4'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

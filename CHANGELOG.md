@@ -1,3 +1,22 @@
+## [8.0.0-dev.66] - 2026-12-25
+
+### Added
+
+- DDA emitter custom wire-codec hooks, always-on lineage and dynamic `Object?`
+  codecs (#1844/#1478/#1486); `LiveVmServiceClient` sends the request JSON as
+  `parameters[request]` (#1854).
+- Self-host emitter golden tests pinning the app-runner disposers, staging
+  sequence seed, WAL stale-staging guards and the required `contractId`
+  (#1464/#1459/#1462/#1460/#1486).
+
+### Changed
+
+- Release-prep lock refresh for the dev.66 train: `zuraffa_core`
+  ^8.0.0-dev.66, `zorphy`/`zorphy_annotation` ^3.11.4,
+  `zuraffa_mutation_gate` 0.19.0, `zuraffa_mutation_test` 2.0.7, facade
+  held at 8.0.0-dev.65 (#1862). `layerLine` moves to the hosted facade .65;
+  `packageVersion` moves to .66.
+
 ## [8.0.0-dev.65] - 2026-12-24
 
 ### Added
