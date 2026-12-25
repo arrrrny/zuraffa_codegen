@@ -2,6 +2,7 @@
 /// shared `flutter_bridges.dart` library; a part is not importable on its own.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -39,6 +40,40 @@ void main() {
       expect(
         emit('ZfaComputeBuilder'),
         contains('does not rerun identical work'),
+      );
+    });
+
+    test('the reaction listener unmount suite pins its raw source shape', () {
+      // Mutation survivor #1500: builtin.function.arg4_0 rearranges the
+      // closing parens after `child: const SizedBox.shrink()` at
+      // lib/src/self_host/flutter_bridge_test_suites.dart:219 into the same
+      // token stream, which DartFormatter normalises back to the golden bytes.
+      // Pin the raw pre-format emitted body so the shuffle cannot pass.
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+      );
+      final main = library.body.whereType<Method>().singleWhere(
+        (method) => method.name == 'main',
+      );
+      final raw = main.body!.accept<StringSink>(DartEmitter()).toString();
+
+      expect(
+        raw,
+        contains(
+          '        onRun: (result) => onRunCalls++,\n'
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+        reason:
+            'the raw emitted body is the contract: the arg4 whitespace '
+            'shuffle formats away, so the unmount suite must pin its closers',
+      );
+      expect(
+        raw,
+        isNot(contains('child: const SizedBox.shrink(\n')),
+        reason: 'builtin.function.arg4_0 spreads the shrink call across lines',
       );
     });
 
