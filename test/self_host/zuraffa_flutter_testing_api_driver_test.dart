@@ -70,6 +70,20 @@ void main() {
       expect(api, contains('ZfaE2eUi get ui;'));
       expect(api, contains('Future<Map<String, Object?>> describe();'));
       expect(api, contains('Future<int> seedStore<T>('));
+      // Mutation survivor (issue #1490): builtin.list.clear_0 on the `docs:`
+      // list of the `describe` method at
+      // lib/src/self_host/zuraffa_flutter_testing_api_driver.dart:110.
+      // Emptying the list drops the emitted doc comment while the signature
+      // assertion above still passes. Pin the doc block and its adjacency to
+      // the signature so the change cannot pass silently.
+      expect(
+        api,
+        contains('''
+  /// What the app exposes right now: route, store types, intents,
+  /// streams, whether a UI hook is attached, and any pending tasks
+  /// it reports.
+  Future<Map<String, Object?>> describe();'''),
+      );
       expect(api, contains('Future<List<T>> queryStore<T>('));
       expect(api, contains('Future<Map<String, Object?>> dispatch('));
       expect(api, contains('Future<void> navigate('));
