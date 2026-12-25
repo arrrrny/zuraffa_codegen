@@ -181,7 +181,7 @@ final class ZuraffaPackageEmitter {
     // the whole emitted path set, so the non-`lib/` smoke-test path is a real
     // input the filter must reject (a filter that admits it exports a test
     // file from the runtime barrel).
-    files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
+    files['lib/zuraffa.dart'] = _barrel(manifest, files);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
     _formatDartFiles(files);
 
@@ -265,9 +265,9 @@ final class ZuraffaPackageEmitter {
   /// `zuraffa_testing.dart` (#553), never in the runtime import graph. The
   /// module list is derived from [emittedPaths] and sorted, so the barrel is
   /// byte-deterministic regardless of the manifest's iteration order.
-  String _barrel(Manifest manifest, Iterable<String> emittedPaths) {
+  String _barrel(Manifest manifest, Map<String, String> emittedFiles) {
     final modules =
-        emittedPaths
+        emittedFiles.keys
             .where((path) => path.startsWith('lib/') && path.endsWith('.dart'))
             // `replaceFirst` rather than a `'lib/'.length` slice: a mutated
             // prefix then fails to match and the barrel names a `lib/…` module
@@ -280,6 +280,10 @@ final class ZuraffaPackageEmitter {
                   // Test-only harnesses leave the runtime barrel (#553).
                   !rel.startsWith('src/testing/'),
             )
+            // A `part of` file is internal to its root library, not a standalone
+            // module — exporting it from the barrel would re-export part
+            // internals (issue #1868: the sqlite split's part files).
+            .where((rel) => !_isPartOf(emittedFiles['lib/$rel']))
             .toList()
           ..sort();
     final library = CodeBuilderFactory.buildLibrary(
@@ -294,6 +298,12 @@ final class ZuraffaPackageEmitter {
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
   }
+
+  /// Whether [content] declares itself a part of another library (`part of ...`),
+  /// which makes it internal to that root rather than a standalone module.
+  bool _isPartOf(String? content) =>
+      content != null &&
+      RegExp(r'^part of\b', multiLine: true).hasMatch(content);
 
   /// Runs one `DartFormatter` pass over every emitted Dart file.
   ///

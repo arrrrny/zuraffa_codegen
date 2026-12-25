@@ -77,6 +77,27 @@ final class DurableStorageFactory {
   String emitSqliteDurableStorage({String coreVersion = 'unversioned'}) =>
       emit(DurableStorageBackend.sqlite, coreVersion: coreVersion);
 
+  /// Emits the sqlite backend as a library root + part files (issue #1864,
+  /// tracked by #1868).
+  ///
+  /// The root carries the proof.v2 header, the imports, the part directives,
+  /// the private state base and the `SqliteDurableStorage` facade (`open`/
+  /// `close`/`database` plus the transaction helpers). Each part file carries
+  /// one domain group as a private mixin over that base, and the single-owner
+  /// arbiter statics become top-level functions. Every emitted file is
+  /// `<= 600` LOC (target 200-500) and the public API is unchanged:
+  /// `SqliteDurableStorage` stays the exported class with the same members, so
+  /// this is a pure move. The relative keys are root-first, to be joined onto
+  /// the emission directory by the caller. The jsonl backend keeps the
+  /// single-file emission (`emitJsonlDurableStorage`); its split is #2596.
+  ///
+  /// The split lives in the `_DurableStorageClassEmitters` extension so the
+  /// method groups stay reachable from one place; this entry point is the
+  /// factory's public face of it.
+  Map<String, String> emitSqliteDurableStorageFiles({
+    String coreVersion = 'unversioned',
+  }) => _buildSqliteSplitFiles(coreVersion);
+
   /// Emits the backend library for [backend].
   String emit(DurableStorageBackend backend, {required String coreVersion}) {
     final spec = buildLibrary(backend);
