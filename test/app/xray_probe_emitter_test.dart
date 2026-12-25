@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
+
+import 'xray_seam_source.dart';
 
 /// The X-Ray probe emitter (zuraffa_codegen#868, split out of
 /// `xray_seam_factory.dart`).
@@ -7,13 +8,6 @@ import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
 /// A probe is the seam's public contract: the MCP bridge evaluates it by
 /// name, so each documented probe must keep its exact signature and answer.
 void main() {
-  const factory = XraySeamFactory();
-
-  String seam() => factory
-      .emit(appName: 'demo_app', coreVersion: '8.0.0-dev.38')
-      .firstWhere((operation) => operation.path == XraySeamFactory.seamPath)
-      .content!;
-
   group('XrayProbeEmitter', () {
     test('emits the four documented synchronous probes', () {
       final source = seam();
