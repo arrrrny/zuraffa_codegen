@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -59,6 +61,62 @@ void main() {
       expect(api, contains('pendingTasks: pending,'));
     });
 
+    test('declares the optional detail parameter _timeout passes through', () {
+      // Mutation survivor #1532: the UI emitter's _timeout descriptor carries
+      // optional: [_named('detail', 'String?')]. Its emitted body calls
+      // _timeout(..., detail: ...) and builds ZfaE2eTimeout(detail: detail),
+      // so the generated signature must keep that optional named parameter;
+      // dropping it leaves the generated class uncompilable, and no other
+      // assertion here notices. This one pins the declaration.
+      final result = parseString(content: api, throwIfDiagnostics: false);
+      expect(result.errors, isEmpty);
+      final ui = result.unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (c) => c.namePart.typeName.lexeme == 'ZfaE2eExtensionUi',
+          );
+      final timeout = ui.body.members
+          .whereType<MethodDeclaration>()
+          .singleWhere((m) => m.name.lexeme == '_timeout');
+      final detail = timeout.parameters!.parameters.singleWhere(
+        (p) => p.name?.lexeme == 'detail',
+        orElse: () => fail('_timeout lost its optional "detail" parameter'),
+      );
+      expect(detail.type?.toSource(), 'String?');
+    });
+
+    // Issue #1534 mutation survivor: builtin.list.clear_0 empties the
+    // filtering list literal in the emitted `_stringList` helper, so every
+    // pending task id is dropped. The marker-only assertions above stay green
+    // under that mutation, so pin the emitted helper verbatim and reject the
+    // emptied literal.
+    test('pins the _stringList helper filter literal', () {
+      expect(
+        api,
+        contains(
+          'List<String> _stringList(Object? value) {\n'
+          '  return value is List<Object?>\n'
+          '      ? <String>[\n'
+          '          for (final item in value)\n'
+          '            if (item is String) item,\n'
+          '        ]\n'
+          '      : const <String>[];\n'
+          '}',
+        ),
+        reason: 'the _stringList helper must keep the string-filtering literal',
+      );
+      expect(
+        api,
+        isNot(
+          contains(
+            '  return value is List<Object?>\n'
+            '      ? <String>[]\n'
+            '      : const <String>[];',
+          ),
+        ),
+        reason: 'emptying the _stringList literal must not pass silently',
+      );
+    });
     test('declares _act action, contractId and payload as required positional parameters', () {
       // The emitted signature is the contract this method's body depends
       // on: emptying the `required:` list drops the parameters the body
