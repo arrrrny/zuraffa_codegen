@@ -58,5 +58,41 @@ void main() {
       expect(api, contains('visibleContractIds: visible,'));
       expect(api, contains('pendingTasks: pending,'));
     });
+
+    test(
+      'keeps _timeout\'s two required positionals (mutation-survivor #1531)',
+      () {
+        // The UI plane's `_timeout` must declare `operation` and `timeout` as
+        // required positionals. A mutation that empties that list (the
+        // builtin.list.clear_0 survivor) would silently widen the signature and
+        // leave the body referencing undefined identifiers. The channel driver
+        // carries its own identical-looking `_timeout` earlier in the file, so
+        // scope the assertion to the ZfaE2eExtensionUi class declaration.
+        final uiStart = api.indexOf('class ZfaE2eExtensionUi');
+        expect(
+          uiStart >= 0,
+          isTrue,
+          reason: 'ZfaE2eExtensionUi is not emitted',
+        );
+        final uiRegion = api.substring(uiStart);
+        final sigStart = uiRegion.indexOf('Future<ZfaE2eTimeout> _timeout(');
+        expect(
+          sigStart >= 0,
+          isTrue,
+          reason: 'ZfaE2eExtensionUi._timeout is not emitted',
+        );
+        final signature = uiRegion.substring(sigStart, sigStart + 300);
+        expect(
+          signature,
+          contains('String operation,'),
+          reason: '_timeout lost the required `operation` positional',
+        );
+        expect(
+          signature,
+          contains('Duration timeout,'),
+          reason: '_timeout lost the required `timeout` positional',
+        );
+      },
+    );
   });
 }
