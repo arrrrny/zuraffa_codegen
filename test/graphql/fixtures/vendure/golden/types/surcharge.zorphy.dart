@@ -1092,8 +1092,16 @@ class SurchargeMockData {
         'SurchargeMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
       );
     }
-    throw UnsupportedError(
-      'SurchargeMockData has no seedable value: price is ZfaMoney, which this emitter cannot seed',
+    return Surcharge.fromTrusted(
+      createdAt: DateTime.utc(2026, 1, 1).add(Duration(hours: seed + 299)),
+      description: 'description-${seed}',
+      id: 'id-${seed}',
+      price: ZfaMoneyMockData.single(seed: seed, depth: depth + 1),
+      priceWithTax: ZfaMoneyMockData.single(seed: seed, depth: depth + 1),
+      sku: 'sku-${seed}',
+      taxLines: [?TaxLineMockData.maybeSingle(seed: seed, depth: depth + 1)],
+      taxRate: (seed % 97 + 939).toDouble() + 0.5,
+      updatedAt: DateTime.utc(2026, 1, 1).add(Duration(hours: seed + 334)),
     );
   }
 
@@ -1116,6 +1124,8 @@ class SurchargeMockData {
     );
     patch = patch.withDescription('description-${0}');
     patch = patch.withId('id-${0}');
+    patch = patch.withPrice(ZfaMoneyMockData.single(seed: 0, depth: 1));
+    patch = patch.withPriceWithTax(ZfaMoneyMockData.single(seed: 0, depth: 1));
     patch = patch.withSku('sku-${0}');
     patch = patch.withTaxRate((0 % 97 + 939).toDouble() + 0.5);
     patch = patch.withUpdatedAt(

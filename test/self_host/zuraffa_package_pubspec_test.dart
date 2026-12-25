@@ -99,9 +99,9 @@ void main() {
         publicSurface: const ['Result'],
         capabilities: const [],
         bridges: const [],
-        zorphyAnnotationConstraint: '>=3.11.0 <3.11.3',
+        zorphyAnnotationConstraint: '>=3.11.0 <3.11.4',
       ),
     );
-    expect(source, contains("zorphy_annotation: '>=3.11.2 <3.11.3'"));
+    expect(source, contains("zorphy_annotation: '>=3.11.3 <3.11.4'"));
   });
 }

@@ -126,10 +126,30 @@ void main() {
   group('ZfaE2eRect', () {
     test('reads both wire shapes and defaults to zero', () async {
       expect(api, contains('factory ZfaE2eRect.fromJson(Object? json)'));
+      // Mutation survivor: builtin.logical.and_chain2_1 at
+      // lib/src/self_host/zuraffa_flutter_testing_api.dart:58 negated the list
+      // guard's length check (`json is List<Object?> && json.length >= 4` ->
+      // `&& !(json.length >= 4)`), so a four-field list fell back to zero and
+      // a short list indexed json[3]; every earlier assertion still matched.
+      // Pin the exact emitted guard and branch (issue #1550).
+      expect(
+        api,
+        contains(r'''
+    if (json is List<Object?> && json.length >= 4) {
+      return ZfaE2eRect(
+        left: _number(json[0]),
+        top: _number(json[1]),
+        width: _number(json[2]),
+        height: _number(json[3]),
+      );
+    }'''),
+      );
+      expect(api, isNot(contains('!(json.length >= 4)')));
       expect(
         api,
         contains('const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0)'),
       );
+
       final fromJson = _extractFunction(api, 'factory ZfaE2eRect.fromJson(');
       final number = _extractFunction(api, 'double _number(');
       final workspace = await Directory.systemTemp.createTemp('zcg_rect_');
@@ -186,6 +206,16 @@ void main() {
     'a list reads the four positional edges',
   );
 
+  // A short list falls through the list guard to the zero default.
+  final short = ZfaE2eRect.fromJson(<Object?>[1, 2, 3]);
+  check(
+    short.left == 0 &&
+        short.top == 0 &&
+        short.width == 0 &&
+        short.height == 0,
+    'a short list defaults to zero',
+  );
+
   // Any other shape defaults to a zero rect.
   final fallback = ZfaE2eRect.fromJson(null);
   check(
@@ -196,6 +226,8 @@ void main() {
     'an unknown shape defaults to zero',
   );
 
+  final other = ZfaE2eRect.fromJson('nope');
+  check(other.left == 0 && other.width == 0, 'an unknown shape defaults to zero');
   print('ok');
 }
 ''');
