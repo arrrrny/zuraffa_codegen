@@ -13,6 +13,14 @@ void main() {
     flutterBridgeTestLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
 
+  String rawMainBody(String widgetClass) {
+    final spec = flutterBridgeTestLibrary(
+      WidgetBridgeDescriptor(widgetClass: widgetClass),
+    );
+    final main = spec.body.whereType<Method>().single;
+    return main.body.toString();
+  }
+
   group('bridge mount-test suites', () {
     test('the generation-scoped suites retain replacement ownership', () {
       final task = emit('ZfaTaskProgressBuilder');
@@ -93,6 +101,28 @@ void main() {
       expect(runner, contains('expect(first.detaches, 1);'));
       expect(runner, contains('expect(second.attaches, 1);'));
       expect(runner, contains('expect(second.detaches, 1);'));
+    });
+
+    // Issue #1505 mutation survivor: builtin.function.arg3_0 matched the
+    // `SizedBox.shrink()` call across the trailing closers inside the
+    // reaction-listener suite and spread its empty argument list across lines.
+    // Documented code paths format the emitted suite, so the golden and the
+    // marker assertions still passed; pin the raw template instead.
+    test('the reaction listener suite pins its SizedBox.shrink closers', () {
+      final body = rawMainBody('ZfaReactionListener');
+      expect(
+        body,
+        contains(
+          '      child: const SizedBox.shrink(),\n'
+          '    ),\n'
+          '  );',
+        ),
+      );
+      expect(
+        body,
+        isNot(contains('child: const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant rearranges the shrink call tokens',
+      );
     });
   });
 }
