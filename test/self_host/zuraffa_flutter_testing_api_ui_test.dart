@@ -158,6 +158,20 @@ void main() {
         reason: 'emptying the _stringList literal must not pass silently',
       );
     });
+
+    test('readText keeps its required contractId positional', () {
+      // The mutant `builtin.list.clear_0` empties the required list on this
+      // method; the emitted IMPL declaration would drop its positional
+      // parameter and the body's `contractId` would dangle. Pin the impl
+      // signature (the interface form has no `async`, so this targets the
+      // implementation the mutant edits) so the change cannot pass silently
+      // (#1522).
+      expect(
+        api,
+        contains('Future<String?> readText(String contractId) async {'),
+      );
+    });
+
     test('declares _act action, contractId and payload as required positional parameters', () {
       // The emitted signature is the contract this method's body depends
       // on: emptying the `required:` list drops the parameters the body
