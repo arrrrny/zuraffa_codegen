@@ -46,6 +46,23 @@ void main() {
       expect(api, contains('...payload,'));
     });
 
+    test('tap declares contractId as a required positional parameter', () {
+      // Mutation survivor (issue #1523): builtin.list.clear_0 on the
+      // `required:` list of the `tap` method at
+      // lib/src/self_host/zuraffa_flutter_testing_api_ui.dart:102. Emptying
+      // the list drops the `contractId` positional parameter the body reads,
+      // yet the body-only assertions in the groups above still pass. Pin the
+      // emitted signature itself so the change cannot pass silently.
+      expect(
+        api,
+        contains('''
+  @override
+  Future<void> tap(String contractId) {
+    return _act('tap', contractId, const <String, Object?>{});
+  }'''),
+      );
+    });
+
     test('waits idle through the app hook', () {
       expect(api, contains("'action': 'waitIdle',"));
     });
