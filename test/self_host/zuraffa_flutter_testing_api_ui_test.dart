@@ -23,6 +23,30 @@ void main() {
       expect(api, contains('final previous = before ?? _lastTree;'));
     });
 
+    test('declares the optional before parameter diff compares against', () {
+      // Mutation survivor #1515: the UI emitter's diff descriptor carries
+      // optional: [_named('before', 'ZfaE2eNode?')]. Its emitted body reads
+      // `before ?? _lastTree`, so dropping the optional named parameter leaves
+      // the generated class uncompilable, and no other assertion here notices.
+      // This one pins the declaration.
+      final result = parseString(content: api, throwIfDiagnostics: false);
+      expect(result.errors, isEmpty);
+      final ui = result.unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (c) => c.namePart.typeName.lexeme == 'ZfaE2eExtensionUi',
+          );
+      final diff = ui.body.members.whereType<MethodDeclaration>().singleWhere(
+        (m) => m.name.lexeme == 'diff',
+      );
+      final before = diff.parameters!.parameters.singleWhere(
+        (p) => p.name?.lexeme == 'before',
+        orElse: () => fail('diff lost its optional "before" parameter'),
+      );
+      expect(before.type?.toSource(), 'ZfaE2eNode?');
+      expect(before.isNamed, isTrue);
+    });
+
     test('waits app-side, then re-reads the node', () {
       expect(api, contains("'action': 'waitFor',"));
       expect(api, contains("'target': contractId,"));
