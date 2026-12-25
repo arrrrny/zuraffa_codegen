@@ -84,5 +84,38 @@ void main() {
       );
       expect(detail.type?.toSource(), 'String?');
     });
+
+    // Issue #1534 mutation survivor: builtin.list.clear_0 empties the
+    // filtering list literal in the emitted `_stringList` helper, so every
+    // pending task id is dropped. The marker-only assertions above stay green
+    // under that mutation, so pin the emitted helper verbatim and reject the
+    // emptied literal.
+    test('pins the _stringList helper filter literal', () {
+      expect(
+        api,
+        contains(
+          'List<String> _stringList(Object? value) {\n'
+          '  return value is List<Object?>\n'
+          '      ? <String>[\n'
+          '          for (final item in value)\n'
+          '            if (item is String) item,\n'
+          '        ]\n'
+          '      : const <String>[];\n'
+          '}',
+        ),
+        reason: 'the _stringList helper must keep the string-filtering literal',
+      );
+      expect(
+        api,
+        isNot(
+          contains(
+            '  return value is List<Object?>\n'
+            '      ? <String>[]\n'
+            '      : const <String>[];',
+          ),
+        ),
+        reason: 'emptying the _stringList literal must not pass silently',
+      );
+    });
   });
 }
