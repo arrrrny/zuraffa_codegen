@@ -87,6 +87,26 @@ void main() {
       );
     });
 
+    // A mutation survivor (issue #1641): the mutant `builtin.arith.mul_0`
+    // rewrote `ext.flutter.*` to `ext.flutter./` in the emitted no-isolate
+    // diagnostic and the suite still passed — nothing asserted what the
+    // thrown message tells the operator to register. Pin the prefix it names.
+    test('the no-isolate diagnostic names the ext.flutter prefix', () {
+      expect(vm, contains('the VM reports no Flutter isolate'));
+      expect(
+        vm,
+        contains(
+          "'debug mode so its main isolate registers ext.zuraffa.* or '",
+        ),
+        reason: 'the diagnostic names the ext.zuraffa prefix to register',
+      );
+      expect(
+        vm,
+        contains("'ext.flutter.*',"),
+        reason: 'the diagnostic names the ext.flutter prefix to register',
+      );
+    });
+
     test('launches flutter run and owns the process', () {
       expect(vm, contains('static Future<ZfaVmServiceE2eDriver> launch('));
       expect(vm, contains("'run',"));
