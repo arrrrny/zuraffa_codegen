@@ -47,4 +47,32 @@ void main() {
       reason: 'the guard must test the path separator, not a wildcard',
     );
   });
+
+  // Issue #1512 mutation survivor: `builtin.or_0` rewrites the escape guard's
+  // `||` into `&&`, so an empty remainder or one carrying a separator would no
+  // longer be refused. The collection guard rejects `..` before this point, so
+  // the branch is unreachable through the public API; pin the emitted guard
+  // verbatim and reject the narrowed `&&` form.
+  test('the escape guard rejects an empty or separator-bearing remainder', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        "    if (remainder.isEmpty || remainder.contains('/')) {\n"
+        '      throw ArgumentError.value(\n'
+        '        collection,\n'
+        "        'collection',\n"
+        "        'escapes directoryPath',\n"
+        '      );\n'
+        '    }',
+      ),
+      reason: 'the escape guard must keep the disjunctive check',
+    );
+    expect(
+      source,
+      isNot(contains("if (remainder.isEmpty && remainder.contains('/'))")),
+      reason: 'narrowing the escape guard with `&&` must not pass silently',
+    );
+  });
 }
