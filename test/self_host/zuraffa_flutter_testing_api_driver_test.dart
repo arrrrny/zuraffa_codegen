@@ -91,6 +91,35 @@ void main() {
       expect(api, contains('Future<void> close();'));
     });
 
+    test(
+      'declares taskName and timeout as named parameters of waitForTaskIdle',
+      () {
+        // Mutation survivor (issue #1497): builtin.list.clear_0 empties the
+        // `optional:` list of the waitForTaskIdle descriptor at
+        // lib/src/self_host/zuraffa_flutter_testing_api_driver.dart:193, so the
+        // emitted ZfaE2eDriver interface drops both named parameters while the
+        // channel driver later in the same file keeps them — the loose
+        // `Future<void> waitForTaskIdle({` assertion above still matched that
+        // other site. Pin the interface's own emitted signature so the change
+        // cannot pass silently.
+        final driver = api.substring(
+          0,
+          api.indexOf('abstract base class ZfaE2eChannelDriver'),
+        );
+        final signature = RegExp(r'Future<void> waitForTaskIdle\(([\s\S]*?)\);')
+            .firstMatch(driver);
+        expect(
+          signature,
+          isNotNull,
+          reason: 'the emitted ZfaE2eDriver waitForTaskIdle method',
+        );
+        final params = signature!.group(1)!;
+        expect(params, contains('String? taskName'));
+        expect(params, contains('Duration timeout'));
+        expect(params, contains('const Duration(seconds: 30)'));
+      },
+    );
+
     test('declares navigate path and query parameters as optional named', () {
       // The emitted interface is the contract every backend implements:
       // emptying the `optional:` list drops both named parameters from
