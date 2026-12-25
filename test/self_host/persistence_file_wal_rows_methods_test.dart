@@ -84,6 +84,29 @@ void main() {
     expect(source, isNot(contains('microsecondsSinceEpoch')));
   });
 
+  /// Issue #1459 (`builtin.arith.add_0`, line 397): the seed combines its two
+  /// random halves with `+`; a `-` would let the starting point go negative.
+  test('the staging sequence seed adds its two random halves', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        'return random.nextInt(1 << 30) * (1 << 30) + '
+        'random.nextInt(1 << 30);',
+      ),
+    );
+    expect(
+      source,
+      isNot(
+        contains(
+          'return random.nextInt(1 << 30) * (1 << 30) - '
+          'random.nextInt(1 << 30);',
+        ),
+      ),
+    );
+  });
+
   test('the fold documents its lenient decode of malformed UTF-8', () {
     final fold = factory.fileWalRows().methods.singleWhere(
       (method) => method.name == '_fold',
