@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -61,6 +63,38 @@ void main() {
           reason: 'the UI plane is missing $member',
         );
       }
+    });
+
+    test('enterText keeps contractId and text as required positionals', () {
+      // Mutation survivor (issue #1485): builtin.list.clear_0 empties the
+      // `required:` list of the enterText descriptor in _uiInterface at
+      // lib/src/self_host/zuraffa_flutter_testing_api_driver.dart:56. The
+      // member assertions above also match the implementation's copy of the
+      // signature, so the interface silently losing both positionals survived.
+      // Scope this pin to the ZfaE2eUi interface declaration itself.
+      final result = parseString(content: api, throwIfDiagnostics: false);
+      expect(result.errors, isEmpty);
+      final ui = result.unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere((c) => c.namePart.typeName.lexeme == 'ZfaE2eUi');
+      final enterText = ui.body.members
+          .whereType<MethodDeclaration>()
+          .singleWhere((m) => m.name.lexeme == 'enterText');
+      final parameters =
+          enterText.parameters?.parameters ?? const <FormalParameter>[];
+      expect(parameters.map((p) => p.name?.lexeme).toList(), <String>[
+        'contractId',
+        'text',
+      ], reason: 'the interface enterText lost a required positional');
+      expect(parameters.map((p) => p.type?.toSource()).toList(), <String>[
+        'String',
+        'String',
+      ]);
+      expect(
+        parameters.where((p) => !p.isRequiredPositional),
+        isEmpty,
+        reason: 'both enterText parameters must be required positionals',
+      );
     });
   });
 
