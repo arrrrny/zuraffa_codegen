@@ -255,5 +255,39 @@ void main() {
         reason: 'the arg3 mutant rearranges the shrink call tokens',
       );
     });
+
+    test('the reaction listener suite pins its raw emitted source shape', () {
+      // Issue #1502 mutation survivor: builtin.function.arg4_0 rearranges the
+      // closers after `child: const SizedBox.shrink()` inside the
+      // ZfaReactionListener suite. CodeBuilderFactory.emit runs DartFormatter
+      // over the source, so the whitespace-only shuffle formats away; only the
+      // raw pre-format body shows it.
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+      );
+      final main = library.body.whereType<Method>().singleWhere(
+        (m) => m.name == 'main',
+      );
+      final raw = main.body!.accept<StringSink>(DartEmitter()).toString();
+
+      expect(
+        raw,
+        contains(
+          "        onRun: (result) => throw StateError('onRun failed'),\n"
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+        reason:
+            'the raw emitted body is the contract: the arg4 whitespace '
+            'shuffle formats away, so the reaction-listener suite must pin it',
+      );
+      expect(
+        raw,
+        isNot(contains('child: const SizedBox.shrink(\n')),
+        reason: 'the arg4 mutant rearranges the shrink call tokens',
+      );
+    });
   });
 }
