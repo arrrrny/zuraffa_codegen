@@ -2,6 +2,7 @@
 /// shared `flutter_bridges.dart` library; a part is not importable on its own.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -60,6 +61,37 @@ void main() {
       expect(runner, contains('expect(first.detaches, 1);'));
       expect(runner, contains('expect(second.attaches, 1);'));
       expect(runner, contains('expect(second.detaches, 1);'));
+    });
+
+    // Issue 1506 mutation survivor: builtin.function.arg3_0 matched the
+    // whitespace between `SizedBox.shrink()` and the closing lines and moved
+    // the inner parens across lines. The formatter normalizes the emitted
+    // output, so the formatted golden passes straight through the rewrite; pin
+    // the raw template text before formatting so it cannot pass silently.
+    test('pins the task-progress refresh-ownership template verbatim', () {
+      final library = flutterBridgeTestLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaTaskProgressBuilder'),
+      );
+      final main = library.body.whereType<Method>().firstWhere(
+        (method) => method.name == 'main',
+      );
+      final raw = main.body.toString();
+      expect(
+        raw,
+        contains(
+          '      child: ZfaTaskProgressBuilder(\n'
+          '        storage: storage,\n'
+          '        interval: const Duration(seconds: 1),\n'
+          '        builder: (context, value) => const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    );',
+        ),
+      );
+      expect(
+        raw,
+        isNot(contains('const SizedBox.shrink(\n')),
+        reason: 'the arg3 mutant rearranges the shrink call tokens',
+      );
     });
   });
 }
