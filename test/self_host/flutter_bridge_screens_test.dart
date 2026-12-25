@@ -1,3 +1,4 @@
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -142,5 +143,49 @@ void main() {
         reason: 'the default guard reads the const kReleaseMode',
       );
     });
+
+    // Issue #1464 mutation survivor: builtin.function.arg4_1 swaps the
+    // indentation of the two closing-paren lines after the ErrorDescription
+    // string in the `_disposeBootstrap` template. The formatter normalizes
+    // that whitespace, so the emitted golden passes straight through the
+    // rewrite; pin the raw pre-format body so the shuffle cannot pass silently.
+    test(
+      'the app runner dispose template pins its ErrorDescription closers',
+      () {
+        final library = flutterBridgeLibrary(
+          WidgetBridgeDescriptor(widgetClass: 'ZuraffaAppRunner'),
+        );
+        final state = library.body.whereType<Class>().singleWhere(
+          (c) => c.name == '_ZuraffaAppRunnerState',
+        );
+        final disposeBootstrap = state.methods.singleWhere(
+          (m) => m.name == '_disposeBootstrap',
+        );
+        final raw = disposeBootstrap.body.toString();
+        expect(
+          raw,
+          contains(
+            '      context: ErrorDescription(\n'
+            "        'while disposing the ZuraffaAppRunner bootstrap',\n"
+            '      ),\n'
+            '    ),\n'
+            '  );',
+          ),
+        );
+        expect(
+          raw,
+          isNot(
+            contains(
+              '      context: ErrorDescription(\n'
+              "        'while disposing the ZuraffaAppRunner bootstrap',\n"
+              '    ),\n'
+              '      ),\n'
+              '  );',
+            ),
+          ),
+          reason: 'builtin.function.arg4_1 swaps the two closer lines',
+        );
+      },
+    );
   });
 }
