@@ -23,10 +23,61 @@ void main() {
       expect(api, contains('final previous = before ?? _lastTree;'));
     });
 
+    test('declares the optional before parameter diff compares against', () {
+      // Mutation survivor #1515: the UI emitter's diff descriptor carries
+      // optional: [_named('before', 'ZfaE2eNode?')]. Its emitted body reads
+      // `before ?? _lastTree`, so dropping the optional named parameter leaves
+      // the generated class uncompilable, and no other assertion here notices.
+      // This one pins the declaration.
+      final result = parseString(content: api, throwIfDiagnostics: false);
+      expect(result.errors, isEmpty);
+      final ui = result.unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (c) => c.namePart.typeName.lexeme == 'ZfaE2eExtensionUi',
+          );
+      final diff = ui.body.members.whereType<MethodDeclaration>().singleWhere(
+        (m) => m.name.lexeme == 'diff',
+      );
+      final before = diff.parameters!.parameters.singleWhere(
+        (p) => p.name?.lexeme == 'before',
+        orElse: () => fail('diff lost its optional "before" parameter'),
+      );
+      expect(before.type?.toSource(), 'ZfaE2eNode?');
+      expect(before.isNamed, isTrue);
+    });
+
     test('waits app-side, then re-reads the node', () {
       expect(api, contains("'action': 'waitFor',"));
       expect(api, contains("'target': contractId,"));
       expect(api, contains('throw await _timeout('));
+    });
+
+    test('throws when the wait settled without the node', () {
+      // Mutation survivor (issue #1521): builtin.op.eq_0 flips the emitted
+      // `if (node == null)` guard at
+      // lib/src/self_host/zuraffa_flutter_testing_api_ui.dart:71 to
+      // `if (node != null)`, inverting the missing-node check. The
+      // marker-only assertions above stay green under that mutation, so pin
+      // the emitted guard and forbid its inverted form.
+      expect(
+        api,
+        contains(r'''
+    final node = (await tree()).find(contractId);
+    if (node == null) {
+      throw await _timeout(
+        'ui.waitFor($contractId)',
+        timeout,
+        detail: 'the app reported the wait settled but the node is absent',
+      );
+    }
+    return node;'''),
+      );
+      expect(
+        api,
+        isNot(contains('if (node != null) {')),
+        reason: 'inverting the absent-node guard must not pass silently',
+      );
     });
 
     test('sends every action through ui.act', () {
@@ -47,6 +98,34 @@ void main() {
       expect(api, contains("'target': contractId,"));
       expect(api, contains('...payload,'));
     });
+
+    test(
+      'scrollTo keeps contractId a required positional in the implementation',
+      () {
+        // The emitted implementation must declare scrollTo with a required
+        // positional String contractId, matching the ZfaE2eUi interface. A
+        // mutation that drops it from the required list (the
+        // builtin.list.clear_0 survivor) emits scrollTo() while the body still
+        // references contractId — the mutant must not pass silently.
+        expect(
+          api,
+          contains(r'''  Future<void> scrollTo(String contractId) {
+    return _act('scrollIntoView', contractId, const <String, Object?>{});
+  }'''),
+          reason:
+              'the UI plane drops scrollTo\'s required contractId parameter',
+        );
+        expect(
+          api,
+          isNot(
+            contains(r'''  Future<void> scrollTo() {
+    return _act('scrollIntoView', contractId, const <String, Object?>{});
+  }'''),
+          ),
+          reason: 'scrollTo must not lose its required contractId parameter',
+        );
+      },
+    );
 
     test('tap declares contractId as a required positional parameter', () {
       // Mutation survivor (issue #1523): builtin.list.clear_0 on the
@@ -101,6 +180,42 @@ void main() {
       expect(api, contains('visibleContractIds: visible,'));
       expect(api, contains('pendingTasks: pending,'));
     });
+
+    test(
+      'keeps _timeout\'s two required positionals (mutation-survivor #1531)',
+      () {
+        // The UI plane's `_timeout` must declare `operation` and `timeout` as
+        // required positionals. A mutation that empties that list (the
+        // builtin.list.clear_0 survivor) would silently widen the signature and
+        // leave the body referencing undefined identifiers. The channel driver
+        // carries its own identical-looking `_timeout` earlier in the file, so
+        // scope the assertion to the ZfaE2eExtensionUi class declaration.
+        final uiStart = api.indexOf('class ZfaE2eExtensionUi');
+        expect(
+          uiStart >= 0,
+          isTrue,
+          reason: 'ZfaE2eExtensionUi is not emitted',
+        );
+        final uiRegion = api.substring(uiStart);
+        final sigStart = uiRegion.indexOf('Future<ZfaE2eTimeout> _timeout(');
+        expect(
+          sigStart >= 0,
+          isTrue,
+          reason: 'ZfaE2eExtensionUi._timeout is not emitted',
+        );
+        final signature = uiRegion.substring(sigStart, sigStart + 300);
+        expect(
+          signature,
+          contains('String operation,'),
+          reason: '_timeout lost the required `operation` positional',
+        );
+        expect(
+          signature,
+          contains('Duration timeout,'),
+          reason: '_timeout lost the required `timeout` positional',
+        );
+      },
+    );
 
     test('declares the optional detail parameter _timeout passes through', () {
       // Mutation survivor #1532: the UI emitter's _timeout descriptor carries
