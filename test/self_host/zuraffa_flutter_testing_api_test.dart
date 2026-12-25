@@ -124,12 +124,90 @@ void main() {
   });
 
   group('ZfaE2eRect', () {
-    test('reads both wire shapes and defaults to zero', () {
+    test('reads both wire shapes and defaults to zero', () async {
       expect(api, contains('factory ZfaE2eRect.fromJson(Object? json)'));
       expect(
         api,
         contains('const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0)'),
       );
+      final fromJson = _extractFunction(api, 'factory ZfaE2eRect.fromJson(');
+      final number = _extractFunction(api, 'double _number(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_rect_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/rect_probe.dart')
+        ..writeAsStringSync('''
+class ZfaE2eRect {
+  const ZfaE2eRect({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  $fromJson
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+}
+
+$number
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  // A map reads each named edge.
+  final fromMap = ZfaE2eRect.fromJson(<String, Object?>{
+    'left': 1,
+    'top': 2,
+    'width': 3,
+    'height': 4,
+  });
+  check(
+    fromMap.left == 1 &&
+        fromMap.top == 2 &&
+        fromMap.width == 3 &&
+        fromMap.height == 4,
+    'a map reads the four named edges',
+  );
+
+  // A list reads the four positional edges.
+  final fromList = ZfaE2eRect.fromJson(<Object?>[5, 6, 7, 8]);
+  check(
+    fromList.left == 5 &&
+        fromList.top == 6 &&
+        fromList.width == 7 &&
+        fromList.height == 8,
+    'a list reads the four positional edges',
+  );
+
+  // Any other shape defaults to a zero rect.
+  final fallback = ZfaE2eRect.fromJson(null);
+  check(
+    fallback.left == 0 &&
+        fallback.top == 0 &&
+        fallback.width == 0 &&
+        fallback.height == 0,
+    'an unknown shape defaults to zero',
+  );
+
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted ZfaE2eRect.fromJson failed its probe:\n'
+            'STDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
   });
 
