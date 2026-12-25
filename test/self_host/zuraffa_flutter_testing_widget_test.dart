@@ -142,6 +142,31 @@ void main() {
       );
     });
 
+    // Issue 1701 mutation survivor: builtin.if_0 negated the missing-contract
+    // guard in `_element`, so a missing contract was returned/tapped while an
+    // existing one threw. The old substring assertions never pinned the guard.
+    test('throws a protocol error when a contract is missing from the tree', () {
+      expect(
+        widget,
+        contains(
+          'if (finder.evaluate().isEmpty) {\n'
+          '      throw ZfaE2eProtocolError(\n'
+          "        'ui',\n"
+          '        const <String, Object?>{},\n'
+          "        detail: 'contract \$contractId is not in the widget tree',\n"
+          '      );\n'
+          '    }\n'
+          '    return finder.evaluate().first;',
+        ),
+        reason: 'the _element guard must throw for a contract not in the tree',
+      );
+      expect(
+        widget,
+        isNot(contains('if (!(finder.evaluate().isEmpty)) {')),
+        reason: 'the negated guard would silently return a missing contract',
+      );
+    });
+
     test('declares _timeout operation and timeout as required positional parameters', () {
       // The emitted signature is the contract this method's body
       // depends on: emptying the `required:` list would drop the
