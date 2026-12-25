@@ -23,6 +23,23 @@ void main() {
       expect(vm, contains("'ext.zuraffa.\$extension',"));
     });
 
+    // A mutation survivor (issue #1637): the mutant `builtin.list.clear_0`
+    // emptied the `call` method's optional parameter list and the suite still
+    // passed — nothing asserted the request map the driver forwards to the
+    // extension. Pin the optional signature so the mutant dies.
+    test('call takes the optional request map with its empty default', () {
+      expect(
+        vm,
+        contains(
+          'Future<Map<String, Object?>> call(\n'
+          '    String extension, [\n'
+          '    Map<String, Object?> request = const <String, Object?>{},\n'
+          '  ]) async {',
+        ),
+        reason: 'the call signature must accept the optional request map',
+      );
+    });
+
     // Issue 1445 finding 5: the RPCError retry must bind to the intended
     // isolate. Re-discovering and replaying onto whatever the inventory now
     // selects could land a mutating command on a different app instance after
@@ -124,6 +141,29 @@ void main() {
     test('skips the runtime service isolates', () {
       expect(vm, contains("'vm-service',"));
       expect(vm, contains("'kernel-worker',"));
+    });
+
+    test('selects an isolate that registers a matching extension prefix', () {
+      // Mutation survivor: builtin.if_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_vm.dart:442 (now 456).
+      // Negating the prefix guard selects the first isolate that does NOT
+      // register the prefix, and the old substring assertions still matched
+      // the negated form. Pin the exact guard and forbid its negation so the
+      // flip cannot survive (issue #1644).
+      expect(
+        vm,
+        contains(
+          'if (isolate.extensionRPCs.any((name) => name.startsWith(prefix))) {',
+        ),
+      );
+      expect(
+        vm,
+        isNot(
+          contains(
+            'if (!(isolate.extensionRPCs.any((name) => name.startsWith(prefix)))) {',
+          ),
+        ),
+      );
     });
   });
 }
