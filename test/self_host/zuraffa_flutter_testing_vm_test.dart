@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -257,4 +259,224 @@ void main() {
       );
     });
   });
+
+  // Issue 1854: every request-bearing emitted `ext.zuraffa.*` handler reads
+  // the request as the single JSON-string `parameters['request']` entry
+  // (`parameters['request'] ?? '{}'`, xray_wire_helpers.dart `_answer`), while
+  // `LiveVmServiceClient.callExtension` sent the args map raw. A raw call
+  // reaches the handler as `{}` and fails `xray.request.field`. Pin both the
+  // emitted wire shape and a live `store.seed` / `ui.query` round trip.
+  group('LiveVmServiceClient request envelope', () {
+    test('callExtension sends args as the JSON request parameter', () {
+      expect(
+        vm,
+        contains(
+          '    final response = await _service.callServiceExtension(\n'
+          '      method,\n'
+          '      isolateId: isolateId,\n'
+          "      args: <String, String>{'request': jsonEncode(args)},\n"
+          '    );',
+        ),
+        reason:
+            "the ext.zuraffa.* handlers read parameters['request']; the "
+            'client must send the request JSON there',
+      );
+      expect(
+        vm,
+        isNot(contains('args: args,')),
+        reason: "raw args are dropped by the parameters['request'] handler",
+      );
+    });
+
+    test(
+      'a live ext.zuraffa.* round trip carries structured JSON args',
+      () async {
+        final classes = <String>[
+          _extractClass(vm, 'final class ZfaVmIsolate'),
+          _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
+          _extractClass(vm, 'final class LiveVmServiceClient'),
+        ].join('\n\n');
+        final workspace = await Directory.systemTemp.createTemp(
+          'zcg_vm_request_',
+        );
+        addTearDown(() {
+          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        });
+        final probe = File('${workspace.path}/vm_request_probe.dart')
+          ..writeAsStringSync('''
+import 'dart:convert';
+
+import 'package:vm_service/vm_service.dart' as vm;
+
+$classes
+
+/// Answers like the emitted ext.zuraffa.* handlers: the request object is the
+/// JSON string in `parameters['request'] ?? '{}'`.
+final class _FakeVmService extends vm.VmService {
+  _FakeVmService() : super(const Stream<Object?>.empty(), (String _) {});
+
+  final List<Map<String, Object?>> calls = <Map<String, Object?>>[];
+
+  @override
+  Future<vm.Response> callServiceExtension(
+    String method, {
+    String? isolateId,
+    Map<String, dynamic>? args,
+  }) async {
+    calls.add(<String, Object?>{
+      'method': method,
+      'isolateId': isolateId,
+      'args': args == null ? null : Map<String, Object?>.from(args),
+    });
+    final requestJson = args == null ? null : args['request'];
+    final Map<String, Object?> request;
+    if (requestJson is String) {
+      final decoded = jsonDecode(requestJson);
+      request = decoded is Map
+          ? Map<String, Object?>.from(decoded)
+          : const <String, Object?>{};
+    } else {
+      request = const <String, Object?>{};
+    }
+    final response = vm.Response();
+    response.json = _dispatch(method, request);
+    return response;
+  }
+
+  Map<String, Object?> _dispatch(
+    String method,
+    Map<String, Object?> request,
+  ) {
+    switch (method) {
+      case 'ext.zuraffa.store.seed':
+        final store = request['store'];
+        if (store is! String || store.trim().isEmpty) {
+          return const <String, Object?>{
+            'failure': <String, Object?>{
+              'message': 'The X-Ray request needs a string "store"',
+              'code': 'xray.request.field',
+            },
+          };
+        }
+        final records = request['records'];
+        return <String, Object?>{
+          'store': store,
+          'seeded': records is List ? records.length : 0,
+        };
+      case 'ext.zuraffa.ui.query':
+        final contractId = request['contractId'];
+        if (contractId is! String || contractId.trim().isEmpty) {
+          return const <String, Object?>{
+            'failure': <String, Object?>{
+              'message': 'The UI query needs a "contractId" or a "predicate"',
+              'code': 'xray.ui.query',
+            },
+          };
+        }
+        return <String, Object?>{
+          'contractId': contractId,
+          'matches': <Object?>[],
+        };
+      case 'ext.zuraffa.describe':
+        return const <String, Object?>{'route': '/'};
+      default:
+        return <String, Object?>{
+          'failure': <String, Object?>{'code': 'xray.unknown', 'method': method},
+        };
+    }
+  }
+}
+
+void main() async {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final service = _FakeVmService();
+  final client = LiveVmServiceClient(service);
+
+  final seeded = await client.callExtension(
+    'isolates/1',
+    'ext.zuraffa.store.seed',
+    <String, Object?>{'store': 'Listing', 'records': <Object?>[]},
+  );
+  check(
+    seeded['store'] == 'Listing' && seeded['seeded'] == 0,
+    'store.seed round-trips through parameters[request]: \$seeded',
+  );
+
+  final queried = await client.callExtension(
+    'isolates/1',
+    'ext.zuraffa.ui.query',
+    <String, Object?>{'contractId': 'zfa.zikzak.listing.grid.root'},
+  );
+  check(
+    queried['contractId'] == 'zfa.zikzak.listing.grid.root' &&
+        !queried.containsKey('failure'),
+    'ui.query round-trips through parameters[request]: \$queried',
+  );
+
+  final described = await client.callExtension(
+    'isolates/1',
+    'ext.zuraffa.describe',
+    const <String, Object?>{},
+  );
+  check(
+    described['route'] == '/',
+    'describe ignores the request parameter: \$described',
+  );
+
+  final args = service.calls.first['args'];
+  check(args is Map, 'the VM service receives a parameter map: \$args');
+  final parameters = args! as Map<Object?, Object?>;
+  check(
+    parameters.length == 1 && parameters['request'] is String,
+    'the request is the single JSON-string parameters[request]: \$parameters',
+  );
+  final seedDecoded =
+      jsonDecode(parameters['request']! as String) as Map<Object?, Object?>;
+  check(
+    seedDecoded['store'] == 'Listing' && seedDecoded['records'] is List,
+    'the structured args survive jsonEncode: \$seedDecoded',
+  );
+
+  print('ok');
+}
+''');
+        final run = await Process.run(Platform.resolvedExecutable, <String>[
+          '--packages=${Directory.current.absolute.path}/.dart_tool/'
+              'package_config.json',
+          probe.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'the emitted LiveVmServiceClient broke the ext.zuraffa.* request '
+              'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+        );
+        expect(run.stdout, contains('ok'));
+      },
+    );
+  });
+}
+
+/// Cuts one emitted class declaration out of emitted source, from [header] to
+/// the brace that closes it.
+String _extractClass(String source, String header) {
+  final start = source.indexOf(header);
+  expect(start, isNot(-1), reason: 'emitted source declares no $header');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $header');
 }

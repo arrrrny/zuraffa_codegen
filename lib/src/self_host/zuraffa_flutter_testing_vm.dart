@@ -154,7 +154,7 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
     final response = await _service.callServiceExtension(
       method,
       isolateId: isolateId,
-      args: args,
+      args: <String, String>{'request': jsonEncode(args)},
     );
     final json = response.json;
     if (json == null) return const <String, Object?>{};
