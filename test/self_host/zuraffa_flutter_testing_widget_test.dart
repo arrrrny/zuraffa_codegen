@@ -79,6 +79,21 @@ void main() {
       );
     });
 
+    test('scrolls an element into view only when it has a scrollable', () {
+      // Mutation survivor: builtin.op.neq_0 at
+      // lib/src/self_host/zuraffa_flutter_testing_widget.dart:401 inverted the
+      // guard (`Scrollable.maybeOf(element) != null` -> `== null`), which
+      // skipped the scroll for a scrollable element and ran it for a
+      // non-scrollable one; the old substring assertion on
+      // `Scrollable.ensureVisible` still matched. Pin the exact emitted guard
+      // and forbid the inverted form (issue #1705).
+      expect(widget, contains('if (Scrollable.maybeOf(element) != null) {'));
+      expect(
+        widget,
+        isNot(contains('if (Scrollable.maybeOf(element) == null) {')),
+      );
+    });
+
     test('waits by pumping until the contract appears', () {
       expect(widget, contains('final budget = timeout ?? _driver.timeout;'));
       expect(widget, contains('final watch = Stopwatch()..start();'));
@@ -87,6 +102,24 @@ void main() {
         widget,
         contains('await _tester.pump(const Duration(milliseconds: 16));'),
       );
+    });
+
+    // Issue 1707: a timeout explains itself from the last describe probe,
+    // collecting every String entry of `pendingTasks` and skipping the rest.
+    // Emptying the collection literal (`pending = <String>[]`) passed the
+    // suite, so pin the comprehension itself.
+    test('reports the pending task names collected on timeout', () {
+      expect(widget, contains("final tasks = described['pendingTasks'];"));
+      expect(widget, contains('if (tasks is List<Object?>) {'));
+      expect(
+        widget,
+        contains('''
+        pending = <String>[
+          for (final task in tasks)
+            if (task is String) task,
+        ];'''),
+      );
+      expect(widget, contains('pendingTasks: pending,'));
     });
 
     // Issue 1445 finding 7: select must resolve the option inside the opened

@@ -21,6 +21,14 @@ analyzer:
     # Analyzed in place they turn the repo-wide gate red on the fixture rather
     # than on the code. The gate that builds them is what proves them.
     - test/graphql/fixtures/vendure/golden/**
+    # zuraffa_flutter testing-entrypoint golden fixtures
+    # (test/self_host/zuraffa_flutter_testing_emit_golden_test.dart): the five
+    # emitted files import `package:flutter` / `package:zuraffa_flutter` and
+    # relative `src/testing/...` paths that only exist inside a materialized
+    # consumer package. Analyzed in place they turn the repo-wide gate red on
+    # the fixture rather than on the code. The golden test that emits them is
+    # what proves them (zuraffa_codegen#1773).
+    - test/self_host/fixtures/testing_emit/**
   language:
     strict-casts: true
     strict-inference: true
