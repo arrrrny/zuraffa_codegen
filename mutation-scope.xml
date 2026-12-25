@@ -98,6 +98,7 @@
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
+    <file>lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart</file>
     <file>lib/src/dda/plugins/durable/durable_type_syntax.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>

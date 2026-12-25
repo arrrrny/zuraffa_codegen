@@ -100,6 +100,7 @@ lib/src/dda/models/decorator_ast.dart 40
 lib/src/dda/plugins/cache/cache_dda_plugin.dart 9
 lib/src/dda/plugins/di/di_dda_plugin.dart 3
 lib/src/dda/plugins/durable/durable_dda_plugin.dart 57
+lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 47
 lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 134
 lib/src/dda/plugins/durable/durable_type_syntax.dart 111
 lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 7
@@ -1235,6 +1236,25 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin.dart 345 2
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin.dart 352 2
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin.dart 355 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 21 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 25 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 31 4
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 37 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 38 12
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 41 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 44 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 45 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 51 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 53 4
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 61 3
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 68 3
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 71 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 75 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 82 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 85 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 86 4
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 87 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 95 1
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 10 6
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 23 6
 # mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 35 5
@@ -4060,6 +4080,25 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin.dart 345 345
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin.dart 352 352
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin.dart 355 355
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 21 29
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 25 25
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 31 35
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 37 37
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 38 47
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 41 41
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 44 44
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 45 47
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 51 51
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 53 58
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 61 66
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 68 73
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 71 73
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 75 83
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 82 82
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 85 87
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 86 87
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 87 92
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart 95 99
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 10 10
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 23 23
 # mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart 35 36

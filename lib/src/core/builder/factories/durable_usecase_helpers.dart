@@ -1,7 +1,11 @@
 part of 'durable_usecase_factory.dart';
 
-/// The `ZfaTask(...)` expression shared by `buildTask` (and, for a fan-out
-/// task, `_buildTask`, which adds the lineage pair).
+/// The `ZfaTask(...)` expression `_buildTask` returns for every task.
+///
+/// The lineage pair is emitted unconditionally, so any declared task can be
+/// spawned through `ZfaPhaseRuntime.childTask` at `$parentId/$childKey`
+/// (issue #1844). A task-level custom codec replaces the hardcoded
+/// `<Input>.fromWire`/`toWire`/`<Output>.fromWire` default for its hook.
 Code _taskBody({
   required String taskName,
   required int version,
@@ -9,14 +13,17 @@ Code _taskBody({
   required List<DurablePhase> phases,
   required Map<String, String> typeImports,
   required Reference taskType,
+  required String inputType,
+  required String outputType,
   required Reference outputRef,
   required Reference wireModeRef,
   required Reference phaseRef,
   required Map<String, String> injected,
-  required bool lineage,
   DurableInvocation? retryPolicy,
   UseCaseDurableGuardSpec? durableGuard,
   String? phaseWrapper,
+  DurableCodec? encodeInitialInput,
+  DurableCodec? decodeFinalOutput,
 }) {
   return Code.scope((a) {
     final retryPolicyRef = refer('ZfaTaskRetryPolicy', SpecUrls.zuraffaCore);
@@ -39,6 +46,21 @@ Code _taskBody({
           phaseWrapper: phaseWrapper,
         ),
     ].join('\n');
+    final encodeInitial = _encodeClosure(
+      a,
+      encodeInitialInput,
+      inputType,
+      hook: 'encodeInitialInput on @ZfaDurableTask',
+    );
+    final decodeFinal = _decodeClosure(
+      a,
+      decodeFinalOutput,
+      outputRef,
+      wireModeRef,
+      outputType,
+      taskInput: 'input',
+      hook: 'decodeFinalOutput on @ZfaDurableTask',
+    );
     return '''
     return ${a(taskType)}(
       name: ${literalString(taskName)},
@@ -47,12 +69,13 @@ Code _taskBody({
       extractIdentity: (input) => <String, Object?>{
 $identityEntries
       },
-      encodeInitialInput: (value) => value.toWire(),
-      decodeFinalOutput: (wire) =>
-          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),$retry
+      encodeInitialInput: $encodeInitial,
+      decodeFinalOutput: $decodeFinal,$retry
       phases: <${a(phaseRef)}<Object?, Object?>>[
 $phaseEntries
-      ],${lineage ? '\n      parentId: parentId,\n      childKey: childKey,' : ''}
+      ],
+      parentId: parentId,
+      childKey: childKey,
     );''';
   });
 }
@@ -100,30 +123,62 @@ String _durablePhase(
   final compensatePending = phase.compensatePendingMethod == null
       ? ''
       : _compensatePendingExpression(phase, resolved.call);
+  final decodeInput = _decodeClosure(
+    a,
+    phase.decodeInput,
+    inRef,
+    wireMode,
+    phase.inputType,
+    taskInput: 'input',
+    hook: 'decodeInput on @ZfaPhase "${phase.name}"',
+  );
+  final encodeInput = _encodeClosure(
+    a,
+    phase.encodeInput,
+    phase.inputType,
+    taskInput: 'input',
+    hook: 'encodeInput on @ZfaPhase "${phase.name}"',
+  );
+  final decodeOutput = _decodeClosure(
+    a,
+    phase.decodeOutput,
+    outRef,
+    wireMode,
+    phase.outputType,
+    taskInput: 'input',
+    hook: 'decodeOutput on @ZfaPhase "${phase.name}"',
+  );
+  final encodeOutput = _encodeClosure(
+    a,
+    phase.encodeOutput,
+    phase.outputType,
+    taskInput: 'input',
+    hook: 'encodeOutput on @ZfaPhase "${phase.name}"',
+  );
   // `typed<T>` derives all four codecs from one pair, so it is only valid
-  // when the phase's input and output are the same wire shape. A fan-out
-  // phase keeps the explicit constructor: its execute closure builds
-  // children, not one service call.
-  final typed = phase.inputType == phase.outputType && phase.fanOut == null;
+  // when the phase's input and output are the same wire shape and no custom
+  // codec overrides one half of that pair. A fan-out phase keeps the explicit
+  // constructor: its execute closure builds children, not one service call.
+  final typed =
+      !phase.hasCustomCodec &&
+      phase.inputType == phase.outputType &&
+      phase.fanOut == null;
   if (typed) {
     return '''
         ${a(phaseRef)}.typed<${a(inRef)}>(
           name: ${literalString(phase.name)},
-          decodeInput: (wire) =>
-              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
-          encodeOutput: (value) => value.toWire(),
+          decodeInput: $decodeInput,
+          encodeOutput: $encodeOutput,
           execute: $execute,$compensate$compensatePending
         ),''';
   }
   return '''
         ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(
           name: ${literalString(phase.name)},
-          decodeInput: (wire) =>
-              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
-          encodeInput: (value) => value.toWire(),
-          decodeOutput: (wire) =>
-              ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
-          encodeOutput: (value) => value.toWire(),
+          decodeInput: $decodeInput,
+          encodeInput: $encodeInput,
+          decodeOutput: $decodeOutput,
+          encodeOutput: $encodeOutput,
           execute: $execute,$compensate$compensatePending
         ),''';
 }
@@ -186,15 +241,28 @@ String _executeExpression(
     attempt = '''try {
             return await $call;$catches''';
   } else {
+    final encodeOutput = _encodeClosure(
+      a,
+      phase.encodeOutput,
+      outType,
+      taskInput: 'input',
+      hook: 'encodeOutput on @ZfaPhase "${phase.name}"',
+    );
+    final decodeOutput = _decodeClosure(
+      a,
+      phase.decodeOutput,
+      outRef,
+      wireMode,
+      outType,
+      taskInput: 'input',
+      hook: 'decodeOutput on @ZfaPhase "${phase.name}"',
+    );
     attempt =
         '''try {
             final value = await runtime.memoize<${a(outRef)}>(
               key: runtime.idempotencyKey('memo'),
-              toWire: (value) => value.toWire(),
-              fromWire: (wire) => ${a(outRef)}.fromWire(
-                wire,
-                mode: ${a(wireMode)}.strict,
-              ).getOrThrow(),
+              toWire: $encodeOutput,
+              fromWire: $decodeOutput,
               compute: () async {
                 final outcome = await $call;
                 return outcome.fold(
@@ -249,10 +317,29 @@ String _guardedExecute(
   final requestId = template == null || template.isEmpty
       ? 'runtime.idempotencyKey()'
       : template;
+  final wirePayload = phase.encodeInput == null
+      ? 'stepInput.toWire()'
+      : _codecCall(a, phase.encodeInput!, 'stepInput', taskInput: 'input');
+  final encodeOutput = _encodeClosure(
+    a,
+    phase.encodeOutput,
+    phase.outputType,
+    taskInput: 'input',
+    hook: 'encodeOutput on @ZfaPhase "${phase.name}"',
+  );
+  final decodeOutput = _decodeClosure(
+    a,
+    phase.decodeOutput,
+    outRef,
+    wireMode,
+    phase.outputType,
+    taskInput: 'input',
+    hook: 'decodeOutput on @ZfaPhase "${phase.name}"',
+  );
   final journal = guard.journalFirst
       ? '''final journal = await $wal.appendWire(
               intentName: ${literalString(phase.inputType)},
-              wirePayload: stepInput.toWire(),
+              wirePayload: $wirePayload,
               replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},
             );'''
       : '';
@@ -270,11 +357,8 @@ String _guardedExecute(
             final outcome = await $idempotency.executeOnce<${a(outRef)}>(
               requestId: $requestId,
               context: runtime.context,
-              encode: (value) => value.toWire(),
-              decode: (wire) => ${a(outRef)}.fromWire(
-                wire,
-                mode: ${a(wireMode)}.strict,
-              ).getOrThrow(),
+              encode: $encodeOutput,
+              decode: $decodeOutput,
               replayPolicy: ${a(replayPolicy)}.${guard.replayPolicy.kernelName},
               action: (_) async {
                 $attempt

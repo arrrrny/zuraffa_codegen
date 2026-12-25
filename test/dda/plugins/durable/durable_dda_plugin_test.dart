@@ -1585,4 +1585,842 @@ class Mixed {
       );
     });
   });
+  group('issue #1844 — custom wire codecs and lineage', () {
+    String flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
+    test('phase and task codec strings replace every hardcoded codec', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Scrape',
+  version: 1,
+  identity: [#id],
+  decodeInitialInput: 'decodeIntent',
+  encodeInitialInput: 'encodeIntent',
+  decodeFinalOutput: 'decodeReceipt',
+)
+class Scrape {
+  @ZfaPhase(
+    name: 'fetch',
+    decodeInput: 'decodeIntent',
+    encodeInput: 'encodeIntent',
+    decodeOutput: 'decodeReceipt',
+    encodeOutput: 'encodeReceipt',
+  )
+  Future<Result<Receipt, AppFailure>> fetch(
+    Intent input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      final out = emit(source);
+
+      expect(out, contains('decodeInput: (wire) => decodeIntent(wire)'));
+      expect(out, contains('encodeInput: (value) => encodeIntent(value)'));
+      expect(out, contains('decodeOutput: (wire) => decodeReceipt(wire)'));
+      expect(out, contains('encodeOutput: (value) => encodeReceipt(value)'));
+      expect(
+        out,
+        contains('encodeInitialInput: (value) => encodeIntent(value)'),
+      );
+      expect(out, contains('decodeFinalOutput: (wire) => decodeReceipt(wire)'));
+      expect(out, contains('decodeInitialInput: (wire) => decodeIntent(wire)'));
+      // No hardcoded `.fromWire(...).getOrThrow()` or codec `.toWire()`
+      // default remains (the identity normalizer's `encodable.toWire()` is
+      // unrelated).
+      expect(out, isNot(contains('.fromWire(')));
+      expect(out, isNot(contains('(value) => value.toWire()')));
+    });
+
+    test('a declaration method codec receives the task input and resolves the '
+        'dynamic Object? output', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'ScrapeAndProject',
+  version: 3,
+  identity: [#id],
+  decodeInitialInput: #decodeInitialInput,
+  encodeInitialInput: #encodeInitialInput,
+  decodeFinalOutput: #decodeFinalOutput,
+)
+class ScrapeAndProject {
+  @ZfaPhase(
+    name: 'project',
+    decodeInput: #decodeProjectInput,
+    encodeInput: #encodeProjectInput,
+    decodeOutput: #decodeProjectOutput,
+    encodeOutput: #encodeProjectOutput,
+  )
+  Future<Result<Object?, AppFailure>> project(
+    Projected input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, Object?> decodeInitialInput(Map<String, Object?> wire) => wire;
+  Map<String, Object?> encodeInitialInput(Projected value) => value.toWire();
+  Object? decodeFinalOutput(Projected input, Map<String, Object?> wire) => wire;
+  Projected decodeProjectInput(
+    Projected input,
+    Map<String, Object?> wire,
+  ) => throw UnimplementedError();
+  Map<String, Object?> encodeProjectInput(
+    Projected input,
+    Projected value,
+  ) => value.toWire();
+  Object? decodeProjectOutput(
+    Projected input,
+    Map<String, Object?> wire,
+  ) => wire;
+  Map<String, Object?> encodeProjectOutput(
+    Projected input,
+    Object? value,
+  ) => <String, Object?>{'value': value};
+}
+''';
+
+      final out = flat(emit(source));
+
+      // Phase codecs: the injected declaration field, task input prepended.
+      expect(
+        out,
+        contains(
+          'decodeInput: (wire) => _scrapeAndProject.decodeProjectInput(input, '
+          'wire)',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'encodeInput: (value) => _scrapeAndProject.encodeProjectInput('
+          'input, value)',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'decodeOutput: (wire) => _scrapeAndProject.decodeProjectOutput('
+          'input, wire)',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'encodeOutput: (value) => _scrapeAndProject.encodeProjectOutput('
+          'input, value)',
+        ),
+      );
+      // Task codecs: final output resolves through the declaration method and
+      // the task input; the registry decoder calls the declaration field.
+      expect(
+        out,
+        contains(
+          'decodeFinalOutput: (wire) => _scrapeAndProject.decodeFinalOutput('
+          'input, wire)',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'encodeInitialInput: (value) => '
+          '_scrapeAndProject.encodeInitialInput(value)',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'decodeInitialInput: (wire) => '
+          'useCase._scrapeAndProject.decodeInitialInput(wire)',
+        ),
+      );
+      // An Object? output never falls back to `Object?.fromWire(...)`.
+      expect(out, isNot(contains('Object?.fromWire')));
+      // A custom codec keeps the explicit constructor (no `typed<T>`).
+      expect(out, isNot(contains('.typed<')));
+    });
+
+    test(
+      'a custom codec on a same-type phase opts out of ZfaTaskPhase.typed',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'Reindex', identity: [#id])
+class Reindex {
+  @ZfaPhase(name: 'reindex', decodeInput: 'decodeReindex')
+  Future<Result<ReindexInput, AppFailure>> reindex(
+    ReindexInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+        final out = emit(source);
+
+        expect(out, contains('ZfaTaskPhase<ReindexInput, ReindexInput>('));
+        expect(out, contains('decodeInput: (wire) => decodeReindex(wire)'));
+        expect(out, isNot(contains('.typed<')));
+      },
+    );
+
+    test(
+      'a codec declared in an imported library is imported for the call',
+      () {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            'lib/codecs.dart',
+            'Object? decodeReceipt(Map<String, Object?> wire) => wire;\n',
+          )
+          ..seed('lib/task.dart', '''
+import 'codecs.dart';
+
+@ZfaDurableTask(
+  name: 'Imported',
+  identity: [#id],
+  decodeFinalOutput: 'decodeReceipt',
+)
+class Imported {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+
+        final out = emit(
+          fs.files['lib/task.dart']!,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        );
+
+        expect(out, contains("import 'codecs.dart';"));
+        expect(
+          out,
+          contains('decodeFinalOutput: (wire) => decodeReceipt(wire)'),
+        );
+      },
+    );
+
+    test('a codec declared in the annotated library needs no extra import', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', '''
+Object? decodeReceipt(Map<String, Object?> wire) => wire;
+
+@ZfaDurableTask(
+  name: 'Local',
+  identity: [#id],
+  decodeFinalOutput: 'decodeReceipt',
+)
+class Local {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+
+      final out = emit(
+        fs.files['lib/task.dart']!,
+        origin: 'lib/task.dart',
+        emitter: DurableDdaPlugin(fileSystem: fs),
+      );
+
+      expect("import 'task.dart';".allMatches(out).length, 1);
+      expect(out, contains('decodeFinalOutput: (wire) => decodeReceipt(wire)'));
+    });
+
+    test('lineage is emitted for a task with no fan-out phase', () {
+      const source = '''
+@ZfaDurableTask(name: 'Plain', version: 1, identity: [#id])
+class Plain {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      final out = emit(source);
+
+      expect(out, contains('return _buildTask(input);'));
+      expect(out, contains('ZfaTask<In, Out> _buildTask('));
+      expect(out, contains('ZfaTask<In, Out> buildChildTask('));
+      expect(
+        out,
+        contains(
+          'return _buildTask(input, parentId: parentId, childKey: childKey);',
+        ),
+      );
+      expect(out, contains('parentId: parentId,'));
+      expect(out, contains('childKey: childKey,'));
+      expect(out, contains('buildTask: useCase.buildTask,'));
+      expect(out, contains('buildChildTask: useCase.buildChildTask,'));
+    });
+
+    test('custom codecs flow into memoize and the idempotency guard', () {
+      const source = '''
+@ZfaDurableTask(name: 'Guarded', version: 1, identity: [#id])
+class Guarded {
+  @ZfaPhase(
+    name: 'run',
+    memoized: true,
+    idempotent: true,
+    decodeInput: 'decodeIn',
+    encodeInput: 'encodeIn',
+    decodeOutput: 'decodeOut',
+    encodeOutput: 'encodeOut',
+  )
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      final out = emit(source);
+
+      expect(out, contains('toWire: (value) => encodeOut(value)'));
+      expect(out, contains('fromWire: (wire) => decodeOut(wire)'));
+      expect(out, contains('wirePayload: encodeIn(stepInput)'));
+      expect(out, contains('encode: (value) => encodeOut(value)'));
+      expect(out, contains('decode: (wire) => decodeOut(wire)'));
+    });
+
+    test('a private or malformed codec string is refused', () {
+      for (final value in <String>["'_decodeOut'", "'not a name'", "''"]) {
+        final source =
+            '''
+@ZfaDurableTask(name: 'Bad', identity: [#id])
+class Bad {
+  @ZfaPhase(name: 'run', decodeOutput: $value)
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('not a callable public name'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  allOf(contains('decodeOutput'), contains('#decodeOutput')),
+                ),
+          ),
+          reason: '$value must be refused as a codec name',
+        );
+      }
+    });
+
+    test('a private or dotted symbol codec is refused', () {
+      for (final symbol in <String>['#_hidden', '#Codec.decode']) {
+        final source =
+            '''
+@ZfaDurableTask(name: 'Bad', identity: [#id])
+class Bad {
+  @ZfaPhase(name: 'run', decodeOutput: $symbol)
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Object? _hidden(In input, Map<String, Object?> wire) => wire;
+}
+''';
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('not a public method'),
+            ),
+          ),
+          reason: '$symbol must be refused as a method codec',
+        );
+      }
+    });
+
+    test('a symbol codec naming no method is refused', () {
+      const source = '''
+@ZfaDurableTask(name: 'Bad', identity: [#id], decodeFinalOutput: #missing)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('names no method'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains(
+                  'decodeFinalOutput(In taskInput, Map<String, Object?> wire)',
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('a method codec with the wrong arity is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: #decodeFinal,
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Object? decodeFinal(Map<String, Object?> wire) => wire;
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('takes 1 parameter(s) instead of 2'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('decodeFinalOutput'),
+              ),
+        ),
+      );
+    });
+
+    test('a non-name codec argument is refused', () {
+      const source = '''
+@ZfaDurableTask(name: 'Bad', identity: [#id], decodeFinalOutput: 42)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('not a codec name'),
+          ),
+        ),
+      );
+    });
+
+    test('a non-wire type without a custom phase codec is refused', () {
+      const source = '''
+@ZfaDurableTask(name: 'Dynamic', identity: [#id])
+class Dynamic {
+  @ZfaPhase(name: 'run')
+  Future<Result<Object?, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                allOf(
+                  contains('Object?'),
+                  contains('cannot use the generated'),
+                ),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('decodeOutput on @ZfaPhase "run"'),
+              ),
+        ),
+      );
+    });
+
+    test('a non-wire task input without encodeInitialInput is refused', () {
+      const source = '''
+@ZfaDurableTask(name: 'Dynamic', identity: [#id])
+class Dynamic {
+  @ZfaPhase(
+    name: 'run',
+    decodeInput: 'decodeIn',
+    encodeInput: 'encodeIn',
+    decodeOutput: 'decodeOut',
+    encodeOutput: 'encodeOut',
+  )
+  Future<Result<Object?, AppFailure>> run(
+    Object? input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            contains('encodeInitialInput on @ZfaDurableTask'),
+          ),
+        ),
+      );
+    });
+
+    test('a non-wire task output without decodeFinalOutput is refused', () {
+      const source = '''
+@ZfaDurableTask(name: 'Dynamic', identity: [#id])
+class Dynamic {
+  @ZfaPhase(
+    name: 'run',
+    decodeInput: 'decodeIn',
+    encodeInput: 'encodeIn',
+    decodeOutput: 'decodeOut',
+    encodeOutput: 'encodeOut',
+  )
+  Future<Result<Object?, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            contains('decodeFinalOutput on @ZfaDurableTask'),
+          ),
+        ),
+      );
+    });
+
+    test('a non-wire task input without decodeInitialInput is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Dynamic',
+  identity: [#id],
+  encodeInitialInput: 'encodeInit',
+  decodeFinalOutput: 'decodeFinal',
+)
+class Dynamic {
+  @ZfaPhase(
+    name: 'run',
+    decodeInput: 'decodeIn',
+    encodeInput: 'encodeIn',
+    decodeOutput: 'decodeOut',
+    encodeOutput: 'encodeOut',
+  )
+  Future<Result<Object?, AppFailure>> run(
+    Object? input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            contains('decodeInitialInput on @ZfaDurableTask'),
+          ),
+        ),
+      );
+    });
+
+    test('dart:core wire types without a custom codec are refused', () {
+      for (final type in <String>[
+        'String',
+        'int',
+        'bool',
+        'double',
+        'num',
+        'List',
+        'Map',
+        'Set',
+        'DateTime',
+        'Duration',
+        'Uri',
+        'Stream',
+        'RegExp',
+      ]) {
+        final source =
+            '''
+@ZfaDurableTask(name: 'Bad', identity: [#id])
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<$type, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  allOf(
+                    contains('the wire type "$type"'),
+                    contains('cannot use the generated'),
+                  ),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('decodeOutput on @ZfaPhase "run"'),
+                ),
+          ),
+          reason: '$type cannot carry .fromWire()/.toWire()',
+        );
+      }
+    });
+
+    test('an unresolved codec string is refused instead of emitted', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', '''
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: 'decodeTypo',
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+
+      expect(
+        () => emit(
+          fs.files['lib/task.dart']!,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                allOf(
+                  contains('decodeFinalOutput'),
+                  contains('decodeTypo'),
+                  contains('names no public top-level function'),
+                ),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('decodeFinalOutput'),
+              ),
+        ),
+      );
+    });
+
+    test('a reserved-word codec string is refused', () {
+      for (final name in <String>['class', 'return', 'void']) {
+        final source =
+            '''
+@ZfaDurableTask(name: 'Bad', identity: [#id], decodeFinalOutput: '$name')
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              contains('not a callable public name'),
+            ),
+          ),
+          reason: '$name must be refused as a reserved word',
+        );
+      }
+    });
+
+    test('a codec function only a prefixed import declares is refused', () {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/codecs.dart',
+          'Object? decodeReceipt(Map<String, Object?> wire) => wire;\n',
+        )
+        ..seed('lib/task.dart', '''
+import 'codecs.dart' as codecs;
+
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: 'decodeReceipt',
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+
+      expect(
+        () => emit(
+          fs.files['lib/task.dart']!,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(fileSystem: fs),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              contains('decodeReceipt'),
+              contains('import prefix "codecs"'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('a static method codec is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: #decodeFinal,
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  static Object? decodeFinal(In input, Map<String, Object?> wire) => wire;
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('decodeFinal'), contains('static method')),
+          ),
+        ),
+      );
+    });
+
+    test('a named-only method codec is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: #decodeFinal,
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Object? decodeFinal({
+    required In input,
+    required Map<String, Object?> wire,
+  }) => wire;
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('decodeFinal'), contains('positional required')),
+          ),
+        ),
+      );
+    });
+
+    test('an optional-positional method codec is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Bad',
+  identity: [#id],
+  decodeFinalOutput: #decodeFinal,
+)
+class Bad {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Object? decodeFinal([In? input, Map<String, Object?>? wire]) => wire;
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('decodeFinal'), contains('positional required')),
+          ),
+        ),
+      );
+    });
+  });
 }

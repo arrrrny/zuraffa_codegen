@@ -23,6 +23,7 @@ import 'usecase_template_specs.dart';
 
 export 'durable_specs.dart'
     show
+        DurableCodec,
         DurableFanOut,
         DurableIdentifier,
         DurableInvocation,
@@ -251,6 +252,9 @@ abstract final class UseCaseFactory {
     Map<String, String> typeImports = const <String, String>{},
     UseCaseDurableGuardSpec? durableGuard,
     String? phaseWrapper,
+    DurableCodec? decodeInitialInput,
+    DurableCodec? encodeInitialInput,
+    DurableCodec? decodeFinalOutput,
   }) => DurableUseCaseFactory.durableUseCase(
     name: name,
     inputType: inputType,
@@ -263,6 +267,9 @@ abstract final class UseCaseFactory {
     typeImports: typeImports,
     durableGuard: durableGuard,
     phaseWrapper: phaseWrapper,
+    decodeInitialInput: decodeInitialInput,
+    encodeInitialInput: encodeInitialInput,
+    decodeFinalOutput: decodeFinalOutput,
   );
 
   static Method _execute(

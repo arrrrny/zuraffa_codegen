@@ -29,6 +29,7 @@ import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
@@ -36,6 +37,7 @@ import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
 
 import 'durable_type_syntax.dart';
+part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
@@ -129,6 +131,9 @@ class DurableDdaPlugin extends DdaPlugin {
       typeImports: _typeImportsFor(node, task),
       durableGuard: task.durableGuard,
       phaseWrapper: task.phaseWrapper,
+      decodeInitialInput: task.decodeInitialInput,
+      encodeInitialInput: task.encodeInitialInput,
+      decodeFinalOutput: task.decodeFinalOutput,
     );
   }
 
@@ -259,6 +264,17 @@ class DurableDdaPlugin extends DdaPlugin {
       name,
       annotation.arguments['phaseWrapper'],
     );
+    final taskInput = phases.first.inputType;
+    DurableCodec? codec(String argument, int parameters, String signature) =>
+        _readCodec(
+          node,
+          annotation.arguments[argument],
+          argument: argument,
+          annotation: '@ZfaDurableTask',
+          parameters: parameters,
+          signature: signature,
+          fileSystem: fileSystem,
+        );
     return DeclaredTask(
       name: name,
       version: version is int ? version : 1,
@@ -267,6 +283,17 @@ class DurableDdaPlugin extends DdaPlugin {
       retryPolicy: retryPolicy,
       durableGuard: durableGuard,
       phaseWrapper: phaseWrapper,
+      decodeInitialInput: codec(
+        'decodeInitialInput',
+        1,
+        '(Map<String, Object?> wire)',
+      ),
+      encodeInitialInput: codec('encodeInitialInput', 1, '($taskInput value)'),
+      decodeFinalOutput: codec(
+        'decodeFinalOutput',
+        2,
+        '($taskInput taskInput, Map<String, Object?> wire)',
+      ),
     );
   }
 

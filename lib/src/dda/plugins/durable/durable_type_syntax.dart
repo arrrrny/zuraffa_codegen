@@ -60,6 +60,9 @@ final class DeclaredTask {
     this.retryPolicy,
     this.durableGuard,
     this.phaseWrapper,
+    this.decodeInitialInput,
+    this.encodeInitialInput,
+    this.decodeFinalOutput,
   });
 
   final String name;
@@ -67,6 +70,19 @@ final class DeclaredTask {
   final List<String> identityFields;
   final List<DurablePhase> phases;
   final DurableInvocation? retryPolicy;
+
+  /// The custom decoder for the persisted initial input wire (`ZfaTaskRegistry`
+  /// hydration), or null for `<InputType>.fromWire(...).getOrThrow()`.
+  final DurableCodec? decodeInitialInput;
+
+  /// The custom encoder for the initial input (`ZfaTask.encodeInitialInput`),
+  /// or null for `value.toWire()`.
+  final DurableCodec? encodeInitialInput;
+
+  /// The custom decoder for the final output checkpoint
+  /// (`ZfaTask.decodeFinalOutput`), or null for
+  /// `<OutputType>.fromWire(...).getOrThrow()`.
+  final DurableCodec? decodeFinalOutput;
 
   /// A public generic function in the annotated library the emitter wraps
   /// every phase's execute closure with, or null for none (issue #1760).
@@ -237,23 +253,58 @@ class TypeImportResolver {
   static final RegExp _simpleName = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
   /// The one import URI declaring [type], or null when none does.
-  String? uriFor(String type) {
-    if (!_simpleName.hasMatch(type)) return _prefixedUriFor(type);
-    final candidates = <String>{};
+  String? uriFor(String type) => _uriFor(type, 'type');
+
+  /// The URI declaring the top-level function [name] the annotated library
+  /// can call: its own library when it declares [name], else the one import
+  /// that declares it, or null when none does.
+  ///
+  /// A function only a prefixed import declares is refused the same way
+  /// [uriFor] refuses a prefixed type reference: the generated library
+  /// re-emits every import unprefixed and cannot call through the prefix.
+  String? functionUriFor(String name) {
+    if (_declares(origin, name, <String>{}, 0)) return p.basename(origin);
+    final uri = _uriFor(name, 'function');
+    if (uri != null) return uri;
+    _refusePrefixedFunction(name);
+    return null;
+  }
+
+  /// Refuses a function only an import prefix can reach, with the fix.
+  void _refusePrefixedFunction(String name) {
     for (final import in imports) {
-      if (import.prefix != null || !import.exposes(type)) continue;
+      final prefix = import.prefix;
+      if (prefix == null || !import.exposes(name)) continue;
       final path = _pathOf(import.uri, from: p.dirname(origin));
       if (path == null) continue;
-      if (!_declares(path, type, <String>{}, 0)) continue;
+      if (!_declares(path, name, <String>{}, 0)) continue;
+      throw ZfaMisuseError(
+        'function "$name" is referenced through the import prefix "$prefix", '
+        'which the generated library cannot re-emit',
+        fixHint:
+            'import the declaring library unprefixed, or declare a public '
+            'top-level function in the annotated library',
+      );
+    }
+  }
+
+  String? _uriFor(String name, String kind) {
+    if (!_simpleName.hasMatch(name)) return _prefixedUriFor(name);
+    final candidates = <String>{};
+    for (final import in imports) {
+      if (import.prefix != null || !import.exposes(name)) continue;
+      final path = _pathOf(import.uri, from: p.dirname(origin));
+      if (path == null) continue;
+      if (!_declares(path, name, <String>{}, 0)) continue;
       candidates.add(import.uri);
     }
     if (candidates.length > 1) {
       throw ZfaMisuseError(
-        'type "$type" is declared by more than one import of '
+        '$kind "$name" is declared by more than one import of '
         '"${p.basename(origin)}": ${candidates.join(', ')}',
         fixHint:
             'import the declaring library under a single URI, or pass '
-            'typeImports: {"$type": "<uri>"} to DurableDdaPlugin',
+            'typeImports: {"$name": "<uri>"} to DurableDdaPlugin',
       );
     }
     return candidates.isEmpty ? null : candidates.single;
@@ -411,10 +462,38 @@ class TypeImportResolver {
         EnumDeclaration() => declaration.namePart.typeName.lexeme,
         ExtensionTypeDeclaration() => declaration.namePart.typeName.lexeme,
         TypeAlias() => declaration.name.lexeme,
+        FunctionDeclaration() => declaration.name.lexeme,
         _ => null,
       };
       if (name != null) names.add(name);
     }
     return names;
   }
+}
+
+/// The public name a codec string may spell: a simple identifier.
+final RegExp codecFunctionName = RegExp(r'^[A-Za-z$][A-Za-z0-9$]*$');
+
+/// The library a named top-level codec function is called from, or null when
+/// the node carries no origin (an in-memory scan) or when [fileSystem] is
+/// given and no unprefixed library declares [name].
+///
+/// The annotated library's own declaration wins; otherwise the one import that
+/// declares [name] is imported into the generated file exactly as a type from
+/// that import would be. Under a [fileSystem] a name nothing declares resolves
+/// to null so the caller can refuse it; without one (an in-memory scan) it
+/// falls back to the annotated library, like an unresolved type does.
+String? codecFunctionUri(
+  DecoratorAST node,
+  String name,
+  FileSystem? fileSystem,
+) {
+  final origin = node.origin;
+  if (origin == null) return null;
+  if (fileSystem == null) return p.basename(origin);
+  return TypeImportResolver(
+    fileSystem: fileSystem,
+    origin: origin,
+    imports: node.imports,
+  ).functionUriFor(name);
 }

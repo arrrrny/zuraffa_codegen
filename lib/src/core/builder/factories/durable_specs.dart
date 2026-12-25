@@ -120,6 +120,33 @@ final class DurableFanOut {
   final bool partialFailures;
 }
 
+/// One custom wire-codec hook a `@ZfaPhase` / `@ZfaDurableTask` declares.
+///
+/// [name] replaces the generated `<Type>.fromWire(...).getOrThrow()` /
+/// `value.toWire()` default. A [receiver] is the injected declaration field a
+/// `#method` annotation names: the call runs on that instance with the task
+/// input prepended where the hook's context carries one. With no [receiver]
+/// the annotation named a `'function'` top-level in the annotated library
+/// (or [importUri]'s), called with the wire or value alone.
+final class DurableCodec {
+  /// Declares a codec hook named [name], optionally on the injected
+  /// [receiver] field, or as the top-level function declared by [importUri].
+  const DurableCodec(this.name, {this.receiver, this.importUri});
+
+  /// The public function or method to call.
+  final String name;
+
+  /// The injected declaration field a method codec is called on, or null for
+  /// a top-level function.
+  final String? receiver;
+
+  /// The library declaring a top-level function codec, or null when unknown.
+  final String? importUri;
+
+  /// Whether this codec is a method on the annotated declaration.
+  bool get isMethod => receiver != null;
+}
+
 /// One checkpointed step of a durable use case.
 ///
 /// [serviceField] is the constructor-injected dependency the phase calls;
@@ -145,6 +172,10 @@ final class DurablePhase {
     this.executeWrapper,
     this.compensateWrapper,
     this.compensatePendingWrapper,
+    this.decodeInput,
+    this.encodeInput,
+    this.decodeOutput,
+    this.encodeOutput,
   });
 
   /// The phase name recorded in every checkpoint.
@@ -211,6 +242,27 @@ final class DurablePhase {
 
   /// The wrapper for [compensatePendingMethod], when that method is private.
   final String? compensatePendingWrapper;
+
+  /// The decoder for this phase's committed input wire, or null for
+  /// `<InputType>.fromWire(...).getOrThrow()`.
+  final DurableCodec? decodeInput;
+
+  /// The encoder for this phase's input value, or null for `value.toWire()`.
+  final DurableCodec? encodeInput;
+
+  /// The decoder for this phase's committed output wire, or null for
+  /// `<OutputType>.fromWire(...).getOrThrow()`.
+  final DurableCodec? decodeOutput;
+
+  /// The encoder for this phase's output value, or null for `value.toWire()`.
+  final DurableCodec? encodeOutput;
+
+  /// Whether any of the four wire codecs is overridden by a custom hook.
+  bool get hasCustomCodec =>
+      decodeInput != null ||
+      encodeInput != null ||
+      decodeOutput != null ||
+      encodeOutput != null;
 }
 
 /// Resolves one phase's call convention and leading arguments.

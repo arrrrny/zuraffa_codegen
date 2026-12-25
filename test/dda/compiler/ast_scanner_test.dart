@@ -302,6 +302,47 @@ class Refresh {
       expect(phase.arguments['compensate'], const DecoratorSymbol('undoFetch'));
       expect(node.methods.last.hasAnnotation('ZfaPhase'), isFalse);
     });
+
+    test('records static and parameter form on scanned methods', () {
+      const source = '''
+@ZfaDurableTask(name: 'Codec', identity: [#id])
+class Codec {
+  static Object? decodeStatic(In input, Map<String, Object?> wire) => wire;
+
+  Object? decodeNamed({
+    required In input,
+    required Map<String, Object?> wire,
+  }) => wire;
+
+  Object? decodeOptional([In? input, Map<String, Object?>? wire]) => wire;
+}
+''';
+
+      final node = scanner.scan(source).single;
+
+      final staticMethod = node.method('decodeStatic')!;
+      expect(staticMethod.isStatic, isTrue);
+      expect(
+        staticMethod.parameters.every(
+          (parameter) => !parameter.isNamed && !parameter.isOptional,
+        ),
+        isTrue,
+      );
+      final named = node.method('decodeNamed')!;
+      expect(named.isStatic, isFalse);
+      expect(named.parameters.every((parameter) => parameter.isNamed), isTrue);
+      expect(
+        named.parameters.every((parameter) => !parameter.isOptional),
+        isTrue,
+      );
+      final optional = node.method('decodeOptional')!;
+      expect(
+        optional.parameters.every(
+          (parameter) => !parameter.isNamed && parameter.isOptional,
+        ),
+        isTrue,
+      );
+    });
   });
 
   group('AstScanner.scanFile / scanDirectory', () {

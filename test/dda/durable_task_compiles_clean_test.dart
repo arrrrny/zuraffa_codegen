@@ -1217,6 +1217,433 @@ class TaskB {
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
+
+  /// Issue #1844 acceptance, end to end: custom strict/normalizing wire
+  /// codecs, a declaration-method codec resolving a dynamic `Object?` output
+  /// at runtime, and child-task lineage on tasks with NO fan-out phase. The
+  /// fixtures declare local `ZfaDurableTask`/`ZfaPhase` stubs carrying the
+  /// new codec arguments (the resolved zuraffa_core predates the annotation
+  /// fields, exactly like the `phaseWrapper` fixture above), drive the real
+  /// plugin through `BuildPipeline`, and run `dart analyze --fatal-infos` plus
+  /// a runtime probe over the emitted use cases.
+  const customCodecFixture = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart' hide ZfaDurableTask, ZfaPhase;
+
+// The kernel annotations do not yet declare the codec arguments (an upstream
+// zuraffa_core addition); the fixture declares them locally with the same
+// parameter names so the emitter reads them from source.
+class ZfaDurableTask {
+  const ZfaDurableTask({
+    required this.name,
+    required this.version,
+    this.identity = const <Symbol>[],
+    this.retryPolicy,
+    this.phaseWrapper,
+    this.decodeInitialInput,
+    this.encodeInitialInput,
+    this.decodeFinalOutput,
+  });
+  final String name;
+  final int version;
+  final List<Symbol> identity;
+  final Object? retryPolicy;
+  final String? phaseWrapper;
+  final Object? decodeInitialInput;
+  final Object? encodeInitialInput;
+  final Object? decodeFinalOutput;
+}
+
+class ZfaPhase {
+  const ZfaPhase({
+    required this.name,
+    this.memoized = false,
+    this.compensate,
+    this.children = const <Symbol>[],
+    this.concurrency = 1,
+    this.partialFailures = false,
+    this.decodeInput,
+    this.encodeInput,
+    this.decodeOutput,
+    this.encodeOutput,
+  });
+  final String name;
+  final bool memoized;
+  final Symbol? compensate;
+  final List<Symbol> children;
+  final int concurrency;
+  final bool partialFailures;
+  final Object? decodeInput;
+  final Object? encodeInput;
+  final Object? decodeOutput;
+  final Object? encodeOutput;
+}
+
+final class CodecIntent
+    implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
+  const CodecIntent({required this.id});
+  final String id;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+
+  @override
+  String intentDigest() => ZorphyIntentDigest.compute('CodecIntent', toWire());
+
+  static ZorphyBoundaryResult<CodecIntent> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<CodecIntent>(
+        targetType: 'CodecIntent',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<CodecIntent>(CodecIntent(id: id));
+  }
+}
+
+final class StrictPlan {
+  const StrictPlan({required this.mode});
+  final String mode;
+  Map<String, Object?> toWire() => <String, Object?>{'mode': mode};
+  static ZorphyBoundaryResult<StrictPlan> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final raw = wire['mode'];
+    if (raw is! String) {
+      return BoundaryErr<StrictPlan>(
+        targetType: 'StrictPlan',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<StrictPlan>(StrictPlan(mode: raw));
+  }
+}
+
+final class StrictReceipt {
+  const StrictReceipt({required this.value});
+  final String value;
+  Map<String, Object?> toWire() => <String, Object?>{'value': value};
+  static ZorphyBoundaryResult<StrictReceipt> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final raw = wire['value'];
+    if (raw is! String) {
+      return BoundaryErr<StrictReceipt>(
+        targetType: 'StrictReceipt',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<StrictReceipt>(StrictReceipt(value: raw));
+  }
+}
+
+/// Hand-tuned strict/normalizing decoders, top-level like the engine's: a
+/// rejected checkpoint is a typed [AppFailure], never a raw `StateError`.
+StrictPlan decodeStrictPlan(Map<String, Object?> wire) =>
+    StrictPlan.fromWire(<String, Object?>{
+      ...wire,
+      'mode': 'strict:${wire['mode']}',
+    }, mode: ZorphyWireMode.strict).fold(
+      (value) => value,
+      (error) => throw AppFailure.boundaryViolation(
+        message: 'the plan checkpoint does not decode',
+        violations: error.violations,
+        code: 'checkpoint.plan',
+      ),
+    );
+
+StrictReceipt decodeStrictReceipt(Map<String, Object?> wire) =>
+    StrictReceipt.fromWire(wire, mode: ZorphyWireMode.strict).fold(
+      (value) => value,
+      (error) => throw AppFailure.boundaryViolation(
+        message: 'the receipt checkpoint does not decode',
+        violations: error.violations,
+        code: 'checkpoint.receipt',
+      ),
+    );
+
+CodecIntent decodeCodecIntent(Map<String, Object?> wire) =>
+    CodecIntent.fromWire(wire, mode: ZorphyWireMode.strict).fold(
+      (value) => value,
+      (error) => throw AppFailure.boundaryViolation(
+        message: 'the intent checkpoint does not decode',
+        violations: error.violations,
+        code: 'intent.codec',
+      ),
+    );
+
+Map<String, Object?> encodeCodecIntent(CodecIntent value) => value.toWire();
+
+@ZfaDurableTask(
+  name: 'CodecTask',
+  version: 1,
+  identity: <Symbol>[#id],
+  decodeInitialInput: 'decodeCodecIntent',
+  encodeInitialInput: 'encodeCodecIntent',
+  decodeFinalOutput: 'decodeStrictReceipt',
+)
+final class CodecTask {
+  const CodecTask();
+
+  @ZfaPhase(
+    name: 'plan',
+    decodeInput: 'decodeCodecIntent',
+    encodeInput: 'encodeCodecIntent',
+    decodeOutput: 'decodeStrictPlan',
+  )
+  Future<Result<StrictPlan, AppFailure>> plan(
+    CodecIntent input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<StrictPlan, AppFailure>.ok(
+    const StrictPlan(mode: 'planned'),
+  );
+
+  @ZfaPhase(
+    name: 'finish',
+    decodeInput: 'decodeStrictPlan',
+    decodeOutput: 'decodeStrictReceipt',
+  )
+  Future<Result<StrictReceipt, AppFailure>> finish(
+    StrictPlan input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<StrictReceipt, AppFailure>.ok(
+    StrictReceipt(value: input.mode),
+  );
+}
+
+/// A codec resolved at runtime from a declaration field (the registry the
+/// issue names, e.g. `ProjectorRegistry.of(...).decodeReceipt`).
+final class ReceiptCodecRegistry {
+  const ReceiptCodecRegistry();
+
+  Object? decode(String id, Map<String, Object?> wire) => <String, Object?>{
+    'projector': id,
+    'wire': wire['value'],
+  };
+
+  Map<String, Object?> encode(Object? value) => <String, Object?>{
+    'value': value,
+  };
+}
+
+@ZfaDurableTask(
+  name: 'DynamicTask',
+  version: 1,
+  identity: <Symbol>[#id],
+  decodeInitialInput: 'decodeCodecIntent',
+  encodeInitialInput: 'encodeCodecIntent',
+  decodeFinalOutput: #decodeFinalOutput,
+)
+final class DynamicTask {
+  const DynamicTask(this.registry);
+  final ReceiptCodecRegistry registry;
+
+  @ZfaPhase(
+    name: 'project',
+    decodeInput: 'decodeCodecIntent',
+    encodeInput: 'encodeCodecIntent',
+    decodeOutput: #decodeProjected,
+    encodeOutput: #encodeProjected,
+  )
+  Future<Result<Object?, AppFailure>> project(
+    CodecIntent input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<Object?, AppFailure>.ok(<String, Object?>{
+    'value': input.id,
+  });
+
+  Object? decodeFinalOutput(CodecIntent input, Map<String, Object?> wire) =>
+      registry.decode(input.id, wire);
+
+  Object? decodeProjected(CodecIntent input, Map<String, Object?> wire) =>
+      registry.decode(input.id, wire);
+
+  Map<String, Object?> encodeProjected(CodecIntent input, Object? value) =>
+      registry.encode(value);
+}
+''';
+
+  const customCodecProbe = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart' show AppFailure;
+import 'package:zcg_dda_codec_fixture/codec_task.dart';
+import 'package:zcg_dda_codec_fixture/codec_task_usecase.dart';
+import 'package:zcg_dda_codec_fixture/dynamic_task_usecase.dart';
+
+ZfaTaskRunner runner() =>
+    ZfaTaskRunner(storage: InMemoryTaskStorage(), ownerId: 'codec-probe');
+
+void main() {
+  test('a non-fan-out task builds a child at its lineage id', () {
+    final useCase = CodecTaskUseCase(runner(), const CodecTask());
+    final child = useCase.buildChildTask(
+      const CodecIntent(id: 'x'),
+      'parent',
+      'child',
+    );
+    expect(child.taskId, 'parent/child');
+    expect(child.parentId, 'parent');
+    expect(child.childKey, 'child');
+    final root = useCase.buildTask(const CodecIntent(id: 'x'));
+    expect(root.parentId, isNull);
+    expect(root.childKey, isNull);
+  });
+
+  test('custom decoders run and preserve typed AppFailure', () {
+    final useCase = CodecTaskUseCase(runner(), const CodecTask());
+    final task = useCase.buildTask(const CodecIntent(id: 'x'));
+    expect(
+      task.phases.first.decodeInput(<String, Object?>{'id': 'x'}),
+      isA<CodecIntent>(),
+    );
+    final plan = task.phases.first.decodeOutput(<String, Object?>{'mode': 'r'})
+        as StrictPlan;
+    expect(plan.mode, 'strict:r');
+    expect(task.decodeFinalOutput(<String, Object?>{'value': 'ok'}).value, 'ok');
+    expect(
+      () => task.decodeFinalOutput(<String, Object?>{}),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(
+      () => task.phases.first.decodeInput(<String, Object?>{}),
+      throwsA(isA<AppFailure>()),
+    );
+  });
+
+  test('a dynamic Object? output decodes through the declaration method', () {
+    final useCase = DynamicTaskUseCase(
+      runner(),
+      const DynamicTask(ReceiptCodecRegistry()),
+    );
+    final task = useCase.buildTask(const CodecIntent(id: 'p1'));
+    expect(
+      task.decodeFinalOutput(<String, Object?>{'value': 'receipt'}),
+      <String, Object?>{'projector': 'p1', 'wire': 'receipt'},
+    );
+    expect(
+      task.phases.first.decodeOutput(<String, Object?>{'value': 'v'}),
+      <String, Object?>{'projector': 'p1', 'wire': 'v'},
+    );
+  });
+}
+''';
+
+  test(
+    'emitted custom codecs, dynamic Object? output and lineage analyze clean '
+    'and run',
+    () async {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/codec_task.dart', customCodecFixture);
+      final result = await BuildPipeline().run(
+        GenerationContext(
+          fileSystem: fs,
+          store: ContextStore(),
+          options: const GenerationOptions(outputDir: 'lib'),
+        ),
+      );
+      expect(
+        result.success,
+        isTrue,
+        reason: 'pipeline commit failed: ${result.commit.conflicts}',
+      );
+      final codecUseCase = fs.files['lib/codec_task_usecase.dart'];
+      final dynamicUseCase = fs.files['lib/dynamic_task_usecase.dart'];
+      expect(codecUseCase, isNotNull);
+      expect(dynamicUseCase, isNotNull);
+
+      // The emitted code calls the consumer's decoders, not the forced
+      // `.fromWire(...).getOrThrow()` default.
+      expect(
+        codecUseCase,
+        contains('decodeFinalOutput: (wire) => decodeStrictReceipt(wire)'),
+      );
+      expect(
+        codecUseCase,
+        contains('decodeOutput: (wire) => decodeStrictPlan(wire)'),
+      );
+      expect(codecUseCase, isNot(contains('CodecIntent.fromWire')));
+      // Lineage is emitted for these non-fan-out tasks.
+      expect(codecUseCase, contains('buildChildTask'));
+      expect(codecUseCase, contains('parentId: parentId,'));
+      expect(codecUseCase, contains('childKey: childKey,'));
+      expect(dynamicUseCase, contains('buildChildTask'));
+      // The Object? output never falls back to `Object?.fromWire(...)`; it
+      // decodes through the declaration method resolved from the task input.
+      expect(dynamicUseCase, isNot(contains('Object?.fromWire')));
+      expect(
+        dynamicUseCase,
+        contains('_dynamicTask.decodeFinalOutput(input, wire)'),
+      );
+
+      final temp = await Directory.systemTemp.createTemp('zcg_dda_codec_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zcg_dda_codec_fixture\n'
+        'publish_to: none\n'
+        'environment:\n  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        'dev_dependencies:\n'
+        '  test: ^1.34.0\n',
+      );
+      for (final entry in <String, String>{
+        'lib/codec_task.dart': fs.files['lib/codec_task.dart']!,
+        'lib/codec_task_usecase.dart': codecUseCase!,
+        'lib/dynamic_task_usecase.dart': dynamicUseCase!,
+        'test/codec_probe_test.dart': customCodecProbe,
+      }.entries) {
+        final file = File(p.join(temp.path, entry.key));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted custom-codec output does not analyze clean:\n'
+            '${analyze.stdout}\n'
+            '${analyze.stderr}\n'
+            '--- codec use case ---\n$codecUseCase\n'
+            '--- dynamic use case ---\n$dynamicUseCase',
+      );
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        'test',
+        '-j',
+        '2',
+        'test/codec_probe_test.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted custom-codec task does not run:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
