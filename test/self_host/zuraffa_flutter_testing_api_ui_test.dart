@@ -29,6 +29,33 @@ void main() {
       expect(api, contains('throw await _timeout('));
     });
 
+    test('throws when the wait settled without the node', () {
+      // Mutation survivor (issue #1521): builtin.op.eq_0 flips the emitted
+      // `if (node == null)` guard at
+      // lib/src/self_host/zuraffa_flutter_testing_api_ui.dart:71 to
+      // `if (node != null)`, inverting the missing-node check. The
+      // marker-only assertions above stay green under that mutation, so pin
+      // the emitted guard and forbid its inverted form.
+      expect(
+        api,
+        contains(r'''
+    final node = (await tree()).find(contractId);
+    if (node == null) {
+      throw await _timeout(
+        'ui.waitFor($contractId)',
+        timeout,
+        detail: 'the app reported the wait settled but the node is absent',
+      );
+    }
+    return node;'''),
+      );
+      expect(
+        api,
+        isNot(contains('if (node != null) {')),
+        reason: 'inverting the absent-node guard must not pass silently',
+      );
+    });
+
     test('sends every action through ui.act', () {
       for (final action in <String>[
         "'tap'",
