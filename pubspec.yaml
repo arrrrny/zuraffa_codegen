@@ -76,6 +76,14 @@ dependencies:
   cli_completion: ^0.7.0
 
 dev_dependencies:
+  # The standardized CI engine + reusable-dart workflow (issue #1859):
+  # `zuraffa_ci ^1.5.7` is the one published implementation of the local
+  # (`zci`) + hosted (`reusable-dart.yml`) CI contract. Declared so
+  # `dart run zuraffa_ci:zci` resolves from this package config (the
+  # reusable workflow's contract) and the version is pinned here, never a
+  # sibling `path:` override. Hosted on pub.dev — a git source cannot be
+  # published.
+  zuraffa_ci: ^1.5.7
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.

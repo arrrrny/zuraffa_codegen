@@ -22,16 +22,24 @@ env:
   dart_sdk_version: "3.14.0"
 
 jobs:
-  verify:
-    # The whole gate for this pure-Dart generator package: resolve, format,
-    # analyze, test. The conformance scans (dependency boundary, code_builder
-    # purity, role naming, AOT spawn) run as part of `dart test`.
+  standard:
+    # The standardized Dart gate (issue #1859): resolve, format, analyze,
+    # manifest-check and the plain test, delegated to the pinned reusable
+    # workflow. The caller declares zuraffa_ci ^1.5.7 in dev_dependencies so
+    # `dart run zuraffa_ci:zci` resolves from this package config — the
+    # reusable workflow's contract — and the workflow is pinned to the v1.5.7
+    # commit so the standard gate cannot drift.
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
+    with:
+      manifest-profile: kernel
+
+  coverage:
+    # The repo-specific full-suite + line-coverage floor gate, kept: the
+    # reusable workflow has no coverage job and this floor is a ratcheted repo
+    # constant (`coverage-floor.txt`, raised only in the PR that promotes it).
+    # This is the full-suite run with coverage + the pr-coverage artifact the
+    # mutation job consumes.
     runs-on: ubuntu-latest
-    # The full 527-file suite at -j 2 needs ~240m on a 2-core shared host and
-    # was killed at batch 17/34 by the 120m budget while still progressing
-    # (#1432; the successor of #1258, which set this job budget because the
-    # engine otherwise caps a step at 45m). With timeout-minutes the step
-    # takes what is left of the job, so the job budget is the suite's.
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,31 +62,21 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Get dependencies
-        # Every dependency, `zuraffa_core` and `zorphy` included, is hosted on
-        # pub.dev. `--enforce-lockfile` guarantees CI and a local run resolve
-        # the identical versions (release.yml already does this).
+        # `--enforce-lockfile` guarantees CI and a local run resolve the
+        # identical versions (release.yml already does this).
         run: dart pub get --enforce-lockfile --no-example
 
       - name: Get example dependencies
         # `example/` takes this package by `path: ../`, so its committed lock
-        # records the ROOT manifest's version. Resolve it here as well, so a
-        # version bumped by hand — which `scripts/release.sh` does not see —
-        # fails this gate instead of drifting silently (#190).
+        # records the ROOT manifest's version. Resolve it here as well.
         run: cd example && dart pub get --enforce-lockfile
-
-      - name: Formatter
-        run: dart format --set-exit-if-changed lib bin test
-
-      - name: Analyze
-        run: dart analyze lib bin test --fatal-infos
 
       - name: Test + line-coverage floor
         # One suite run, two verdicts. `zci coverage` drives this package's own
         # `dart test -j 2` suite and exits 3 when the suite is red — coverage of
-        # a red suite is not a verdict — so folding the test step into the gate
-        # costs no extra suite and weakens nothing. The gate is `zuraffa_ci`'s
-        # `zci coverage` (one published implementation); this repository carries
-        # only the one-line adapter, `scripts/check_coverage.sh`, and the floor,
+        # a red suite is not a verdict. The gate is `zuraffa_ci`'s `zci coverage`
+        # (one published implementation); this repository carries only the
+        # one-line adapter, `scripts/check_coverage.sh`, and the floor,
         # `coverage-floor.txt`, which only ever rises toward 100:
         # `test/release/coverage_floor_ratchet_test.dart` fails on a lowered
         # one, exactly as `mutationBacklogBudget` does for the mutation backlog.
@@ -100,7 +98,7 @@ jobs:
     # import selection, fail-fast tests and the cache accelerate the same run
     # instead of re-running the full suite for every mutant.
     if: github.event_name == 'pull_request'
-    needs: verify
+    needs: coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
