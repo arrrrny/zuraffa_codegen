@@ -101,6 +101,24 @@ void main() {
     expect(body, contains("code: 'sync.push.patch',"));
   });
 
+  test('the HTTP-JSON push request declares its JSON content type', () {
+    // A mutation survivor (issue #1542): `builtin.arith.sub_0` turned the
+    // emitted header name into `content+type` and the suite still passed —
+    // nothing asserted the push request's headers. Pin the whole header map
+    // so a renamed header cannot slip through silently.
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(
+      body,
+      contains(
+        '            ..headers.addAll(<String, String>{\n'
+        "              'content-type': 'application/json',\n"
+        "              'idempotency-key': idempotencyKey,\n"
+        '            })',
+      ),
+      reason: 'the push request must send JSON under the content-type header',
+    );
+  });
+
   test('the default clock is the shared capability provider (ZFA002)', () {
     // A private `ClockService` implementation emitted beside the transport
     // was a ZFA002 finding: a concrete provider must live under a
