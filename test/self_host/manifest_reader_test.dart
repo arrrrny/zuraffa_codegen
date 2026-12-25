@@ -61,6 +61,36 @@ void main() {
       expect(manifest.coreVersion, '8.0.0-dev.1');
     });
 
+    test('skips an export target that does not exist', () {
+      final missing = Directory('${root.path}/missing')..createSync();
+      final path = '${missing.path}/barrel.dart';
+      File(path).writeAsStringSync(
+        "export 'src/present.dart';\n"
+        "export 'src/absent.dart';\n",
+      );
+      _write(missing, 'src/present.dart', 'class Present {}\n');
+
+      final manifest = ManifestReader(coreBarrelPath: path).read();
+
+      // Issue #1478: the `||` guard returns before reading a missing target;
+      // narrowing it to `&&` would read absent.dart and throw.
+      expect(manifest.publicSurface, ['Present']);
+    });
+
+    test('terminates on a re-export cycle', () {
+      final cycle = Directory('${root.path}/cycle')..createSync();
+      final path = '${cycle.path}/barrel.dart';
+      File(path).writeAsStringSync("export 'src/left.dart';\n");
+      _write(cycle, 'src/left.dart', "export 'right.dart';\nclass Left {}\n");
+      _write(cycle, 'src/right.dart', "export 'left.dart';\nclass Right {}\n");
+
+      final manifest = ManifestReader(coreBarrelPath: path).read();
+
+      // Issue #1478: the `||` guard returns on a visited file; narrowing it to
+      // `&&` would re-follow the cycle until the stack overflows.
+      expect(manifest.publicSurface, ['Left', 'Right']);
+    });
+
     test('carries the capability catalog the manifest may declare', () {
       final manifest = ManifestReader(coreBarrelPath: barrel).read();
 
