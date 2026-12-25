@@ -37,6 +37,30 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
+  test('the serialization tail is cleared only for its own completed turn', () {
+    // Mutation survivor: builtin.op.eq_0 at
+    // lib/src/self_host/persistence_file_wal_rows_methods.dart:250 flips
+    // `tailKey == key` to `tailKey != key`, so the completed tail is never
+    // removed from `_tails`. Pin the emitted guard and forbid the inverted
+    // form (issue #1457).
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
+    );
+    expect(
+      source,
+      isNot(
+        contains(
+          '(tailKey, tail) => tailKey != key && identical(tail, turn.future),',
+        ),
+      ),
+    );
+  });
+
   test('the staging sequence is seeded per isolate, never from the clock', () {
     final source = CodeBuilderFactory.emit(factory.fileWalRows());
 
