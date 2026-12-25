@@ -50,6 +50,13 @@ void main() {
       expect(api, contains("'action': 'waitIdle',"));
     });
 
+    test('toggle declares its required contractId positional', () {
+      // The generated toggle must still take the contract it acts on. A
+      // survivor here (builtin.list.clear_0 on the descriptor's required
+      // list) would emit `Future<void> toggle()` and drop the target.
+      expect(api, contains('Future<void> toggle(String contractId) {'));
+    });
+
     test('explains a timeout with route, contract ids and pending tasks', () {
       expect(
         api,
