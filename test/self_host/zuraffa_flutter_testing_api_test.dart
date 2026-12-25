@@ -124,12 +124,83 @@ void main() {
   });
 
   group('ZfaE2eRect', () {
-    test('reads both wire shapes and defaults to zero', () {
+    test('reads both wire shapes and defaults to zero', () async {
       expect(api, contains('factory ZfaE2eRect.fromJson(Object? json)'));
+      // Mutation survivor: builtin.logical.and_chain2_1 at
+      // lib/src/self_host/zuraffa_flutter_testing_api.dart:58 negated the list
+      // guard's length check (`json is List<Object?> && json.length >= 4` ->
+      // `&& !(json.length >= 4)`), so a four-field list fell back to zero and
+      // a short list indexed json[3]; every earlier assertion still matched.
+      // Pin the exact emitted guard and branch (issue #1550).
+      expect(
+        api,
+        contains(r'''
+    if (json is List<Object?> && json.length >= 4) {
+      return ZfaE2eRect(
+        left: _number(json[0]),
+        top: _number(json[1]),
+        width: _number(json[2]),
+        height: _number(json[3]),
+      );
+    }'''),
+      );
+      expect(api, isNot(contains('!(json.length >= 4)')));
       expect(
         api,
         contains('const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0)'),
       );
+
+      final rect = _extractFunction(api, 'final class ZfaE2eRect {');
+      final number = _extractFunction(api, 'double _number(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_rect_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/rect_probe.dart')
+        ..writeAsStringSync('''
+$rect
+
+$number
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final fromList = ZfaE2eRect.fromJson(<Object?>[1, 2, 3, 4]);
+  check(
+    fromList.left == 1 && fromList.top == 2 && fromList.width == 3 && fromList.height == 4,
+    'a four-field list reads in order',
+  );
+  final fromMap = ZfaE2eRect.fromJson(<String, Object?>{
+    'left': 5,
+    'top': 6,
+    'width': 7,
+    'height': 8,
+  });
+  check(
+    fromMap.left == 5 && fromMap.top == 6 && fromMap.width == 7 && fromMap.height == 8,
+    'a named map reads its fields',
+  );
+  final short = ZfaE2eRect.fromJson(<Object?>[1, 2, 3]);
+  check(
+    short.left == 0 && short.top == 0 && short.width == 0 && short.height == 0,
+    'a short list defaults to zero',
+  );
+  final other = ZfaE2eRect.fromJson('nope');
+  check(other.left == 0 && other.width == 0, 'an unknown shape defaults to zero');
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted ZfaE2eRect.fromJson failed its probe:\n'
+            'STDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
   });
 
