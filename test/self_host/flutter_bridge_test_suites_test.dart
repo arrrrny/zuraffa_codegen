@@ -84,6 +84,39 @@ void main() {
       );
     });
 
+    test('pins the ZfaReactionListener async-error closers', () {
+      // Mutation survivor: builtin.function.arg4_1 swaps the indentation of
+      // the two closing-paren lines after `child: const SizedBox.shrink(),`
+      // in this template at
+      // lib/src/self_host/flutter_bridge_test_suites.dart:240. The formatter
+      // normalizes that whitespace, so the emitted golden passes straight
+      // through it; the raw template text is what pins the block.
+      final reaction = rawMainBody('ZfaReactionListener');
+      expect(
+        reaction,
+        contains(
+          '        onRun: (result) => throw StateError(\'onRun failed\'),\n'
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+      );
+      expect(
+        reaction,
+        isNot(
+          contains(
+            '        onRun: (result) => throw StateError(\'onRun failed\'),\n'
+            '        child: const SizedBox.shrink(),\n'
+            '    ),\n'
+            '      ),\n'
+            '  );',
+          ),
+        ),
+        reason: 'builtin.function.arg4_1 swaps the two closer lines',
+      );
+    });
+
     // Mutation survivor (issue #1504): builtin.function.arg3_0 matched
     // ` SizedBox.shrink(),\n    ),\n  );` at
     // lib/src/self_host/flutter_bridge_test_suites.dart:263 and rewrote it to
