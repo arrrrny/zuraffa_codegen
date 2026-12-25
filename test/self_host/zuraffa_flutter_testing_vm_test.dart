@@ -143,6 +143,22 @@ void main() {
       expect(vm, contains("'kernel-worker',"));
     });
 
+    test('names the ext.zuraffa and ext.flutter extensions when none is found', () {
+      expect(
+        vm,
+        contains(
+          "'the VM reports no Flutter isolate (\$isolates): start the app in '",
+        ),
+      );
+      expect(
+        vm,
+        contains(
+          "'debug mode so its main isolate registers ext.zuraffa.* or '",
+        ),
+      );
+      expect(vm, contains("'ext.flutter.*',"));
+    });
+
     test('selects an isolate that registers a matching extension prefix', () {
       // Mutation survivor: builtin.if_0 at
       // lib/src/self_host/zuraffa_flutter_testing_vm.dart:442 (now 456).
