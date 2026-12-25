@@ -37,6 +37,43 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
+  /// Issue #1455 (`builtin.and_0` on the serialized-chain cleanup): a turn
+  /// ending must drop only its own tail entry, never a successor's.
+  test('the serialized chain keeps a queued successor when a turn ends', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
+    );
+  });
+
+  test('the serialization tail is cleared only for its own completed turn', () {
+    // Mutation survivor: builtin.op.eq_0 at
+    // lib/src/self_host/persistence_file_wal_rows_methods.dart:250 flips
+    // `tailKey == key` to `tailKey != key`, so the completed tail is never
+    // removed from `_tails`. Pin the emitted guard and forbid the inverted
+    // form (issue #1457).
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
+    );
+    expect(
+      source,
+      isNot(
+        contains(
+          '(tailKey, tail) => tailKey != key && identical(tail, turn.future),',
+        ),
+      ),
+    );
+  });
+
   test('the staging sequence is seeded per isolate, never from the clock', () {
     final source = CodeBuilderFactory.emit(factory.fileWalRows());
 
@@ -221,6 +258,37 @@ Future<void> main() async {
 }
 ''');
       expect(linesOf(run), <String>['SENTINEL=SENTINEL', 'LEFTOVERS=']);
+    });
+
+    // Mutation survivor 1458: a corrupt line that is not the last one reports
+    // its own 1-based line number, never an off-by-two one.
+    test('a corrupt middle line reports its own line number', () async {
+      final run = await runDriver(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_corrupt_line_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  await File('${dir.path}/C.wal')
+      .writeAsString('not json\n', mode: FileMode.append);
+  await driver.put('C', 'k2', <String, Object?>{'v': 2});
+  var lineNumber = -1;
+  var tornTail = true;
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption catch (error) {
+    lineNumber = error.lineNumber;
+    tornTail = error.tornTail;
+  }
+  stdout.writeln('LINE=$lineNumber');
+  stdout.writeln('TORN=$tornTail');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>['LINE=2', 'TORN=false']);
     });
 
     test('a stale staging file is swept, a fresh one is kept', () async {
