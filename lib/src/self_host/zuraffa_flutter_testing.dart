@@ -32,7 +32,6 @@ part 'zuraffa_flutter_testing_api_ui.dart';
 part 'zuraffa_flutter_testing_widget.dart';
 part 'zuraffa_flutter_testing_vm.dart';
 part 'zuraffa_flutter_testing_xray.dart';
-part 'zuraffa_flutter_testing_xray_test.dart';
 part 'zuraffa_flutter_testing_facet.dart';
 part 'zuraffa_flutter_testing_test.dart';
 part 'zuraffa_flutter_testing_test_fixtures.dart';
