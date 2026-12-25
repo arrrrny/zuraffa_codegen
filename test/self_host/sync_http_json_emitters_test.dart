@@ -37,6 +37,7 @@ void main() {
     expect(body, contains('static const Set<String> _benignHeaders'));
     expect(body, isNot(contains('_credentialHeaders')));
     expect(body, contains("'accept',"));
+    expect(body, contains("'accept-language',"));
     expect(body, contains("'content-type',"));
     expect(body, contains("'idempotency-key',"));
     expect(body, contains("'user-agent',"));
