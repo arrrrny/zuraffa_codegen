@@ -85,6 +85,39 @@ void main() {
       );
     });
 
+    // Issue #1501 mutation survivor: builtin.function.arg4_1 swaps the
+    // indentation of the two closing-paren lines after
+    // `child: const SizedBox.shrink(),` in this template at
+    // lib/src/self_host/flutter_bridge_test_suites.dart:219. The formatter
+    // normalizes that whitespace, so the emitted golden passes straight
+    // through it; the raw pre-format template is what pins the block.
+    test('pins the ZfaReactionListener unmount closers', () {
+      final reaction = rawMainBody('ZfaReactionListener');
+      expect(
+        reaction,
+        contains(
+          '        onRun: (result) => onRunCalls++,\n'
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+      );
+      expect(
+        reaction,
+        isNot(
+          contains(
+            '        onRun: (result) => onRunCalls++,\n'
+            '        child: const SizedBox.shrink(),\n'
+            '    ),\n'
+            '      ),\n'
+            '  );',
+          ),
+        ),
+        reason: 'builtin.function.arg4_1 swaps the two closer lines',
+      );
+    });
+
     test('pins the ZfaReactionListener async-error closers', () {
       // Mutation survivor: builtin.function.arg4_1 swaps the indentation of
       // the two closing-paren lines after `child: const SizedBox.shrink(),`
