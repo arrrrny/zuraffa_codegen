@@ -46,6 +46,34 @@ void main() {
       expect(api, contains('...payload,'));
     });
 
+    test(
+      'scrollTo keeps contractId a required positional in the implementation',
+      () {
+        // The emitted implementation must declare scrollTo with a required
+        // positional String contractId, matching the ZfaE2eUi interface. A
+        // mutation that drops it from the required list (the
+        // builtin.list.clear_0 survivor) emits scrollTo() while the body still
+        // references contractId — the mutant must not pass silently.
+        expect(
+          api,
+          contains(r'''  Future<void> scrollTo(String contractId) {
+    return _act('scrollIntoView', contractId, const <String, Object?>{});
+  }'''),
+          reason:
+              'the UI plane drops scrollTo\'s required contractId parameter',
+        );
+        expect(
+          api,
+          isNot(
+            contains(r'''  Future<void> scrollTo() {
+    return _act('scrollIntoView', contractId, const <String, Object?>{});
+  }'''),
+          ),
+          reason: 'scrollTo must not lose its required contractId parameter',
+        );
+      },
+    );
+
     test('waits idle through the app hook', () {
       expect(api, contains("'action': 'waitIdle',"));
     });
