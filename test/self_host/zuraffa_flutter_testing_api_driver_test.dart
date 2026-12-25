@@ -105,5 +105,28 @@ void main() {
         expect(params, contains('const Duration(seconds: 30)'));
       },
     );
+
+    test('declares navigate path and query parameters as optional named', () {
+      // The emitted interface is the contract every backend implements:
+      // emptying the `optional:` list drops both named parameters from
+      // `ZfaE2eDriver.navigate`, and the `contains('Future<void> navigate(')`
+      // check above would not notice. Pin the concrete interface block —
+      // sliced to the interface declaration so the channel override's copy
+      // can never satisfy it. (Mutation survivor: builtin.list.clear_0 on
+      // the `optional:` list of the `navigate` method, issue #1496.)
+      final driver = api.substring(
+        api.indexOf('abstract interface class ZfaE2eDriver'),
+        api.indexOf('abstract base class ZfaE2eChannelDriver'),
+      );
+      expect(
+        driver,
+        contains('''
+  Future<void> navigate(
+    String route, {
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+  });'''),
+      );
+    });
   });
 }
