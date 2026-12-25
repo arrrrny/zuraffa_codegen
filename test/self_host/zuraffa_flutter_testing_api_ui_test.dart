@@ -48,8 +48,32 @@ void main() {
       expect(api, contains('...payload,'));
     });
 
+    test('enterText declares contractId and text as required positionals', () {
+      // Mutation survivor (issue #1524): builtin.list.clear_0 empties the
+      // `required:` list of the enterText descriptor at
+      // lib/src/self_host/zuraffa_flutter_testing_api_ui.dart:109. The emitted
+      // method then drops both positionals its body still reads, while the
+      // action-name assertions above stay green. Pin the emitted signature so
+      // the change cannot pass silently.
+      expect(
+        api,
+        contains('''
+  @override
+  Future<void> enterText(String contractId, String text) {
+    return _act('enterText', contractId, <String, Object?>{'text': text});
+  }'''),
+      );
+    });
+
     test('waits idle through the app hook', () {
       expect(api, contains("'action': 'waitIdle',"));
+    });
+
+    test('toggle declares its required contractId positional', () {
+      // The generated toggle must still take the contract it acts on. A
+      // survivor here (builtin.list.clear_0 on the descriptor's required
+      // list) would emit `Future<void> toggle()` and drop the target.
+      expect(api, contains('Future<void> toggle(String contractId) {'));
     });
 
     test('explains a timeout with route, contract ids and pending tasks', () {
@@ -129,6 +153,25 @@ void main() {
         api,
         contains('Future<String?> readText(String contractId) async {'),
       );
+    });
+
+    test('declares _act action, contractId and payload as required positional parameters', () {
+      // The emitted signature is the contract this method's body depends
+      // on: emptying the `required:` list drops the parameters the body
+      // reads, and a body-only assertion would not notice. Pin the
+      // signature itself so the change cannot pass silently. (Mutation
+      // survivor: builtin.list.clear_0 on the `required:` list of the
+      // `_act` method.)
+      final signature = RegExp(r'Future<void> _act\(([\s\S]*?)\)\s*async')
+          .firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted _act method');
+      final params = signature!.group(1)!;
+      expect(params, contains('String action'));
+      expect(params, contains('String contractId'));
+      expect(params, contains('Map<String, Object?> payload'));
+      expect(params, isNot(contains('String? action')));
+      expect(params, isNot(contains('String? contractId')));
+      expect(params, isNot(contains('Map<String, Object?>? payload')));
     });
   });
 }
