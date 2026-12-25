@@ -37,6 +37,19 @@ void main() {
     expect(occurrences('tornTail: tornTail,'), 2);
   });
 
+  /// Issue #1455 (`builtin.and_0` on the serialized-chain cleanup): a turn
+  /// ending must drop only its own tail entry, never a successor's.
+  test('the serialized chain keeps a queued successor when a turn ends', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+
+    expect(
+      source,
+      contains(
+        '(tailKey, tail) => tailKey == key && identical(tail, turn.future),',
+      ),
+    );
+  });
+
   test('the serialization tail is cleared only for its own completed turn', () {
     // Mutation survivor: builtin.op.eq_0 at
     // lib/src/self_host/persistence_file_wal_rows_methods.dart:250 flips
