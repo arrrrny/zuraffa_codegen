@@ -2,6 +2,7 @@
 /// shared `flutter_bridges.dart` library; a part is not importable on its own.
 library;
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -11,6 +12,14 @@ void main() {
   String emit(String widgetClass) => CodeBuilderFactory.emit(
     flutterBridgeTestLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
+
+  String rawMainBody(String widgetClass) {
+    final spec = flutterBridgeTestLibrary(
+      WidgetBridgeDescriptor(widgetClass: widgetClass),
+    );
+    final main = spec.body.whereType<Method>().single;
+    return main.body.toString();
+  }
 
   group('bridge mount-test suites', () {
     test('the generation-scoped suites retain replacement ownership', () {
@@ -39,6 +48,39 @@ void main() {
       expect(
         emit('ZfaComputeBuilder'),
         contains('does not rerun identical work'),
+      );
+    });
+
+    test('pins the ZfaReactionListener unmount closers', () {
+      // Issue #1501 mutation survivor: builtin.function.arg4_1 swaps the
+      // indentation of the two closing-paren lines after
+      // `child: const SizedBox.shrink(),` in this template at
+      // lib/src/self_host/flutter_bridge_test_suites.dart:219. The formatter
+      // normalizes that whitespace, so the emitted golden passes straight
+      // through it; the raw pre-format template is what pins the block.
+      final reaction = rawMainBody('ZfaReactionListener');
+      expect(
+        reaction,
+        contains(
+          '        onRun: (result) => onRunCalls++,\n'
+          '        child: const SizedBox.shrink(),\n'
+          '      ),\n'
+          '    ),\n'
+          '  );',
+        ),
+      );
+      expect(
+        reaction,
+        isNot(
+          contains(
+            '        onRun: (result) => onRunCalls++,\n'
+            '        child: const SizedBox.shrink(),\n'
+            '    ),\n'
+            '      ),\n'
+            '  );',
+          ),
+        ),
+        reason: 'builtin.function.arg4_1 swaps the two closer lines',
       );
     });
 
