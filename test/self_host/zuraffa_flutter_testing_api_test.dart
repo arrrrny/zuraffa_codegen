@@ -150,7 +150,7 @@ void main() {
         contains('const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0)'),
       );
 
-      final rect = _extractFunction(api, 'final class ZfaE2eRect {');
+      final fromJson = _extractFunction(api, 'factory ZfaE2eRect.fromJson(');
       final number = _extractFunction(api, 'double _number(');
       final workspace = await Directory.systemTemp.createTemp('zcg_rect_');
       addTearDown(() {
@@ -158,7 +158,21 @@ void main() {
       });
       final probe = File('${workspace.path}/rect_probe.dart')
         ..writeAsStringSync('''
-$rect
+class ZfaE2eRect {
+  const ZfaE2eRect({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  $fromJson
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+}
 
 $number
 
@@ -167,26 +181,51 @@ void main() {
     if (!actual) throw StateError('failed: \$label');
   }
 
-  final fromList = ZfaE2eRect.fromJson(<Object?>[1, 2, 3, 4]);
-  check(
-    fromList.left == 1 && fromList.top == 2 && fromList.width == 3 && fromList.height == 4,
-    'a four-field list reads in order',
-  );
+  // A map reads each named edge.
   final fromMap = ZfaE2eRect.fromJson(<String, Object?>{
-    'left': 5,
-    'top': 6,
-    'width': 7,
-    'height': 8,
+    'left': 1,
+    'top': 2,
+    'width': 3,
+    'height': 4,
   });
   check(
-    fromMap.left == 5 && fromMap.top == 6 && fromMap.width == 7 && fromMap.height == 8,
-    'a named map reads its fields',
+    fromMap.left == 1 &&
+        fromMap.top == 2 &&
+        fromMap.width == 3 &&
+        fromMap.height == 4,
+    'a map reads the four named edges',
   );
+
+  // A list reads the four positional edges.
+  final fromList = ZfaE2eRect.fromJson(<Object?>[5, 6, 7, 8]);
+  check(
+    fromList.left == 5 &&
+        fromList.top == 6 &&
+        fromList.width == 7 &&
+        fromList.height == 8,
+    'a list reads the four positional edges',
+  );
+
+  // A short list falls through the list guard to the zero default.
   final short = ZfaE2eRect.fromJson(<Object?>[1, 2, 3]);
   check(
-    short.left == 0 && short.top == 0 && short.width == 0 && short.height == 0,
+    short.left == 0 &&
+        short.top == 0 &&
+        short.width == 0 &&
+        short.height == 0,
     'a short list defaults to zero',
   );
+
+  // Any other shape defaults to a zero rect.
+  final fallback = ZfaE2eRect.fromJson(null);
+  check(
+    fallback.left == 0 &&
+        fallback.top == 0 &&
+        fallback.width == 0 &&
+        fallback.height == 0,
+    'an unknown shape defaults to zero',
+  );
+
   final other = ZfaE2eRect.fromJson('nope');
   check(other.left == 0 && other.width == 0, 'an unknown shape defaults to zero');
   print('ok');
