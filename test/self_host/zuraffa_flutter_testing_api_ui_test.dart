@@ -58,5 +58,24 @@ void main() {
       expect(api, contains('visibleContractIds: visible,'));
       expect(api, contains('pendingTasks: pending,'));
     });
+
+    test('declares _act action, contractId and payload as required positional parameters', () {
+      // The emitted signature is the contract this method's body depends
+      // on: emptying the `required:` list drops the parameters the body
+      // reads, and a body-only assertion would not notice. Pin the
+      // signature itself so the change cannot pass silently. (Mutation
+      // survivor: builtin.list.clear_0 on the `required:` list of the
+      // `_act` method.)
+      final signature = RegExp(r'Future<void> _act\(([\s\S]*?)\)\s*async')
+          .firstMatch(api);
+      expect(signature, isNotNull, reason: 'the emitted _act method');
+      final params = signature!.group(1)!;
+      expect(params, contains('String action'));
+      expect(params, contains('String contractId'));
+      expect(params, contains('Map<String, Object?> payload'));
+      expect(params, isNot(contains('String? action')));
+      expect(params, isNot(contains('String? contractId')));
+      expect(params, isNot(contains('Map<String, Object?>? payload')));
+    });
   });
 }
