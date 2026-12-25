@@ -62,6 +62,27 @@ void main() {
         );
       }
     });
+
+    test('toggle keeps its required contractId positional in the interface', () {
+      // Mutation survivor (issue #1486): builtin.list.clear_0 empties the
+      // `required:` list of the toggle descriptor at
+      // lib/src/self_host/zuraffa_flutter_testing_api_driver.dart:65. The
+      // emitted ZfaE2eUi interface then declares `Future<void> toggle();`, the
+      // substring check above still matches the ZfaE2eExtensionUi
+      // implementation's `toggle(String contractId) {`, and no compile gate
+      // catches the unbalanced override. Pin the interface member itself.
+      final uiStart = api.indexOf('abstract interface class ZfaE2eUi');
+      expect(uiStart >= 0, isTrue, reason: 'ZfaE2eUi is not emitted');
+      final uiEnd = api.indexOf('\n}', uiStart);
+      expect(uiEnd >= 0, isTrue, reason: 'ZfaE2eUi is not closed');
+      final ui = api.substring(uiStart, uiEnd);
+      expect(ui, contains('Future<void> toggle(String contractId);'));
+      expect(
+        ui,
+        isNot(contains('Future<void> toggle();')),
+        reason: 'toggle must not lose its required contractId parameter',
+      );
+    });
   });
 
   group('ZfaE2eDriver', () {
