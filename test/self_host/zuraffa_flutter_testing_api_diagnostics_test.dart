@@ -32,6 +32,7 @@ void main() {
         api,
         contains("'ZfaE2eProtocolError: \$operation answered \$answer'"),
       );
+      expect(api, contains(r"'${detail == null ? '' : ' ($detail)'}';"));
     });
 
     test('an unavailable probe carries its fix hint', () {
