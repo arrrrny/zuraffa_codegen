@@ -2,10 +2,12 @@
 ///
 /// `zfa app` already emits the application composition root; this factory
 /// emits the runtime half an agent inspects it through. One manifest in,
-/// three files out:
+/// eight files out:
 ///
-///  * `lib/src/xray/zfa_xray.dart` — the debug/profile-only seam. It exposes
-///    the probes the codegen MCP X-Ray bridge evaluates by name
+///  * `lib/src/xray/zfa_xray.dart` — the seam root: the proof.v2 header, the
+///    imports every part shares, the `part` directives, and the pure
+///    tree/diff helpers. It exposes the probes the codegen MCP X-Ray bridge
+///    evaluates by name
 ///    (`zfaXrayQueryStoreJson`, `zfaXrayDispatchIntentJson`,
 ///    `zfaXrayTreeJson`, `zfaXrayDiffJson`, `zfaXrayUiActJson`,
 ///    `zfaXrayUiQueryJson`, `zfaXraySeedStoreJson`, `zfaXrayWaitTaskIdleJson`),
@@ -15,6 +17,21 @@
 ///    `store.seed`, `task.waitIdle`), and carries the narrow `ZfaXrayUiHook`
 ///    seam `zuraffa_ui` attaches its `UiNode` tree/diff serializer to when
 ///    mounted (arrrrny/zuraffa_ui#181).
+///  * `lib/src/xray/zfa_xray/bindings.dart` — the three facade classes
+///    (`ZfaXrayIntentBinding`, `ZfaXrayStreamBinding`, `ZfaXrayUiHook`), as
+///    whole units.
+///  * `lib/src/xray/zfa_xray/state.dart` — the stream/state classes, the
+///    state fields, and the registration flag.
+///  * `lib/src/xray/zfa_xray/json_dispatch.dart` — the nine request/response
+///    probes.
+///  * `lib/src/xray/zfa_xray/poll_open_stream.dart` — the open/poll/cancel/
+///    navigate stream probes.
+///  * `lib/src/xray/zfa_xray/registrar.dart` — install/uninstall and the
+///    hook register/clear pair.
+///
+/// Each part is a `part of` the root and declares no imports, so the emitted
+/// public API is identical to the single-file seam the split replaces.
+///
 ///  * `lib/src/xray/xray_test_client.dart` — `XrayTestClient`, the typed E2E
 ///    harness both a headless `dart test` and a live Flutter VM-service
 ///    attachment drive through one transport interface.

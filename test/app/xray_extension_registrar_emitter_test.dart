@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
+
+import 'xray_seam_source.dart';
 
 /// The X-Ray extension registrar emitter (zuraffa_codegen#868, split out of
 /// `xray_seam_factory.dart`).
@@ -8,23 +9,6 @@ import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
 /// drives; it must live inside the install's `assert` closure and be undone by
 /// the uninstall, or a release build would keep the seam alive.
 void main() {
-  const factory = XraySeamFactory();
-
-  String seam() {
-    final operations = factory.emit(
-      appName: 'demo_app',
-      coreVersion: '8.0.0-dev.38',
-    );
-    return operations
-        .where(
-          (operation) =>
-              operation.path == XraySeamFactory.seamPath ||
-              operation.path.startsWith('lib/src/xray/zfa_xray/'),
-        )
-        .map((operation) => operation.content!)
-        .join('\n');
-  }
-
   group('XrayExtensionRegistrarEmitter', () {
     test('registers every extension inside the install assert', () {
       final source = seam();

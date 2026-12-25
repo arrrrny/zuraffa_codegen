@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
+
+import 'xray_seam_source.dart';
 
 /// The X-Ray UI probe emitter (zuraffa_codegen#868 and the module-size split,
 /// part of `xray_seam_factory.dart`).
@@ -8,23 +9,6 @@ import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
 /// tree/diff hook: the MCP client evaluates them by name, so each one keeps its
 /// exact signature, its guard and its structured failure codes.
 void main() {
-  const factory = XraySeamFactory();
-
-  String seam() {
-    final operations = factory.emit(
-      appName: 'demo_app',
-      coreVersion: '8.0.0-dev.38',
-    );
-    return operations
-        .where(
-          (operation) =>
-              operation.path == XraySeamFactory.seamPath ||
-              operation.path.startsWith('lib/src/xray/zfa_xray/'),
-        )
-        .map((operation) => operation.content!)
-        .join('\n');
-  }
-
   group('XrayUiProbeEmitter', () {
     test('emits the UI action and query probes with their signatures', () {
       final source = seam();
