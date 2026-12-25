@@ -46,5 +46,36 @@ void main() {
         reason: 'the arg3 mutant rearranges the shrink call tokens',
       );
     });
+
+    // Issue #1765 mutation survivor: builtin.function.arg4_1 matched the
+    // `delegate.build(context)` call across its trailing closers and swapped
+    // the two closing-paren lines' indentation. The emitted suite still parses
+    // and runs identically, so only pinning the emitted text rejects it.
+    test('pins the ListenableBuilder closers of the page-removal test', () {
+      expect(
+        navigationTestDelegateLifecycleBody,
+        contains(
+          '            builder: (context, _) => delegate.build(context),\n'
+          '          ),\n'
+          '        ),\n'
+          '      );',
+        ),
+        reason:
+            'the page-removal test closes ListenableBuilder, Directionality '
+            'and pumpWidget at their own indentation levels',
+      );
+      expect(
+        navigationTestDelegateLifecycleBody,
+        isNot(
+          contains(
+            '            builder: (context, _) => delegate.build(context),\n'
+            '        ),\n'
+            '          ),\n'
+            '      );',
+          ),
+        ),
+        reason: 'swapping the two closer lines must not pass silently',
+      );
+    });
   });
 }
