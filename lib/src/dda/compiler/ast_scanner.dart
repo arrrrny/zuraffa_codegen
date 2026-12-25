@@ -269,6 +269,8 @@ class AstScanner {
             name: parameter.name?.lexeme ?? '',
             type: parameter.type?.toSource() ?? '',
             position: index,
+            isNamed: parameter.isNamed,
+            isOptional: parameter.isOptional,
           ),
         );
       }
@@ -278,6 +280,7 @@ class AstScanner {
           returnType: member.returnType?.toSource() ?? '',
           parameters: parameters,
           annotations: _decoratorsOf(member.metadata),
+          isStatic: member.isStatic,
         ),
       );
     }

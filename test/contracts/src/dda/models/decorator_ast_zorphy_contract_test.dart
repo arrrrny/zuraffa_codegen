@@ -144,11 +144,15 @@ void main() {
         name: 'name-alpha-0',
         type: 'type-alpha-1',
         position: 102,
+        isNamed: true,
+        isOptional: true,
       );
       final clone = DecoratorParameter.fromTrusted(
         name: 'name-alpha-0',
         type: 'type-alpha-1',
         position: 102,
+        isNamed: true,
+        isOptional: true,
       );
       expect(baseline, equals(clone));
       expect(clone, equals(baseline));
@@ -166,6 +170,8 @@ void main() {
         name: 'name-alpha-0',
         type: 'type-alpha-0',
         position: 100,
+        isNamed: true,
+        isOptional: true,
       );
       expect(trusted, isA<DecoratorParameter>());
       final rendered = baseline.toString();
@@ -173,6 +179,8 @@ void main() {
       expect(rendered, contains('name'));
       expect(rendered, contains('type'));
       expect(rendered, contains('position'));
+      expect(rendered, contains('isNamed'));
+      expect(rendered, contains('isOptional'));
     });
     test('resolves every declared JSON pointer', () {
       final lensName = DecoratorParameter.resolvePath('/name');
@@ -184,12 +192,20 @@ void main() {
       final lensPosition = DecoratorParameter.resolvePath('/position');
       expect(lensPosition, isNotNull);
       expect(lensPosition!.path, equals('/position'));
+      final lensIsNamed = DecoratorParameter.resolvePath('/isNamed');
+      expect(lensIsNamed, isNotNull);
+      expect(lensIsNamed!.path, equals('/isNamed'));
+      final lensIsOptional = DecoratorParameter.resolvePath('/isOptional');
+      expect(lensIsOptional, isNotNull);
+      expect(lensIsOptional!.path, equals('/isOptional'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = DecoratorParameter.fromTrusted(
         name: 'name-alpha-0',
         type: 'type-alpha-1',
         position: 102,
+        isNamed: true,
+        isOptional: true,
       );
       final updated0 = baseline.copyWith(name: 'name-beta-1');
       expect(updated0.name, equals('name-beta-1'));
@@ -212,12 +228,28 @@ void main() {
       expect(updated2 != baseline, isTrue);
       expect(baseline != updated2, isTrue);
       expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(isNamed: false);
+      expect(updated3.isNamed, equals(false));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final updated4 = baseline.copyWith(isOptional: false);
+      expect(updated4.isOptional, equals(false));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = DecoratorParameter.fromTrusted(
         name: 'name-alpha-0',
         type: 'type-alpha-1',
         position: 102,
+        isNamed: true,
+        isOptional: true,
       );
       final validWire = baseline.toWire();
       final bad0Wire = Map<String, Object?>.of(validWire);
@@ -261,6 +293,36 @@ void main() {
         isTrue,
       );
       expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['isNamed'] = Object();
+      final bad3 = DecoratorParameter.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<DecoratorParameter>>());
+      expect(
+        (bad3 as BoundaryErr<DecoratorParameter>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isNamed' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['isOptional'] = Object();
+      final bad4 = DecoratorParameter.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<DecoratorParameter>>());
+      expect(
+        (bad4 as BoundaryErr<DecoratorParameter>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isOptional' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(DecoratorParameterFields.name.name, equals('name'));
@@ -272,11 +334,20 @@ void main() {
       expect(DecoratorParameterFields.position.name, equals('position'));
       expect(DecoratorParameterFields.position.jsonKey, equals('position'));
       expect(DecoratorParameterFields.position.pointer, equals('/position'));
-      expect(DecoratorParameterFields.all.length, 3);
+      expect(DecoratorParameterFields.isNamed.name, equals('isNamed'));
+      expect(DecoratorParameterFields.isNamed.jsonKey, equals('isNamed'));
+      expect(DecoratorParameterFields.isNamed.pointer, equals('/isNamed'));
+      expect(DecoratorParameterFields.isOptional.name, equals('isOptional'));
+      expect(DecoratorParameterFields.isOptional.jsonKey, equals('isOptional'));
+      expect(
+        DecoratorParameterFields.isOptional.pointer,
+        equals('/isOptional'),
+      );
+      expect(DecoratorParameterFields.all.length, 5);
       expect(DecoratorParameterFields.all.first.name, equals('name'));
       expect(
         DecoratorParameterFields.all.map((f) => f.name).toSet(),
-        equals(<String>{'name', 'type', 'position'}),
+        equals(<String>{'name', 'type', 'position', 'isNamed', 'isOptional'}),
       );
     });
     test('seeds deterministic, list-agreeing mock fixtures', () {

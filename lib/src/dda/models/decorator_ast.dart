@@ -151,6 +151,8 @@ class $DecoratorParameter {
     required this.name,
     required this.type,
     required this.position,
+    this.isNamed = false,
+    this.isOptional = false,
   });
 
   /// The parameter's source name.
@@ -161,6 +163,13 @@ class $DecoratorParameter {
 
   /// Its 0-based position in the parameter list.
   final int position;
+
+  /// Whether the parameter is declared in a named `{...}` group.
+  final bool isNamed;
+
+  /// Whether the parameter is optional (`[...]` or a non-required named
+  /// parameter).
+  final bool isOptional;
 }
 
 /// One method of an annotated declaration: its signature plus its own
@@ -171,6 +180,7 @@ class DecoratorMethod {
     required this.returnType,
     this.parameters = const [],
     this.annotations = const [],
+    this.isStatic = false,
   });
 
   /// The method's source name.
@@ -185,6 +195,9 @@ class DecoratorMethod {
 
   /// The decorators on this method, in source order.
   final List<DecoratorAnnotation> annotations;
+
+  /// Whether the method is declared `static`.
+  final bool isStatic;
 
   /// Whether [name] decorates this method.
   bool hasAnnotation(String name) =>

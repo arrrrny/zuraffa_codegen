@@ -258,9 +258,34 @@ class TypeImportResolver {
   /// The URI declaring the top-level function [name] the annotated library
   /// can call: its own library when it declares [name], else the one import
   /// that declares it, or null when none does.
+  ///
+  /// A function only a prefixed import declares is refused the same way
+  /// [uriFor] refuses a prefixed type reference: the generated library
+  /// re-emits every import unprefixed and cannot call through the prefix.
   String? functionUriFor(String name) {
     if (_declares(origin, name, <String>{}, 0)) return p.basename(origin);
-    return _uriFor(name, 'function');
+    final uri = _uriFor(name, 'function');
+    if (uri != null) return uri;
+    _refusePrefixedFunction(name);
+    return null;
+  }
+
+  /// Refuses a function only an import prefix can reach, with the fix.
+  void _refusePrefixedFunction(String name) {
+    for (final import in imports) {
+      final prefix = import.prefix;
+      if (prefix == null || !import.exposes(name)) continue;
+      final path = _pathOf(import.uri, from: p.dirname(origin));
+      if (path == null) continue;
+      if (!_declares(path, name, <String>{}, 0)) continue;
+      throw ZfaMisuseError(
+        'function "$name" is referenced through the import prefix "$prefix", '
+        'which the generated library cannot re-emit',
+        fixHint:
+            'import the declaring library unprefixed, or declare a public '
+            'top-level function in the annotated library',
+      );
+    }
   }
 
   String? _uriFor(String name, String kind) {
@@ -450,12 +475,14 @@ class TypeImportResolver {
 final RegExp codecFunctionName = RegExp(r'^[A-Za-z$][A-Za-z0-9$]*$');
 
 /// The library a named top-level codec function is called from, or null when
-/// the node carries no origin (an in-memory scan).
+/// the node carries no origin (an in-memory scan) or when [fileSystem] is
+/// given and no unprefixed library declares [name].
 ///
 /// The annotated library's own declaration wins; otherwise the one import that
 /// declares [name] is imported into the generated file exactly as a type from
-/// that import would be. A name nothing declares falls back to the annotated
-/// library, like an unresolved type does.
+/// that import would be. Under a [fileSystem] a name nothing declares resolves
+/// to null so the caller can refuse it; without one (an in-memory scan) it
+/// falls back to the annotated library, like an unresolved type does.
 String? codecFunctionUri(
   DecoratorAST node,
   String name,
@@ -463,12 +490,10 @@ String? codecFunctionUri(
 ) {
   final origin = node.origin;
   if (origin == null) return null;
-  final resolver = fileSystem == null
-      ? null
-      : TypeImportResolver(
-          fileSystem: fileSystem,
-          origin: origin,
-          imports: node.imports,
-        );
-  return resolver?.functionUriFor(name) ?? p.basename(origin);
+  if (fileSystem == null) return p.basename(origin);
+  return TypeImportResolver(
+    fileSystem: fileSystem,
+    origin: origin,
+    imports: node.imports,
+  ).functionUriFor(name);
 }

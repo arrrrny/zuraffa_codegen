@@ -225,12 +225,16 @@ final class DecoratorParameter
     required this.name,
     required this.type,
     required this.position,
+    this.isNamed = false,
+    this.isOptional = false,
   });
 
   const DecoratorParameter.fromTrusted({
     required this.name,
     required this.type,
     required this.position,
+    this.isNamed = false,
+    this.isOptional = false,
   });
 
   final String name;
@@ -238,6 +242,10 @@ final class DecoratorParameter
   final String type;
 
   final int position;
+
+  final bool isNamed;
+
+  final bool isOptional;
 
   static const DecoratorParameterLenses lenses = DecoratorParameterLenses();
 
@@ -250,6 +258,10 @@ final class DecoratorParameter
 
   static const String positionPointer = '/position';
 
+  static const String isNamedPointer = '/isNamed';
+
+  static const String isOptionalPointer = '/isOptional';
+
   DecoratorParameterCopyWith get copyWith => _DecoratorParameterCopyWith(this);
 
   @override
@@ -258,15 +270,18 @@ final class DecoratorParameter
     return other is DecoratorParameter &&
         this.name == other.name &&
         this.type == other.type &&
-        this.position == other.position;
+        this.position == other.position &&
+        this.isNamed == other.isNamed &&
+        this.isOptional == other.isOptional;
   }
 
   @override
-  int get hashCode => Object.hashAll([name, type, position]);
+  int get hashCode =>
+      Object.hashAll([name, type, position, isNamed, isOptional]);
 
   @override
   String toString() =>
-      'DecoratorParameter(name: ${name}, type: ${type}, position: ${position})';
+      'DecoratorParameter(name: ${name}, type: ${type}, position: ${position}, isNamed: ${isNamed}, isOptional: ${isOptional})';
 
   static ZorphyBoundaryResult<DecoratorParameter> fromWire(
     Map<String, Object?> raw, {
@@ -314,7 +329,13 @@ final class DecoratorParameter
     }
     if (mode == ZorphyWireMode.strict) {
       for (final key in rawMap.keys) {
-        if (!<String>{'name', 'type', 'position'}.contains(key)) {
+        if (!<String>{
+          'name',
+          'type',
+          'position',
+          'isNamed',
+          'isOptional',
+        }.contains(key)) {
           violations.add(
             FieldViolation(
               path: '/${ZorphyPatchWire.pointerToken(key)}',
@@ -344,6 +365,20 @@ final class DecoratorParameter
       positionPointer,
       violations,
     );
+    final Object? raw_isNamed = rawMap['isNamed'];
+    bool? _isNamed;
+    if (rawMap.containsKey('isNamed')) {
+      _isNamed = _boundaryAs<bool>(raw_isNamed, isNamedPointer, violations);
+    }
+    final Object? raw_isOptional = rawMap['isOptional'];
+    bool? _isOptional;
+    if (rawMap.containsKey('isOptional')) {
+      _isOptional = _boundaryAs<bool>(
+        raw_isOptional,
+        isOptionalPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<DecoratorParameter>(
         targetType: 'DecoratorParameter',
@@ -355,6 +390,12 @@ final class DecoratorParameter
         name: _name!,
         type: _type!,
         position: _position!,
+        isNamed: rawMap.containsKey('isNamed')
+            ? _isNamed!
+            : _zorphyDefault_isNamed(),
+        isOptional: rawMap.containsKey('isOptional')
+            ? _isOptional!
+            : _zorphyDefault_isOptional(),
       ),
     );
   }
@@ -369,7 +410,17 @@ final class DecoratorParameter
     map['name'] = this.name;
     map['type'] = this.type;
     map['position'] = this.position;
+    map['isNamed'] = this.isNamed;
+    map['isOptional'] = this.isOptional;
     return map;
+  }
+
+  static bool _zorphyDefault_isNamed() {
+    return false;
+  }
+
+  static bool _zorphyDefault_isOptional() {
+    return false;
   }
 
   static ZorphyBoundaryResult<DecoratorParameter> fromJson(
@@ -405,13 +456,29 @@ final class DecoratorParameter
         get: (root) => root.position,
         set: (root, value) => root.copyWith(position: value as int),
       ),
+      isNamedPointer => ZorphyLens<DecoratorParameter, Object?>(
+        path: isNamedPointer,
+        get: (root) => root.isNamed,
+        set: (root, value) => root.copyWith(isNamed: value as bool),
+      ),
+      isOptionalPointer => ZorphyLens<DecoratorParameter, Object?>(
+        path: isOptionalPointer,
+        get: (root) => root.isOptional,
+        set: (root, value) => root.copyWith(isOptional: value as bool),
+      ),
       _ => null,
     };
   }
 }
 
 abstract interface class DecoratorParameterCopyWith {
-  DecoratorParameter call({String? name, String? type, int? position});
+  DecoratorParameter call({
+    String? name,
+    String? type,
+    int? position,
+    bool? isNamed,
+    bool? isOptional,
+  });
 }
 
 final class _DecoratorParameterCopyWith implements DecoratorParameterCopyWith {
@@ -420,12 +487,20 @@ final class _DecoratorParameterCopyWith implements DecoratorParameterCopyWith {
   final DecoratorParameter _value;
 
   @override
-  DecoratorParameter call({Object? name, Object? type, Object? position}) {
+  DecoratorParameter call({
+    Object? name,
+    Object? type,
+    Object? position,
+    Object? isNamed,
+    Object? isOptional,
+  }) {
     _value;
     return DecoratorParameter.fromTrusted(
       name: name == null ? _value.name : name as String,
       type: type == null ? _value.type : type as String,
       position: position == null ? _value.position : position as int,
+      isNamed: isNamed == null ? _value.isNamed : isNamed as bool,
+      isOptional: isOptional == null ? _value.isOptional : isOptional as bool,
     );
   }
 }
@@ -438,6 +513,8 @@ class DecoratorParameterMockData {
       name: 'name-${seed}',
       type: 'type-${seed}',
       position: seed % 97 + 305,
+      isNamed: (seed + 215) % 2 == 0,
+      isOptional: seed.isEven,
     );
   }
 
@@ -554,6 +631,32 @@ final class DecoratorParameterLenses {
 
   static DecoratorParameter _setPosition(DecoratorParameter root, int value) =>
       root.copyWith(position: value);
+
+  ZorphyLens<DecoratorParameter, bool> get isNamed =>
+      const ZorphyLens<DecoratorParameter, bool>(
+        path: DecoratorParameter.isNamedPointer,
+        get: _getIsNamed,
+        set: _setIsNamed,
+      );
+
+  static bool _getIsNamed(DecoratorParameter root) => root.isNamed;
+
+  static DecoratorParameter _setIsNamed(DecoratorParameter root, bool value) =>
+      root.copyWith(isNamed: value);
+
+  ZorphyLens<DecoratorParameter, bool> get isOptional =>
+      const ZorphyLens<DecoratorParameter, bool>(
+        path: DecoratorParameter.isOptionalPointer,
+        get: _getIsOptional,
+        set: _setIsOptional,
+      );
+
+  static bool _getIsOptional(DecoratorParameter root) => root.isOptional;
+
+  static DecoratorParameter _setIsOptional(
+    DecoratorParameter root,
+    bool value,
+  ) => root.copyWith(isOptional: value);
 }
 
 /// Typed field descriptors over [DecoratorField] — one
@@ -631,8 +734,32 @@ abstract final class DecoratorParameterFields {
         set: _setPosition,
       );
 
+  static const ZorphyField<DecoratorParameter, bool> isNamed =
+      ZorphyField<DecoratorParameter, bool>(
+        name: 'isNamed',
+        jsonKey: 'isNamed',
+        pointer: DecoratorParameter.isNamedPointer,
+        get: _getIsNamed,
+        set: _setIsNamed,
+      );
+
+  static const ZorphyField<DecoratorParameter, bool> isOptional =
+      ZorphyField<DecoratorParameter, bool>(
+        name: 'isOptional',
+        jsonKey: 'isOptional',
+        pointer: DecoratorParameter.isOptionalPointer,
+        get: _getIsOptional,
+        set: _setIsOptional,
+      );
+
   static final List<ZorphyField<DecoratorParameter, Object?>> all =
-      List.unmodifiable([name.asObject, type.asObject, position.asObject]);
+      List.unmodifiable([
+        name.asObject,
+        type.asObject,
+        position.asObject,
+        isNamed.asObject,
+        isOptional.asObject,
+      ]);
 
   static String _getName(DecoratorParameter root) => root.name;
 
@@ -648,6 +775,18 @@ abstract final class DecoratorParameterFields {
 
   static DecoratorParameter _setPosition(DecoratorParameter root, int value) =>
       root.copyWith(position: value);
+
+  static bool _getIsNamed(DecoratorParameter root) => root.isNamed;
+
+  static DecoratorParameter _setIsNamed(DecoratorParameter root, bool value) =>
+      root.copyWith(isNamed: value);
+
+  static bool _getIsOptional(DecoratorParameter root) => root.isOptional;
+
+  static DecoratorParameter _setIsOptional(
+    DecoratorParameter root,
+    bool value,
+  ) => root.copyWith(isOptional: value);
 }
 
 /// The reflection-free value descriptor for [DecoratorField] (arrrrny/zorphy#1167).
@@ -721,6 +860,16 @@ final class _DecoratorParameterDescriptor
         'position',
         (entity) => entity.position,
         (entity, value) => entity.copyWith(position: value as int),
+      ),
+      Field<DecoratorParameter, Object?>(
+        'isNamed',
+        (entity) => entity.isNamed,
+        (entity, value) => entity.copyWith(isNamed: value as bool),
+      ),
+      Field<DecoratorParameter, Object?>(
+        'isOptional',
+        (entity) => entity.isOptional,
+        (entity, value) => entity.copyWith(isOptional: value as bool),
       ),
     ];
   }

@@ -425,7 +425,39 @@ final RegExp _wireTypeName = RegExp(
 
 /// Built-in non-class type names (Dart's reserved words are refused beside
 /// these) a generated `.fromWire`/`.toWire` default can never call.
-const Set<String> _nonWireTypeNames = <String>{'Null', 'Object'};
+///
+/// Every `dart:core` type is refused: none declares the wire codec members,
+/// so a phase or task whose wire type is `String`, `int`, `List`, … without a
+/// custom codec is refused instead of emitting `String.fromWire(...)` and
+/// failing `dart analyze` in the generated package.
+const Set<String> _nonWireTypeNames = <String>{
+  'Null',
+  'Object',
+  'Never',
+  'String',
+  'int',
+  'double',
+  'num',
+  'bool',
+  'Symbol',
+  'Type',
+  'Pattern',
+  'RegExp',
+  'StringBuffer',
+  'List',
+  'Map',
+  'Set',
+  'Iterable',
+  'Iterator',
+  'MapEntry',
+  'DateTime',
+  'Duration',
+  'Uri',
+  'Future',
+  'Stream',
+  'Comparable',
+  'Enum',
+};
 
 /// Refuses a wire type the generated default codec cannot call.
 void _requireWireType(String type, {required String hook}) {

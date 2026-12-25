@@ -149,16 +149,15 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       );
     }
 
-    DurableCodec? codec(String argument, String signature) =>
-        DurableDdaPlugin._readCodec(
-          node,
-          annotation.arguments[argument],
-          argument: argument,
-          annotation: '@ZfaPhase',
-          parameters: 2,
-          signature: signature,
-          fileSystem: fileSystem,
-        );
+    DurableCodec? codec(String argument, String signature) => _readCodec(
+      node,
+      annotation.arguments[argument],
+      argument: argument,
+      annotation: '@ZfaPhase',
+      parameters: 2,
+      signature: signature,
+      fileSystem: fileSystem,
+    );
 
     return DurablePhase(
       name: name,

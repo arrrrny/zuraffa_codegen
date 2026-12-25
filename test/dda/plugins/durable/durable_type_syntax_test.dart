@@ -153,6 +153,29 @@ void main() {
       expect(r.functionUriFor('decodeOut'), isNull);
     });
 
+    test('a function only a prefixed import declares is refused', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Task {}')
+        ..seed(
+          'lib/codecs.dart',
+          'Object? decodeOut(Map<String, Object?> w) => w;',
+        );
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'codecs.dart', prefix: 'codecs')],
+      );
+      expect(
+        () => r.functionUriFor('decodeOut'),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('decodeOut'), contains('import prefix "codecs"')),
+          ),
+        ),
+      );
+    });
+
     test('codecFunctionUri reads the node origin and imports', () {
       final fs = InMemoryFileSystem()
         ..seed('lib/task.dart', 'class Task {}')
@@ -167,6 +190,7 @@ void main() {
         imports: <DecoratorImport>[DecoratorImport(uri: 'codecs.dart')],
       );
       expect(codecFunctionUri(node, 'decodeOut', fs), 'codecs.dart');
+      expect(codecFunctionUri(node, 'missing', fs), isNull);
       const memoryOnly = DecoratorAST(
         name: 'Task',
         decorators: <DecoratorAnnotation>[],

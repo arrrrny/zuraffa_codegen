@@ -29,6 +29,7 @@ import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
@@ -36,6 +37,7 @@ import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
 
 import 'durable_type_syntax.dart';
+part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
@@ -292,76 +294,6 @@ class DurableDdaPlugin extends DdaPlugin {
         2,
         '($taskInput taskInput, Map<String, Object?> wire)',
       ),
-    );
-  }
-
-  /// The custom wire codec an annotation argument names, or null when absent.
-  ///
-  /// A string names a public top-level function in the annotated library; a
-  /// `#method` symbol names a public method on the declared class (called on
-  /// its injected field with the task input prepended where the hook has one),
-  /// whose parameter count must match [signature]. Anything private,
-  /// unresolved, wrong-arity or not a name is refused instead of silently
-  /// falling back to the `.fromWire` / `.toWire` default.
-  static DurableCodec? _readCodec(
-    DecoratorAST node,
-    Object? value, {
-    required String argument,
-    required String annotation,
-    required int parameters,
-    required String signature,
-    required FileSystem? fileSystem,
-  }) {
-    if (value == null) return null;
-    final owner = node.name;
-    final declare = 'declare `$argument$signature` on $owner';
-    final fixHint =
-        'name a public top-level function as a string, or $declare and pass '
-        '#$argument';
-    Never refuse(String message, {String? hint}) =>
-        throw ZfaMisuseError(message, fixHint: hint ?? fixHint);
-    if (value is String) {
-      final name = value.trim();
-      if (!codecFunctionName.hasMatch(name)) {
-        refuse(
-          '$annotation on "$owner" declares $argument: "$value", which is '
-          'not a callable public name',
-        );
-      }
-      return DurableCodec(
-        name,
-        importUri: codecFunctionUri(node, name, fileSystem),
-      );
-    }
-    if (value is DecoratorSymbol) {
-      final name = value.name;
-      if (name.contains('.') || name.startsWith('_')) {
-        refuse(
-          '$annotation on "$owner" declares $argument: #$name, which is '
-          'not a public method on "$owner"',
-          hint: '$declare and pass #$argument',
-        );
-      }
-      final method = node.method(name);
-      if (method == null) {
-        refuse(
-          '$annotation on "$owner" declares $argument: #$name, which names '
-          'no method on "$owner"',
-          hint: declare,
-        );
-      }
-      if (method.parameters.length != parameters) {
-        refuse(
-          '$annotation on "$owner" declares $argument: #$name, which takes '
-          '${method.parameters.length} parameter(s) instead of $parameters',
-          hint: declare,
-        );
-      }
-      return DurableCodec(name, receiver: dependencyFieldName(owner));
-    }
-    refuse(
-      '$annotation on "$owner" declares $argument: $value, which is not a '
-      'codec name',
     );
   }
 
