@@ -249,96 +249,96 @@ Method navigateMethod() {
   final futureResult = navType('Result', [refer('void'), refer('AppFailure')]);
   final pathParameters = navType('Map', [refer('String'), refer('String')]);
   return navMethod(
-      '_navigate',
-      returns: futureResult,
-      required: [
-        navParam('context', refer('ZfaContext')),
-        navParam('name', refer('String')),
-        navParam('pathParameters', pathParameters),
-        navParam('queryParameters', pathParameters),
-        navParam('mode', refer('_NavigationMode')),
-      ],
-      async: true,
-      body: const Code(
-        'if (_disposed) {\n'
-        '  return _disposedFailure();\n'
-        '}\n'
-        'try {\n'
-        '  context.throwIfCancelled();\n'
-        '  final generation = ++_navigationGeneration;\n'
-        '  final match = _lookup(name);\n'
-        '  if (match == null) {\n'
-        '    return Result<void, AppFailure>.err(\n'
-        "      NotFoundFailure(message: 'unknown route name: \$name'),\n"
-        '    );\n'
-        '  }\n'
-        '  final location = match.pattern.expand(pathParameters);\n'
-        '  if (location == null) {\n'
-        '    return Result<void, AppFailure>.err(\n'
-        "      NotFoundFailure(message: 'missing path parameter for route: \$name'),\n"
-        '    );\n'
-        '  }\n'
-        '  final query = queryParameters.isEmpty\n'
-        "      ? ''\n"
-        "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
-        "  final state = _stateFor('\$location\$query');\n"
-        '  if (state == null) {\n'
-        '    return Result<void, AppFailure>.err(\n'
-        "      AppFailure.unexpected(message: 'malformed route location: \$location'),\n"
-        '    );\n'
-        '  }\n'
-        '  final redirected = await _redirect(state, context);\n'
-        '  if (_disposed) {\n'
-        '    return _disposedFailure();\n'
-        '  }\n'
-        '  if (generation != _navigationGeneration) {\n'
-        '    return Result<void, AppFailure>.err(\n'
-        "      AppFailure.cancelled(message: 'navigation was superseded'),\n"
-        '    );\n'
-        '  }\n'
-        '  final redirectedState = redirected.valueOrNull;\n'
-        '  if (redirectedState == null) {\n'
-        '    return Result<void, AppFailure>.err(\n'
-        '      redirected.errorOrNull ??\n'
-        '          AppFailure.unexpected(\n'
-        "            message: 'the redirect produced no route state',\n"
-        '          ),\n'
-        '    );\n'
-        '  }\n'
-        '  final shell = _shellOf(redirectedState);\n'
-        '  if (shell != null) {\n'
-        '    _currentTab = _tabIndexFor(redirectedState) ?? match.tabIndex ?? 0;\n'
-        '    final existing = _stack.indexWhere((entry) => _shellOf(entry.state) == shell);\n'
-        '    if (existing >= 0) {\n'
-        '      // A tab shell is a singleton: its per-tab navigators and tab\n'
-        '      // index live on the delegate, so a second live shell instance\n'
-        '      // cannot be stacked. Bring the mounted shell to the front,\n'
-        '      // discarding the routes above it: a tab route has no push\n'
-        '      // semantics over a shell, and the shell cannot stay mounted\n'
-        '      // below a route that navigated into one of its tabs.\n'
-        '      _stack.removeRange(existing + 1, _stack.length);\n'
-        '      _stack[existing] = _StackEntry(_stack[existing].id, redirectedState);\n'
-        '      _notify();\n'
-        '      return Result<void, AppFailure>.ok(null);\n'
-        '    }\n'
-        '  }\n'
-        '  switch (mode) {\n'
-        '    case _NavigationMode.go:\n'
-        '      _stack\n'
-        '        ..clear()\n'
-        '        ..add(_StackEntry(_nextStackId++, redirectedState));\n'
-        '    case _NavigationMode.push:\n'
-        '      _stack.add(_StackEntry(_nextStackId++, redirectedState));\n'
-        '    case _NavigationMode.replace:\n'
-        '      _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
-        '  }\n'
-        '  _notify();\n'
-        '  return Result<void, AppFailure>.ok(null);\n'
-        '} on ZfaContextAbortedException catch (aborted) {\n'
-        '  return Result<void, AppFailure>.err(aborted.failure);\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
-        '}',
-      ),
-    );
+    '_navigate',
+    returns: futureResult,
+    required: [
+      navParam('context', refer('ZfaContext')),
+      navParam('name', refer('String')),
+      navParam('pathParameters', pathParameters),
+      navParam('queryParameters', pathParameters),
+      navParam('mode', refer('_NavigationMode')),
+    ],
+    async: true,
+    body: const Code(
+      'if (_disposed) {\n'
+      '  return _disposedFailure();\n'
+      '}\n'
+      'try {\n'
+      '  context.throwIfCancelled();\n'
+      '  final generation = ++_navigationGeneration;\n'
+      '  final match = _lookup(name);\n'
+      '  if (match == null) {\n'
+      '    return Result<void, AppFailure>.err(\n'
+      "      NotFoundFailure(message: 'unknown route name: \$name'),\n"
+      '    );\n'
+      '  }\n'
+      '  final location = match.pattern.expand(pathParameters);\n'
+      '  if (location == null) {\n'
+      '    return Result<void, AppFailure>.err(\n'
+      "      NotFoundFailure(message: 'missing path parameter for route: \$name'),\n"
+      '    );\n'
+      '  }\n'
+      '  final query = queryParameters.isEmpty\n'
+      "      ? ''\n"
+      "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
+      "  final state = _stateFor('\$location\$query');\n"
+      '  if (state == null) {\n'
+      '    return Result<void, AppFailure>.err(\n'
+      "      AppFailure.unexpected(message: 'malformed route location: \$location'),\n"
+      '    );\n'
+      '  }\n'
+      '  final redirected = await _redirect(state, context);\n'
+      '  if (_disposed) {\n'
+      '    return _disposedFailure();\n'
+      '  }\n'
+      '  if (generation != _navigationGeneration) {\n'
+      '    return Result<void, AppFailure>.err(\n'
+      "      AppFailure.cancelled(message: 'navigation was superseded'),\n"
+      '    );\n'
+      '  }\n'
+      '  final redirectedState = redirected.valueOrNull;\n'
+      '  if (redirectedState == null) {\n'
+      '    return Result<void, AppFailure>.err(\n'
+      '      redirected.errorOrNull ??\n'
+      '          AppFailure.unexpected(\n'
+      "            message: 'the redirect produced no route state',\n"
+      '          ),\n'
+      '    );\n'
+      '  }\n'
+      '  final shell = _shellOf(redirectedState);\n'
+      '  if (shell != null) {\n'
+      '    _currentTab = _tabIndexFor(redirectedState) ?? match.tabIndex ?? 0;\n'
+      '    final existing = _stack.indexWhere((entry) => _shellOf(entry.state) == shell);\n'
+      '    if (existing >= 0) {\n'
+      '      // A tab shell is a singleton: its per-tab navigators and tab\n'
+      '      // index live on the delegate, so a second live shell instance\n'
+      '      // cannot be stacked. Bring the mounted shell to the front,\n'
+      '      // discarding the routes above it: a tab route has no push\n'
+      '      // semantics over a shell, and the shell cannot stay mounted\n'
+      '      // below a route that navigated into one of its tabs.\n'
+      '      _stack.removeRange(existing + 1, _stack.length);\n'
+      '      _stack[existing] = _StackEntry(_stack[existing].id, redirectedState);\n'
+      '      _notify();\n'
+      '      return Result<void, AppFailure>.ok(null);\n'
+      '    }\n'
+      '  }\n'
+      '  switch (mode) {\n'
+      '    case _NavigationMode.go:\n'
+      '      _stack\n'
+      '        ..clear()\n'
+      '        ..add(_StackEntry(_nextStackId++, redirectedState));\n'
+      '    case _NavigationMode.push:\n'
+      '      _stack.add(_StackEntry(_nextStackId++, redirectedState));\n'
+      '    case _NavigationMode.replace:\n'
+      '      _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
+      '  }\n'
+      '  _notify();\n'
+      '  return Result<void, AppFailure>.ok(null);\n'
+      '} on ZfaContextAbortedException catch (aborted) {\n'
+      '  return Result<void, AppFailure>.err(aborted.failure);\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
+      '}',
+    ),
+  );
 }

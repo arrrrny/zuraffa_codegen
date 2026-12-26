@@ -24,35 +24,41 @@ void main() {
       expect(identifier.name, 'retryBackoff');
     });
 
-    test('renderInvocation renders the root type, its constructor and arguments', () {
-      final out = renderInvocation(
-        plain,
-        const DurableInvocation(
-          type: 'ZfaTaskRetryPolicy',
-          constructor: 'exponential',
-          arguments: {
-            'maxDelay': DurableInvocation(
-              type: 'Duration',
-              arguments: {'seconds': 5},
-            ),
-            'maxAttempts': 3,
-          },
-        ),
-        root: refer('ZfaTaskRetryPolicy'),
-      );
-      expect(
-        out,
-        'ZfaTaskRetryPolicy.exponential('
-        'maxDelay: Duration(seconds: 5), maxAttempts: 3)',
-      );
-    });
+    test(
+      'renderInvocation renders the root type, its constructor and arguments',
+      () {
+        final out = renderInvocation(
+          plain,
+          const DurableInvocation(
+            type: 'ZfaTaskRetryPolicy',
+            constructor: 'exponential',
+            arguments: {
+              'maxDelay': DurableInvocation(
+                type: 'Duration',
+                arguments: {'seconds': 5},
+              ),
+              'maxAttempts': 3,
+            },
+          ),
+          root: refer('ZfaTaskRetryPolicy'),
+        );
+        expect(
+          out,
+          'ZfaTaskRetryPolicy.exponential('
+          'maxDelay: Duration(seconds: 5), maxAttempts: 3)',
+        );
+      },
+    );
 
     test('renderArgument renders a String literal, an identifier, a nested '
         'invocation and a list', () {
       expect(
         renderInvocation(
           plain,
-          const DurableInvocation(type: 'Duration', arguments: {'label': 'a b'}),
+          const DurableInvocation(
+            type: 'Duration',
+            arguments: {'label': 'a b'},
+          ),
         ),
         "Duration(label: 'a b')",
       );
@@ -61,7 +67,9 @@ void main() {
           plain,
           const DurableInvocation(
             type: 'Duration',
-            arguments: {'values': ['a', DurableIdentifier('retryBackoff')]},
+            arguments: {
+              'values': ['a', DurableIdentifier('retryBackoff')],
+            },
           ),
         ),
         "Duration(values: ['a', retryBackoff])",
@@ -72,7 +80,10 @@ void main() {
           const DurableInvocation(
             type: 'Duration',
             arguments: {
-              'nested': DurableInvocation(type: 'Duration', arguments: {'hours': 1}),
+              'nested': DurableInvocation(
+                type: 'Duration',
+                arguments: {'hours': 1},
+              ),
             },
           ),
         ),
@@ -82,15 +93,19 @@ void main() {
 
     test('renderIdentifier refuses a library-private name and renders a public '
         'one', () {
-      expect(() => renderIdentifier('_retryBackoff'), throwsA(isA<ZfaMisuseError>()));
-      expect(() => renderIdentifier('Retry._backoff'),
-          throwsA(isA<ZfaMisuseError>()));
+      expect(
+        () => renderIdentifier('_retryBackoff'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        () => renderIdentifier('Retry._backoff'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
       expect(renderIdentifier('retryBackoff'), 'retryBackoff');
       expect(renderIdentifier('Retry.backoff'), 'Retry.backoff');
     });
 
-    test('renderInvocation refuses an unresolvable nested type without a root',
-        () {
+    test('renderInvocation refuses an unresolvable nested type without a root', () {
       expect(
         () => renderInvocation(
           plain,
