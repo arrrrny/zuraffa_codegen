@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter helper — carries the proof.v2 header template it emits
 part of 'xray_seam_factory.dart';
 
 extension XrayWireHelpers on XraySeamFactory {

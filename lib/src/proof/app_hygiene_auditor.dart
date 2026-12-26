@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — proof auditor — names the banned symbols it detects
 /// The consumer-application hygiene auditor (`zfa proof check --app <path>`).
 ///
 /// `zfa proof check` proves a **generated package** is clean. This auditor

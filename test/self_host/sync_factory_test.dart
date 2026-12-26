@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'package:zuraffa_codegen/src/version.dart';
 
 import 'dart:io';

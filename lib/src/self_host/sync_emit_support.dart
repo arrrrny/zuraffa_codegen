@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The shared reference helpers every sync emitter reads (split out of `SyncFactory`).
 ///
 /// Every member moves here verbatim; `SyncFactory` keeps only its

@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The deterministic `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
 /// [ZuraffaPackageEmitter] is a pure function of a [Manifest] to the file

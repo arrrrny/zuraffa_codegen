@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration codemod — names the v7 symbols it intentionally rewrites
 /// The v7 -> v8 migration diagnostics (issue #555).
 ///
 /// v7 removed a set of symbols with no deprecation shim, so an app that still

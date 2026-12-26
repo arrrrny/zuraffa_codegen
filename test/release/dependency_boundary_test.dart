@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — dependency-boundary test — names the banned import it asserts is absent
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
