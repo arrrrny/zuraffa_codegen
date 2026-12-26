@@ -970,7 +970,12 @@ void main() {
     test('the split root exposes the same public API as the single-file '
         'emission (zero public API / import-path change)', () {
       final single = const DurableStorageFactory().emitSqliteDurableStorage();
-      final splitApi = _splitPublicMemberNames(split);
+      final splitApi = _splitPublicMemberNames(
+        split,
+        root: 'sqlite_durable_storage.dart',
+        className: 'SqliteDurableStorage',
+        mixinDir: 'sqlite_durable_storage/',
+      );
       final singleApi = _classPublicMemberNames(single, 'SqliteDurableStorage');
       expect(
         splitApi.toList()..sort(),
@@ -3478,21 +3483,25 @@ Set<String> _classPublicMemberNames(String source, String className) {
   return _memberPublicNames(cls.body.members);
 }
 
-/// The public member names of `JsonlDurableStorage` across the split
-/// emission: the root class's own members plus the public members of its
-/// four mixins (which carry the moved API).
-Set<String> _splitPublicMemberNames(Map<String, String> files) {
+/// The public member names of [className] across a split emission: the root
+/// class's own members plus the public members of its mixins (which carry the
+/// moved API). Defaults are the JSONL split; the SQLITE split passes its own
+/// root/class/dir (see the sqlite twin of this test).
+Set<String> _splitPublicMemberNames(
+  Map<String, String> files, {
+  String root = 'jsonl_durable_storage.dart',
+  String className = 'JsonlDurableStorage',
+  String mixinDir = 'jsonl_durable_storage/',
+}) {
   final names = <String>{
-    ..._classPublicMemberNames(
-      files['jsonl_durable_storage.dart']!,
-      'JsonlDurableStorage',
-    ),
+    ..._classPublicMemberNames(files[root]!, className),
   };
-  for (final path in <String>[
-    'jsonl_durable_storage/task_records.dart',
-    'jsonl_durable_storage/wal_and_idempotency.dart',
-    'jsonl_durable_storage/sync_outbox.dart',
+  for (final name in const [
+    'task_records.dart',
+    'wal_and_idempotency.dart',
+    'sync_outbox.dart',
   ]) {
+    final path = '$mixinDir$name';
     final unit = parseString(content: files[path]!, path: path).unit;
     for (final decl in unit.declarations.whereType<MixinDeclaration>()) {
       names.addAll(_memberPublicNames(decl.body.members));
