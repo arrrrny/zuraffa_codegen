@@ -193,6 +193,33 @@ bool kernelShipsModuleContract(String coreVersion) {
   return parsed >= kernelModuleContract;
 }
 
+/// The first kernel release that re-exports the zorphy annotation surface
+/// (`ZorphyState`, `ZorphyPatch`, `ZorphyIntentBase`, …) from
+/// `package:zuraffa_core/zuraffa_core.dart` (zuraffa_core#564).
+///
+/// From this release on, a generated file that imports the runtime barrel
+/// gets the annotations for free, so a direct `zorphy_annotation` import is
+/// redundant — the analyzer reports it as `unnecessary_import` and it pins a
+/// second package in the import graph (arrrrny/zuraffa_codegen#1915).
+final Version zorphyAnnotationReexport = Version(8, 0, 0, pre: 'dev.68');
+
+/// Whether [coreVersion]'s kernel re-exports the zorphy annotation surface
+/// from its runtime barrel.
+///
+/// An unparsable or absent version answers `false`: that reproduces the shape
+/// emitted before the re-export, so an unknown target degrades to the behaviour
+/// that was already shipping rather than guessing a new surface.
+bool kernelReexportsZorphyAnnotation(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= zorphyAnnotationReexport;
+}
+
 /// Which kernel proof surface a generated file names.
 enum KernelProofReference {
   /// No proof symbol; only the runtime barrel is needed.
