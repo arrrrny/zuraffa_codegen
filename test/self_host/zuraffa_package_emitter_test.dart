@@ -848,6 +848,27 @@ final class SystemClockProvider implements ClockService {
       expect(bootstrap, contains('case FileWalPersistenceDescriptor():'));
     });
 
+    test(
+      'the dev.1 zuraffa_bootstrap split keeps root and part under 600 LOC',
+      () {
+        // The real dev.1 zuraffa bootstrap (#1878): the root plus the part must
+        // each stay under the 600-LOC ceiling — the single file was 712 LOC.
+        final files = emitMap(manifest);
+        final root = files['lib/src/di/zuraffa_bootstrap.dart']!;
+        final part = files['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+        expect(
+          root.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'root is ${root.split('\n').length} LOC',
+        );
+        expect(
+          part.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'part is ${part.split('\n').length} LOC',
+        );
+      },
+    );
+
     test('the default selection is every backend', () {
       expect(emitWith(PersistenceMechanism.values), emitMap(manifest));
     });
