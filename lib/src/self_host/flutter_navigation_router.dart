@@ -4,14 +4,37 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import 'flutter_navigation_port.dart';
+import 'flutter_navigation_port_support.dart';
 import 'flutter_navigation_router_support.dart';
 import 'flutter_navigation_support.dart';
 
 /// The delegate and the small match types it returns.
 List<Spec> flutterNavigationRouterBody() => <Spec>[
   _routerDelegateClass(),
+  _routerDelegateActionsExtension(),
   ...navigationRouterSupportSpecs(),
 ];
+
+/// The private extension carrying the three largest `ZfaRouterDelegate`
+/// methods (issue #1865): they exceed the 600-LOC per-file ceiling as one
+/// class, so they move to a same-library private extension — privacy is
+/// library-wide, so they keep access to the delegate's private state, and the
+/// public API is unchanged (the members are private). The class body calls
+/// them through `this.`; the extension calls them and the class's other
+/// members unqualified (both resolve inside the extension).
+Extension _routerDelegateActionsExtension() => Extension(
+  (e) => e
+    ..name = '_ZfaRouterDelegateActions'
+    ..on = refer('ZfaRouterDelegate')
+    ..methods.addAll(<Method>[
+      navigateMethod(),
+      redirectMethod(),
+      _selectTabGuardedMethod(),
+      withMatchMethod(),
+      _branchStateMethod(),
+      lookupMethod(),
+    ]),
+);
 
 Class _routerDelegateClass() {
   final navigatorKey = navType('GlobalKey', [navType('NavigatorState')]);
@@ -220,8 +243,16 @@ Class _routerDelegateClass() {
             '/// rebuilds.',
           ],
         ),
-        ...navigationPortMethods(),
-        ...tabShellMethods(),
+        ...navigationPortMethods().where(
+          (m) =>
+              m.name != '_navigate' &&
+              m.name != '_redirect' &&
+              m.name != '_withMatch' &&
+              m.name != '_lookup',
+        ),
+        ...tabShellMethods().where(
+          (m) => m.name != '_selectTabGuarded' && m.name != '_branchState',
+        ),
         navMethod(
           'build',
           returns: navFlutter('Widget'),
@@ -297,7 +328,7 @@ Class _routerDelegateClass() {
             '  currentIndex: _currentTab,\n'
             '  state: state,\n'
             '  branchStates: <ZfaRouteState>[\n'
-            '    for (final tab in destination.tabs) _branchState(state, tab),\n'
+            '    for (final tab in destination.tabs) this._branchState(state, tab),\n'
             '  ],\n'
             '  navigatorKeys: <String, GlobalKey<NavigatorState>>{\n'
             '    for (final tab in destination.tabs)\n'
@@ -399,53 +430,7 @@ Constructor _routerDelegateConstructor(
 /// The tab-shell members of [ZfaRouterDelegate]: the guarded tab switch and
 /// the per-branch state resolution.
 List<Method> tabShellMethods() => <Method>[
-  navMethod(
-    '_selectTabGuarded',
-    returns: navType('Future', [refer('void')]),
-    required: [
-      navParam('destination', refer('ZfaDestination')),
-      navParam('index', refer('int')),
-      navParam('serial', refer('int')),
-    ],
-    async: true,
-    body: const Code(
-      'final generation = ++_navigationGeneration;\n'
-      'final tab = destination.tabs[index];\n'
-      'final location = _tabPatterns[tab]!.expand(currentState.pathParameters);\n'
-      'if (location == null) {\n'
-      '  // A missing path parameter is never a literal `:name` segment in\n'
-      '  // the location: keep the current valid location instead.\n'
-      '  return;\n'
-      '}\n'
-      "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
-      "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
-      'final previous = _stack.last;\n'
-      'try {\n'
-      "  final redirected = await _redirect(_resolve('\$location\$query').state, context);\n"
-      '  if (_disposed ||\n'
-      '      generation != _navigationGeneration ||\n'
-      '      serial != _selectionSerial ||\n'
-      '      !identical(_stack.last, previous)) {\n'
-      '    return;\n'
-      '  }\n'
-      '  final redirectedState = redirected.valueOrNull;\n'
-      '  if (redirectedState == null) {\n'
-      '    final failure = redirected.errorOrNull;\n'
-      '    if (failure != null && !_states.isClosed) {\n'
-      '      _states.addError(failure);\n'
-      '    }\n'
-      '    return;\n'
-      '  }\n'
-      '  _currentTab = _tabIndexFor(redirectedState) ?? _currentTab;\n'
-      '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
-      '  _notify();\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  if (!_states.isClosed) {\n'
-      '    _states.addError(error, stackTrace);\n'
-      '  }\n'
-      '}',
-    ),
-  ),
+  _selectTabGuardedMethod(),
   navMethod(
     '_tabIndexFor',
     returns: navNullable(refer('int')),
@@ -463,35 +448,89 @@ List<Method> tabShellMethods() => <Method>[
       'return null;',
     ),
   ),
-  navMethod(
-    '_branchState',
-    returns: refer('ZfaRouteState'),
-    required: [
-      navParam('owner', refer('ZfaRouteState')),
-      navParam('tab', refer('ZfaTabDestination')),
-    ],
-    body: const Code(
-      'final pattern = _tabPatterns[tab]!;\n'
-      'final values = pattern.match(owner.location);\n'
-      'if (values != null) {\n'
-      '  return _withMatch(owner.location, tab.path, values, from: owner);\n'
-      '}\n'
-      'final own = pattern.select(owner.pathParameters);\n'
-      'final expanded = pattern.expand(own);\n'
-      'if (expanded == null) {\n'
-      '  // A missing path parameter is never a literal `:name` segment in\n'
-      '  // the branch location, and a branch never inherits another\n'
-      "  // route's parameters: keep the shell location with the branch's\n"
-      '  // own known values only.\n'
-      '  return _withMatch(owner.location, owner.path, own, from: owner);\n'
-      '}\n'
-      "final query = Uri.tryParse(owner.location)?.query ?? '';\n"
-      'return _withMatch(\n'
-      "  query.isEmpty ? expanded : '\$expanded?\$query',\n"
-      '  tab.path,\n'
-      '  own,\n'
-      '  from: owner,\n'
-      ');',
-    ),
-  ),
+  _branchStateMethod(),
 ];
+
+/// The extracted `_selectTabGuarded` method, emitted as a private
+/// extension member (issue #1865).
+Method _selectTabGuardedMethod() => navMethod(
+  '_selectTabGuarded',
+  returns: navType('Future', [refer('void')]),
+  required: [
+    navParam('destination', refer('ZfaDestination')),
+    navParam('index', refer('int')),
+    navParam('serial', refer('int')),
+  ],
+  async: true,
+  body: const Code(
+    'final generation = ++_navigationGeneration;\n'
+    'final tab = destination.tabs[index];\n'
+    'final location = _tabPatterns[tab]!.expand(currentState.pathParameters);\n'
+    'if (location == null) {\n'
+    '  // A missing path parameter is never a literal `:name` segment in\n'
+    '  // the location: keep the current valid location instead.\n'
+    '  return;\n'
+    '}\n'
+    "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
+    "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
+    'final previous = _stack.last;\n'
+    'try {\n'
+    "  final redirected = await _redirect(_resolve('\$location\$query').state, context);\n"
+    '  if (_disposed ||\n'
+    '      generation != _navigationGeneration ||\n'
+    '      serial != _selectionSerial ||\n'
+    '      !identical(_stack.last, previous)) {\n'
+    '    return;\n'
+    '  }\n'
+    '  final redirectedState = redirected.valueOrNull;\n'
+    '  if (redirectedState == null) {\n'
+    '    final failure = redirected.errorOrNull;\n'
+    '    if (failure != null && !_states.isClosed) {\n'
+    '      _states.addError(failure);\n'
+    '    }\n'
+    '    return;\n'
+    '  }\n'
+    '  _currentTab = _tabIndexFor(redirectedState) ?? _currentTab;\n'
+    '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
+    '  _notify();\n'
+    '} on Object catch (error, stackTrace) {\n'
+    '  if (!_states.isClosed) {\n'
+    '    _states.addError(error, stackTrace);\n'
+    '  }\n'
+    '}',
+  ),
+);
+
+/// The extracted `_branchState` method, emitted as a private
+/// extension member (issue #1865).
+Method _branchStateMethod() => navMethod(
+  '_branchState',
+  returns: refer('ZfaRouteState'),
+  required: [
+    navParam('owner', refer('ZfaRouteState')),
+    navParam('tab', refer('ZfaTabDestination')),
+  ],
+  body: const Code(
+    'final pattern = _tabPatterns[tab]!;\n'
+    'final values = pattern.match(owner.location);\n'
+    'if (values != null) {\n'
+    '  return _withMatch(owner.location, tab.path, values, from: owner);\n'
+    '}\n'
+    'final own = pattern.select(owner.pathParameters);\n'
+    'final expanded = pattern.expand(own);\n'
+    'if (expanded == null) {\n'
+    '  // A missing path parameter is never a literal `:name` segment in\n'
+    '  // the branch location, and a branch never inherits another\n'
+    "  // route's parameters: keep the shell location with the branch's\n"
+    '  // own known values only.\n'
+    '  return _withMatch(owner.location, owner.path, own, from: owner);\n'
+    '}\n'
+    "final query = Uri.tryParse(owner.location)?.query ?? '';\n"
+    'return _withMatch(\n'
+    "  query.isEmpty ? expanded : '\$expanded?\$query',\n"
+    '  tab.path,\n'
+    '  own,\n'
+    '  from: owner,\n'
+    ');',
+  ),
+);
