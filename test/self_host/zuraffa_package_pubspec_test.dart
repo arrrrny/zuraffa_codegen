@@ -104,4 +104,21 @@ void main() {
     );
     expect(source, contains("zorphy_annotation: '>=3.11.3 <3.11.4'"));
   });
+
+  test(
+    'the facade dev_dependencies declare zuraffa_ci for the reusable CI engine',
+    () {
+      final source = pubspec(manifest);
+      expect(source, contains('  zuraffa_ci: ^1.5.7'));
+      expect(
+        source,
+        contains(
+          '# The local + hosted CI engine: `scripts/local_ci.sh` drives the '
+          'engine and',
+        ),
+        reason: 'the explanatory comment zuraffa_core uses is emitted with it '
+            '(issue #1879)',
+      );
+    },
+  );
 }
