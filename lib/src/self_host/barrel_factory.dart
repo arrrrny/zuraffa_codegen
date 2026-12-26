@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The Layer 3 barrel-axis factory (ZFA-002 / issue #116, #553).
 ///
 /// [BarrelFactory] emits the `zuraffa` facade's public barrel,

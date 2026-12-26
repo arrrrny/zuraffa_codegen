@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration test — names the v7 symbols it asserts/codemods
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 

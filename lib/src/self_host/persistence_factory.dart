@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
 /// [PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`

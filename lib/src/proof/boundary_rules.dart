@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — proof auditor — names the banned symbols it detects
 part of 'boundary_hygiene_auditor.dart';
 
 enum BoundaryRule {

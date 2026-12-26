@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — command test — names banned symbols / proof.v2 headers as data
 /// The `zuraffa_flutter` testing-entrypoint emitter.
 ///
 /// Emits the facade testing surface of `package:zuraffa_flutter`

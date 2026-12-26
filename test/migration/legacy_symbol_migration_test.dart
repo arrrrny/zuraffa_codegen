@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration test — names the v7 symbols it asserts/codemods
 import 'dart:io';
 
 import 'package:test/test.dart';

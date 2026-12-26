@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — proof auditor — names the banned symbols it detects
 /// The AST finders behind `zfa proof check --app`'s hygiene rules.
 ///
 /// `AppHygieneAuditor` owns the rules and their reporting; these visitors do

@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
 /// [CapabilityFactory] emits the twelve `Service -> Provider`

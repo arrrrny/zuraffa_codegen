@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — command test — names banned symbols / proof.v2 headers as data
 import 'dart:io';
 
 import 'package:test/test.dart';

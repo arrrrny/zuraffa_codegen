@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageContainerEmitters on DurableStorageFactory {

@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The deterministic `package:zuraffa_flutter` Layer 3 emitter (ZCG-011 /
 /// issue #45).
 ///
