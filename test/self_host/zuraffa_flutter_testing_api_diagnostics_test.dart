@@ -4,7 +4,7 @@ import 'zuraffa_flutter_testing_support.dart';
 
 /// The structured failures: a timeout is never an opaque TimeoutException.
 void main() {
-  final api = emitTesting()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
 
   group('ZfaE2eTimeout', () {
     test('carries route, visible contract ids and pending tasks', () {

@@ -7,7 +7,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The value types of the E2E API: a node parses the app's tree answer
 /// defensively, flattens depth first and round-trips its wire form.
 void main() {
-  final api = emitTesting()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
 
   group('ZfaE2eNode', () {
     test('parses a contractId-keyed tree', () {
