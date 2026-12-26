@@ -50,7 +50,7 @@ Library _navigationLibrary() => navLibrary(
   [
     Directive.import('dart:async'),
     Directive.import('package:flutter/widgets.dart'),
-    Directive.import('package:zuraffa/zuraffa.dart'),
+    Directive.import('package:zuraffa_core/zuraffa_core.dart'),
   ],
   [
     ...flutterNavigationEngineBody(),
