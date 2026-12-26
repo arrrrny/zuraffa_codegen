@@ -57,3 +57,12 @@ MixinDeclaration? bootstrapMixinNamed(CompilationUnit u, String name) {
   }
   return null;
 }
+
+/// Whether [u] declares a top-level function named [name] (the #1866 part's
+/// private `_runBootstrap`, which is not a class or mixin).
+bool bootstrapHasTopLevelFunction(CompilationUnit u, String name) {
+  for (final d in u.declarations) {
+    if (d is FunctionDeclaration && d.name.lexeme == name) return true;
+  }
+  return false;
+}

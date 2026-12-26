@@ -124,17 +124,33 @@ void main() {
   });
 
   test('the durable implementation is emitted once, in the shared base', () {
-    final source = factory.emitPersistentAdapterBase('9.9.9');
+    // Split emission (zuraffa_codegen#1866): the public surface on the root,
+    // the private helpers in the queries_and_sync part mixin — one shared
+    // adapter library, not per-backend copies.
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    final root = files['lib/src/persistence/persistent_store_adapter.dart']!;
+    final part =
+        files['lib/src/persistence/persistent_store_adapter/queries_and_sync.dart']!;
     expect(
-      source,
+      root,
       contains('T extends ZorphyEntityBase<Object?>'),
       reason: 'the adapter bound must be explicit, never raw (#1225)',
     );
-    expect(source, isNot(contains('ZorphyEntityBase>')));
-    expect(source, contains('implements ZfaStoreAdapter<T>'));
-    expect(source, contains('Future<void> dispose() async {'));
-    expect(source, contains('Future<R> _serialized<R>('));
-    expect(source, contains('persistent_rows.dart'));
+    expect(root, isNot(contains('ZorphyEntityBase>')));
+    expect(root, contains('implements ZfaStoreAdapter<T>'));
+    expect(root, contains('Future<void> dispose() async {'));
+    expect(root, contains('persistent_rows.dart'));
+    expect(
+      root,
+      contains('with _PersistentStoreQuerySync<T>'),
+      reason: 'the root applies the helpers mixin',
+    );
+    expect(part, contains('mixin _PersistentStoreQuerySync'));
+    expect(
+      part,
+      contains('Future<R> _serialized<R>('),
+      reason: 'the private serialization helper moved to the part mixin',
+    );
   });
 
   test('adapterMethods carries every member, persistence members included', () {
@@ -266,5 +282,44 @@ void main() {
       isNot(contains('TimeoutException')),
       reason: 'an in-memory adapter has no mutation chain to drain',
     );
+  });
+
+  test('the split contract: root+part <=600 LOC, wired, public API on the '
+      'root, helpers in the part, in-memory single (#1866)', () {
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    const root = 'lib/src/persistence/persistent_store_adapter.dart';
+    const part =
+        'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart';
+    final rootSrc = files[root]!;
+    final partSrc = files[part]!;
+    expect(rootSrc.split('\n').length, lessThanOrEqualTo(600));
+    expect(partSrc.split('\n').length, lessThanOrEqualTo(600));
+    // root: part directive, the private state base carrying `query`, the
+    // facade applying the helpers mixin and implementing the kernel port.
+    expect(
+      rootSrc,
+      contains("part 'persistent_store_adapter/queries_and_sync.dart'"),
+    );
+    expect(rootSrc, contains('_PersistentStoreDataSourceBase'));
+    expect(
+      rootSrc,
+      contains('ZfaQuery<T> query'),
+    ); // on the base, inherited by the facade
+    expect(rootSrc, contains('with _PersistentStoreQuerySync<T>'));
+    expect(rootSrc, contains('implements ZfaStoreAdapter<T>'));
+    expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
+    // part: the mixin carrying the private query/index/serialization helpers.
+    expect(partSrc, contains('part of'));
+    expect(partSrc, contains('mixin _PersistentStoreQuerySync'));
+    expect(partSrc, contains('_serialized'));
+    expect(partSrc, contains('_reconcilePatch'));
+    expect(partSrc, contains('_persist'));
+    // the in-memory adapter is not split: a single file that still exposes query.
+    final inMemory = factory.emitAdapter(
+      '9.9.9',
+      PersistenceMechanism.inMemory,
+    );
+    expect(inMemory, isNot(contains('part of')));
+    expect(inMemory, contains('ZfaQuery<T> query({ZorphyFilter<T>? where})'));
   });
 }

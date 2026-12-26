@@ -77,9 +77,20 @@ void main() {
       "export 'package:zuraffa/zuraffa.dart';\n"
       "export 'src/navigation/zfa_navigation.dart';\n",
     );
+    // Issue #1865: the facade is a parent plus part siblings, each <=600 LOC.
+    // Write all of them (parent + parts with the `part of` edge) so the
+    // compiles-clean gate analyzes the real split, not a single-file rebuild.
     File('${layer3.path}/${navigation.path}')
       ..createSync(recursive: true)
-      ..writeAsStringSync(CodeBuilderFactory.emit(navigation.library));
+      ..writeAsStringSync(CodeBuilderFactory.emit(navigation.split.parent));
+    for (final part in navigation.split.parts) {
+      File('${layer3.path}/${part.path}')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          "part of 'zfa_navigation.dart';\n\n"
+          '${CodeBuilderFactory.emit(navigation.split.partLibrary(part))}',
+        );
+    }
 
     // A consumer application: the emitted route surface plus the app-side
     // guard, args schema, view and composition the generator legitimately
