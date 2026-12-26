@@ -24,7 +24,8 @@
 /// On top of those it emits a curated `lib/zuraffa.dart` barrel (the core +
 /// annotation allowlist plus every emitted module), a `pubspec.yaml` whose
 /// dependency set is exactly what the emitted files import (plus the `test`
-/// and `lints` dev-dependencies), and a `test/smoke_test.dart` so the package
+/// and `lints` dev-dependencies and the `zuraffa_ci` CI tool), and a
+/// `test/smoke_test.dart` so the package
 /// passes its own `dart test` (`zfa self-host verify` acceptance, issue #128).
 /// Emission is 100%
 /// `package:code_builder` for the Dart it generates (zero `StringBuffer`) and
@@ -282,7 +283,7 @@ final class ZuraffaPackageEmitter {
             )
             // A `part of` file is internal to its root library, not a standalone
             // module — exporting it from the barrel would re-export part
-// internals (issues #1868/#1871: the sqlite and jsonl split's part files).
+            // internals (issues #1868/#1871: the sqlite and jsonl split's part files).
             .where((rel) => !_isPartOf(emittedFiles['lib/$rel']))
             .toList()
           ..sort();
