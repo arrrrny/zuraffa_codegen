@@ -234,11 +234,17 @@ class NoResult {
       expect(
         () => emit(source),
         throwsA(
-          isA<ZfaMisuseError>().having(
-            (error) => error.message,
-            'message',
-            contains('not a Result'),
-          ),
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('not a Result'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('wire-encodable output'),
+              ),
         ),
       );
     });
@@ -255,17 +261,65 @@ class BadChildMap {
     ZfaPhaseRuntime runtime,
   ) async => throw UnimplementedError();
 
+  Map<String, ZfaTask<ChildInput>> childTasks(FanOutInput input) => throw UnimplementedError();
+}
+''';
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('child-map value'),
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                contains('is not a ZfaTask<ChildInput, ChildOutput>'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains(
+                  'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('rejects a child map whose value is not a ZfaTask at all', () {
+      const source = '''
+@ZfaDurableTask(name: 'BadChildMap2', identity: [#id])
+class BadChildMap2 {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, ChildOutput> committed,
+    Map<String, AppFailure> failed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
   Map<String, String> childTasks(FanOutInput input) => throw UnimplementedError();
 }
 ''';
       expect(
         () => emit(source),
         throwsA(
-          isA<ZfaMisuseError>().having(
-            (error) => error.message,
-            'message',
-            contains('child-map'),
-          ),
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('child-map method returns'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains(
+                  'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+                ),
+              ),
         ),
       );
     });

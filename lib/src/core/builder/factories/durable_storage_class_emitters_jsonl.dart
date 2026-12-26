@@ -1,4 +1,5 @@
 part of 'durable_storage_factory.dart';
+
 extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
   /// Splits the jsonl emission into a root + three part files (see
   /// [DurableStorageFactory.emitJsonlDurableStorageFiles]). Throws if the

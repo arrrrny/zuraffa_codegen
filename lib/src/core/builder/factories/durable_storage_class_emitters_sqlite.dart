@@ -1,4 +1,5 @@
 part of 'durable_storage_factory.dart';
+
 extension _DurableStorageSplitEmitters on DurableStorageFactory {
   /// Splits the sqlite emission into a root + three part files (see
   /// [DurableStorageFactory.emitSqliteDurableStorageFiles]). Throws if the
