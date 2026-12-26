@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import 'di_bootstrap_api_helpers.dart';
+
 const _twoTaskSpec = DiBootstrapSpec(
   className: 'ZuraffaBootstrap',
   durableUseCases: <DurableUseCaseBindingSpec>[
@@ -31,6 +33,52 @@ const _twoTaskSpec = DiBootstrapSpec(
   ],
   externalDependencies: <String, String>{'paymentGateway': 'PaymentGateway'},
 );
+
+/// The real-shaped spec: the zuraffa bootstrap has NO durable use cases
+/// (`expectedDurableTaskNames` is empty in the emitted package file), so the
+/// ≤600-LOC root ceiling is asserted on a spec without use cases. Mirrors the
+/// `DiBootstrapFactory.emit` spec construction (includeContainer false, the
+/// storage/process-owner imports, the default policies, every backend).
+const _plainSpec = DiBootstrapSpec(
+  includeContainer: false,
+  processOwnerImport:
+      '../data/providers/process_idempotency_owner_provider.dart',
+  jsonlStorageImport: '../infrastructure/durable/jsonl_durable_storage.dart',
+  sqliteStorageImport: '../infrastructure/durable/sqlite_durable_storage.dart',
+);
+
+int _lineCount(String source) => source.split('\n').length;
+
+/// The public API of [ZuraffaBootstrap] + [ZfaModule] + [ZfaStartupReport]
+/// in a single-file library.
+Set<String> _singlePublicApi(CompilationUnit u) {
+  final out = <String>{};
+  for (final name in ['ZuraffaBootstrap', 'ZfaModule', 'ZfaStartupReport']) {
+    final c = bootstrapClassNamed(u, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
+  }
+  return out;
+}
+
+/// The public API of the same three types in the split emission: the root
+/// class's declared members, the state base's public fields and the lifecycle
+/// mixin's public methods all compose `ZuraffaBootstrap`; `ZfaModule` and
+/// `ZfaStartupReport` are top-level in the part.
+Set<String> _splitPublicApi(CompilationUnit root, CompilationUnit part) {
+  final rootClass = bootstrapClassNamed(root, 'ZuraffaBootstrap')!;
+  final base = bootstrapClassNamed(part, '_BootstrapState')!;
+  final mixin = bootstrapMixinNamed(part, '_BootstrapLifecyclePart')!;
+  final out = <String>{
+    ...bootstrapMembersOfClass(rootClass),
+    ...bootstrapMembersOfClass(base),
+    ...bootstrapMembersOfMixin(mixin),
+  };
+  for (final name in ['ZfaModule', 'ZfaStartupReport']) {
+    final c = bootstrapClassNamed(part, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
+  }
+  return out;
+}
 
 void main() {
   group('DiBootstrapFactory (#106)', () {
@@ -869,6 +917,90 @@ void main() {
         original,
         singletonPolicy: contract.singletonPolicy,
         recoveryPolicy: contract.recoveryPolicy,
+      );
+    });
+
+    test('zuraffa_bootstrap emits root + part files, each <=600 LOC, with the '
+        'single-file public API preserved (pure move, #1878)', () {
+      const coreVersion = '8.0.0-dev.6';
+      // The real zuraffa bootstrap has no durable use cases
+      // (expectedDurableTaskNames is empty), so the <=600-LOC root ceiling is
+      // asserted on the no-use-case shape; _plainSpec mirrors the package
+      // emitter's spec construction.
+      final spec = _plainSpec;
+      final split = const DiBootstrapFactory().emitBootstrapFiles(
+        spec,
+        coreVersion,
+      );
+      final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+      final single = const DiBootstrapFactory().emitBootstrap(
+        spec,
+        coreVersion: coreVersion,
+      );
+
+      // Structure: the package path emits a root + a part, not one file, and
+      // every file is under the 600-LOC ceiling.
+      expect(root, contains("part 'zuraffa_bootstrap/lifecycle.dart';"));
+      expect(part, contains("part of '../zuraffa_bootstrap.dart';"));
+      expect(
+        _lineCount(root),
+        lessThanOrEqualTo(600),
+        reason: 'root is ${_lineCount(root)} LOC',
+      );
+      expect(
+        _lineCount(part),
+        lessThanOrEqualTo(600),
+        reason: 'part is ${_lineCount(part)} LOC',
+      );
+
+      // Pure move: the public API of the three public types is identical
+      // between the single emission and the split. The private state base's
+      // fields and the lifecycle mixin's methods compose the root class; no
+      // public type or member is added, dropped or renamed.
+      expect(
+        _splitPublicApi(
+          parseString(content: root).unit,
+          parseString(content: part).unit,
+        ).difference(_singlePublicApi(parseString(content: single).unit)),
+        isEmpty,
+        reason: 'split adds public members not in the single',
+      );
+      expect(
+        _singlePublicApi(parseString(content: single).unit).difference(
+          _splitPublicApi(
+            parseString(content: root).unit,
+            parseString(content: part).unit,
+          ),
+        ),
+        isEmpty,
+        reason: 'split drops public members from the single',
+      );
+    });
+
+    test('the split with durable use cases preserves the public API too '
+        '(pure move, #1878)', () {
+      const coreVersion = '8.0.0-dev.6';
+      final spec = _twoTaskSpec;
+      final split = const DiBootstrapFactory().emitBootstrapFiles(
+        spec,
+        coreVersion,
+      );
+      final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+      final single = const DiBootstrapFactory().emitBootstrap(
+        spec,
+        coreVersion: coreVersion,
+      );
+      // Use cases add fields/params to the bootstrap; the split must keep the
+      // public API identical (the use-case fields live on the state base, the
+      // run registrations in the root static).
+      expect(
+        _splitPublicApi(
+          parseString(content: root).unit,
+          parseString(content: part).unit,
+        ),
+        _singlePublicApi(parseString(content: single).unit),
       );
     });
   });
