@@ -213,9 +213,12 @@ class DurableDdaPlugin extends DdaPlugin {
     final phaseMethods = node.methods
         .where((method) => method.annotation('ZfaPhase') != null)
         .toList();
-    final taskInputType = phaseMethods.isEmpty
+    final firstPhaseParams = phaseMethods.isEmpty
         ? null
-        : phaseMethods.first.parameters.first.type;
+        : phaseMethods.first.parameters;
+    final taskInputType = firstPhaseParams == null || firstPhaseParams.isEmpty
+        ? null
+        : firstPhaseParams.first.type;
     for (final method in node.methods) {
       final phaseAnnotation = method.annotation('ZfaPhase');
       if (phaseAnnotation == null) continue;
