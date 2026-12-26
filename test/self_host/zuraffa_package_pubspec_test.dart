@@ -116,7 +116,8 @@ void main() {
           '# The local + hosted CI engine: `scripts/local_ci.sh` drives the '
           'engine and',
         ),
-        reason: 'the explanatory comment zuraffa_core uses is emitted with it '
+        reason:
+            'the explanatory comment zuraffa_core uses is emitted with it '
             '(issue #1879)',
       );
     },
