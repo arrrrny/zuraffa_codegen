@@ -27,6 +27,11 @@ const Manifest _goldenManifest = Manifest(
 const Map<String, String> _fixtureFor = {
   'lib/src/testing/hydrate_facet.dart': 'hydrate_facet.dart',
   'lib/src/testing/zfa_e2e_driver.dart': 'zfa_e2e_driver.dart',
+  // Issue #1865: the E2E facade is a parent plus these part siblings.
+  'lib/src/testing/zfa_e2e_driver_model.dart': 'zfa_e2e_driver_model.dart',
+  'lib/src/testing/zfa_e2e_driver_errors.dart': 'zfa_e2e_driver_errors.dart',
+  'lib/src/testing/zfa_e2e_driver_store.dart': 'zfa_e2e_driver_store.dart',
+  'lib/src/testing/zfa_e2e_driver_channel.dart': 'zfa_e2e_driver_channel.dart',
   'lib/src/testing/zfa_flutter_xray_driver.dart':
       'zfa_flutter_xray_driver.dart',
   'lib/src/testing/zfa_vm_service_e2e_driver.dart':
@@ -44,6 +49,35 @@ void main() {
     for (final op in ZuraffaFlutterTestingEmitter().emit(_goldenManifest))
       op.path: op.content!,
   };
+
+  group('split losslessness (issue #1865)', () {
+    test('the split reassembles to the pre-split single facade (byte-identical)',
+        () {
+      // The parts are the emitter's own groups emitted per part; reassembling
+      // them in parent order must reproduce the original single facade exactly.
+      final reassembled = ZuraffaFlutterTestingEmitter().apiSingleSource(
+        _goldenManifest.coreVersion,
+      );
+      expect(
+        reassembled,
+        File('test/self_host/fixtures/testing_emit/zfa_e2e_driver.single.golden')
+            .readAsStringSync(),
+        reason: 'the split does not reassemble to the original single facade '
+            '— a part body or the builder order drifted',
+      );
+    });
+
+    test('every emitted E2E facade file is <=600 LOC (issue #1865)', () {
+      for (final entry in emitted.entries) {
+        if (!entry.key.startsWith('lib/src/testing/zfa_e2e_driver')) continue;
+        expect(
+          entry.value.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: '${entry.key} exceeds 600 LOC',
+        );
+      }
+    });
+  });
 
   group('zuraffa_flutter testing entrypoint golden', () {
     for (final path in emitted.keys.toList()..sort()) {
