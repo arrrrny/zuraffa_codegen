@@ -109,10 +109,10 @@ final class PersistenceFactory {
     );
     final files = <String, String>{
       if (persistent) rowsModule: _emitRows(coreVersion),
-      // One shared durable adapter implementation: sqlite and file_wal
-      // differ only by the wrapper class that names them (issue #1197).
-      if (persistent)
-        persistentAdapterModule: emitPersistentAdapterBase(coreVersion),
+      // The shared durable adapter as a root + part split, each <=600 LOC
+      // (issue #1901, reusing #1866): sqlite and file_wal differ only by the
+      // wrapper class that names them, and the base is the split emission.
+      if (persistent) ...emitPersistentAdapterFiles(coreVersion),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             emitAdapter(coreVersion, mechanism),

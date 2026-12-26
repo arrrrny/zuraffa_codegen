@@ -27,13 +27,13 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
         'ordering run through the generated field descriptors.',
       )
-      ..returns = refer('ZfaQuery<T>', zuraffaCoreUrl)
+      ..returns = refer('ZfaQuery<T>')
       ..optionalParameters.add(
         Parameter(
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?'),
         ),
       )
       ..body = Block.of([
@@ -64,7 +64,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'where'
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?'),
         ),
       )
       ..body = Code('return query(where: where).all();'),
@@ -105,7 +105,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?'),
         ),
       )
       ..body = Code(
@@ -181,7 +181,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           Parameter(
             (p) => p
               ..name = 'query'
-              ..type = refer('ZfaQuery<T>', zuraffaCoreUrl),
+              ..type = refer('ZfaQuery<T>'),
           ),
         )
         ..optionalParameters.add(
@@ -290,7 +290,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method loadMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'load'
-      ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<List<T>, AppFailure>>')
       ..modifier = MethodModifier.async
       ..docs.add(switch (mechanism) {
         PersistenceMechanism.inMemory =>
@@ -349,7 +349,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method decodeAllMethod() => Method(
     (m) => m
       ..name = '_decodeAll'
-      ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<List<T>, AppFailure>>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
@@ -379,7 +379,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method decodeMethod() => Method(
     (m) => m
       ..name = 'decode'
-      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<T, AppFailure>>')
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
       ..docs.add(
@@ -402,7 +402,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'computePool'
             ..named = true
-            ..type = refer('ZfaComputePool?', zuraffaCoreUrl),
+            ..type = refer('ZfaComputePool?'),
         ),
       )
       ..body = Block.of([

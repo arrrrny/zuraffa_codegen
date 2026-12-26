@@ -153,7 +153,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
   Method deleteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'delete'
-      ..returns = refer('Future<Result<bool, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<bool, AppFailure>>')
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
@@ -323,7 +323,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'mutation'
-            ..type = refer('ZfaStoreMutation', zuraffaCoreUrl),
+            ..type = refer('ZfaStoreMutation'),
         ),
       )
       ..body = Code(

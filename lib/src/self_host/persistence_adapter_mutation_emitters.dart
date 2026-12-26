@@ -20,7 +20,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'upsert'
-      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<T, AppFailure>>')
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
@@ -81,7 +81,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   Method patchWriteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'patch'
-      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<T, AppFailure>>')
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
       ..requiredParameters.addAll([
@@ -93,7 +93,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'patch'
-            ..type = refer('ZorphyPatch<T>', zorphyAnnotationUrl),
+            ..type = refer('ZorphyPatch<T>'),
         ),
       ])
       ..body = Code(switch (mechanism) {

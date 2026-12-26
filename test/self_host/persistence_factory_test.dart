@@ -27,6 +27,7 @@ void main() {
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
           'lib/src/persistence/persistent_store_adapter.dart',
+          'lib/src/persistence/persistent_store_adapter/impl.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
         ]);
       },
@@ -74,6 +75,15 @@ void main() {
             contains('extends PersistentStoreDataSource<T>'),
             reason: '${op.path} must extend the shared durable adapter',
           );
+          continue;
+        }
+        if (_isAdapterPart(op.path)) {
+          // The split part (#1901) is the private base the root extends, not
+          // the adapter: it declares the base class and the part-of and owns
+          // the strict decode helper, but does not implement ZfaStoreAdapter<T>.
+          expect(content, contains('class _PersistentAdapterBase<'));
+          expect(content, contains("part of '../persistent_store_adapter.dart';"));
+          expect(content, contains('_decodeAll('));
           continue;
         }
         expect(
@@ -481,9 +491,15 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     test('persistent adapters emit _decodeAll and never an unused `final raw` '
         '(review #112 🔴/🟠 regression guards)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final partContent =
+          ops.firstWhere((o) => _isAdapterPart(o.path)).content!;
       for (final op in ops) {
-        final content = op.content!;
-        if (_isDurableImplementation(op.path)) {
+        // The _decodeAll definition lives in the part; the root's load() calls
+        // it, so the implementation is asserted as the root + part pair (#1901).
+        final content = _isDurableImplementation(op.path)
+            ? '${op.content}\n$partContent'
+            : op.content!;
+        if (_isDurableImplementation(op.path) || _isAdapterPart(op.path)) {
           expect(
             content,
             contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
@@ -579,9 +595,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     test('persistent upsert/patch/delete write through the rows seam '
         '(issue #192)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final partContent =
+          ops.firstWhere((o) => _isAdapterPart(o.path)).content!;
       for (final op in ops) {
         if (!_isDurableImplementation(op.path)) continue;
-        final content = op.content!;
+        // The key/row mechanics live in the part; the root orchestrates and
+        // calls them, so assertions over the implementation see both (#1901).
+        final content = '${op.content}\n$partContent';
         expect(
           content,
           contains('final key = _descriptor.zfaPrincipalKeyOf(entity);'),
@@ -725,35 +745,39 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
               'never as a thrown error',
         );
       }
-      for (final op in ops) {
-        if (!_isDurableImplementation(op.path)) continue;
-        // The report the commit returns is the persistable unit: a delete
-        // entry leaves no entity behind, so it erases the row it names.
-        expect(
-          op.content,
-          contains('if (entry.kind == ZfaStoreMutationKind.delete)'),
-          reason: '${op.path} must erase the row a delete entry names',
-        );
-        expect(
-          op.content,
-          contains('await _flush(value);'),
-          reason: '${op.path} must persist what the commit reported',
-        );
-        expect(
-          op.content,
-          contains('_serializedAll(() async {'),
-          reason:
-              '${op.path} must order the batch commit and its flush as one '
-              'bulk mutation, so no key mutation interleaves between them',
-        );
-        expect(
-          op.content,
-          contains('_store.registry.require(entry.typeName).toWire(entity),'),
-          reason:
-              '${op.path} must encode each entry through the descriptor its '
-              'typeName names, so a batch spanning types persists all of them',
-        );
-      }
+      // The delete erase lives in the part's _flush while the root batch
+      // orchestrates the commit, so the implementation is asserted as the
+      // root + part pair (#1901 split).
+      final implOp = ops.firstWhere((o) => _isDurableImplementation(o.path));
+      final implContent =
+          '${implOp.content}\n${ops.firstWhere((o) => _isAdapterPart(o.path)).content!}';
+      // The report the commit returns is the persistable unit: a delete
+      // entry leaves no entity behind, so it erases the row it names.
+      expect(
+        implContent,
+        contains('if (entry.kind == ZfaStoreMutationKind.delete)'),
+        reason: 'the durable implementation must erase the row a delete entry names',
+      );
+      expect(
+        implContent,
+        contains('await _flush(value);'),
+        reason: 'the durable implementation must persist what the commit reported',
+      );
+      expect(
+        implContent,
+        contains('_serializedAll(() async {'),
+        reason:
+            'the durable implementation must order the batch commit and its '
+            'flush as one bulk mutation, so no key mutation interleaves',
+      );
+      expect(
+        implContent,
+        contains('_store.registry.require(entry.typeName).toWire(entity),'),
+        reason:
+            'the durable implementation must encode each entry through the '
+            'descriptor its typeName names, so a batch spanning types persists '
+            'all of them',
+      );
       final inMemory = ops.firstWhere(
         (o) => o.path.endsWith('in_memory_store_datasource.dart'),
       );
@@ -1930,6 +1954,11 @@ Future<void> watcherFailureIsolated() async {
 /// every durable mechanism extends (issue #1197).
 bool _isDurableImplementation(String path) =>
     path.endsWith('persistent_store_adapter.dart');
+
+/// Whether [path] is the split part holding the durable adapter's private
+/// helpers, alongside the root that carries the public surface (#1901).
+bool _isAdapterPart(String path) =>
+    path.endsWith('persistent_store_adapter/impl.dart');
 
 /// Whether [path] is a mechanism wrapper over the shared durable base.
 bool _isDurableWrapper(String path) =>

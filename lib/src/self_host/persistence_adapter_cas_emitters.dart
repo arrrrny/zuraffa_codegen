@@ -22,7 +22,7 @@ extension PersistenceAdapterCasEmitters on PersistenceFactory {
   Method compareAndSetMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'compareAndSet'
-      ..returns = refer('Future<Result<T?, AppFailure>>', zuraffaCoreUrl)
+      ..returns = refer('Future<Result<T?, AppFailure>>')
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
       ..docs.add(

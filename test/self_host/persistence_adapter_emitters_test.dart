@@ -1,7 +1,53 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+
+/// The LOC of [source] (the bootstrap split test's counting).
+int _adapterLineCount(String source) => source.split('\n').length;
+
+/// Every field and method name (public and private, constructors excluded)
+/// declared by [className] in [u]. The split moves members between the root
+/// and the base class, so the pure-move compares the UNION against the
+/// single class's members; constructors are excluded because the split leaves
+/// a forwarding ctor on the root and the binding ctor in the base, both with
+/// the same public signature (checked separately).
+Set<String> _adapterMembers(CompilationUnit u, String className) {
+  final out = <String>{};
+  for (final d in u.declarations) {
+    if (d is ClassDeclaration && d.namePart.typeName.lexeme == className) {
+      for (final m in d.body.members) {
+        if (m is FieldDeclaration) {
+          for (final v in m.fields.variables) {
+            out.add('field ${v.name.lexeme}');
+          }
+        } else if (m is MethodDeclaration) {
+          out.add('method ${m.name.lexeme}');
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// The parameter names (positional then named, in order) of the first
+/// constructor of [className] in [u] — the public ctor signature.
+List<String> _adapterCtorParamNames(CompilationUnit u, String className) {
+  for (final d in u.declarations) {
+    if (d is ClassDeclaration && d.namePart.typeName.lexeme == className) {
+      for (final m in d.body.members) {
+        if (m is ConstructorDeclaration) {
+          return m.parameters.parameters
+              .map((p) => p.name?.lexeme ?? '')
+              .toList();
+        }
+      }
+    }
+  }
+  return const [];
+}
 
 /// Pairing test for [PersistenceAdapterEmitters] (AGENTS.md rule 11): the
 /// adapter class and its core members are asserted directly.
@@ -265,6 +311,77 @@ void main() {
       inMemoryDocs,
       isNot(contains('TimeoutException')),
       reason: 'an in-memory adapter has no mutation chain to drain',
+    );
+  });
+
+  test('the durable adapter emits root + part, each <=600 LOC, as a pure '
+      'move (#1901, reusing #1866)', () {
+    const coreVersion = '8.0.0-dev.66';
+    final single = factory.emitPersistentAdapterBase(coreVersion);
+    final split = factory.emitPersistentAdapterFiles(coreVersion);
+
+    // Structure: the package path emits a root + a part, not one file, and
+    // the part resolves back to the root.
+    expect(split.keys, contains(persistentAdapterModule));
+    final partPath = 'lib/src/persistence/persistent_store_adapter/impl.dart';
+    expect(split.keys, contains(partPath));
+    final root = split[persistentAdapterModule]!;
+    final part = split[partPath]!;
+    expect(root, contains("part 'persistent_store_adapter/impl.dart';"));
+    expect(part, contains("part of '../persistent_store_adapter.dart';"));
+
+    // Every emitted file is under the 600-LOC ceiling.
+    expect(
+      _adapterLineCount(root),
+      lessThanOrEqualTo(600),
+      reason: 'root is ${_adapterLineCount(root)} LOC',
+    );
+    expect(
+      _adapterLineCount(part),
+      lessThanOrEqualTo(600),
+      reason: 'part is ${_adapterLineCount(part)} LOC',
+    );
+
+    // Pure move: every field and method (public and private) of the single
+    // class is present exactly once across the split's root + base, and no
+    // member is added or dropped (constructors aside — see the helper).
+    final singleMembers = _adapterMembers(
+      parseString(content: single).unit,
+      persistentAdapterClass,
+    );
+    final splitMembers = <String>{
+      ..._adapterMembers(
+        parseString(content: root).unit,
+        persistentAdapterClass,
+      ),
+      ..._adapterMembers(
+        parseString(content: part).unit,
+        '_PersistentAdapterBase',
+      ),
+    };
+    expect(
+      splitMembers.difference(singleMembers),
+      isEmpty,
+      reason: 'split adds members not in the single',
+    );
+    expect(
+      singleMembers.difference(splitMembers),
+      isEmpty,
+      reason: 'split drops members from the single',
+    );
+
+    // The public constructor signature is unchanged (the root forwards to the
+    // base's binding ctor with the same parameters).
+    expect(
+      _adapterCtorParamNames(
+        parseString(content: root).unit,
+        persistentAdapterClass,
+      ),
+      _adapterCtorParamNames(
+        parseString(content: single).unit,
+        persistentAdapterClass,
+      ),
+      reason: 'the root ctor signature changed',
     );
   });
 }
