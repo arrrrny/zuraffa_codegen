@@ -479,4 +479,3 @@ const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
   '_ownerAnswers',
   '_releaseOwner',
 };
-
