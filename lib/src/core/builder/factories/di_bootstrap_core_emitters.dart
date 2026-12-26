@@ -67,14 +67,20 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       sqliteStorageImport:
           '../infrastructure/durable/sqlite_durable_storage.dart',
     ).withContract(spec.diContract).copyWith(durableBackends: durableBackends);
-    final files = <String, String>{
-      for (final artifact in artifacts)
-        'lib/src/di/${_moduleStem(artifact)}.dart': _emitArtifact(
+    final files = <String, String>{};
+    for (final artifact in artifacts) {
+      if (artifact == DiArtifact.zuraffaBootstrap) {
+        // The split root + part emission (#1878) on the package/self-host
+        // path; the single-file view stays behind `emitBootstrap`.
+        files.addAll(emitBootstrapFiles(bootstrapSpec, coreVersion));
+      } else {
+        files['lib/src/di/${_moduleStem(artifact)}.dart'] = _emitArtifact(
           bootstrapSpec,
           coreVersion,
           artifact,
-        ),
-    };
+        );
+      }
+    }
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
       if (bootstrapSpec.emitsJsonlStorage) {
@@ -256,181 +262,292 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         (name: 'supervisor', type: 'ZfaSupervisor'),
       ];
 
-  Class _buildClass(DiBootstrapSpec spec, String coreVersion) => Class((b) {
-    final useCaseFields = <({String name, String type})>[
-      for (final useCase in spec.durableUseCases)
-        (name: useCase.fieldName, type: useCase.useCaseClassName),
-    ];
+  /// The instance fields of [ZuraffaBootstrap], in declaration order.
+  ///
+  /// Hoisted out of [_buildClass] so the #1878 split can place them on the
+  /// private state base of the root+part emission while the single-file
+  /// emission spreads the same list back onto the class. The static
+  /// `expectedDurableTaskNames` is deliberately NOT here — statics are not
+  /// inherited, so it stays on the root class and the public API is unchanged.
+  List<Field> _bootstrapInstanceFields(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) {
     final allFields = <({String name, String type})>[
       ..._runtimeFields,
-      ...useCaseFields,
+      ..._useCaseFields(spec),
     ];
-    b
-      ..name = spec.className
-      ..modifier = ClassModifier.final$
-      ..fields.add(_expectedTaskNamesField(spec))
-      ..fields.add(_finalField('_container', 'ZfaContainer'))
-      ..fields.add(_finalField('_registry', 'ZfaTypeRegistry'))
-      ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
-      ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
-      ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
+    final fields = <Field>[
+      _finalField('_container', 'ZfaContainer'),
+      _finalField('_registry', 'ZfaTypeRegistry'),
+      _finalField('_startedModules', 'List<ZfaModule>'),
+      ...allFields.map((f) => _finalField(f.name, f.type)),
+      _finalField('_closeStorage', 'Future<void> Function()'),
       // The injected storage-close failure (#1325): awaited AFTER the real
       // close, so the single-owner lock is always released before it runs.
-      ..fields.add(
-        Field((f) {
-          f
-            ..docs.add(
-              '/// The injected storage-close failure (#1325), awaited after\n'
-              '/// the real close so the lock is released even when it throws.',
-            )
-            ..name = '_closeStorageOverride'
-            ..modifier = FieldModifier.final$
-            ..type = refer('Future<void> Function()?');
-        }),
-      )
+      Field((f) {
+        f
+          ..docs.add(
+            '/// The injected storage-close failure (#1325), awaited after\n'
+            '/// the real close so the lock is released even when it throws.',
+          )
+          ..name = '_closeStorageOverride'
+          ..modifier = FieldModifier.final$
+          ..type = refer('Future<void> Function()?');
+      }),
       // Mutable: dispose nulls it after the one close, so a retry after an
       // incomplete container drain cannot close the transport twice.
-      ..fields.add(
-        Field(
-          (f) => f
-            ..name = '_closeSyncTransport'
-            ..type = refer('Future<void> Function()?'),
-        ),
-      )
+      Field(
+        (f) => f
+          ..name = '_closeSyncTransport'
+          ..type = refer('Future<void> Function()?'),
+      ),
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
       // `State.dispose()` can both call it without double-closing storage.
-      ..fields.add(
-        Field((f) {
-          f
-            ..name = '_disposed'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
+      Field((f) {
+        f
+          ..name = '_disposed'
+          ..type = refer('bool')
+          ..assignment = literalFalse.code;
+      }),
       // In-flight guard: an overlapping dispose returns instead of stopping
       // the modules and closing the transport a second time. Reset when the
       // call ends, so a failed container drain stays retryable.
-      ..fields.add(
-        Field((f) {
-          f
-            ..name = '_disposing'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
+      Field((f) {
+        f
+          ..name = '_disposing'
+          ..type = refer('bool')
+          ..assignment = literalFalse.code;
+      }),
       // The bounded-shutdown verdict (#1364): set when the drain budget
       // expired with durable work still in flight. The storage close proceeds
       // unless the container drain fails, so a host reads this to tell a clean
       // shutdown from a bounded one.
-      ..fields.add(
-        Field((f) {
-          f
-            ..docs.add(
-              '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
-              '/// work still in flight. The storage close proceeds unless the\n'
-              '/// container drain fails, so a host reads this to tell a clean\n'
-              '/// shutdown from a bounded one.',
-            )
-            ..name = 'drainTimedOut'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
+      Field((f) {
+        f
+          ..docs.add(
+            '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
+            '/// work still in flight. The storage close proceeds unless the\n'
+            '/// container drain fails, so a host reads this to tell a clean\n'
+            '/// shutdown from a bounded one.',
+          )
+          ..name = 'drainTimedOut'
+          ..type = refer('bool')
+          ..assignment = literalFalse.code;
+      }),
       // Q26: recovery outcomes are retained for the application to inspect.
-      ..fields.add(
-        _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
-      )
+      _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
       // #154/#233: the typed projection a UI reads instead of an untyped bag.
-      ..fields.add(_finalField('startupReport', 'ZfaStartupReport'))
+      _finalField('startupReport', 'ZfaStartupReport'),
       // Spelled out: `strict-raw-types` rejects the bare
       // `ZfaSyncTransport`, and this is the instantiation the raw type means.
       // `Object?`, not `dynamic`: the pair is the top of the type hierarchy
       // either way, and `Object?` keeps the public API honest about what it
       // accepts (issue #2515).
-      ..fields.add(
-        _finalField(
-          'syncTransport',
-          'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
-        ),
-      )
-      ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
+      _finalField(
+        'syncTransport',
+        'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
+      ),
+      _finalField('cachePolicy', 'CachePolicy?'),
       // The bounded shutdown budget (#1364): dispose() cancels the module
       // schedules, then drains the reaction bus, the supervisor and the task
       // runner within this ONE shared deadline before closing storage.
-      ..fields.add(_finalField('drainTimeout', 'Duration'))
-      ..fields.addAll(<Field>[
-        if (kernelShipsModuleContract(coreVersion))
-          _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
-        // The OS-tier wakeup seam (#1166, zuraffa_core#412): the host supplies
-        // it to `run`, and the composed root exposes it so a durable use case
-        // or a background runner can reach the same instance.
-        if (kernelShipsBackgroundSchedulerPort(coreVersion))
-          _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
-        // Retained so dispose() can cancel the module schedules registered on
-        // that scheduler: the port's cancelAll takes the ambient context.
-        if (kernelShipsBackgroundSchedulerPort(coreVersion))
-          Field((f) {
-            f
-              ..docs.add(
-                '/// The context [run] composed the application under, kept so\n'
-                '/// [dispose] can cancel the module schedules it registered.',
-              )
-              ..name = '_runContext'
-              ..modifier = FieldModifier.final$
-              ..type = refer('ZfaContext');
-          }),
-      ])
-      ..constructors.add(
-        Constructor((c) {
-          c
-            ..name = '_'
-            ..requiredParameters.addAll(<Parameter>[
-              _param('container', 'ZfaContainer'),
-              _param('registry', 'ZfaTypeRegistry'),
-              // Positional initializing formals: a named parameter cannot
-              // start with `_`, and a plain named parameter assigned to a
-              // private field in the initializer list is
-              // `prefer_initializing_formals` (zuraffa_codegen#776).
-              _positionalThis('_closeStorage'),
-              _positionalThis('_closeStorageOverride'),
-              _positionalThis('_closeSyncTransport'),
-              _positionalThis('_startedModules'),
-              if (kernelShipsBackgroundSchedulerPort(coreVersion))
-                _positionalThis('_runContext'),
-            ])
-            ..optionalParameters.addAll(
-              allFields.map((f) => _namedThis(f.name)),
+      _finalField('drainTimeout', 'Duration'),
+    ];
+    if (kernelShipsModuleContract(coreVersion)) {
+      fields.add(
+        _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
+      );
+    }
+    if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+      fields.add(
+        _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
+      );
+      // Retained so dispose() can cancel the module schedules registered on
+      // that scheduler: the port's cancelAll takes the ambient context.
+      fields.add(
+        Field((f) {
+          f
+            ..docs.add(
+              '/// The context [run] composed the application under, kept so\n'
+              '/// [dispose] can cancel the module schedules it registered.',
             )
-            ..optionalParameters.addAll(<Parameter>[
-              _namedThis('startupTaskRecoveryResults'),
-              _namedThis('startupReport'),
-              _namedThis('syncTransport'),
-              _namedThis('cachePolicy'),
-              _namedThis('drainTimeout'),
-              if (kernelShipsModuleContract(coreVersion))
-                _namedThis('failureClassifier'),
-              if (kernelShipsBackgroundSchedulerPort(coreVersion))
-                _namedThis('backgroundScheduler'),
-            ])
-            ..initializers.addAll(const <Code>[
-              Code('_container = container'),
-              Code('_registry = registry'),
-            ]);
+            ..name = '_runContext'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaContext');
         }),
-      )
-      ..methods.addAll(<Method>[
-        _runMethod(spec, coreVersion),
-        _verifyTaskRegistryCompletenessMethod(spec),
-        _containerGetter(),
-        _superviseMethod(),
-        _registerUseCaseMethod(),
-        _cachePipelineMethod(),
-        _startSyncWorkerMethod(),
-        _sortModulesMethod(),
-        _moduleFailureMethod(),
-        _teardownModulesMethod(),
-        _disposeMethod(coreVersion),
-      ]);
+      );
+    }
+    return fields;
+  }
+
+  /// The [List] of `({String name, String type})` pairs the constructor's
+  /// named parameters are built from: the runtime fields plus the bound use
+  /// cases. Shared by [_fullBootstrapCtor] and the split builders so the
+  /// single-file and split emissions can never drift on the parameter set.
+  List<({String name, String type})> _useCaseFields(DiBootstrapSpec spec) =>
+      <({String name, String type})>[
+        for (final useCase in spec.durableUseCases)
+          (name: useCase.fieldName, type: useCase.useCaseClassName),
+      ];
+
+  /// The full private constructor of [ZuraffaBootstrap]: one positional
+  /// formal per storage seam plus the named storage/supervisor dependencies,
+  /// binding every instance field. Used by the single-file emission and by
+  /// the state base of the split emission; the root class of the split uses
+  /// [_forwardingBootstrapCtor] instead and delegates to it.
+  Constructor _fullBootstrapCtor(DiBootstrapSpec spec, String coreVersion) =>
+      Constructor((c) {
+        c
+          ..name = '_'
+          ..requiredParameters.addAll(<Parameter>[
+            _param('container', 'ZfaContainer'),
+            _param('registry', 'ZfaTypeRegistry'),
+            // Positional initializing formals: a named parameter cannot
+            // start with `_`, and a plain named parameter assigned to a
+            // private field in the initializer list is
+            // `prefer_initializing_formals` (zuraffa_codegen#776).
+            _positionalThis('_closeStorage'),
+            _positionalThis('_closeStorageOverride'),
+            _positionalThis('_closeSyncTransport'),
+            _positionalThis('_startedModules'),
+            if (kernelShipsBackgroundSchedulerPort(coreVersion))
+              _positionalThis('_runContext'),
+          ])
+          ..optionalParameters.addAll(
+            [
+              ..._runtimeFields,
+              ..._useCaseFields(spec),
+            ].map((f) => _namedThis(f.name)),
+          )
+          ..optionalParameters.addAll(<Parameter>[
+            _namedThis('startupTaskRecoveryResults'),
+            _namedThis('startupReport'),
+            _namedThis('syncTransport'),
+            _namedThis('cachePolicy'),
+            _namedThis('drainTimeout'),
+            if (kernelShipsModuleContract(coreVersion))
+              _namedThis('failureClassifier'),
+            if (kernelShipsBackgroundSchedulerPort(coreVersion))
+              _namedThis('backgroundScheduler'),
+          ])
+          ..initializers.addAll(const <Code>[
+            Code('_container = container'),
+            Code('_registry = registry'),
+          ]);
+      });
+
+  /// The root class's constructor of the split emission: the same parameters
+  /// as [_fullBootstrapCtor], but plain (no `this.` formals — the fields live
+  /// on [_BootstrapState]) and forwarding every one of them to the base. Built
+  /// by copying the full constructor's parameters, so the single-file and
+  /// split emissions cannot drift on the parameter set.
+  Constructor _forwardingBootstrapCtor(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) {
+    final full = _fullBootstrapCtor(spec, coreVersion);
+    final positionalNames = full.requiredParameters
+        .map((p) => p.name)
+        .join(', ');
+    final namedArgs = full.optionalParameters
+        .map((p) => '${p.name}: ${p.name}')
+        .join(', ');
+    return Constructor((c) {
+      c
+        ..name = '_'
+        ..requiredParameters.addAll(
+          full.requiredParameters.map(
+            (p) => Parameter(
+              (pr) => pr
+                ..name = p.name
+                ..type = p.type,
+            ),
+          ),
+        )
+        ..optionalParameters.addAll(
+          full.optionalParameters.map(
+            (p) => Parameter(
+              (pr) => pr
+                ..name = p.name
+                ..type = p.type
+                ..named = true
+                ..required = p.required
+                ..defaultTo = p.defaultTo,
+            ),
+          ),
+        )
+        ..initializers.addAll(<Code>[
+          Code('super._($positionalNames, $namedArgs)'),
+        ]);
+    });
+  }
+
+  /// The methods of [ZuraffaBootstrap] in the ORIGINAL single-file emission
+  /// order: the static `run` and registry check, then the instance methods,
+  /// then the private static helpers, then dispose. Preserved verbatim so
+  /// [_buildClass] stays byte-identical to the pre-#1878 single file; the
+  /// split emission regroups them into [_staticBootstrapMethods] and
+  /// [_instanceBootstrapMethods] for the root class and the mixin.
+  List<Method> _bootstrapMethodOrder(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) => <Method>[
+    _runMethod(spec, coreVersion),
+    _verifyTaskRegistryCompletenessMethod(spec),
+    _containerGetter(),
+    _superviseMethod(),
+    _registerUseCaseMethod(),
+    _cachePipelineMethod(),
+    _startSyncWorkerMethod(),
+    _sortModulesMethod(),
+    _moduleFailureMethod(),
+    _teardownModulesMethod(),
+    _disposeMethod(coreVersion),
+  ];
+
+  /// The static methods of [ZuraffaBootstrap] for the split root class:
+  /// the static `run` factory, the registry-completeness check and the three
+  /// private control-flow helpers. Statics cannot live in a mixin (the #1871
+  /// precedent), so they stay on the root class.
+  List<Method> _staticBootstrapMethods(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) => <Method>[
+    _runMethod(spec, coreVersion),
+    _verifyTaskRegistryCompletenessMethod(spec),
+    _sortModulesMethod(),
+    _moduleFailureMethod(),
+    _teardownModulesMethod(),
+  ];
+
+  /// The instance methods of [ZuraffaBootstrap] for the split lifecycle
+  /// mixin: the container getter, supervision, use-case registration, the
+  /// cache pipeline, the sync worker and the idempotent dispose.
+  List<Method> _instanceBootstrapMethods(String coreVersion) => <Method>[
+    _containerGetter(),
+    _superviseMethod(),
+    _registerUseCaseMethod(),
+    _cachePipelineMethod(),
+    _startSyncWorkerMethod(),
+    _disposeMethod(coreVersion),
+  ];
+
+  /// The single-file [ZuraffaBootstrap] class: the same library emission as
+  /// before the #1878 split — the static const field, the instance fields and
+  /// the full constructor on the class, then every method in the original
+  /// order. Kept as the `emitBootstrap` / app-composition view so its output
+  /// stays byte-identical.
+  Class _buildClass(DiBootstrapSpec spec, String coreVersion) => Class((b) {
+    b
+      ..name = spec.className
+      ..modifier = ClassModifier.final$
+      ..fields.addAll(<Field>[
+        _expectedTaskNamesField(spec),
+        ..._bootstrapInstanceFields(spec, coreVersion),
+      ])
+      ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
+      ..methods.addAll(_bootstrapMethodOrder(spec, coreVersion));
   });
 
   /// The emitted `ZfaContainer` class: the typed locator the bootstrap wires.
@@ -501,4 +618,116 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         ),
       ]);
   });
+
+  /// The path of the part file the split zuraffa_bootstrap root emits (#1878).
+  static const String _bootstrapPartPath =
+      'lib/src/di/zuraffa_bootstrap/lifecycle.dart';
+
+  /// The private state base of the split emission: every instance field of
+  /// [ZuraffaBootstrap] plus the full constructor that binds them. The
+  /// lifecycle mixin constrains on this base and reads its fields unqualified
+  /// (same library), and the root class stays a thin shell around its statics.
+  Class _buildStateBase(DiBootstrapSpec spec, String coreVersion) => Class((b) {
+    b
+      ..name = '_BootstrapState'
+      ..docs.add(
+        '/// The shared state of [ZuraffaBootstrap], hoisted out of the '
+        'facade so the emission splits into a root plus part files '
+        '(#1878). The lifecycle mixin constrains on this base and reads '
+        'its fields unqualified.',
+      )
+      ..fields.addAll(_bootstrapInstanceFields(spec, coreVersion))
+      ..constructors.add(_fullBootstrapCtor(spec, coreVersion));
+  });
+
+  /// The root class of the split emission: the public statics, the static
+  /// `expectedDurableTaskNames` const and a constructor that forwards to
+  /// [_BootstrapState]. The instance methods live in [_BootstrapLifecyclePart]
+  /// (a part), not here; statics cannot move into a mixin (#1871), so they
+  /// stay on the root class and the public API is unchanged.
+  Class _buildBootstrapClass(DiBootstrapSpec spec, String coreVersion) =>
+      Class((b) {
+        b
+          ..name = spec.className
+          ..modifier = ClassModifier.final$
+          ..extend = refer('_BootstrapState')
+          ..mixins.add(refer('_BootstrapLifecyclePart'))
+          ..fields.addAll(<Field>[_expectedTaskNamesField(spec)])
+          ..constructors.add(_forwardingBootstrapCtor(spec, coreVersion))
+          ..methods.addAll(_staticBootstrapMethods(spec, coreVersion));
+      });
+
+  /// The lifecycle mixin of the split emission: the six instance methods of
+  /// [ZuraffaBootstrap], constrained on the state base so they read its
+  /// private fields unqualified. None of them overrides a base member, so no
+  /// `override` annotation is needed (the #1871 storage mixins strip one
+  /// because they implement interfaces; these do not).
+  Mixin _buildLifecycleMixin(String coreVersion) => Mixin(
+    (m) => m
+      ..name = '_BootstrapLifecyclePart'
+      ..on = refer('_BootstrapState')
+      ..docs.add(
+        '/// The instance members of [ZuraffaBootstrap] that are not '
+        'static: the container getter, supervision, use-case '
+        'registration, the cache pipeline, the sync worker and the '
+        'idempotent dispose (#1878).',
+      )
+      ..methods.addAll(_instanceBootstrapMethods(coreVersion)),
+  );
+
+  /// The two libraries of the split zuraffa_bootstrap emission: the root
+  /// (`lib/src/di/zuraffa_bootstrap.dart`) and the part
+  /// (`lib/src/di/zuraffa_bootstrap/lifecycle.dart`). The kernel module
+  /// contract and the startup report travel in the part; the container, when
+  /// the spec includes one, stays in the root beside the facade class.
+  ({Library root, Library part}) _bootstrapSplitLibraries(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) {
+    final root = Library((lib) {
+      lib.directives.addAll(_imports(spec));
+      lib.directives.add(Directive.part('zuraffa_bootstrap/lifecycle.dart'));
+      lib.body.addAll(<Spec>[
+        _buildBootstrapClass(spec, coreVersion),
+        if (spec.includeContainer) _containerClass(),
+      ]);
+    });
+    final part = Library((lib) {
+      lib.directives.add(Directive.partOf('../zuraffa_bootstrap.dart'));
+      lib.body.addAll(<Spec>[
+        _buildStateBase(spec, coreVersion),
+        _buildLifecycleMixin(coreVersion),
+        if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
+        _startupReportClass(),
+      ]);
+    });
+    return (root: root, part: part);
+  }
+
+  /// Emits the split zuraffa_bootstrap as root + part files, each carrying
+  /// the proof.v2 header (#1878). This replaces the single-file emission on
+  /// the `emit` (package/self-host) path — the path `arrrrny/zuraffa` re-emits
+  /// and the self-host verify byte-locks. `emitBootstrap` keeps the merged
+  /// single file for app composition and the existing unit tests; the split
+  /// is the canonical package emission and the two are the pure move of each
+  /// other.
+  Map<String, String> emitBootstrapFiles(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) {
+    final libs = _bootstrapSplitLibraries(spec, coreVersion);
+    final formatter = DartFormatter(
+      languageVersion: DartFormatter.latestLanguageVersion,
+    );
+    String render(Library lib) =>
+        formatter.format(CodeBuilderFactory.emit(lib));
+    final header =
+        '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+        '// proof.v2 | package:zuraffa | layer:3 | '
+        'source:zuraffa_core@$coreVersion';
+    return <String, String>{
+      'lib/src/di/zuraffa_bootstrap.dart': '$header\n\n${render(libs.root)}',
+      _bootstrapPartPath: '$header\n\n${render(libs.part)}',
+    };
+  }
 }
