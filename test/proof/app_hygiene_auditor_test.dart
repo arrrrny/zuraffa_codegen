@@ -1116,6 +1116,42 @@ void main(String prefix) {
         contains('outside the generated zfa_xray.dart seam'),
       );
     });
+
+    test('a part of the seam is inside the seam (#1869 registrar split)', () {
+      // #1869 split the single-file seam into a root plus part files; the
+      // registrar holds the extension registrations. ZFA020 grades the whole
+      // seam library, so a file that `part of`s the seam is inside it exactly
+      // as the root is — only the root file used to count.
+      appWith({
+        seamPath: '''
+import 'dart:developer' as developer;
+
+part 'zfa_xray/registrar.dart';
+
+_ZfaXrayState? _state;
+
+void zfaXrayInstall(Object store) {
+  assert(() {
+    _state = _ZfaXrayState(store);
+    return true;
+  }());
+}
+''',
+        'lib/src/xray/zfa_xray/registrar.dart': '''
+part of '../zfa_xray.dart';
+
+void zfaXrayRegister() {
+  assert(() {
+    developer.registerExtension('ext.zuraffa.describe', (m, p) async {
+      return developer.ServiceExtensionResponse.result('{}');
+    });
+    return true;
+  }());
+}
+''',
+      });
+      expect(audit(), isEmpty);
+    });
   });
 
   test('findings are ordered by (filePath, line, column, code)', () {
