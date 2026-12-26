@@ -246,6 +246,9 @@
     <file>lib/src/app/xray_extension_registrar_emitter.dart</file>
     <file>lib/tdd_verify_models.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart</file>
+    <file>lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart</file>
+    <file>lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart</file>
+    <file>lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
