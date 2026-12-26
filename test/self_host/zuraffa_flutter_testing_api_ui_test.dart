@@ -7,7 +7,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The extension-backed UI plane: every operation is one `ext.zuraffa.*`
 /// request, and a wait that does not settle reports the live state.
 void main() {
-  final api = emitTesting()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
 
   group('ZfaE2eExtensionUi', () {
     test('reads the tree and diffs against the last one', () {

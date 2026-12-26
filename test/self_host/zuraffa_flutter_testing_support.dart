@@ -15,3 +15,10 @@ Map<String, String> emitTesting([Manifest manifest = testingManifest]) => {
   for (final op in const ZuraffaFlutterTestingEmitter().emit(manifest))
     op.path: op.content!,
 };
+
+/// The reassembled single E2E facade — the whole testing API, lossless from
+/// the parent+parts split (#1865). Content assertions read this so they stay
+/// valid across the split; the split structure and bytes are pinned by
+/// zuraffa_flutter_testing_test and the emit golden.
+String emitTestingSingle() =>
+    ZuraffaFlutterTestingEmitter().apiSingleSource(testingManifest.coreVersion);
