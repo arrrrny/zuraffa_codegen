@@ -34,7 +34,12 @@ void main() {
       expect(paths, <String>[
         'lib/src/di/zfa_container.dart',
         'lib/src/di/zuraffa_bootstrap.dart',
+        // The jsonl backend emits as a root + part files (#1871); the parts
+        // sit in their own subdirectory and sort between the root and sqlite.
         'lib/src/infrastructure/durable/jsonl_durable_storage.dart',
+        'lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart',
+        'lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart',
+        'lib/src/infrastructure/durable/jsonl_durable_storage/wal_and_idempotency.dart',
         'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
       ]);
     });

@@ -78,8 +78,14 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
       if (bootstrapSpec.emitsJsonlStorage) {
-        files['$_durableDir/jsonl_durable_storage.dart'] = storage
-            .emitJsonlDurableStorage(coreVersion: coreVersion);
+        // The jsonl backend emits as a root + part files (#1871); spread the
+        // split under the durable directory so the parts sit in their own
+        // subdirectory and their `part of` resolves.
+        files.addAll(
+          storage
+              .emitJsonlDurableStorageFiles(coreVersion: coreVersion)
+              .map((key, value) => MapEntry('$_durableDir/$key', value)),
+        );
       }
       if (bootstrapSpec.emitsSqliteStorage) {
         files['$_durableDir/sqlite_durable_storage.dart'] = storage
