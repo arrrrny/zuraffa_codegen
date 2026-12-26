@@ -12,5 +12,9 @@ dependencies:
   zorphy_annotation: ^3.11.4
   zuraffa_core: '>=8.0.0-dev.1 <9.0.0'
 dev_dependencies:
+  # The local + hosted CI engine: `scripts/local_ci.sh` drives the engine and
+  # the reusable-dart caller in ci.yaml resolves `dart run zuraffa_ci:zci`
+  # from this package config.
+  zuraffa_ci: ^1.5.7
   lints: ^6.1.0
   test: ^1.25.0
