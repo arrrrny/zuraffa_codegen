@@ -207,10 +207,19 @@ class DurableDdaPlugin extends DdaPlugin {
     final phases = <DurablePhase>[];
     UseCaseDurableGuardSpec? durableGuard;
     String? guardedPhase;
+    // The task input type is the first phase's input type; a phase that
+    // declares the original input as an extra leading parameter is recognised
+    // against it (issue #1861).
+    final phaseMethods = node.methods
+        .where((method) => method.annotation('ZfaPhase') != null)
+        .toList();
+    final taskInputType = phaseMethods.isEmpty
+        ? null
+        : phaseMethods.first.parameters.first.type;
     for (final method in node.methods) {
       final phaseAnnotation = method.annotation('ZfaPhase');
       if (phaseAnnotation == null) continue;
-      final phase = _readPhase(node, method, phaseAnnotation);
+      final phase = _readPhase(node, method, phaseAnnotation, taskInputType);
       final guard = _readGuard(phase.name, phaseAnnotation);
       if (guard != null) {
         if (durableGuard != null) {
