@@ -28,7 +28,7 @@ void main() {
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
           'lib/src/persistence/persistent_store_adapter.dart',
-          'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart',
+          'lib/src/persistence/persistent_store_adapter/store_internals.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
         ]);
       },
@@ -1963,13 +1963,13 @@ bool _carriesAdapterSurface(String path) =>
     path.endsWith('persistent_store_adapter.dart');
 
 /// The adapter as one logical file: the split root plus its
-/// `queries_and_sync.dart` part folded into the root entry, so a content
-/// assertion sees the whole shared adapter (zuraffa_codegen#1866). The part
+/// `store_internals.dart` part folded into the root entry, so a content
+/// assertion sees the whole shared adapter (zuraffa_codegen#2598). The part
 /// entry is removed (folded in); every other file is untouched.
 List<FileOperation> _foldedAdapter(List<FileOperation> ops) {
   const root = 'lib/src/persistence/persistent_store_adapter.dart';
   const part =
-      'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart';
+      'lib/src/persistence/persistent_store_adapter/store_internals.dart';
   final rootOp = ops.firstWhere((o) => o.path == root);
   final partOp = ops.where((o) => o.path == part).firstOrNull;
   final folded = <FileOperation>[];

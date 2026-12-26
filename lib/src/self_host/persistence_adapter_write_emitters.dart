@@ -285,6 +285,10 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       '        try {\n'
       '          await _flush(value);\n'
       '        } on Object catch (error, stackTrace) {\n'
+      '          // Reconcile the mirror to the durable rows and notify\n'
+      '          // watchers before answering the failure (zuraffa_codegen#1912).\n'
+      '          _reconcileMirrorToDurable();\n'
+      '          _notify();\n'
       '          return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '            AppFailure.storage(\n'
       '              message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
@@ -339,6 +343,47 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '    entry.key,\n'
         '    _store.registry.require(entry.typeName).toWire(entity),\n'
         '  );\n'
+        '}',
+      ),
+  );
+
+  /// Reconciles the in-memory mirror to the durable rows for this adapter's
+  /// entity type: re-reads the driver's rows and re-mirrors them, so entries
+  /// that already flushed stay and entries that did not revert. Best effort —
+  /// the caller still answers the batch failure it saw (zuraffa_codegen#1912).
+  Method reconcileMirrorToDurableMethod() => Method(
+    (m) => m
+      ..name = '_reconcileMirrorToDurable'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// Reconciles the mirror to the durable rows for this entity type:\n'
+        '/// re-reads the driver and re-mirrors them, keeping flushed entries\n'
+        '/// and reverting un-flushed ones. Best effort.',
+      )
+      ..body = Code(
+        'try {\n'
+        '  final durable = <T>[];\n'
+        '  final durableKeys = <Object>{};\n'
+        '  for (final raw in await _rows.rows(_descriptor.typeName)) {\n'
+        '    final decoded = await _store.decode<T>(\n'
+        '      _descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '    if (decoded case Ok(: final value)) {\n'
+        '      durable.add(value);\n'
+        '      durableKeys.add(_descriptor.zfaPrincipalKeyOf(value));\n'
+        '    }\n'
+        '  }\n'
+        '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
+        '    final key = _descriptor.zfaPrincipalKeyOf(stale);\n'
+        '    if (!durableKeys.contains(key)) {\n'
+        '      _store.delete<T>(_descriptor, key);\n'
+        '    }\n'
+        '  }\n'
+        '  for (final entity in durable) {\n'
+        '    _store.upsert<T>(_descriptor, entity);\n'
+        '  }\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: the caller still answers the batch failure it saw.\n'
         '}',
       ),
   );
