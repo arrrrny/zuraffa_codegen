@@ -851,6 +851,186 @@ void main() {
       },
     );
   });
+  group('sqlite split emission (#1864/#1868)', () {
+    late Map<String, String> split;
+    late Directory tempRoot;
+
+    setUpAll(() async {
+      split = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      tempRoot = await Directory.systemTemp.createTemp(
+        'zuraffa_durable_split_gate_',
+      );
+    });
+
+    tearDownAll(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+
+    test('emits a root + 3 part files, each <=600 LOC, with the split '
+        'structure (root parts/base/facade, parts mixins on the base, no '
+        'statics in a part, correct part-of)', () {
+      expect(
+        split.keys,
+        orderedEquals(<String>[
+          'sqlite_durable_storage.dart',
+          'sqlite_durable_storage/task_records.dart',
+          'sqlite_durable_storage/wal_and_idempotency.dart',
+          'sqlite_durable_storage/sync_outbox.dart',
+        ]),
+      );
+      for (final entry in split.entries) {
+        // The hard gate: every emitted sqlite file <=600 LOC (#1864).
+        expect(
+          entry.value.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: '${entry.key} exceeds 600 LOC',
+        );
+      }
+      final root = split['sqlite_durable_storage.dart']!;
+      expect(
+        root,
+        contains("part 'sqlite_durable_storage/task_records.dart';"),
+      );
+      expect(
+        root,
+        contains("part 'sqlite_durable_storage/wal_and_idempotency.dart';"),
+      );
+      expect(root, contains("part 'sqlite_durable_storage/sync_outbox.dart';"));
+      expect(root, contains('class _SqliteDurableStorageBase'));
+      expect(root, contains('class SqliteDurableStorage'));
+      expect(
+        root,
+        contains('with _Helpers, _JournalWalPart, _TaskPart, _OutboxPart'),
+      );
+      expect(root, contains('static Future<SqliteDurableStorage> open'));
+      expect(root, contains('Future<void> close'));
+      expect(root, contains('Database get database'));
+      // The root is a thin facade: it CALLS the engine primitives (open
+      // drives migration) but does not DEFINE them — those live in the
+      // `_Helpers` mixin (task_records.dart).
+      expect(root, contains('storage._migrate();'));
+      expect(
+        split['sqlite_durable_storage/task_records.dart'],
+        contains('void _migrate() {'),
+      );
+      expect(
+        split['sqlite_durable_storage/task_records.dart'],
+        contains('_serialized<'),
+      );
+
+      for (final path in <String>[
+        'sqlite_durable_storage/task_records.dart',
+        'sqlite_durable_storage/wal_and_idempotency.dart',
+        'sqlite_durable_storage/sync_outbox.dart',
+      ]) {
+        final part = split[path]!;
+        expect(
+          part,
+          contains("part of '../sqlite_durable_storage.dart'"),
+          reason: path,
+        );
+        expect(part, contains('mixin _'), reason: path);
+        // A part never holds `static` (the arbiter statics became top-level
+        // functions in sync_outbox, which are not `static`).
+        expect(part, isNot(contains('static ')), reason: path);
+      }
+      // Mixin chaining: `_Helpers` anchors on the state base; the task/outbox
+      // mixins chain onto the WAL part so they reach the append path, and the
+      // WAL part chains onto `_Helpers` (the primitives it calls).
+      expect(
+        split['sqlite_durable_storage/task_records.dart'],
+        contains('mixin _Helpers on _SqliteDurableStorageBase'),
+      );
+      expect(
+        split['sqlite_durable_storage/task_records.dart'],
+        contains('mixin _TaskPart on _JournalWalPart'),
+      );
+      expect(
+        split['sqlite_durable_storage/wal_and_idempotency.dart'],
+        contains('mixin _JournalWalPart on _Helpers'),
+      );
+      expect(
+        split['sqlite_durable_storage/sync_outbox.dart'],
+        contains('mixin _OutboxPart on _JournalWalPart'),
+      );
+      // The arbiter statics are top-level functions (not static methods) in
+      // sync_outbox.dart.
+      expect(
+        split['sqlite_durable_storage/sync_outbox.dart'],
+        contains('Future<ServerSocket> _acquireOwner('),
+      );
+      // The constants are instance finals on the base (in the root), not
+      // top-level consts and not statics.
+      expect(root, contains('final int _schemaVersion = 1;'));
+      expect(root, isNot(contains('static const int _schemaVersion')));
+    });
+
+    test('the split root exposes the same public API as the single-file '
+        'emission (zero public API / import-path change)', () {
+      final single = const DurableStorageFactory().emitSqliteDurableStorage();
+      final splitApi = _splitPublicMemberNames(split);
+      final singleApi = _classPublicMemberNames(single, 'SqliteDurableStorage');
+      expect(
+        splitApi.toList()..sort(),
+        equals(singleApi.toList()..sort()),
+        reason:
+            'the split changed the public API of SqliteDurableStorage\n'
+            'only-in-split: ${splitApi.difference(singleApi)}\n'
+            'only-in-single: ${singleApi.difference(splitApi)}',
+      );
+      // No import-path change: the root still imports the same URIs as the
+      // single file.
+      final singleImports = _importUris(single);
+      final splitImports = _importUris(split['sqlite_durable_storage.dart']!);
+      expect(splitImports, orderedEquals(singleImports));
+    });
+
+    test(
+      'the split materializes, analyzes --fatal-infos clean, and passes the '
+      'runtime conformance + crash-recovery suites',
+      timeout: const Timeout(Duration(minutes: 5)),
+      () async {
+        await _materializeSplitSandbox(tempRoot);
+        // Static: the split root + parts analyze clean under --fatal-infos.
+        final analyzeResult = await Process.run(Platform.resolvedExecutable, [
+          'analyze',
+          '--fatal-infos',
+          'lib/',
+        ], workingDirectory: tempRoot.path);
+        expect(
+          analyzeResult.exitCode,
+          0,
+          reason:
+              'split analyze --fatal-infos failed:\n'
+              'STDOUT:\n${analyzeResult.stdout}\nSTDERR:\n${analyzeResult.stderr}',
+        );
+        // Dynamic: the same conformance harness against the split root.
+        final runnerTestFile = File(
+          p.join(tempRoot.path, 'test', 'emitted_split_runtime_gate_test.dart'),
+        );
+        await runnerTestFile.create(recursive: true);
+        await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
+        final testResult = await Process.run(
+          Platform.resolvedExecutable,
+          <String>[
+            'test',
+            '--reporter=expanded',
+            'test/emitted_split_runtime_gate_test.dart',
+          ],
+          workingDirectory: tempRoot.path,
+        );
+        expect(
+          testResult.exitCode,
+          0,
+          reason:
+              'split runtime conformance failed:\n'
+              'STDOUT:\n${testResult.stdout}\nSTDERR:\n${testResult.stderr}',
+        );
+      },
+    );
+  });
 }
 
 /// Resolves [packageName]'s root directory from this package's resolved
@@ -3351,4 +3531,61 @@ List<String> _importUris(String source) {
     ).allMatches(source))
       m.group(1)!,
   ];
+}
+Future<void> _materializeSplitSandbox(Directory tempRoot) async {
+  final coreRoot = _resolvedPackageRoot('zuraffa_core');
+  if (coreRoot == null) {
+    throw StateError(
+      'zuraffa_core package root not resolvable from the sandbox',
+    );
+  }
+  final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
+  if (annotationRoot == null) {
+    throw StateError('zorphy_annotation package root not resolvable');
+  }
+  final libDir = Directory(p.join(tempRoot.path, 'lib'));
+  await libDir.create(recursive: true);
+  await File(p.join(libDir.path, 'jsonl_durable_storage.dart'))
+      .writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
+  for (final entry
+      in const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles()
+          .entries) {
+    final f = File(p.join(libDir.path, entry.key));
+    await f.parent.create(recursive: true);
+    await f.writeAsString(entry.value);
+  }
+  await File(p.join(tempRoot.path, 'pubspec.yaml')).writeAsString(
+    'name: zfa_durable_storage_gate\n'
+    'publish_to: none\n'
+    'environment:\n'
+    "  sdk: '>=3.9.0 <4.0.0'\n"
+    'dependencies:\n'
+    '  meta: any\n'
+    '  sqlite3: ^3.0.0\n'
+    '  test: any\n'
+    '  zorphy: any\n'
+    '  zorphy_annotation: any\n'
+    '  zuraffa_core: any\n'
+    'dependency_overrides:\n'
+    '  zuraffa_core:\n'
+    '    path: ${coreRoot.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${annotationRoot.path}\n',
+  );
+  final pubGet = await Process.run(
+    Platform.resolvedExecutable,
+    <String>['pub', 'get'],
+    workingDirectory: tempRoot.path,
+    environment: {
+      if (Platform.environment['PUB_CACHE'] case final pubCache?
+          when pubCache.isNotEmpty)
+        'PUB_CACHE': pubCache,
+    },
+  );
+  if (pubGet.exitCode != 0) {
+    throw StateError(
+      'dart pub get failed in the split sandbox:\n${pubGet.stderr}',
+    );
+  }
 }

@@ -282,7 +282,7 @@ final class ZuraffaPackageEmitter {
             )
             // A `part of` file is internal to its root library, not a standalone
             // module — exporting it from the barrel would re-export part
-            // internals (issue #1871: the jsonl split's part files).
+// internals (issues #1868/#1871: the sqlite and jsonl split's part files).
             .where((rel) => !_isPartOf(emittedFiles['lib/$rel']))
             .toList()
           ..sort();

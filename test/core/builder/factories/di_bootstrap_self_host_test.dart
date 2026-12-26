@@ -41,6 +41,9 @@ void main() {
         'lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart',
         'lib/src/infrastructure/durable/jsonl_durable_storage/wal_and_idempotency.dart',
         'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
+        'lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart',
+        'lib/src/infrastructure/durable/sqlite_durable_storage/task_records.dart',
+        'lib/src/infrastructure/durable/sqlite_durable_storage/wal_and_idempotency.dart',
       ]);
     });
 
