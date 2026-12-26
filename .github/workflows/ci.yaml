@@ -27,11 +27,18 @@ jobs:
     # manifest-check and the plain test, delegated to the pinned reusable
     # workflow. The caller declares zuraffa_ci ^1.5.7 in dev_dependencies so
     # `dart run zuraffa_ci:zci` resolves from this package config — the
-    # reusable workflow's contract — and the workflow is pinned to the v1.5.7
-    # commit so the standard gate cannot drift.
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
+    # reusable workflow's contract. Pinned to the #224 fix
+    # (arrrrny/zuraffa_ci#237, commit f86164b3176f4ecebf749712eba3acc18aa26742)
+    # rather than v1.5.7: v1.5.7 hardcodes a 20-minute test cap that kills this
+    # package's full suite, and the fix adds the configurable test-timeout and
+    # coverage-min inputs. test-timeout 300 matches the repo's full-suite budget
+    # (~240m at -j 2). The coverage floor and the pr-coverage artifact feeding
+    # mutation-pr stay in the repo `coverage` job below.
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@f86164b3176f4ecebf749712eba3acc18aa26742
     with:
       manifest-profile: kernel
+      test-timeout: 300
+      test-concurrency: 2
 
   coverage:
     # The repo-specific full-suite + line-coverage floor gate, kept: the
