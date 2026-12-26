@@ -73,6 +73,26 @@ final class DurableStorageFactory {
   String emitJsonlDurableStorage({String coreVersion = 'unversioned'}) =>
       emit(DurableStorageBackend.jsonl, coreVersion: coreVersion);
 
+  /// Emits the jsonl backend as a library root + part files (issue #1871).
+  ///
+  /// The root carries the proof.v2 header, the imports, the part directives,
+  /// the private state base and the `JsonlDurableStorage` facade (`open`/
+  /// `close`). Each part file carries one domain group as a private mixin over
+  /// that base, and the single-owner arbiter statics become top-level
+  /// functions. Every emitted file is `<= 600` LOC (target 200-500) and the
+  /// public API is unchanged: `JsonlDurableStorage` stays the exported class
+  /// with the same members, so this is a pure move. The relative keys are
+  /// root-first, to be joined onto the emission directory by the caller. The
+  /// single-file emission (`emitJsonlDurableStorage`) stays for the legacy
+  /// path and for the bootstrap embedding.
+  ///
+  /// The split lives in the `_DurableStorageJsonlSplitEmitters` extension so
+  /// the method groups stay reachable from one place; this entry point is the
+  /// factory's public face of it.
+  Map<String, String> emitJsonlDurableStorageFiles({
+    String coreVersion = 'unversioned',
+  }) => _buildJsonlSplitFiles(coreVersion);
+
   /// Emits `sqlite_durable_storage.dart` — the table-partitioned backend.
   String emitSqliteDurableStorage({String coreVersion = 'unversioned'}) =>
       emit(DurableStorageBackend.sqlite, coreVersion: coreVersion);

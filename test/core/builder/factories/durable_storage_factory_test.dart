@@ -641,8 +641,216 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // Issue #1864 / #1868: the sqlite emission as a root + <=600-LOC part files.
+  // Issue #1871: the jsonl emission as a root + <=600-LOC part files.
   // ---------------------------------------------------------------------------
+  group('jsonl split emission (#1871)', () {
+    late Map<String, String> split;
+    late Directory tempRoot;
+
+    setUpAll(() async {
+      split = const DurableStorageFactory().emitJsonlDurableStorageFiles();
+      tempRoot = await Directory.systemTemp.createTemp(
+        'zuraffa_jsonl_split_gate_',
+      );
+    });
+
+    tearDownAll(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+
+    test('emits a root + 3 part files, each <=600 LOC, with the split '
+        'structure (root parts/base/facade, parts mixins on the base, no '
+        'statics in a part, correct part-of)', () {
+      expect(
+        split.keys,
+        orderedEquals(<String>[
+          'jsonl_durable_storage.dart',
+          'jsonl_durable_storage/task_records.dart',
+          'jsonl_durable_storage/wal_and_idempotency.dart',
+          'jsonl_durable_storage/sync_outbox.dart',
+        ]),
+      );
+      for (final entry in split.entries) {
+        // The hard gate: every emitted jsonl file <=600 LOC (#1871).
+        expect(
+          entry.value.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: '${entry.key} exceeds 600 LOC',
+        );
+      }
+      final root = split['jsonl_durable_storage.dart']!;
+      expect(root, contains("part 'jsonl_durable_storage/task_records.dart';"));
+      expect(
+        root,
+        contains("part 'jsonl_durable_storage/wal_and_idempotency.dart';"),
+      );
+      expect(root, contains("part 'jsonl_durable_storage/sync_outbox.dart';"));
+      expect(root, contains('class _JsonlDurableStorageBase'));
+      expect(root, contains('class JsonlDurableStorage'));
+      expect(
+        root,
+        contains(
+          'with _JsonlHelpers, _JsonlJournalWalPart, _JsonlTaskPart, '
+          '_JsonlOutboxPart',
+        ),
+      );
+      expect(root, contains('static Future<JsonlDurableStorage> open'));
+      expect(root, contains('Future<void> close'));
+      // The root is a thin facade: it CALLS the engine primitives (open
+      // drives the replay) but does not DEFINE them — those live in the mixins.
+      expect(root, contains('await storage._replay();'));
+      // The former static `_cursorRecordId` is an instance final on the base,
+      // not a static const.
+      expect(root, contains("final String _cursorRecordId = 'pull';"));
+      expect(root, isNot(contains('static const String _cursorRecordId')));
+      // The jsonl-only fields hoisted onto the base.
+      expect(root, contains('late final File _file;'));
+      expect(root, contains('int _inFlight = 0;'));
+
+      for (final path in <String>[
+        'jsonl_durable_storage/task_records.dart',
+        'jsonl_durable_storage/wal_and_idempotency.dart',
+        'jsonl_durable_storage/sync_outbox.dart',
+      ]) {
+        final part = split[path]!;
+        expect(
+          part,
+          contains("part of '../jsonl_durable_storage.dart'"),
+          reason: path,
+        );
+        expect(part, contains('mixin _'), reason: path);
+        // A part never holds `static` (the arbiter statics became top-level
+        // functions in sync_outbox, which are not `static`).
+        expect(part, isNot(contains('static ')), reason: path);
+      }
+      // Mixin chaining: `_JsonlHelpers` anchors on the state base; the task
+      // mixin chains onto the WAL part, the WAL part chains onto `_JsonlHelpers`,
+      // and the outbox part chains onto the WAL part.
+      expect(
+        split['jsonl_durable_storage/task_records.dart'],
+        contains('mixin _JsonlHelpers on _JsonlDurableStorageBase'),
+      );
+      expect(
+        split['jsonl_durable_storage/task_records.dart'],
+        contains('mixin _JsonlTaskPart on _JsonlJournalWalPart'),
+      );
+      expect(
+        split['jsonl_durable_storage/wal_and_idempotency.dart'],
+        contains('mixin _JsonlJournalWalPart on _JsonlHelpers'),
+      );
+      expect(
+        split['jsonl_durable_storage/sync_outbox.dart'],
+        contains('mixin _JsonlOutboxPart on _JsonlJournalWalPart'),
+      );
+      // Bucket placement: the WAL path lives in the journal part, the task
+      // CRUD/claims in the task part, the outbox + cursor in the outbox part.
+      expect(
+        split['jsonl_durable_storage/wal_and_idempotency.dart'],
+        contains('Future<void> _replay()'),
+      );
+      expect(
+        split['jsonl_durable_storage/wal_and_idempotency.dart'],
+        contains('Future<void> _append('),
+      );
+      expect(
+        split['jsonl_durable_storage/task_records.dart'],
+        contains('Future<bool> tryAcquire('),
+      );
+      expect(
+        split['jsonl_durable_storage/task_records.dart'],
+        contains('void _leaveInFlight()'),
+      );
+      expect(
+        split['jsonl_durable_storage/sync_outbox.dart'],
+        contains('Future<String?> loadCursor()'),
+      );
+      // The arbiter/envelope statics are top-level functions in sync_outbox,
+      // not static methods and not in a part.
+      expect(
+        split['jsonl_durable_storage/sync_outbox.dart'],
+        contains('Future<ServerSocket> _acquireOwner('),
+      );
+      expect(
+        split['jsonl_durable_storage/sync_outbox.dart'],
+        contains('String _encodeEnvelope('),
+      );
+      expect(
+        split['jsonl_durable_storage/sync_outbox.dart'],
+        isNot(contains('static Future<ServerSocket> _acquireOwner')),
+      );
+    });
+
+    test('the split root exposes the same public API as the single-file '
+        'emission (zero public API / import-path change)', () {
+      final single = const DurableStorageFactory().emitJsonlDurableStorage();
+      final splitApi = _splitPublicMemberNames(split);
+      final singleApi = _classPublicMemberNames(single, 'JsonlDurableStorage');
+      expect(
+        splitApi.toList()..sort(),
+        equals(singleApi.toList()..sort()),
+        reason:
+            'the split changed the public API of JsonlDurableStorage\n'
+            'only-in-split: ${splitApi.difference(singleApi)}\n'
+            'only-in-single: ${singleApi.difference(splitApi)}',
+      );
+      // No import-path change: the root still imports the same URIs as the
+      // single file.
+      expect(
+        _importUris(split['jsonl_durable_storage.dart']!),
+        orderedEquals(_importUris(single)),
+      );
+    });
+
+    test(
+      'the split materializes, analyzes --fatal-infos clean, and passes the '
+      'runtime conformance + crash-recovery suite',
+      timeout: const Timeout(Duration(minutes: 5)),
+      () async {
+        await _materializeJsonlSplitSandbox(tempRoot);
+        // Static: the split root + parts analyze clean under --fatal-infos.
+        final analyzeResult = await Process.run(Platform.resolvedExecutable, [
+          'analyze',
+          '--fatal-infos',
+          'lib/',
+        ], workingDirectory: tempRoot.path);
+        expect(
+          analyzeResult.exitCode,
+          0,
+          reason:
+              'split analyze --fatal-infos failed:\n'
+              'STDOUT:\n${analyzeResult.stdout}\n'
+              'STDERR:\n${analyzeResult.stderr}',
+        );
+        // Dynamic: the same conformance harness against the split root.
+        final runnerTestFile = File(
+          p.join(tempRoot.path, 'test', 'emitted_split_runtime_gate_test.dart'),
+        );
+        await runnerTestFile.create(recursive: true);
+        await runnerTestFile.writeAsString(
+          _buildJsonlSplitRuntimeHarnessSource(),
+        );
+        final testResult = await Process.run(
+          Platform.resolvedExecutable,
+          <String>[
+            'test',
+            '--reporter=expanded',
+            'test/emitted_split_runtime_gate_test.dart',
+          ],
+          workingDirectory: tempRoot.path,
+        );
+        expect(
+          testResult.exitCode,
+          0,
+          reason:
+              'split runtime conformance failed:\n'
+              'STDOUT:\n${testResult.stdout}\n'
+              'STDERR:\n${testResult.stderr}',
+        );
+      },
+    );
+  });
   group('sqlite split emission (#1864/#1868)', () {
     late Map<String, String> split;
     late Directory tempRoot;
@@ -914,128 +1122,6 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
   if (pubGet.exitCode != 0) {
     throw StateError('dart pub get failed in the sandbox:\n${pubGet.stderr}');
   }
-}
-
-/// Materializes a sandbox with the jsonl single file + the sqlite SPLIT (root
-/// + 3 parts) into `lib/`, writes the gate pubspec and runs `pub get`.
-Future<void> _materializeSplitSandbox(Directory tempRoot) async {
-  final coreRoot = _resolvedPackageRoot('zuraffa_core');
-  if (coreRoot == null) {
-    throw StateError(
-      'zuraffa_core package root not resolvable from the sandbox',
-    );
-  }
-  final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
-  if (annotationRoot == null) {
-    throw StateError('zorphy_annotation package root not resolvable');
-  }
-  final libDir = Directory(p.join(tempRoot.path, 'lib'));
-  await libDir.create(recursive: true);
-  await File(p.join(libDir.path, 'jsonl_durable_storage.dart'))
-      .writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
-  for (final entry
-      in const DurableStorageFactory()
-          .emitSqliteDurableStorageFiles()
-          .entries) {
-    final f = File(p.join(libDir.path, entry.key));
-    await f.parent.create(recursive: true);
-    await f.writeAsString(entry.value);
-  }
-  await File(p.join(tempRoot.path, 'pubspec.yaml')).writeAsString(
-    'name: zfa_durable_storage_gate\n'
-    'publish_to: none\n'
-    'environment:\n'
-    "  sdk: '>=3.9.0 <4.0.0'\n"
-    'dependencies:\n'
-    '  meta: any\n'
-    '  sqlite3: ^3.0.0\n'
-    '  test: any\n'
-    '  zorphy: any\n'
-    '  zorphy_annotation: any\n'
-    '  zuraffa_core: any\n'
-    'dependency_overrides:\n'
-    '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n'
-    '  zorphy_annotation:\n'
-    '    path: ${annotationRoot.path}\n',
-  );
-  final pubGet = await Process.run(
-    Platform.resolvedExecutable,
-    <String>['pub', 'get'],
-    workingDirectory: tempRoot.path,
-    environment: {
-      if (Platform.environment['PUB_CACHE'] case final pubCache?
-          when pubCache.isNotEmpty)
-        'PUB_CACHE': pubCache,
-    },
-  );
-  if (pubGet.exitCode != 0) {
-    throw StateError(
-      'dart pub get failed in the split sandbox:\n${pubGet.stderr}',
-    );
-  }
-}
-
-/// The public member names of [className] in [source] (single-file emission).
-Set<String> _classPublicMemberNames(String source, String className) {
-  final unit = parseString(content: source, path: 'lib.dart').unit;
-  final cls = _findClass(unit, className);
-  return _memberPublicNames(cls.body.members);
-}
-
-/// The public member names of `SqliteDurableStorage` across the split
-/// emission: the root class's own members plus the public members of its three
-/// mixins (which carry the moved API).
-Set<String> _splitPublicMemberNames(Map<String, String> files) {
-  final names = <String>{
-    ..._classPublicMemberNames(
-      files['sqlite_durable_storage.dart']!,
-      'SqliteDurableStorage',
-    ),
-  };
-  for (final path in <String>[
-    'sqlite_durable_storage/task_records.dart',
-    'sqlite_durable_storage/wal_and_idempotency.dart',
-    'sqlite_durable_storage/sync_outbox.dart',
-  ]) {
-    final unit = parseString(content: files[path]!, path: path).unit;
-    for (final decl in unit.declarations.whereType<MixinDeclaration>()) {
-      names.addAll(_memberPublicNames(decl.body.members));
-    }
-  }
-  return names;
-}
-
-/// The class declaration named [className] in [unit], or throws.
-ClassDeclaration _findClass(CompilationUnit unit, String className) => unit
-    .declarations
-    .whereType<ClassDeclaration>()
-    .firstWhere((c) => c.namePart.typeName.lexeme == className);
-
-/// The public (non-underscore) member names of a class/mixin member list.
-Set<String> _memberPublicNames(List<ClassMember> members) {
-  final names = <String>{};
-  for (final m in members) {
-    if (m is MethodDeclaration) {
-      if (!m.name.lexeme.startsWith('_')) names.add(m.name.lexeme);
-    } else if (m is FieldDeclaration) {
-      for (final v in m.fields.variables) {
-        if (!v.name.lexeme.startsWith('_')) names.add(v.name.lexeme);
-      }
-    }
-  }
-  return names;
-}
-
-/// The import URIs in [source], in order (regex over the formatted emission).
-List<String> _importUris(String source) {
-  return <String>[
-    for (final m in RegExp(
-      r"^import '([^']+)';",
-      multiLine: true,
-    ).allMatches(source))
-      m.group(1)!,
-  ];
 }
 
 /// Self-contained Dart test harness materialized beside the emitted
@@ -3194,3 +3280,312 @@ void main() {
   }
 }
 ''';
+// ---------------------------------------------------------------------------
+// Issue #1871: jsonl split emission test helpers.
+// ---------------------------------------------------------------------------
+
+/// Materializes a sandbox with the jsonl SPLIT (root + 3 parts) into `lib/`,
+/// writes the gate pubspec and runs `pub get`.
+Future<void> _materializeJsonlSplitSandbox(Directory tempRoot) async {
+  final coreRoot = _resolvedPackageRoot('zuraffa_core');
+  if (coreRoot == null) {
+    throw StateError(
+      'zuraffa_core package root not resolvable from the sandbox',
+    );
+  }
+  final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
+  if (annotationRoot == null) {
+    throw StateError('zorphy_annotation package root not resolvable');
+  }
+  final split = const DurableStorageFactory().emitJsonlDurableStorageFiles();
+  for (final entry in split.entries) {
+    final f = File(p.join(tempRoot.path, 'lib', entry.key));
+    await f.parent.create(recursive: true);
+    await f.writeAsString(entry.value);
+  }
+  await File(p.join(tempRoot.path, 'pubspec.yaml')).writeAsString(
+    'name: zfa_jsonl_split_gate\n'
+    'publish_to: none\n'
+    'environment:\n'
+    "  sdk: '>=3.9.0 <4.0.0'\n"
+    'dependencies:\n'
+    '  meta: any\n'
+    '  test: any\n'
+    '  zorphy: any\n'
+    '  zorphy_annotation: any\n'
+    '  zuraffa_core: any\n'
+    'dependency_overrides:\n'
+    '  zuraffa_core:\n'
+    '    path: ${coreRoot.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${annotationRoot.path}\n',
+  );
+  final pubGet = await Process.run(
+    Platform.resolvedExecutable,
+    <String>['pub', 'get'],
+    workingDirectory: tempRoot.path,
+    environment: {
+      if (Platform.environment['PUB_CACHE'] case final pubCache?
+          when pubCache.isNotEmpty)
+        'PUB_CACHE': pubCache,
+    },
+  );
+  if (pubGet.exitCode != 0) {
+    throw StateError(
+      'dart pub get failed in the jsonl split sandbox:\n${pubGet.stderr}',
+    );
+  }
+}
+
+/// Self-contained Dart test harness materialized beside the emitted jsonl SPLIT
+/// (root + parts) and executed via `dart test` against the sandbox package
+/// config. Exercises the split class through its PUBLIC API (the root) end to
+/// end: task claim/lease + CRUD, journal append/commit/read + ordering, outbox
+/// enqueue/deliver/keyed-read, cursor save/clear, compaction through the rewrite
+/// path, close/reopen persistence, and the torn-tail replay rule.
+String _buildJsonlSplitRuntimeHarnessSource() => r'''
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zfa_jsonl_split_gate/jsonl_durable_storage.dart';
+
+void main() {
+  group('jsonl split runtime gate', () {
+    late Directory dir;
+    late File storeFile;
+    late JsonlDurableStorage store;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('jsonl_split_runtime_');
+      storeFile = File('${dir.path}/store.jsonl');
+      store = await JsonlDurableStorage.open(storeFile);
+    });
+
+    tearDown(() async {
+      await store.close();
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+
+    test('task CRUD, claim/lease, and the terminal transition survive the '
+        'split', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final task = ZfaTaskRecord(
+        taskId: 't1',
+        taskName: 'smoke',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const {},
+        ownerId: 'o1',
+        leaseExpiresAtMillis: now + 60000,
+      );
+      expect(await store.tryAcquire(task, nowMillis: now), isTrue);
+      expect((await store.loadTask('t1'))?.taskId, 't1');
+      final completed = (await store.loadTask('t1'))!
+          .copyWith(status: ZfaTaskStatus.completed);
+      await store.tryAcquire(completed, nowMillis: now);
+      expect((await store.loadTask('t1'))?.status, ZfaTaskStatus.completed);
+    });
+
+    test('journal append/commit/read and the ordered replay survive the '
+        'split', () async {
+      await store.append(ZfaWalRecord(
+        sequence: 1,
+        intentName: 'checkout',
+        intentDigest: 'd1',
+        status: ZfaWalStatus.pending,
+        wirePayload: const {'a': 1},
+      ));
+      expect((await store.readAll()).length, 1);
+      expect((await store.readUncommitted()).length, 1);
+      final committed = (await store.readAll()).single;
+      await store.markCommitted(committed.recordId);
+      expect(await store.readUncommitted(), isEmpty);
+      expect((await store.readAll()).single.status, ZfaWalStatus.committed);
+      expect(await store.maxSequence(), 1);
+    });
+
+    test('outbox enqueue/deliver/keyed-read and the cursor survive the split',
+        () async {
+      final entry = ZfaOutboxEntry(
+        entryId: 'e1',
+        entityType: 'task',
+        entityKeyWire: const {'k': 'v'},
+        requestId: 'r1',
+        patchWire: const {},
+        createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+      );
+      await store.enqueue(entry);
+      expect((await store.readPending()).length, 1);
+      expect(await store.findByKey('task', const {'k': 'v'}), isNotNull);
+      await store.markDelivered('e1');
+      expect(await store.readPending(), isEmpty);
+      await store.saveCursor('base-1');
+      expect(await store.loadCursor(), 'base-1');
+      await store.clearCursor();
+      expect(await store.loadCursor(), isNull);
+    });
+
+    test('compaction rewrites through the part and persists on reopen',
+        () async {
+      await store.append(ZfaWalRecord(
+        sequence: 1,
+        intentName: 'checkout',
+        intentDigest: 'd1',
+        status: ZfaWalStatus.committed,
+        wirePayload: const {},
+      ));
+      await store.compactThrough(1);
+      await store.compactDelivered();
+      await store.close();
+      final reopened = await JsonlDurableStorage.open(storeFile);
+      expect(await reopened.readAll(), isEmpty); // the journal was compacted away
+      await reopened.close();
+    });
+
+    test('a torn tail is discarded on replay (crash-interrupted write)',
+        () async {
+      // A real write produces a well-formed committed line; a crash-interrupted
+      // write leaves a torn line (invalid JSON, no newline) after it.
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await store.tryAcquire(ZfaTaskRecord(
+        taskId: 't2',
+        taskName: 'smoke',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const {},
+        ownerId: 'o1',
+        leaseExpiresAtMillis: now + 60000,
+      ), nowMillis: now);
+      await store.close();
+      final handle = await storeFile.open(mode: FileMode.append);
+      await handle.writeString('{"kind":"task","op":"upsert","id":"t3","wi');
+      await handle.close();
+      final reopened = await JsonlDurableStorage.open(storeFile);
+      expect(await reopened.loadTask('t2'), isNotNull);
+      expect(await reopened.loadTask('t3'), isNull); // torn tail discarded
+      await reopened.close();
+    });
+  });
+}
+''';
+
+/// The public member names of [className] in [source] (single-file emission).
+Set<String> _classPublicMemberNames(String source, String className) {
+  final unit = parseString(content: source, path: 'lib.dart').unit;
+  final cls = _findClass(unit, className);
+  return _memberPublicNames(cls.body.members);
+}
+
+/// The public member names of `JsonlDurableStorage` across the split
+/// emission: the root class's own members plus the public members of its
+/// four mixins (which carry the moved API).
+Set<String> _splitPublicMemberNames(Map<String, String> files) {
+  final names = <String>{
+    ..._classPublicMemberNames(
+      files['jsonl_durable_storage.dart']!,
+      'JsonlDurableStorage',
+    ),
+  };
+  for (final path in <String>[
+    'jsonl_durable_storage/task_records.dart',
+    'jsonl_durable_storage/wal_and_idempotency.dart',
+    'jsonl_durable_storage/sync_outbox.dart',
+  ]) {
+    final unit = parseString(content: files[path]!, path: path).unit;
+    for (final decl in unit.declarations.whereType<MixinDeclaration>()) {
+      names.addAll(_memberPublicNames(decl.body.members));
+    }
+  }
+  return names;
+}
+
+/// The class declaration named [className] in [unit], or throws.
+ClassDeclaration _findClass(CompilationUnit unit, String className) => unit
+    .declarations
+    .whereType<ClassDeclaration>()
+    .firstWhere((c) => c.namePart.typeName.lexeme == className);
+
+/// The public (non-underscore) member names of a class/mixin member list.
+Set<String> _memberPublicNames(List<ClassMember> members) {
+  final names = <String>{};
+  for (final m in members) {
+    if (m is MethodDeclaration) {
+      if (!m.name.lexeme.startsWith('_')) names.add(m.name.lexeme);
+    } else if (m is FieldDeclaration) {
+      for (final v in m.fields.variables) {
+        if (!v.name.lexeme.startsWith('_')) names.add(v.name.lexeme);
+      }
+    }
+  }
+  return names;
+}
+
+/// The import URIs in [source], in order (regex over the formatted emission).
+List<String> _importUris(String source) {
+  return <String>[
+    for (final m in RegExp(
+      r"^import '([^']+)';",
+      multiLine: true,
+    ).allMatches(source))
+      m.group(1)!,
+  ];
+}
+Future<void> _materializeSplitSandbox(Directory tempRoot) async {
+  final coreRoot = _resolvedPackageRoot('zuraffa_core');
+  if (coreRoot == null) {
+    throw StateError(
+      'zuraffa_core package root not resolvable from the sandbox',
+    );
+  }
+  final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
+  if (annotationRoot == null) {
+    throw StateError('zorphy_annotation package root not resolvable');
+  }
+  final libDir = Directory(p.join(tempRoot.path, 'lib'));
+  await libDir.create(recursive: true);
+  await File(p.join(libDir.path, 'jsonl_durable_storage.dart'))
+      .writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
+  for (final entry
+      in const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles()
+          .entries) {
+    final f = File(p.join(libDir.path, entry.key));
+    await f.parent.create(recursive: true);
+    await f.writeAsString(entry.value);
+  }
+  await File(p.join(tempRoot.path, 'pubspec.yaml')).writeAsString(
+    'name: zfa_durable_storage_gate\n'
+    'publish_to: none\n'
+    'environment:\n'
+    "  sdk: '>=3.9.0 <4.0.0'\n"
+    'dependencies:\n'
+    '  meta: any\n'
+    '  sqlite3: ^3.0.0\n'
+    '  test: any\n'
+    '  zorphy: any\n'
+    '  zorphy_annotation: any\n'
+    '  zuraffa_core: any\n'
+    'dependency_overrides:\n'
+    '  zuraffa_core:\n'
+    '    path: ${coreRoot.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${annotationRoot.path}\n',
+  );
+  final pubGet = await Process.run(
+    Platform.resolvedExecutable,
+    <String>['pub', 'get'],
+    workingDirectory: tempRoot.path,
+    environment: {
+      if (Platform.environment['PUB_CACHE'] case final pubCache?
+          when pubCache.isNotEmpty)
+        'PUB_CACHE': pubCache,
+    },
+  );
+  if (pubGet.exitCode != 0) {
+    throw StateError(
+      'dart pub get failed in the split sandbox:\n${pubGet.stderr}',
+    );
+  }
+}
