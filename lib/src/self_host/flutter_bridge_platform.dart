@@ -182,8 +182,8 @@ Library _zfaScope() {
           '/// `$widget` bridge widget (Layer 3).',
           '///',
           '/// A minimal typed [InheritedWidget]: it exposes one [value] to the',
-          '/// subtree through [of] and [maybeOf], with no `package:provider` or',
-          '/// `package:get_it` dependency.',
+          '/// subtree through [of] and [maybeOf], with no state-management or',
+          '/// service-locator package dependency.',
         ],
         constructors: [
           Constructor((c) {
