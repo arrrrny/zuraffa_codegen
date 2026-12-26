@@ -274,7 +274,7 @@ void main() {
           // header; the #1865 split keeps the header on the parent.
           expect(
             content,
-            contains("part of "),
+            contains('part of '),
             reason: '$path is a part without a part-of directive',
           );
           return;
