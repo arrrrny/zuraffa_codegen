@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 part of 'di_bootstrap_factory.dart';
 
 extension DiBootstrapCoreSplit on DiBootstrapFactory {
