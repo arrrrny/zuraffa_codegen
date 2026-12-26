@@ -266,44 +266,49 @@ void main() {
   // `LiveVmServiceClient.callExtension` sent the args map raw. A raw call
   // reaches the handler as `{}` and fails `xray.request.field`. Pin both the
   // emitted wire shape and a live `store.seed` / `ui.query` round trip.
-  group('request envelope: driver produces, LiveVmServiceClient passes through', () {
-    test('the driver envelopes the request before callExtension (happy path and retry)', () {
-      expect(
-        vm,
-        contains("<String, String>{'request': jsonEncode(request)},"),
-        reason: 'the withClient driver must wrap the request as the envelope',
-      );
-      const envelope = "<String, String>{'request': jsonEncode(request)},";
-      expect(
-        vm.split(envelope).length - 1,
-        2,
-        reason: 'both the happy path and the RPCError retry pass the envelope',
-      );
-      expect(
-        vm,
-        isNot(
-          contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
-        ),
-        reason: 'the driver must not pass the raw request map',
-      );
-    });
+  group(
+    'request envelope: driver produces, LiveVmServiceClient passes through',
+    () {
+      test('the driver envelopes the request before callExtension (happy path and retry)', () {
+        expect(
+          vm,
+          contains("<String, String>{'request': jsonEncode(request)},"),
+          reason: 'the withClient driver must wrap the request as the envelope',
+        );
+        const envelope = "<String, String>{'request': jsonEncode(request)},";
+        expect(
+          vm.split(envelope).length - 1,
+          2,
+          reason:
+              'both the happy path and the RPCError retry pass the envelope',
+        );
+        expect(
+          vm,
+          isNot(
+            contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
+          ),
+          reason: 'the driver must not pass the raw request map',
+        );
+      });
 
-    test('LiveVmServiceClient passes the envelope through to the VM service (no re-wrap)', () {
-      expect(
-        vm,
-        contains("args: <String, String>{'request': args['request'] as String},"),
-        reason: 'the live client consumes the envelope the driver produced',
-      );
-      expect(
-        vm,
-        isNot(contains("args: <String, String>{'request': jsonEncode(args)},")),
-        reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
-      );
-    });
+      test('LiveVmServiceClient passes the envelope through to the VM service (no re-wrap)', () {
+        expect(
+          vm,
+          contains(
+            "args: <String, String>{'request': args['request'] as String},",
+          ),
+          reason: 'the live client consumes the envelope the driver produced',
+        );
+        expect(
+          vm,
+          isNot(
+            contains("args: <String, String>{'request': jsonEncode(args)},"),
+          ),
+          reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
+        );
+      });
 
-    test(
-      'a live ext.zuraffa.* round trip carries one envelope',
-      () async {
+      test('a live ext.zuraffa.* round trip carries one envelope', () async {
         final classes = <String>[
           _extractClass(vm, 'final class ZfaVmIsolate'),
           _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
@@ -473,9 +478,9 @@ void main() async {
               'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
         );
         expect(run.stdout, contains('ok'));
-      },
-    );
-  });
+      });
+    },
+  );
 }
 
 /// Cuts one emitted class declaration out of emitted source, from [header] to
