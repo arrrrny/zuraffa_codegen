@@ -44,6 +44,10 @@ abstract interface class ZfaVmServiceClient {
 
   /// Calls [method] in [isolateId] with [args], answering the
   /// extension's JSON.
+  ///
+  /// [args] is the envelope `{'request': <json string>}` the seam
+  /// reads: it takes `parameters['request']` as a JSON string, so a
+  /// raw map fails the cast instead of being wrapped.
   Future<Map<String, Object?>> callExtension(
     String isolateId,
     String method,

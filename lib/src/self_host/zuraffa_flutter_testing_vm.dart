@@ -91,6 +91,10 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         docs: [
           '/// Calls [method] in [isolateId] with [args], answering the',
           '/// extension\'s JSON.',
+          '///',
+          '/// [args] is the envelope `{\'request\': <json string>}` the seam',
+          '/// reads: it takes `parameters[\'request\']` as a JSON string, so a',
+          '/// raw map fails the cast instead of being wrapped.',
         ],
       ),
       _method(
