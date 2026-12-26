@@ -60,23 +60,22 @@ Set<String> _singlePublicApi(CompilationUnit u) {
   return out;
 }
 
-/// The public API of the same three types in the split emission: the root
-/// class's declared members, the state base's public fields and the lifecycle
-/// mixin's public methods all compose `ZuraffaBootstrap`; `ZfaModule` and
-/// `ZfaStartupReport` are top-level in the part.
+/// The public API of the same three types in the #1866 root+part emission:
+/// the root facade's declared members plus `ZfaModule`/`ZfaStartupReport`
+/// (top-level in the root) compose `ZuraffaBootstrap`; the part holds only
+/// the private top-level `_runBootstrap`. (#1866)
 Set<String> _splitPublicApi(CompilationUnit root, CompilationUnit part) {
   final rootClass = bootstrapClassNamed(root, 'ZuraffaBootstrap')!;
-  final base = bootstrapClassNamed(part, '_BootstrapState')!;
-  final mixin = bootstrapMixinNamed(part, '_BootstrapLifecyclePart')!;
-  final out = <String>{
-    ...bootstrapMembersOfClass(rootClass),
-    ...bootstrapMembersOfClass(base),
-    ...bootstrapMembersOfMixin(mixin),
-  };
+  final out = <String>{...bootstrapMembersOfClass(rootClass)};
   for (final name in ['ZfaModule', 'ZfaStartupReport']) {
-    final c = bootstrapClassNamed(part, name);
+    final c = bootstrapClassNamed(root, name);
     if (c != null) out.addAll(bootstrapMembersOfClass(c));
   }
+  expect(
+    bootstrapHasTopLevelFunction(part, '_runBootstrap'),
+    isTrue,
+    reason: 'part must declare the top-level _runBootstrap',
+  );
   return out;
 }
 
@@ -921,7 +920,7 @@ void main() {
     });
 
     test('zuraffa_bootstrap emits root + part files, each <=600 LOC, with the '
-        'single-file public API preserved (pure move, #1878)', () {
+        'single-file public API preserved (pure move, #1866)', () {
       const coreVersion = '8.0.0-dev.6';
       // The real zuraffa bootstrap has no durable use cases
       // (expectedDurableTaskNames is empty), so the <=600-LOC root ceiling is
@@ -930,7 +929,7 @@ void main() {
       final spec = _plainSpec;
       final split = const DiBootstrapFactory().emitBootstrapFiles(
         spec,
-        coreVersion,
+        coreVersion: coreVersion,
       );
       final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
       final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
@@ -955,9 +954,10 @@ void main() {
       );
 
       // Pure move: the public API of the three public types is identical
-      // between the single emission and the split. The private state base's
-      // fields and the lifecycle mixin's methods compose the root class; no
-      // public type or member is added, dropped or renamed.
+      // between the single emission and the #1866 root+part split. The root
+      // facade carries the members; the part holds only the private
+      // top-level `_runBootstrap`; no public type or member is added, dropped
+      // or renamed.
       expect(
         _splitPublicApi(
           parseString(content: root).unit,
@@ -979,12 +979,12 @@ void main() {
     });
 
     test('the split with durable use cases preserves the public API too '
-        '(pure move, #1878)', () {
+        '(pure move, #1866)', () {
       const coreVersion = '8.0.0-dev.6';
       final spec = _twoTaskSpec;
       final split = const DiBootstrapFactory().emitBootstrapFiles(
         spec,
-        coreVersion,
+        coreVersion: coreVersion,
       );
       final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
       final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
@@ -992,9 +992,10 @@ void main() {
         spec,
         coreVersion: coreVersion,
       );
-      // Use cases add fields/params to the bootstrap; the split must keep the
-      // public API identical (the use-case fields live on the state base, the
-      // run registrations in the root static).
+      // Use cases add fields/params to the bootstrap; the #1866 split must
+      // keep the public API identical (the use-case fields are on the root
+      // facade, the run registrations are root methods; the part holds only
+      // the private top-level `_runBootstrap`).
       expect(
         _splitPublicApi(
           parseString(content: root).unit,

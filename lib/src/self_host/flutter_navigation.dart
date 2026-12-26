@@ -49,11 +49,11 @@ final class FlutterNavigationSplit {
   /// The parent library: the imports and one part directive per part, with no
   /// declarations of its own.
   Library get parent => Library((lib) {
-        lib.directives.addAll(imports);
-        lib.directives.addAll(
-          [for (final part in parts) Directive.part(_partUri(part.path))],
-        );
-      });
+    lib.directives.addAll(imports);
+    lib.directives.addAll([
+      for (final part in parts) Directive.part(_partUri(part.path)),
+    ]);
+  });
 
   /// A part library: the part's declarations only. Parts cannot carry imports
   /// and inherit the parent's, so a part is a bare body.
@@ -115,7 +115,8 @@ List<FlutterNavigationFile> flutterNavigationFiles() {
           ),
           for (var i = 0; i < routerChunks.length; i++)
             FlutterNavigationPart(
-              path: 'lib/src/navigation/'
+              path:
+                  'lib/src/navigation/'
                   'zfa_navigation_router${_ordinalSuffix(i + 1)}.dart',
               body: routerChunks[i],
             ),
@@ -146,9 +147,10 @@ List<List<Spec>>? _routerChunks;
 /// the budget becomes its own chunk (it cannot be split without breaking a
 /// declaration, which the corpus does not contain).
 List<List<Spec>> _partitionByLines(List<Spec> body, int budgetLines) {
-  int linesOf(List<Spec> specs) => CodeBuilderFactory.emit(
-        Library((lib) => lib.body.addAll(specs)),
-      ).split('\n').length;
+  int linesOf(List<Spec> specs) =>
+      CodeBuilderFactory.emit(Library((lib) => lib.body.addAll(specs)))
+          .split('\n')
+          .length;
   final chunks = <List<Spec>>[];
   var chunk = <Spec>[];
   for (final spec in body) {
@@ -165,21 +167,20 @@ List<List<Spec>> _partitionByLines(List<Spec> body, int budgetLines) {
 
 /// The file-name suffix for the 1-based router chunk: `` (1), `_two` (2), ...
 String _ordinalSuffix(int n) => switch (n) {
-      1 => '',
-      2 => '_two',
-      3 => '_three',
-      _ => '_n$n',
-    };
+  1 => '',
+  2 => '_two',
+  3 => '_three',
+  _ => '_n$n',
+};
 
 /// The single library the split replaces: the parent imports and every part's
 /// declarations reassembled. Emitting it must equal the pre-split facade, which
 /// is the API-identity and losslessness proof.
-Library flutterNavigationSingleLibrary() => navLibrary(
-  flutterNavigationFiles().single.split.imports,
-  [
-    for (final part in flutterNavigationFiles().single.split.parts) ...part.body,
-  ],
-);
+Library flutterNavigationSingleLibrary() =>
+    navLibrary(flutterNavigationFiles().single.split.imports, [
+      for (final part in flutterNavigationFiles().single.split.parts)
+        ...part.body,
+    ]);
 
 // ---------------------------------------------------------------------------
 // Minimal code_builder helpers (the bridge emitters keep their own copies;

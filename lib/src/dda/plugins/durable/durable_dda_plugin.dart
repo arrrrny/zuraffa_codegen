@@ -437,3 +437,25 @@ class DurableDdaPlugin extends DdaPlugin {
     ];
   }
 }
+
+/// Collects the identifiers an expression names as values.
+///
+/// A property name, a method name and a named-argument label are not
+/// references: `runtime.idempotencyKey('x')` names only `runtime`.
+final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_isReference(node)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
+    PropertyAccess(:final propertyName) => !identical(propertyName, node),
+    MethodInvocation(:final methodName) => !identical(methodName, node),
+    Label() => false,
+    _ => true,
+  };
+}

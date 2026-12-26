@@ -75,11 +75,7 @@ final class AppCompositionFactory {
     const kernelImport = kernelBarrelUrl;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
-      'lib/src/app/${manifest.name}_bootstrap.dart': _bootstrap(
-        manifest,
-        target,
-        kernelImport,
-      ),
+      ..._bootstrapFiles(manifest, target, kernelImport),
       // The jsonl backend emits as a root + part files (#1871); spread the split
       // under lib/src/app/ so the parts sit in their own subdirectory and their
       // `part of` resolves. The single-file emission stays in the factory for
@@ -122,10 +118,12 @@ final class AppCompositionFactory {
     );
   }
 
-  /// The bootstrap library, emitted for [coreVersion]: the kernel's module
-  /// contract replaces the generated one from `8.0.0-dev.34` on, so the target
-  /// kernel decides which shape is correct (zuraffa_core#291).
-  String _bootstrap(
+  /// The application bootstrap as root + part files (zuraffa_codegen#1866),
+  /// each under the generated header: the root `lib/src/app/<name>_bootstrap.dart`
+  /// and its `lifecycle.dart` part. The kernel's module contract replaces the
+  /// generated one from `8.0.0-dev.34` on, so the target kernel decides which
+  /// shape is correct (zuraffa_core#291).
+  Map<String, String> _bootstrapFiles(
     AppManifest manifest,
     String coreVersion,
     String kernelImport,
@@ -162,11 +160,15 @@ final class AppCompositionFactory {
           ),
       ],
     );
-    final source = const DiBootstrapFactory().emitBootstrap(
+    final split = const DiBootstrapFactory().emitBootstrapFiles(
       spec,
       coreVersion: coreVersion,
+      rootPath: 'lib/src/app/${manifest.name}_bootstrap.dart',
     );
-    return '$generatedHeader\n\n$source';
+    return {
+      for (final entry in split.entries)
+        entry.key: '$generatedHeader\n\n${entry.value}',
+    };
   }
 
   String _barrel(AppManifest manifest, String kernelImport) {

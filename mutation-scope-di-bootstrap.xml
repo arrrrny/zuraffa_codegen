@@ -51,6 +51,7 @@
     <file>lib/src/self_host/flutter_navigation_port_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_route_model.dart</file>
     <file>lib/src/self_host/flutter_navigation_router.dart</file>
+    <file>lib/src/self_host/flutter_navigation_router_methods.dart</file>
     <file>lib/src/self_host/flutter_navigation_router_support.dart</file>
     <file>lib/src/self_host/flutter_navigation_shell.dart</file>
     <file>lib/src/self_host/flutter_navigation_support.dart</file>

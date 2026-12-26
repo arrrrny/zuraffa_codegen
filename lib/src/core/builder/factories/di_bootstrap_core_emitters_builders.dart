@@ -2,8 +2,8 @@ part of 'di_bootstrap_factory.dart';
 
 extension DiBootstrapCoreBuilders on DiBootstrapFactory {
   ///
-  /// Hoisted out of [_buildClass] so the #1878 split can place them on the
-  /// private state base of the root+part emission while the single-file
+  /// Hoisted out of [_buildClass] so the #1866 split can place the composition
+  /// body on the private side of the root+part emission while the single-file
   /// emission spreads the same list back onto the class. The static
   /// `expectedDurableTaskNames` is deliberately NOT here — statics are not
   /// inherited, so it stays on the root class and the public API is unchanged.
@@ -131,9 +131,9 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
 
   /// The full private constructor of [ZuraffaBootstrap]: one positional
   /// formal per storage seam plus the named storage/supervisor dependencies,
-  /// binding every instance field. Used by the single-file emission and by
-  /// the state base of the split emission; the root class of the split uses
-  /// [_forwardingBootstrapCtor] instead and delegates to it.
+  /// binding every instance field. Used by both the single-file and the
+  /// root+part emissions; the root class of the split uses the same
+  /// constructor and delegates its `run` body to the part.
   Constructor _fullBootstrapCtor(DiBootstrapSpec spec, String coreVersion) =>
       Constructor((c) {
         c
@@ -175,63 +175,17 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           ]);
       });
 
-  /// The root class's constructor of the split emission: the same parameters
-  /// as [_fullBootstrapCtor], but plain (no `this.` formals — the fields live
-  /// on [_BootstrapState]) and forwarding every one of them to the base. Built
-  /// by copying the full constructor's parameters, so the single-file and
-  /// split emissions cannot drift on the parameter set.
-  Constructor _forwardingBootstrapCtor(
-    DiBootstrapSpec spec,
-    String coreVersion,
-  ) {
-    final full = _fullBootstrapCtor(spec, coreVersion);
-    final positionalNames = full.requiredParameters
-        .map((p) => p.name)
-        .join(', ');
-    final namedArgs = full.optionalParameters
-        .map((p) => '${p.name}: ${p.name}')
-        .join(', ');
-    return Constructor((c) {
-      c
-        ..name = '_'
-        ..requiredParameters.addAll(
-          full.requiredParameters.map(
-            (p) => Parameter(
-              (pr) => pr
-                ..name = p.name
-                ..type = p.type,
-            ),
-          ),
-        )
-        ..optionalParameters.addAll(
-          full.optionalParameters.map(
-            (p) => Parameter(
-              (pr) => pr
-                ..name = p.name
-                ..type = p.type
-                ..named = true
-                ..required = p.required
-                ..defaultTo = p.defaultTo,
-            ),
-          ),
-        )
-        ..initializers.addAll(<Code>[
-          Code('super._($positionalNames, $namedArgs)'),
-        ]);
-    });
-  }
-
-  /// The methods of [ZuraffaBootstrap] in the ORIGINAL single-file emission
-  /// order: the static `run` and registry check, then the instance methods,
-  /// then the private static helpers, then dispose. Preserved verbatim so
-  /// [_buildClass] stays byte-identical to the pre-#1878 single file; the
-  /// split emission regroups them into [_staticBootstrapMethods] and
-  /// [_instanceBootstrapMethods] for the root class and the mixin.
+  /// The methods of [ZuraffaBootstrap] for the #1866 root facade, in emission
+  /// order: the thin static `run` wrapper (the full body lives in the
+  /// `lifecycle.dart` part as the top-level `_runBootstrap`), then the
+  /// registry check, the instance methods, the private static helpers and
+  /// dispose. The public API and the original order are preserved; only the
+  /// `run` body moved to the part.
   List<Method> _bootstrapMethodOrder(
     DiBootstrapSpec spec,
     String coreVersion,
   ) => <Method>[
-    _runMethod(spec, coreVersion),
+    _runWrapperMethod(spec, coreVersion),
     _verifyTaskRegistryCompletenessMethod(spec),
     _containerGetter(),
     _superviseMethod(),
@@ -244,38 +198,12 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _disposeMethod(coreVersion),
   ];
 
-  /// The static methods of [ZuraffaBootstrap] for the split root class:
-  /// the static `run` factory, the registry-completeness check and the three
-  /// private control-flow helpers. Statics cannot live in a mixin (the #1871
-  /// precedent), so they stay on the root class.
-  List<Method> _staticBootstrapMethods(
-    DiBootstrapSpec spec,
-    String coreVersion,
-  ) => <Method>[
-    _runMethod(spec, coreVersion),
-    _verifyTaskRegistryCompletenessMethod(spec),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
-  ];
-
-  /// The instance methods of [ZuraffaBootstrap] for the split lifecycle
-  /// mixin: the container getter, supervision, use-case registration, the
-  /// cache pipeline, the sync worker and the idempotent dispose.
-  List<Method> _instanceBootstrapMethods(String coreVersion) => <Method>[
-    _containerGetter(),
-    _superviseMethod(),
-    _registerUseCaseMethod(),
-    _cachePipelineMethod(),
-    _startSyncWorkerMethod(),
-    _disposeMethod(coreVersion),
-  ];
-
-  /// The single-file [ZuraffaBootstrap] class: the same library emission as
-  /// before the #1878 split — the static const field, the instance fields and
-  /// the full constructor on the class, then every method in the original
-  /// order. Kept as the `emitBootstrap` / app-composition view so its output
-  /// stays byte-identical.
+  /// The root facade [ZuraffaBootstrap] of the #1866 root+part split: the
+  /// static const field, the instance fields and the full constructor on the
+  /// class, then every method in the original order — with the thin `run`
+  /// wrapper, since the full body lives in the `lifecycle.dart` part. The
+  /// emitted public API is identical to the single-file bootstrap the split
+  /// replaces.
   Class _buildClass(DiBootstrapSpec spec, String coreVersion) => Class((b) {
     b
       ..name = spec.className
@@ -287,6 +215,119 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
       ..methods.addAll(_bootstrapMethodOrder(spec, coreVersion));
   });
+
+  /// The full `run` method of the single-file (pre-#1878) view: the
+  /// composition body inlined with the short public doc, so [emitBootstrap]
+  /// stays byte-identical to the pre-#1878 single file (zuraffa_codegen#1866).
+  /// The root+part view uses the thin [_runWrapperMethod] instead.
+  Method _runFullMethod(DiBootstrapSpec spec, String coreVersion) => Method((
+    m,
+  ) {
+    m
+      ..docs.add(
+        '/// Composes the application root and resumes interrupted durable work.\n'
+        '///\n'
+        '/// Recovery durations are read from `ZfaContext.clock`, so passing a\n'
+        '/// `ZfaVirtualClock` drives them deterministically. The per-task\n'
+        '/// deadline is still a real-time bound (`Future.timeout` schedules a\n'
+        '/// real timer) (#493).\n'
+        '///\n'
+        '/// `closeStorageOverride` is a testing seam: it runs after the real\n'
+        '/// storage close (so the single-owner lock is released) and before\n'
+        '/// the bootstrap is marked disposed, so an injected failure leaves\n'
+        '/// it retryable exactly as a real close failure does.',
+      )
+      ..name = 'run'
+      ..static = true
+      ..modifier = MethodModifier.async
+      ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
+      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
+      ..body = Code(_runBody(spec, coreVersion).join('\n'));
+  });
+
+  /// The #1866 root facade's method order with the full `run` body in place of
+  /// the thin wrapper — the single-file view (zuraffa_codegen#1866).
+  List<Method> _bootstrapMethodOrderSingle(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) => <Method>[
+    _runFullMethod(spec, coreVersion),
+    _verifyTaskRegistryCompletenessMethod(spec),
+    _containerGetter(),
+    _superviseMethod(),
+    _registerUseCaseMethod(),
+    _cachePipelineMethod(),
+    _startSyncWorkerMethod(),
+    _sortModulesMethod(),
+    _moduleFailureMethod(),
+    _teardownModulesMethod(),
+    _disposeMethod(coreVersion),
+  ];
+
+  /// The root class of the single-file view: the full `run` body inlined, no
+  /// part (zuraffa_codegen#1866).
+  Class _buildSingleClass(DiBootstrapSpec spec, String coreVersion) =>
+      Class((b) {
+        b
+          ..name = spec.className
+          ..modifier = ClassModifier.final$
+          ..fields.addAll(<Field>[
+            _expectedTaskNamesField(spec),
+            ..._bootstrapInstanceFields(spec, coreVersion),
+          ])
+          ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
+          ..methods.addAll(_bootstrapMethodOrderSingle(spec, coreVersion));
+      });
+
+  /// The single-file bootstrap library (headerless, full `run` body, no part)
+  /// — the app-composition view behind [emitBootstrap], byte-identical to the
+  /// pre-#1878 single file (zuraffa_codegen#1866).
+  Library _bootstrapSingleLibrary(DiBootstrapSpec spec, String coreVersion) =>
+      Library((lib) {
+        lib.directives.addAll(_imports(spec));
+        lib.body.addAll(<Spec>[
+          _buildSingleClass(spec, coreVersion),
+          if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
+          if (spec.includeContainer) _containerClass(),
+          _startupReportClass(),
+        ]);
+      });
+
+  /// The thin static `run` entry point: the public composition root delegates
+  /// to the top-level `_runBootstrap` in the `lifecycle.dart` part
+  /// (zuraffa_codegen#1866), so the class body stays a facade and the emitted
+  /// library splits into a root plus parts, each under the 600-LOC cap. The
+  /// signature and the `Result<ZuraffaBootstrap, AppFailure>` contract are
+  /// unchanged; only the body moved.
+  Method _runWrapperMethod(DiBootstrapSpec spec, String coreVersion) => Method((
+    m,
+  ) {
+    m
+      ..docs.add(
+        '/// Composes the application root and resumes interrupted durable '
+        'work.\n'
+        '///\n'
+        '/// The implementation lives in the `lifecycle.dart` part '
+        '(`_runBootstrap`); this wrapper keeps the static entry point and its '
+        'public signature unchanged (zuraffa_codegen#1866).',
+      )
+      ..name = 'run'
+      ..static = true
+      ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
+      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
+      ..body = Code(_forwardRunCall('_runBootstrap', spec, coreVersion));
+  });
+
+  /// `return <fn>(<every parameter forwarded by name>);` — the wrapper and the
+  /// top-level function share `_runParameters`, so the forwarding list cannot
+  /// drift from the signature.
+  String _forwardRunCall(String fn, DiBootstrapSpec spec, String coreVersion) {
+    final args = _runParameters(
+      spec,
+      coreVersion,
+    ).map((p) => '${p.name}: ${p.name}').join(', ');
+    return 'return $fn($args);';
+  }
 
   /// The emitted `ZfaContainer` class: the typed locator the bootstrap wires.
   Class _containerClass() => Class((b) {

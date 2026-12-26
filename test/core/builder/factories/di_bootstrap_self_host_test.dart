@@ -200,21 +200,30 @@ void main() {
             ),
           ),
         );
-        final source = ops
+        final root = ops
             .firstWhere((o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart')
             .content!;
-        expect(source, isNot(contains('SqliteDurableStorage')));
-        expect(source, isNot(contains('sqlite_durable_storage.dart')));
-        expect(source, isNot(contains('sqliteDatabasePath')));
-        // Exhaustiveness is kept: the leaf is named and refused, never dropped.
-        expect(source, contains('case SqlitePersistenceDescriptor():'));
+        final part = ops
+            .firstWhere(
+              (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
+            )
+            .content!;
+        // The root facade imports neither the unselected backend nor names its
+        // path — the split keeps the storage adapter and the run body in the
+        // part, so the exhaustiveness/refusal assertions read the part.
+        expect(root, isNot(contains('SqliteDurableStorage')));
+        expect(root, isNot(contains('sqlite_durable_storage.dart')));
+        expect(root, isNot(contains('sqliteDatabasePath')));
+        // Exhaustiveness is kept in the composition body (the #1866 part):
+        // the leaf is named and refused, never dropped.
+        expect(part, contains('case SqlitePersistenceDescriptor():'));
         expect(
-          source,
+          part,
           contains('--> fix: select the sqlite persistence backend.'),
         );
-        expect(source, contains("'storage.unsupported_backend'"));
-        // The selected backend is still wired for real.
-        expect(source, contains('await JsonlDurableStorage.open(jsonlFile);'));
+        expect(part, contains("'storage.unsupported_backend'"));
+        // The selected backend is still wired for real (in the part).
+        expect(part, contains('await JsonlDurableStorage.open(jsonlFile);'));
       });
 
       test('the removed HiveCe descriptor is never emitted', () {
@@ -327,7 +336,10 @@ void main() {
 
       test('leases tasks and idempotency under ONE owner, read from '
           'IdempotencyOwnerService and supplied by the host (#347)', () {
-        final source = _bootstrap(_spec());
+        // The lease seams live in the composition body (the #1866 part); the
+        // root facade only forwards to it, so check the part — the root's
+        // forwarding `ownerId: ownerId` would otherwise read as a third lease.
+        final source = _bootstrapPart(_spec());
 
         // No emitted bootstrap passes the startup trace id as an owner.
         expect(source, isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))));
@@ -714,30 +726,26 @@ final class ZfaContainer {
       final partUnit = parseString(content: part.content!).unit;
 
       final rootClass = bootstrapClassNamed(rootUnit, 'ZuraffaBootstrap');
-      final base = bootstrapClassNamed(partUnit, '_BootstrapState');
-      final lifecycle = bootstrapMixinNamed(
-        partUnit,
-        '_BootstrapLifecyclePart',
-      );
       expect(
         rootClass,
         isNotNull,
         reason: 'root must declare ZuraffaBootstrap',
       );
-      expect(base, isNotNull, reason: 'part must declare _BootstrapState');
+      // #1866: the part holds the top-level `_runBootstrap` (private); the
+      // public API is the root facade + ZfaModule/ZfaStartupReport in the root.
+      final partHasRunBootstrap = bootstrapHasTopLevelFunction(
+        partUnit,
+        '_runBootstrap',
+      );
       expect(
-        lifecycle,
-        isNotNull,
-        reason: 'part must declare _BootstrapLifecyclePart',
+        partHasRunBootstrap,
+        isTrue,
+        reason: 'part must declare the top-level _runBootstrap',
       );
 
-      final splitApi = <String>{
-        ...bootstrapMembersOfClass(rootClass!),
-        ...bootstrapMembersOfClass(base!),
-        ...bootstrapMembersOfMixin(lifecycle!),
-      };
+      final splitApi = <String>{...bootstrapMembersOfClass(rootClass!)};
       for (final name in ['ZfaModule', 'ZfaStartupReport']) {
-        final c = bootstrapClassNamed(partUnit, name);
+        final c = bootstrapClassNamed(rootUnit, name);
         if (c != null) splitApi.addAll(bootstrapMembersOfClass(c));
       }
 
@@ -1898,6 +1906,25 @@ String _bootstrap(ZfaLayerSpec spec) {
     throw StateError('bootstrap emission is missing root or part');
   }
   return _inlinePart(root, part);
+}
+
+/// The `lifecycle.dart` part of [spec]'s root+part emission (zuraffa_codegen#1866):
+/// the composition body the root facade delegates to via the thin `run` wrapper.
+/// Callers assert on the part for anything that lives in the run body — the root
+/// facade correctly does not repeat it (and its forwarding wrapper must not be
+/// mistaken for a lease seam).
+String _bootstrapPart(ZfaLayerSpec spec) {
+  final ops = const DiBootstrapFactory().emit(
+    spec: spec,
+    coreVersion: '8.0.0-dev.6',
+  );
+  final part = ops.firstWhere(
+    (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
+  );
+  if (part.content == null) {
+    throw StateError('bootstrap emission is missing the part');
+  }
+  return part.content!;
 }
 
 /// Inlines [part] into [root], replacing the root's `part '...'` directive with
