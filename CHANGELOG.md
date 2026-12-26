@@ -1,3 +1,30 @@
+## [8.0.0-dev.67] - 2026-12-26
+
+### Added
+
+- `ZfaVmServiceE2eDriver.withClient` emits the `{'request': jsonEncode(request)}`
+  envelope on the happy path and the RPCError retry path, with the live
+  pass-through corrected (#1895) — the emitter half of zuraffa_flutter#134.
+- Self-host emitters split the large emitters into root + part files, each
+  <=600 LOC: `zfa_navigation`/`zfa_e2e_driver` (#1865), `zuraffa_bootstrap`
+  (#1878), jsonl durable storage (#1871) and sqlite durable storage (#1868),
+  with the split doc comments and sqlite extension name corrected (#1869).
+- `ZfaFlutterXrayDriver` emitter aligned with zuraffa_ui hit-test dispatch,
+  `buttons: 0`, `kLongPressTimeout` and `zfa:` contract ids (#1860).
+- Durable phases receive the original task input on non-first phases (#1861).
+- Manifest checks cleared (#1890); facade pubspec emitter pins
+  `zuraffa_ci: ^1.5.7` (#1880) and the lockfile is aligned with the resolvable
+  dependency line (#1856); the `zuraffa_ci` facade emitter no longer trips
+  ZFA020 on seam part files (#1876); the `zfa_scope` doc comment is reworded
+  to drop banned `package:provider`/`get_it` literals (zuraffa_core#562,
+  #1888).
+
+### Changed
+
+- dev.67 train: version bump to `8.0.0-dev.67`, `zuraffa_core`
+  ^8.0.0-dev.67 and `packageVersion` moved to .67 (#1895).
+- Base-green restore (#1887): 4 pre-existing failing tests fixed on master.
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
