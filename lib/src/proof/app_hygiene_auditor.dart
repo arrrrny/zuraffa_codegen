@@ -258,7 +258,7 @@ final class AppHygieneAuditor {
     }
 
     // ZFA020 — the X-Ray seam stays debug/profile-only and centralized.
-    final isXraySeam = relPath.endsWith('zfa_xray.dart');
+    final isXraySeam = _isXraySeamFile(relPath, unit);
     final mutableTopLevel = <String>{
       for (final declaration
           in unit.declarations.whereType<TopLevelVariableDeclaration>())
@@ -386,6 +386,28 @@ final class AppHygieneAuditor {
       }
     }
     return null;
+  }
+
+  /// Whether [relPath] is the generated X-Ray seam or a file that `part`s into
+  /// it.
+  ///
+  /// #1869 split the single-file seam into a root plus part files
+  /// (`lib/src/xray/zfa_xray/registrar.dart` holds the extension
+  /// registrations), so ZFA020 grades the whole seam library: a part file is
+  /// inside the seam exactly as the root is. A file that registers an
+  /// `ext.zuraffa.*` extension but is neither the root nor its part is still a
+  /// bypass and still reports.
+  static bool _isXraySeamFile(String relPath, CompilationUnit unit) {
+    if (p.basename(relPath) == 'zfa_xray.dart') return true;
+    for (final directive in unit.directives.whereType<PartOfDirective>()) {
+      final uri = directive.uri?.stringValue;
+      if (uri == null) continue;
+      if (p.basename(p.normalize(p.join(p.dirname(relPath), uri))) ==
+          'zfa_xray.dart') {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Whether [relPath] is a tree a generated artifact owns.
