@@ -286,7 +286,10 @@ void main() {
 
     test('the barrel re-exports zuraffa and each bridge module', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
-      expect(barrel, contains("export 'package:zuraffa_core/zuraffa_core.dart';"));
+      expect(
+        barrel,
+        contains("export 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
       expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
     });
 

@@ -18,18 +18,19 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
   /// and a non-`dart:io` owner provider. No `dart:io` and no file/sqlite
   /// storage enters core, so the `dart_io_boundary_test` stays green.
   List<FileOperation> emitCoreDi({required String coreVersion}) {
-    final bootstrapSpec = const DiBootstrapSpec(
-      includeContainer: false,
-      containerImport: 'zfa_container.dart',
-      processOwnerImport: 'process_idempotency_owner_provider.dart',
-      durableBackends: <DurableStorageBackend>{},
-    ).withContract(
-      ZfaDiBootstrapDescriptor.fromTrusted(
-        entrypoint: 'bootstrap',
-        singletonPolicy: ZfaSingletonPolicy.eager(),
-        recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
-      ),
-    );
+    final bootstrapSpec =
+        const DiBootstrapSpec(
+          includeContainer: false,
+          containerImport: 'zfa_container.dart',
+          processOwnerImport: 'process_idempotency_owner_provider.dart',
+          durableBackends: <DurableStorageBackend>{},
+        ).withContract(
+          ZfaDiBootstrapDescriptor.fromTrusted(
+            entrypoint: 'bootstrap',
+            singletonPolicy: ZfaSingletonPolicy.eager(),
+            recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
+          ),
+        );
     final files = <String, String>{
       'lib/src/di/zfa_container.dart': _coreArtifact(
         bootstrapSpec,
@@ -58,12 +59,12 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
   ) {
     final library = switch (artifact) {
       DiArtifact.zfaContainer => Library((lib) {
-          lib.directives.addAll(<Directive>[
-            Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-            Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
-          ]);
-          lib.body.add(_containerClass());
-        }),
+        lib.directives.addAll(<Directive>[
+          Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        ]);
+        lib.body.add(_containerClass());
+      }),
       DiArtifact.zuraffaBootstrap => _bootstrapLibrary(spec, coreVersion),
     };
     final header =
@@ -81,34 +82,41 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
   /// derives one without `dart:io`: a random per-isolate id, stable for the
   /// process's life. The id need not survive a restart because in-memory leases
   /// die with the process.
-  String _coreOwnerProvider() => _format(CodeBuilderFactory.emit(
-        Library((lib) {
-          lib.directives.addAll(<Directive>[
-            Directive.import('dart:math'),
-            Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-          ]);
-          lib.body.add(
-            Class((c) {
-              c
-                ..name = 'ProcessIdempotencyOwnerProvider'
-                ..modifier = ClassModifier.final$;
-              c.constructors.add(Constructor((c) {
-                c
-                  ..initializers.add(Code('ownerId = ownerId ?? _generateId()'));
+  String _coreOwnerProvider() => _format(
+    CodeBuilderFactory.emit(
+      Library((lib) {
+        lib.directives.addAll(<Directive>[
+          Directive.import('dart:math'),
+          Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+        ]);
+        lib.body.add(
+          Class((c) {
+            c
+              ..name = 'ProcessIdempotencyOwnerProvider'
+              ..modifier = ClassModifier.final$;
+            c.constructors.add(
+              Constructor((c) {
+                c.initializers.add(Code('ownerId = ownerId ?? _generateId()'));
                 c.optionalParameters.add(
-                  Parameter((p) => p
-                    ..name = 'ownerId'
-                    ..type = refer('String?')
-                    ..required = false),
+                  Parameter(
+                    (p) => p
+                      ..name = 'ownerId'
+                      ..type = refer('String?')
+                      ..required = false,
+                  ),
                 );
-              }));
-              c.fields.add(
-                Field((f) => f
+              }),
+            );
+            c.fields.add(
+              Field(
+                (f) => f
                   ..name = 'ownerId'
                   ..type = refer('String')
-                  ..modifier = FieldModifier.final$),
-              );
-              c.methods.add(Method((m) {
+                  ..modifier = FieldModifier.final$,
+              ),
+            );
+            c.methods.add(
+              Method((m) {
                 m
                   ..name = '_generateId'
                   ..static = true
@@ -116,10 +124,12 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
                 m.body = Code(r'''final random = Random.secure();
 final bytes = List<int>.generate(16, (_) => random.nextInt(256));
 return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();''');
-              }));
-              c.implements.add(refer('IdempotencyOwnerService'));
-            }),
-          );
-        })
-      ));
+              }),
+            );
+            c.implements.add(refer('IdempotencyOwnerService'));
+          }),
+        );
+      }),
+    ),
+  );
 }
