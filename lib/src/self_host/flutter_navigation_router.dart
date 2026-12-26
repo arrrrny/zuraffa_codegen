@@ -15,7 +15,21 @@ List<Spec> flutterNavigationRouterBody() => <Spec>[
   ...navigationRouterSupportSpecs(),
 ];
 
-/// The private extension carrying the three largest `ZfaRouterDelegate`
+/// The members moved into the private `_ZfaRouterDelegateActions`
+/// extension — the single source of truth for both the extension's members
+/// and the class body's exclusions. A rename or reorder here moves the
+/// emitted extension and the port/shell exclusion together, instead of
+/// leaving two hand-synced name lists behind.
+List<Method> _routerDelegateMovedMethods() => <Method>[
+  navigateMethod(),
+  redirectMethod(),
+  _selectTabGuardedMethod(),
+  withMatchMethod(),
+  _branchStateMethod(),
+  lookupMethod(),
+];
+
+/// The private extension carrying the six largest `ZfaRouterDelegate`
 /// methods (issue #1865): they exceed the 600-LOC per-file ceiling as one
 /// class, so they move to a same-library private extension — privacy is
 /// library-wide, so they keep access to the delegate's private state, and the
@@ -26,15 +40,20 @@ Extension _routerDelegateActionsExtension() => Extension(
   (e) => e
     ..name = '_ZfaRouterDelegateActions'
     ..on = refer('ZfaRouterDelegate')
-    ..methods.addAll(<Method>[
-      navigateMethod(),
-      redirectMethod(),
-      _selectTabGuardedMethod(),
-      withMatchMethod(),
-      _branchStateMethod(),
-      lookupMethod(),
-    ]),
+    ..methods.addAll(_routerDelegateMovedMethods()),
 );
+
+/// [ZfaRouterDelegate]'s port and tab-shell members with the six moved
+/// into `_ZfaRouterDelegateActions` dropped. The moved names are derived
+/// from [_routerDelegateMovedMethods] — the same list the extension emits —
+/// so the exclusion cannot drift from the extension.
+List<Method> _routerDelegatePortAndShellMethods() {
+  final movedNames = _routerDelegateMovedMethods().map((m) => m.name).toSet();
+  return <Method>[
+    ...navigationPortMethods().where((m) => !movedNames.contains(m.name)),
+    ...tabShellMethods().where((m) => !movedNames.contains(m.name)),
+  ];
+}
 
 Class _routerDelegateClass() {
   final navigatorKey = navType('GlobalKey', [navType('NavigatorState')]);
@@ -243,16 +262,7 @@ Class _routerDelegateClass() {
             '/// rebuilds.',
           ],
         ),
-        ...navigationPortMethods().where(
-          (m) =>
-              m.name != '_navigate' &&
-              m.name != '_redirect' &&
-              m.name != '_withMatch' &&
-              m.name != '_lookup',
-        ),
-        ...tabShellMethods().where(
-          (m) => m.name != '_selectTabGuarded' && m.name != '_branchState',
-        ),
+        ..._routerDelegatePortAndShellMethods(),
         navMethod(
           'build',
           returns: navFlutter('Widget'),
