@@ -83,8 +83,12 @@ final class AppCompositionFactory {
       'lib/src/app/jsonl_durable_storage.dart': storage.emitJsonlDurableStorage(
         coreVersion: target,
       ),
-      'lib/src/app/sqlite_durable_storage.dart': storage
-          .emitSqliteDurableStorage(coreVersion: target),
+      // The sqlite backend emits as a root + part files (#1864/#1868);
+      // spread the split under lib/src/app/ so the parts sit in their own
+      // subdirectory and their `part of` resolves.
+      ...storage
+          .emitSqliteDurableStorageFiles(coreVersion: target)
+          .map((key, value) => MapEntry('lib/src/app/$key', value)),
       'lib/src/app/${manifest.name}.dart': _barrel(manifest, kernelImport),
       'lib/src/app/${manifest.name}_worker.dart': _worker(manifest),
       'pubspec.yaml': _pubspec(

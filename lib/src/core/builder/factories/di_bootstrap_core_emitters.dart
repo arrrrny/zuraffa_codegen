@@ -82,8 +82,14 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
             .emitJsonlDurableStorage(coreVersion: coreVersion);
       }
       if (bootstrapSpec.emitsSqliteStorage) {
-        files['$_durableDir/sqlite_durable_storage.dart'] = storage
-            .emitSqliteDurableStorage(coreVersion: coreVersion);
+        // The sqlite backend emits as a root + part files (#1864/#1868);
+        // spread the split under the durable directory so the parts sit in
+        // their own subdirectory and their `part of` resolves.
+        files.addAll(
+          storage
+              .emitSqliteDurableStorageFiles(coreVersion: coreVersion)
+              .map((key, value) => MapEntry('$_durableDir/$key', value)),
+        );
       }
     }
     final paths = files.keys.toList()..sort();
