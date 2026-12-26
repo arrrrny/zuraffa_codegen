@@ -166,6 +166,7 @@ final class DurablePhase {
     this.compensateMethod,
     this.compensatePendingMethod,
     this.arguments,
+    this.passesTaskInput = false,
     this.call,
     this.memoized = false,
     this.fanOut,
@@ -217,6 +218,16 @@ final class DurablePhase {
   /// contract then orders the leading arguments by its own parameter list
   /// (zuraffa_codegen#947).
   final List<PhaseArgument>? arguments;
+
+  /// Whether the phase method declares the ORIGINAL task input as an extra
+  /// leading parameter between the chain input and the runtime (issue #1861):
+  /// a method taking the chain input, then the original task input, then the
+  /// runtime. The generated execute closure then threads the task input to
+  /// that parameter — in the emitted scope the original input is the enclosing
+  /// `input` of `_buildTask`, passed positionally after the chain input and
+  /// before the runtime. Fan-out phases never set it; their signature is fixed
+  /// by the child-map contract.
+  final bool passesTaskInput;
 
   /// How [executeMethod] is invoked; null infers it from the dependency type.
   final DurablePhaseCall? call;
