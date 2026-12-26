@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The Layer 3 runtime-axis factory (issue #789).
 ///
 /// [RuntimeFactory] emits the global & resilience runtime providers of the

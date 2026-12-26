@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — proof-auditor test — names the banned symbols it asserts are detected
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';

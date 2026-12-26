@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration codemod — names the v7 symbols it intentionally rewrites
 part of 'legacy_to_current_codemod.dart';
 
 /// The rewrites split out of [LegacyToCurrentCodemod]'s visitor to keep every

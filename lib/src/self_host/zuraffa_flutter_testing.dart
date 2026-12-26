@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — command test — names banned symbols / proof.v2 headers as data
 /// The `zuraffa_flutter` testing-entrypoint emitter.
 ///
 /// Emits the facade testing surface of `package:zuraffa_flutter`
@@ -79,7 +80,9 @@ final class ZuraffaFlutterTestingEmitter {
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{
       barrelPath: _testingBarrel(manifest.coreVersion),
-      apiPath: _apiFile(manifest.coreVersion),
+      // Issue #1865: the E2E facade is a parent plus part siblings (<=600 LOC
+      // each); _apiFiles contributes the parent and every part.
+      ..._apiFiles(manifest.coreVersion),
       widgetPath: _widgetFile(manifest.coreVersion),
       vmPath: _vmFile(manifest.coreVersion),
       xrayPath: _xrayFile(manifest.coreVersion),
