@@ -52,7 +52,6 @@
     <file>lib/src/core/builder/factories/di_bootstrap_factory.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_core_target.dart</file>
-    <file>lib/src/core/builder/factories/di_bootstrap_split_emitters.dart</file>
     <file>lib/src/core/builder/factories/durable_fan_out_helpers.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_specs_invocation.dart</file>

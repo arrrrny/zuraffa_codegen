@@ -8,25 +8,29 @@ void main() {
   final observers = navType('List', [navType('NavigatorObserver')]);
 
   /// The names of a method's required parameters, in order.
-  List<String> requiredNames(Method method) =>
-      [for (final p in method.requiredParameters) p.name];
+  List<String> requiredNames(Method method) => [
+    for (final p in method.requiredParameters) p.name,
+  ];
 
   group('flutter_navigation_router_methods', () {
     test('routerDelegateConstructor builds the delegate constructor', () {
       final c = routerDelegateConstructor(navigatorKey, observers);
       expect(c, isA<Constructor>());
       final names = [for (final p in c.optionalParameters) p.name];
-      expect(names, containsAll([
-        'context',
-        'destinations',
-        'homePath',
-        'initialLocation',
-        'isReady',
-        'refreshListenable',
-        'notFoundPath',
-        'navigatorKey',
-        'observers',
-      ]));
+      expect(
+        names,
+        containsAll([
+          'context',
+          'destinations',
+          'homePath',
+          'initialLocation',
+          'isReady',
+          'refreshListenable',
+          'notFoundPath',
+          'navigatorKey',
+          'observers',
+        ]),
+      );
       expect(c.initializers, isNotEmpty);
     });
 
