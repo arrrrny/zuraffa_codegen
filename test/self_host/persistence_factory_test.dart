@@ -82,7 +82,10 @@ void main() {
           // the adapter: it declares the base class and the part-of and owns
           // the strict decode helper, but does not implement ZfaStoreAdapter<T>.
           expect(content, contains('class _PersistentAdapterBase<'));
-          expect(content, contains("part of '../persistent_store_adapter.dart';"));
+          expect(
+            content,
+            contains("part of '../persistent_store_adapter.dart';"),
+          );
           expect(content, contains('_decodeAll('));
           continue;
         }
@@ -491,8 +494,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     test('persistent adapters emit _decodeAll and never an unused `final raw` '
         '(review #112 🔴/🟠 regression guards)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
-      final partContent =
-          ops.firstWhere((o) => _isAdapterPart(o.path)).content!;
+      final partContent = ops
+          .firstWhere((o) => _isAdapterPart(o.path))
+          .content!;
       for (final op in ops) {
         // The _decodeAll definition lives in the part; the root's load() calls
         // it, so the implementation is asserted as the root + part pair (#1901).
@@ -595,8 +599,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     test('persistent upsert/patch/delete write through the rows seam '
         '(issue #192)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
-      final partContent =
-          ops.firstWhere((o) => _isAdapterPart(o.path)).content!;
+      final partContent = ops
+          .firstWhere((o) => _isAdapterPart(o.path))
+          .content!;
       for (final op in ops) {
         if (!_isDurableImplementation(op.path)) continue;
         // The key/row mechanics live in the part; the root orchestrates and
@@ -761,7 +766,8 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
       expect(
         implContent,
         contains('await _flush(value);'),
-        reason: 'the durable implementation must persist what the commit reported',
+        reason:
+            'the durable implementation must persist what the commit reported',
       );
       expect(
         implContent,
