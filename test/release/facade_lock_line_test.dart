@@ -103,7 +103,7 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-// Held: zuraffa .66 is unpublished when codegen .66 resolves its lock, so
+// Held: zuraffa .67 is unpublished when codegen .66 resolves its lock, so
 // the facade trails the kernel by one dev line. The hold is recorded here and
 // justified by the comment on the `zuraffa` dev-dependency in pubspec.yaml;
 // drop it in the release that publishes zuraffa .67.

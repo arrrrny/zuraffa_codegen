@@ -86,7 +86,7 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # Held at .66: zuraffa .67 is not published when codegen .67 locks, so the
+  # Held at .66: zuraffa .67 is not published when codegen .66 locks, so the
   # facade trails the kernel (.67) by one dev line. The lock pins .66 and
   # `facade_lock_line_test` records the hold; drop the hold in the release
   # that publishes zuraffa .67.
