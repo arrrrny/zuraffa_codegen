@@ -266,30 +266,43 @@ void main() {
   // `LiveVmServiceClient.callExtension` sent the args map raw. A raw call
   // reaches the handler as `{}` and fails `xray.request.field`. Pin both the
   // emitted wire shape and a live `store.seed` / `ui.query` round trip.
-  group('LiveVmServiceClient request envelope', () {
-    test('callExtension sends args as the JSON request parameter', () {
+  group('request envelope: driver produces, LiveVmServiceClient passes through', () {
+    test('the driver envelopes the request before callExtension (happy path and retry)', () {
       expect(
         vm,
-        contains(
-          '    final response = await _service.callServiceExtension(\n'
-          '      method,\n'
-          '      isolateId: isolateId,\n'
-          "      args: <String, String>{'request': jsonEncode(args)},\n"
-          '    );',
-        ),
-        reason:
-            "the ext.zuraffa.* handlers read parameters['request']; the "
-            'client must send the request JSON there',
+        contains("<String, String>{'request': jsonEncode(request)},"),
+        reason: 'the withClient driver must wrap the request as the envelope',
+      );
+      const envelope = "<String, String>{'request': jsonEncode(request)},";
+      expect(
+        vm.split(envelope).length - 1,
+        2,
+        reason: 'both the happy path and the RPCError retry pass the envelope',
       );
       expect(
         vm,
-        isNot(contains('args: args,')),
-        reason: "raw args are dropped by the parameters['request'] handler",
+        isNot(
+          contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
+        ),
+        reason: 'the driver must not pass the raw request map',
+      );
+    });
+
+    test('LiveVmServiceClient passes the envelope through to the VM service (no re-wrap)', () {
+      expect(
+        vm,
+        contains("args: <String, String>{'request': args['request'] as String},"),
+        reason: 'the live client consumes the envelope the driver produced',
+      );
+      expect(
+        vm,
+        isNot(contains("args: <String, String>{'request': jsonEncode(args)},")),
+        reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
       );
     });
 
     test(
-      'a live ext.zuraffa.* round trip carries structured JSON args',
+      'a live ext.zuraffa.* round trip carries one envelope',
       () async {
         final classes = <String>[
           _extractClass(vm, 'final class ZfaVmIsolate'),
@@ -398,7 +411,9 @@ void main() async {
   final seeded = await client.callExtension(
     'isolates/1',
     'ext.zuraffa.store.seed',
-    <String, Object?>{'store': 'Listing', 'records': <Object?>[]},
+    <String, String>{
+      'request': jsonEncode({'store': 'Listing', 'records': <Object?>[]}),
+    },
   );
   check(
     seeded['store'] == 'Listing' && seeded['seeded'] == 0,
@@ -408,7 +423,9 @@ void main() async {
   final queried = await client.callExtension(
     'isolates/1',
     'ext.zuraffa.ui.query',
-    <String, Object?>{'contractId': 'zfa.zikzak.listing.grid.root'},
+    <String, String>{
+      'request': jsonEncode({'contractId': 'zfa.zikzak.listing.grid.root'}),
+    },
   );
   check(
     queried['contractId'] == 'zfa.zikzak.listing.grid.root' &&
@@ -419,7 +436,7 @@ void main() async {
   final described = await client.callExtension(
     'isolates/1',
     'ext.zuraffa.describe',
-    const <String, Object?>{},
+    <String, String>{'request': jsonEncode(const <String, Object?>{})},
   );
   check(
     described['route'] == '/',
