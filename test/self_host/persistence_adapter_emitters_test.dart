@@ -299,7 +299,9 @@ void main() {
     expect(rootSrc, contains('implements ZfaStoreAdapter<T>'));
     expect(rootSrc, contains('ZfaQuery<T> query'));
     expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
-    expect(rootSrc, contains('_reconcileMirrorToDurable();'));
+    // the flush-failure reconcile is AWAITED before the notify so the
+    // watcher sees the reconciled mirror, not the pre-reconcile one.
+    expect(rootSrc, contains('await _reconcileMirrorToDurable();'));
     expect(rootSrc, contains('_notify();'));
     // part: the private state base carrying the helpers, incl. the
     // flush-failure reconcile; not a mixin over the root (that would be
