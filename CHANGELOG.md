@@ -1,3 +1,22 @@
+## [8.0.0-dev.67] - 2026-12-26
+
+### Added
+
+- Bootstrap split emission (`di_bootstrap_split_emitters.dart` + core target
+  emitters) so `zuraffa_bootstrap` emits as a <=600-LOC root plus part files,
+  unblocking arrrrny/zuraffa#2597 (#1884).
+- `zfa_navigation`/`zfa_e2e_driver` emitted as parent+part files, <=600 LOC
+  (#1865).
+
+### Changed
+
+- Corrected the zuraffa_bootstrap emitter merge resolution to the
+  ceiling-compliant 3-file split (#1884 follow-up).
+- Cleared manifest-check findings (#1890).
+- with-client envelope fix (#1891/#1895); pubspec.lock aligned with the
+  resolvable dependency line (#1856).
+- Rebuilt 20 entrypoints (rebuild.sh auto-commit).
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
