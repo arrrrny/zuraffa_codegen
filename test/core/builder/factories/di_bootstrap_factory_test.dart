@@ -851,6 +851,9 @@ void main() {
       // A completed or overlapping drain returns before entering the guard.
       // A failed adapter stays queued and the aggregate throw leaves the scope
       // retryable; only a complete drain marks it disposed (#2540 finding 2).
+      // The in-flight guard is reset in a finally AFTER the success path, so
+      // a failed drain stays retryable and an unexpected error cannot leave
+      // the container disabled (#1902 defect 3).
       final guard = source.indexOf('if (_disposed || _disposing) {');
       final entered = source.indexOf('_disposing = true;', guard);
       final drain = source.indexOf(
@@ -865,16 +868,11 @@ void main() {
         'if (failures.isNotEmpty) {',
         requeued,
       );
-      final resetForRetry = source.indexOf(
-        '_disposing = false;',
-        failureBranch,
-      );
-      final thrown = source.indexOf('throw AppFailure.storage(', resetForRetry);
+      final thrown = source.indexOf('throw AppFailure.storage(', failureBranch);
       final disposed = source.indexOf('_disposed = true;', thrown);
-      final clearedGuard = source.indexOf('_disposing = false;', disposed);
       final clearedAdapters = source.indexOf(
         '_storeAdapters.clear();',
-        clearedGuard,
+        disposed,
       );
       final clearedOutboxes = source.indexOf(
         '_syncOutboxes.clear();',
@@ -884,6 +882,8 @@ void main() {
         '_services.clear();',
         clearedOutboxes,
       );
+      final finallyOpen = source.indexOf('finally {', disposed);
+      final resetInFinally = source.indexOf('_disposing = false;', finallyOpen);
 
       expect(guard, greaterThanOrEqualTo(0));
       expect(entered, greaterThan(guard));
@@ -893,18 +893,22 @@ void main() {
       expect(failures, greaterThan(failed));
       expect(requeued, greaterThan(failures));
       expect(failureBranch, greaterThan(requeued));
-      expect(resetForRetry, greaterThan(failureBranch));
-      expect(thrown, greaterThan(resetForRetry));
+      // The aggregate throw is inside the drain (inside the try), the scope is
+      // only marked disposed on the success path, and the in-flight guard is
+      // reset in a finally AFTER the success path — a failed drain stays
+      // retryable and an unexpected error cannot leave it disabled.
+      expect(thrown, greaterThan(failureBranch));
       expect(disposed, greaterThan(thrown));
       expect(
         source.indexOf('_disposed = true;'),
         disposed,
         reason: 'no eager disposal may precede the successful drain',
       );
-      expect(clearedGuard, greaterThan(disposed));
-      expect(clearedAdapters, greaterThan(clearedGuard));
+      expect(clearedAdapters, greaterThan(disposed));
       expect(clearedOutboxes, greaterThan(clearedAdapters));
       expect(clearedServices, greaterThan(clearedOutboxes));
+      expect(finallyOpen, greaterThan(clearedServices));
+      expect(resetInFinally, greaterThan(finallyOpen));
       expect(
         source.substring(failureBranch, disposed),
         isNot(contains('_disposed = true;')),

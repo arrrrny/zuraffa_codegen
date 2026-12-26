@@ -110,13 +110,16 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
             ..docs.add(
               '/// A profile-scoped child: resolves everything [parent] holds\n'
               '/// and registers into its own overlay, so one profile\'s\n'
-              '/// bindings never leak into the root or a sibling profile.',
+              '/// bindings never leak into the root or a sibling profile.\n'
+              '/// The child does not own the store: it is constructed with\n'
+              '/// `store: null` so it follows the parent\'s store, and an\n'
+              '/// explicit `child.store =` override still wins.',
             )
             ..requiredParameters.add(_param('parent', 'ZfaContainer'))
             ..body = const Code(
               'return ZfaContainer(\n'
               '  registry: parent.registry,\n'
-              '  store: parent.store,\n'
+              '  store: null,\n'
               '  outboxStorage: parent.outboxStorage,\n'
               '  reactionBus: parent.reactionBus,\n'
               '  parent: parent,\n'
@@ -275,15 +278,32 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// Registers [adapter] as the ONE adapter for its entity type.\n'
         '///\n'
         '/// An adapter an ancestor scope already holds is borrowed: the\n'
-        '/// owning scope disposes it, never this one.',
+        '/// owning scope disposes it, never this one, and any adapter this\n'
+        '/// scope had bound for the same descriptor is displaced and dropped\n'
+        '/// from its own map (it stays owned here, so its disposal is queued).\n'
+        '///\n'
+        '/// Registration while this scope is draining (in `dispose`) is\n'
+        '/// rejected: mutating the disposal list mid-iteration would\n'
+        '/// concurrent-modify the reverse walk and leak the registration.',
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
       ..body = const Code(
+        'if (_disposing) {\n'
+        '  throw ZfaMisuseError(\n'
+        "    'ZfaContainer.registerStoreAdapter during dispose',\n"
+        "    fixHint: 'Register adapters before dispose, not while it drains',\n"
+        '  );\n'
+        '}\n'
         'final previous = _storeAdapters[adapter.descriptor.typeName];\n'
         'if (identical(previous, adapter)) {\n'
         '  return;\n'
         '}\n'
         'if (identical(parent?.storeAdapter<T>(adapter.descriptor), adapter)) {\n'
+        '  // The ancestor owns this adapter: borrow it and drop any adapter\n'
+        '  // this scope bound for the same descriptor. The displaced adapter\n'
+        '  // stays owned by this scope (its disposal stays queued here), and\n'
+        '  // the parent-owned adapter is not enqueued for disposal here.\n'
+        '  _storeAdapters.remove(adapter.descriptor.typeName);\n'
         '  return;\n'
         '}\n'
         '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
@@ -366,8 +386,10 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// remainder instead of the drain being lost forever (zuraffa#2540
   /// finding 2). A `_disposing` guard makes an OVERLAPPING call a no-op while
   /// the drain is in flight, so the same adapters are never disposed twice
-  /// concurrently; it is reset before the aggregate is thrown so the failure
-  /// path stays retryable. The disposal list is walked in reverse registration
+  /// concurrently; it is reset in a `finally` so an unexpected drain error
+  /// cannot permanently disable disposal (the failed adapters stay queued for
+  /// a retry), and `registerStoreAdapter` is rejected while the drain runs.
+  /// The disposal list is walked in reverse registration
   /// order (the same LIFO guarantee the failure teardown gives), so an adapter
   /// a later registration replaced is released after its replacement. An
   /// ancestor scope is untouched, so a profile child is disposed before the
@@ -384,8 +406,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// drain keeps this scope retryable: the failed adapters stay\n'
         '/// queued and the failures are rethrown as one aggregate. An\n'
         '/// overlapping call returns immediately instead of draining the\n'
-        '/// same adapters a second time. Every registered adapter is\n'
-        '/// disposed, including one a later registration replaced, in\n'
+        '/// same adapters a second time. The in-flight guard is reset in a\n'
+        '/// `finally`, so an unexpected drain error cannot permanently\n'
+        '/// disable disposal, and `registerStoreAdapter` is rejected while\n'
+        '/// the drain is in flight (mutating the list mid-iteration would\n'
+        '/// concurrent-modify the reverse walk). Every registered adapter\n'
+        '/// is disposed, including one a later registration replaced, in\n'
         '/// reverse registration order. An ancestor scope is untouched.',
       )
       ..body = const Code(
@@ -393,34 +419,37 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '  return;\n'
         '}\n'
         '_disposing = true;\n'
-        'final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];\n'
-        'final failures = <Object>[];\n'
-        'for (final adapter in _storeAdapterDisposals.reversed) {\n'
-        '  try {\n'
-        '    await adapter.dispose();\n'
-        '  } on Object catch (error) {\n'
-        '    failed.add(adapter);\n'
-        '    failures.add(error);\n'
+        'try {\n'
+        '  final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];\n'
+        '  final failures = <Object>[];\n'
+        '  for (final adapter in _storeAdapterDisposals.reversed) {\n'
+        '    try {\n'
+        '      await adapter.dispose();\n'
+        '    } on Object catch (error) {\n'
+        '      failed.add(adapter);\n'
+        '      failures.add(error);\n'
+        '    }\n'
         '  }\n'
-        '}\n'
-        '_storeAdapterDisposals\n'
-        '  ..clear()\n'
-        '  ..addAll(failed.reversed);\n'
-        'if (failures.isNotEmpty) {\n'
-        '  // Reset the in-flight guard: the failed adapters stay queued,\n'
-        '  // so a later call must be able to retry them.\n'
+        '  _storeAdapterDisposals\n'
+        '    ..clear()\n'
+        '    ..addAll(failed.reversed);\n'
+        '  if (failures.isNotEmpty) {\n'
+        '    throw AppFailure.storage(\n'
+        "      message: 'ZfaContainer.dispose could not drain \${failures.length} store '\n"
+        "          'adapter(s); they stay registered for a retry: '\n"
+        '          "\${failures.join(\'; \')}",\n'
+        '    );\n'
+        '  }\n'
+        '  _disposed = true;\n'
+        '  _storeAdapters.clear();\n'
+        '  _syncOutboxes.clear();\n'
+        '  _services.clear();\n'
+        '} finally {\n'
+        '  // Reset the in-flight guard unconditionally: a drain that threw an\n'
+        '  // unexpected error must not leave the container disabled, and the\n'
+        '  // failed adapters stay queued for a retry.\n'
         '  _disposing = false;\n'
-        '  throw AppFailure.storage(\n'
-        "    message: 'ZfaContainer.dispose could not drain \${failures.length} store '\n"
-        "    'adapter(s); they stay registered for a retry: '\n"
-        "    \"\${failures.join('; ')}\",\n"
-        '  );\n'
-        '}\n'
-        '_disposed = true;\n'
-        '_disposing = false;\n'
-        '_storeAdapters.clear();\n'
-        '_syncOutboxes.clear();\n'
-        '_services.clear();',
+        '}\n',
       ),
   );
 
