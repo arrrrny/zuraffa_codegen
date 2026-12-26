@@ -91,7 +91,7 @@ final class DurableStorageFactory {
   /// the emission directory by the caller. The jsonl backend keeps the
   /// single-file emission (`emitJsonlDurableStorage`); its split is #2596.
   ///
-  /// The split lives in the `_DurableStorageClassEmitters` extension so the
+  /// The split lives in the `_DurableStorageSplitEmitters` extension so the
   /// method groups stay reachable from one place; this entry point is the
   /// factory's public face of it.
   Map<String, String> emitSqliteDurableStorageFiles({
