@@ -35,6 +35,18 @@ import 'locked_zorphy_annotation.dart';
 /// fromWire(wire, mode:)` answering a `ZorphyBoundaryResult`), the same
 /// stand-in `zuraffa_core`'s own durable tests use. What is measured is the
 /// EMITTED code, never the codegen toolchain.
+/// The split bootstrap emission (zuraffa_codegen#1866) as root + part, keyed
+/// by path; a compiled scratch package needs both files as one library.
+Map<String, String> bootstrapSplit(
+  DiBootstrapSpec spec, {
+  String? coreVersion,
+  String rootPath = 'lib/bootstrap.g.dart',
+}) => const DiBootstrapFactory().emitBootstrapFiles(
+  spec,
+  coreVersion: coreVersion,
+  rootPath: rootPath,
+);
+
 void main() {
   final coreRoot = _packageRoot('zuraffa_core');
   if (coreRoot == null) {
@@ -575,7 +587,6 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
     externalDependencies: <String, String>{'inventory': 'InventoryService'},
     extraImports: <String>['support.dart'],
   );
-  final bootstrap = const DiBootstrapFactory().emitBootstrap(bootstrapSpec);
   final processOwnerProvider = const CapabilityFactory()
       .emit(
         coreVersion: _packageVersion(coreRoot),
@@ -603,12 +614,9 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
           DurableStorageBackend.sqlite,
           coreVersion: 'unversioned',
         ),
-        'lib/bootstrap.g.dart': coreVersion == null
-            ? bootstrap
-            : const DiBootstrapFactory().emitBootstrap(
-                bootstrapSpec,
-                coreVersion: coreVersion,
-              ),
+        // The split bootstrap (zuraffa_codegen#1866): root + part, both in the
+        // scratch package so it compiles as one library.
+        ...bootstrapSplit(bootstrapSpec, coreVersion: coreVersion),
       };
 
   test(
@@ -915,17 +923,20 @@ Future<void> main() async {
       // in-memory-only `zfa self-host`): no file-backed storage wiring, so the
       // bootstrap must not import `dart:io` (an unused import fails the
       // analyzer at --fatal-infos).
-      final source = const DiBootstrapFactory().emitBootstrap(
+      final split = bootstrapSplit(
         bootstrapSpec.copyWith(
           durableBackends: const <DurableStorageBackend>{},
         ),
       );
-      expect(source, isNot(contains("import 'dart:io'")));
+      expect(
+        split['lib/bootstrap.g.dart'],
+        isNot(contains("import 'dart:io'")),
+      );
       await analyzeEmitted(<String, String>{
         'lib/support.dart': fixtureSupport,
         'lib/process_idempotency_owner_provider.dart': processOwnerProvider,
         'lib/checkout_usecase.g.dart': useCase,
-        'lib/bootstrap.g.dart': source,
+        ...split,
       });
     },
   );
@@ -1191,10 +1202,11 @@ Future<void> main() async {
       // A bootstrap that knows NOTHING about the durable use case: only the
       // host's registerTasks hook can put its hydrator on the registry. The
       // use case itself is still emitted beside it.
-      'lib/bootstrap_hook.g.dart': const DiBootstrapFactory().emitBootstrap(
+      ...bootstrapSplit(
         const DiBootstrapSpec(
           processOwnerImport: 'process_idempotency_owner_provider.dart',
         ),
+        rootPath: 'lib/bootstrap_hook.g.dart',
       ),
     });
 
@@ -1362,11 +1374,12 @@ Future<void> main() async {
       ...emittedPackageFiles(),
       // A bootstrap that knows NOTHING about the durable use case: only the
       // module's task registrar can put its hydrator on the registry.
-      'lib/bootstrap_module.g.dart': const DiBootstrapFactory().emitBootstrap(
+      ...bootstrapSplit(
         const DiBootstrapSpec(
           processOwnerImport: 'process_idempotency_owner_provider.dart',
         ),
         coreVersion: '8.0.0-dev.61',
+        rootPath: 'lib/bootstrap_module.g.dart',
       ),
     }, kernelRoot: kernelRoot);
 
@@ -1714,10 +1727,11 @@ Future<void> main() async {
       'errors, and dispose in reverse order exactly once', () async {
     final temp = await analyzeEmitted(<String, String>{
       ...emittedPackageFiles(),
-      'lib/modules_bootstrap.g.dart': const DiBootstrapFactory().emitBootstrap(
+      ...bootstrapSplit(
         const DiBootstrapSpec(
           processOwnerImport: 'process_idempotency_owner_provider.dart',
         ),
+        rootPath: 'lib/modules_bootstrap.g.dart',
       ),
     });
 

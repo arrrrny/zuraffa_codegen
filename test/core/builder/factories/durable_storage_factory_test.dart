@@ -3493,9 +3493,7 @@ Set<String> _splitPublicMemberNames(
   String className = 'JsonlDurableStorage',
   String mixinDir = 'jsonl_durable_storage/',
 }) {
-  final names = <String>{
-    ..._classPublicMemberNames(files[root]!, className),
-  };
+  final names = <String>{..._classPublicMemberNames(files[root]!, className)};
   for (final name in const [
     'task_records.dart',
     'wal_and_idempotency.dart',
@@ -3541,6 +3539,7 @@ List<String> _importUris(String source) {
       m.group(1)!,
   ];
 }
+
 Future<void> _materializeSplitSandbox(Directory tempRoot) async {
   final coreRoot = _resolvedPackageRoot('zuraffa_core');
   if (coreRoot == null) {

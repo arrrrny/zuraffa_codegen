@@ -11,6 +11,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 
@@ -91,39 +92,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// Every durable mechanism's member set is identical (the mechanism only
   /// names the wrapper class), so the base is emitted from the same emitters
   /// under one representative mechanism.
-  String emitPersistentAdapterBase(String coreVersion) {
-    final spec = Library((lib) {
-      lib.directives.addAll([
-        Directive.import('dart:async'),
-        Directive.import(rowsImport),
-        Directive.import(zuraffaCoreUrl),
-        Directive.import(zorphyAnnotationUrl),
-      ]);
-      lib.body.add(
-        Class((b) {
-          b
-            ..name = persistentAdapterClass
-            ..modifier = ClassModifier.base
-            ..abstract = true
-            ..types.add(_entityType())
-            ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
-            ..docs.add(
-              '/// The shared durable `ZfaStoreAdapter<T>` implementation: the\n'
-              '/// rows-backed write path, its per-key mutation chain and the\n'
-              '/// reactive watch registry.\n'
-              '///\n'
-              '/// `SqliteStoreDataSource` and `FileWalStoreDataSource` extend it\n'
-              '/// and only name their mechanism, so a fix lands here once instead\n'
-              '/// of drifting between two 637-line copies (issue #1197).',
-            )
-            ..fields.addAll(_adapterFields(_durableShape))
-            ..constructors.add(_adapterConstructor(_durableShape))
-            ..methods.addAll(adapterMethods(_durableShape));
-        }),
-      );
-    });
-    return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
-  }
+  String emitPersistentAdapterBase(String coreVersion) =>
+      '${header(coreVersion)}\n\n'
+      '${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion))}';
 
   /// The generic entity type parameter every adapter declares.
   ///
@@ -322,6 +293,192 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       ],
     ];
   }
+
+  /// The public CRUD/watch members that stay on the root class
+  /// (zuraffa_codegen#1866).
+  List<Method> _adapterPublicMethods(PersistenceMechanism mechanism) => [
+    descriptorGetter(),
+    readMethod(),
+    readAllMethod(),
+    decodeMethod(),
+    upsertMethod(mechanism),
+    patchMethod(mechanism),
+    compareAndSetMethod(mechanism),
+    deleteMethod(mechanism),
+    batchMethod(mechanism),
+    watchMethod(),
+    watchQueryMethod(mechanism),
+    disposeMethod(mechanism),
+    loadMethod(mechanism),
+  ];
+
+  /// The private query/index/serialization helpers that move to the
+  /// `queries_and_sync.dart` part mixin (zuraffa_codegen#1866).
+  List<Method> _adapterPrivateHelpers(PersistenceMechanism mechanism) {
+    final persistent = mechanism != PersistenceMechanism.inMemory;
+    return [
+      snapshotMethod(),
+      notifyMethod(),
+      if (persistent) serializedMethod(),
+      if (persistent) serializedAllMethod(),
+      if (persistent) reconcileMethod(),
+      if (persistent) ...[
+        decodeAllMethod(),
+        persistMethod(mechanism),
+        flushMethod(),
+      ],
+    ];
+  }
+
+  /// The root library of the split adapter (zuraffa_codegen#1866): the proof
+  /// header, the imports every part shares, the `part` directive and the
+  /// abstract base class with its public CRUD/watch surface, applying the
+  /// The private state base: every adapter field, so the public facade and the
+  /// part mixin share it without the mixin being `on` the class that applies
+  /// it (which would be recursive inheritance). The facade extends it and
+  /// mixes in the helpers; mechanism datasources extend the facade.
+  /// (zuraffa_codegen#1866)
+  Class _adapterBaseClass() => Class(
+    (b) => b
+      ..name = '_PersistentStoreDataSourceBase'
+      ..docs.add(
+        '/// The shared state of [PersistentStoreDataSource], hoisted into a base\n'
+        '/// so the private helpers live in a part mixin constrained on this base\n'
+        '/// rather than on the facade itself (zuraffa_codegen#1866).',
+      )
+      ..types.add(_entityType())
+      ..fields.addAll(_adapterFields(_durableShape))
+      ..constructors.add(_adapterConstructor(_durableShape))
+      // `query` stays on the base (not the facade) so the part mixin, which is
+      // constrained on the base, can call it; the facade inherits it, so the
+      // public API is unchanged (zuraffa_codegen#1866).
+      ..methods.addAll([queryMethod()]),
+  );
+
+  /// The facade constructor: delegates to [_PersistentStoreDataSourceBase]
+  /// with the same public signature (zuraffa_codegen#1866).
+  Constructor _adapterDelegatingConstructor(PersistenceMechanism mechanism) {
+    return Constructor(
+      (c) => c
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'store'
+              ..type = refer('ZfaStore', zuraffaCoreUrl),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'descriptor'
+              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+          ),
+        ])
+        ..optionalParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'rows'
+              ..named = true
+              ..required = true
+              ..type = refer('PersistentStoreRows', rowsImport),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'disposeTimeout'
+              ..named = true
+              ..type = refer('Duration')
+              ..defaultTo = const Code(disposeTimeoutDefault),
+          ),
+        ])
+        ..initializers.addAll([
+          Code(
+            'super(store, descriptor, rows: rows, disposeTimeout: disposeTimeout)',
+          ),
+        ]),
+    );
+  }
+
+  /// The root library of the split adapter (zuraffa_codegen#1866): the proof
+  /// header, the imports every part shares, the `part` directive, the private
+  /// state base, and the abstract facade extending it and applying the
+  /// `queries_and_sync.dart` part mixin that carries the private helpers.
+  Library _adapterRootLibrary(String coreVersion) => Library((lib) {
+    lib.directives.addAll([
+      Directive.import('dart:async'),
+      Directive.import(rowsImport),
+      Directive.import(zuraffaCoreUrl),
+      Directive.import(zorphyAnnotationUrl),
+      Directive.part('persistent_store_adapter/queries_and_sync.dart'),
+    ]);
+    lib.body.addAll(<Spec>[
+      _adapterBaseClass(),
+      Class((b) {
+        b
+          ..name = persistentAdapterClass
+          ..modifier = ClassModifier.base
+          ..abstract = true
+          ..types.add(_entityType())
+          ..extend = refer('_PersistentStoreDataSourceBase<T>')
+          ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
+          ..docs.add(
+            '/// The shared durable `ZfaStoreAdapter<T>` implementation: the\n'
+            '/// rows-backed write path, its per-key mutation chain and the\n'
+            '/// reactive watch registry.\n'
+            '///\n'
+            '/// `SqliteStoreDataSource` and `FileWalStoreDataSource` extend it\n'
+            '/// and only name their mechanism, so a fix lands here once instead\n'
+            '/// of drifting between two 637-line copies (issue #1197).\n'
+            '///\n'
+            '/// The private query/index/serialization helpers live in the\n'
+            '/// `queries_and_sync.dart` part mixin (zuraffa_codegen#1866); the\n'
+            '/// public surface here is unchanged.',
+          )
+          ..constructors.add(_adapterDelegatingConstructor(_durableShape))
+          ..methods.addAll(_adapterPublicMethods(_durableShape))
+          ..mixins.add(refer('_PersistentStoreQuerySync<T>'));
+      }),
+    ]);
+  });
+
+  /// The `queries_and_sync.dart` part: the private query/index/serialization
+  /// helpers as a mixin over the root class (zuraffa_codegen#1866). A part
+  /// carries no imports — it sees the root's — and every member is private, so
+  /// the emitted public API is identical to the single-file adapter.
+  Library _adapterPartLibrary(String coreVersion) => Library((lib) {
+    lib.directives.add(Directive.partOf('../persistent_store_adapter.dart'));
+    lib.body.add(
+      Mixin(
+        (m) => m
+          ..name = '_PersistentStoreQuerySync'
+          ..types.add(_entityType())
+          ..on = refer('_PersistentStoreDataSourceBase<T>')
+          ..methods.addAll(_adapterPrivateHelpers(_durableShape)),
+      ),
+    );
+  });
+
+  /// Emits a part file with a plain [DartEmitter] (no allocator, so no imports
+  /// are injected into the part — a part carries none and sees the root's)
+  /// followed by [DartFormatter], which repairs the glued emission the
+  /// code_builder emitter produces for a mixin in a part
+  /// (zuraffa_codegen#1866). The root keeps [CodeBuilderFactory.emit], which
+  /// needs the allocator for its real imports.
+  String _emitPart(Library library) {
+    final emitter = DartEmitter(
+      orderDirectives: true,
+      useNullSafetySyntax: true,
+    );
+    final sink = library.accept<StringSink>(emitter);
+    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+        .format(sink.toString());
+  }
+
+  /// The split adapter as root + part files, keyed by path
+  /// (zuraffa_codegen#1866).
+  Map<String, String> emitPersistentAdapterFiles(String coreVersion) => {
+    persistentAdapterModule:
+        '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion))}',
+    'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart':
+        '${header(coreVersion)}\n\n${_emitPart(_adapterPartLibrary(coreVersion))}',
+  };
 
   /// The one method a container needs to release an adapter's mutation stream
   /// (review #193): without it a scoped adapter keeps the feeding half of every

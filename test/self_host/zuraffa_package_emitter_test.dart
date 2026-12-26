@@ -23,6 +23,13 @@ import '../support/file_matchers.dart';
 /// the package passes its own `dart test`. Every Dart file carries the
 /// `proof.v2` provenance header, and the whole emission is byte-deterministic
 /// (issue #128).
+/// The full bootstrap emission (root + `lifecycle.dart` part,
+/// zuraffa_codegen#1866): the run body and the storage switch live in the
+/// part, so content spanning the split is asserted on the combined source.
+String combinedBootstrap(Map<String, String> files) =>
+    '${files['lib/src/di/zuraffa_bootstrap.dart']}\n'
+    '${files['lib/src/di/zuraffa_bootstrap/lifecycle.dart'] ?? ''}';
+
 void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -809,7 +816,7 @@ final class SystemClockProvider implements ClockService {
           ),
         ),
       );
-      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      final bootstrap = combinedBootstrap(files);
       expect(bootstrap, isNot(contains('SqliteDurableStorage')));
       expect(bootstrap, isNot(contains('sqliteDatabasePath')));
       // The switch stays exhaustive over the sealed kernel union: the leaf
@@ -843,7 +850,7 @@ final class SystemClockProvider implements ClockService {
           contains('lib/src/infrastructure/durable/jsonl_durable_storage.dart'),
         ),
       );
-      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      final bootstrap = combinedBootstrap(files);
       expect(bootstrap, isNot(contains('JsonlDurableStorage')));
       expect(bootstrap, contains('case FileWalPersistenceDescriptor():'));
     });

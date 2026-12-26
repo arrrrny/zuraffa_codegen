@@ -33,43 +33,6 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       );
   });
 
-  /// The static `run` factory — the application's composition root.
-  ///
-  /// Answers `Result<ZuraffaBootstrap, AppFailure>`: every failure path
-  /// (an out-of-scope storage backend, a WAL recovery error, a corrupt
-  /// persisted record, a failed hydration, an incomplete task registry) is a
-  /// typed [AppFailure] returned to the caller with the storage lock already
-  /// released, never a raw `StateError` / `UnsupportedError` thrown from
-  /// generated code.
-  ///
-  /// Every recovery duration read goes through `ZfaContext.clock`, so a proof
-  /// passing a `ZfaVirtualClock` drives the recorded times deterministically.
-  /// The per-task deadline is a real-time bound (`Future.timeout` schedules a
-  /// real timer), which #493 leaves explicit rather than overstating the change.
-  Method _runMethod(DiBootstrapSpec spec, String coreVersion) => Method((m) {
-    m
-      ..docs.add(
-        '/// Composes the application root and resumes interrupted durable '
-        'work.\n'
-        '///\n'
-        '/// Recovery durations are read from `ZfaContext.clock`, so passing a\n'
-        '/// `ZfaVirtualClock` drives them deterministically. The per-task\n'
-        '/// deadline is still a real-time bound (`Future.timeout` schedules a\n'
-        '/// real timer) (#493).\n'
-        '///\n'
-        '/// `closeStorageOverride` is a testing seam: it runs after the real\n'
-        '/// storage close (so the single-owner lock is released) and before\n'
-        '/// the bootstrap is marked disposed, so an injected failure leaves\n'
-        '/// it retryable exactly as a real close failure does.',
-      )
-      ..name = 'run'
-      ..static = true
-      ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
-      ..modifier = MethodModifier.async
-      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
-      ..body = Code(_runBody(spec, coreVersion).join('\n'));
-  });
-
   /// One named parameter of [type] with [defaultCode] as its default.
   Parameter _optionalNamed(String name, String type, Code defaultCode) =>
       Parameter((p) {

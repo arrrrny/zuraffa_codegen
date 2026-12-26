@@ -110,8 +110,10 @@ final class PersistenceFactory {
       if (persistent) rowsModule: _emitRows(coreVersion),
       // One shared durable adapter implementation: sqlite and file_wal
       // differ only by the wrapper class that names them (issue #1197).
-      if (persistent)
-        persistentAdapterModule: emitPersistentAdapterBase(coreVersion),
+      // Emitted as a root + part (zuraffa_codegen#1866): the public CRUD/watch
+      // surface on the root, the private query/index/serialization helpers in
+      // the queries_and_sync.dart part mixin.
+      if (persistent) ...emitPersistentAdapterFiles(coreVersion),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             emitAdapter(coreVersion, mechanism),

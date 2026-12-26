@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../support/zuraffa_core_gate.dart';
 
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
@@ -26,6 +27,7 @@ void main() {
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
           'lib/src/persistence/persistent_store_adapter.dart',
+          'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
         ]);
       },
@@ -47,7 +49,9 @@ void main() {
     );
 
     test('every emitted file carries the proof.v2 header and implements ZfaStoreAdapter<T>', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         final content = op.content!;
         expect(
@@ -104,7 +108,9 @@ void main() {
     });
 
     test('golden: in_memory_store_datasource.dart is pinned byte-for-byte', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       final inMemory = ops.firstWhere(
         (o) => o.path.endsWith('in_memory_store_datasource.dart'),
       );
@@ -479,7 +485,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('persistent adapters emit _decodeAll and never an unused `final raw` '
         '(review #112 🔴/🟠 regression guards)', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         final content = op.content!;
         if (_isDurableImplementation(op.path)) {
@@ -516,7 +524,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('the emitted docs describe the strict boundary and the rows seam '
         '(mutation gate: doc strings are judged too)', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_isDurableImplementation(op.path)) continue;
         expect(
@@ -539,7 +549,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('persistent load() hydrates from the mechanism rows, not an empty '
         'snapshot (issue #192)', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_isDurableImplementation(op.path)) continue;
         final content = op.content!;
@@ -577,7 +589,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('persistent upsert/patch/delete write through the rows seam '
         '(issue #192)', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_isDurableImplementation(op.path)) continue;
         final content = op.content!;
@@ -694,7 +708,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('every adapter implements the kernel batch contract, and the '
         'mechanism-backed ones flush exactly what it applied', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
@@ -765,7 +781,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('every adapter implements the kernel compare-and-set contract with '
         'no suspension point before its write', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
@@ -839,7 +857,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     test('every adapter exposes the ZfaQuery translation and the watch stream '
         '(issue #192)', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      final ops = _foldedAdapter(
+        const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3'),
+      );
       for (final op in ops) {
         if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
@@ -1940,6 +1960,35 @@ bool _isDurableWrapper(String path) =>
 bool _carriesAdapterSurface(String path) =>
     path.endsWith('in_memory_store_datasource.dart') ||
     path.endsWith('persistent_store_adapter.dart');
+
+/// The adapter as one logical file: the split root plus its
+/// `queries_and_sync.dart` part folded into the root entry, so a content
+/// assertion sees the whole shared adapter (zuraffa_codegen#1866). The part
+/// entry is removed (folded in); every other file is untouched.
+List<FileOperation> _foldedAdapter(List<FileOperation> ops) {
+  const root = 'lib/src/persistence/persistent_store_adapter.dart';
+  const part =
+      'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart';
+  final rootOp = ops.firstWhere((o) => o.path == root);
+  final partOp = ops.where((o) => o.path == part).firstOrNull;
+  final folded = <FileOperation>[];
+  for (final o in ops) {
+    if (o.path == part) continue; // folded into the root entry below
+    if (o.path == root) {
+      folded.add(
+        FileOperation.create(
+          path: root,
+          content: partOp == null
+              ? rootOp.content!
+              : '${rootOp.content}\n${partOp.content}',
+        ),
+      );
+    } else {
+      folded.add(o);
+    }
+  }
+  return folded;
+}
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.

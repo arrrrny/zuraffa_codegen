@@ -39,8 +39,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       ..toThis = true,
   );
 
-
-
   Class _buildClass(DiBootstrapSpec spec, String coreVersion) => Class((b) {
     final useCaseFields = <({String name, String type})>[
       for (final useCase in spec.durableUseCases)
@@ -204,7 +202,13 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         }),
       )
       ..methods.addAll(<Method>[
-        _runMethod(spec, coreVersion),
+        // The composition root (`run`) body lives in the `lifecycle.dart` part
+        // as the top-level `_runBootstrap` (zuraffa_codegen#1866); the class
+        // body keeps a thin `run` wrapper, the three small private statics it
+        // shares with `dispose`, and the public facade, so the emitted library
+        // splits into a root plus parts, each under the 600-LOC cap, with the
+        // public API unchanged.
+        _runWrapperMethod(spec, coreVersion),
         _verifyTaskRegistryCompletenessMethod(spec),
         _containerGetter(),
         _superviseMethod(),
@@ -217,6 +221,42 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         _disposeMethod(coreVersion),
       ]);
   });
+
+  /// The thin static `run` entry point: the public composition root delegates
+  /// to the top-level `_runBootstrap` in the `lifecycle.dart` part
+  /// (zuraffa_codegen#1866), so the class body stays a facade and the emitted
+  /// library splits into a root plus parts, each under the 600-LOC cap. The
+  /// signature and the `Result<ZuraffaBootstrap, AppFailure>` contract are
+  /// unchanged; only the body moved.
+  Method _runWrapperMethod(DiBootstrapSpec spec, String coreVersion) => Method((
+    m,
+  ) {
+    m
+      ..docs.add(
+        '/// Composes the application root and resumes interrupted durable '
+        'work.\n'
+        '///\n'
+        '/// The implementation lives in the `lifecycle.dart` part '
+        '(`_runBootstrap`); this wrapper keeps the static entry point and its '
+        'public signature unchanged (zuraffa_codegen#1866).',
+      )
+      ..name = 'run'
+      ..static = true
+      ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
+      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
+      ..body = Code(_forwardRunCall('_runBootstrap', spec, coreVersion));
+  });
+
+  /// `return <fn>(<every parameter forwarded by name>);` — the wrapper and the
+  /// top-level function share `_runParameters`, so the forwarding list cannot
+  /// drift from the signature.
+  String _forwardRunCall(String fn, DiBootstrapSpec spec, String coreVersion) {
+    final args = _runParameters(
+      spec,
+      coreVersion,
+    ).map((p) => '${p.name}: ${p.name}').join(', ');
+    return 'return $fn($args);';
+  }
 
   /// The emitted `ZfaContainer` class: the typed locator the bootstrap wires.
   Class _containerClass() => Class((b) {

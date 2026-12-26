@@ -1,25 +1,32 @@
 part of 'di_bootstrap_factory.dart';
 
 extension DiBootstrapCoreEmitters on DiBootstrapFactory {
+  /// The bootstrap ROOT library (`zuraffa_bootstrap.dart`) for [spec]; the
+  /// composition body and private statics live in the sibling `lifecycle.dart`
+  /// part (zuraffa_codegen#1866) — use [emitBootstrapFiles] to get both.
   String emitBootstrap(DiBootstrapSpec spec, {String? coreVersion}) =>
-      _format(_emitLibrary(_bootstrapLibrary(spec, coreVersion ?? layerLine)));
+      emitBootstrapFiles(spec, coreVersion: coreVersion)[_facadeRootPath]!;
 
   /// Renders [library] to unformatted Dart source.
   String _emitLibrary(Library library) => library
       .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
       .toString();
 
-  /// The one bootstrap library both emission paths share.
-  ///
-  /// The package emitter writes the container as its own artifact and imports
-  /// it ([DiBootstrapSpec.includeContainer] is `false` there); an application
-  /// receives one library, so the container class is declared beside the
-  /// bootstrap.
+  /// The root library of the split bootstrap emission (zuraffa_codegen#1866):
+  /// the proof.v2 header, the imports every part shares, the `part`
+  /// directive, and the `ZuraffaBootstrap` facade — constructor, fields, the
+  /// public entry points and `dispose` — plus the optional kernel-module and
+  /// container classes and `ZfaStartupReport`. The composition body and the
+  /// private statics live in the `lifecycle.dart` part.
   Library _bootstrapLibrary(
     DiBootstrapSpec spec,
-    String coreVersion,
-  ) => Library((lib) {
-    lib.directives.addAll(_imports(spec));
+    String coreVersion, [
+    String rootPath = _facadeRootPath,
+  ]) => Library((lib) {
+    lib.directives.addAll([
+      ..._imports(spec),
+      Directive.part(_partRelativeToRoot(rootPath)),
+    ]);
     lib.body.addAll(<Spec>[
       _buildClass(spec, coreVersion),
       // The kernel owns this contract from 8.0.0-dev.34 on (zuraffa_core#291);
@@ -30,6 +37,97 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       _startupReportClass(),
     ]);
   });
+
+  /// The `lifecycle.dart` part: the composition root's `run` body and the
+  /// private statics it shares with `dispose`, as library-level functions
+  /// (zuraffa_codegen#1866). A part carries no imports — it sees the root's —
+  /// and every function here is private, so the emitted public API is
+  /// identical to the single-file bootstrap the split replaces.
+  Library _bootstrapPartLibrary(
+    DiBootstrapSpec spec,
+    String coreVersion,
+    String rootPath,
+  ) => Library((lib) {
+    lib.directives.add(Directive.partOf(_partOfFromPart(rootPath)));
+    lib.body.addAll(<Spec>[_runBootstrapFunction(spec, coreVersion)]);
+  });
+
+  /// The `run` body as a top-level function: the static method's body, with
+  /// the one class-static call qualified (`verifyTaskRegistryCompleteness`
+  /// stays a member of the root class). The body reads no instance state
+  /// (`_runBody` is the static body), so the move is a pure move.
+  Method _runBootstrapFunction(DiBootstrapSpec spec, String coreVersion) {
+    // The static `run` body, moved verbatim to a top-level function. It reads
+    // no instance state; its three references to the class's private/public
+    // statics are qualified so they resolve outside the class body
+    // (zuraffa_codegen#1866).
+    final body = _runBody(spec, coreVersion)
+        .join('\n')
+        .replaceAll(
+          'verifyTaskRegistryCompleteness(',
+          '${spec.className}.verifyTaskRegistryCompleteness(',
+        )
+        .replaceAll('_sortModules(', '${spec.className}._sortModules(')
+        .replaceAll('_teardownModules(', '${spec.className}._teardownModules(');
+    return Method(
+      (m) => m
+        ..name = '_runBootstrap'
+        ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
+        ..modifier = MethodModifier.async
+        ..optionalParameters.addAll(_runParameters(spec, coreVersion))
+        ..body = Code(body)
+        ..static = false,
+    );
+  }
+
+  /// The facade root path the package emitter writes (`zuraffa_bootstrap.dart`
+  /// under `lib/src/di/`).
+  static const String _facadeRootPath = 'lib/src/di/zuraffa_bootstrap.dart';
+
+  /// The `part` directive the root writes for [rootPath]'s part: the part
+  /// sits in a subdirectory of the root's own directory, so the relative URI
+  /// is `<stem>/lifecycle.dart`.
+  static String _partRelativeToRoot(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$stem/lifecycle.dart';
+  }
+
+  /// The `part of` URI the part writes for [rootPath]: one level up from the
+  /// part's subdirectory to the root.
+  static String _partOfFromPart(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    return '../${rootPath.substring(slash + 1)}';
+  }
+
+  /// The part path for [rootPath]: `<dir><stem>/lifecycle.dart`.
+  static String _partPathFor(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final dir = rootPath.substring(0, slash + 1);
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$dir$stem/lifecycle.dart';
+  }
+
+  /// The split bootstrap emission as root + part files, keyed by path
+  /// (zuraffa_codegen#1866). The app composition writes both; the package
+  /// emitter adds the part alongside the root.
+  Map<String, String> emitBootstrapFiles(
+    DiBootstrapSpec spec, {
+    String? coreVersion,
+    String rootPath = _facadeRootPath,
+  }) {
+    final version = coreVersion ?? layerLine;
+    return {
+      rootPath: _format(
+        _emitLibrary(_bootstrapLibrary(spec, version, rootPath)),
+      ),
+      _partPathFor(rootPath): _format(
+        CodeBuilderFactory.emit(_bootstrapPartLibrary(spec, version, rootPath)),
+      ),
+    };
+  }
 
   /// Formats [source] with the configured formatter.
   String _format(String source) =>
@@ -75,6 +173,15 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
           artifact,
         ),
     };
+    if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
+      // The split bootstrap (zuraffa_codegen#1866): the root above plus the
+      // `lifecycle.dart` part, both under the facade's proof.v2 header.
+      files[_partPathFor(_facadeRootPath)] = _emitBootstrapPartFile(
+        bootstrapSpec,
+        coreVersion,
+        _facadeRootPath,
+      );
+    }
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
       if (bootstrapSpec.emitsJsonlStorage) {
@@ -133,6 +240,22 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         '// proof.v2 | package:zuraffa | layer:3 | '
         'source:zuraffa_core@$coreVersion';
     return '$header\n\n${CodeBuilderFactory.emit(library)}';
+  }
+
+  /// The split bootstrap's part file under the facade's proof.v2 header
+  /// (zuraffa_codegen#1866): the `lifecycle.dart` companion to the root
+  /// `_emitArtifact` writes.
+  String _emitBootstrapPartFile(
+    DiBootstrapSpec spec,
+    String coreVersion,
+    String rootPath,
+  ) {
+    final header =
+        '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+        '// proof.v2 | package:zuraffa | layer:3 | '
+        'source:zuraffa_core@$coreVersion';
+    return '$header\n\n'
+        '${CodeBuilderFactory.emit(_bootstrapPartLibrary(spec, coreVersion, rootPath))}';
   }
 
   /// The directives the emitted library imports: only what it names, so the
