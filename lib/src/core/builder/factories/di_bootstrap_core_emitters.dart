@@ -67,14 +67,20 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       sqliteStorageImport:
           '../infrastructure/durable/sqlite_durable_storage.dart',
     ).withContract(spec.diContract).copyWith(durableBackends: durableBackends);
-    final files = <String, String>{
-      for (final artifact in artifacts)
-        'lib/src/di/${_moduleStem(artifact)}.dart': _emitArtifact(
+    final files = <String, String>{};
+    for (final artifact in artifacts) {
+      if (artifact == DiArtifact.zuraffaBootstrap) {
+        // The split root + part emission (#1878) on the package/self-host
+        // path; the single-file view stays behind `emitBootstrap`.
+        files.addAll(emitBootstrapFiles(bootstrapSpec, coreVersion));
+      } else {
+        files['lib/src/di/${_moduleStem(artifact)}.dart'] = _emitArtifact(
           bootstrapSpec,
           coreVersion,
           artifact,
-        ),
-    };
+        );
+      }
+    }
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
       if (bootstrapSpec.emitsJsonlStorage) {
@@ -199,6 +205,44 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     ];
   }
 
+  /// The `expectedDurableTaskNames` constant: one entry per durable use case.
+  Field _expectedTaskNamesField(DiBootstrapSpec spec) => Field((f) {
+    f
+      ..name = 'expectedDurableTaskNames'
+      ..static = true
+      ..modifier = FieldModifier.constant
+      ..type = refer('List<String>')
+      ..assignment = literalConstList(<Object?>[
+        for (final useCase in spec.durableUseCases) useCase.taskName,
+      ], refer('String')).code;
+  });
+
+  /// A final field of [type] named [name].
+  Field _finalField(String name, String type) => Field((f) {
+    f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer(type);
+  });
+
+  /// A required named `this.` parameter initializing field [name].
+  Parameter _namedThis(String name) => Parameter((p) {
+    p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..toThis = true;
+  });
+
+  /// A positional `this.` parameter initializing field [name].
+  ///
+  /// The private-field form: a named parameter may not start with `_`.
+  Parameter _positionalThis(String name) => Parameter(
+    (p) => p
+      ..name = name
+      ..toThis = true,
+  );
+
   /// The runtime members every bootstrap exposes, in declaration order.
   ///
   /// The private name is the constructor parameter; the public name is what
@@ -217,4 +261,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         (name: 'walJournal', type: 'ZfaWalJournal'),
         (name: 'supervisor', type: 'ZfaSupervisor'),
       ];
+
+  /// The instance fields of [ZuraffaBootstrap], in declaration order.
 }

@@ -5,6 +5,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
     DecoratorAST node,
     DecoratorMethod method,
     DecoratorAnnotation annotation,
+    String? taskInputType,
   ) {
     final name = _string(annotation.arguments['name']) ?? method.name;
     if (method.parameters.isEmpty || method.parameters.first.type.isEmpty) {
@@ -51,6 +52,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       name,
     );
     DurableFanOut? fanOut;
+    var passesTaskInput = false;
     if (children.isNotEmpty) {
       if (children.length != 1) {
         throw ZfaMisuseError(
@@ -142,11 +144,37 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         concurrency: concurrency,
         partialFailures: partialFailures,
       );
-    } else if (concurrency != 1 || partialFailures) {
-      throw ZfaMisuseError(
-        'durable phase "$name" declares fan-out metadata without children',
-        fixHint: 'add `children: [#childTasks]` or drop the fan-out options',
-      );
+    } else {
+      if (concurrency != 1 || partialFailures) {
+        throw ZfaMisuseError(
+          'durable phase "$name" declares fan-out metadata without children',
+          fixHint: 'add `children: [#childTasks]` or drop the fan-out options',
+        );
+      }
+      // A non-fan-out phase takes the chain input and the runtime, or — the
+      // issue #1861 shape — the chain input, the ORIGINAL task input and the
+      // runtime. The generator threads the task input to that extra parameter.
+      final parameterCount = method.parameters.length;
+      final threadsTaskInput =
+          parameterCount == 3 &&
+          method.parameters.last.type == 'ZfaPhaseRuntime' &&
+          taskInputType != null &&
+          method.parameters[1].type == taskInputType;
+      if (parameterCount != 2 && !threadsTaskInput) {
+        throw ZfaMisuseError(
+          'durable phase "$name" declares $parameterCount parameters, but a '
+          'non-fan-out phase takes the chain input and the runtime, or the '
+          'chain input, the original task input and the runtime',
+          fixHint:
+              'declare it as '
+              'Future<Result<Output, AppFailure>> $name(ChainInput input, '
+              'ZfaPhaseRuntime runtime), or add the original task input as '
+              'the single parameter between them: '
+              '$name(ChainInput input, TaskInput original, '
+              'ZfaPhaseRuntime runtime)',
+        );
+      }
+      passesTaskInput = threadsTaskInput;
     }
 
     DurableCodec? codec(String argument, String signature) => _readCodec(
@@ -180,6 +208,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       call: DurablePhaseCall.phaseRuntime,
       memoized: memoized,
       fanOut: fanOut,
+      passesTaskInput: passesTaskInput,
       // Custom wire codecs: a top-level function name for any phase wire, or
       // a declaration method that also receives the task input, so a
       // hand-tuned strict decoder or a runtime-resolved registry codec
