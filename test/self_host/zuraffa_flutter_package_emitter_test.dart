@@ -9,8 +9,8 @@ import 'package:zuraffa_codegen/src/version.dart';
 ///
 /// The emitter is a pure function of a [Manifest] to the file set of the
 /// `zuraffa_flutter` package: a pubspec that depends on Flutter and the sibling
-/// `zuraffa` facade (and ZERO tool-time packages), a barrel that re-exports
-/// `zuraffa` plus each bridge widget, and one Flutter widget per bridge. The
+/// `zuraffa_core` facade (and ZERO tool-time packages), a barrel that re-exports
+/// `zuraffa_core` plus each bridge widget, and one Flutter widget per bridge. The
 /// bridge symbols are disjoint from the core surface and the capability
 /// adapters (the zero-symbol-collision invariant, BUG-1173 / spec 014), and the
 /// whole emission is byte-deterministic.
@@ -49,19 +49,19 @@ void main() {
       );
     });
 
-    test('the pubspec depends on flutter + zuraffa, no tool-time package', () {
+    test('the pubspec depends on flutter + zuraffa_core, no tool-time package', () {
       final files = emitMap(manifest);
       final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
       final deps = doc['dependencies'] as YamlMap;
 
       expect(deps.keys, contains('flutter'));
-      expect(deps.keys, contains('zuraffa'));
+      expect(deps.keys, contains('zuraffa_core'));
       expect(
-        deps['zuraffa'],
+        deps['zuraffa_core'],
         '8.0.0-dev.1',
         reason:
-            'the Flutter facade is EMITTED from one zuraffa version, so it '
-            'pins exactly: a caret lets pub pair it with a newer zuraffa '
+            'the Flutter facade is EMITTED from one zuraffa_core version, so it '
+            'pins exactly: a caret lets pub pair it with a newer zuraffa_core '
             'whose interface it does not implement',
       );
 
@@ -286,7 +286,7 @@ void main() {
 
     test('the barrel re-exports zuraffa and each bridge module', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
-      expect(barrel, contains("export 'package:zuraffa/zuraffa.dart';"));
+      expect(barrel, contains("export 'package:zuraffa_core/zuraffa_core.dart';"));
       expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
     });
 
@@ -324,7 +324,7 @@ void main() {
 // proof.v2 | package:zuraffa_flutter | layer:3 | source:zuraffa_core@8.0.0-dev.1
 
 import 'package:flutter/widgets.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// `CleanView` bridge widget (Layer 3).
 ///
