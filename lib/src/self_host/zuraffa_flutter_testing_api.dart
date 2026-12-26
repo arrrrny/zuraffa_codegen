@@ -5,35 +5,35 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
   /// that flattening them reproduces the pre-split single library's builder
   /// order exactly — the losslessness reference.
   List<({String name, List<Spec> specs})> get apiPartGroups => [
-        (
-          name: 'zfa_e2e_driver_model.dart',
-          specs: [_rectClass(), _nodeClass(), _treeDiffClass()],
-        ),
-        (
-          name: 'zfa_e2e_driver_errors.dart',
-          specs: [
-            _timeoutClass(),
-            _protocolErrorClass(),
-            _unavailableClass(),
-            _failureClass(),
-          ],
-        ),
-        (
-          name: 'zfa_e2e_driver_store.dart',
-          specs: [_storeClass(), _uiInterface(), _driverInterface()],
-        ),
-        (
-          name: 'zfa_e2e_driver_channel.dart',
-          specs: [
-            _channelDriver(),
-            _extensionUiClass(),
-            _numberHelper(),
-            _textOfHelper(),
-            _sameNodeHelper(),
-            _stringListHelper(),
-          ],
-        ),
-      ];
+    (
+      name: 'zfa_e2e_driver_model.dart',
+      specs: [_rectClass(), _nodeClass(), _treeDiffClass()],
+    ),
+    (
+      name: 'zfa_e2e_driver_errors.dart',
+      specs: [
+        _timeoutClass(),
+        _protocolErrorClass(),
+        _unavailableClass(),
+        _failureClass(),
+      ],
+    ),
+    (
+      name: 'zfa_e2e_driver_store.dart',
+      specs: [_storeClass(), _uiInterface(), _driverInterface()],
+    ),
+    (
+      name: 'zfa_e2e_driver_channel.dart',
+      specs: [
+        _channelDriver(),
+        _extensionUiClass(),
+        _numberHelper(),
+        _textOfHelper(),
+        _sameNodeHelper(),
+        _stringListHelper(),
+      ],
+    ),
+  ];
 
   /// The reassembled single E2E facade source from [apiPartGroups] (issue
   /// #1865) — must equal the pre-split single facade byte-for-byte.
@@ -42,9 +42,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       Directive.import('dart:async'),
       Directive.import('package:zuraffa/zuraffa.dart'),
     ];
-    final bodies = <Spec>[
-      for (final group in apiPartGroups) ...group.specs,
-    ];
+    final bodies = <Spec>[for (final group in apiPartGroups) ...group.specs];
     return _file(coreVersion, _library(imports, bodies));
   }
 
@@ -64,9 +62,9 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     };
     final parentLibrary = Library((lib) {
       lib.directives.addAll(imports);
-      lib.directives.addAll(
-        [for (final name in groups.keys) Directive.part(name)],
-      );
+      lib.directives.addAll([
+        for (final name in groups.keys) Directive.part(name),
+      ]);
     });
     final files = <String, String>{parent: _file(coreVersion, parentLibrary)};
     for (final entry in groups.entries) {

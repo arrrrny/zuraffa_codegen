@@ -203,9 +203,11 @@ void main() {
         final root = ops
             .firstWhere((o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart')
             .content!;
-        final part = ops.firstWhere(
-          (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
-        ).content!;
+        final part = ops
+            .firstWhere(
+              (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
+            )
+            .content!;
         // The root facade imports neither the unselected backend nor names its
         // path — the split keeps the storage adapter and the run body in the
         // part, so the exhaustiveness/refusal assertions read the part.
@@ -731,17 +733,17 @@ final class ZfaContainer {
       );
       // #1866: the part holds the top-level `_runBootstrap` (private); the
       // public API is the root facade + ZfaModule/ZfaStartupReport in the root.
-      final partHasRunBootstrap =
-          bootstrapHasTopLevelFunction(partUnit, '_runBootstrap');
+      final partHasRunBootstrap = bootstrapHasTopLevelFunction(
+        partUnit,
+        '_runBootstrap',
+      );
       expect(
         partHasRunBootstrap,
         isTrue,
         reason: 'part must declare the top-level _runBootstrap',
       );
 
-      final splitApi = <String>{
-        ...bootstrapMembersOfClass(rootClass!),
-      };
+      final splitApi = <String>{...bootstrapMembersOfClass(rootClass!)};
       for (final name in ['ZfaModule', 'ZfaStartupReport']) {
         final c = bootstrapClassNamed(rootUnit, name);
         if (c != null) splitApi.addAll(bootstrapMembersOfClass(c));

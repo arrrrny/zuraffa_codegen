@@ -51,8 +51,7 @@ void main() {
   };
 
   group('split losslessness (issue #1865)', () {
-    test('the split reassembles to the pre-split single facade (byte-identical)',
-        () {
+    test('the split reassembles to the pre-split single facade (byte-identical)', () {
       // The parts are the emitter's own groups emitted per part; reassembling
       // them in parent order must reproduce the original single facade exactly.
       final reassembled = ZuraffaFlutterTestingEmitter().apiSingleSource(
@@ -60,9 +59,11 @@ void main() {
       );
       expect(
         reassembled,
-        File('test/self_host/fixtures/testing_emit/zfa_e2e_driver.single.golden')
-            .readAsStringSync(),
-        reason: 'the split does not reassemble to the original single facade '
+        File(
+          'test/self_host/fixtures/testing_emit/zfa_e2e_driver.single.golden',
+        ).readAsStringSync(),
+        reason:
+            'the split does not reassemble to the original single facade '
             '— a part body or the builder order drifted',
       );
     });

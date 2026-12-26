@@ -459,4 +459,3 @@ final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
     _ => true,
   };
 }
-

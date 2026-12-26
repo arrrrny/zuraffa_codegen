@@ -1,3 +1,34 @@
+## [8.0.0-dev.67] - 2026-12-26
+
+### Added
+
+- Part-file emission: `zfa_navigation.dart` and `zfa_e2e_driver.dart` emit as a
+  parent plus <=600-LOC part siblings, along with the zuraffa_bootstrap, jsonl/
+  sqlite durable-storage, layer-3 seam and store-adapter emitters
+  (#1864/#1865/#1866/#1868/#1869/#1871/#1878/#1891) — unblocks the
+  8.0.0-dev.67 release.
+- Core-based zuraffa_flutter facade and core DI target emission (#562).
+- `zuraffa_ci ^1.5.7` dependency and CI wiring (#1859/#1876).
+
+### Changed
+
+- Cleared the release-blocking red gates (module-size ceiling, mutation-scope
+  inventory, testing-emit golden, zuraffa_flutter_testing) (#1899/#1905).
+- Aligned `pubspec.lock` with the resolvable dependency line (#1856); facade
+  pubspec emitter emits `zuraffa_ci: ^1.5.7` (#1880).
+- CI standard job pinned to the current master / #224 fix SHA with a 300s test
+  timeout; fast-pr CI job name restored (#1859/#1886).
+
+### Fixed
+
+- Request envelope threaded through the `withClient` driver path (#1861/#1886);
+  master restored green after four pre-existing failures (#1886).
+- ZFA020 false positive on the #1869 seam part files; banned
+  `package:provider`/`get_it` literals removed from `zfa_scope` docs
+  (#1869/#562).
+- Review fixes on #1886/#1888/#1889/#1891/#1895/#1896; sqlite split doc-comment
+  extension-name correction; format-gate cleanup.
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added

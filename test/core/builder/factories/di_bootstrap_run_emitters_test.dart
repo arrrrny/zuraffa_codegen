@@ -409,48 +409,41 @@ void main() {
       expect(source, isNot(contains('moduleBuilder.backgroundSchedules')));
     });
 
-    test(
-      'the startup-rollback catch guards cancelAll and _teardownModules so '
-      'a throwing cancelAll still yields the typed Err and runs the teardown',
-      () {
-        final source = const DiBootstrapFactory().emitBootstrap(
-          demoBootstrapSpec,
-        );
-        final catchIdx = source.indexOf('on Object catch (error, stackTrace)');
-        expect(catchIdx, greaterThanOrEqualTo(0));
-        final region = source
-            .substring(catchIdx)
-            .replaceAll(RegExp(r'\s+'), ' ');
+    test('the startup-rollback catch guards cancelAll and _teardownModules so '
+        'a throwing cancelAll still yields the typed Err and runs the teardown', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      final catchIdx = source.indexOf('on Object catch (error, stackTrace)');
+      expect(catchIdx, greaterThanOrEqualTo(0));
+      final region = source.substring(catchIdx).replaceAll(RegExp(r'\s+'), ' ');
 
-        // cancelAll is isolated: a try { wraps it and } on Object { closes
-        // it, inside the catch, so a throwing scheduler cannot escape the
-        // catch before the typed Err.
-        // Valid Dart: the null-aware cancelAll result is captured first and
-        // awaited only when non-null (`await backgroundScheduler?.cancelAll(...)`
-        // is not parseable), still isolated inside the catch's try/on Object.
-        expect(
-          region,
-          contains(
-            'final cancelFuture = backgroundScheduler?.cancelAll(',
-          ),
-        );
-        expect(region, contains('if (cancelFuture != null)'));
-        expect(region, contains('final cancelResult = await cancelFuture'));
-        expect(region, contains('effectiveContext.withoutCancellation()'));
-        expect(region, contains('if (cancelResult.isErr)'));
-        expect(region, contains('throw cancelResult.errorOrNull!;'));
-        expect(region, contains('} on Object {'));
-        // _teardownModules is isolated the same way and still runs.
-        expect(
-          region,
-          contains(
-            'try { await _teardownModules(startedModules, hydratedAdapters, '
-            'closeStorage); } on Object {',
-          ),
-        );
-        // the typed Err is still returned after the guarded teardown.
-        expect(region, contains('return Err<'));
-      },
-    );
+      // cancelAll is isolated: a try { wraps it and } on Object { closes
+      // it, inside the catch, so a throwing scheduler cannot escape the
+      // catch before the typed Err.
+      // Valid Dart: the null-aware cancelAll result is captured first and
+      // awaited only when non-null (`await backgroundScheduler?.cancelAll(...)`
+      // is not parseable), still isolated inside the catch's try/on Object.
+      expect(
+        region,
+        contains('final cancelFuture = backgroundScheduler?.cancelAll('),
+      );
+      expect(region, contains('if (cancelFuture != null)'));
+      expect(region, contains('final cancelResult = await cancelFuture'));
+      expect(region, contains('effectiveContext.withoutCancellation()'));
+      expect(region, contains('if (cancelResult.isErr)'));
+      expect(region, contains('throw cancelResult.errorOrNull!;'));
+      expect(region, contains('} on Object {'));
+      // _teardownModules is isolated the same way and still runs.
+      expect(
+        region,
+        contains(
+          'try { await _teardownModules(startedModules, hydratedAdapters, '
+          'closeStorage); } on Object {',
+        ),
+      );
+      // the typed Err is still returned after the guarded teardown.
+      expect(region, contains('return Err<'));
+    });
   });
 }
