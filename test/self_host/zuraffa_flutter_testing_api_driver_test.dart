@@ -5,7 +5,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The public driver surface: the store descriptor, the UI plane and the one
 /// E2E API both backends implement.
 void main() {
-  final api = emitTesting()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
 
   group('ZfaE2eStore', () {
     test('is the name plus the wire codec', () {
