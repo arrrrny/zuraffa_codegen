@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — skew detector — names the proof.v2 headers it scans
 /// The `proof.v2` header skew gate behind `zfa verify` (issue #553).
 ///
 /// Every file `zuraffa_codegen` emits opens with a provenance header naming the

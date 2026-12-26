@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
+
+import 'xray_seam_source.dart';
 
 /// The X-Ray wire helpers (zuraffa_codegen#868, split out of
 /// `xray_seam_factory.dart`).
@@ -9,13 +10,6 @@ import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
 /// failure/guard envelope. This suite pins that the emitted seam really
 /// carries each one under its documented name.
 void main() {
-  const factory = XraySeamFactory();
-
-  String seam() => factory
-      .emit(appName: 'demo_app', coreVersion: '8.0.0-dev.38')
-      .firstWhere((operation) => operation.path == XraySeamFactory.seamPath)
-      .content!;
-
   group('XrayWireHelpers', () {
     test('decodes a request through one shared helper', () {
       final source = seam();

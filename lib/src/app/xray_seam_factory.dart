@@ -2,10 +2,12 @@
 ///
 /// `zfa app` already emits the application composition root; this factory
 /// emits the runtime half an agent inspects it through. One manifest in,
-/// three files out:
+/// eight files out:
 ///
-///  * `lib/src/xray/zfa_xray.dart` — the debug/profile-only seam. It exposes
-///    the probes the codegen MCP X-Ray bridge evaluates by name
+///  * `lib/src/xray/zfa_xray.dart` — the seam root: the proof.v2 header, the
+///    imports every part shares, the `part` directives, and the pure
+///    tree/diff helpers. It exposes the probes the codegen MCP X-Ray bridge
+///    evaluates by name
 ///    (`zfaXrayQueryStoreJson`, `zfaXrayDispatchIntentJson`,
 ///    `zfaXrayTreeJson`, `zfaXrayDiffJson`, `zfaXrayUiActJson`,
 ///    `zfaXrayUiQueryJson`, `zfaXraySeedStoreJson`, `zfaXrayWaitTaskIdleJson`),
@@ -15,6 +17,21 @@
 ///    `store.seed`, `task.waitIdle`), and carries the narrow `ZfaXrayUiHook`
 ///    seam `zuraffa_ui` attaches its `UiNode` tree/diff serializer to when
 ///    mounted (arrrrny/zuraffa_ui#181).
+///  * `lib/src/xray/zfa_xray/bindings.dart` — the three facade classes
+///    (`ZfaXrayIntentBinding`, `ZfaXrayStreamBinding`, `ZfaXrayUiHook`), as
+///    whole units.
+///  * `lib/src/xray/zfa_xray/state.dart` — the stream/state classes, the
+///    state fields, and the registration flag.
+///  * `lib/src/xray/zfa_xray/json_dispatch.dart` — the nine request/response
+///    probes.
+///  * `lib/src/xray/zfa_xray/poll_open_stream.dart` — the open/poll/cancel/
+///    navigate stream probes.
+///  * `lib/src/xray/zfa_xray/registrar.dart` — install/uninstall and the
+///    hook register/clear pair.
+///
+/// Each part is a `part of` the root and declares no imports, so the emitted
+/// public API is identical to the single-file seam the split replaces.
+///
 ///  * `lib/src/xray/xray_test_client.dart` — `XrayTestClient`, the typed E2E
 ///    harness both a headless `dart test` and a live Flutter VM-service
 ///    attachment drive through one transport interface.
@@ -66,6 +83,29 @@ final class XraySeamFactory {
   /// The emitted Day-1 E2E suite.
   static const String testPath = 'test/xray/zfa_xray_test.dart';
 
+  /// The emitted seam part paths, under the root's directory, in the order
+  /// the root lists them (zuraffa_codegen#1869). The root is the library the
+  /// consumer imports; each part is one cohesive group that sees the root's
+  /// imports, so the emitted public API is identical to the single-file seam
+  /// the split replaces. The three facade classes are whole-unit declarations
+  /// and stay together in the `bindings` part.
+  static const List<String> seamPartPaths = <String>[
+    'lib/src/xray/zfa_xray/bindings.dart',
+    'lib/src/xray/zfa_xray/state.dart',
+    'lib/src/xray/zfa_xray/json_dispatch.dart',
+    'lib/src/xray/zfa_xray/poll_open_stream.dart',
+    'lib/src/xray/zfa_xray/registrar.dart',
+  ];
+
+  /// The `part` URI the root writes for [partPath]: the path minus the
+  /// `lib/src/xray/` prefix the root sits beside.
+  static String _partUri(String partPath) =>
+      partPath.substring('lib/src/xray/'.length);
+
+  /// The `part of` URI a part writes for the root: one level up, since the
+  /// parts live in the root's own directory.
+  static const String _partOfUri = '../zfa_xray.dart';
+
   /// The generated-file header, matching the one [AppCompositionFactory]
   /// stamps so `ZFA015` treats these as generated.
   static const String generatedHeader =
@@ -84,7 +124,9 @@ final class XraySeamFactory {
     String kernelImport = zuraffaBarrelUrl,
   }) {
     final files = <String, String>{
-      seamPath: _seam(appName, coreVersion, kernelImport),
+      seamPath: _seamRoot(appName, coreVersion, kernelImport),
+      for (final path in seamPartPaths)
+        path: _seamPart(appName, coreVersion, path),
       testClientPath: _testClient(appName, coreVersion, kernelImport),
       testPath: _testSuite(appName, coreVersion, kernelImport),
     };
@@ -99,7 +141,12 @@ final class XraySeamFactory {
   // lib/src/xray/zfa_xray.dart
   // ---------------------------------------------------------------------------
 
-  String _seam(String appName, String coreVersion, String kernelImport) =>
+  /// The seam root: the proof.v2 header, the imports every part shares, the
+  /// `part` directives, and the pure tree/diff helpers the issue names for
+  /// the root. The root is the library a consumer imports, so the parts'
+  /// public members are reachable through it exactly as they were in the
+  /// single-file seam.
+  String _seamRoot(String appName, String coreVersion, String kernelImport) =>
       _emit(
         appName,
         coreVersion,
@@ -110,37 +157,14 @@ final class XraySeamFactory {
               Directive.import('dart:convert'),
               Directive.import('dart:developer', as: 'developer'),
               Directive.import(kernelImport),
+              for (final path in seamPartPaths) Directive.part(_partUri(path)),
             ])
             ..body.addAll([
-              _uiHookClass(),
-              _intentBindingClass(),
-              _streamBindingClass(),
               _prefixConstant(),
-              _streamStateClass(),
-              _stateClass(),
-              _stateField(),
-              _extensionsRegisteredField(),
-              _install(),
-              _uninstall(),
-              _registerHook(),
-              _clearHook(),
-              _describeProbe(),
-              _queryProbe(),
               _matchesHelper(),
               _orderedHelper(),
               _compareRecordsHelper(),
               _compareValuesHelper(),
-              _dispatchProbe(),
-              _treeProbe(),
-              _diffProbe(),
-              _uiActProbe(),
-              _uiQueryProbe(),
-              _seedStoreProbe(),
-              _waitTaskIdleProbe(),
-              _openStreamProbe(),
-              _pollStreamProbe(),
-              _cancelStreamProbe(),
-              _navigateProbe(),
               _requireState(),
               _decodeRequest(),
               _stringField(),
@@ -150,6 +174,55 @@ final class XraySeamFactory {
             ]);
         }),
       );
+
+  /// One seam part: a `part of` the root carrying one cohesive group. A part
+  /// declares no imports — it sees the root's — so the emitted public API is
+  /// unchanged by the split (#1869).
+  String _seamPart(String appName, String coreVersion, String partPath) {
+    final members = _seamPartMembers[partPath]!;
+    return _emit(
+      appName,
+      coreVersion,
+      Library((lib) {
+        lib
+          ..directives.add(Directive.partOf(_partOfUri))
+          ..body.addAll(members);
+      }),
+    );
+  }
+
+  /// The members each seam part carries, in emission order.
+  Map<String, List<Spec>> get _seamPartMembers => <String, List<Spec>>{
+    seamPartPaths[0]: [
+      _uiHookClass(),
+      _intentBindingClass(),
+      _streamBindingClass(),
+    ],
+    seamPartPaths[1]: [
+      _streamStateClass(),
+      _stateClass(),
+      _stateField(),
+      _extensionsRegisteredField(),
+    ],
+    seamPartPaths[2]: [
+      _describeProbe(),
+      _queryProbe(),
+      _dispatchProbe(),
+      _treeProbe(),
+      _diffProbe(),
+      _uiActProbe(),
+      _uiQueryProbe(),
+      _seedStoreProbe(),
+      _waitTaskIdleProbe(),
+    ],
+    seamPartPaths[3]: [
+      _openStreamProbe(),
+      _pollStreamProbe(),
+      _cancelStreamProbe(),
+      _navigateProbe(),
+    ],
+    seamPartPaths[4]: [_install(), _uninstall(), _registerHook(), _clearHook()],
+  };
 
   /// Every generated probe, ONCE: the `XrayProbeSet` constant naming it, the
   /// `ext.zuraffa.*` extension exposing it, the seam function answering it,

@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — proof auditor — names the banned symbols it detects
 /// The proof.v2 trust-boundary & two-axis auditor (ZCG-013 / issue #47).
 ///
 /// [BoundaryHygieneAuditor] is a pure function of a source tree: it parses each

@@ -166,7 +166,7 @@ return widget.onFailure != null;
 /// `ZfaScope<T>`: a minimal typed `InheritedWidget` scope.
 ///
 /// This is the sixth bridge (issue #554): the smallest typed scope a view can
-/// read, with no `package:provider` and no `package:get_it` behind it.
+/// read, with no third-party state-management or dependency-injection package behind it.
 Library _zfaScope() {
   const widget = 'ZfaScope';
 
@@ -182,8 +182,8 @@ Library _zfaScope() {
           '/// `$widget` bridge widget (Layer 3).',
           '///',
           '/// A minimal typed [InheritedWidget]: it exposes one [value] to the',
-          '/// subtree through [of] and [maybeOf], with no `package:provider` or',
-          '/// `package:get_it` dependency.',
+          '/// subtree through [of] and [maybeOf], with no third-party',
+          '/// state-management or dependency-injection package.',
         ],
         constructors: [
           Constructor((c) {

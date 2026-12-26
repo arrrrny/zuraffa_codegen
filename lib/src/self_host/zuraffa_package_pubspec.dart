@@ -17,8 +17,10 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
   /// / `@ZorphyIntent` archetype annotations, which live there, not in core
   /// (ZFA-002 / issue #116). The `test` dev-dependency lets the emitted package
   /// run its own `dart test` (`zfa self-host verify` acceptance, issue #128),
-  /// and `lints` unblocks the facade's intended
-  /// `package:lints/recommended.yaml` include (#770).
+  /// `lints` unblocks the facade's intended
+  /// `package:lints/recommended.yaml` include (#770), and `zuraffa_ci` carries
+  /// the CI tool the facade's self-host emit/verify needs so a consumer that
+  /// declares it re-emits without drift (#1880).
   String _pubspec(Manifest manifest, Iterable<String> emittedSources) {
     final imported = _importedPackages(emittedSources);
     final deps = <String, String>{
@@ -63,6 +65,7 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
       // the pubspec and declares no `lints` (issue #770).
       '  lints: ^6.1.0',
       '  test: ^1.25.0',
+      '  zuraffa_ci: $_facadeZuraffaCiConstraint',
     ]);
     return '${lines.join('\n')}\n';
   }
@@ -140,3 +143,14 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
 }
 
 const String _kPackageScheme = "'package:";
+
+/// The `zuraffa_ci` line the emitted facade pubspec declares in
+/// `dev_dependencies` (issue #1880).
+///
+/// A caret range, never an exact pin, so a consumer carrying a newer
+/// zuraffa_ci still resolves; it must stay equal to the constraint the
+/// zuuraffa consumer commits (currently `^1.5.7`) or the next self-host
+/// emit byte-diffs as drift. Kept distinct from the `zuraffaCiConstraint`
+/// scaffold floor (`^1.5.1`, declared in `lib/src/ci/ci_scaffold.dart`):
+/// the facade needs the newer line the zuuraffa consumer already carries.
+const String _facadeZuraffaCiConstraint = '^1.5.7';

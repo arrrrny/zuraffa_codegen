@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'dart:io';
 
 import 'package:dart_style/dart_style.dart';
@@ -151,6 +152,25 @@ void main() {
       }
     });
 
+    test(
+      'the facade pubspec declares zuraffa_ci: ^1.5.7 in dev_dependencies',
+      () {
+        final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+        final dev = doc['dev_dependencies'] as YamlMap;
+
+        // The facade is a CI consumer of zuraffa_ci; without this line the
+        // zuuraffa consumer's hand-added dependency is dropped by the next
+        // self-host emit and byte-diffs as drift (issue #1880).
+        expect(
+          dev['zuraffa_ci'],
+          '^1.5.7',
+          reason:
+              'the facade must declare zuraffa_ci in dev_dependencies so a '
+              'consumer re-emits without drift (issue #1880)',
+        );
+      },
+    );
+
     test('the pubspec declares the canonical repository url', () {
       final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
 
@@ -182,7 +202,7 @@ void main() {
       expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
       // A kernel pin that only partially overlaps the floor emits the
       // intersection: never below the floor, never contradicting the kernel.
-      expect(pinFor('>=3.10.0 <3.11.5'), '>=3.11.3 <3.11.5');
+      expect(pinFor('>=3.10.0 <3.11.5'), '>=3.11.4 <3.11.5');
       // A kernel pin the floor cannot satisfy, or one stricter than it, is
       // kept verbatim: the facade never contradicts its own kernel.
       expect(pinFor('^4.0.0'), '^4.0.0');
@@ -828,6 +848,27 @@ final class SystemClockProvider implements ClockService {
       expect(bootstrap, isNot(contains('JsonlDurableStorage')));
       expect(bootstrap, contains('case FileWalPersistenceDescriptor():'));
     });
+
+    test(
+      'the dev.1 zuraffa_bootstrap split keeps root and part under 600 LOC',
+      () {
+        // The real dev.1 zuraffa bootstrap (#1878): the root plus the part must
+        // each stay under the 600-LOC ceiling — the single file was 712 LOC.
+        final files = emitMap(manifest);
+        final root = files['lib/src/di/zuraffa_bootstrap.dart']!;
+        final part = files['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+        expect(
+          root.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'root is ${root.split('\n').length} LOC',
+        );
+        expect(
+          part.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'part is ${part.split('\n').length} LOC',
+        );
+      },
+    );
 
     test('the default selection is every backend', () {
       expect(emitWith(PersistenceMechanism.values), emitMap(manifest));

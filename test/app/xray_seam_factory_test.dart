@@ -18,7 +18,18 @@ void main() {
       operation.path: operation.content!,
   };
 
-  String seam() => files()[XraySeamFactory.seamPath]!;
+  String seam() {
+    final all = files();
+    final parts = all.entries
+        .where(
+          (entry) =>
+              entry.key.startsWith('lib/src/xray/zfa_xray/') &&
+              entry.key != XraySeamFactory.seamPath,
+        )
+        .map((entry) => entry.value)
+        .join('\n');
+    return '${all[XraySeamFactory.seamPath]!}\n$parts';
+  }
 
   /// The text between the install's `assert(() {` and the `}());` closing it.
   String installAssertSpan(String source) {
@@ -39,11 +50,13 @@ void main() {
           .toList();
 
       expect(paths, orderedEquals(List<String>.from(paths)..sort()));
-      expect(paths, <String>[
+      final expected = <String>[
         XraySeamFactory.testClientPath,
         XraySeamFactory.seamPath,
+        ...XraySeamFactory.seamPartPaths,
         XraySeamFactory.testPath,
-      ]);
+      ];
+      expect(paths, orderedEquals(expected..sort()));
     });
 
     test('every file carries the generated header and the app identity', () {
@@ -62,13 +75,20 @@ void main() {
       expect(files(), files());
     });
 
-    test('the three path constants are pinned literally, so a slash mutation cannot hide', () {
+    test('the path constants are pinned literally, so a slash mutation cannot hide', () {
       expect(XraySeamFactory.seamPath, 'lib/src/xray/zfa_xray.dart');
       expect(
         XraySeamFactory.testClientPath,
         'lib/src/xray/xray_test_client.dart',
       );
       expect(XraySeamFactory.testPath, 'test/xray/zfa_xray_test.dart');
+      expect(XraySeamFactory.seamPartPaths, <String>[
+        'lib/src/xray/zfa_xray/bindings.dart',
+        'lib/src/xray/zfa_xray/state.dart',
+        'lib/src/xray/zfa_xray/json_dispatch.dart',
+        'lib/src/xray/zfa_xray/poll_open_stream.dart',
+        'lib/src/xray/zfa_xray/registrar.dart',
+      ]);
     });
 
     test('the seam exposes the four documented probes', () {
@@ -341,6 +361,144 @@ void main() {
       final source = seam();
       expect(source, contains('subscription = source.listen('));
       expect(source, isNot(contains('late final _ZfaXrayStream stream;')));
+    });
+  });
+
+  group('xray seam root+part split (#1869)', () {
+    /// The seam root and the part files it is split into, by emission path.
+    List<String> seamPaths(Map<String, String> files) =>
+        files.keys
+            .where(
+              (path) =>
+                  path == XraySeamFactory.seamPath ||
+                  path.startsWith('lib/src/xray/zfa_xray/'),
+            )
+            .toList()
+          ..sort();
+
+    test('the seam emits a root plus part files under lib/src/xray/zfa_xray/', () {
+      final paths = factory
+          .emit(appName: 'demo_app', coreVersion: '8.0.0-dev.38')
+          .map((operation) => operation.path)
+          .toList();
+      final parts = seamPaths({
+        for (final operation in factory.emit(
+          appName: 'demo_app',
+          coreVersion: '8.0.0-dev.38',
+        ))
+          operation.path: operation.content!,
+      }).where((path) => path != XraySeamFactory.seamPath).toList();
+
+      expect(paths, contains(XraySeamFactory.seamPath));
+      expect(
+        parts,
+        isNotEmpty,
+        reason:
+            'the seam must be emitted as a root plus part files, not one file',
+      );
+      for (final part in parts) {
+        expect(part, startsWith('lib/src/xray/zfa_xray/'));
+      }
+    });
+
+    test('every seam file is <= 600 LOC, the issue\'s hard cap', () {
+      final files = <String, String>{
+        for (final operation in factory.emit(
+          appName: 'demo_app',
+          coreVersion: '8.0.0-dev.38',
+        ))
+          operation.path: operation.content!,
+      };
+      for (final path in seamPaths(files)) {
+        final lines = files[path]!.split('\n').length;
+        expect(
+          lines,
+          lessThanOrEqualTo(600),
+          reason: '$path is $lines LOC (hard limit 600)',
+        );
+      }
+    });
+
+    test(
+      'the root carries the part directives and the parts part-of the root',
+      () {
+        final files = <String, String>{
+          for (final operation in factory.emit(
+            appName: 'demo_app',
+            coreVersion: '8.0.0-dev.38',
+          ))
+            operation.path: operation.content!,
+        };
+        final root = files[XraySeamFactory.seamPath]!;
+        final parts = seamPaths(files)
+            .where((path) => path != XraySeamFactory.seamPath);
+
+        expect(
+          root,
+          contains("part 'zfa_xray/"),
+          reason: 'the root must list its parts',
+        );
+        for (final part in parts) {
+          expect(
+            files[part],
+            contains("part of '../zfa_xray.dart';"),
+            reason: '$part must be a part of the root',
+          );
+          expect(
+            files[part],
+            isNot(contains("import 'package:")),
+            reason: '$part is a part: it must not carry imports of its own',
+          );
+        }
+      },
+    );
+
+    test('the root+parts union keeps every public seam member', () {
+      final files = <String, String>{
+        for (final operation in factory.emit(
+          appName: 'demo_app',
+          coreVersion: '8.0.0-dev.38',
+        ))
+          operation.path: operation.content!,
+      };
+      final union = seamPaths(files).map((path) => files[path]!).join('\n');
+
+      for (final probe in const <String>[
+        'zfaXrayDescribeJson',
+        'zfaXrayQueryStoreJson',
+        'zfaXrayDispatchIntentJson',
+        'zfaXrayOpenStreamJson',
+        'zfaXrayPollStreamJson',
+        'zfaXrayCancelStreamJson',
+        'zfaXrayNavigateJson',
+        'zfaXrayTreeJson',
+        'zfaXrayDiffJson',
+        'zfaXrayUiActJson',
+        'zfaXrayUiQueryJson',
+        'zfaXraySeedStoreJson',
+        'zfaXrayWaitTaskIdleJson',
+      ]) {
+        expect(union, contains(probe), reason: '$probe must survive the split');
+      }
+      for (final member in const <String>[
+        'abstract interface class ZfaXrayUiHook',
+        'class ZfaXrayIntentBinding',
+        'class ZfaXrayStreamBinding',
+        'void zfaXrayInstall(',
+        'void zfaXrayUninstall(',
+        'void zfaXrayRegisterUiHook(',
+        'void zfaXrayClearUiHook(',
+        '_matches(',
+        '_ordered(',
+        '_compareRecords(',
+        '_compareValues(',
+      ]) {
+        expect(
+          union,
+          contains(member),
+          reason: '$member must survive the split',
+        );
+      }
     });
   });
 }

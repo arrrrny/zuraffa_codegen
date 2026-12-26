@@ -103,9 +103,11 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-/// Empty: the facade now publishes on the same line as the kernel, so there is
-/// no hold to sanction. Re-add an entry only for a real, commented hold.
-const _heldFacadeVersions = <String, String>{};
+// Held: zuraffa .67 is unpublished when codegen .66 resolves its lock, so
+// the facade trails the kernel by one dev line. The hold is recorded here and
+// justified by the comment on the `zuraffa` dev-dependency in pubspec.yaml;
+// drop it in the release that publishes zuraffa .67.
+const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.66'};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 

@@ -35,11 +35,14 @@ lib/src/core/builder/factories/bootstrap_ast_emitter.dart 67
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 13
 lib/src/core/builder/factories/di_bootstrap_factory.dart 2
+lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart 0
 lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart 17
 lib/src/core/builder/factories/di_bootstrap_specs.dart 0
 lib/src/core/builder/factories/durable_fan_out_helpers.dart 31
 lib/src/core/builder/factories/durable_specs.dart 51
 lib/src/core/builder/factories/durable_storage_factory.dart 10
+lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart 0
+lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart 0
 lib/src/core/builder/factories/durable_usecase_factory.dart 39
 lib/src/core/builder/factories/durable_usecase_helpers.dart 54
 lib/src/core/builder/factories/identity_expression_inspector.dart 31

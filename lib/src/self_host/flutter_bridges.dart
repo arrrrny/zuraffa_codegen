@@ -20,7 +20,7 @@
 ///   `PlatformDispatcher.instance.onError` into `AppFailure`, restoring both
 ///   handlers on teardown.
 /// - `ZfaScope<T>` is the minimal typed `InheritedWidget` scope, with no
-///   `package:provider` or `package:get_it` behind it.
+///   third-party state-management or dependency-injection package behind it.
 ///
 /// Every emitted constructor takes `super.key`. Emission is 100%
 /// `package:code_builder` (no `StringBuffer`), matching the rest of the
@@ -143,8 +143,8 @@ final Directive _dartUiImport = Directive.import(
   show: ['PlatformDispatcher'],
 );
 
-/// The `package:zuraffa/zuraffa.dart` import directive.
-final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffa);
+/// The `package:zuraffa_core/zuraffa_core.dart` import directive.
+final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffaCore);
 
 /// The `dart:async` import directive (subscriptions, timers, `unawaited`).
 final Directive _dartAsyncImport = Directive.import(_dartAsync);
@@ -178,12 +178,12 @@ Reference _controllerBound() => _zfa('ZfaController', [
   refer('Object'),
 ]);
 
-/// A Layer 3 reference (`package:zuraffa/zuraffa.dart`).
+/// A Layer 3 reference (`package:zuraffa_core/zuraffa_core.dart`).
 Reference _zfa(String symbol, [List<Reference> types = const []]) =>
     TypeReference(
       (t) => t
         ..symbol = symbol
-        ..url = SpecUrls.zuraffa
+        ..url = SpecUrls.zuraffaCore
         ..types.addAll(types),
     );
 
