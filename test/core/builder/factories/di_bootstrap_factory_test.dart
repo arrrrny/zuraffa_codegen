@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import 'di_bootstrap_api_helpers.dart';
+
 const _twoTaskSpec = DiBootstrapSpec(
   className: 'ZuraffaBootstrap',
   durableUseCases: <DurableUseCaseBindingSpec>[
@@ -47,65 +49,13 @@ const _plainSpec = DiBootstrapSpec(
 
 int _lineCount(String source) => source.split('\n').length;
 
-bool _isPublicMember(String name) => !name.startsWith('_');
-
-/// The public members (fields and methods, with static flag; constructors
-/// excluded — the single full ctor and the split forwarding ctor carry the
-/// same parameters by construction and are private, and the end-to-end test
-/// exercises them) of a class as `field [static ]Name` / `method [static ]Name`
-/// entries. Analyzer 14 accessors: `ClassDeclaration.body.members`,
-/// `FieldDeclaration.fields.variables`, `MethodDeclaration.parameters`.
-Set<String> _membersOfClass(ClassDeclaration c) {
-  final out = <String>{};
-  for (final m in c.body.members) {
-    if (m is FieldDeclaration) {
-      for (final v in m.fields.variables) {
-        if (_isPublicMember(v.name.lexeme)) {
-          out.add('field ${m.isStatic ? 'static ' : ''}${v.name.lexeme}');
-        }
-      }
-    } else if (m is MethodDeclaration) {
-      if (_isPublicMember(m.name.lexeme)) {
-        out.add('method ${m.isStatic ? 'static ' : ''}${m.name.lexeme}');
-      }
-    }
-  }
-  return out;
-}
-
-Set<String> _membersOfMixin(MixinDeclaration m) {
-  final out = <String>{};
-  for (final member in m.body.members) {
-    if (member is MethodDeclaration && _isPublicMember(member.name.lexeme)) {
-      out.add(
-        'method ${member.isStatic ? 'static ' : ''}${member.name.lexeme}',
-      );
-    }
-  }
-  return out;
-}
-
-ClassDeclaration? _classNamed(CompilationUnit u, String name) {
-  for (final d in u.declarations) {
-    if (d is ClassDeclaration && d.namePart.typeName.lexeme == name) return d;
-  }
-  return null;
-}
-
-MixinDeclaration? _mixinNamed(CompilationUnit u, String name) {
-  for (final d in u.declarations) {
-    if (d is MixinDeclaration && d.name.lexeme == name) return d;
-  }
-  return null;
-}
-
 /// The public API of [ZuraffaBootstrap] + [ZfaModule] + [ZfaStartupReport]
 /// in a single-file library.
 Set<String> _singlePublicApi(CompilationUnit u) {
   final out = <String>{};
   for (final name in ['ZuraffaBootstrap', 'ZfaModule', 'ZfaStartupReport']) {
-    final c = _classNamed(u, name);
-    if (c != null) out.addAll(_membersOfClass(c));
+    final c = bootstrapClassNamed(u, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
   }
   return out;
 }
@@ -115,17 +65,17 @@ Set<String> _singlePublicApi(CompilationUnit u) {
 /// mixin's public methods all compose `ZuraffaBootstrap`; `ZfaModule` and
 /// `ZfaStartupReport` are top-level in the part.
 Set<String> _splitPublicApi(CompilationUnit root, CompilationUnit part) {
-  final rootClass = _classNamed(root, 'ZuraffaBootstrap')!;
-  final base = _classNamed(part, '_BootstrapState')!;
-  final mixin = _mixinNamed(part, '_BootstrapLifecyclePart')!;
+  final rootClass = bootstrapClassNamed(root, 'ZuraffaBootstrap')!;
+  final base = bootstrapClassNamed(part, '_BootstrapState')!;
+  final mixin = bootstrapMixinNamed(part, '_BootstrapLifecyclePart')!;
   final out = <String>{
-    ..._membersOfClass(rootClass),
-    ..._membersOfClass(base),
-    ..._membersOfMixin(mixin),
+    ...bootstrapMembersOfClass(rootClass),
+    ...bootstrapMembersOfClass(base),
+    ...bootstrapMembersOfMixin(mixin),
   };
   for (final name in ['ZfaModule', 'ZfaStartupReport']) {
-    final c = _classNamed(part, name);
-    if (c != null) out.addAll(_membersOfClass(c));
+    final c = bootstrapClassNamed(part, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
   }
   return out;
 }
