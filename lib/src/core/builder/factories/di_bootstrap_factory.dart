@@ -38,6 +38,7 @@ export 'bootstrap_specs.dart';
 export 'di_bootstrap_specs.dart';
 
 part 'di_bootstrap_core_emitters.dart';
+part 'di_bootstrap_core_emitters_builders.dart';
 part 'di_bootstrap_lifecycle_emitters.dart';
 part 'di_bootstrap_run_emitters.dart';
 part 'di_bootstrap_runtime_emitters.dart';

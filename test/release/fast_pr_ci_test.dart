@@ -299,8 +299,8 @@ exit 0
 
   test('mutation dependencies use the published replacement versions', () {
     final pubspec = read('pubspec.yaml');
-    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.5'));
-    expect(pubspec, contains('zuraffa_mutation_gate: ^0.18.7'));
+    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.7'));
+    expect(pubspec, contains('zuraffa_mutation_gate: ^0.19.0'));
     expect(
       RegExp(r'^\s+mutation_test:', multiLine: true).hasMatch(pubspec),
       isFalse,
