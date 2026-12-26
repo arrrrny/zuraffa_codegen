@@ -448,6 +448,34 @@ class Duplicated {
       expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
     });
 
+    test('a zero-parameter FIRST phase raises the clean ZfaMisuseError, not a '
+        'raw StateError (issue #1886 review finding)', () {
+      const source = '''
+@ZfaDurableTask(name: 'BareFirst', identity: [#orderId])
+class BareFirst {
+  @ZfaPhase(name: 'start')
+  Future<Result<void, AppFailure>> start() async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'next')
+  Future<Result<void, AppFailure>> next(
+    NextInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('no typed input parameter'),
+          ),
+        ),
+      );
+    });
+
     test(
       'rejects a committed map whose value type is not the child output',
       () {

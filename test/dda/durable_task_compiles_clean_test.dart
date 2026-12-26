@@ -484,10 +484,209 @@ void main() {
     return temp;
   }
 
+  /// Emits the plugin's use case for [source] (scanned at [origin]) without
+  /// writing a package — the fast, in-process half of the regression.
+  String emitDurableSource(String source, {required String origin}) {
+    final node = const AstScanner().scan(source, origin: origin).single;
+    final plugin = DurableDdaPlugin();
+    final header = plugin.generatedHeader;
+    return CodeBuilderFactory.emit(
+      Library((library) {
+        if (header != null) library.comments.add(header);
+        library.body.addAll(plugin.emitAll(node));
+      }),
+    );
+  }
+
+  /// Writes [supportSource] and the plugin's [useCase] into a temp package
+  /// that depends on the resolved `zuraffa_core`, resolves it, and runs the
+  /// real analyzer with `--fatal-infos` — the compiles-clean gate (AGENTS.md
+  /// rule 4) for a fixture the caller assembled.
+  Future<void> analyzeGeneratedPair({
+    required String supportSource,
+    required String useCase,
+    required String supportName,
+    required String generatedName,
+  }) async {
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_originput_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: zcg_dda_durable_fixture\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      'dev_dependencies:\n'
+      '  test: ^1.34.0\n',
+    );
+    for (final entry in <String, String>{
+      supportName: supportSource,
+      generatedName: useCase,
+    }.entries) {
+      final file = File(p.join(temp.path, entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted output does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '--- emitted use case ---\n$useCase',
+    );
+  }
+
   test(
     'the declarative durable use case analyzes clean against the kernel',
     () async {
       await analyzeEmitted();
+    },
+  );
+
+  /// The issue #1861 shape: a non-first phase that declares the ORIGINAL task
+  /// input as an extra leading parameter between the chain input and the
+  /// runtime. The generated execute closure must thread the task input to it.
+  const originalInputTaskSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class BatchInput
+    implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
+  const BatchInput(this.id);
+  final String id;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+
+  @override
+  String intentDigest() => ZorphyIntentDigest.compute('BatchInput', toWire());
+
+  static ZorphyBoundaryResult<BatchInput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<BatchInput>(
+        targetType: 'BatchInput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<BatchInput>(BatchInput(id));
+  }
+}
+
+final class Mid {
+  const Mid(this.id);
+  final String id;
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+
+  static ZorphyBoundaryResult<Mid> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<Mid>(
+        targetType: 'Mid',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<Mid>(Mid(id));
+  }
+}
+
+final class Out {
+  const Out(this.loaded, this.original);
+  final String loaded;
+  final String original;
+
+  Map<String, Object?> toWire() => <String, Object?>{
+    'loaded': loaded,
+    'original': original,
+  };
+
+  static ZorphyBoundaryResult<Out> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final loaded = wire['loaded'];
+    final original = wire['original'];
+    if (loaded is! String || original is! String) {
+      return BoundaryErr<Out>(
+        targetType: 'Out',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<Out>(Out(loaded, original));
+  }
+}
+
+@ZfaDurableTask(
+  name: 'BatchJob',
+  version: 1,
+  identity: [#id],
+)
+class BatchJob {
+  const BatchJob();
+
+  @ZfaPhase(name: 'load')
+  Future<Result<Mid, AppFailure>> load(
+    BatchInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<Mid, AppFailure>.ok(Mid(input.id));
+
+  // A NON-first phase: the first parameter is the chain input (Mid, the
+  // committed output of `load`), the second is the ORIGINAL task input
+  // (BatchInput), the last is the runtime.
+  @ZfaPhase(name: 'reload')
+  Future<Result<Out, AppFailure>> reload(
+    Mid input,
+    BatchInput original,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<Out, AppFailure>.ok(Out(input.id, original.id));
+}
+''';
+
+  test(
+    'a non-first phase receives the original task input (issue #1861)',
+    () async {
+      const origin = 'lib/batch_job.dart';
+      final useCase = emitDurableSource(
+        originalInputTaskSource,
+        origin: origin,
+      );
+      // Fast proof: the generated execute closure threads the original task
+      // input alongside the chain input into the non-first phase.
+      expect(
+        useCase,
+        contains('_batchJob.reload(stepInput, input, runtime)'),
+        reason: 'the non-first phase must receive the original task input',
+      );
+      // Real gate: the emitted package analyzes clean against the kernel.
+      await analyzeGeneratedPair(
+        supportSource: originalInputTaskSource,
+        useCase: useCase,
+        supportName: origin,
+        generatedName: 'lib/batch_job_usecase.dart',
+      );
     },
   );
 

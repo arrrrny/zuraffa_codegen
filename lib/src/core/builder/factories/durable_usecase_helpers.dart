@@ -213,6 +213,10 @@ String _executeExpression(
   }
   final arguments = [
     ...resolved.arguments,
+    // The original task input, when the phase method declares one as an extra
+    // leading parameter (issue #1861), rides before the runtime tail: in the
+    // generated closure scope it is the enclosing `input` of _buildTask.
+    if (phase.passesTaskInput) 'input',
     ..._conventionTail(resolved.call, 'runtime'),
   ].join(', ');
   final call = phase.executeWrapper != null
