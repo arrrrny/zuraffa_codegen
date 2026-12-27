@@ -1,5 +1,5 @@
 extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
-  Result<void, AppFailure> _navigate(
+  Future<Result<void, AppFailure>> _navigate(
     ZfaContext context,
     String name,
     Map<String, String> pathParameters,

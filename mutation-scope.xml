@@ -251,6 +251,8 @@
     <file>lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart</file>
+    <file>lib/src/core/builder/factories/di_bootstrap_container_emitters_helpers.dart</file>
+    <file>lib/src/self_host/persistence_adapter_emitters_lifecycle.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
