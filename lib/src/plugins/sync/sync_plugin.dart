@@ -11,6 +11,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
@@ -52,10 +53,20 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
 
   Library _syncAdapter(EntityDescriptor entity) {
     // The outbox is generic over the entity AND its principal-key type: the
-    // key field the descriptor declares is the `K` the codec encodes.
-    final keyType = entity.fields
-        .firstWhere((field) => field.name == entity.principalKey)
-        .valueType;
+    // key field the descriptor declares is the `K` the codec encodes. A
+    // descriptor whose principalKey has no matching field is a caller error,
+    // not a generator bug: raise a typed ZfaMisuseError with the remediation.
+    final keyField = entity.fields.firstWhere(
+      (field) => field.name == entity.principalKey,
+      orElse: () => throw ZfaMisuseError(
+        'SyncPlugin: entity "${entity.name}" declares principalKey '
+        '"${entity.principalKey}" but no field with that name is in its fields.',
+        fixHint:
+            'Add a field named "${entity.principalKey}" to the entity\'s fields, '
+            'or set principalKey to an existing field name.',
+      ),
+    );
+    final keyType = keyField.valueType;
     final patchType = refer('ZorphyPatch<${entity.name}>');
 
     final conflictMethod = method(

@@ -214,18 +214,22 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               static: true,
               required: [_positional('element', 'Element')],
               body: r'''
+    String? normalizeId(String value) {
+      if (value.startsWith('contract:')) {
+        return value.substring('contract:'.length);
+      }
+      if (value.startsWith('zfa:')) {
+        return 'zfa.${value.substring('zfa:'.length)}';
+      }
+      if (value.startsWith('zfa.')) {
+        return value;
+      }
+      return null;
+    }
+
     String? idFromKey(Key? key) {
       if (key is ValueKey<String>) {
-        final value = key.value;
-        if (value.startsWith('contract:')) {
-          return value.substring('contract:'.length);
-        }
-        if (value.startsWith('zfa:')) {
-          return value.substring('zfa:'.length);
-        }
-        if (value.startsWith('zfa.')) {
-          return value.substring('zfa.'.length);
-        }
+        return normalizeId(key.value);
       }
       return null;
     }
@@ -237,15 +241,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
       final properties = widget.properties;
       final label = properties.label ?? properties.tooltip;
       if (label != null) {
-        if (label.startsWith('contract:')) {
-          return label.substring('contract:'.length);
-        }
-        if (label.startsWith('zfa:')) {
-          return label.substring('zfa:'.length);
-        }
-        if (label.startsWith('zfa.')) {
-          return label.substring('zfa.'.length);
-        }
+        return normalizeId(label);
       }
     }
     return null;''',
