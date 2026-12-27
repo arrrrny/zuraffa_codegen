@@ -685,10 +685,10 @@ packages:
     dependency: "direct main"
     description:
       name: zorphy
-      sha256: "8740c8bce58215c7e9240ef055af2b5032d8efdf2ff37006c8ff6a7f17e08d23"
+      sha256: ff05f38f7b311dbb0b442722908048d2067c3c563788eb4d20ae749d1adff971
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.4"
+    version: "3.11.6"
   zorphy_annotation:
     dependency: "direct main"
     description:
