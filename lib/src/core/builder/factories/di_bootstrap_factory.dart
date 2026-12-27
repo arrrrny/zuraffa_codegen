@@ -19,8 +19,10 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:meta/meta.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+// WORKAROUND(zorphy-field-collision): https://github.com/arrrrny/zuraffa/issues/2618 — .workarounds/zorphy-field-collision/workaround.md
+// zuraffa_core 8.0.0-dev.68's barrel re-exports zorphy_annotation, whose Field
+// collides with code_builder's Field; these emitters build with code_builder's Field.
+import 'package:zuraffa_core/zuraffa_core.dart' hide Field;
 
 import '../../../version.dart';
 import '../../transaction/file_operation.dart';
@@ -43,6 +45,7 @@ part 'di_bootstrap_lifecycle_emitters.dart';
 part 'di_bootstrap_run_emitters.dart';
 part 'di_bootstrap_runtime_emitters.dart';
 part 'di_bootstrap_container_emitters.dart';
+part 'di_bootstrap_container_emitters_helpers.dart';
 part 'di_bootstrap_core_target.dart';
 
 /// The two DI & bootstrap artifacts the package emitter plans.

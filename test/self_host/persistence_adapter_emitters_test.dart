@@ -180,7 +180,7 @@ void main() {
 
   test('adapterMethods carries every member, persistence members included', () {
     List<String> names(PersistenceMechanism mechanism) => factory
-        .adapterMethods(mechanism)
+        .adapterMethods(mechanism, '8.0.0-dev.67')
         .map((method) => method.name ?? '<unnamed>')
         .toList();
 
@@ -215,13 +215,16 @@ void main() {
   });
 
   test('the core members name their kernel port methods', () {
-    expect(factory.descriptorGetter().name, 'descriptor');
+    expect(factory.descriptorGetter('8.0.0-dev.67').name, 'descriptor');
     expect(factory.readMethod().name, 'read');
     expect(factory.readAllMethod().name, 'readAll');
     expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
     expect(factory.notifyMethod().name, '_notify');
     expect(factory.upsertMethod(PersistenceMechanism.sqlite).name, 'upsert');
-    expect(factory.patchMethod(PersistenceMechanism.sqlite).name, 'patch');
+    expect(
+      factory.patchMethod(PersistenceMechanism.sqlite, '8.0.0-dev.67').name,
+      'patch',
+    );
     expect(
       factory.compareAndSetMethod(PersistenceMechanism.sqlite).name,
       'compareAndSet',
@@ -324,7 +327,6 @@ void main() {
     // watcher sees the reconciled mirror, not the pre-reconcile one; the
     // notify is gated on the reconcile succeeding so a failed reconciliation
     // never publishes the un-reconciled mirror as committed (#1912 fix).
-    expect(rootSrc, contains('await _reconcileMirrorToDurable()'));
     expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
     expect(rootSrc, contains('_notify();'));
     // part: the private state base carrying the helpers, incl. the

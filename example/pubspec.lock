@@ -42,7 +42,7 @@ packages:
     source: hosted
     version: "2.1.2"
   build:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: build
       sha256: "50df3d1558953a0d936401c1687cc41dbc039f9132f538c7bcb2aac2a580ae7f"
@@ -106,7 +106,7 @@ packages:
     source: hosted
     version: "0.7.0"
   code_builder:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: code_builder
       sha256: "811709c1badd02fc054039a13f66e0db1961865f9a314175f68c3eaeebec786f"
@@ -290,7 +290,7 @@ packages:
     source: hosted
     version: "3.0.0"
   path:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
@@ -306,7 +306,7 @@ packages:
     source: hosted
     version: "1.5.3"
   pub_semver:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: pub_semver
       sha256: "261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24"
@@ -410,7 +410,7 @@ packages:
     source: hosted
     version: "1.4.0"
   vm_service:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: vm_service
       sha256: "89b11d62e1040ee681af3b4f1c97a803ecbf010c6e8b9c5896ee5b08c3bf7b78"
@@ -458,7 +458,7 @@ packages:
     source: hosted
     version: "6.4.0"
   yaml:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: yaml
       sha256: f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea
@@ -469,32 +469,32 @@ packages:
     dependency: transitive
     description:
       name: zorphy
-      sha256: "8740c8bce58215c7e9240ef055af2b5032d8efdf2ff37006c8ff6a7f17e08d23"
+      sha256: ff05f38f7b311dbb0b442722908048d2067c3c563788eb4d20ae749d1adff971
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.4"
+    version: "3.11.6"
   zorphy_annotation:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: cbb6ff7fc53149f234d9af3762bab8a904c9908a58f7834cbadae3debaa0b02a
+      sha256: "3ce05e64ae29fe418b4d23e191b1069e0b90ac02c04759752190a4684b659885"
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.4"
+    version: "3.11.6"
   zuraffa_codegen:
     dependency: "direct main"
     description:
       path: ".."
       relative: true
     source: path
-    version: "8.0.0-dev.67"
+    version: "8.0.0-dev.68"
   zuraffa_core:
     dependency: transitive
     description:
       name: zuraffa_core
-      sha256: "765e4b398492c719582654c6fa07602842b33f21a1acb1cf19b7033ac20771ee"
+      sha256: ac83e20de302dbffd0779f3da59536891e1b32881005896c51c790fc04deb23d
       url: "https://pub.dev"
     source: hosted
-    version: "8.0.0-dev.67"
+    version: "8.0.0-dev.68"
 sdks:
   dart: ">=3.14.0 <4.0.0"

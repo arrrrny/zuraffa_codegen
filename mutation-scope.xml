@@ -54,6 +54,7 @@
     <file>lib/src/core/builder/factories/di_bootstrap_core_target.dart</file>
     <file>lib/src/core/builder/factories/durable_fan_out_helpers.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
+    <file>lib/src/core/builder/factories/durable_phase_call.dart</file>
     <file>lib/src/core/builder/factories/durable_specs_invocation.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_helpers.dart</file>
@@ -102,6 +103,7 @@
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin_codec_reader.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart</file>
+    <file>lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart</file>
     <file>lib/src/dda/plugins/durable/durable_type_syntax.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
@@ -215,6 +217,8 @@
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
+    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_core_emitters.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
@@ -251,6 +255,7 @@
     <file>lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart</file>
+    <file>lib/src/core/builder/factories/di_bootstrap_container_emitters_helpers.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from

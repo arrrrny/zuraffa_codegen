@@ -534,6 +534,39 @@ void main() {
       );
     });
 
+    test('omits the vacuous registry-completeness throw when the spec '
+        'declares no durable use cases (#1918)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(),
+      );
+
+      // No durable task is declared, so the completeness check has nothing
+      // to verify: the throwing branch must not be emitted — it would be an
+      // unreachable throw and a structurally dead coverage gap
+      // (zuraffa_codegen#1918).
+      expect(
+        emitted,
+        isNot(contains('Incomplete ZfaTaskRegistry registration')),
+      );
+      // The check still exists and the run body still calls it unconditionally,
+      // so removing the method would break compilation; it must be a no-op.
+      expect(emitted, contains('static void verifyTaskRegistryCompleteness'));
+      expect(
+        emitted,
+        contains('verifyTaskRegistryCompleteness(registeredTaskNames);'),
+      );
+    });
+
+    test('keeps the registry-completeness throw when the spec declares '
+        'durable use cases (#1918)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      // The throwing branch stays reachable for a kernel that actually
+      // declares durable tasks — the no-op is empty-spec only (#1918).
+      expect(emitted, contains('Incomplete ZfaTaskRegistry registration'));
+      expect(emitted, contains('bootstrap.task_registry_incomplete'));
+    });
+
     test('declares ZfaContainer beside the bootstrap by default', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(
         const DiBootstrapSpec(),

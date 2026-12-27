@@ -12,12 +12,16 @@ src/cli/scaffold.dart
 src/cli/verify_command.dart
 src/cli/zfa_cli.dart
 src/commands/self_host_command.dart
+src/core/ast/entity_field_resolver.dart
 src/core/builder/factories/di_bootstrap_factory.dart
 src/core/builder/factories/durable_storage_factory.dart
 src/core/builder/factories/route_factory.dart
+src/core/builder/factories/store_binding_factory.dart
 src/core/builder/factories/usecase_factory.dart
 src/core/builder/factories/vpc_factory.dart
+src/core/builder/patterns/common_patterns.dart
 src/core/builder/patterns/i18n_patterns.dart
+src/core/builder/patterns/service_patterns.dart
 src/core/builder/patterns/skin_patterns.dart
 src/core/builder/patterns/theme_patterns.dart
 src/core/builder/patterns/usecase_patterns.dart

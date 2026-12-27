@@ -209,6 +209,17 @@ Class _routerDelegateClass() {
           assignment: const Code('false'),
           finalField: false,
         ),
+        navField(
+          '_reportEpoch',
+          refer('int'),
+          assignment: const Code('0'),
+          finalField: false,
+          docs: [
+            '/// Bumped on every notify, so [ZfaRouteInformationProvider] can',
+            '/// tell a fresh state transition from a redundant re-report of the',
+            '/// same route (issue #1969).',
+          ],
+        ),
       ])
       ..methods.addAll([
         navGetter(
@@ -222,6 +233,15 @@ Class _routerDelegateClass() {
           refer('ZfaRouteState'),
           const Code('return currentState;'),
           override: true,
+        ),
+        navGetter(
+          'reportEpoch',
+          refer('int'),
+          const Code('return _reportEpoch;'),
+          docs: [
+            '/// Bumped on every notify so the route-information provider can',
+            '/// tell a transition from a redundant re-report (issue #1969).',
+          ],
         ),
         navGetter(
           'currentState',
@@ -339,7 +359,7 @@ Class _routerDelegateClass() {
             '  currentIndex: _currentTab,\n'
             '  state: state,\n'
             '  branchStates: <ZfaRouteState>[\n'
-            '    for (final tab in destination.tabs) this._branchState(state, tab),\n'
+            '    for (final tab in destination.tabs) _branchState(state, tab),\n'
             '  ],\n'
             '  navigatorKeys: <String, GlobalKey<NavigatorState>>{\n'
             '    for (final tab in destination.tabs)\n'

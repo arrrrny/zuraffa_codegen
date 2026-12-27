@@ -246,7 +246,9 @@ List<Method> navigationPortMethods() {
 /// The extracted `_navigate` method, emitted as a private method
 /// (issue #1865).
 Method navigateMethod() {
-  final futureResult = navType('Result', [refer('void'), refer('AppFailure')]);
+  final futureResult = navType('Future', [
+    navType('Result', [refer('void'), refer('AppFailure')]),
+  ]);
   final pathParameters = navType('Map', [refer('String'), refer('String')]);
   return navMethod(
     '_navigate',
