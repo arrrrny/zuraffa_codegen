@@ -107,7 +107,7 @@ void main() {
     expect(
       driver,
       contains("substring('zfa:'.length)"),
-      reason: '#1860: _contractIdOf strips the zfa: prefix',
+      reason: '#1860/#1926: normalizeId strips the zfa: prefix and re-attaches it with the canonical dot',
     );
   });
 
@@ -123,6 +123,48 @@ void main() {
       expect(test, contains('scrollIntoView'));
       expect(test, contains('waitIdle'));
       expect(test, isNot(contains('Future.delayed')));
+    },
+  );
+
+  test(
+    '_contractIdOf normalizes zfa: to the canonical dotted prefix and '
+    'preserves zfa., through one shared helper',
+    () {
+      final driver =
+          emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+      // Collapse whitespace so the assertions do not depend on formatter layout.
+      final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
+
+      // One shared helper, defined once and used by both the ValueKey path and
+      // the Semantics label path (issue #1926 acceptance item 1).
+      expect(flat, contains(r'String? normalizeId(String value) {'));
+      expect(flat, contains(r'return normalizeId(key.value);'));
+      expect(flat, contains(r'return normalizeId(label);'));
+
+      // zfa:foo.bar -> zfa.foo.bar: the zfa: prefix is kept, re-attached with
+      // the canonical dot (issue #1926).
+      expect(
+        flat,
+        contains(
+          r"if (value.startsWith('zfa:')) { return 'zfa.${value.substring('zfa:'.length)}'; }",
+        ),
+      );
+      // zfa.foo.bar -> zfa.foo.bar: the canonical prefix is preserved, not
+      // stripped — the #1926 bug.
+      expect(
+        flat,
+        contains(r"if (value.startsWith('zfa.')) { return value; }"),
+      );
+      // contract:btn.ok -> btn.ok still works (backward compatibility).
+      expect(
+        flat,
+        contains(r"return value.substring('contract:'.length);"),
+      );
+
+      // The buggy unconditional strips are gone from both paths.
+      expect(flat, isNot(contains(r"return value.substring('zfa.'.length);")));
+      expect(flat, isNot(contains(r"return label.substring('zfa:'.length);")));
+      expect(flat, isNot(contains(r"label.startsWith('zfa:')")));
     },
   );
 
