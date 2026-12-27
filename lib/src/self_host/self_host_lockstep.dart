@@ -81,9 +81,10 @@ final class SelfHostLockstep {
   /// with [manifest]'s pinned `zuraffa_core` version.
   ///
   /// The checks are the three-layer version sync (`zuraffa_core` pin, the two
-  /// facade versions, and `zuraffa_flutter`'s exact `zuraffa` pin) plus the
-  /// `proof.v2` provenance headers: every header found must name its own
-  /// package, layer 3 and the pinned kernel.
+  /// facade versions, and each facade's `zuraffa_core` lower bound) plus the
+  /// `zuraffa_flutter` umbrella-absence check (the facade must not depend on
+  /// the umbrella) and the `proof.v2` provenance headers: every header found
+  /// must name its own package, layer 3 and the pinned kernel.
   LockstepReport check({
     required Manifest manifest,
     required String zuraffaDir,
