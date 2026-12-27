@@ -79,6 +79,10 @@ for (var attempt = 0; attempt < 8; attempt++) {
       } on Object {
         // The probe is already gone: there is no answer left to send.
       }
+      // Drain the inbound side before half-closing: in dart:io an
+      // unsubscribed accepted Socket keeps the VM alive after the probe
+      // disconnects and the ServerSocket closes.
+      client.drain<void>().ignore();
       // A probe that destroys its socket early fails this close in the
       // background; ignoring that failure keeps it out of the zone as an
       // unhandled async error.
