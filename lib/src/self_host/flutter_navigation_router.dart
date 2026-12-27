@@ -339,7 +339,7 @@ Class _routerDelegateClass() {
             '  currentIndex: _currentTab,\n'
             '  state: state,\n'
             '  branchStates: <ZfaRouteState>[\n'
-            '    for (final tab in destination.tabs) this._branchState(state, tab),\n'
+            '    for (final tab in destination.tabs) _branchState(state, tab),\n'
             '  ],\n'
             '  navigatorKeys: <String, GlobalKey<NavigatorState>>{\n'
             '    for (final tab in destination.tabs)\n'
