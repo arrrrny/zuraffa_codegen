@@ -1,30 +1,47 @@
 // zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 part of 'di_bootstrap_factory.dart';
 
-/// Core-target DI emission (zuraffa_core#562).
+/// Core-target DI emission (zuraffa_core#562; durable backends per
+/// zuraffa_codegen#1958).
 ///
 /// The umbrella emitter plans `package:zuraffa` files with umbrella-local
 /// storage/provider imports and the full durable backend set. zuraffa_core
-/// cannot take that shape: its `dart_io_boundary_test` allows `dart:io` only
-/// under `lib/src/runtime/link/`, so the file-backed jsonl/sqlite durable
-/// storages and the `dart:io` process-owner provider are umbrella-only. This
-/// target emits the kernel DI into zuraffa_core with the in-memory backend
-/// only (jsonl/sqlite descriptor arms throw a typed `AppFailure.storage`, per
-/// zuraffa_codegen#619) and a non-`dart:io` owner provider, so the bootstrap
-/// compiles inside core's boundary.
+/// cannot take that shape wholesale — its `dart_io_boundary_test` allows
+/// `dart:io` only under `lib/src/runtime/link/` — but the durable TIER is not
+/// umbrella-only: this target mirrors the umbrella emission for the bootstrap
+/// and the jsonl/sqlite storage classes (zuraffa_codegen#1958), so the
+/// generated zuraffa_core bootstrap wires the real FileWal/Sqlite arms instead
+/// of throwing `AppFailure.storage`. The core DI/durable tier is therefore
+/// platform-bound (`dart:io` admitted in the storage wiring), matching the
+/// umbrella, as an explicit architecture decision recorded in the PR — not a
+/// silent widening of the boundary gate (which lives in zuraffa_core and is
+/// updated with the regeneration). Only the process-owner provider stays
+/// non-`dart:io`: core's in-memory path does not need the host/pid/boot id,
+/// and keeping it platform-free minimizes the boundary surface.
 extension DiBootstrapCoreTarget on DiBootstrapFactory {
   /// The core DI file set, in sorted path order, relative to the core root.
   ///
-  /// Emitted into `lib/src/di/`: the container, the in-memory-only bootstrap,
-  /// and a non-`dart:io` owner provider. No `dart:io` and no file/sqlite
-  /// storage enters core, so the `dart_io_boundary_test` stays green.
+  /// Emitted into `lib/src/di/` (the container, the bootstrap root + lifecycle
+  /// part, and a non-`dart:io` owner provider) and
+  /// `lib/src/infrastructure/durable/` (the jsonl/sqlite storage classes the
+  /// bootstrap arms open). The bootstrap carries the full durable backend set,
+  /// so `FileWal`/`Sqlite` descriptors bootstrap real storage rather than
+  /// throwing (zuraffa_codegen#1958).
   List<FileOperation> emitCoreDi({required String coreVersion}) {
     final bootstrapSpec =
         const DiBootstrapSpec(
           includeContainer: false,
           containerImport: 'zfa_container.dart',
           processOwnerImport: 'process_idempotency_owner_provider.dart',
-          durableBackends: <DurableStorageBackend>{},
+          // The bootstrap root lives in lib/src/di/ and the storage classes in
+          // lib/src/infrastructure/durable/ (the umbrella layout), so the
+          // imports are relative with the `../infrastructure/durable/` prefix —
+          // not the bare-filename defaults (zuraffa_codegen#1958).
+          jsonlStorageImport:
+              '../infrastructure/durable/jsonl_durable_storage.dart',
+          sqliteStorageImport:
+              '../infrastructure/durable/sqlite_durable_storage.dart',
+          durableBackends: DurableStorageBackend.all,
         ).withContract(
           ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
@@ -33,19 +50,50 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
           ),
         );
     final files = <String, String>{
-      'lib/src/di/zfa_container.dart': _coreArtifact(
+      'lib/src/di/zfa_container.dart': _coreContainerArtifact(
         bootstrapSpec,
         coreVersion,
-        DiArtifact.zfaContainer,
-      ),
-      'lib/src/di/zuraffa_bootstrap.dart': _coreArtifact(
-        bootstrapSpec,
-        coreVersion,
-        DiArtifact.zuraffaBootstrap,
       ),
       'lib/src/di/process_idempotency_owner_provider.dart':
           _coreOwnerProvider(),
     };
+    // The bootstrap is the split root + part (#1866): the root references the
+    // part, so both are emitted, each under the core proof.v2 header. Emitting
+    // the root alone left the part unwritten (zuraffa_codegen#1958).
+    for (final entry in emitBootstrapFiles(
+      bootstrapSpec,
+      coreVersion: coreVersion,
+    ).entries) {
+      files[entry.key] = '${_coreHeader(coreVersion)}\n\n${entry.value}';
+    }
+    // The jsonl/sqlite durable storage classes, mirroring the umbrella
+    // emission (zuraffa_codegen#1958): the arms the bootstrap wires need the
+    // classes beside it.
+    final storage = const DurableStorageFactory();
+    if (bootstrapSpec.emitsJsonlStorage) {
+      files.addAll(
+        storage
+            .emitJsonlDurableStorageFiles(coreVersion: coreVersion)
+            .map(
+              (key, value) => MapEntry(
+                '${DiBootstrapCoreEmitters._durableDir}/$key',
+                value,
+              ),
+            ),
+      );
+    }
+    if (bootstrapSpec.emitsSqliteStorage) {
+      files.addAll(
+        storage
+            .emitSqliteDurableStorageFiles(coreVersion: coreVersion)
+            .map(
+              (key, value) => MapEntry(
+                '${DiBootstrapCoreEmitters._durableDir}/$key',
+                value,
+              ),
+            ),
+      );
+    }
     final paths = files.keys.toList()..sort();
     return [
       for (final path in paths)
@@ -53,26 +101,22 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
     ];
   }
 
-  String _coreArtifact(
-    DiBootstrapSpec spec,
-    String coreVersion,
-    DiArtifact artifact,
-  ) {
-    final library = switch (artifact) {
-      DiArtifact.zfaContainer => Library((lib) {
-        lib.directives.addAll(<Directive>[
-          Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
-        ]);
-        lib.body.add(_containerClass());
-      }),
-      DiArtifact.zuraffaBootstrap => _bootstrapLibrary(spec, coreVersion),
-    };
-    final header =
-        '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
-        '// proof.v2 | package:zuraffa_core | layer:1 | '
-        'source:zuraffa_core@$coreVersion';
-    return '$header\n\n${_format(CodeBuilderFactory.emit(library))}';
+  /// The core proof.v2 header for an emitted bootstrap file.
+  String _coreHeader(String coreVersion) =>
+      '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+      '// proof.v2 | package:zuraffa_core | layer:1 | '
+      'source:zuraffa_core@$coreVersion';
+
+  String _coreContainerArtifact(DiBootstrapSpec spec, String coreVersion) {
+    final library = Library((lib) {
+      lib.directives.addAll(<Directive>[
+        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+        Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+      ]);
+      lib.body.add(_containerClass());
+    });
+    return '${_coreHeader(coreVersion)}\n\n'
+        '${_format(CodeBuilderFactory.emit(library))}';
   }
 
   /// A non-`dart:io` `ProcessIdempotencyOwnerProvider` for core.

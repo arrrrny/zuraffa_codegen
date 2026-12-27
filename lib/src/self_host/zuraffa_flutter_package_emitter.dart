@@ -4,15 +4,17 @@
 ///
 /// [ZuraffaFlutterPackageEmitter] is a pure function of a [Manifest] to
 /// the file set of the `zuraffa_flutter` package: a pubspec that depends on
-/// Flutter and the sibling `zuraffa` facade (never a tool-time package), a
-/// barrel that re-exports `zuraffa` plus each bridge widget, and one Flutter
-/// widget per bridge. The bridge symbols are disjoint from the core surface and
-/// the capability adapters (the zero-symbol-collision invariant, BUG-1173 /
-/// spec 014). Emission is 100% `package:code_builder` for Dart (zero
-/// `StringBuffer`) and byte-deterministic.
+/// Flutter and `zuraffa_core` (never the umbrella `zuraffa`, never a
+/// tool-time package), a barrel that re-exports `zuraffa_core` plus each
+/// bridge widget, and one Flutter widget per bridge. The bridge symbols are
+/// disjoint from the core surface and the capability adapters (the
+/// zero-symbol-collision invariant, BUG-1173 / spec 014). Emission is 100%
+/// `package:code_builder` for Dart (zero `StringBuffer`) and
+/// byte-deterministic.
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -89,8 +91,8 @@ final class ZuraffaFlutterPackageEmitter {
     ];
   }
 
-  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa` facade, and no
-  /// tool-time package.
+  /// The `zuraffa_flutter` pubspec: Flutter + `zuraffa_core` (issue #1959),
+  /// and no tool-time package.
   String _pubspec(String coreVersion) {
     final lines = <String>[
       'name: zuraffa_flutter',
@@ -105,16 +107,25 @@ final class ZuraffaFlutterPackageEmitter {
       '  flutter:',
       '    sdk: flutter',
     ];
-    // Exact pin, never a caret (#2388): this facade is EMITTED from one
-    // zuraffa version, and a caret lets pub pair it with a newer zuraffa
-    // whose interface it does not implement. Same rule as the Dart facade's
-    // `zuraffa_core` pin.
+    // A compatible range, never a bare exact pin (#553): the facade is
+    // EMITTED from one core version, but ecosystem Flutter packages depend on
+    // `zuraffa_core: ^8.0.0-dev.N`, and an exact `8.0.0-dev.N` pin makes
+    // those two constraints unsatisfiable in one solve. The lower bound is
+    // the version the facade was emitted from (templated from the manifest,
+    // never a literal) and the upper bound is the next major. The facade
+    // depends on `zuraffa_core`, not the umbrella `zuraffa`: the layer-2 DI
+    // (`ZuraffaBootstrap`, `ZfaContainer`) and the zorphy re-export live in
+    // zuraffa_core's barrel (zuraffa_core#562/#564), so the umbrella is not a
+    // runtime dependency (issue #1959).
     //
     // No runtime-only adapter is declared: `go_router` is a Flutter-consumer
     // concern, deliberately absent from the Layer 3 boundary (#99), and a
     // declared-but-unimported dependency is exactly the bug this emitter
     // shipped once (issue #417).
-    lines.add('  zuraffa: $coreVersion');
+    lines.add(
+      '  zuraffa_core: \'>=$coreVersion '
+      '<${Version.parse(coreVersion).major + 1}.0.0\'',
+    );
     lines.addAll([
       // The VM-service backend of the E2E driver speaks to a live app
       // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
@@ -137,11 +148,12 @@ final class ZuraffaFlutterPackageEmitter {
     return '${lines.join('\n')}\n';
   }
 
-  /// The `zuraffa_flutter` barrel: the `zuraffa` facade plus each bridge.
+  /// The `zuraffa_flutter` barrel: the `zuraffa_core` surface plus each
+  /// bridge.
   String _barrel(Manifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        Directive.export(SpecUrls.zuraffa),
+        Directive.export(SpecUrls.zuraffaCore),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
         for (final navigation in flutterNavigationFiles())

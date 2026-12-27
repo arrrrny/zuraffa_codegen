@@ -184,6 +184,7 @@ List<Method> navigationPortSupportMethods() {
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
+        '_reportEpoch++;\n'
         'notifyListeners();\n'
         'if (!_states.isClosed) {\n'
         '  _states.add(currentState);\n'

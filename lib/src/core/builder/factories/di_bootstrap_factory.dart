@@ -19,7 +19,6 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:meta/meta.dart';
 // WORKAROUND(zorphy-field-collision): https://github.com/arrrrny/zuraffa/issues/2618 — .workarounds/zorphy-field-collision/workaround.md
 // zuraffa_core 8.0.0-dev.68's barrel re-exports zorphy_annotation, whose Field
 // collides with code_builder's Field; these emitters build with code_builder's Field.
