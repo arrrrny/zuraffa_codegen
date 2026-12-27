@@ -307,7 +307,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '  return;\n'
         '}\n'
         '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
-        '_storeAdapterDisposals.add(adapter);',
+        '// A re-registration of an adapter already queued (for example restoring\n'
+        '// one the borrow path displaced) must not queue it twice: one drain\n'
+        '// disposes it once, in reverse registration order.\n'
+        'if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {\n'
+        '  _storeAdapterDisposals.add(adapter);\n'
+        '}',
       ),
   );
 

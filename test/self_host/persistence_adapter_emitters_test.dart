@@ -321,8 +321,11 @@ void main() {
     expect(rootSrc, contains('ZfaQuery<T> query'));
     expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
     // the flush-failure reconcile is AWAITED before the notify so the
-    // watcher sees the reconciled mirror, not the pre-reconcile one.
-    expect(rootSrc, contains('await _reconcileMirrorToDurable();'));
+    // watcher sees the reconciled mirror, not the pre-reconcile one; the
+    // notify is gated on the reconcile succeeding so a failed reconciliation
+    // never publishes the un-reconciled mirror as committed (#1912 fix).
+    expect(rootSrc, contains('await _reconcileMirrorToDurable()'));
+    expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
     expect(rootSrc, contains('_notify();'));
     // part: the private state base carrying the helpers, incl. the
     // flush-failure reconcile; not a mixin over the root (that would be
