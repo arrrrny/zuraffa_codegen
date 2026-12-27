@@ -1,5 +1,5 @@
 extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
-  Result<void, AppFailure> _navigate(
+  Future<Result<void, AppFailure>> _navigate(
     ZfaContext context,
     String name,
     Map<String, String> pathParameters,
@@ -123,11 +123,11 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
       if (next == null) {
         return Result<ZfaRouteState, AppFailure>.ok(match.state);
       }
-      if (hops >= _maxRedirectHops) {
+      if (hops >= ZfaRouterDelegate._maxRedirectHops) {
         return Result<ZfaRouteState, AppFailure>.err(
           AppFailure.unexpected(
             message:
-                'redirect hop limit of $_maxRedirectHops exceeded'
+                'redirect hop limit of $ZfaRouterDelegate._maxRedirectHops exceeded'
                 ' at ${current.location}',
           ),
         );
