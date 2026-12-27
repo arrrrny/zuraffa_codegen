@@ -15,7 +15,7 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
   String _facetFile(String coreVersion) => _file(
     coreVersion,
     _library(
-      [Directive.import('package:zuraffa/zuraffa.dart')],
+      [Directive.import('package:zuraffa_core/zuraffa_core.dart')],
       [
         _facetRefresherTypeDef(),
         _facetRequestClass(),
@@ -213,7 +213,7 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
     _library(
       [
         Directive.import('package:flutter_test/flutter_test.dart'),
-        Directive.import('package:zuraffa/zuraffa.dart'),
+        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
         Directive.import(
           'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
         ),

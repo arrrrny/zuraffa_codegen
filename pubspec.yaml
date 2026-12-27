@@ -40,7 +40,7 @@ dependencies:
   # publishes on the same line once zuraffa .67 ships; until then the facade
   # is held at .66 (see the `zuraffa` dev-dependency comment below and
   # `_heldFacadeVersions` in test/release/facade_lock_line_test.dart).
-  zuraffa_core: ^8.0.0-dev.67
+  zuraffa_core: ^8.0.0-dev.68
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

@@ -40,7 +40,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
   String apiSingleSource(String coreVersion) {
     final imports = <Directive>[
       Directive.import('dart:async'),
-      Directive.import('package:zuraffa/zuraffa.dart'),
+      Directive.import('package:zuraffa_core/zuraffa_core.dart'),
     ];
     final bodies = <Spec>[for (final group in apiPartGroups) ...group.specs];
     return _file(coreVersion, _library(imports, bodies));
@@ -55,7 +55,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     const parent = 'lib/src/testing/zfa_e2e_driver.dart';
     final imports = <Directive>[
       Directive.import('dart:async'),
-      Directive.import('package:zuraffa/zuraffa.dart'),
+      Directive.import('package:zuraffa_core/zuraffa_core.dart'),
     ];
     final groups = <String, List<Spec>>{
       for (final group in apiPartGroups) group.name: group.specs,
