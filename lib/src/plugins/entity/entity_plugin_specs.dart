@@ -1,29 +1,31 @@
 part of 'entity_plugin.dart';
 
 extension _EntityPluginSpecs on EntityPlugin {
-  Class _archetypeClass(EntitySpec entity) => Class(
+  Class _archetypeClass(EntitySpec entity, String annotationUri) => Class(
     (b) => b
       ..name = '\$${entity.name}'
       ..abstract = true
-      ..annotations.add(_archetypeAnnotation(entity))
+      ..annotations.add(_archetypeAnnotation(entity, annotationUri))
       ..implements.addAll([
         if (entity.implementsType != null) refer('\$${entity.implementsType}'),
       ])
-      ..methods.addAll(_getters(entity.fields, entity.mockSeeds)),
+      ..methods.addAll(
+        _getters(entity.fields, annotationUri, entity.mockSeeds),
+      ),
   );
 
-  Class _intentClass(IntentSpec intent) => Class(
+  Class _intentClass(IntentSpec intent, String annotationUri) => Class(
     (b) => b
       ..name = '\$${intent.name}'
       ..abstract = true
       ..annotations.add(
-        refer('ZorphyIntent', SpecUrls.zorphyAnnotation).call([], {
+        refer('ZorphyIntent', annotationUri).call([], {
           'replaySafe': literalBool(intent.replaySafe),
           if (intent.intentName != null)
             'name': literalString(intent.intentName!, raw: true),
         }),
       )
-      ..methods.addAll(_getters(intent.fields)),
+      ..methods.addAll(_getters(intent.fields, annotationUri)),
   );
 
   /// The archetype annotation with only the arguments the archetype accepts.
@@ -32,7 +34,7 @@ extension _EntityPluginSpecs on EntityPlugin {
   /// by every archetype; `explicitSubTypes` by every archetype except
   /// `@ZorphyUnion`, which declares only `discriminator` (zorphy_annotation
   /// 3.3.1); `replaySafe` is `@ZorphyIntent`'s required decision.
-  Expression _archetypeAnnotation(EntitySpec entity) {
+  Expression _archetypeAnnotation(EntitySpec entity, String annotationUri) {
     final args = <String, Expression>{
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.principalKey != null)
@@ -58,7 +60,7 @@ extension _EntityPluginSpecs on EntityPlugin {
     };
     return refer(
       _archetypeAnnotationName(entity.archetype),
-      SpecUrls.zorphyAnnotation,
+      annotationUri,
     ).call([], args);
   }
 
@@ -82,7 +84,8 @@ extension _EntityPluginSpecs on EntityPlugin {
       };
 
   List<Method> _getters(
-    List<PatternField> fields, [
+    List<PatternField> fields,
+    String annotationUri, [
     Map<String, MockSeed> mockSeeds = const {},
   ]) => [
     for (final field in fields)
@@ -93,7 +96,7 @@ extension _EntityPluginSpecs on EntityPlugin {
           ..returns = refer(field.type)
           ..annotations.addAll([
             if (mockSeeds[field.name] != null)
-              _mockAnnotation(mockSeeds[field.name]!),
+              _mockAnnotation(mockSeeds[field.name]!, annotationUri),
           ]),
       ),
   ];
@@ -103,8 +106,8 @@ extension _EntityPluginSpecs on EntityPlugin {
   /// `example` is emitted whenever the spec supplied one, even `null`: the
   /// annotation's constructor distinguishes an absent argument from an
   /// explicit `null`, and a nullable field's seed may legitimately be `null`.
-  Expression _mockAnnotation(MockSeed seed) =>
-      refer('ZorphyMock', SpecUrls.zorphyAnnotation).call([], {
+  Expression _mockAnnotation(MockSeed seed, String annotationUri) =>
+      refer('ZorphyMock', annotationUri).call([], {
         if (seed.preset != null) 'preset': literalString(seed.preset!),
         if (seed.hasExample) 'example': _exampleExpression(seed.example),
       });
