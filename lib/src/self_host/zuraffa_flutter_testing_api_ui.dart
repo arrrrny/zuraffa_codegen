@@ -92,8 +92,17 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
     );
     final result = answer['result'];
     if (result is! Map<String, Object?>) return null;
-    final text = result['text'];
-    return text is String ? text : null;''',
+    // Issue 1927: read the resolved text directly when present, else fall
+    // back to the first match of the ui.query envelope (zuraffa_ui answers
+    // {'count': N, 'matches': [node.debugJson(), ...]} with resolvedText on
+    // each match), else null. The legacy {'text': ...} result still reads.
+    final direct = _textOf(result);
+    if (direct != null) return direct;
+    final matches = result['matches'];
+    if (matches is List && matches.isNotEmpty && matches.first is Map<String, Object?>) {
+      return _textOf(matches.first as Map<String, Object?>);
+    }
+    return null;''',
       ),
       _method(
         'tap',
@@ -257,7 +266,14 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
     returns: 'String?',
     required: [_positional('json', 'Map<String, Object?>')],
     body: r'''
-    for (final key in const <String>['text', 'label', 'title']) {
+    // Issue 1927: prefer a non-empty resolvedText (zuraffa_ui writes reactive
+    // bound values there) over the static text/label/title, while still
+    // preserving '' when nothing non-empty exists.
+    for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
+      final value = json[key];
+      if (value is String && value.isNotEmpty) return value;
+    }
+    for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
       final value = json[key];
       if (value is String) return value;
     }

@@ -266,35 +266,32 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
 
   /// The root class of the single-file view: the full `run` body inlined, no
   /// part (zuraffa_codegen#1866).
-  Class _buildSingleClass(DiBootstrapSpec spec, String coreVersion) => Class(
-    (b) {
-      b
-        ..name = spec.className
-        ..modifier = ClassModifier.final$
-        ..fields.addAll(<Field>[
-          _expectedTaskNamesField(spec),
-          ..._bootstrapInstanceFields(spec, coreVersion),
-        ])
-        ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
-        ..methods.addAll(_bootstrapMethodOrderSingle(spec, coreVersion));
-    },
-  );
+  Class _buildSingleClass(DiBootstrapSpec spec, String coreVersion) =>
+      Class((b) {
+        b
+          ..name = spec.className
+          ..modifier = ClassModifier.final$
+          ..fields.addAll(<Field>[
+            _expectedTaskNamesField(spec),
+            ..._bootstrapInstanceFields(spec, coreVersion),
+          ])
+          ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
+          ..methods.addAll(_bootstrapMethodOrderSingle(spec, coreVersion));
+      });
 
   /// The single-file bootstrap library (headerless, full `run` body, no part)
   /// — the app-composition view behind [emitBootstrap], byte-identical to the
   /// pre-#1878 single file (zuraffa_codegen#1866).
-  Library _bootstrapSingleLibrary(
-    DiBootstrapSpec spec,
-    String coreVersion,
-  ) => Library((lib) {
-    lib.directives.addAll(_imports(spec));
-    lib.body.addAll(<Spec>[
-      _buildSingleClass(spec, coreVersion),
-      if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
-      if (spec.includeContainer) _containerClass(),
-      _startupReportClass(),
-    ]);
-  });
+  Library _bootstrapSingleLibrary(DiBootstrapSpec spec, String coreVersion) =>
+      Library((lib) {
+        lib.directives.addAll(_imports(spec));
+        lib.body.addAll(<Spec>[
+          _buildSingleClass(spec, coreVersion),
+          if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
+          if (spec.includeContainer) _containerClass(),
+          _startupReportClass(),
+        ]);
+      });
 
   /// The thin static `run` entry point: the public composition root delegates
   /// to the top-level `_runBootstrap` in the `lifecycle.dart` part

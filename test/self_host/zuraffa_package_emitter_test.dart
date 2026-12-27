@@ -160,7 +160,7 @@ void main() {
     });
 
     test(
-      'the facade pubspec declares zuraffa_ci: ^1.5.7 in dev_dependencies',
+      'the facade pubspec declares zuraffa_ci: ^1.5.9 in dev_dependencies',
       () {
         final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
         final dev = doc['dev_dependencies'] as YamlMap;
@@ -170,7 +170,7 @@ void main() {
         // self-host emit and byte-diffs as drift (issue #1880).
         expect(
           dev['zuraffa_ci'],
-          '^1.5.7',
+          '^1.5.9',
           reason:
               'the facade must declare zuraffa_ci in dev_dependencies so a '
               'consumer re-emits without drift (issue #1880)',

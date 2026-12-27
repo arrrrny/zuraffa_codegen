@@ -4,8 +4,8 @@
 ///
 /// [ZuraffaFlutterPackageEmitter] is a pure function of a [Manifest] to
 /// the file set of the `zuraffa_flutter` package: a pubspec that depends on
-/// Flutter and the sibling `zuraffa_core` facade (never a tool-time package), a
-/// barrel that re-exports `zuraffa_core` plus each bridge widget, and one Flutter
+/// Flutter and the sibling `zuraffa` facade (never a tool-time package), a
+/// barrel that re-exports `zuraffa` plus each bridge widget, and one Flutter
 /// widget per bridge. The bridge symbols are disjoint from the core surface and
 /// the capability adapters (the zero-symbol-collision invariant, BUG-1173 /
 /// spec 014). Emission is 100% `package:code_builder` for Dart (zero
@@ -89,7 +89,7 @@ final class ZuraffaFlutterPackageEmitter {
     ];
   }
 
-  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa_core` facade, and no
+  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa` facade, and no
   /// tool-time package.
   String _pubspec(String coreVersion) {
     final lines = <String>[
@@ -114,7 +114,7 @@ final class ZuraffaFlutterPackageEmitter {
     // concern, deliberately absent from the Layer 3 boundary (#99), and a
     // declared-but-unimported dependency is exactly the bug this emitter
     // shipped once (issue #417).
-    lines.add('  zuraffa_core: $coreVersion');
+    lines.add('  zuraffa: $coreVersion');
     lines.addAll([
       // The VM-service backend of the E2E driver speaks to a live app
       // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
@@ -137,11 +137,11 @@ final class ZuraffaFlutterPackageEmitter {
     return '${lines.join('\n')}\n';
   }
 
-  /// The `zuraffa_flutter` barrel: the `zuraffa_core` facade plus each bridge.
+  /// The `zuraffa_flutter` barrel: the `zuraffa` facade plus each bridge.
   String _barrel(Manifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        Directive.export(SpecUrls.zuraffaCore),
+        Directive.export(SpecUrls.zuraffa),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
         for (final navigation in flutterNavigationFiles())

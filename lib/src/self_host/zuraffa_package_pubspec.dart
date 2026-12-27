@@ -149,8 +149,8 @@ const String _kPackageScheme = "'package:";
 ///
 /// A caret range, never an exact pin, so a consumer carrying a newer
 /// zuraffa_ci still resolves; it must stay equal to the constraint the
-/// zuuraffa consumer commits (currently `^1.5.7`) or the next self-host
+/// zuuraffa consumer commits (currently `^1.5.9`) or the next self-host
 /// emit byte-diffs as drift. Kept distinct from the `zuraffaCiConstraint`
 /// scaffold floor (`^1.5.1`, declared in `lib/src/ci/ci_scaffold.dart`):
 /// the facade needs the newer line the zuuraffa consumer already carries.
-const String _facadeZuraffaCiConstraint = '^1.5.7';
+const String _facadeZuraffaCiConstraint = '^1.5.9';

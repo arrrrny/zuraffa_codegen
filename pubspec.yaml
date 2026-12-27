@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.67
+version: 8.0.0-dev.68
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -77,6 +77,14 @@ dependencies:
   cli_completion: ^0.7.0
 
 dev_dependencies:
+  # The standardized CI engine + reusable-dart workflow (issue #1859):
+  # `zuraffa_ci ^1.5.9` is the one published implementation of the local
+  # (`zci`) + hosted (`reusable-dart.yml`) CI contract. Declared so
+  # `dart run zuraffa_ci:zci` resolves from this package config (the
+  # reusable workflow's contract) and the version is pinned here, never a
+  # sibling `path:` override. Hosted on pub.dev — a git source cannot be
+  # published.
+  zuraffa_ci: ^1.5.9
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
