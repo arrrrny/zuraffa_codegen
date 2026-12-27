@@ -336,6 +336,164 @@ void main() {
       },
     );
   });
+
+  // Issue 1927: the emitted _textOf must prefer a non-empty resolvedText over
+  // text/label/title, and readText must read a direct resolvedText or the
+  // first match's resolvedText. These tests execute the exact emitted text.
+  group('ZfaE2eNode.fromJson resolvedText precedence (issue 1927)', () {
+    test('a null text falls back to a non-empty resolvedText', () async {
+      final probe =
+          '''
+${_nodeDecls(api)}
+
+void main() {
+  final node = ZfaE2eNode.fromJson(<String, Object?>{
+    'contractId': 'zfa.total',
+    'text': null,
+    'resolvedText': '82 / 100',
+  });
+  if (node.text != '82 / 100') {
+    print('ACTUAL: ' + (node.text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'null text -> resolvedText');
+    });
+
+    test('a static text loses to a non-empty resolvedText', () async {
+      final probe =
+          '''
+${_nodeDecls(api)}
+
+void main() {
+  final node = ZfaE2eNode.fromJson(<String, Object?>{
+    'contractId': 'zfa.total',
+    'text': 'static',
+    'resolvedText': '82 / 100',
+  });
+  if (node.text != '82 / 100') {
+    print('ACTUAL: ' + (node.text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'static text -> resolvedText');
+    });
+
+    test('an empty resolvedText falls back to the static text', () async {
+      final probe =
+          '''
+${_nodeDecls(api)}
+
+void main() {
+  final node = ZfaE2eNode.fromJson(<String, Object?>{
+    'contractId': 'zfa.total',
+    'text': 'fallback',
+    'resolvedText': '',
+  });
+  if (node.text != 'fallback') {
+    print('ACTUAL: ' + (node.text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'empty resolvedText -> static text');
+    });
+  });
+
+  group('ZfaE2eExtensionUi.readText resolvedText and matches (issue 1927)', () {
+    test(
+      'reads the first match resolvedText from the query envelope',
+      () async {
+        final probe =
+            '''
+${_readTextDecls(api)}
+
+void main() async {
+  final ui = _ProbeUi(_FakeDriver((request) => <String, Object?>{
+    'result': <String, Object?>{
+      'count': 1,
+      'matches': <Object?>[
+        <String, Object?>{'contractId': 'zfa.total', 'resolvedText': '82 / 100'},
+      ],
+    },
+  }));
+  final text = await ui.readText('zfa.total');
+  if (text != '82 / 100') {
+    print('ACTUAL: ' + (text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+        await _runProbe(probe, 'matches envelope');
+      },
+    );
+
+    test('reads a direct resolvedText result', () async {
+      final probe =
+          '''
+${_readTextDecls(api)}
+
+void main() async {
+  final ui = _ProbeUi(_FakeDriver((request) => <String, Object?>{
+    'result': <String, Object?>{'resolvedText': '82 / 100'},
+  }));
+  final text = await ui.readText('zfa.total');
+  if (text != '82 / 100') {
+    print('ACTUAL: ' + (text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'direct resolvedText');
+    });
+
+    test('reads the legacy text result', () async {
+      final probe =
+          '''
+${_readTextDecls(api)}
+
+void main() async {
+  final ui = _ProbeUi(_FakeDriver((request) => <String, Object?>{
+    'result': <String, Object?>{'text': '0'},
+  }));
+  final text = await ui.readText('zfa.total');
+  if (text != '0') {
+    print('ACTUAL: ' + (text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'legacy text');
+    });
+
+    test('returns null when the matches list is empty', () async {
+      final probe =
+          '''
+${_readTextDecls(api)}
+
+void main() async {
+  final ui = _ProbeUi(_FakeDriver((request) => <String, Object?>{
+    'result': <String, Object?>{'count': 0, 'matches': <Object?>[]},
+  }));
+  final text = await ui.readText('zfa.total');
+  if (text != null) {
+    print('ACTUAL: ' + (text ?? 'null'));
+    throw StateError('mismatch');
+  }
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'empty matches -> null');
+    });
+  });
 }
 
 /// Cuts one declared function out of emitted source, from its signature to
@@ -356,4 +514,85 @@ String _extractFunction(String source, String signature) {
     }
   }
   fail('unbalanced braces in $signature');
+}
+
+/// The emitted `ZfaE2eRect`/`ZfaE2eNode`/`_textOf`/`_number` declarations,
+/// extracted from the reassembled facade so a probe executes the exact
+/// emitted text (issue 1927's `_textOf` fix).
+String _nodeDecls(String api) => [
+  _extractFunction(api, 'class ZfaE2eRect'),
+  _extractFunction(api, 'class ZfaE2eNode'),
+  _extractFunction(api, 'String? _textOf(Map<String, Object?> json)'),
+  _extractFunction(api, 'double _number(Object? value)'),
+].join('\n');
+
+/// The emitted `readText`/`_answer`/`_textOf` plus the exception and driver
+/// stubs a probe needs to execute them standalone (issue 1927's `readText`
+/// fix). The extracted methods keep their own `$` interpolations as literal
+/// text; this scaffolding carries none.
+String _readTextDecls(String api) {
+  final readText = _extractFunction(
+    api,
+    'Future<String?> readText(String contractId) async',
+  );
+  final answer = _extractFunction(
+    api,
+    'Map<String, Object?> _answer(String operation, Map<String, Object?> answer)',
+  );
+  final textOf = _extractFunction(
+    api,
+    'String? _textOf(Map<String, Object?> json)',
+  );
+  return '''
+class ZfaE2eFailure implements Exception {
+  ZfaE2eFailure(this.operation, this.details);
+  final String operation;
+  final Map<String, Object?> details;
+}
+
+class ZfaE2eUnavailable implements Exception {
+  ZfaE2eUnavailable(this.operation, this.message);
+  final String operation;
+  final String message;
+}
+
+class _FakeDriver {
+  final Map<String, Object?> Function(Map<String, Object?> request) onQuery;
+  _FakeDriver(this.onQuery);
+  Future<Map<String, Object?>> call(
+    String extension, [
+    Map<String, Object?> request = const <String, Object?>{},
+  ]) async {
+    if (extension == 'ui.query') return onQuery(request);
+    throw StateError('unexpected extension');
+  }
+}
+
+class _ProbeUi {
+  final _FakeDriver _driver;
+  _ProbeUi(this._driver);
+$answer
+$readText
+}
+
+$textOf
+''';
+}
+
+/// Writes [body] to a scratch probe and runs it with the Dart VM, failing the
+/// test unless it exits 0 and prints `ok`.
+Future<void> _runProbe(String body, String label) async {
+  final workspace = await Directory.systemTemp.createTemp('zcg_1927_');
+  addTearDown(() {
+    if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+  });
+  final probe = File('${workspace.path}/probe_issue1927.dart')
+    ..writeAsStringSync(body);
+  final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+  expect(
+    run.exitCode,
+    0,
+    reason: '$label probe failed:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+  );
+  expect(run.stdout, contains('ok'), reason: '$label probe did not report ok');
 }
