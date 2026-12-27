@@ -215,6 +215,7 @@
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
+    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
@@ -252,7 +253,6 @@
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_container_emitters_helpers.dart</file>
-    <file>lib/src/self_host/persistence_adapter_emitters_lifecycle.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
