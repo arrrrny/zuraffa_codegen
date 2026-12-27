@@ -246,7 +246,13 @@ List<Method> navigationPortMethods() {
 /// The extracted `_navigate` method, emitted as a private method
 /// (issue #1865).
 Method navigateMethod() {
-  final futureResult = navType('Result', [refer('void'), refer('AppFailure')]);
+  // `_navigate` is `async`, so its return type must be `Future<Result<…>>`
+  // (the callers `goNamed`/`pushNamed`/`replaceNamed` are non-async and
+  // `return _navigate(...)`); returning `Result` from an `async` function
+  // is an `illegal_async_return_type` and breaks those callers.
+  final futureResult = navType('Future', [
+    navType('Result', [refer('void'), refer('AppFailure')]),
+  ]);
   final pathParameters = navType('Map', [refer('String'), refer('String')]);
   return navMethod(
     '_navigate',
