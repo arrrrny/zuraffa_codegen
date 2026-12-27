@@ -1,3 +1,24 @@
+## [8.0.0-dev.68] - 2026-12-27
+
+### Added
+
+- Plugin value types exported from the public barrel; the sync principal-key error is typed (#1960).
+- Optional reaction intent codec and WAL dead letter on `ZfaSupervisor` in `DiBootstrapFactory` (#1935).
+- `di_bootstrap_container_emitters.dart` decomposed into a sibling helpers module (#1936).
+- `persistence_adapter_emitters` split into a CRUD module (#1929).
+
+### Fixed
+
+- Drain the accepted probe socket before close in `_acquireOwner` (#1964).
+- Normalize `zfa:` contract ids to the canonical dotted prefix in the X-Ray driver (#1926); read `resolvedText` and `query matches[0]` in the E2E testing API (#1927).
+- Restore flutter-bridge umbrella imports and navigation-router emission (#1922); qualify the navigation-port hop guard and refresh the router goldens (#1938).
+- Restore master green: refresh stale goldens, fix the navigation-port hop guard, scope emitter parts, emit a single `zuraffa_ci` dev-dependency, refresh `mutation-weights.txt` from a full census (#1942/#1952/#1965 base-green).
+
+### Changed
+
+- Spec-kit sync, extension pruning and workaround tracking (#1956).
+- Re-measure `mutation-weights.txt` from a full census (#1937/#1945).
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
