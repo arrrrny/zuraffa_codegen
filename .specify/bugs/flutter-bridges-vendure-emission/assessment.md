@@ -16,35 +16,43 @@ Measured failures on master:
    - `test/self_host/flutter_bridges_test.dart`: golden now emits `package:zuraffa_core` where it previously emitted `package:zuraffa`.
    - `test/self_host/flutter_bridges_compiles_clean_test.dart`: emitted `controlled_widget.dart:21` uses `ZorphyIntentBase`, which fails to resolve under the `package:zuraffa_core` import. (Passes 26/26 on `8.0.0-dev.66` / `c4f2e626`; fails deterministically on `master`.)
    - Note: check `arrrrny/zuraffa_core#564` / `8.0.0-dev.68` re-export timing — emitted code targeting `dev.67` must still resolve `ZorphyIntentBase`.
-2. **Vendure / app-composition emission mismatch**:
-   - `test/graphql/vendure_compiles_clean_test.dart`: `Expected contains 'reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(' / Which does not contain` (appears twice).
-   - `test/self_host/` `app_composition_factory_test.dart`: same missing `'reactionBus.onSuccess<'` expectation in emitted output.
+2. **Vendure / app-composition emission mismatch** (resolved by this PR — see Resolution):
+   - `test/self_host/app_composition_factory_test.dart`: a stale root-only
+     expectation pinned `reactionBus.onSuccess<ScrapeRunCompleted,
+     ScrapeRunOutcome>(` in the root file, but the #1866 root+part split moved
+     the reaction registration into `demo_app_bootstrap/lifecycle.dart`; the
+     assertion now reads the part and pins the current bytes.
+   - `test/graphql/vendure_compiles_clean_test.dart` does NOT assert
+     `reactionBus.onSuccess<...>` and passes — the earlier claim that it fails
+     on that assertion was a conflation (the string belongs to the DI-bootstrap
+     and app-composition emitters, not the vendure compiles gate).
    - Verify whether any remaining `*_compiles_clean` / `emit` tests also fail deterministically (as opposed to host-load timeouts).
 
 ## Symptom
 
-Code the generator emits for the self-hosted Flutter bridges and for the vendure/app-composition graph does not match what the checked-in expectations require: the flutter-bridges golden imports `package:zuraffa_core` but the emitted controlled widget uses `ZorphyIntentBase`, which does not resolve under that import; and the vendure/app-composition emitted output omits the `reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(` call the expectations assert.
+Code the generator emits for the self-hosted Flutter bridges does not match what the checked-in flutter-bridge expectations require: the flutter-bridges golden imports `package:zuraffa_core` but the emitted controlled widget uses `ZorphyIntentBase`, which does not resolve under that import. The app-composition emitted output once omitted the reaction registration from the root-only expectation, fixed by reading the #1866 part. (The vendure compiles-clean test asserts no `reactionBus.onSuccess<...>` string and passes; that claim was a conflation.)
 
 ## Reproduction
 
 1. Clone `arrrrny/zuraffa_codegen` at `master`, `dart pub get`.
 2. `dart test -j 2 test/self_host/flutter_bridges_test.dart test/self_host/flutter_bridges_compiles_clean_test.dart test/graphql/vendure_compiles_clean_test.dart test/self_host/app_composition_factory_test.dart`
-3. Expected red: the flutter-bridges golden/compiles-clean pair and the vendure/app-composition `reactionBus.onSuccess<` assertions fail for the reasons above.
+3. Expected red (pre-fix tree): the flutter-bridges golden/compiles-clean pair and the app-composition root-only `reactionBus.onSuccess<` expectation fail; the vendure compiles-clean test passes (it asserts no `reactionBus.onSuccess<` string — do not reproduce a failure it never had).
 
 ## Suspected Code Paths
 
-- `lib/src/core/builder/factories/di_bootstrap_run_emitters.dart:472-480` — emits one `reactionBus.onSuccess<${inputType}, ${outputType}>(` per declared reaction; the vendure/app-composition expectations assert this string, so either the vendure graph does not reach this emitter or the expectation is stale (reproduction decides).
+- `lib/src/core/builder/factories/di_bootstrap_run_emitters.dart:472-480` — emits one `reactionBus.onSuccess<${inputType}, ${outputType}>(` per declared reaction; the DI-bootstrap and app-composition assertions pin this string and pass (the kernel `di_bootstrap_factory_test` and the app-composition test, which now reads the #1866 part). The vendure compiles-clean gate asserts no such string.
 - `lib/src/self_host/flutter_bridges.dart:177` and `lib/src/self_host/flutter_bridge_controlled_widgets.dart:126` — emit `_zfa('ZorphyIntentBase')` for the bridge intent type; the import scope (`zuraffa_core` vs `zuraffa`) is decided elsewhere (issue points at `ZfaScope.golden` / `flutter_bridge_platform.dart`).
 - `test/self_host/flutter_bridges_test.dart` (golden) and `test/self_host/flutter_bridges_compiles_clean_test.dart` — pin the flutter-bridge output and its clean compile.
-- `test/graphql/vendure_compiles_clean_test.dart` and `test/self_host/app_composition_factory_test.dart` — pin the vendure/app-composition output incl. the `reactionBus.onSuccess<` assertion.
+- `test/self_host/app_composition_factory_test.dart` — pins the app-composition emission incl. the reaction registration (now reading the #1866 part).
+- `test/graphql/vendure_compiles_clean_test.dart` — the vendure compiles-clean gate; asserts no `reactionBus.onSuccess<` string and passes.
 
 ## Root Cause Hypothesis
 
-Commit `574582ff` (#1890) switched the flutter-bridge golden/import to `package:zuraffa_core`, but `ZorphyIntentBase` is not re-exported from `zuraffa_core` on the `dev.67` line (see `arrrrny/zuraffa_core#564` re-export timing), so emitted controlled widgets using `ZorphyIntentBase` fail to resolve — a genuine emitter/import-scope mismatch, fixable here by keeping the emitted import the golden pins (or emitting the scope that resolves `ZorphyIntentBase`). Separately, the vendure/app-composition emission omits `reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(` — either a gap in the reaction emission path for that graph or a stale expectation; reproduction on the unfixed tree distinguishes the two. Confidence: high for the flutter `ZorphyIntentBase`/import mismatch (issue-pinned, reproduces deterministically), medium for the vendure drop until reproduction shows whether the emitter or the expectation is at fault.
+Commit `574582ff` (#1890) switched the flutter-bridge golden/import to `package:zuraffa_core`, but `ZorphyIntentBase` is not re-exported from `zuraffa_core` on the `dev.67` line (see `arrrrny/zuraffa_core#564` re-export timing), so emitted controlled widgets using `ZorphyIntentBase` fail to resolve — a genuine emitter/import-scope mismatch, fixable here by keeping the emitted import the golden pins (or emitting the scope that resolves `ZorphyIntentBase`). Separately, the app-composition test's stale root-only `reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(` expectation was the failure (the #1866 split moved the reaction registration into `demo_app_bootstrap/lifecycle.dart`); the vendure compiles-clean test never asserted that string and was not red. Fixed by this PR (the test now reads the part; the vendure test is untouched). Confidence: high for the flutter `ZorphyIntentBase`/import mismatch (issue-pinned, reproduces deterministically); the app-composition expectation is now corrected by this PR.
 
 ## Proposed Remediation
 
-Per the issue, three steps: (1) fix the flutter-bridge emission / `ZorphyIntentBase` import resolution and update `ZfaScope.golden` if the intended import changed; (2) fix the `reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(` emission or the stale expectation in `vendure_compiles_clean_test.dart` / `app_composition_factory_test.dart`; (3) re-run the affected test files and confirm zero deterministic failures.
+Per the issue, three steps: (1) fix the flutter-bridge emission / `ZorphyIntentBase` import resolution and update `ZfaScope.golden` if the intended import changed — done by this PR (the emitters target the umbrella `zuraffa` barrel); (2) the app-composition root-only `reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(` expectation was stale (the #1866 split moved the registration into `demo_app_bootstrap/lifecycle.dart`) and is corrected by this PR — the vendure compiles-clean test asserted no such string and is untouched; (3) re-run the affected test files and confirm zero deterministic failures — green on this branch (26/39/26/23 across suites plus vendure 2, per the review).
 
 **Files likely to change**: the flutter-bridge emitters/import-scope (`lib/src/self_host/flutter_bridges.dart`, `flutter_bridge_controlled_widgets.dart`, and the `ZfaScope`/golden the issue names) and the reaction/emission path (`lib/src/core/builder/factories/di_bootstrap_run_emitters.dart`) or the stale test expectation, plus the goldens/tests the issue names.
 
@@ -60,5 +68,5 @@ Per the issue, three steps: (1) fix the flutter-bridge emission / `ZorphyIntentB
 
 ## Open Questions
 
-- Does the vendure `reactionBus.onSuccess<` drop come from the emitter or a stale expectation? (Reproduction decides.)
+- Does the app-composition `reactionBus.onSuccess<` drop come from the emitter or a stale expectation? (Resolved: stale root-only expectation — the #1866 split moved the registration into the part; fixed by this PR. The vendure compiles-clean test never asserted the string and was never red.)
 - Is `ZorphyIntentBase` exported from `zuraffa_core` on `dev.67`, or is #564 the upstream gap? (Needs a check against the pinned `zuraffa_core` in the clone's pubspec/lock.)
