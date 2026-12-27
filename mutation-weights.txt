@@ -34,6 +34,7 @@ lib/src/core/ast/strategies/method_append_strategy.dart 8
 lib/src/core/builder/factories/bootstrap_ast_emitter.dart 67
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 13
+lib/src/core/builder/factories/di_bootstrap_container_emitters_helpers.dart 5
 lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart 22
 lib/src/core/builder/factories/di_bootstrap_core_target.dart 30
 lib/src/core/builder/factories/di_bootstrap_factory.dart 2
@@ -213,6 +214,7 @@ lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 77
 lib/src/proof/proof_diagnostic.dart 7
 lib/src/proof/receipt_verifier.dart 8
+lib/src/self_host/persistence_adapter_crud_emitters.dart 15
 lib/src/self_host/self_host_lockstep.dart 79
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 10
