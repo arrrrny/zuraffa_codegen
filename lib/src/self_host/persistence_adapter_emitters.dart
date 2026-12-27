@@ -335,20 +335,22 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The root constructor: a pure forwarding constructor. The adapter state
   /// and the helpers live in the private `_PersistentStoreState` base in the
   /// part, so the root declares no fields and forwards every argument with
-  /// `toSuper` (zuraffa_codegen#2598 single-public-root shape).
+  /// `toSuper` (zuraffa_codegen#2598 single-public-root shape). The super
+  /// formals are deliberately untyped: a type on a super formal is redundant
+  /// (the type comes from the superclass constructor) and fires the consumer's
+  /// `type_init_formals` lint, which red the emitted zuara facade
+  /// (zuraffa_codegen#1916).
   Constructor _adapterDelegatingConstructor() => Constructor(
     (c) => c
       ..requiredParameters.addAll([
         Parameter(
           (p) => p
             ..name = 'store'
-            ..type = refer('ZfaStore', zuraffaCoreUrl)
             ..toSuper = true,
         ),
         Parameter(
           (p) => p
             ..name = 'descriptor'
-            ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl)
             ..toSuper = true,
         ),
       ])
@@ -358,14 +360,12 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..name = 'rows'
             ..named = true
             ..required = true
-            ..type = refer('PersistentStoreRows', rowsImport)
             ..toSuper = true,
         ),
         Parameter(
           (p) => p
             ..name = 'disposeTimeout'
             ..named = true
-            ..type = refer('Duration')
             ..defaultTo = const Code(disposeTimeoutDefault)
             ..toSuper = true,
         ),

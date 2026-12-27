@@ -123,6 +123,27 @@ void main() {
     }
   });
 
+  test('the shared root delegates through untyped super formals (no '
+      'type_init_formals) (#1916)', () {
+    // #1916: the root+part split must forward through super formals WITHOUT a
+    // type annotation. A type on a super formal is redundant (the type comes
+    // from the superclass constructor) and fires the consumer's
+    // type_init_formals lint, which red the emitted zuara facade.
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    final root = files['lib/src/persistence/persistent_store_adapter.dart']!;
+    expect(root, contains('super.store'));
+    expect(root, contains('super.descriptor'));
+    expect(root, contains('required super.rows'));
+    expect(
+      root,
+      contains('super.disposeTimeout = const Duration(seconds: 30)'),
+    );
+    expect(root, isNot(contains('ZfaStore super.store')));
+    expect(root, isNot(contains('ZorphyEntityDescriptor<T> super.descriptor')));
+    expect(root, isNot(contains('PersistentStoreRows super.rows')));
+    expect(root, isNot(contains('Duration super.disposeTimeout')));
+  });
+
   test('the durable implementation is emitted once, in the shared root+part', () {
     // Split emission (zuraffa_codegen#2598): the public surface on the single
     // root class, the private helpers in the store_internals.dart part mixin —
