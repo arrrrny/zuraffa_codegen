@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.11.4
+  zorphy: ^3.11.6
   # The kernel declares its own floor (`zuraffa_core` depends on
   # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.11.4
+  zorphy_annotation: ^3.11.6
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -94,10 +94,10 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # Held at .66: zuraffa .67 is not published when codegen .66 locks, so the
-  # facade trails the kernel (.67) by one dev line. The lock pins .66 and
-  # `facade_lock_line_test` records the hold; drop the hold in the release
-  # that publishes zuraffa .67.
+  # Held at .66: zuraffa .67 and .68 are not published, so .66 is the
+  # highest facade line on pub.dev while the kernel moves to .68. The lock
+  # pins .66 and `facade_lock_line_test` records the hold; drop the hold in
+  # the release that publishes zuraffa .67.
   zuraffa: ^8.0.0-dev.66
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
