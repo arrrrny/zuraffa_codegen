@@ -176,26 +176,6 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..body = Code(_requireStoreBody().join('\n')),
   );
 
-  List<String> _requireStoreBody() => [
-    'if (registry.typeNames.isEmpty) {',
-    '  throw const ZfaMisuseError(',
-    "    'ZfaContainer.store was resolved before bootstrap',",
-    "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',",
-    '  );',
-    '}',
-    'final existing = store;',
-    'if (existing != null) {',
-    '  return existing;',
-    '}',
-    'final parent = this.parent;',
-    'if (parent != null) {',
-    '  // A profile child never owns a store: the root store is the',
-    '  // family one.',
-    '  return parent.requireStore();',
-    '}',
-    'return _store = ZfaStore(registry: registry);',
-  ];
-
   /// `register` binds any service under its static type (ZFA016's general DI
   /// seam): repositories, domain services, profile-scoped collaborators.
   Method _registerServiceMethod() => Method(
@@ -307,7 +287,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '  return;\n'
         '}\n'
         '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
-        '_storeAdapterDisposals.add(adapter);',
+        '// A re-registration of an adapter already queued (for example restoring\n'
+        '// one the borrow path displaced) must not queue it twice: one drain\n'
+        '// disposes it once, in reverse registration order.\n'
+        'if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {\n'
+        '  _storeAdapterDisposals.add(adapter);\n'
+        '}',
       ),
   );
 
@@ -452,31 +437,6 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '}\n',
       ),
   );
-
-  /// The `T` type parameter of the general service registry.
-  TypeReference _objectTypeParameter() => TypeReference(
-    (t) => t
-      ..symbol = 'T'
-      ..bound = refer('Object'),
-  );
-
-  /// The `T` type parameter every container registration/resolve method
-  /// carries, bounded by [bound].
-  ///
-  /// The default is `ZorphyEntityBase<Object?>`, the bound
-  /// `ZfaStoreAdapter<T>` itself declares: a raw `ZorphyEntityBase` reads as
-  /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
-  /// (zuraffa_codegen#1225).
-  TypeReference _entityTypeParameter({
-    String bound = 'ZorphyEntityBase<Object?>',
-  }) => TypeReference(
-    (t) => t
-      ..symbol = 'T'
-      ..bound = refer(bound),
-  );
-
-  /// The principal-key type parameter `K` of the sync-outbox methods.
-  TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');
 
   /// A required positional parameter of [type].
   Parameter _param(String name, String type) => Parameter(

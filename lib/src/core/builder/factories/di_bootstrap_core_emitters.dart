@@ -373,6 +373,10 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         (name: 'intentRegistry', type: 'ZfaIntentRegistry'),
         (name: 'walJournal', type: 'ZfaWalJournal'),
         (name: 'supervisor', type: 'ZfaSupervisor'),
+        // The supervisor's dead letter, exposed so a host can write or read
+        // entries through the bootstrap without re-deriving them from the
+        // journal (#1935). Null unless run() was given a reactionIntentCodec.
+        (name: 'reactionDeadLetter', type: 'ZfaReactionDeadLetter?'),
       ];
 
   /// The instance fields of [ZuraffaBootstrap], in declaration order.

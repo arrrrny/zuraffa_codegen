@@ -25,7 +25,7 @@ lib/src/persistence/file_wal_store_datasource.dart
 lib/src/persistence/in_memory_store_datasource.dart
 lib/src/persistence/persistent_rows.dart
 lib/src/persistence/persistent_store_adapter.dart
-lib/src/persistence/persistent_store_adapter/queries_and_sync.dart
+lib/src/persistence/persistent_store_adapter/store_internals.dart
 lib/src/persistence/sqlite_store_datasource.dart
 lib/src/runtime/zfa_app_version_gate_provider.dart
 lib/src/runtime/zfa_compute_pool_provider.dart

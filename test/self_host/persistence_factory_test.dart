@@ -28,7 +28,7 @@ void main() {
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
           'lib/src/persistence/persistent_store_adapter.dart',
-          'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart',
+          'lib/src/persistence/persistent_store_adapter/store_internals.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
         ]);
       },
@@ -1888,6 +1888,88 @@ Future<void> watcherFailureIsolated() async {
             '${analyze.stdout}',
       );
     });
+
+    test('the emitted store adapter analyzes clean under the zuara '
+        'type_init_formals lint (#1916)', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json — '
+          'the lint gate needs the resolved zuraffa_core dependency',
+        );
+        return;
+      }
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (annotationRoot == null) {
+        markTestSkipped(
+          'zorphy_annotation package root not resolvable from the pub cache — '
+          'the lint gate needs the emitted annotation dep resolved',
+        );
+        return;
+      }
+
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_l3_persistence_lint_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      for (final op in const PersistenceFactory().emit(
+        coreVersion: '8.0.0-dev.3',
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+
+      // The zuara facet's analysis options (zuraffa analysis_options.yaml:82)
+      // enable type_init_formals; a redundant type on a super formal must not
+      // survive into the emitted root (#1916).
+      File('${temp.path}/analysis_options.yaml').writeAsStringSync(
+        'linter:\n'
+        '  rules:\n'
+        '    type_init_formals: true\n',
+      );
+
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_persistence_lint\n'
+        'environment:\n'
+        '  sdk: ^3.0.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: any\n'
+        '  zorphy_annotation: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+      final analyze = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'the emitted persistent_store_adapter.dart carries a '
+            'type_init_formals (or other) info under the zuara lint:\n'
+            '${analyze.stdout}',
+      );
+    });
   });
 
   group('PersistenceMechanism selection', () {
@@ -1963,13 +2045,13 @@ bool _carriesAdapterSurface(String path) =>
     path.endsWith('persistent_store_adapter.dart');
 
 /// The adapter as one logical file: the split root plus its
-/// `queries_and_sync.dart` part folded into the root entry, so a content
-/// assertion sees the whole shared adapter (zuraffa_codegen#1866). The part
+/// `store_internals.dart` part folded into the root entry, so a content
+/// assertion sees the whole shared adapter (zuraffa_codegen#2598). The part
 /// entry is removed (folded in); every other file is untouched.
 List<FileOperation> _foldedAdapter(List<FileOperation> ops) {
   const root = 'lib/src/persistence/persistent_store_adapter.dart';
   const part =
-      'lib/src/persistence/persistent_store_adapter/queries_and_sync.dart';
+      'lib/src/persistence/persistent_store_adapter/store_internals.dart';
   final rootOp = ops.firstWhere((o) => o.path == root);
   final partOp = ops.where((o) => o.path == part).firstOrNull;
   final folded = <FileOperation>[];
