@@ -324,7 +324,6 @@ void main() {
     // watcher sees the reconciled mirror, not the pre-reconcile one; the
     // notify is gated on the reconcile succeeding so a failed reconciliation
     // never publishes the un-reconciled mirror as committed (#1912 fix).
-    expect(rootSrc, contains('await _reconcileMirrorToDurable()'));
     expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
     expect(rootSrc, contains('_notify();'));
     // part: the private state base carrying the helpers, incl. the
