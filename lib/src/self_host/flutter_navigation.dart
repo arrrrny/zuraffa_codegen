@@ -93,7 +93,7 @@ List<FlutterNavigationFile> flutterNavigationFiles() {
   final imports = <Directive>[
     Directive.import('dart:async'),
     Directive.import('package:flutter/widgets.dart'),
-    Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+    Directive.import('package:zuraffa/zuraffa.dart'),
   ];
   const parentPath = 'lib/src/navigation/zfa_navigation.dart';
   // The router body is the largest single block (871 lines) and would breach

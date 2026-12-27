@@ -172,6 +172,17 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..named = true
         ..type = refer('void Function(ZfaSupervisor supervisor)?');
     }),
+    // The durable reaction intent codec (#1935): when non-null, run() builds
+    // the supervisor's WAL dead letter from walJournal and exposes it as
+    // reactionDeadLetter; null leaves the supervisor without one, which is
+    // the default and keeps callers that run no durable reactions source-
+    // and behavior-compatible.
+    Parameter((p) {
+      p
+        ..name = 'reactionIntentCodec'
+        ..named = true
+        ..type = refer('ZfaReactionIntentCodec?');
+    }),
     // The host's durable-task registration runs INSIDE `run`, once the
     // container, registry and runner exist and BEFORE completeness
     // verification, WAL recovery and the resume sweep: an interrupted durable
@@ -370,10 +381,17 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
+    '  final reactionDeadLetter = reactionIntentCodec == null',
+    '      ? null',
+    '      : ZfaWalReactionDeadLetter(',
+    '          walJournal,',
+    '          intentCodec: reactionIntentCodec,',
+    '        );',
     '  final supervisor = ZfaSupervisor(',
     '    storage: journalStorage,',
     '    registry: intentRegistry,',
     '    journal: walJournal,',
+    '    reactionDeadLetter: reactionDeadLetter,',
     '  );',
     '  final registeredTaskNames = <String>{};',
   ];

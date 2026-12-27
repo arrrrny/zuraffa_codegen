@@ -555,7 +555,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       currentIndex: _currentTab,
       state: state,
       branchStates: <ZfaRouteState>[
-        for (final tab in destination.tabs) this._branchState(state, tab),
+        for (final tab in destination.tabs) _branchState(state, tab),
       ],
       navigatorKeys: <String, GlobalKey<NavigatorState>>{
         for (final tab in destination.tabs) tab.name: tabNavigatorKey(tab.name),

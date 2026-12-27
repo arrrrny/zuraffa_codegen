@@ -1,12 +1,14 @@
-/// The persistent adapter emitters: the adapter class, its descriptor getter,
-/// the read members, `dispose` with its chain-release block, and the method
-/// list (split out of `PersistenceFactory`).
+/// The persistent adapter emitters: the adapter entrypoints, the field/type
+/// helpers, the method composition and the split root/part library builders
+/// (split out of `PersistenceFactory`).
 ///
-/// The serialized write arms live in
+/// The construction and the remaining member emitters — the constructors and
+/// the descriptor/read/readAll/upsert/patch/dispose/notify surface — live in
+/// `persistence_adapter_crud_emitters.dart`; the serialized write arms in
 /// `persistence_adapter_mutation_emitters.dart`, the query/stream members and
 /// the `decode` pair in `persistence_adapter_stream_emitters.dart`, and the
 /// atomic conditional write with the patch reconciliation in the
-/// `persistence_adapter_cas_emitters.dart` part; this file keeps the
+/// `persistence_adapter_cas_emitters.dart` part. This file keeps the
 /// entrypoints `emitAdapter` calls, so the adapter surface is one import.
 library;
 
@@ -18,14 +20,13 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
+export 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
 part 'persistence_adapter_core_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
 const String persistentAdapterClass = 'PersistentStoreDataSource';
-
-/// The default bound `dispose` gives the in-flight mutation chain.
-const String disposeTimeoutDefault = 'const Duration(seconds: 30)';
 
 /// The mechanism whose shape the shared durable base emits: sqlite and
 /// file_wal branch identically in every adapter emitter, so one representative
@@ -70,9 +71,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                   : '/// Persistent `$adapterName<T>` adapter (Layer 3 / ZCG-011).',
             )
             ..constructors.add(
-              persistent
-                  ? _wrapperConstructor()
-                  : _adapterConstructor(mechanism),
+              persistent ? wrapperConstructor() : adapterConstructor(mechanism),
             );
           if (persistent) {
             b.extend = refer('$persistentAdapterClass<T>');
@@ -182,87 +181,6 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     ];
   }
 
-  /// The constructor of an adapter: the store port and descriptor, plus the
-  /// rows driver and the dispose bound on a mechanism-backed one.
-  Constructor _adapterConstructor(PersistenceMechanism mechanism) {
-    final persistent = mechanism != PersistenceMechanism.inMemory;
-    return Constructor(
-      (c) => c
-        ..requiredParameters.addAll([
-          Parameter(
-            (p) => p
-              ..name = 'store'
-              ..type = refer('ZfaStore', zuraffaCoreUrl),
-          ),
-          Parameter(
-            (p) => p
-              ..name = 'descriptor'
-              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
-          ),
-        ])
-        ..optionalParameters.addAll([
-          if (persistent)
-            Parameter(
-              (p) => p
-                ..name = 'rows'
-                ..named = true
-                ..required = true
-                ..type = refer('PersistentStoreRows', rowsImport),
-            ),
-          if (persistent)
-            Parameter(
-              (p) => p
-                ..name = 'disposeTimeout'
-                ..named = true
-                ..type = refer('Duration')
-                ..defaultTo = const Code(disposeTimeoutDefault),
-            ),
-        ])
-        ..initializers.addAll([
-          refer('_store').assign(refer('store')).code,
-          refer('_descriptor').assign(refer('descriptor')).code,
-          if (persistent) refer('_rows').assign(refer('rows')).code,
-          if (persistent)
-            refer('_disposeTimeout').assign(refer('disposeTimeout')).code,
-        ]),
-    );
-  }
-
-  /// The constructor of a durable wrapper: every parameter is a super formal
-  /// forwarding to [persistentAdapterClass], so the wrapper declares nothing
-  /// of its own and carries no forwarding initializer (issue #1281).
-  Constructor _wrapperConstructor() => Constructor(
-    (c) => c
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'store'
-            ..toSuper = true,
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'descriptor'
-            ..toSuper = true,
-        ),
-      ])
-      ..optionalParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'rows'
-            ..named = true
-            ..required = true
-            ..toSuper = true,
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'disposeTimeout'
-            ..named = true
-            ..toSuper = true
-            ..defaultTo = const Code(disposeTimeoutDefault),
-        ),
-      ]),
-  );
-
   /// The adapter's member set for [mechanism]: the kernel port methods plus
   /// the persistence-only read/write members.
   List<Method> adapterMethods(PersistenceMechanism mechanism) {
@@ -333,46 +251,6 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     ];
   }
 
-  /// The root constructor: a pure forwarding constructor. The adapter state
-  /// and the helpers live in the private `_PersistentStoreState` base in the
-  /// part, so the root declares no fields and forwards every argument with
-  /// `toSuper` (zuraffa_codegen#2598 single-public-root shape). The super
-  /// formals are deliberately untyped: a type on a super formal is redundant
-  /// (the type comes from the superclass constructor) and fires the consumer's
-  /// `type_init_formals` lint, which red the emitted zuara facade
-  /// (zuraffa_codegen#1916).
-  Constructor _adapterDelegatingConstructor() => Constructor(
-    (c) => c
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'store'
-            ..toSuper = true,
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'descriptor'
-            ..toSuper = true,
-        ),
-      ])
-      ..optionalParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'rows'
-            ..named = true
-            ..required = true
-            ..toSuper = true,
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'disposeTimeout'
-            ..named = true
-            ..defaultTo = const Code(disposeTimeoutDefault)
-            ..toSuper = true,
-        ),
-      ]),
-  );
-
   /// The root library of the split adapter (zuraffa_codegen#2598): the proof
   /// header, the imports every part shares, the `part` directive, and the
   /// single public abstract base class carrying the CRUD/watch surface and
@@ -410,7 +288,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             '/// helpers live in the `store_internals.dart` part base\n'
             '/// (`_PersistentStoreState`); the public surface here is unchanged.',
           )
-          ..constructors.add(_adapterDelegatingConstructor())
+          ..constructors.add(adapterDelegatingConstructor())
           ..methods.addAll([
             // `_snapshot` stays on the root, not the part base: it composes
             // the root's public `query`, which the base must not depend on.
@@ -445,7 +323,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             '/// `PersistentStoreDataSource` extends this; every member\n'
             '/// here is private, so the emitted public API is unchanged.',
           )
-          ..constructors.add(_adapterConstructor(_durableShape))
+          ..constructors.add(adapterConstructor(_durableShape))
           ..fields.addAll(_adapterFields(_durableShape))
           ..methods.addAll(_adapterPrivateHelpers(_durableShape));
       }),
