@@ -1,3 +1,22 @@
+## [8.0.0-dev.68] - 2026-12-27
+
+### Fixed
+
+- Ambiguous `Field` import in the `di_bootstrap`/`testing`/`link` emitters under
+  `zorphy_annotation` 3.11.7 — generated factories no longer pull `Field` from
+  both `code_builder` and `zorphy_annotation` (#1979, via #1980).
+- Emit jsonl/sqlite durable storage into the `zuraffa_core` bootstrap target
+  (#1958).
+
+### Added
+
+- Complete 20-REQ self-verifying `example` package (#1963).
+
+### Changed
+
+- Build `zuraffa_codegen` against `zuraffa_core` 8.0.0-dev.68 (#1959).
+- Restore master green (#1985).
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
