@@ -168,6 +168,12 @@ class GraphqlOperationEmitter {
           if (inner is GraphQLEnumType) names.add(inner.name);
           continue;
         }
+        if (inner is GraphQLUnionType) {
+          // #1983: the sealed union root is a referenced generated type — the
+          // operation imports its library and the slice closure generates it.
+          names.add(inner.name);
+          continue;
+        }
         if (inner is GraphQLObjectType || inner is GraphQLInterfaceType) {
           walk(inner, nested);
         }
@@ -254,11 +260,13 @@ class GraphqlOperationEmitter {
           continue;
         }
         if (inner is GraphQLUnionType) {
-          // The union root's `fromGraphqlWire` owns this decode.
+          // #1983: a union root is the emitted sealed union (`<Union>`), not
+          // `Object` — the DTO's fromWire then decodes it through the union's
+          // `__typename` codec and the mock can seed it, with no consumer cast.
           getters.add(
             _Getter(
               dartName,
-              _wrap(fieldType, 'Object'),
+              _wrap(fieldType, TypeMapper.className(inner.name)),
               wireName: TypeMapper.wireName(field.responseKey),
             ),
           );

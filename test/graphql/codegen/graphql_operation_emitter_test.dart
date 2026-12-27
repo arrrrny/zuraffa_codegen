@@ -199,7 +199,7 @@ query GetProduct($id: ID!) {
     );
   });
 
-  test('a mutation carries its kind and a union field stays a raw map', () {
+  test('a mutation carries its kind and a union root is typed as the sealed union', () {
     final code = emit(r'''
 mutation AddItem($variantId: ID!, $quantity: Int!) {
   addItem(productVariantId: $variantId, quantity: $quantity) {
@@ -213,11 +213,17 @@ mutation AddItem($variantId: ID!, $quantity: Int!) {
 
     expect(code, contains('kind: GraphqlOperationKind.mutation'));
     expect(code, contains(r'abstract class $AddItemData'));
-    expect(code, contains('Object get addItem;'));
+    // #1983: a union root is typed as the emitted sealed union, not Object.
+    expect(code, contains(r'AddItemResult get addItem;'));
+    expect(
+      code,
+      isNot(contains('Object get addItem;')),
+      reason: 'the union root must not be carried as a raw Object map',
+    );
     expect(
       code,
       isNot(contains(r'abstract class $AddItemDataAddItem')),
-      reason: 'a union member is decoded by the union root, not guessed here',
+      reason: 'the union is a separate type, not a nested selection class',
     );
   });
 
