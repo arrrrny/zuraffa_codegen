@@ -96,10 +96,18 @@ final class LiveVmServiceClient implements ZfaVmServiceClient {
     String method,
     Map<String, Object?> args,
   ) async {
+    final payload = args['request'];
+    if (payload is! String) {
+      throw ZfaE2eUnavailable(
+        'callExtension',
+        'expected JSON-string args["request"] for $method, '
+            'got ${payload.runtimeType}',
+      );
+    }
     final response = await _service.callServiceExtension(
       method,
       isolateId: isolateId,
-      args: <String, String>{'request': args['request'] as String},
+      args: <String, String>{'request': payload},
     );
     final json = response.json;
     if (json == null) return const <String, Object?>{};
@@ -235,8 +243,12 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
       // intended instance: if the isolate is unchanged, replay against it; if
       // it changed, report an unknown outcome and require revalidation
       // instead of replaying onto a different app.
-      final discovered = await _isolate();
+      // Issue 1925: discover FRESH — _isolate() returns the cached id, which
+      // would make the changed-isolate guard dead code and the replay land on
+      // a different app isolate after a hot restart.
+      final discovered = await _discoverIsolate();
       if (discovered != isolateId) {
+        _isolateId = null;
         throw ZfaE2eUnavailable(
           'call',
           'the app isolate changed under $extension ($isolateId -> '
@@ -244,18 +256,15 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
               'and must be revalidated before retrying',
         );
       }
-      _isolateId = null;
       return _client.callExtension(
-        await _isolate(),
+        discovered,
         'ext.zuraffa.$extension',
         <String, String>{'request': jsonEncode(request)},
       );
     }
   }
 
-  Future<String> _isolate() async {
-    final cached = _isolateId;
-    if (cached != null) return cached;
+  Future<String> _discoverIsolate() async {
     final isolates = await _client.isolates();
     final selected = selectMainFlutterIsolate(isolates);
     if (selected == null) {
@@ -266,7 +275,13 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
             'ext.flutter.*',
       );
     }
-    return _isolateId = selected;
+    return selected;
+  }
+
+  Future<String> _isolate() async {
+    final cached = _isolateId;
+    if (cached != null) return cached;
+    return _isolateId = await _discoverIsolate();
   }
 
   @override
