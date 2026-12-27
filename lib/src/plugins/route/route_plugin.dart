@@ -76,7 +76,11 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
         ),
         FileOperation.create(
           path: '$directory/${stem}_route_args.zfa.dart',
-          content: emitRouteArgs(target, stem: stem),
+          content: emitRouteArgs(
+            target,
+            stem: stem,
+            coreVersion: context.lockedCoreVersion,
+          ),
         ),
         if (target.isTabShell)
           FileOperation.create(
@@ -327,7 +331,10 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   /// schema's own `fromWire` — so a malformed deep-link surfaces as a
   /// `BoundaryViolationFailure` the router turns into a `NotFoundRoute`
   /// redirect, never a view built from bad args.
-  Class routeArgsClass(RouteSpec route) {
+  Class routeArgsClass(
+    RouteSpec route, {
+    String annotationUri = SpecUrls.zorphyAnnotation,
+  }) {
     final fields = <Field>[
       for (final entry in route.pathParameters.entries)
         _finalField(entry.key, refer(entry.value)),
@@ -338,9 +345,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..name = route.argsSchemaClass
         ..abstract = true
-        ..annotations.add(
-          refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
-        )
+        ..annotations.add(refer('ZorphyValue', annotationUri).call([]))
         ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_argsFromStateFactory(route))
         ..fields.addAll(fields),
@@ -355,19 +360,25 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   /// `<stem>_route_args.zfa.zorphy.dart` and the `part` directive names it
   /// exactly. It defaults to the snake-case route class name, which is the
   /// plan's stem when no feature overrides it.
-  String emitRouteArgs(RouteSpec route, {String? stem}) {
+  String emitRouteArgs(RouteSpec route, {String? stem, String? coreVersion}) {
     final file = stem ?? snakeCase(route.className);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     return CodeBuilderFactory.emit(
       Library(
         (b) => b
           ..directives.addAll([
             Directive.import(SpecUrls.zuraffaCore),
-            Directive.import(SpecUrls.zorphyAnnotation),
+            // Below the reexport the annotation package is the surface; from
+            // dev.68 the umbrella barrel is, and the redundant annotation
+            // import is omitted (the body references via the core barrel, so
+            // the allocator has nothing to re-add).
+            if (annotationUri == SpecUrls.zorphyAnnotation)
+              Directive.import(SpecUrls.zorphyAnnotation),
             // The schema is a `@ZorphyValue` root: its concrete class is
             // generated into the colocated part.
             Directive.part('${file}_route_args.zfa.zorphy.dart'),
           ])
-          ..body.add(routeArgsClass(route)),
+          ..body.add(routeArgsClass(route, annotationUri: annotationUri)),
       ),
     );
   }

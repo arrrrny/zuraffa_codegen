@@ -115,6 +115,37 @@ class GenerationContext {
     }
   }
 
+  /// The consumer's pinned `zuraffa_core` version, read from the root's
+  /// `pubspec.lock`, or `null` when the root carries no lock naming it.
+  ///
+  /// Read through [fileSystem] so an in-memory session sees the same document
+  /// a real checkout does. The sibling emitters gate the redundant
+  /// `zorphy_annotation` import on this: from `8.0.0-dev.68` the umbrella
+  /// barrel re-exports the zorphy surface (zuraffa_core#564), so the import
+  /// is redundant and the gate drops it. An absent or unreadable lock answers
+  /// `null`, which the gate treats as "unknown" and keeps the import — the
+  /// shape that compiled before the reexport.
+  String? get lockedCoreVersion {
+    final files = fileSystem;
+    if (!files.existsSync('pubspec.lock')) return null;
+    final Object? document;
+    try {
+      document = loadYaml(files.readSync('pubspec.lock'));
+    } on Exception {
+      // A malformed lock is an unreadable lock: no pinned kernel, no drop.
+      return null;
+    }
+    if (document is! YamlMap) return null;
+    final packages = document['packages'];
+    if (packages is! YamlMap) return null;
+    final entry = packages['zuraffa_core'];
+    if (entry is! YamlMap) return null;
+    final version = entry['version'];
+    return version is String && version.trim().isNotEmpty
+        ? version.trim()
+        : null;
+  }
+
   /// The `name:` [pubspec] declares, or `null`.
   static String? packageNameOf(YamlMap? pubspec) {
     final name = pubspec?['name'];

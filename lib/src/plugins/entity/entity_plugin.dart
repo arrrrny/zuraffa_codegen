@@ -27,6 +27,7 @@ import 'package:path/path.dart' as p;
 import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/errors/zfa_misuse_error.dart';
@@ -105,6 +106,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
               entry.key,
               entry.value,
               typeImports.imports[entry.key] ?? const <String>[],
+              coreVersion: context.lockedCoreVersion,
             ),
           ),
         ),
@@ -268,17 +270,34 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   String _codecPath(EntitySpec root) =>
       'lib/src/data/reaction/${snakeCase(root.name)}_reaction_intent_codec.dart';
 
-  Library _library(String path, List<EntitySpec> group, List<String> imports) {
+  Library _library(
+    String path,
+    List<EntitySpec> group,
+    List<String> imports, {
+    String? coreVersion,
+  }) {
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     final classes = <Spec>[
       for (final entity in group) ...[
-        _archetypeClass(entity),
-        for (final intent in entity.intents) _intentClass(intent),
+        _archetypeClass(entity, annotationUri),
+        for (final intent in entity.intents)
+          _intentClass(intent, annotationUri),
       ],
     ];
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.addAll([for (final uri in imports) Directive.import(uri)])
+        ..directives.addAll(
+          // The annotation surface: the umbrella barrel from dev.68 (it
+          // re-exports the zorphy surface, zuraffa_core#564), else the
+          // annotation package. Importing the surface — and referencing the
+          // annotations through it — keeps the redundant
+          // `package:zorphy_annotation/...` import out; the allocator has no
+          // annotation URI left to re-add.
+          <Directive>[
+            Directive.import(annotationUri),
+            for (final uri in imports) Directive.import(uri),
+          ],
+        )
         ..directives.add(
           Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )
