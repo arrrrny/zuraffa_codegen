@@ -143,16 +143,33 @@ final class SelfHostLockstep {
           ),
         );
       }
-      final zuraffaPin = _dependency(flutterPubspec, 'zuraffa');
-      final expected = zuraffaVersion ?? coreVersion;
-      if (zuraffaPin != expected) {
+      // The facade depends on zuraffa_core, never on the umbrella `zuraffa`:
+      // the layer-2 DI and the zorphy re-export live in zuraffa_core's barrel
+      // (zuraffa_core#562/#564), so the umbrella is not a runtime dependency
+      // (issue #1959).
+      if (_dependency(flutterPubspec, 'zuraffa') != null) {
         findings.add(
           LockstepFinding(
             path: 'zuraffa_flutter/pubspec.yaml',
             problem:
-                'zuraffa pin ${zuraffaPin ?? '<none>'} lags the emitted '
-                'zuraffa $expected',
-            fix: 're-run `zfa self-host emit` so both facades move together',
+                'depends on the umbrella zuraffa; the facade must depend on '
+                'zuraffa_core (issue #1959)',
+            fix: 're-run `zfa self-host emit` against zuraffa_core',
+          ),
+        );
+      }
+      final core = _dependency(flutterPubspec, 'zuraffa_core');
+      final lowerBound = core == null
+          ? null
+          : RegExp(r'>=\s*([^\s<]+)').firstMatch(core)?.group(1) ?? core;
+      if (lowerBound != coreVersion) {
+        findings.add(
+          LockstepFinding(
+            path: 'zuraffa_flutter/pubspec.yaml',
+            problem:
+                'zuraffa_core lower bound ${lowerBound ?? '<none>'} does not '
+                'match the pinned $coreVersion',
+            fix: 're-run `zfa self-host emit` against the pinned kernel',
           ),
         );
       }

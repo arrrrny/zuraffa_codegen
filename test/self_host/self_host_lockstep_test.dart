@@ -42,6 +42,7 @@ void main() {
     String coreVersion = '8.0.0-dev.7',
     String? zuraffaPin,
     String? coreLowerBound,
+    String? zuraffaCoreLowerBound,
   }) {
     final lines = <String>[
       'name: $name',
@@ -49,6 +50,8 @@ void main() {
       'dependencies:',
       if (coreLowerBound != null)
         '  zuraffa_core: \'>=$coreLowerBound <9.0.0\'',
+      if (zuraffaCoreLowerBound != null)
+        '  zuraffa_core: \'>=$zuraffaCoreLowerBound <9.0.0\'',
       if (zuraffaPin != null) '  zuraffa: $zuraffaPin',
     ];
     File('${dir.path}/pubspec.yaml').writeAsStringSync('${lines.join('\n')}\n');
@@ -79,7 +82,7 @@ void main() {
     writePubspec(
       flutterDir,
       name: 'zuraffa_flutter',
-      zuraffaPin: '8.0.0-dev.7',
+      zuraffaCoreLowerBound: '8.0.0-dev.7',
     );
     writeSource(
       flutterDir,
@@ -111,14 +114,10 @@ void main() {
       coreVersion: '8.0.0-dev.6',
       coreLowerBound: '8.0.0-dev.7',
     );
-    // Isolate the version check: the flutter pin follows the emitted zuraffa,
-    // so the version disagreement is the only finding.
-    writePubspec(
-      flutterDir,
-      name: 'zuraffa_flutter',
-      zuraffaPin: '8.0.0-dev.6',
-    );
-
+    // Isolate the dart version check: the flutter facade no longer follows the
+    // dart facade through an umbrella pin (issue #1959) — it follows
+    // zuraffa_core — so the seeded flutter tree stays correct and the version
+    // disagreement is the only finding.
     final report = check();
 
     expect(report.findings, hasLength(1));
@@ -136,7 +135,7 @@ void main() {
       flutterDir,
       name: 'zuraffa_flutter',
       coreVersion: '8.0.0-dev.6',
-      zuraffaPin: '8.0.0-dev.7',
+      zuraffaCoreLowerBound: '8.0.0-dev.7',
     );
 
     final report = check();
@@ -165,12 +164,35 @@ void main() {
     );
   });
 
-  test('a zuraffa_flutter pin lagging zuraffa is a finding', () {
+  test(
+    'a zuraffa_flutter zuraffa_core pin lagging the pinned core is a finding',
+    () {
+      seedLockstepTree();
+      writePubspec(
+        flutterDir,
+        name: 'zuraffa_flutter',
+        zuraffaCoreLowerBound: '8.0.0-dev.6',
+      );
+
+      final report = check();
+
+      expect(report.findings, hasLength(1));
+      expect(
+        report.findings.single.toString(),
+        'zuraffa_flutter/pubspec.yaml: zuraffa_core lower bound '
+        '8.0.0-dev.6 does not match the pinned 8.0.0-dev.7 --> fix: re-run '
+        '`zfa self-host emit` against the pinned kernel',
+      );
+    },
+  );
+
+  test('a zuraffa_flutter depending on the umbrella is a finding', () {
     seedLockstepTree();
     writePubspec(
       flutterDir,
       name: 'zuraffa_flutter',
-      zuraffaPin: '8.0.0-dev.6',
+      zuraffaCoreLowerBound: '8.0.0-dev.7',
+      zuraffaPin: '8.0.0-dev.7',
     );
 
     final report = check();
@@ -178,9 +200,9 @@ void main() {
     expect(report.findings, hasLength(1));
     expect(
       report.findings.single.toString(),
-      'zuraffa_flutter/pubspec.yaml: zuraffa pin 8.0.0-dev.6 lags the emitted '
-      'zuraffa 8.0.0-dev.7 --> fix: re-run `zfa self-host emit` so both '
-      'facades move together',
+      'zuraffa_flutter/pubspec.yaml: depends on the umbrella zuraffa; the '
+      'facade must depend on zuraffa_core (issue #1959) --> fix: re-run '
+      '`zfa self-host emit` against zuraffa_core',
     );
   });
 
