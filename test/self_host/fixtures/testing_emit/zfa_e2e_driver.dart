@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 part 'zfa_e2e_driver_channel.dart';
 part 'zfa_e2e_driver_errors.dart';
