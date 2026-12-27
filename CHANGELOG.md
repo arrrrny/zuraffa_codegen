@@ -1,3 +1,34 @@
+## [8.0.0-dev.68] - 2026-12-27
+
+### Added
+
+- `ZfaVmServiceE2eDriver.withClient` emits the `{'request': jsonEncode(request)}`
+  envelope on the happy path and the RPCError retry path with the live
+  pass-through corrected (#1895) — the emitter half of zuraffa_flutter#134,
+  shipped in this release.
+- Optional reaction intent codec and WAL dead-letter on `ZfaSupervisor` in
+  `DiBootstrapFactory` (#1935); a no-op registry-completeness check when no
+  durable tasks are declared (#1918); read `resolvedText` and the query matches
+  in the E2E testing API (#1927); facade emitters for #2613 (#1930); untyped
+  super formals in the store-adapter root (#1916).
+- jsonl/sqlite durable-storage emission into the zuraffa_core bootstrap target
+  (#1958); plugin value types exported from the public barrel with the sync
+  principal-key error typed (#1960); the self-verifying package example completed
+  (#1963).
+- Self-host emitter splits kept cohesive under the LOC ceilings:
+  `persistence_adapter_emitters` -> crud module (#1929),
+  `di_bootstrap_container_emitters` -> helpers module (#1936).
+
+### Changed
+
+- Dev-line gate repairs: `flutter_navigation_port` hop-ceiling expectations
+  aligned with the #1924 qualified emission (#1938); flutter-bridge umbrella
+  imports and navigation-router emission restored and the vendure assessment
+  claim corrected (#1922, via #1924); base-green restore (#1952); mutation
+  masses re-measured for the two scoped emitter files (#1937); migration-scope
+  union resolved (#1904/#1893); `_acquireOwner` drains the accepted probe
+  socket before close (#1964).
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
