@@ -235,7 +235,7 @@ for (final s in List<$state>.of(_states).reversed) {
   s._forwardPlatformError(error, stack);
 }
 final original = _platformOriginal;
-return original != null ? original(error, stack) : false;
+return original != null ? original(error, stack) : _states.isNotEmpty;
 '''),
     ),
   ]);

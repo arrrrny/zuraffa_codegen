@@ -70,6 +70,12 @@ testWidgets(
     // bridge under test owns.
     final previousFlutter = <FlutterErrorDetails>[].add;
     addTearDown(() => FlutterError.onError = previousFlutter);
+    // Platform global sentinel, mirroring the FlutterError one: the bridge owns
+    // the platform hook too, so the test installs a non-reporting sentinel and
+    // pins the restore to it.
+    final platformSentinel = (Object error, StackTrace stack) => true;
+    final previousPlatform = PlatformDispatcher.instance.onError;
+    addTearDown(() => PlatformDispatcher.instance.onError = previousPlatform);
 
     final outerKey = GlobalKey();
     final innerKey = GlobalKey();
@@ -77,6 +83,7 @@ testWidgets(
     late void Function(VoidCallback) update;
 
     FlutterError.onError = previousFlutter;
+    PlatformDispatcher.instance.onError = platformSentinel;
 
     await tester.pumpWidget(
       Directionality(
@@ -125,8 +132,24 @@ testWidgets(
     );
     expect(failures, contains('inner'));
 
+    // Platform global: a mounted bridge forwards platform errors, and a bridge
+    // disposed out of order stops forwarding them while the inner stays mounted.
+    failures.clear();
+    PlatformDispatcher.instance.onError!(
+      Exception('platform-inner-only'),
+      StackTrace.current,
+    );
+    expect(
+      failures,
+      isNot(contains('outer')),
+      reason:
+          'a disposed outer bridge must not forward platform errors after unmount',
+    );
+    expect(failures, contains('inner'));
+
     await tester.pumpWidget(const SizedBox.shrink());
     expect(FlutterError.onError, same(previousFlutter));
+    expect(PlatformDispatcher.instance.onError, same(platformSentinel));
   },
 );''',
   'ZfaFlightRecorderTrigger' =>

@@ -22,6 +22,8 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
         Directive.import('package:flutter/widgets.dart'),
       if (widget == 'ZfaFlightRecorderTrigger')
         Directive.import('package:clock/clock.dart'),
+      if (widget == 'FlutterUncaughtErrorBridge')
+        Directive.import('package:flutter/foundation.dart'),
       if (widget == 'ZuraffaAppRunner' ||
           widget == 'ZfaReactionListener' ||
           widget == 'ZfaTaskProgressBuilder' ||
