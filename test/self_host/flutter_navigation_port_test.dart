@@ -147,7 +147,10 @@ void main() {
       );
       expect(source, contains('if (!visited.add(next)) {'));
       expect(source, contains('redirect cycle detected at'));
-      expect(source, contains('if (hops >= ZfaRouterDelegate._maxRedirectHops) {'));
+      expect(
+        source,
+        contains('if (hops >= ZfaRouterDelegate._maxRedirectHops) {'),
+      );
       expect(source, contains('redirect hop limit of'));
       expect(source, contains('current = _resolve(next).state;'));
     });
@@ -173,7 +176,10 @@ void main() {
       );
       expect(start, isNonNegative);
       final terminal = source.indexOf('if (next == null) {', start);
-      final ceiling = source.indexOf('if (hops >= ZfaRouterDelegate._maxRedirectHops) {', start);
+      final ceiling = source.indexOf(
+        'if (hops >= ZfaRouterDelegate._maxRedirectHops) {',
+        start,
+      );
       expect(terminal, isNonNegative);
       expect(ceiling, isNonNegative);
       expect(
