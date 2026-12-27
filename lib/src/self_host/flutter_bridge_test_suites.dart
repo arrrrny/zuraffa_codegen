@@ -59,7 +59,149 @@ testWidgets('FlutterUncaughtErrorBridge renders its child', (tester) async {
   );
   expect(find.text('body'), findsOneWidget);
 });
-''',
+
+testWidgets(
+  'FlutterUncaughtErrorBridge out-of-order dispose restores the handlers '
+  'verbatim and drops a disposed bridge from forwarding',
+  (tester) async {
+    final failures = <String>[];
+    // A non-reporting sentinel: the default FlutterError.onError would re-report
+    // every dispatched exception to the test framework, which is not what the
+    // bridge under test owns.
+    final previousFlutter = <FlutterErrorDetails>[].add;
+    addTearDown(() => FlutterError.onError = previousFlutter);
+
+    final outerKey = GlobalKey();
+    final innerKey = GlobalKey();
+    var mountOuter = true;
+    late void Function(VoidCallback) update;
+
+    FlutterError.onError = previousFlutter;
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return mountOuter
+                ? FlutterUncaughtErrorBridge(
+                    key: outerKey,
+                    onFailure: (f) => failures.add('outer'),
+                    child: FlutterUncaughtErrorBridge(
+                      key: innerKey,
+                      onFailure: (f) => failures.add('inner'),
+                      child: const SizedBox.shrink(),
+                    ),
+                  )
+                : FlutterUncaughtErrorBridge(
+                    key: innerKey,
+                    onFailure: (f) => failures.add('inner'),
+                    child: const SizedBox.shrink(),
+                  );
+          },
+        ),
+      ),
+    );
+
+    FlutterError.onError!(
+      FlutterErrorDetails(exception: Exception('both'), stack: StackTrace.current),
+    );
+    expect(failures, containsAll(['outer', 'inner']));
+
+    failures.clear();
+    update(() => mountOuter = false);
+    await tester.pump();
+    FlutterError.onError!(
+      FlutterErrorDetails(
+        exception: Exception('inner-only'),
+        stack: StackTrace.current,
+      ),
+    );
+    expect(
+      failures,
+      isNot(contains('outer')),
+      reason: 'a disposed outer bridge must not forward after unmount',
+    );
+    expect(failures, contains('inner'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(FlutterError.onError, same(previousFlutter));
+  },
+);''',
+  'ZfaFlightRecorderTrigger' =>
+    '''
+testWidgets(
+  'ZfaFlightRecorderTrigger out-of-order dispose restores the handler and '
+  'stops recording from a disposed trigger',
+  (tester) async {
+    final original = <FlutterErrorDetails>[].add;
+    // A non-reporting sentinel (see the uncaught bridge test).
+    addTearDown(() => FlutterError.onError = original);
+    final outerRecorder =
+        ZfaFlightRecorder(clock: clock, maxEntries: 100, maxBytes: 1 << 20);
+    final innerRecorder =
+        ZfaFlightRecorder(clock: clock, maxEntries: 100, maxBytes: 1 << 20);
+    final outerKey = GlobalKey();
+    final innerKey = GlobalKey();
+    var mountOuter = true;
+    late void Function(VoidCallback) update;
+
+    FlutterError.onError = original;
+
+    FlutterErrorDetails details() => FlutterErrorDetails(
+      exception: Exception('recorded'),
+      stack: StackTrace.current,
+    );
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return mountOuter
+                ? ZfaFlightRecorderTrigger(
+                    key: outerKey,
+                    recorder: outerRecorder,
+                    traceId: 't',
+                    child: ZfaFlightRecorderTrigger(
+                      key: innerKey,
+                      recorder: innerRecorder,
+                      traceId: 't',
+                      child: const SizedBox.shrink(),
+                    ),
+                  )
+                : ZfaFlightRecorderTrigger(
+                    key: innerKey,
+                    recorder: innerRecorder,
+                    traceId: 't',
+                    child: const SizedBox.shrink(),
+                  );
+          },
+        ),
+      ),
+    );
+
+    FlutterError.onError!(details());
+    expect(outerRecorder.entryCount, 1);
+    expect(innerRecorder.entryCount, 1);
+
+    update(() => mountOuter = false);
+    await tester.pump();
+    final outerBefore = outerRecorder.entryCount;
+    FlutterError.onError!(details());
+    expect(
+      outerRecorder.entryCount,
+      outerBefore,
+      reason: 'a disposed trigger must not record after unmount',
+    );
+    expect(innerRecorder.entryCount, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(FlutterError.onError, same(original));
+  },
+);''',
   'ZfaScope' =>
     '''
 testWidgets('ZfaScope exposes its value to the subtree', (tester) async {

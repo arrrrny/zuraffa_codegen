@@ -7,6 +7,7 @@ part of 'flutter_bridges.dart';
 Library _uncaughtErrorBridge() {
   const widget = 'FlutterUncaughtErrorBridge';
   const state = '_FlutterUncaughtErrorBridgeState';
+  const chain = '_FlutterUncaughtErrorBridgeChain';
   final failureCallback = _function(refer('void'), [_zfa('AppFailure')]);
 
   return _library(
@@ -21,6 +22,10 @@ Library _uncaughtErrorBridge() {
           '///',
           '/// Hooks [FlutterError.onError] and [PlatformDispatcher.onError] into',
           '/// [AppFailure] while mounted and restores both handlers on teardown.',
+          '///',
+          '/// Mounted bridges share one chain, so a bridge disposed out of order',
+          '/// is removed from it immediately and the pre-mount handlers are',
+          '/// restored verbatim once none remain.',
         ],
         constructors: [
           Constructor((c) {
@@ -41,7 +46,7 @@ Library _uncaughtErrorBridge() {
             'createState',
             returns: _type('State', [_type(widget)]),
             override: true,
-            body: Code('return _FlutterUncaughtErrorBridgeState();'),
+            body: Code('return $state();'),
           ),
         ],
       ),
@@ -49,42 +54,6 @@ Library _uncaughtErrorBridge() {
         state,
         modifier: ClassModifier.final$,
         extend: _type('State', [_type(widget)]),
-        fields: [
-          _field(
-            '_previousFlutterOnError',
-            _nullable(
-              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
-            ),
-            finalField: false,
-          ),
-          _field(
-            '_previousPlatformOnError',
-            _nullable(
-              _function(refer('bool'), [
-                refer('Object'),
-                _flutter('StackTrace'),
-              ]),
-            ),
-            finalField: false,
-          ),
-          _field(
-            '_installedFlutterOnError',
-            _nullable(
-              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
-            ),
-            finalField: false,
-          ),
-          _field(
-            '_installedPlatformOnError',
-            _nullable(
-              _function(refer('bool'), [
-                refer('Object'),
-                _flutter('StackTrace'),
-              ]),
-            ),
-            finalField: false,
-          ),
-        ],
         methods: [
           _method(
             'initState',
@@ -92,12 +61,7 @@ Library _uncaughtErrorBridge() {
             override: true,
             body: Code('''
 super.initState();
-_previousFlutterOnError = FlutterError.onError;
-_previousPlatformOnError = PlatformDispatcher.instance.onError;
-_installedFlutterOnError = _onFlutterError;
-_installedPlatformOnError = _onPlatformError;
-FlutterError.onError = _installedFlutterOnError;
-PlatformDispatcher.instance.onError = _installedPlatformOnError;
+$chain._register(this);
 '''),
           ),
           _method(
@@ -105,16 +69,7 @@ PlatformDispatcher.instance.onError = _installedPlatformOnError;
             returns: refer('void'),
             override: true,
             body: Code('''
-final flutterOnError = _installedFlutterOnError;
-if (flutterOnError != null &&
-    identical(FlutterError.onError, flutterOnError)) {
-  FlutterError.onError = _previousFlutterOnError;
-}
-final platformOnError = _installedPlatformOnError;
-if (platformOnError != null &&
-    identical(PlatformDispatcher.instance.onError, platformOnError)) {
-  PlatformDispatcher.instance.onError = _previousPlatformOnError;
-}
+$chain._unregister(this);
 super.dispose();
 '''),
           ),
@@ -126,42 +81,165 @@ super.dispose();
             body: Code('return widget.child;'),
           ),
           _method(
-            '_onFlutterError',
+            '_forwardFlutterError',
             returns: refer('void'),
             required: [_param('details', _flutter('FlutterErrorDetails'))],
             body: Code('''
 widget.onFailure?.call(
   AppFailure.from(details.exception, details.stack),
 );
-final previous = _previousFlutterOnError;
-if (previous != null) {
-  previous(details);
-} else {
-  FlutterError.presentError(details);
-}
 '''),
           ),
           _method(
-            '_onPlatformError',
-            returns: refer('bool'),
+            '_forwardPlatformError',
+            returns: refer('void'),
             required: [
               _param('error', refer('Object')),
               _param('stack', _flutter('StackTrace')),
             ],
             body: Code('''
 widget.onFailure?.call(AppFailure.from(error, stack));
-final previous = _previousPlatformOnError;
-if (previous != null) {
-  return previous(error, stack);
-}
-return widget.onFailure != null;
 '''),
           ),
         ],
       ),
+      _uncaughtErrorChainClass(state),
     ],
   );
 }
+
+/// The shared handler chain every [`state`] registers into: one dispatcher per
+/// global that reaches each mounted state and then the handler captured before
+/// the first bridge mounted, and a restore to that captured handler once the
+/// last state unregisters. A bridge disposed out of order unregisters
+/// immediately, so it never forwards and never leaves a disposed handler
+/// installed.
+Class _uncaughtErrorChainClass(String state) => Class((c) {
+  c.name = '_FlutterUncaughtErrorBridgeChain';
+  c.modifier = ClassModifier.final$;
+  c.docs.addAll([
+    '/// The shared handler chain for [FlutterUncaughtErrorBridge].',
+    '///',
+    '/// One dispatcher per global reaches every mounted state and then the',
+    '/// handler captured before the first bridge mounted; when the last state',
+    '/// unregisters the dispatcher is removed and the captured handler restored',
+    '/// verbatim, so a bridge disposed out of order never stays installed.',
+  ]);
+  c.fields.addAll([
+    _field(
+      '_states',
+      _type('List', [_type(state)]),
+      assignment: Code('<$state>[]'),
+      static: true,
+      finalField: true,
+    ),
+    _field(
+      '_flutterOriginal',
+      _nullable(_function(refer('void'), [_flutter('FlutterErrorDetails')])),
+      static: true,
+      finalField: false,
+    ),
+    _field(
+      '_platformOriginal',
+      _nullable(_function(refer('bool'), [refer('Object'), _flutter('StackTrace')])),
+      static: true,
+      finalField: false,
+    ),
+    _field(
+      '_flutterHooked',
+      refer('bool'),
+      assignment: Code('false'),
+      static: true,
+      finalField: false,
+    ),
+    _field(
+      '_platformHooked',
+      refer('bool'),
+      assignment: Code('false'),
+      static: true,
+      finalField: false,
+    ),
+  ]);
+  c.methods.addAll([
+    _method(
+      '_register',
+      static: true,
+      returns: refer('void'),
+      required: [_param('s', _type(state))],
+      body: Code('''
+if (!_flutterHooked) {
+  _flutterOriginal = FlutterError.onError;
+  FlutterError.onError = _dispatchFlutter;
+  _flutterHooked = true;
+}
+if (!_platformHooked) {
+  _platformOriginal = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = _dispatchPlatform;
+  _platformHooked = true;
+}
+_states.add(s);
+'''),
+    ),
+    _method(
+      '_unregister',
+      static: true,
+      returns: refer('void'),
+      required: [_param('s', _type(state))],
+      body: Code('''
+_states.removeWhere((candidate) => identical(candidate, s));
+_restoreIfIdle();
+'''),
+    ),
+    _method(
+      '_restoreIfIdle',
+      static: true,
+      returns: refer('void'),
+      body: Code('''
+if (_flutterHooked && _states.isEmpty) {
+  FlutterError.onError = _flutterOriginal;
+  _flutterHooked = false;
+}
+if (_platformHooked && _states.isEmpty) {
+  PlatformDispatcher.instance.onError = _platformOriginal;
+  _platformHooked = false;
+}
+'''),
+    ),
+    _method(
+      '_dispatchFlutter',
+      static: true,
+      returns: refer('void'),
+      required: [_param('details', _flutter('FlutterErrorDetails'))],
+      body: Code('''
+for (final s in List<$state>.of(_states).reversed) {
+  s._forwardFlutterError(details);
+}
+final original = _flutterOriginal;
+if (original != null) {
+  original(details);
+} else {
+  FlutterError.presentError(details);
+}
+'''),
+    ),
+    _method(
+      '_dispatchPlatform',
+      static: true,
+      returns: refer('bool'),
+      required: [
+        _param('error', refer('Object')),
+        _param('stack', _flutter('StackTrace')),
+      ],
+      body: Code('''
+for (final s in List<$state>.of(_states).reversed) {
+  s._forwardPlatformError(error, stack);
+}
+final original = _platformOriginal;
+return original != null ? original(error, stack) : false;
+'''),
+    ),
+  ]);
+});
 
 /// `ZfaScope<T>`: a minimal typed `InheritedWidget` scope.
 ///

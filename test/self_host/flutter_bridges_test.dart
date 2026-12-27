@@ -456,22 +456,27 @@ void main() {
       );
     });
 
-    test('FlutterUncaughtErrorBridge restores only its own handlers', () {
+    test('FlutterUncaughtErrorBridge uses a shared handler chain and restores the original when idle', () {
       final source = emit('FlutterUncaughtErrorBridge');
-      expect(source, contains('_installedFlutterOnError'));
-      expect(source, contains('_installedPlatformOnError'));
+      // The old per-bridge save/restore pattern is gone: a non-LIFO unmount
+      // must unregiser immediately rather than skip or clobber a handler.
+      expect(source, isNot(contains('_installedFlutterOnError')));
+      expect(source, isNot(contains('_previousFlutterOnError')));
+      expect(source, isNot(contains('_installedPlatformOnError')));
+      // The shared chain registers/unregisters states and dispatches through
+      // only the live ones, restoring the captured original when idle.
+      expect(source, contains('_FlutterUncaughtErrorBridgeChain'));
+      expect(source, contains('_register(this)'));
+      expect(source, contains('_unregister(this)'));
+      expect(source, contains('_dispatchFlutter'));
+      expect(source, contains('_dispatchPlatform'));
+      expect(source, contains('_restoreIfIdle'));
       expect(
         source,
-        contains('identical(FlutterError.onError, flutterOnError)'),
-      );
-      expect(
-        source,
-        contains(
-          'identical(PlatformDispatcher.instance.onError, platformOnError)',
-        ),
+        contains('removeWhere((candidate) => identical(candidate, s))'),
         reason:
-            'a non-LIFO unmount must not clobber a handler installed after '
-            'this bridge (Crashlytics/Sentry)',
+            'a bridge disposed out of order must unregiser itself from the '
+            'chain immediately (not skip via an identical guard)',
       );
     });
 
