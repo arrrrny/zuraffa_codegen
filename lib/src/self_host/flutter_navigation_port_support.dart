@@ -10,7 +10,6 @@ import 'flutter_navigation_support.dart';
 /// resolution, redirects, stack commits, tab selection and notification.
 List<Method> navigationPortSupportMethods() {
   final result = navType('Result', [refer('void'), refer('AppFailure')]);
-  final pathParameters = navType('Map', [refer('String'), refer('String')]);
   return <Method>[
     navMethod(
       '_disposedFailure',
@@ -21,25 +20,7 @@ List<Method> navigationPortSupportMethods() {
         ');',
       ),
     ),
-    navMethod(
-      '_lookup',
-      returns: navNullable(refer('_NamedMatch')),
-      required: [navParam('name', refer('String'))],
-      body: const Code(
-        'for (final destination in _destinations) {\n'
-        '  if (destination.name == name) {\n'
-        '    return _NamedMatch(_destinationPatterns[destination]!, null);\n'
-        '  }\n'
-        '  for (var index = 0; index < destination.tabs.length; index++) {\n'
-        '    final tab = destination.tabs[index];\n'
-        '    if (tab.name == name) {\n'
-        '      return _NamedMatch(_tabPatterns[tab]!, index);\n'
-        '    }\n'
-        '  }\n'
-        '}\n'
-        'return null;',
-      ),
-    ),
+    lookupMethod(),
     navMethod(
       '_shellOf',
       returns: navNullable(refer('ZfaDestination')),
@@ -118,66 +99,7 @@ List<Method> navigationPortSupportMethods() {
         ');',
       ),
     ),
-    navMethod(
-      '_redirect',
-      returns: navType('Future', [
-        navType('Result', [refer('ZfaRouteState'), refer('AppFailure')]),
-      ]),
-      required: [
-        navParam('state', refer('ZfaRouteState')),
-        navParam('callContext', refer('ZfaContext')),
-      ],
-      async: true,
-      docs: [
-        '/// Follows every redirect hop from [state], checking each',
-        '/// destination\'s guard and reporting a cycle or the hop ceiling as',
-        '/// a typed failure. [callContext] is the navigation call\'s own',
-        '/// context, so its deadline and cancellation reach the guards.',
-      ],
-      body: const Code(
-        'var current = state;\n'
-        'final visited = <String>{state.location};\n'
-        'var hops = 0;\n'
-        'while (true) {\n'
-        '  callContext.throwIfCancelled();\n'
-        '  final match = _match(current.location);\n'
-        '  if (match == null) {\n'
-        '    final fallback = notFoundPath;\n'
-        '    if (fallback == null || current.location == fallback) {\n'
-        '      return Result<ZfaRouteState, AppFailure>.ok(current);\n'
-        '    }\n'
-        '    current = _resolve(fallback).state;\n'
-        '    continue;\n'
-        '  }\n'
-        '  final redirect = match.redirect;\n'
-        '  if (redirect == null) {\n'
-        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
-        '  }\n'
-        '  final next = await redirect(match.state, callContext);\n'
-        '  callContext.throwIfCancelled();\n'
-        '  if (next == null) {\n'
-        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
-        '  }\n'
-        '  if (hops >= _maxRedirectHops) {\n'
-        '    return Result<ZfaRouteState, AppFailure>.err(\n'
-        '      AppFailure.unexpected(\n'
-        "        message: 'redirect hop limit of \$_maxRedirectHops exceeded'\n"
-        "            ' at \${current.location}',\n"
-        '      ),\n'
-        '    );\n'
-        '  }\n'
-        '  hops++;\n'
-        '  if (!visited.add(next)) {\n'
-        '    return Result<ZfaRouteState, AppFailure>.err(\n'
-        '      AppFailure.unexpected(\n'
-        "        message: 'redirect cycle detected at \$next',\n"
-        '      ),\n'
-        '    );\n'
-        '  }\n'
-        '  current = _resolve(next).state;\n'
-        '}',
-      ),
-    ),
+    redirectMethod(),
     navMethod(
       '_match',
       returns: navNullable(refer('_ResolvedMatch')),
@@ -207,47 +129,8 @@ List<Method> navigationPortSupportMethods() {
         'return null;',
       ),
     ),
-    navMethod(
-      '_withMatch',
-      returns: refer('ZfaRouteState'),
-      required: [
-        navParam('location', refer('String')),
-        navParam('path', refer('String')),
-        navParam('values', pathParameters),
-      ],
-      named: [
-        Parameter(
-          (p) => p
-            ..name = 'from'
-            ..named = true
-            ..type = navNullable(refer('ZfaRouteState')),
-        ),
-      ],
-      body: Block.of([
-        declareFinal('uri')
-            .assign(
-              refer('Uri')
-                  .property('tryParse')
-                  .call([refer('location')])
-                  .ifNullThen(refer('Uri').call([])),
-            )
-            .statement,
-        refer('ZfaRouteState')
-            .newInstance([], {
-              'location': refer('location'),
-              'path': refer('path'),
-              'matchedLocation': refer('_uriPath').call([refer('uri')]),
-              'pathParameters': refer('values'),
-              'queryParameters': refer('uri').property('queryParameters'),
-              'ingress': refer('from')
-                  .nullSafeProperty('ingress')
-                  .ifNullThen(refer('ZfaRouteIngress').property('navigation')),
-              'sourceUri': refer('from').nullSafeProperty('sourceUri'),
-            })
-            .returned
-            .statement,
-      ]),
-    ),
+    withMatchMethod(),
+
     navMethod(
       '_commit',
       returns: refer('void'),
@@ -309,3 +192,135 @@ List<Method> navigationPortSupportMethods() {
     ),
   ];
 }
+
+/// The extracted `_redirect` method, emitted as a private method
+/// (issue #1865).
+Method redirectMethod() => navMethod(
+  '_redirect',
+  returns: navType('Future', [
+    navType('Result', [refer('ZfaRouteState'), refer('AppFailure')]),
+  ]),
+  required: [
+    navParam('state', refer('ZfaRouteState')),
+    navParam('callContext', refer('ZfaContext')),
+  ],
+  async: true,
+  docs: [
+    '/// Follows every redirect hop from [state], checking each',
+    '/// destination\'s guard and reporting a cycle or the hop ceiling as',
+    '/// a typed failure. [callContext] is the navigation call\'s own',
+    '/// context, so its deadline and cancellation reach the guards.',
+  ],
+  body: const Code(
+    'var current = state;\n'
+    'final visited = <String>{state.location};\n'
+    'var hops = 0;\n'
+    'while (true) {\n'
+    '  callContext.throwIfCancelled();\n'
+    '  final match = _match(current.location);\n'
+    '  if (match == null) {\n'
+    '    final fallback = notFoundPath;\n'
+    '    if (fallback == null || current.location == fallback) {\n'
+    '      return Result<ZfaRouteState, AppFailure>.ok(current);\n'
+    '    }\n'
+    '    current = _resolve(fallback).state;\n'
+    '    continue;\n'
+    '  }\n'
+    '  final redirect = match.redirect;\n'
+    '  if (redirect == null) {\n'
+    '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+    '  }\n'
+    '  final next = await redirect(match.state, callContext);\n'
+    '  callContext.throwIfCancelled();\n'
+    '  if (next == null) {\n'
+    '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+    '  }\n'
+    '  if (hops >= ZfaRouterDelegate._maxRedirectHops) {\n'
+    '    return Result<ZfaRouteState, AppFailure>.err(\n'
+    '      AppFailure.unexpected(\n'
+    "        message: 'redirect hop limit of \$ZfaRouterDelegate._maxRedirectHops exceeded'\n"
+    "            ' at \${current.location}',\n"
+    '      ),\n'
+    '    );\n'
+    '  }\n'
+    '  hops++;\n'
+    '  if (!visited.add(next)) {\n'
+    '    return Result<ZfaRouteState, AppFailure>.err(\n'
+    '      AppFailure.unexpected(\n'
+    "        message: 'redirect cycle detected at \$next',\n"
+    '      ),\n'
+    '    );\n'
+    '  }\n'
+    '  current = _resolve(next).state;\n'
+    '}',
+  ),
+);
+
+/// The extracted `_withMatch` method, emitted as a private method
+/// (issue #1865).
+Method withMatchMethod() {
+  final pathParameters = navType('Map', [refer('String'), refer('String')]);
+  return navMethod(
+    '_withMatch',
+    returns: refer('ZfaRouteState'),
+    required: [
+      navParam('location', refer('String')),
+      navParam('path', refer('String')),
+      navParam('values', pathParameters),
+    ],
+    named: [
+      Parameter(
+        (p) => p
+          ..name = 'from'
+          ..named = true
+          ..type = navNullable(refer('ZfaRouteState')),
+      ),
+    ],
+    body: Block.of([
+      declareFinal('uri')
+          .assign(
+            refer('Uri')
+                .property('tryParse')
+                .call([refer('location')])
+                .ifNullThen(refer('Uri').call([])),
+          )
+          .statement,
+      refer('ZfaRouteState')
+          .newInstance([], {
+            'location': refer('location'),
+            'path': refer('path'),
+            'matchedLocation': refer('_uriPath').call([refer('uri')]),
+            'pathParameters': refer('values'),
+            'queryParameters': refer('uri').property('queryParameters'),
+            'ingress': refer('from')
+                .nullSafeProperty('ingress')
+                .ifNullThen(refer('ZfaRouteIngress').property('navigation')),
+            'sourceUri': refer('from').nullSafeProperty('sourceUri'),
+          })
+          .returned
+          .statement,
+    ]),
+  );
+}
+
+/// The extracted `_lookup` method, emitted as a private method
+/// (issue #1865).
+Method lookupMethod() => navMethod(
+  '_lookup',
+  returns: navNullable(refer('_NamedMatch')),
+  required: [navParam('name', refer('String'))],
+  body: const Code(
+    'for (final destination in _destinations) {\n'
+    '  if (destination.name == name) {\n'
+    '    return _NamedMatch(_destinationPatterns[destination]!, null);\n'
+    '  }\n'
+    '  for (var index = 0; index < destination.tabs.length; index++) {\n'
+    '    final tab = destination.tabs[index];\n'
+    '    if (tab.name == name) {\n'
+    '      return _NamedMatch(_tabPatterns[tab]!, index);\n'
+    '    }\n'
+    '  }\n'
+    '}\n'
+    'return null;',
+  ),
+);

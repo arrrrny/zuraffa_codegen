@@ -19,21 +19,33 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           ..body = Code(_verifyBody(spec).join('\n'));
       });
 
-  List<String> _verifyBody(DiBootstrapSpec spec) => <String>[
-    'final missing = expectedDurableTaskNames',
-    '    .where((name) => !registeredTaskNames.contains(name))',
-    '    .toList(growable: false);',
-    'if (missing.isNotEmpty) {',
-    '  throw AppFailure.policyDenied(',
-    "    message: 'Incomplete ZfaTaskRegistry registration; missing durable "
-        "task hydrators: \${missing.join(', ')}"
-        ' --> fix: invoke register<Name>DurableTask(taskRegistry, '
-        'useCase) for every declared durable use case (bootstrap: '
-        "${spec.className}).',",
-    "    code: 'bootstrap.task_registry_incomplete',",
-    '  );',
-    '}',
-  ];
+  List<String> _verifyBody(DiBootstrapSpec spec) {
+    if (spec.durableUseCases.isEmpty) {
+      // This kernel declares no durable use cases, so the registry completeness
+      // check is a no-op: a throwing branch here would be unreachable and a
+      // structurally dead coverage gap (zuraffa_codegen#1918).
+      return <String>[
+        '  // The registry completeness check is a no-op: this kernel declares '
+            'no durable use cases.',
+        '  return;',
+      ];
+    }
+    return <String>[
+      'final missing = expectedDurableTaskNames',
+      '    .where((name) => !registeredTaskNames.contains(name))',
+      '    .toList(growable: false);',
+      'if (missing.isNotEmpty) {',
+      '  throw AppFailure.policyDenied(',
+      "    message: 'Incomplete ZfaTaskRegistry registration; missing durable "
+          "task hydrators: \${missing.join(', ')}"
+          ' --> fix: invoke register<Name>DurableTask(taskRegistry, '
+          'useCase) for every declared durable use case (bootstrap: '
+          "${spec.className}).',",
+      "    code: 'bootstrap.task_registry_incomplete',",
+      '  );',
+      '}',
+    ];
+  }
 
   /// `dispose` releases the single-owner storage lock at most once.
   ///

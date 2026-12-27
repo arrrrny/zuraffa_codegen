@@ -20,7 +20,7 @@
 ///   `PlatformDispatcher.instance.onError` into `AppFailure`, restoring both
 ///   handlers on teardown.
 /// - `ZfaScope<T>` is the minimal typed `InheritedWidget` scope, with no
-///   `package:provider` or `package:get_it` behind it.
+///   third-party state-management or dependency-injection package behind it.
 ///
 /// Every emitted constructor takes `super.key`. Emission is 100%
 /// `package:code_builder` (no `StringBuffer`), matching the rest of the

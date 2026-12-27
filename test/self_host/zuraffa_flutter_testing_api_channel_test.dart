@@ -7,7 +7,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The shared channel driver: one `call` primitive, every state-plane
 /// operation encoded on top of it, so both backends speak one protocol.
 void main() {
-  final api = emitTesting()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
 
   group('ZfaE2eChannelDriver', () {
     test('is the one primitive both backends implement', () {

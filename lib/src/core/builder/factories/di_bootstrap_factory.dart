@@ -38,10 +38,13 @@ export 'bootstrap_specs.dart';
 export 'di_bootstrap_specs.dart';
 
 part 'di_bootstrap_core_emitters.dart';
+part 'di_bootstrap_core_emitters_builders.dart';
 part 'di_bootstrap_lifecycle_emitters.dart';
 part 'di_bootstrap_run_emitters.dart';
 part 'di_bootstrap_runtime_emitters.dart';
 part 'di_bootstrap_container_emitters.dart';
+part 'di_bootstrap_container_emitters_helpers.dart';
+part 'di_bootstrap_core_target.dart';
 
 /// The two DI & bootstrap artifacts the package emitter plans.
 enum DiArtifact {

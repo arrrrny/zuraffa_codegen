@@ -1,25 +1,36 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 part of 'di_bootstrap_factory.dart';
 
 extension DiBootstrapCoreEmitters on DiBootstrapFactory {
-  String emitBootstrap(DiBootstrapSpec spec, {String? coreVersion}) =>
-      _format(_emitLibrary(_bootstrapLibrary(spec, coreVersion ?? layerLine)));
+  /// The bootstrap SINGLE file for [spec] — the app-composition view
+  /// (zuraffa_codegen#1866): the full `run` body inlined, headerless, no part
+  /// directive. Byte-identical to the pre-#1878 single file (golden-pinned in
+  /// the self-host suite). The package/self-host path uses
+  /// [emitBootstrapFiles] for the root+part split under the proof.v2 header.
+  String emitBootstrap(DiBootstrapSpec spec, {String? coreVersion}) => _format(
+    _emitLibrary(_bootstrapSingleLibrary(spec, coreVersion ?? layerLine)),
+  );
 
   /// Renders [library] to unformatted Dart source.
   String _emitLibrary(Library library) => library
       .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
       .toString();
 
-  /// The one bootstrap library both emission paths share.
-  ///
-  /// The package emitter writes the container as its own artifact and imports
-  /// it ([DiBootstrapSpec.includeContainer] is `false` there); an application
-  /// receives one library, so the container class is declared beside the
-  /// bootstrap.
+  /// The root library of the split bootstrap emission (zuraffa_codegen#1866):
+  /// the proof.v2 header, the imports every part shares, the `part`
+  /// directive, and the `ZuraffaBootstrap` facade — constructor, fields, the
+  /// public entry points and `dispose` — plus the optional kernel-module and
+  /// container classes and `ZfaStartupReport`. The composition body and the
+  /// private statics live in the `lifecycle.dart` part.
   Library _bootstrapLibrary(
     DiBootstrapSpec spec,
-    String coreVersion,
-  ) => Library((lib) {
-    lib.directives.addAll(_imports(spec));
+    String coreVersion, [
+    String rootPath = _facadeRootPath,
+  ]) => Library((lib) {
+    lib.directives.addAll([
+      ..._imports(spec),
+      Directive.part(_partRelativeToRoot(rootPath)),
+    ]);
     lib.body.addAll(<Spec>[
       _buildClass(spec, coreVersion),
       // The kernel owns this contract from 8.0.0-dev.34 on (zuraffa_core#291);
@@ -30,6 +41,97 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       _startupReportClass(),
     ]);
   });
+
+  /// The `lifecycle.dart` part: the composition root's `run` body and the
+  /// private statics it shares with `dispose`, as library-level functions
+  /// (zuraffa_codegen#1866). A part carries no imports — it sees the root's —
+  /// and every function here is private, so the emitted public API is
+  /// identical to the single-file bootstrap the split replaces.
+  Library _bootstrapPartLibrary(
+    DiBootstrapSpec spec,
+    String coreVersion,
+    String rootPath,
+  ) => Library((lib) {
+    lib.directives.add(Directive.partOf(_partOfFromPart(rootPath)));
+    lib.body.addAll(<Spec>[_runBootstrapFunction(spec, coreVersion)]);
+  });
+
+  /// The `run` body as a top-level function: the static method's body, with
+  /// the one class-static call qualified (`verifyTaskRegistryCompleteness`
+  /// stays a member of the root class). The body reads no instance state
+  /// (`_runBody` is the static body), so the move is a pure move.
+  Method _runBootstrapFunction(DiBootstrapSpec spec, String coreVersion) {
+    // The static `run` body, moved verbatim to a top-level function. It reads
+    // no instance state; its three references to the class's private/public
+    // statics are qualified so they resolve outside the class body
+    // (zuraffa_codegen#1866).
+    final body = _runBody(spec, coreVersion)
+        .join('\n')
+        .replaceAll(
+          'verifyTaskRegistryCompleteness(',
+          '${spec.className}.verifyTaskRegistryCompleteness(',
+        )
+        .replaceAll('_sortModules(', '${spec.className}._sortModules(')
+        .replaceAll('_teardownModules(', '${spec.className}._teardownModules(');
+    return Method(
+      (m) => m
+        ..name = '_runBootstrap'
+        ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
+        ..modifier = MethodModifier.async
+        ..optionalParameters.addAll(_runParameters(spec, coreVersion))
+        ..body = Code(body)
+        ..static = false,
+    );
+  }
+
+  /// The facade root path the package emitter writes (`zuraffa_bootstrap.dart`
+  /// under `lib/src/di/`).
+  static const String _facadeRootPath = 'lib/src/di/zuraffa_bootstrap.dart';
+
+  /// The `part` directive the root writes for [rootPath]'s part: the part
+  /// sits in a subdirectory of the root's own directory, so the relative URI
+  /// is `<stem>/lifecycle.dart`.
+  static String _partRelativeToRoot(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$stem/lifecycle.dart';
+  }
+
+  /// The `part of` URI the part writes for [rootPath]: one level up from the
+  /// part's subdirectory to the root.
+  static String _partOfFromPart(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    return '../${rootPath.substring(slash + 1)}';
+  }
+
+  /// The part path for [rootPath]: `<dir><stem>/lifecycle.dart`.
+  static String _partPathFor(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final dir = rootPath.substring(0, slash + 1);
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$dir$stem/lifecycle.dart';
+  }
+
+  /// The split bootstrap emission as root + part files, keyed by path
+  /// (zuraffa_codegen#1866). The app composition writes both; the package
+  /// emitter adds the part alongside the root.
+  Map<String, String> emitBootstrapFiles(
+    DiBootstrapSpec spec, {
+    String? coreVersion,
+    String rootPath = _facadeRootPath,
+  }) {
+    final version = coreVersion ?? layerLine;
+    return {
+      rootPath: _format(
+        _emitLibrary(_bootstrapLibrary(spec, version, rootPath)),
+      ),
+      _partPathFor(rootPath): _format(
+        CodeBuilderFactory.emit(_bootstrapPartLibrary(spec, version, rootPath)),
+      ),
+    };
+  }
 
   /// Formats [source] with the configured formatter.
   String _format(String source) =>
@@ -67,14 +169,31 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       sqliteStorageImport:
           '../infrastructure/durable/sqlite_durable_storage.dart',
     ).withContract(spec.diContract).copyWith(durableBackends: durableBackends);
-    final files = <String, String>{
-      for (final artifact in artifacts)
-        'lib/src/di/${_moduleStem(artifact)}.dart': _emitArtifact(
+    final files = <String, String>{};
+    for (final artifact in artifacts) {
+      if (artifact == DiArtifact.zuraffaBootstrap) {
+        // The split root + part emission (#1866) on the package/self-host
+        // path, each under the facade's proof.v2 header; the single-file view
+        // stays behind `emitBootstrap`.
+        final split = emitBootstrapFiles(
+          bootstrapSpec,
+          coreVersion: coreVersion,
+        );
+        final header =
+            '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+            '// proof.v2 | package:zuraffa | layer:3 | '
+            'source:zuraffa_core@$coreVersion';
+        for (final entry in split.entries) {
+          files[entry.key] = '$header\n\n${entry.value}';
+        }
+      } else {
+        files['lib/src/di/${_moduleStem(artifact)}.dart'] = _emitArtifact(
           bootstrapSpec,
           coreVersion,
           artifact,
-        ),
-    };
+        );
+      }
+    }
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
       if (bootstrapSpec.emitsJsonlStorage) {
@@ -254,251 +373,11 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         (name: 'intentRegistry', type: 'ZfaIntentRegistry'),
         (name: 'walJournal', type: 'ZfaWalJournal'),
         (name: 'supervisor', type: 'ZfaSupervisor'),
+        // The supervisor's dead letter, exposed so a host can write or read
+        // entries through the bootstrap without re-deriving them from the
+        // journal (#1935). Null unless run() was given a reactionIntentCodec.
+        (name: 'reactionDeadLetter', type: 'ZfaReactionDeadLetter?'),
       ];
 
-  Class _buildClass(DiBootstrapSpec spec, String coreVersion) => Class((b) {
-    final useCaseFields = <({String name, String type})>[
-      for (final useCase in spec.durableUseCases)
-        (name: useCase.fieldName, type: useCase.useCaseClassName),
-    ];
-    final allFields = <({String name, String type})>[
-      ..._runtimeFields,
-      ...useCaseFields,
-    ];
-    b
-      ..name = spec.className
-      ..modifier = ClassModifier.final$
-      ..fields.add(_expectedTaskNamesField(spec))
-      ..fields.add(_finalField('_container', 'ZfaContainer'))
-      ..fields.add(_finalField('_registry', 'ZfaTypeRegistry'))
-      ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
-      ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
-      ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
-      // The injected storage-close failure (#1325): awaited AFTER the real
-      // close, so the single-owner lock is always released before it runs.
-      ..fields.add(
-        Field((f) {
-          f
-            ..docs.add(
-              '/// The injected storage-close failure (#1325), awaited after\n'
-              '/// the real close so the lock is released even when it throws.',
-            )
-            ..name = '_closeStorageOverride'
-            ..modifier = FieldModifier.final$
-            ..type = refer('Future<void> Function()?');
-        }),
-      )
-      // Mutable: dispose nulls it after the one close, so a retry after an
-      // incomplete container drain cannot close the transport twice.
-      ..fields.add(
-        Field(
-          (f) => f
-            ..name = '_closeSyncTransport'
-            ..type = refer('Future<void> Function()?'),
-        ),
-      )
-      // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
-      // `State.dispose()` can both call it without double-closing storage.
-      ..fields.add(
-        Field((f) {
-          f
-            ..name = '_disposed'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
-      // In-flight guard: an overlapping dispose returns instead of stopping
-      // the modules and closing the transport a second time. Reset when the
-      // call ends, so a failed container drain stays retryable.
-      ..fields.add(
-        Field((f) {
-          f
-            ..name = '_disposing'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
-      // The bounded-shutdown verdict (#1364): set when the drain budget
-      // expired with durable work still in flight. The storage close proceeds
-      // unless the container drain fails, so a host reads this to tell a clean
-      // shutdown from a bounded one.
-      ..fields.add(
-        Field((f) {
-          f
-            ..docs.add(
-              '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
-              '/// work still in flight. The storage close proceeds unless the\n'
-              '/// container drain fails, so a host reads this to tell a clean\n'
-              '/// shutdown from a bounded one.',
-            )
-            ..name = 'drainTimedOut'
-            ..type = refer('bool')
-            ..assignment = literalFalse.code;
-        }),
-      )
-      // Q26: recovery outcomes are retained for the application to inspect.
-      ..fields.add(
-        _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
-      )
-      // #154/#233: the typed projection a UI reads instead of an untyped bag.
-      ..fields.add(_finalField('startupReport', 'ZfaStartupReport'))
-      // Spelled out: `strict-raw-types` rejects the bare
-      // `ZfaSyncTransport`, and this is the instantiation the raw type means.
-      // `Object?`, not `dynamic`: the pair is the top of the type hierarchy
-      // either way, and `Object?` keeps the public API honest about what it
-      // accepts (issue #2515).
-      ..fields.add(
-        _finalField(
-          'syncTransport',
-          'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
-        ),
-      )
-      ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
-      // The bounded shutdown budget (#1364): dispose() cancels the module
-      // schedules, then drains the reaction bus, the supervisor and the task
-      // runner within this ONE shared deadline before closing storage.
-      ..fields.add(_finalField('drainTimeout', 'Duration'))
-      ..fields.addAll(<Field>[
-        if (kernelShipsModuleContract(coreVersion))
-          _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
-        // The OS-tier wakeup seam (#1166, zuraffa_core#412): the host supplies
-        // it to `run`, and the composed root exposes it so a durable use case
-        // or a background runner can reach the same instance.
-        if (kernelShipsBackgroundSchedulerPort(coreVersion))
-          _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
-        // Retained so dispose() can cancel the module schedules registered on
-        // that scheduler: the port's cancelAll takes the ambient context.
-        if (kernelShipsBackgroundSchedulerPort(coreVersion))
-          Field((f) {
-            f
-              ..docs.add(
-                '/// The context [run] composed the application under, kept so\n'
-                '/// [dispose] can cancel the module schedules it registered.',
-              )
-              ..name = '_runContext'
-              ..modifier = FieldModifier.final$
-              ..type = refer('ZfaContext');
-          }),
-      ])
-      ..constructors.add(
-        Constructor((c) {
-          c
-            ..name = '_'
-            ..requiredParameters.addAll(<Parameter>[
-              _param('container', 'ZfaContainer'),
-              _param('registry', 'ZfaTypeRegistry'),
-              // Positional initializing formals: a named parameter cannot
-              // start with `_`, and a plain named parameter assigned to a
-              // private field in the initializer list is
-              // `prefer_initializing_formals` (zuraffa_codegen#776).
-              _positionalThis('_closeStorage'),
-              _positionalThis('_closeStorageOverride'),
-              _positionalThis('_closeSyncTransport'),
-              _positionalThis('_startedModules'),
-              if (kernelShipsBackgroundSchedulerPort(coreVersion))
-                _positionalThis('_runContext'),
-            ])
-            ..optionalParameters.addAll(
-              allFields.map((f) => _namedThis(f.name)),
-            )
-            ..optionalParameters.addAll(<Parameter>[
-              _namedThis('startupTaskRecoveryResults'),
-              _namedThis('startupReport'),
-              _namedThis('syncTransport'),
-              _namedThis('cachePolicy'),
-              _namedThis('drainTimeout'),
-              if (kernelShipsModuleContract(coreVersion))
-                _namedThis('failureClassifier'),
-              if (kernelShipsBackgroundSchedulerPort(coreVersion))
-                _namedThis('backgroundScheduler'),
-            ])
-            ..initializers.addAll(const <Code>[
-              Code('_container = container'),
-              Code('_registry = registry'),
-            ]);
-        }),
-      )
-      ..methods.addAll(<Method>[
-        _runMethod(spec, coreVersion),
-        _verifyTaskRegistryCompletenessMethod(spec),
-        _containerGetter(),
-        _superviseMethod(),
-        _registerUseCaseMethod(),
-        _cachePipelineMethod(),
-        _startSyncWorkerMethod(),
-        _sortModulesMethod(),
-        _moduleFailureMethod(),
-        _teardownModulesMethod(),
-        _disposeMethod(coreVersion),
-      ]);
-  });
-
-  /// The emitted `ZfaContainer` class: the typed locator the bootstrap wires.
-  Class _containerClass() => Class((b) {
-    b
-      ..docs.add('/// `ZfaContainer` DI & bootstrap artifact (ZCG-011).')
-      ..name = 'ZfaContainer'
-      ..modifier = ClassModifier.final$;
-    _configureContainer(b);
-  });
-
-  /// The emitted `ZfaModule` lifecycle contract: a composition unit the
-  /// bootstrap orders topologically, starts in two phases and stops in
-  /// reverse.
-  ///
-  /// The shape mirrors the kernel's module contract (`zuraffa_core#291`). The
-  /// kernel line this checkout resolves predates it, so the facade emits the
-  /// contract it can compile against; when the resolved kernel exports it, the
-  /// declaration is replaced by an import.
-  Class _moduleClass() => Class((b) {
-    b
-      ..docs.add(
-        '/// A composition unit of the durable substrate: descriptors and an\n'
-        '/// ordered async lifecycle.\n'
-        '///\n'
-        '/// [registerDescriptors] runs before the store is built, [start] runs\n'
-        '/// after store hydration and before recovery, and [stop] unwinds in\n'
-        '/// reverse start order. [stop] is idempotent and never throws.',
-      )
-      ..name = 'ZfaModule'
-      ..abstract = true
-      ..constructors.add(Constructor((c) => c..constant = true))
-      ..methods.addAll(<Method>[
-        Method(
-          (m) => m
-            ..name = 'id'
-            ..type = MethodType.getter
-            ..returns = refer('String'),
-        ),
-        Method(
-          (m) => m
-            ..name = 'dependsOn'
-            ..type = MethodType.getter
-            ..returns = refer('Set<String>')
-            ..body = const Code('return const <String>{};'),
-        ),
-        Method(
-          (m) => m
-            ..name = 'registerDescriptors'
-            ..returns = refer('void')
-            ..requiredParameters.add(_param('registry', 'ZfaTypeRegistry'))
-            ..body = const Code(''),
-        ),
-        Method(
-          (m) => m
-            ..name = 'start'
-            ..returns = refer('Future<Result<void, AppFailure>>')
-            ..modifier = MethodModifier.async
-            ..requiredParameters.add(_param('context', 'ZfaContext'))
-            ..body = const Code('return const Ok<void, AppFailure>(null);'),
-        ),
-        Method(
-          (m) => m
-            ..name = 'stop'
-            ..returns = refer('Future<void>')
-            ..modifier = MethodModifier.async
-            ..body = const Code(''),
-        ),
-      ]);
-  });
+  /// The instance fields of [ZuraffaBootstrap], in declaration order.
 }

@@ -682,6 +682,65 @@ void main() {
     await upserting;
   });
 
+  test('a flush failure reconciles the mirror to durable and notifies watchers '
+      '(#1912)', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_flush_fail_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    // Fails any durable write for 'w1', so the batch's flush throws after the
+    // mirror already holds w1 — the desync the reconcile must pull back.
+    final rows = KeyFailingRows(FileWalRows(directoryPath: dir.path), 'w1');
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    addTearDown(adapter.dispose);
+
+    // A durable baseline whose flush succeeds (key 'w0' is not the bad key).
+    await adapter.upsert(widgetEntity(0));
+
+    final snapshots = <List<Widget>>[];
+    final sub = adapter.watch().listen(snapshots.add);
+    addTearDown(sub.cancel);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(snapshots, isNotEmpty, reason: 'the initial snapshot must arrive');
+
+    final result = await adapter.batch((batch) {
+      batch.upsert(descriptor, widgetEntity(1));
+    });
+    final failure = result.fold<Object?>((value) => null, (f) => f);
+    expect(
+      failure,
+      isNotNull,
+      reason: 'a failed flush must answer a failure, not a silent success',
+    );
+
+    // The mirror reconciles to durable: w1 (the failed put) is gone, leaving
+    // the durable baseline w0 — the desync the fix repairs.
+    final after = await adapter.readAll();
+    expect(
+      after.valueOrNull!.map((w) => w.id).toList(),
+      <String>['w0'],
+      reason: 'the mirror must reconcile to durable, dropping the un-flushed w1',
+    );
+
+    // The reconcile notifies watchers AFTER completing, so the notified
+    // snapshot is the reconciled mirror (w0 only), not the pre-reconcile one.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(
+      snapshots.length,
+      greaterThan(1),
+      reason: 'the flush-failure reconcile must notify watchers',
+    );
+    expect(
+      snapshots.last.map((w) => w.id).toList(),
+      <String>['w0'],
+      reason: 'the notified snapshot must be the reconciled mirror',
+    );
+  });
+
   test('a stub adapter that answers Ok without writing fails the suite', () async {
     final failures = <({String description, Object error})>[];
     final pending = <Future<void>>[];
@@ -1061,6 +1120,40 @@ final class BlockingRows implements PersistentStoreRows {
     await releasePut.future;
     await _inner.put(collection, key, row);
     putCompleted = true;
+  }
+
+  @override
+  Future<bool> erase(String collection, Object key) =>
+      _inner.erase(collection, key);
+}
+
+/// A [PersistentStoreRows] that fails every write whose key string is
+/// [badKey], to exercise the adapter's flush-failure path (#1912): the batch
+/// dirties the mirror with the entity before [_flush] persists it, so a
+/// failing put leaves the mirror ahead of the durable rows and the reconcile
+/// must pull the un-flushed entity back out.
+final class KeyFailingRows implements PersistentStoreRows {
+  KeyFailingRows(this._inner, this.badKey);
+
+  final PersistentStoreRows _inner;
+  final String badKey;
+  int failedPuts = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) =>
+      _inner.rows(collection);
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    if (key.toString() == badKey) {
+      failedPuts++;
+      throw StateError('injected flush failure for $badKey');
+    }
+    await _inner.put(collection, key, row);
   }
 
   @override

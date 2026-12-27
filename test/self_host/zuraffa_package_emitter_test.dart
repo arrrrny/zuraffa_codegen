@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'dart:io';
 
 import 'package:dart_style/dart_style.dart';
@@ -23,6 +24,13 @@ import '../support/file_matchers.dart';
 /// the package passes its own `dart test`. Every Dart file carries the
 /// `proof.v2` provenance header, and the whole emission is byte-deterministic
 /// (issue #128).
+/// The full bootstrap emission (root + `lifecycle.dart` part,
+/// zuraffa_codegen#1866): the run body and the storage switch live in the
+/// part, so content spanning the split is asserted on the combined source.
+String combinedBootstrap(Map<String, String> files) =>
+    '${files['lib/src/di/zuraffa_bootstrap.dart']}\n'
+    '${files['lib/src/di/zuraffa_bootstrap/lifecycle.dart'] ?? ''}';
+
 void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -150,6 +158,25 @@ void main() {
         );
       }
     });
+
+    test(
+      'the facade pubspec declares zuraffa_ci: ^1.5.9 in dev_dependencies',
+      () {
+        final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+        final dev = doc['dev_dependencies'] as YamlMap;
+
+        // The facade is a CI consumer of zuraffa_ci; without this line the
+        // zuuraffa consumer's hand-added dependency is dropped by the next
+        // self-host emit and byte-diffs as drift (issue #1880).
+        expect(
+          dev['zuraffa_ci'],
+          '^1.5.9',
+          reason:
+              'the facade must declare zuraffa_ci in dev_dependencies so a '
+              'consumer re-emits without drift (issue #1880)',
+        );
+      },
+    );
 
     test('the pubspec declares the canonical repository url', () {
       final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
@@ -790,7 +817,7 @@ final class SystemClockProvider implements ClockService {
           ),
         ),
       );
-      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      final bootstrap = combinedBootstrap(files);
       expect(bootstrap, isNot(contains('SqliteDurableStorage')));
       expect(bootstrap, isNot(contains('sqliteDatabasePath')));
       // The switch stays exhaustive over the sealed kernel union: the leaf
@@ -824,10 +851,31 @@ final class SystemClockProvider implements ClockService {
           contains('lib/src/infrastructure/durable/jsonl_durable_storage.dart'),
         ),
       );
-      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      final bootstrap = combinedBootstrap(files);
       expect(bootstrap, isNot(contains('JsonlDurableStorage')));
       expect(bootstrap, contains('case FileWalPersistenceDescriptor():'));
     });
+
+    test(
+      'the dev.1 zuraffa_bootstrap split keeps root and part under 600 LOC',
+      () {
+        // The real dev.1 zuraffa bootstrap (#1878): the root plus the part must
+        // each stay under the 600-LOC ceiling — the single file was 712 LOC.
+        final files = emitMap(manifest);
+        final root = files['lib/src/di/zuraffa_bootstrap.dart']!;
+        final part = files['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+        expect(
+          root.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'root is ${root.split('\n').length} LOC',
+        );
+        expect(
+          part.split('\n').length,
+          lessThanOrEqualTo(600),
+          reason: 'part is ${part.split('\n').length} LOC',
+        );
+      },
+    );
 
     test('the default selection is every backend', () {
       expect(emitWith(PersistenceMechanism.values), emitMap(manifest));

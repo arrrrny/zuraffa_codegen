@@ -2,57 +2,14 @@
 /// constructor invocations as source.
 library;
 
-import 'package:code_builder/code_builder.dart';
-
 import '../../errors/zfa_misuse_error.dart';
 import '../patterns/repository_patterns.dart';
+import 'durable_phase_call.dart';
+export 'durable_phase_call.dart';
+
+export 'durable_specs_invocation.dart';
 
 typedef PhaseCall = ({DurablePhaseCall call, List<String> arguments});
-
-/// How a generated phase invokes its service method.
-enum DurablePhaseCall {
-  /// `service.method(input, runtime.context)` — the shape of every generated
-  /// repository contract, whose methods take the `ZfaContext` as their
-  /// trailing positional parameter. A generated service contract has the same
-  /// shape, but a `*Service` dependency may also be a hand-written phase
-  /// service, so that phase names this convention explicitly.
-  context,
-
-  /// `service.method(input, requestId: runtime.idempotencyKey(),
-  /// context: runtime.context)` — a hand-written phase service that
-  /// participates in the kernel's exactly-once store itself.
-  requestIdContext,
-
-  /// `service.method(input, context: context)` — a hand-written port that
-  /// takes the `ZfaContext` as a NAMED `context:` parameter instead of the
-  /// trailing positional argument the generated contracts use
-  /// (zuraffa_codegen#1304).
-  namedContext,
-
-  /// `service.method(input, runtime)` — a declarative task method that
-  /// already takes the phase runtime.
-  phaseRuntime;
-
-  /// The conventions an ephemeral tail accepts, spelled for diagnostics.
-  ///
-  /// Every hint that lists the accepted `"call"` values reads this (or
-  /// [grammarHint]) so a new convention cannot leave a stale message behind
-  /// (zuraffa_codegen#1304).
-  static String get ephemeralHint => _phrase([
-    for (final call in values)
-      if (call != phaseRuntime) call.name,
-  ]);
-
-  /// Every convention the make grammar accepts, spelled for diagnostics.
-  static String get grammarHint =>
-      _phrase([for (final call in values) call.name]);
-
-  static String _phrase(Iterable<String> names) {
-    final list = [for (final name in names) '"$name"'];
-    if (list.length < 2) return list.join();
-    return '${list.sublist(0, list.length - 1).join(', ')} or ${list.last}';
-  }
-}
 
 /// One leading argument of a phase's capability call.
 ///
@@ -166,6 +123,7 @@ final class DurablePhase {
     this.compensateMethod,
     this.compensatePendingMethod,
     this.arguments,
+    this.passesTaskInput = false,
     this.call,
     this.memoized = false,
     this.fanOut,
@@ -217,6 +175,16 @@ final class DurablePhase {
   /// contract then orders the leading arguments by its own parameter list
   /// (zuraffa_codegen#947).
   final List<PhaseArgument>? arguments;
+
+  /// Whether the phase method declares the ORIGINAL task input as an extra
+  /// leading parameter between the chain input and the runtime (issue #1861):
+  /// a method taking the chain input, then the original task input, then the
+  /// runtime. The generated execute closure then threads the task input to
+  /// that parameter — in the emitted scope the original input is the enclosing
+  /// `input` of `_buildTask`, passed positionally after the chain input and
+  /// before the runtime. Fan-out phases never set it; their signature is fixed
+  /// by the child-map contract.
+  final bool passesTaskInput;
 
   /// How [executeMethod] is invoked; null infers it from the dependency type.
   final DurablePhaseCall? call;
@@ -391,106 +359,4 @@ List<String> _explicitArguments(
     );
   }
   return [for (final parameter in order) byParameter[parameter]!];
-}
-
-/// A constructor invocation a durable task declaration carries, re-emitted
-/// into the generated task registration (`ZfaTaskRetryPolicy(...)`).
-final class DurableInvocation {
-  /// Creates an invocation of [type], optionally a named [constructor].
-  const DurableInvocation({
-    required this.type,
-    this.constructor,
-    this.arguments = const <String, Object?>{},
-  });
-
-  /// The invoked type's name.
-  final String type;
-
-  /// The named constructor, or null for the unnamed one.
-  final String? constructor;
-
-  /// Arguments by source name: literals, [DurableIdentifier]s or nested
-  /// [DurableInvocation]s.
-  final Map<String, Object?> arguments;
-}
-
-/// A bare identifier argument (a static function tear-off).
-///
-/// The name must be public: the generated library cannot resolve a private
-/// name, so rendering one is refused rather than emitted.
-final class DurableIdentifier {
-  /// Names the referenced identifier.
-  const DurableIdentifier(this.name);
-
-  /// The identifier's source name.
-  final String name;
-}
-
-/// The nested invocation types the retry-policy surface accepts: [Duration]
-/// is the only `dart:core` type the policy's fields are typed for.
-///
-/// This is not an import-provenance limit: `dart:core` is implicitly imported
-/// in the generated library, so `DateTime(...)` and the other core types
-/// resolve there too. They are refused here because a policy argument like
-/// `maxDelay` takes a [Duration], not because their import is missing.
-const Set<String> _resolvableInvocationTypes = <String>{'Duration'};
-
-/// Renders [invocation] back to source.
-///
-/// [root] names the outer type with its library so the emitter allocates that
-/// import; a nested invocation (`Duration(...)`) must resolve by plain name.
-String renderInvocation(
-  String Function(Reference) a,
-  DurableInvocation invocation, {
-  Reference? root,
-}) {
-  if (root == null && !_resolvableInvocationTypes.contains(invocation.type)) {
-    throw ZfaMisuseError(
-      'cannot re-emit the nested ${invocation.type}(...) invocation: the '
-      'retry-policy surface only takes Duration(...) here',
-      fixHint: 'pass a Duration(...) for maxDelay, or omit the argument',
-    );
-  }
-  final typeRef = root ?? refer(invocation.type);
-  final target = invocation.constructor == null
-      ? a(typeRef)
-      : '${a(typeRef)}.${invocation.constructor}';
-  final arguments = invocation.arguments.entries
-      .map((entry) => '${entry.key}: ${renderArgument(a, entry.value)}')
-      .join(', ');
-  return '$target($arguments)';
-}
-
-/// Renders one argument value of a [DurableInvocation].
-String renderArgument(String Function(Reference) a, Object? value) =>
-    switch (value) {
-      DurableInvocation() => renderInvocation(a, value),
-      DurableIdentifier(:final name) => renderIdentifier(name),
-      String() => '${literalString(value)}',
-      // A list element renders as Dart source, not as `Object.toString()`:
-      // `['a']` as `[a]` names an identifier instead of the string.
-      List<Object?>() =>
-        '[${value.map((element) => renderArgument(a, element)).join(', ')}]',
-      _ => '$value',
-    };
-
-/// Renders a re-emitted identifier, refusing one the generated library can
-/// never resolve.
-///
-/// The generated library imports the annotated library unprefixed, so a
-/// public top-level declared there resolves. A private name does not: privacy
-/// is per library, so no import makes `_retryBackoff` visible. A qualified
-/// name is checked segment by segment, because `Retry._backoff` is exactly as
-/// private as a bare `_backoff`.
-String renderIdentifier(String name) {
-  if (name.split('.').any((segment) => segment.startsWith('_'))) {
-    throw ZfaMisuseError(
-      'cannot re-emit the library-private identifier "$name": no import '
-      'makes it visible from the generated library',
-      fixHint:
-          'reference a public top-level declared in the annotated library, '
-          'or pass a dart:core literal instead',
-    );
-  }
-  return name;
 }

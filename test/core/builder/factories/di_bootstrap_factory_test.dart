@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import 'di_bootstrap_api_helpers.dart';
+
 const _twoTaskSpec = DiBootstrapSpec(
   className: 'ZuraffaBootstrap',
   durableUseCases: <DurableUseCaseBindingSpec>[
@@ -31,6 +33,51 @@ const _twoTaskSpec = DiBootstrapSpec(
   ],
   externalDependencies: <String, String>{'paymentGateway': 'PaymentGateway'},
 );
+
+/// The real-shaped spec: the zuraffa bootstrap has NO durable use cases
+/// (`expectedDurableTaskNames` is empty in the emitted package file), so the
+/// ≤600-LOC root ceiling is asserted on a spec without use cases. Mirrors the
+/// `DiBootstrapFactory.emit` spec construction (includeContainer false, the
+/// storage/process-owner imports, the default policies, every backend).
+const _plainSpec = DiBootstrapSpec(
+  includeContainer: false,
+  processOwnerImport:
+      '../data/providers/process_idempotency_owner_provider.dart',
+  jsonlStorageImport: '../infrastructure/durable/jsonl_durable_storage.dart',
+  sqliteStorageImport: '../infrastructure/durable/sqlite_durable_storage.dart',
+);
+
+int _lineCount(String source) => source.split('\n').length;
+
+/// The public API of [ZuraffaBootstrap] + [ZfaModule] + [ZfaStartupReport]
+/// in a single-file library.
+Set<String> _singlePublicApi(CompilationUnit u) {
+  final out = <String>{};
+  for (final name in ['ZuraffaBootstrap', 'ZfaModule', 'ZfaStartupReport']) {
+    final c = bootstrapClassNamed(u, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
+  }
+  return out;
+}
+
+/// The public API of the same three types in the #1866 root+part emission:
+/// the root facade's declared members plus `ZfaModule`/`ZfaStartupReport`
+/// (top-level in the root) compose `ZuraffaBootstrap`; the part holds only
+/// the private top-level `_runBootstrap`. (#1866)
+Set<String> _splitPublicApi(CompilationUnit root, CompilationUnit part) {
+  final rootClass = bootstrapClassNamed(root, 'ZuraffaBootstrap')!;
+  final out = <String>{...bootstrapMembersOfClass(rootClass)};
+  for (final name in ['ZfaModule', 'ZfaStartupReport']) {
+    final c = bootstrapClassNamed(root, name);
+    if (c != null) out.addAll(bootstrapMembersOfClass(c));
+  }
+  expect(
+    bootstrapHasTopLevelFunction(part, '_runBootstrap'),
+    isTrue,
+    reason: 'part must declare the top-level _runBootstrap',
+  );
+  return out;
+}
 
 void main() {
   group('DiBootstrapFactory (#106)', () {
@@ -487,6 +534,39 @@ void main() {
       );
     });
 
+    test('omits the vacuous registry-completeness throw when the spec '
+        'declares no durable use cases (#1918)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(),
+      );
+
+      // No durable task is declared, so the completeness check has nothing
+      // to verify: the throwing branch must not be emitted — it would be an
+      // unreachable throw and a structurally dead coverage gap
+      // (zuraffa_codegen#1918).
+      expect(
+        emitted,
+        isNot(contains('Incomplete ZfaTaskRegistry registration')),
+      );
+      // The check still exists and the run body still calls it unconditionally,
+      // so removing the method would break compilation; it must be a no-op.
+      expect(emitted, contains('static void verifyTaskRegistryCompleteness'));
+      expect(
+        emitted,
+        contains('verifyTaskRegistryCompleteness(registeredTaskNames);'),
+      );
+    });
+
+    test('keeps the registry-completeness throw when the spec declares '
+        'durable use cases (#1918)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      // The throwing branch stays reachable for a kernel that actually
+      // declares durable tasks — the no-op is empty-spec only (#1918).
+      expect(emitted, contains('Incomplete ZfaTaskRegistry registration'));
+      expect(emitted, contains('bootstrap.task_registry_incomplete'));
+    });
+
     test('declares ZfaContainer beside the bootstrap by default', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(
         const DiBootstrapSpec(),
@@ -803,6 +883,9 @@ void main() {
       // A completed or overlapping drain returns before entering the guard.
       // A failed adapter stays queued and the aggregate throw leaves the scope
       // retryable; only a complete drain marks it disposed (#2540 finding 2).
+      // The in-flight guard is reset in a finally AFTER the success path, so
+      // a failed drain stays retryable and an unexpected error cannot leave
+      // the container disabled (#1902 defect 3).
       final guard = source.indexOf('if (_disposed || _disposing) {');
       final entered = source.indexOf('_disposing = true;', guard);
       final drain = source.indexOf(
@@ -817,16 +900,11 @@ void main() {
         'if (failures.isNotEmpty) {',
         requeued,
       );
-      final resetForRetry = source.indexOf(
-        '_disposing = false;',
-        failureBranch,
-      );
-      final thrown = source.indexOf('throw AppFailure.storage(', resetForRetry);
+      final thrown = source.indexOf('throw AppFailure.storage(', failureBranch);
       final disposed = source.indexOf('_disposed = true;', thrown);
-      final clearedGuard = source.indexOf('_disposing = false;', disposed);
       final clearedAdapters = source.indexOf(
         '_storeAdapters.clear();',
-        clearedGuard,
+        disposed,
       );
       final clearedOutboxes = source.indexOf(
         '_syncOutboxes.clear();',
@@ -836,6 +914,8 @@ void main() {
         '_services.clear();',
         clearedOutboxes,
       );
+      final finallyOpen = source.indexOf('finally {', disposed);
+      final resetInFinally = source.indexOf('_disposing = false;', finallyOpen);
 
       expect(guard, greaterThanOrEqualTo(0));
       expect(entered, greaterThan(guard));
@@ -845,18 +925,22 @@ void main() {
       expect(failures, greaterThan(failed));
       expect(requeued, greaterThan(failures));
       expect(failureBranch, greaterThan(requeued));
-      expect(resetForRetry, greaterThan(failureBranch));
-      expect(thrown, greaterThan(resetForRetry));
+      // The aggregate throw is inside the drain (inside the try), the scope is
+      // only marked disposed on the success path, and the in-flight guard is
+      // reset in a finally AFTER the success path — a failed drain stays
+      // retryable and an unexpected error cannot leave it disabled.
+      expect(thrown, greaterThan(failureBranch));
       expect(disposed, greaterThan(thrown));
       expect(
         source.indexOf('_disposed = true;'),
         disposed,
         reason: 'no eager disposal may precede the successful drain',
       );
-      expect(clearedGuard, greaterThan(disposed));
-      expect(clearedAdapters, greaterThan(clearedGuard));
+      expect(clearedAdapters, greaterThan(disposed));
       expect(clearedOutboxes, greaterThan(clearedAdapters));
       expect(clearedServices, greaterThan(clearedOutboxes));
+      expect(finallyOpen, greaterThan(clearedServices));
+      expect(resetInFinally, greaterThan(finallyOpen));
       expect(
         source.substring(failureBranch, disposed),
         isNot(contains('_disposed = true;')),
@@ -869,6 +953,92 @@ void main() {
         original,
         singletonPolicy: contract.singletonPolicy,
         recoveryPolicy: contract.recoveryPolicy,
+      );
+    });
+
+    test('zuraffa_bootstrap emits root + part files, each <=600 LOC, with the '
+        'single-file public API preserved (pure move, #1866)', () {
+      const coreVersion = '8.0.0-dev.6';
+      // The real zuraffa bootstrap has no durable use cases
+      // (expectedDurableTaskNames is empty), so the <=600-LOC root ceiling is
+      // asserted on the no-use-case shape; _plainSpec mirrors the package
+      // emitter's spec construction.
+      final spec = _plainSpec;
+      final split = const DiBootstrapFactory().emitBootstrapFiles(
+        spec,
+        coreVersion: coreVersion,
+      );
+      final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+      final single = const DiBootstrapFactory().emitBootstrap(
+        spec,
+        coreVersion: coreVersion,
+      );
+
+      // Structure: the package path emits a root + a part, not one file, and
+      // every file is under the 600-LOC ceiling.
+      expect(root, contains("part 'zuraffa_bootstrap/lifecycle.dart';"));
+      expect(part, contains("part of '../zuraffa_bootstrap.dart';"));
+      expect(
+        _lineCount(root),
+        lessThanOrEqualTo(600),
+        reason: 'root is ${_lineCount(root)} LOC',
+      );
+      expect(
+        _lineCount(part),
+        lessThanOrEqualTo(600),
+        reason: 'part is ${_lineCount(part)} LOC',
+      );
+
+      // Pure move: the public API of the three public types is identical
+      // between the single emission and the #1866 root+part split. The root
+      // facade carries the members; the part holds only the private
+      // top-level `_runBootstrap`; no public type or member is added, dropped
+      // or renamed.
+      expect(
+        _splitPublicApi(
+          parseString(content: root).unit,
+          parseString(content: part).unit,
+        ).difference(_singlePublicApi(parseString(content: single).unit)),
+        isEmpty,
+        reason: 'split adds public members not in the single',
+      );
+      expect(
+        _singlePublicApi(parseString(content: single).unit).difference(
+          _splitPublicApi(
+            parseString(content: root).unit,
+            parseString(content: part).unit,
+          ),
+        ),
+        isEmpty,
+        reason: 'split drops public members from the single',
+      );
+    });
+
+    test('the split with durable use cases preserves the public API too '
+        '(pure move, #1866)', () {
+      const coreVersion = '8.0.0-dev.6';
+      final spec = _twoTaskSpec;
+      final split = const DiBootstrapFactory().emitBootstrapFiles(
+        spec,
+        coreVersion: coreVersion,
+      );
+      final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
+      final single = const DiBootstrapFactory().emitBootstrap(
+        spec,
+        coreVersion: coreVersion,
+      );
+      // Use cases add fields/params to the bootstrap; the #1866 split must
+      // keep the public API identical (the use-case fields are on the root
+      // facade, the run registrations are root methods; the part holds only
+      // the private top-level `_runBootstrap`).
+      expect(
+        _splitPublicApi(
+          parseString(content: root).unit,
+          parseString(content: part).unit,
+        ),
+        _singlePublicApi(parseString(content: single).unit),
       );
     });
   });

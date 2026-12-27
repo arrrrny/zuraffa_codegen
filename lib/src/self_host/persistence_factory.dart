@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — emitter template — carries the proof.v2 header template it emits
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
 /// [PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`
@@ -110,8 +111,10 @@ final class PersistenceFactory {
       if (persistent) rowsModule: _emitRows(coreVersion),
       // One shared durable adapter implementation: sqlite and file_wal
       // differ only by the wrapper class that names them (issue #1197).
-      if (persistent)
-        persistentAdapterModule: emitPersistentAdapterBase(coreVersion),
+      // Emitted as a root + part (zuraffa_codegen#2598): a single public root
+      // that extends a private state/helpers base in the store_internals.dart
+      // part — one public class, no base+facade split, no mixin.
+      if (persistent) ...emitPersistentAdapterFiles(coreVersion),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             emitAdapter(coreVersion, mechanism),

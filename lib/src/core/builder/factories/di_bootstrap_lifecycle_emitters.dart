@@ -33,43 +33,6 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       );
   });
 
-  /// The static `run` factory — the application's composition root.
-  ///
-  /// Answers `Result<ZuraffaBootstrap, AppFailure>`: every failure path
-  /// (an out-of-scope storage backend, a WAL recovery error, a corrupt
-  /// persisted record, a failed hydration, an incomplete task registry) is a
-  /// typed [AppFailure] returned to the caller with the storage lock already
-  /// released, never a raw `StateError` / `UnsupportedError` thrown from
-  /// generated code.
-  ///
-  /// Every recovery duration read goes through `ZfaContext.clock`, so a proof
-  /// passing a `ZfaVirtualClock` drives the recorded times deterministically.
-  /// The per-task deadline is a real-time bound (`Future.timeout` schedules a
-  /// real timer), which #493 leaves explicit rather than overstating the change.
-  Method _runMethod(DiBootstrapSpec spec, String coreVersion) => Method((m) {
-    m
-      ..docs.add(
-        '/// Composes the application root and resumes interrupted durable '
-        'work.\n'
-        '///\n'
-        '/// Recovery durations are read from `ZfaContext.clock`, so passing a\n'
-        '/// `ZfaVirtualClock` drives them deterministically. The per-task\n'
-        '/// deadline is still a real-time bound (`Future.timeout` schedules a\n'
-        '/// real timer) (#493).\n'
-        '///\n'
-        '/// `closeStorageOverride` is a testing seam: it runs after the real\n'
-        '/// storage close (so the single-owner lock is released) and before\n'
-        '/// the bootstrap is marked disposed, so an injected failure leaves\n'
-        '/// it retryable exactly as a real close failure does.',
-      )
-      ..name = 'run'
-      ..static = true
-      ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
-      ..modifier = MethodModifier.async
-      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
-      ..body = Code(_runBody(spec, coreVersion).join('\n'));
-  });
-
   /// One named parameter of [type] with [defaultCode] as its default.
   Parameter _optionalNamed(String name, String type, Code defaultCode) =>
       Parameter((p) {
@@ -208,6 +171,17 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..name = 'registerUseCases'
         ..named = true
         ..type = refer('void Function(ZfaSupervisor supervisor)?');
+    }),
+    // The durable reaction intent codec (#1935): when non-null, run() builds
+    // the supervisor's WAL dead letter from walJournal and exposes it as
+    // reactionDeadLetter; null leaves the supervisor without one, which is
+    // the default and keeps callers that run no durable reactions source-
+    // and behavior-compatible.
+    Parameter((p) {
+      p
+        ..name = 'reactionIntentCodec'
+        ..named = true
+        ..type = refer('ZfaReactionIntentCodec?');
     }),
     // The host's durable-task registration runs INSIDE `run`, once the
     // container, registry and runner exist and BEFORE completeness
@@ -407,10 +381,17 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
+    '  final reactionDeadLetter = reactionIntentCodec == null',
+    '      ? null',
+    '      : ZfaWalReactionDeadLetter(',
+    '          walJournal,',
+    '          intentCodec: reactionIntentCodec,',
+    '        );',
     '  final supervisor = ZfaSupervisor(',
     '    storage: journalStorage,',
     '    registry: intentRegistry,',
     '    journal: walJournal,',
+    '    reactionDeadLetter: reactionDeadLetter,',
     '  );',
     '  final registeredTaskNames = <String>{};',
   ];

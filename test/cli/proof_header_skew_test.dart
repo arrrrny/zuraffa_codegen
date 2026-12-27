@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — skew-detector test — names the proof.v2 headers it asserts
 import 'dart:io';
 
 import 'package:path/path.dart' as p;

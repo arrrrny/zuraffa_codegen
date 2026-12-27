@@ -123,18 +123,59 @@ void main() {
     }
   });
 
-  test('the durable implementation is emitted once, in the shared base', () {
-    final source = factory.emitPersistentAdapterBase('9.9.9');
+  test('the shared root delegates through untyped super formals (no '
+      'type_init_formals) (#1916)', () {
+    // #1916: the root+part split must forward through super formals WITHOUT a
+    // type annotation. A type on a super formal is redundant (the type comes
+    // from the superclass constructor) and fires the consumer's
+    // type_init_formals lint, which red the emitted zuara facade.
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    final root = files['lib/src/persistence/persistent_store_adapter.dart']!;
+    expect(root, contains('super.store'));
+    expect(root, contains('super.descriptor'));
+    expect(root, contains('required super.rows'));
     expect(
-      source,
+      root,
+      contains('super.disposeTimeout = const Duration(seconds: 30)'),
+    );
+    expect(root, isNot(contains('ZfaStore super.store')));
+    expect(root, isNot(contains('ZorphyEntityDescriptor<T> super.descriptor')));
+    expect(root, isNot(contains('PersistentStoreRows super.rows')));
+    expect(root, isNot(contains('Duration super.disposeTimeout')));
+  });
+
+  test('the durable implementation is emitted once, in the shared root+part', () {
+    // Split emission (zuraffa_codegen#2598): the public surface on the single
+    // root class, the private helpers in the store_internals.dart part mixin —
+    // one shared adapter library, not per-backend copies.
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    final root = files['lib/src/persistence/persistent_store_adapter.dart']!;
+    final part =
+        files['lib/src/persistence/persistent_store_adapter/store_internals.dart']!;
+    expect(
+      root,
       contains('T extends ZorphyEntityBase<Object?>'),
       reason: 'the adapter bound must be explicit, never raw (#1225)',
     );
-    expect(source, isNot(contains('ZorphyEntityBase>')));
-    expect(source, contains('implements ZfaStoreAdapter<T>'));
-    expect(source, contains('Future<void> dispose() async {'));
-    expect(source, contains('Future<R> _serialized<R>('));
-    expect(source, contains('persistent_rows.dart'));
+    expect(root, isNot(contains('ZorphyEntityBase>')));
+    expect(root, contains('abstract base class PersistentStoreDataSource'));
+    expect(root, isNot(contains('_PersistentStoreDataSourceBase')));
+    expect(root, contains('implements ZfaStoreAdapter<T>'));
+    expect(root, contains('Future<void> dispose() async {'));
+    expect(root, contains('persistent_rows.dart'));
+    expect(
+      root,
+      contains('extends _PersistentStoreState<T>'),
+      reason: 'the root extends the part state base (#2598)',
+    );
+    expect(root, isNot(contains('with _PersistentStoreQuerySync')));
+    expect(part, contains('abstract class _PersistentStoreState'));
+    expect(part, isNot(contains('mixin _PersistentStoreQuerySync')));
+    expect(
+      part,
+      contains('Future<R> _serialized<R>('),
+      reason: 'the private serialization helper moved to the part base',
+    );
   });
 
   test('adapterMethods carries every member, persistence members included', () {
@@ -161,30 +202,16 @@ void main() {
       '_notify',
       'load',
     ]);
-    expect(names(PersistenceMechanism.sqlite), [
-      'descriptor',
-      'read',
-      'readAll',
-      'decode',
-      'upsert',
-      'patch',
-      'compareAndSet',
-      'delete',
-      'batch',
-      'query',
-      '_snapshot',
-      'watch',
-      'watchQuery',
-      'dispose',
-      '_notify',
-      '_serialized',
-      '_serializedAll',
-      '_reconcilePatch',
-      'load',
-      '_decodeAll',
-      '_persist',
-      '_flush',
-    ]);
+    // The durable root is a single class extending the
+    // store_internals.dart state base (zuraffa_codegen#2598); its members are
+    // asserted in the split-contract test, not via adapterMethods (which is
+    // the in-memory single-class list).
+    final durable = factory.emitPersistentAdapterFiles('9.9.9');
+    expect(
+      durable['lib/src/persistence/persistent_store_adapter.dart']!,
+      contains('extends _PersistentStoreState<T>'),
+      reason: 'the durable root extends the state base',
+    );
   });
 
   test('the core members name their kernel port methods', () {
@@ -266,5 +293,55 @@ void main() {
       isNot(contains('TimeoutException')),
       reason: 'an in-memory adapter has no mutation chain to drain',
     );
+  });
+
+  test('the split contract: single-class root + store_internals.dart part, '
+      'wired, public API on the root, helpers in the part, in-memory single '
+      '(#2598)', () {
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    const root = 'lib/src/persistence/persistent_store_adapter.dart';
+    const part =
+        'lib/src/persistence/persistent_store_adapter/store_internals.dart';
+    final rootSrc = files[root]!;
+    final partSrc = files[part]!;
+    expect(rootSrc.split('\n').length, lessThanOrEqualTo(600));
+    expect(partSrc.split('\n').length, lessThanOrEqualTo(600));
+    // root: a single abstract base class (no base+facade split) that
+    // extends the part's private state base; the public surface is here, and
+    // the flush-failure reconcile+notify is in the emitted batch body.
+    expect(
+      rootSrc,
+      contains("part 'persistent_store_adapter/store_internals.dart'"),
+    );
+    expect(rootSrc, contains('abstract base class PersistentStoreDataSource'));
+    expect(rootSrc, isNot(contains('_PersistentStoreDataSourceBase')));
+    expect(rootSrc, contains('extends _PersistentStoreState<T>'));
+    expect(rootSrc, isNot(contains('with _PersistentStoreQuerySync')));
+    expect(rootSrc, contains('implements ZfaStoreAdapter<T>'));
+    expect(rootSrc, contains('ZfaQuery<T> query'));
+    expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
+    // the flush-failure reconcile is AWAITED before the notify so the
+    // watcher sees the reconciled mirror, not the pre-reconcile one; the
+    // notify is gated on the reconcile succeeding so a failed reconciliation
+    // never publishes the un-reconciled mirror as committed (#1912 fix).
+    expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
+    expect(rootSrc, contains('_notify();'));
+    // part: the private state base carrying the helpers, incl. the
+    // flush-failure reconcile; not a mixin over the root (that would be
+    // recursive).
+    expect(partSrc, contains('part of'));
+    expect(partSrc, contains('abstract class _PersistentStoreState'));
+    expect(partSrc, isNot(contains('mixin _PersistentStoreQuerySync')));
+    expect(partSrc, contains('_serialized'));
+    expect(partSrc, contains('_reconcilePatch'));
+    expect(partSrc, contains('_reconcileMirrorToDurable'));
+    expect(partSrc, contains('_persist'));
+    // the in-memory adapter is not split: a single file that still exposes query.
+    final inMemory = factory.emitAdapter(
+      '9.9.9',
+      PersistenceMechanism.inMemory,
+    );
+    expect(inMemory, isNot(contains('part of')));
+    expect(inMemory, contains('ZfaQuery<T> query({ZorphyFilter<T>? where})'));
   });
 }

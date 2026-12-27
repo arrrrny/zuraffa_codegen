@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration codemod — names the v7 symbols it intentionally rewrites
 /// The v7 -> v8 analyzer-AST codemod (arrrrny/zuraffa_codegen#741).
 ///
 /// Mirrors `zorphy`'s `migrate_v3`: the transform is span-based over the

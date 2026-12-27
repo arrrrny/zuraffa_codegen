@@ -1,24 +1,30 @@
 part of 'zuraffa_flutter_testing.dart';
 
 extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
-  String _apiFile(String coreVersion) => _file(
-    coreVersion,
-    _library(
-      [
-        Directive.import('dart:async'),
-        Directive.import('package:zuraffa/zuraffa.dart'),
-      ],
-      [
-        _rectClass(),
-        _nodeClass(),
-        _treeDiffClass(),
+  /// The E2E facade's part bodies in emission order (issue #1865), grouped so
+  /// that flattening them reproduces the pre-split single library's builder
+  /// order exactly — the losslessness reference.
+  List<({String name, List<Spec> specs})> get apiPartGroups => [
+    (
+      name: 'zfa_e2e_driver_model.dart',
+      specs: [_rectClass(), _nodeClass(), _treeDiffClass()],
+    ),
+    (
+      name: 'zfa_e2e_driver_errors.dart',
+      specs: [
         _timeoutClass(),
         _protocolErrorClass(),
         _unavailableClass(),
         _failureClass(),
-        _storeClass(),
-        _uiInterface(),
-        _driverInterface(),
+      ],
+    ),
+    (
+      name: 'zfa_e2e_driver_store.dart',
+      specs: [_storeClass(), _uiInterface(), _driverInterface()],
+    ),
+    (
+      name: 'zfa_e2e_driver_channel.dart',
+      specs: [
         _channelDriver(),
         _extensionUiClass(),
         _numberHelper(),
@@ -27,7 +33,47 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
         _stringListHelper(),
       ],
     ),
-  );
+  ];
+
+  /// The reassembled single E2E facade source from [apiPartGroups] (issue
+  /// #1865) — must equal the pre-split single facade byte-for-byte.
+  String apiSingleSource(String coreVersion) {
+    final imports = <Directive>[
+      Directive.import('dart:async'),
+      Directive.import('package:zuraffa/zuraffa.dart'),
+    ];
+    final bodies = <Spec>[for (final group in apiPartGroups) ...group.specs];
+    return _file(coreVersion, _library(imports, bodies));
+  }
+
+  /// The `zfa_e2e_driver.dart` facade split into a parent plus part siblings
+  /// (issue #1865): every emitted part is <=600 LOC and the reassembled single
+  /// library is byte-identical to the pre-split facade. The groups partition
+  /// the emitter's builder order, so reassembling the parts in parent order
+  /// reproduces the original single file exactly.
+  Map<String, String> _apiFiles(String coreVersion) {
+    const parent = 'lib/src/testing/zfa_e2e_driver.dart';
+    final imports = <Directive>[
+      Directive.import('dart:async'),
+      Directive.import('package:zuraffa/zuraffa.dart'),
+    ];
+    final groups = <String, List<Spec>>{
+      for (final group in apiPartGroups) group.name: group.specs,
+    };
+    final parentLibrary = Library((lib) {
+      lib.directives.addAll(imports);
+      lib.directives.addAll([
+        for (final name in groups.keys) Directive.part(name),
+      ]);
+    });
+    final files = <String, String>{parent: _file(coreVersion, parentLibrary)};
+    for (final entry in groups.entries) {
+      files['lib/src/testing/${entry.key}'] =
+          "part of 'zfa_e2e_driver.dart';\n\n"
+          '${CodeBuilderFactory.emit(_library(const <Directive>[], entry.value))}';
+    }
+    return files;
+  }
 
   Class _rectClass() => _finalClass(
     'ZfaE2eRect',

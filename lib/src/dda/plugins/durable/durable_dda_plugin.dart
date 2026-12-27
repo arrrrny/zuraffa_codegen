@@ -39,6 +39,7 @@ import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
 import 'durable_type_syntax.dart';
 part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
+part 'durable_dda_plugin_readers_helpers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
@@ -207,10 +208,22 @@ class DurableDdaPlugin extends DdaPlugin {
     final phases = <DurablePhase>[];
     UseCaseDurableGuardSpec? durableGuard;
     String? guardedPhase;
+    // The task input type is the first phase's input type; a phase that
+    // declares the original input as an extra leading parameter is recognised
+    // against it (issue #1861).
+    final phaseMethods = node.methods
+        .where((method) => method.annotation('ZfaPhase') != null)
+        .toList();
+    final firstPhaseParams = phaseMethods.isEmpty
+        ? null
+        : phaseMethods.first.parameters;
+    final taskInputType = firstPhaseParams == null || firstPhaseParams.isEmpty
+        ? null
+        : firstPhaseParams.first.type;
     for (final method in node.methods) {
       final phaseAnnotation = method.annotation('ZfaPhase');
       if (phaseAnnotation == null) continue;
-      final phase = _readPhase(node, method, phaseAnnotation);
+      final phase = _readPhase(node, method, phaseAnnotation, taskInputType);
       final guard = _readGuard(phase.name, phaseAnnotation);
       if (guard != null) {
         if (durableGuard != null) {
@@ -424,4 +437,26 @@ class DurableDdaPlugin extends DdaPlugin {
       ),
     ];
   }
+}
+
+/// Collects the identifiers an expression names as values.
+///
+/// A property name, a method name and a named-argument label are not
+/// references: `runtime.idempotencyKey('x')` names only `runtime`.
+final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_isReference(node)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
+    PropertyAccess(:final propertyName) => !identical(propertyName, node),
+    MethodInvocation(:final methodName) => !identical(methodName, node),
+    Label() => false,
+    _ => true,
+  };
 }

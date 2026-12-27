@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.66
+version: 8.0.0-dev.68
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -37,10 +37,10 @@ dependencies:
   # dev.52 introduced `ZfaBackgroundSchedulerPort` (zuraffa_core#412), the port
   # the emitted `ZuraffaBootstrap.run` takes (#1166/#1175); dev.53 carries the
   # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
-  # publishes on the same line once zuraffa .66 ships; until then the facade
-  # is held at .65 (see the `zuraffa` dev-dependency comment below and
+  # publishes on the same line once zuraffa .67 ships; until then the facade
+  # is held at .66 (see the `zuraffa` dev-dependency comment below and
   # `_heldFacadeVersions` in test/release/facade_lock_line_test.dart).
-  zuraffa_core: ^8.0.0-dev.66
+  zuraffa_core: ^8.0.0-dev.67
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -77,6 +77,14 @@ dependencies:
   cli_completion: ^0.7.0
 
 dev_dependencies:
+  # The standardized CI engine + reusable-dart workflow (issue #1859):
+  # `zuraffa_ci ^1.5.9` is the one published implementation of the local
+  # (`zci`) + hosted (`reusable-dart.yml`) CI contract. Declared so
+  # `dart run zuraffa_ci:zci` resolves from this package config (the
+  # reusable workflow's contract) and the version is pinned here, never a
+  # sibling `path:` override. Hosted on pub.dev — a git source cannot be
+  # published.
+  zuraffa_ci: ^1.5.9
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
@@ -86,11 +94,11 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # Held at .65: zuraffa .66 is not published when codegen .66 locks, so the
-  # facade trails the kernel by one dev line. The lock pins .65 and
+  # Held at .66: zuraffa .67 is not published when codegen .66 locks, so the
+  # facade trails the kernel (.67) by one dev line. The lock pins .66 and
   # `facade_lock_line_test` records the hold; drop the hold in the release
-  # that publishes zuraffa .66 (arrrrny/zuraffa_codegen#1862).
-  zuraffa: ^8.0.0-dev.65
+  # that publishes zuraffa .67.
+  zuraffa: ^8.0.0-dev.66
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
   zuraffa_graphql: ^8.0.0-dev.63
