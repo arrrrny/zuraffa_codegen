@@ -287,8 +287,12 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       '        } on Object catch (error, stackTrace) {\n'
       '          // Reconcile the mirror to the durable rows BEFORE notifying, so watchers\n'
       '          // observe the reconciled mirror, then answer the failure (zuraffa_codegen#1912).\n'
-      '          await _reconcileMirrorToDurable();\n'
-      '          _notify();\n'
+      '          // Reconciliation reports its own outcome: emit the normal snapshot only\n'
+      '          // when the mirror was actually restored, so a failed reconciliation\n'
+      '          // never publishes the un-reconciled batch as committed.\n'
+      '          if (await _reconcileMirrorToDurable()) {\n'
+      '            _notify();\n'
+      '          }\n'
       '          return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '            AppFailure.storage(\n'
       '              message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
@@ -354,12 +358,20 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
   Method reconcileMirrorToDurableMethod() => Method(
     (m) => m
       ..name = '_reconcileMirrorToDurable'
-      ..returns = refer('Future<void>')
+      ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
       ..docs.add(
         '/// Reconciles the mirror to the durable rows for this entity type:\n'
         '/// re-reads the driver and re-mirrors them, keeping flushed entries\n'
-        '/// and reverting un-flushed ones. Best effort.',
+        '/// and reverting un-flushed ones. Reports whether the mirror was\n'
+        '/// restored. Every row is strict-decoded in a preflight BEFORE the\n'
+        '/// mirror is touched: a decode failure is not an absent durable row,\n'
+        '/// so the method answers false without mutating the mirror (the\n'
+        '/// deletion loop must not drop a row that still exists). Any other\n'
+        '/// failure also answers false, so the caller can suppress the normal\n'
+        '/// snapshot notification instead of publishing a stale mirror\n'
+        '/// (zuraffa_codegen#1912). Best effort — the caller still answers the\n'
+        '/// batch failure it saw.',
       )
       ..body = Code(
         'try {\n'
@@ -368,9 +380,15 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '  for (final raw in await _rows.rows(_descriptor.typeName)) {\n'
         '    final decoded = await _store.decode<T>(\n'
         '      _descriptor, raw, mode: ZorphyWireMode.strict);\n'
-        '    if (decoded case Ok(: final value)) {\n'
-        '      durable.add(value);\n'
-        '      durableKeys.add(_descriptor.zfaPrincipalKeyOf(value));\n'
+        '    switch (decoded) {\n'
+        '      case Ok(: final value):\n'
+        '        durable.add(value);\n'
+        '        durableKeys.add(_descriptor.zfaPrincipalKeyOf(value));\n'
+        '      case Err():\n'
+        '        // Preflight: a row that fails strict decode is not an absent\n'
+        '        // durable row — stop before the mirror is mutated so the\n'
+        '        // deletion loop cannot drop a row that still exists.\n'
+        '        return false;\n'
         '    }\n'
         '  }\n'
         '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
@@ -382,8 +400,10 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '  for (final entity in durable) {\n'
         '    _store.upsert<T>(_descriptor, entity);\n'
         '  }\n'
+        '  return true;\n'
         '} on Object catch (_) {\n'
         '  // Best effort: the caller still answers the batch failure it saw.\n'
+        '  return false;\n'
         '}',
       ),
   );

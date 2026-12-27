@@ -250,6 +250,58 @@ Future<void> main() async {
       marker: 'DRAIN_REJECT_OK',
     );
   });
+
+  test('re-registering a queued adapter does not queue it twice: one drain '
+      'disposes it once (#1930 dedupe)', () async {
+    await _runScenario(
+      coreRoot: coreRoot,
+      mainSource: r'''
+import 'dart:io';
+
+import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
+import 'package:zcg_issue1902_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+Future<void> main() async {
+  final descriptor = const WidgetDescriptor();
+  final boot = await ZuraffaBootstrap.run(
+    descriptors: <ZorphyEntityDescriptor>[descriptor],
+    persistence: const ZfaPersistenceDescriptor.inMemory(),
+  );
+  if (boot.isErr) {
+    stderr.writeln('run failed: ${boot.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final b = boot.valueOrNull!;
+  final root = b.container;
+  final adapterA = FakeAdapter(descriptor);
+  final adapterB = FakeAdapter(descriptor);
+  root.registerStoreAdapter(adapterA); // queued once
+  root.registerStoreAdapter(adapterB); // displaces A from the map; A stays queued
+  root.registerStoreAdapter(adapterA); // restore A: must NOT queue it a second time
+  await root.dispose();
+  // reverse registration order: B then A, each exactly once. Without the
+  // re-registration dedupe the restore would queue A again and A would be
+  // disposed twice.
+  if (adapterB.disposeCount != 1) {
+    stderr.writeln('adapter B disposed ${adapterB.disposeCount}x, expected 1');
+    exitCode = 1;
+    return;
+  }
+  if (adapterA.disposeCount != 1) {
+    stderr.writeln('adapter A disposed ${adapterA.disposeCount}x after restore, '
+        'expected 1 (queued twice by the re-registration)');
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('ADAPTER_DEDUPE_OK');
+}
+''',
+      marker: 'ADAPTER_DEDUPE_OK',
+    );
+  });
 }
 
 /// The support library the emitted package carries: a minimal `@ZorphyEntity`
