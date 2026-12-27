@@ -39,6 +39,7 @@ import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
 import 'durable_type_syntax.dart';
 part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
+part 'durable_dda_plugin_readers_helpers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
