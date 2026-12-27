@@ -109,7 +109,11 @@ void main() {
     'the facade dev_dependencies declare zuraffa_ci for the reusable CI engine',
     () {
       final source = pubspec(manifest);
-      expect(source, contains('  zuraffa_ci: ^1.5.7'));
+      // Exactly one zuraffa_ci line: the duplicate this test used to allow
+      // made the emitted pubspec invalid YAML ("Duplicate mapping key" from
+      // `dart pub get`), so the facade must emit the ^1.5.9 line once.
+      expect(source, contains('  zuraffa_ci: ^1.5.9'));
+      expect(source, isNot(contains('  zuraffa_ci: ^1.5.7')));
       expect(
         source,
         contains(
