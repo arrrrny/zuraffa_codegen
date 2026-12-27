@@ -816,6 +816,7 @@ final class ZuraffaBootstrap {
     required this.intentRegistry,
     required this.walJournal,
     required this.supervisor,
+    required this.reactionDeadLetter,
     required this.startupTaskRecoveryResults,
     required this.startupReport,
     required this.syncTransport,
@@ -851,6 +852,8 @@ final class ZuraffaBootstrap {
   final ZfaWalJournal walJournal;
 
   final ZfaSupervisor supervisor;
+
+  final ZfaReactionDeadLetter? reactionDeadLetter;
 
   final Future<void> Function() _closeStorage;
 
@@ -910,6 +913,7 @@ final class ZuraffaBootstrap {
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
     ZfaStore? store,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
+    ZfaReactionIntentCodec? reactionIntentCodec,
     void Function(
       ZfaContainer container,
       ZfaTaskRegistry registry,
@@ -999,10 +1003,17 @@ final class ZuraffaBootstrap {
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
+      final reactionDeadLetter = reactionIntentCodec == null
+          ? null
+          : ZfaWalReactionDeadLetter(
+              walJournal,
+              intentCodec: reactionIntentCodec,
+            );
       final supervisor = ZfaSupervisor(
         storage: journalStorage,
         registry: intentRegistry,
         journal: walJournal,
+        reactionDeadLetter: reactionDeadLetter,
       );
       final registeredTaskNames = <String>{};
       registerUseCases?.call(supervisor);
@@ -1193,6 +1204,7 @@ final class ZuraffaBootstrap {
           intentRegistry: intentRegistry,
           walJournal: walJournal,
           supervisor: supervisor,
+          reactionDeadLetter: reactionDeadLetter,
           startupTaskRecoveryResults: resumeOutcomes,
           startupReport: startupReport,
           syncTransport: sync,
@@ -1666,6 +1678,116 @@ final class ZfaStartupReport {
       // this suite declare.
       timeout: const Timeout(Duration(minutes: 5)),
     );
+
+    test(
+      'an emitted ZuraffaBootstrap wired with reactionIntentCodec journals a '
+      'dead letter that the next boot replays and removes (issue #1935)',
+      () async {
+        final coreRoot = _packageRoot('zuraffa_core');
+        final zuraffaRoot = _packageRoot('zuraffa');
+        if (coreRoot == null || zuraffaRoot == null) {
+          markTestSkipped(
+            'zuraffa_core/zuraffa package root not resolvable from '
+            'package_config.json — the compiles-clean gate needs the '
+            'resolved runtime dependencies',
+          );
+          return;
+        }
+        final temp = await Directory.systemTemp.createTemp(
+          'zcg_di_bootstrap_dead_letter_',
+        );
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        for (final op in const DiBootstrapFactory().emit(
+          spec: _spec(),
+          coreVersion: resolvedCoreVersion(),
+        )) {
+          final file = File('${temp.path}/${op.path}');
+          await file.parent.create(recursive: true);
+          await file.writeAsString(op.content!);
+        }
+
+        // The bootstrap leases under the process-owner capability's identity
+        // (#877), so the provider it imports is part of this tree.
+        final provider = const CapabilityFactory()
+            .emit(coreVersion: resolvedCoreVersion())
+            .firstWhere(
+              (op) =>
+                  op.path.endsWith('process_idempotency_owner_provider.dart'),
+            );
+        final providerFile = File('${temp.path}/${provider.path}');
+        await providerFile.parent.create(recursive: true);
+        await providerFile.writeAsString(provider.content!);
+
+        final bin = File('${temp.path}/bin/dead_letter_run.dart');
+        await bin.parent.create(recursive: true);
+        await bin.writeAsString(_deadLetterDriverScript);
+
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: di_bootstrap_compiles\n'
+          'environment:\n'
+          '  sdk: ^3.9.0\n'
+          'dependencies:\n'
+          '  sqlite3: ^3.0.0\n'
+          '  zuraffa_core: any\n'
+          '  zuraffa: any\n'
+          '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n'
+          '  zuraffa:\n'
+          '    path: ${zuraffaRoot.path}\n'
+          '  sqlite3: ^3.0.0\n',
+        );
+
+        final pubCache = Platform.environment['PUB_CACHE'];
+        final env = {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        };
+        final get = await Process.run(
+          Platform.resolvedExecutable,
+          ['pub', 'get'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+        final analyze = await Process.run(Platform.resolvedExecutable, [
+          'analyze',
+          '--fatal-infos',
+        ], workingDirectory: temp.path);
+        expect(
+          analyze.exitCode,
+          0,
+          reason:
+              'the emitted facade does not analyze clean:\n${analyze.stdout}',
+        );
+
+        final run = await Process.run(
+          Platform.resolvedExecutable,
+          ['run', 'bin/dead_letter_run.dart'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'the emitted bootstrap did not replay the dead letter on '
+              'restart:\n${run.stdout}\n${run.stderr}',
+        );
+        expect(
+          run.stdout,
+          contains('DEAD_LETTER_REPLAY_PROOF_OK'),
+          reason: 'proof marker missing:\n${run.stdout}\n${run.stderr}',
+        );
+      },
+      // Same budget as the compile-and-spawn gate above: the scratch package
+      // resolves, analyzes and runs a real bootstrap (~90s idle).
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
   });
 }
 
@@ -1901,6 +2023,151 @@ Future<void> main() async {
 
   await dir.delete(recursive: true);
   stdout.writeln('DURABLE_BOOTSTRAP_PROOF_OK');
+}
+''';
+
+/// The driver for the reaction dead-letter test (#1935): boots the emitted
+/// facade with a codec, writes a dead-letter entry through the exposed
+/// supervisor dead letter, disposes, then boots the SAME file with recovery on
+/// and asserts the replay runs and the entry is removed. Also asserts the
+/// omitted-codec control leaves the dead letter null.
+const String _deadLetterDriverScript = r'''
+import 'dart:io';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
+
+final class _PingIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
+  const _PingIntent(this.n);
+  final int n;
+
+  // `zorphy_annotation` 3.7.0 requires the entity wire encoder on the archetype
+  // base and a canonical digest on every intent.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'n': n};
+
+  String intentDigest() => ZorphyIntentDigest.compute('PingIntent', toWire());
+}
+
+final class _PingCodec implements ZfaReactionIntentCodec {
+  const _PingCodec();
+  @override
+  String intentName(Object? intent) => 'PingIntent';
+  @override
+  Map<String, Object?> encode(Object? intent) =>
+      (intent as _PingIntent).toWire();
+  @override
+  Object? decode(String intentName, Map<String, Object?> wire) =>
+      _PingIntent(wire['n']! as int);
+}
+
+Future<ZuraffaBootstrap> _boot(
+  ZfaPersistenceDescriptor persistence, {
+  ZfaReactionIntentCodec? codec,
+  ZfaRecoveryPolicy recovery = const ZfaRecoveryPolicy.deferRecovery(),
+  void Function(ZfaSupervisor supervisor)? registerUseCases,
+}) async {
+  final result = await ZuraffaBootstrap.run(
+    descriptors: [],
+    persistence: persistence,
+    recovery: recovery,
+    reactionIntentCodec: codec,
+    registerUseCases: registerUseCases,
+  );
+  final bootstrap = result.valueOrNull;
+  if (bootstrap == null) throw StateError('boot failed: ${result.errorOrNull}');
+  return bootstrap;
+}
+
+Future<void> main() async {
+  final root = await Directory.systemTemp.createTemp('zcg_dead_letter_');
+  try {
+    // Control: an omitted codec leaves the dead letter null on both the
+    // bootstrap and its supervisor (issue #1935 criterion 3/4).
+    final controlDir = Directory('${root.path}/control');
+    await controlDir.create(recursive: true);
+    final control = await _boot(
+      ZfaPersistenceDescriptor.fileWal(directoryPath: controlDir.path),
+    );
+    if (control.reactionDeadLetter != null) {
+      throw StateError('omitted codec: bootstrap.reactionDeadLetter != null');
+    }
+    if (control.supervisor.reactionDeadLetter != null) {
+      throw StateError('omitted codec: supervisor.reactionDeadLetter != null');
+    }
+    await control.dispose();
+
+    // Run 1: deferred recovery; write a dead-letter entry through the exposed
+    // dead letter, then dispose — the WAL record survives in the file.
+    final dir = Directory('${root.path}/data');
+    await dir.create(recursive: true);
+    final persistence = ZfaPersistenceDescriptor.fileWal(directoryPath: dir.path);
+    final marker = File('${dir.path}/replayed.txt');
+    final codec = const _PingCodec();
+
+    final first = await _boot(
+      persistence,
+      codec: codec,
+      registerUseCases: (supervisor) {
+        supervisor.registerReactionReplay(
+          intentName: 'PingIntent',
+          runner: (Object? intent, ZfaContext context) async =>
+              const Result.ok(null),
+        );
+      },
+    );
+    final entryId = await first.supervisor.reactionDeadLetter!.write(
+      ZfaReactionDeadLetterEntry(
+        intentName: 'PingIntent',
+        intent: const _PingIntent(7),
+        failure: AppFailure.storage(
+          message: 'boom',
+          code: 'test.deadLetter',
+        ),
+      ),
+    );
+    if (entryId.isEmpty) throw StateError('dead-letter write returned no id');
+    if ((await first.supervisor.reactionDeadLetter!.readAll()).length != 1) {
+      throw StateError('expected 1 dead-letter entry after the write');
+    }
+    if (marker.existsSync()) {
+      throw StateError('replayed before the restart');
+    }
+    await first.dispose();
+
+    // Run 2: the same file, recovery on startup, replay registered — recover
+    // must replay the entry and remove it.
+    final second = await _boot(
+      persistence,
+      codec: codec,
+      recovery: const ZfaRecoveryPolicy.recoverOnStartup(),
+      registerUseCases: (supervisor) {
+        supervisor.registerReactionReplay(
+          intentName: 'PingIntent',
+          runner: (Object? intent, ZfaContext context) async {
+            marker.writeAsStringSync('replayed:${(intent as _PingIntent).n}');
+            return const Result.ok(null);
+          },
+        );
+      },
+    );
+    if (!marker.existsSync()) {
+      throw StateError('the dead letter was not replayed on restart');
+    }
+    if (marker.readAsStringSync() != 'replayed:7') {
+      throw StateError('replay saw the wrong intent: ${marker.readAsStringSync()}');
+    }
+    if ((await second.supervisor.reactionDeadLetter!.readAll()).isNotEmpty) {
+      throw StateError('the dead-letter entry was not removed after replay');
+    }
+    await second.dispose();
+
+    stdout.writeln('DEAD_LETTER_REPLAY_PROOF_OK');
+  } finally {
+    await root.delete(recursive: true);
+  }
 }
 ''';
 
