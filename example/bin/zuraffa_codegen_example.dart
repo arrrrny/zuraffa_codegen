@@ -128,10 +128,7 @@ Future<void> main() async {
   await runner.runReq(
     'REQ-12',
     'Boundary Hygiene Auditor & Proof Chain',
-    () => verifyReq12BoundaryAndProofChain(
-      onWorkaround: (issueRef, summary) =>
-          runner.recordWorkaround('REQ-12', issueRef, summary),
-    ),
+    verifyReq12BoundaryAndProofChain,
   );
   await runner.runReq(
     'REQ-13',

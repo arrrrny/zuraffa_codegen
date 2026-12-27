@@ -150,9 +150,7 @@ environment:
 }
 
 /// REQ-12: Boundary hygiene auditor, proof chain & receipt models.
-Future<void> verifyReq12BoundaryAndProofChain({
-  required void Function(String issueRef, String summary) onWorkaround,
-}) async {
+Future<void> verifyReq12BoundaryAndProofChain() async {
   const auditor = BoundaryHygieneAuditor();
 
   // Clean source yields zero violations.

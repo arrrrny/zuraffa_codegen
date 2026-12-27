@@ -17,6 +17,8 @@ against the working copy in this checkout — never a published version.
 ## Setup & Run
 
 ```bash
+# from the repository root (the zuraffa_codegen checkout itself)
+dart pub get
 cd example
 dart pub get
 dart format --output=none --set-exit-if-changed .

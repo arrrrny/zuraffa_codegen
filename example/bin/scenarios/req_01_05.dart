@@ -197,8 +197,9 @@ void verifyReq01CatalogAndVersions({
   ).getOrThrow();
   checkEq(decodedRoute, route, 'ZfaRouteSymbol wire round-trip');
 
-  // Version & constraint constants.
-  checkEq(packageVersion, '8.0.0-dev.68', 'packageVersion');
+  // Version & constraint constants — packageVersion is parity-checked against
+  // the package pubspec below rather than pinned to a literal, so a version
+  // bump cannot turn the example red unrelated to behavior.
   checkEq(zfaToolVersion, packageVersion, 'zfaToolVersion parity');
   for (final entry in <String, String>{
     'packageSdkConstraint': packageSdkConstraint,
@@ -215,10 +216,17 @@ void verifyReq01CatalogAndVersions({
   check(langVersion.minor >= 14, 'sdkLanguageVersion minor >= 14');
   check(layerLine.startsWith('8.0.0-dev.'), 'layerLine on 8.0.0-dev line');
 
-  // Battle-test: check pubspec.yaml parity for zorphy / sdk constraints.
+  // Battle-test: check pubspec.yaml parity for version / zorphy / sdk constraints.
   final pubspec = File(p.join('..', 'pubspec.yaml'));
   if (pubspec.existsSync()) {
     final text = pubspec.readAsStringSync();
+    check(
+      RegExp(
+        r'^version:\s*' + RegExp.escape(packageVersion) + r'\s*$',
+        multiLine: true,
+      ).hasMatch(text),
+      'pubspec version matches packageVersion',
+    );
     check(
       text.contains('sdk: $packageSdkConstraint'),
       'pubspec sdk matches packageSdkConstraint',
