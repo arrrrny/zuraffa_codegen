@@ -103,10 +103,12 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-// Held: zuraffa .67 is unpublished when codegen .66 resolves its lock, so
-// the facade trails the kernel by one dev line. The hold is recorded here and
-// justified by the comment on the `zuraffa` dev-dependency in pubspec.yaml;
-// drop it in the release that publishes zuraffa .67.
+// Held: zuraffa .67/.68 are unpublished, so .66 is the highest facade line
+// on pub.dev while the kernel is at .68 — the facade trails the kernel by
+// two dev lines, deliberately, until zuraffa .67 publishes. The hold is
+// recorded here and justified by the comment on the `zuraffa`
+// dev-dependency in pubspec.yaml; drop it in the release that publishes
+// zuraffa .67.
 const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.66'};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
