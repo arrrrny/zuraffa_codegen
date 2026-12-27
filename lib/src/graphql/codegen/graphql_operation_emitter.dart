@@ -151,8 +151,9 @@ class GraphqlOperationEmitter {
 
   /// The generated type names [operation]'s library references, and so must
   /// import: variable types (input objects and enums) and every selected enum
-  /// leaf. Nested selection classes live in the same library, and a union
-  /// field is carried as a raw map, so neither adds an import.
+  /// leaf. Nested selection classes live in the same library; a union field
+  /// is typed as the emitted sealed union root — a referenced generated type
+  /// from another library — so it adds an import.
   ///
   /// Throws the same errors as [emit] for an unknown field or fragment.
   Set<String> referencedTypes(
