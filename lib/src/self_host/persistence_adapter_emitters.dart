@@ -23,6 +23,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitter
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 export 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
+part 'persistence_adapter_core_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
 const String persistentAdapterClass = 'PersistentStoreDataSource';
