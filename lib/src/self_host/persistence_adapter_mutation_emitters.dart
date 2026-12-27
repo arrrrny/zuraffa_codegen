@@ -93,7 +93,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'patch'
-            ..type = refer('ZorphyPatch<T>', zorphyAnnotationUrl),
+            ..type = refer('ZorphyPatch<T>', zuraffaCoreUrl),
         ),
       ])
       ..body = Code(switch (mechanism) {

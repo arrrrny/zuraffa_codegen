@@ -19,8 +19,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:meta/meta.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide Field;
 
 import '../../../version.dart';
 import '../../transaction/file_operation.dart';

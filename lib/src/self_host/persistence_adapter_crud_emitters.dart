@@ -37,7 +37,7 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
           Parameter(
             (p) => p
               ..name = 'descriptor'
-              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+              ..type = refer('ZorphyEntityDescriptor<T>', zuraffaCoreUrl),
           ),
         ])
         ..optionalParameters.addAll([
@@ -235,7 +235,7 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
     (m) => m
       ..name = 'descriptor'
       ..type = MethodType.getter
-      ..returns = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl)
+      ..returns = refer('ZorphyEntityDescriptor<T>', zuraffaCoreUrl)
       ..annotations.add(refer('override'))
       ..body = Code('return _descriptor;'),
   );

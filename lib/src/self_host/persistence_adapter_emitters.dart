@@ -23,7 +23,6 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitter
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 export 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
-part 'persistence_adapter_core_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
 const String persistentAdapterClass = 'PersistentStoreDataSource';
@@ -53,7 +52,6 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       lib.directives.addAll([
         if (!persistent) Directive.import('dart:async'),
         if (!persistent) Directive.import(zuraffaCoreUrl),
-        Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
       lib.body.add(
@@ -105,7 +103,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   TypeReference _entityType() => TypeReference(
     (t) => t
       ..symbol = 'T'
-      ..bound = refer('ZorphyEntityBase<Object?>', zorphyAnnotationUrl),
+      ..bound = refer('ZorphyEntityBase<Object?>', zuraffaCoreUrl),
   );
 
   /// The fields an adapter holds: the store port and the watch registry
@@ -123,7 +121,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         (f) => f
           ..name = '_descriptor'
           ..modifier = FieldModifier.final$
-          ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+          ..type = refer('ZorphyEntityDescriptor<T>', zuraffaCoreUrl),
       ),
       if (persistent)
         Field(
@@ -265,7 +263,6 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       Directive.import('dart:async'),
       Directive.import(rowsImport),
       Directive.import(zuraffaCoreUrl),
-      Directive.import(zorphyAnnotationUrl),
       Directive.part('persistent_store_adapter/store_internals.dart'),
     ]);
     lib.body.add(

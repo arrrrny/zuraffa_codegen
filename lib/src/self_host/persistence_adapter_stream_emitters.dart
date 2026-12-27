@@ -33,7 +33,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zuraffaCoreUrl),
         ),
       )
       ..body = Block.of([
@@ -64,7 +64,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'where'
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zuraffaCoreUrl),
         ),
       )
       ..body = Code('return query(where: where).all();'),
@@ -105,7 +105,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zuraffaCoreUrl),
         ),
       )
       ..body = Code(

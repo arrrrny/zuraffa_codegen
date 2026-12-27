@@ -54,8 +54,22 @@ void main() {
         contains('String zfaXraySeedStoreJson(String requestJson)'),
       );
       expect(source, contains('state.store.registry.find(storeName)'));
-      expect(source, contains('.fromWire(entry, mode: ZorphyWireMode.strict)'));
-      expect(source, contains('state.store.upsert(descriptor, entity);'));
+      // Concrete-aware seeding: the generated seam calls the runtime's
+      // seedFromWire (which resolves the registered CONCRETE descriptor and
+      // upserts with it) instead of decoding through the base-typed descriptor
+      // and upserting base-typed values — that collapsed
+      // '(Product) => String' to '(ZorphyEntityBase<Object?>) => Object?'
+      // (zuraffa_core#558 / zuraffa_codegen#1867).
+      expect(source, contains('final wireRecords = <Map<String, Object?>>[]'));
+      expect(
+        source,
+        contains('state.store.seedFromWire(storeName, wireRecords)'),
+      );
+      expect(
+        source,
+        isNot(contains('state.store.upsert(descriptor, entity);')),
+      );
+      expect(source, isNot(contains('final ZorphyEntityBase<Object?> entity')));
       expect(source, contains("'xray.store.unknown'"));
       expect(source, contains("'xray.store.seed'"));
     });
