@@ -31,9 +31,7 @@ String _packageRoot() {
     final pubspec = File('${dir.path}/pubspec.yaml');
     if (pubspec.existsSync()) {
       final lines = pubspec.readAsStringSync().split('\n');
-      final isRoot = lines.any(
-        (l) => l.trim() == 'name: zuraffa_codegen',
-      );
+      final isRoot = lines.any((l) => l.trim() == 'name: zuraffa_codegen');
       if (isRoot) return dir.path;
     }
     final parent = dir.parent;
@@ -78,26 +76,29 @@ void main() {
 }
 ''');
 
-      final pubGet = Process.runSync(
-        'dart',
-        ['pub', 'get', '--no-example'],
-        workingDirectory: pkg.path,
-      );
+      final pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+        '--no-example',
+      ], workingDirectory: pkg.path);
       if (pubGet.exitCode != 0) {
         fail('pub get failed:\n${pubGet.stderr}');
       }
 
-      final compile = Process.runSync(
-        'dart',
-        ['compile', 'exe', 'bin/bin.dart', '-o', '${work.path}/out'],
-        workingDirectory: pkg.path,
-      );
+      final compile = Process.runSync('dart', [
+        'compile',
+        'exe',
+        'bin/bin.dart',
+        '-o',
+        '${work.path}/out',
+      ], workingDirectory: pkg.path);
       // The fixed libraries must compile under .68/3.11.7 with no ambiguous
       // `Field`. On the unfixed tree this exits non-zero with the #1979 error.
       expect(
         compile.exitCode,
         0,
-        reason: 'the three fixed libraries must compile under '
+        reason:
+            'the three fixed libraries must compile under '
             'zuraffa_core 8.0.0-dev.68 + zorphy_annotation 3.11.7 '
             '(#1979); unfixed tree fails with:\n${compile.stderr}',
       );
