@@ -70,9 +70,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                   : '/// Persistent `$adapterName<T>` adapter (Layer 3 / ZCG-011).',
             )
             ..constructors.add(
-              persistent
-                  ? wrapperConstructor()
-                  : adapterConstructor(mechanism),
+              persistent ? wrapperConstructor() : adapterConstructor(mechanism),
             );
           if (persistent) {
             b.extend = refer('$persistentAdapterClass<T>');
