@@ -36,18 +36,16 @@ void main() {
   });
 
   test('readMethod and readAllMethod emit the async kernel port reads', () {
-    for (final mechanism in PersistenceMechanism.values) {
-      final read = factory.readMethod();
-      expect(read.name, 'read');
-      expect(read.modifier, MethodModifier.async);
-      expect(read.requiredParameters.single.name, 'key');
-      expect(read.body, isNotNull);
+    final read = factory.readMethod();
+    expect(read.name, 'read');
+    expect(read.modifier, MethodModifier.async);
+    expect(read.requiredParameters.single.name, 'key');
+    expect(read.body, isNotNull);
 
-      final readAll = factory.readAllMethod();
-      expect(readAll.name, 'readAll');
-      expect(readAll.modifier, MethodModifier.async);
-      expect(readAll.body, isNotNull);
-    }
+    final readAll = factory.readAllMethod();
+    expect(readAll.name, 'readAll');
+    expect(readAll.modifier, MethodModifier.async);
+    expect(readAll.body, isNotNull);
   });
 
   test('upsertMethod and patchMethod emit the write arms per mechanism', () {
