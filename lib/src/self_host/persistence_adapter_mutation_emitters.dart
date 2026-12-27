@@ -78,7 +78,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   ///
   /// Every arm answers a typed `Result`, never an unhandled throw out of a
   /// method declared `Future<Result<T, AppFailure>>`.
-  Method patchWriteMethod(PersistenceMechanism mechanism) => Method(
+  Method patchWriteMethod(PersistenceMechanism mechanism, String coreVersion) => Method(
     (m) => m
       ..name = 'patch'
       ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
@@ -93,7 +93,7 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'patch'
-            ..type = refer('ZorphyPatch<T>', zorphyAnnotationUrl),
+            ..type = refer('ZorphyPatch<T>', zorphyUrlForKernel(coreVersion)),
         ),
       ])
       ..body = Code(switch (mechanism) {

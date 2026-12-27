@@ -30,6 +30,26 @@ import 'package:pub_semver/pub_semver.dart';
 
 import 'spec_library.dart';
 
+/// The first kernel that re-exports the zorphy annotation surface from its
+/// runtime barrel (dev.68, zuraffa#2621). At or above this version a direct
+/// `zorphy_annotation` import is redundant.
+final Version zorphyAnnotationReexport = Version.parse('8.0.0-dev.68');
+
+/// Whether [coreVersion]'s kernel re-exports the zorphy annotation surface
+/// from its runtime barrel. An unparsable or absent version answers
+/// `false`, reproducing the pre-re-export emission shape rather than
+/// guessing a new surface.
+bool kernelReexportsZorphyAnnotation(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= zorphyAnnotationReexport;
+}
+
 /// The production barrel of the kernel (umbrella over runtime + durable).
 const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
 
