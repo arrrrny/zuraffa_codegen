@@ -103,6 +103,7 @@ abstract final class RepositoryPatterns {
   static Method patch(
     String entityType, {
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) => CodeBuilderFactory.buildMethod(
     name: 'patch',
     returns: ZfaReferences.future(ZfaReferences.result(entityType)),
@@ -115,7 +116,10 @@ abstract final class RepositoryPatterns {
       Parameter(
         (b) => b
           ..name = 'delta'
-          ..type = ZfaReferences.zorphyPatch(entityType),
+          ..type = ZfaReferences.zorphyPatch(
+            entityType,
+            coreVersion: coreVersion,
+          ),
       ),
       Parameter(
         (b) => b
@@ -196,12 +200,13 @@ abstract final class RepositoryPatterns {
   static List<Method> crudMethods(
     String entityType, {
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) => [
     pointRead(entityType, key: key),
     query(entityType),
     watch(entityType),
     save(entityType),
-    patch(entityType, key: key),
+    patch(entityType, key: key, coreVersion: coreVersion),
     compareAndSet(entityType, key: key),
     delete(entityType, key: key),
   ];

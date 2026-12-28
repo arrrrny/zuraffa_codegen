@@ -13,8 +13,8 @@ import '../../support/zuraffa_core_gate.dart';
 ///
 /// The unit suite asserts substrings and `parseString(...).errors.isEmpty` —
 /// syntax, never semantics. This gate writes the emitted Flutter test into a
-/// real Flutter package that resolves `zuraffa_ui`, `zuraffa_ui_testing`,
-/// `zuraffa_core` and `flutter_test`, runs `flutter analyze --fatal-infos`
+/// real Flutter package that resolves `zuraffa_ui`, `zuraffa_core` and
+/// `flutter_test`, runs `flutter analyze --fatal-infos`
 /// under a strict lint set, and then RUNS the suite on a trivial
 /// `UiScreenDocument` + codec registry: a matrix that compiles but cannot
 /// render is the defect this gate exists for (#980). It is skipped (recorded,
@@ -175,12 +175,11 @@ linter:
 
 /// The Flutter host package the emitted test is analyzed and run in.
 ///
-/// `zuraffa_ui` and `zuraffa_ui_testing` share the kernel's version on the v8
-/// line (`8.0.0-dev.N` releases in lockstep), so the checkout's own
-/// `zuraffa_core` version is the declared source for their constraints: a
-/// hard-coded dev pin would analyze the emitted test against a line the rest
-/// of the suite no longer runs. The packages this checkout already resolves
-/// are path overrides.
+/// `zuraffa_ui` shares the kernel's version on the v8 line (`8.0.0-dev.N`
+/// releases in lockstep), so the checkout's own `zuraffa_core` version is the
+/// declared source for its constraint: a hard-coded dev pin would analyze the
+/// emitted test against a line the rest of the suite no longer runs. The
+/// packages this checkout already resolves are path overrides.
 String _pubspec({
   required Directory coreRoot,
   required Directory zorphyAnnotationRoot,
@@ -198,7 +197,6 @@ dependencies:
   zorphy_annotation: ${_constraintOf(zorphyAnnotationRoot)}
   zuraffa_core: ${_constraintOf(coreRoot)}
   zuraffa_ui: ${_constraintOf(coreRoot)}
-  zuraffa_ui_testing: ${_constraintOf(coreRoot)}
 dev_dependencies:
   flutter_test:
     sdk: flutter

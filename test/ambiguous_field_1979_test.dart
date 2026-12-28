@@ -60,6 +60,8 @@ dependencies:
   zuraffa_core: 8.0.0-dev.68
   zorphy_annotation: 3.11.7
   code_builder: ^4.12.0
+dependency_overrides:
+  zuraffa_core: 8.0.0-dev.68
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''

@@ -31,6 +31,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart'
 import 'package:zuraffa_codegen/src/self_host/persistence_file_wal_rows_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_rows_seam_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_wal_corruption_emitters.dart';
+
 import '../core/builder/shared/kernel_barrels.dart';
 
 /// The three persistence mechanisms Layer 3 emits.
@@ -163,17 +164,15 @@ const String zorphyAnnotationUrl =
 
 /// Whether a generated file still needs its own `zorphy_annotation` import
 /// for kernel [coreVersion]: false once the kernel re-exports the zorphy
-/// surface (dev.68+, #2621), where the import would be redundant.
+/// surface (dev.68+, zuraffa_core#564), where the import would be redundant.
 bool zorphyImportRequired(String coreVersion) =>
     !kernelReexportsZorphyAnnotation(coreVersion);
 
 /// The library providing the zorphy entity types for kernel [coreVersion]:
-/// `zuraffa_core` on dev.68+ (it re-exports the zorphy surface, #2621),
-/// else `zorphy_annotation`.
+/// `zuraffa_core` on dev.68+ (it re-exports the zorphy surface), else
+/// `zorphy_annotation`.
 String zorphyUrlForKernel(String coreVersion) =>
-    kernelReexportsZorphyAnnotation(coreVersion)
-        ? zuraffaCoreUrl
-        : zorphyAnnotationUrl;
+    zorphyAnnotationSurfaceUri(coreVersion);
 
 /// The emitted rows module, relative to the emitted package root.
 const String rowsModule = 'lib/src/persistence/persistent_rows.dart';

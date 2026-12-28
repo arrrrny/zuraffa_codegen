@@ -78,7 +78,10 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   ///
   /// Every arm answers a typed `Result`, never an unhandled throw out of a
   /// method declared `Future<Result<T, AppFailure>>`.
-  Method patchWriteMethod(PersistenceMechanism mechanism, String coreVersion) => Method(
+  Method patchWriteMethod(
+    PersistenceMechanism mechanism,
+    String coreVersion,
+  ) => Method(
     (m) => m
       ..name = 'patch'
       ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)

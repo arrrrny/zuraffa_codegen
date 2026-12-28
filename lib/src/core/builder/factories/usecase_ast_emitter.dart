@@ -5,6 +5,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
 import '../../../proof/proof_diagnostic.dart';
+import '../shared/kernel_barrels.dart';
 import '../shared/spec_library.dart';
 import 'durable_usecase_factory.dart';
 import 'usecase_ast_validator.dart';
@@ -76,7 +77,8 @@ final class UseCaseAstEmitter {
     final importUris = <String>{
       if (spec.isDurable) ...<String>[
         'package:zuraffa_core/durable.dart',
-        SpecUrls.zorphyAnnotation,
+        if (!kernelReexportsZorphyAnnotation(spec.coreVersion))
+          SpecUrls.zorphyAnnotation,
       ] else
         'package:zuraffa_core/runtime.dart',
       // `ZfaStore` lives in the durable half; the freshness template reads

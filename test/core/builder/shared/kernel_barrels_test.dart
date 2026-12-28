@@ -247,4 +247,46 @@ void main() {
     expect(kernelRuntimeBarrelUrl, 'package:zuraffa_core/zuraffa_core.dart');
     expect(kernelTestingBarrelUrl, 'package:zuraffa_core/testing.dart');
   });
+
+  group('kernelReexportsZorphyAnnotation', () {
+    test(
+      'is false before the umbrella barrel re-exports the zorphy surface',
+      () {
+        for (final version in <String>[
+          '8.0.0-dev.1',
+          '8.0.0-dev.34',
+          '8.0.0-dev.66',
+          '8.0.0-dev.67',
+        ]) {
+          expect(
+            kernelReexportsZorphyAnnotation(version),
+            isFalse,
+            reason: '$version predates zuraffa_core#564',
+          );
+        }
+      },
+    );
+
+    test('is true from dev.68 on', () {
+      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
+      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.69'), isTrue);
+      expect(kernelReexportsZorphyAnnotation('8.0.0'), isTrue);
+    });
+
+    test('compares prerelease numbers numerically, not lexically', () {
+      // `dev.9` must stay below `dev.68` only if the identifiers compare as
+      // numbers; a string compare would put `dev.9` after `dev.68` and flip
+      // the drop for an older kernel.
+      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.9'), isFalse);
+      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
+    });
+
+    test('an absent or unparsable target keeps the import', () {
+      // Degrading to the shape that already shipped beats guessing a new one:
+      // an unknown kernel must not silently drop an import it may need.
+      expect(kernelReexportsZorphyAnnotation(null), isFalse);
+      expect(kernelReexportsZorphyAnnotation(''), isFalse);
+      expect(kernelReexportsZorphyAnnotation('not-a-version'), isFalse);
+    });
+  });
 }

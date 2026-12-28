@@ -23,6 +23,7 @@ extension StoreBindingDataSourceEmitter on StoreBindingFactory {
     String entityType, {
     bool sync = false,
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) {
     final patchType = '${entityType}Patch';
     return Class(
@@ -63,7 +64,7 @@ extension StoreBindingDataSourceEmitter on StoreBindingFactory {
           query(entityType),
           watch(entityType),
           save(entityType, patchType, sync: sync, key: key),
-          patch(entityType, sync: sync, key: key),
+          patch(entityType, sync: sync, key: key, coreVersion: coreVersion),
           compareAndSet(entityType, key: key),
           _delete(entityType, key: key),
           if (key.composite) _storeKey(key),
