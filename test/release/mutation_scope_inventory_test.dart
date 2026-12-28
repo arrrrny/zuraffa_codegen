@@ -159,7 +159,19 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// (xray_seam_factory, xray_test_client_transport_emitter,
 /// durable_storage_factory) once their mutants were killed, so entry count
 /// 72 -> 69 and the constant follows to 69.
-const int mutationBacklogBudget = 69;
+///
+/// Then to 70 by the #2010 module-size decomposition of
+/// `durable_storage_engine_emitters.dart`: the apply emitters moved into a new
+/// part, `durable_storage_engine_apply_emitters.dart`, which is exempt exactly
+/// like its six sibling emitter parts (parts of the swept
+/// `durable_storage_factory` parent, unswept until killed, #184). Sweeping the
+/// new part alone would double-count the swept parent and break parity with
+/// its six exempt siblings, so it joins the exempt list; the parent sweep
+/// covers the library, so the new part adds no unswept mutants — only the
+/// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
+/// module-size decomposition, with the constant following). Reviewed per
+/// AGENTS.md rule 13.
+const int mutationBacklogBudget = 70;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
