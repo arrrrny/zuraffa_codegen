@@ -56,8 +56,8 @@ void main() {
           'lib/src/testing/zfa_e2e_driver_store.dart',
           'lib/src/testing/zfa_flutter_xray_driver.dart',
           'lib/src/testing/zfa_vm_service_e2e_driver.dart',
+          'lib/src/testing/zfa_widget_e2e_driver.dart',
           'lib/zuraffa_flutter_testing.dart',
-          'test/src/testing/zfa_widget_e2e_driver.dart',
           'test/testing/hydrate_facet_test.dart',
           'test/testing/zfa_e2e_driver_test.dart',
           'test/testing/zfa_flutter_xray_driver_test.dart',
@@ -65,15 +65,16 @@ void main() {
       );
     });
 
-    test('the entrypoint exports the API and the VM backend only (issue 1445 finding 8)', () {
+    test('the entrypoint exports the API, the widget backend and the VM backend (issue 2001)', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
       expect(barrel, contains("export 'src/testing/zfa_e2e_driver.dart';"));
-      // Finding 8: the flutter_test-based widget backend is emitted under
-      // `test/`, outside `lib/`, so the production barrel must NOT re-export
-      // it — otherwise the facade would pull flutter_test into lib/.
+      // Issue 2001: the in-process flutter_test backend is emitted into
+      // lib/src/testing/ and the barrel re-exports it, so the public import
+      // `package:zuraffa_flutter/zuraffa_flutter_testing.dart` yields
+      // `ZfaWidgetE2eDriver` again (the dev.66 re-emit dropped it).
       expect(
         barrel,
-        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+        contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
       );
       expect(
         barrel,
@@ -110,7 +111,7 @@ void main() {
     test('the widget backend takes a WidgetTester and in-process probes', () {
       final widget = emitMap(
         manifest,
-      )['test/src/testing/zfa_widget_e2e_driver.dart']!;
+      )['lib/src/testing/zfa_widget_e2e_driver.dart']!;
       expect(widget, contains('ZfaWidgetE2eDriver('));
       expect(widget, contains('WidgetTester tester'));
       expect(widget, contains('ZfaE2eProbe? probes'));
