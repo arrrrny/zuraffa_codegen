@@ -238,6 +238,10 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     final library = switch (artifact) {
       DiArtifact.zfaContainer => Library((lib) {
         lib.directives.addAll(<Directive>[
+          // `ZorphyEntityBase` and the supervised-intent types are re-exported
+          // by zuraffa_core on the 8.0.0-dev line (the kernel no longer needs
+          // a separate zorphy_annotation import; under dev.68 the extra one is
+          // an `unused_import`, cf. persistence_factory compiles-clean).
           Directive.import(_coreUrl),
           // The adapter/outbox maps are bounded by `ZorphyEntityBase`, which
           // pre-dev.68 kernels do not re-export; on dev.68+ the kernel does,
