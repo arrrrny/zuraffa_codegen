@@ -147,6 +147,13 @@ final class ZuraffaFlutterPackageEmitter {
       // is a regular dependency, not a dev one: a dev dependency is not part
       // of the package a consumer resolves.
       '  vm_service: ^15.4.0',
+      // Issue 2001: the in-process flutter_test backend lives in
+      // lib/src/testing/ and the barrel re-exports it, so the facade's
+      // `lib/` imports `package:flutter_test` — flutter_test is a production
+      // dependency, not a dev one (the dev.63/65 trade-off restored; the
+      // dev.66 re-emit moved the backend under test/ and dropped the export).
+      '  flutter_test:',
+      '    sdk: flutter',
       'dev_dependencies:',
       // Issue 1998: the facade emits Zorphy archetypes, so the generated
       // `*.zorphy.dart` parts come from a ZORPHY build (build_runner + zorphy);
@@ -163,8 +170,6 @@ final class ZuraffaFlutterPackageEmitter {
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).
       '  flutter_lints: ^6.0.0',
-      '  flutter_test:',
-      '    sdk: flutter',
     ]);
     return '${lines.join('\n')}\n';
   }

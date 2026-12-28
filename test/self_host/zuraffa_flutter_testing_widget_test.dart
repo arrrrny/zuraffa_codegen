@@ -5,7 +5,7 @@ import 'zuraffa_flutter_testing_support.dart';
 /// The in-process backend: real tester gestures, contract-keyed tree reads
 /// and frame pumping instead of sleeping.
 void main() {
-  final widget = emitTesting()['test/src/testing/zfa_widget_e2e_driver.dart']!;
+  final widget = emitTesting()['lib/src/testing/zfa_widget_e2e_driver.dart']!;
 
   group('ZfaWidgetE2eDriver', () {
     test('is a channel driver over a WidgetTester', () {
