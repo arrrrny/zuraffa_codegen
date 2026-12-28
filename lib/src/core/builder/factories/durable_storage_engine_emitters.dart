@@ -3,7 +3,7 @@ part of 'durable_storage_factory.dart';
 extension _DurableStorageEngineEmitters on DurableStorageFactory {
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
-    _requireOpenMethod(),
+    if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -14,7 +14,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
-    _applyMethod(),
+    _applyMethod(backend),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
@@ -296,7 +296,7 @@ return content.split('\n');
 '''),
   );
 
-  Method _applyMethod() => Method(
+  Method _applyMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = '_apply'
       ..returns = refer('void')
@@ -306,7 +306,16 @@ return content.split('\n');
         _param('id', 'String'),
         _param('wire', 'Map<String, Object?>'),
       ])
-      ..body = Code('''
+      ..body = Code(
+        backend == DurableStorageBackend.sqlite
+            ? _sqliteApplyBody()
+            : _jsonlApplyBody(),
+      ),
+  );
+
+  /// The full op surface, emitted for the JSONL engine: its replay parses
+  /// `kind`/`op` from the record envelope, so every branch is live there.
+  String _jsonlApplyBody() => '''
 switch (kind) {
   case 'task':
     if (op == 'evict') {
@@ -358,8 +367,41 @@ switch (kind) {
   case 'cursor':
     _cursor = op == 'clear' ? null : wire['cursor']! as String;
 }
-'''),
-  );
+''';
+
+  /// The SQLite op surface: only what [_sqliteReplayBody] passes —
+  /// task/cp/idem/wal upserts, out upsert/deliver, cursor save. A cleared
+  /// cursor is a deleted row (never a 'clear' op), and task evict/status,
+  /// idempotency delete and the outbox previousEntry guard are
+  /// JSONL-replay-only, so they are absent here (zuraffa_codegen#2010).
+  String _sqliteApplyBody() => '''
+switch (kind) {
+  case 'task':
+    final task = zfaDecodeTaskRecord(wire).getOrThrow();
+    _tasks[id] = task;
+    _noteTerminal(task);
+  case 'cp':
+    _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
+  case 'idem':
+    _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
+  case 'wal':
+    _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
+  case 'out':
+    if (op == 'deliver') {
+      _delivered.add(id);
+      final deliveredEntry = _outbox[id];
+      if (deliveredEntry != null) {
+        _dropOutboxKey(deliveredEntry);
+      }
+      return;
+    }
+    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    _outbox[id] = appliedEntry;
+    _delivered.remove(id);
+    _indexOutboxEntry(appliedEntry);
+  case 'cursor':
+    _cursor = wire['cursor']! as String;
+}''';
 
   /// Records [entry]'s `(entityType, keyDigest)` row in the keyed-read index.
   Method _indexOutboxEntryMethod() => Method(
