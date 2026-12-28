@@ -161,10 +161,11 @@ final class ZuraffaFlutterPackageEmitter {
       // output — never emitter-emitted, never hand-written.
       '  build_runner: ^2.16.1',
       '  zorphy: ^3.11.6',
-      // Issue 1445 finding 8: the flutter_test-based WidgetTester backend is
-      // emitted under `test/src/testing/`, outside production `lib/`, so it
-      // never pulls flutter_test into the dependencies above; flutter_test is
-      // a dev dependency for this package's own suite under test/ only.
+      // Issue 2001: the flutter_test-based WidgetTester backend lives in
+      // `lib/src/testing/` — restored from the dev.66 re-emit that moved it
+      // under test/ and dropped the public export — so it is a production
+      // dependency above: flutter_test is paid in `dependencies`, not
+      // `dev_dependencies`.
       //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
