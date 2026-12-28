@@ -21,6 +21,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
+export 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
