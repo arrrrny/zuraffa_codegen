@@ -44,9 +44,6 @@ class PresentationVisualTestEmitter {
             ),
             Directive.import('package:zuraffa_core/durable.dart'),
             Directive.import('package:zuraffa_core/runtime.dart'),
-            Directive.import(
-              'package:zuraffa_ui_testing/zuraffa_ui_testing.dart',
-            ),
             Directive.import('package:zuraffa_ui/zfa.dart'),
             Directive.import(spec.registryImport(packageName: packageName)),
           ])
@@ -145,12 +142,12 @@ class PresentationVisualTestEmitter {
       await _pumpWorkspace(tester, screen);
       for (final contractId in {{REGISTRY}}.codecs.keys) {
         expect(
-          find.byContractId(contractId),
+          _byContractId(contractId),
           findsOneWidget,
           reason: 'contract id "$contractId" is not rendered',
         );
       }
-      tester.expectContractVisible(screen.root.contractId);
+      _expectContractVisible(screen.root.contractId);
     });
 
     testWidgets('every text node exposes its text to the screen reader', (
@@ -162,7 +159,7 @@ class PresentationVisualTestEmitter {
       expect(texts, isNotEmpty);
       for (final entry in texts.entries) {
         final rendered = find.descendant(
-          of: find.byContractId(entry.key),
+          of: _byContractId(entry.key),
           matching: find.text(entry.value),
         );
         expect(
@@ -184,9 +181,9 @@ class PresentationVisualTestEmitter {
       await _pumpWorkspace(tester, screen, textDirection: TextDirection.rtl);
       expect(tester.takeException(), isNull);
       for (final contractId in {{REGISTRY}}.codecs.keys) {
-        expect(find.byContractId(contractId), findsOneWidget);
+        expect(_byContractId(contractId), findsOneWidget);
       }
-      tester.expectContractVisible(screen.root.contractId);
+      _expectContractVisible(screen.root.contractId);
     });
 
     testWidgets('renders at {{TEXT_SCALE}}x text scale without overflow', (
@@ -196,9 +193,9 @@ class PresentationVisualTestEmitter {
       await _pumpWorkspace(tester, screen, textScale: {{TEXT_SCALE}});
       expect(tester.takeException(), isNull);
       for (final contractId in {{REGISTRY}}.codecs.keys) {
-        expect(find.byContractId(contractId), findsOneWidget);
+        expect(_byContractId(contractId), findsOneWidget);
       }
-      tester.expectContractVisible(screen.root.contractId);
+      _expectContractVisible(screen.root.contractId);
     });
 
     testWidgets('the first layout settles within {{FRAME_BUDGET}} frames', (
