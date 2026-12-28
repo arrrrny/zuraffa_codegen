@@ -63,6 +63,7 @@ void main() {
             fanOut: fanOut,
           ),
         ],
+        coreVersion: zuraffaCoreVersion(),
       ),
     );
 

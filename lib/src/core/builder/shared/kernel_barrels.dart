@@ -224,6 +224,50 @@ bool virtualClockLivesInRuntime(String coreVersion) {
       parsed >= virtualClockReturnedToRuntime;
 }
 
+/// The first kernel release that re-exports the `zorphy_annotation` surface
+/// from its umbrella barrel (zuraffa_core#564).
+///
+/// Through this release the aggregate facade (`package:zuraffa_core/zuraffa_core.dart`)
+/// re-exports the zorphy annotations, so a generated file that names an
+/// annotation needs no explicit `package:zorphy_annotation/...` import — the
+/// redundant import PR #1915 removes for controller/state presentation files
+/// applies to every emitter that threads the consumer's locked core version.
+final Version kernelReexportsZorphyAnnotationFrom = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.68',
+);
+
+/// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
+/// from its umbrella barrel, making an explicit annotation import redundant.
+///
+/// An absent (`null`) or unparsable target answers `false`: the import stays,
+/// which is the shape that compiled before the reexport and cannot lose a
+/// symbol. That is the same degradation [proofMachineryLivesInTesting] makes.
+bool kernelReexportsZorphyAnnotation(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= kernelReexportsZorphyAnnotationFrom;
+}
+
+/// The URI the `zorphy_annotation` symbols are imported from and referenced by
+/// for [coreVersion]: the umbrella barrel once it re-exports the zorphy surface
+/// (dev.68+, zuraffa_core#564), else the annotation package itself.
+///
+/// Emitters resolve every annotation reference and its import through this so
+/// the redundant `package:zorphy_annotation/...` import cannot come back via
+/// `CodeBuilderFactory`'s allocator — which re-emits a reference's own URI.
+String zorphyAnnotationSurfaceUri(String? coreVersion) =>
+    kernelReexportsZorphyAnnotation(coreVersion)
+    ? SpecUrls.zuraffaCore
+    : SpecUrls.zorphyAnnotation;
+
 /// The barrels a generated file targeting [coreVersion] imports for [proofReference],
 /// in the order an import sorter expects.
 ///

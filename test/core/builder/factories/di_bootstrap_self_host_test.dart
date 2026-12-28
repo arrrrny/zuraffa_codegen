@@ -484,16 +484,14 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// `ZfaContainer` DI & bootstrap artifact (ZCG-011).
 final class ZfaContainer {
   ZfaContainer({
-    required ZfaTypeRegistry registry,
+    required ZfaTypeRegistry this.registry,
     required ZfaStore? store,
-    required ZfaOutboxStorage outboxStorage,
-    required ZfaReactionBus reactionBus,
-    ZfaContainer? parent,
-  }) : registry = registry,
-       _store = store,
-       outboxStorage = outboxStorage,
-       reactionBus = reactionBus,
-       parent = parent;
+    required ZfaOutboxStorage this.outboxStorage,
+    required ZfaReactionBus this.reactionBus,
+    ZfaContainer? this.parent,
+  }) {
+    _store = store;
+  }
 
   /// A profile-scoped child: resolves everything [parent] holds
   /// and registers into its own overlay, so one profile's
@@ -542,7 +540,7 @@ final class ZfaContainer {
     return _store ?? parent?.store;
   }
 
-  void set store(ZfaStore? value) {
+  set store(ZfaStore? value) {
     _store = value;
   }
 
@@ -1802,8 +1800,7 @@ final class ZfaStartupReport {
 const String _bootstrapRunScript = r'''
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 
@@ -2039,8 +2036,7 @@ Future<void> main() async {
 const String _deadLetterDriverScript = r'''
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 

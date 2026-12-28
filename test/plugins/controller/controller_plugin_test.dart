@@ -6,6 +6,8 @@ import 'package:code_builder/code_builder.dart'
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/vpc_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 
@@ -456,6 +458,69 @@ void main() {
       expect(base.types, hasLength(3));
     });
   });
+
+  group(
+    'ControllerPlugin — import shape follows the target kernel (issue #1915)',
+    () {
+      /// A make context rooted at a consumer whose `pubspec.lock` resolves
+      /// `zuraffa_core` to [coreVersion] — the shape `make_runner.dart` builds.
+      GenerationContext contextLockedTo(String coreVersion) {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            'pubspec.lock',
+            'packages:\n'
+                '  zuraffa_core:\n'
+                '    dependency: "direct main"\n'
+                '    description:\n'
+                '      name: zuraffa_core\n'
+                '    source: hosted\n'
+                '    version: "$coreVersion"\n',
+          );
+        return GenerationContext.create(fileSystem: fs);
+      }
+
+      test(
+        'drops the redundant zorphy import when the lock resolves dev.68+',
+        () async {
+          final plan = await ControllerPlugin(feature: feature)
+              .plan(contextLockedTo('8.0.0-dev.68'));
+          expect(plan.operations, hasLength(1));
+          final content = plan.operations.single.content!;
+          expect(
+            content,
+            isNot(
+              contains(
+                "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+              ),
+            ),
+            reason:
+                'zuraffa_core dev.68+ re-exports the zorphy surface from the '
+                'runtime barrel, so the direct import is redundant '
+                '(arrrrny/zuraffa_codegen#1915)',
+          );
+          expect(
+            content,
+            contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          );
+        },
+      );
+
+      test(
+        'keeps the direct zorphy import when the lock resolves dev.67',
+        () async {
+          final plan = await ControllerPlugin(feature: feature)
+              .plan(contextLockedTo('8.0.0-dev.67'));
+          final content = plan.operations.single.content!;
+          expect(
+            content,
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          );
+        },
+      );
+    },
+  );
 }
 
 /// Collects every `catch` clause in an emitted compilation unit so a test can

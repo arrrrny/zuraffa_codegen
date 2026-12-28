@@ -284,7 +284,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
   /// pre-#1878 single file (zuraffa_codegen#1866).
   Library _bootstrapSingleLibrary(DiBootstrapSpec spec, String coreVersion) =>
       Library((lib) {
-        lib.directives.addAll(_imports(spec));
+        lib.directives.addAll(_imports(spec, coreVersion));
         lib.body.addAll(<Spec>[
           _buildSingleClass(spec, coreVersion),
           if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),

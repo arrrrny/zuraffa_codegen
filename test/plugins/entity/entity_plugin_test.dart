@@ -955,6 +955,78 @@ void main() {
       );
     });
   });
+  group('EntityPlugin — zorphy_annotation gate (issue #1988)', () {
+    test('drops the annotation import when the locked core re-exports it '
+        '(dev.68)', () async {
+      final root = Directory.systemTemp.createTempSync('zcg_entity_gate_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      _write(root, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        root,
+        'pubspec.lock',
+        'packages:\n'
+            '  zuraffa_core:\n'
+            '    dependency: "direct main"\n'
+            '    version: "8.0.0-dev.68"\n'
+            'version: 1\n',
+      );
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'User',
+            principalKey: ['id'],
+            fields: const [
+              PatternField(name: 'id', type: 'String'),
+              PatternField(name: 'name', type: 'String'),
+            ],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(contextAt(root.path)))
+          .operations
+          .first
+          .content!;
+      expect(
+        content,
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+      );
+    });
+
+    test('keeps the annotation import below the reexport (dev.67)', () async {
+      final root = Directory.systemTemp.createTempSync('zcg_entity_gate_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      _write(root, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        root,
+        'pubspec.lock',
+        'packages:\n'
+            '  zuraffa_core:\n'
+            '    dependency: "direct main"\n'
+            '    version: "8.0.0-dev.67"\n'
+            'version: 1\n',
+      );
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'User',
+            principalKey: ['id'],
+            fields: const [
+              PatternField(name: 'id', type: 'String'),
+              PatternField(name: 'name', type: 'String'),
+            ],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(contextAt(root.path)))
+          .operations
+          .first
+          .content!;
+      expect(
+        content,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
+    });
+  });
 }
 
 void _write(Directory root, String path, String content) {

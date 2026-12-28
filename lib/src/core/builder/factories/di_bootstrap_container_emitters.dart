@@ -82,24 +82,40 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         Constructor(
           (c) => c
             ..optionalParameters.addAll(<Parameter>[
-              _namedParam('registry', 'ZfaTypeRegistry'),
+              Parameter(
+                (p) => p
+                  ..name = 'registry'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaTypeRegistry')
+                  ..toThis = true,
+              ),
               _namedParam('store', 'ZfaStore?'),
-              _namedParam('outboxStorage', 'ZfaOutboxStorage'),
-              _namedParam('reactionBus', 'ZfaReactionBus'),
+              Parameter(
+                (p) => p
+                  ..name = 'outboxStorage'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaOutboxStorage')
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'reactionBus'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaReactionBus')
+                  ..toThis = true,
+              ),
               Parameter(
                 (p) => p
                   ..name = 'parent'
                   ..named = true
-                  ..type = refer('ZfaContainer?'),
+                  ..type = refer('ZfaContainer?')
+                  ..toThis = true,
               ),
             ])
-            ..initializers.addAll(<Code>[
-              refer('registry').assign(refer('registry')).code,
-              refer('_store').assign(refer('store')).code,
-              refer('outboxStorage').assign(refer('outboxStorage')).code,
-              refer('reactionBus').assign(refer('reactionBus')).code,
-              refer('parent').assign(refer('parent')).code,
-            ]),
+            ..body = const Code('_store = store;'),
         ),
       )
       ..constructors.add(
@@ -161,7 +177,6 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
     (m) => m
       ..name = 'store'
       ..type = MethodType.setter
-      ..returns = refer('void')
       ..requiredParameters.add(_param('value', 'ZfaStore?'))
       ..body = const Code('_store = value;'),
   );

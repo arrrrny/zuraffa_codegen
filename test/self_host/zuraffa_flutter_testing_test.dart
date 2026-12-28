@@ -329,7 +329,19 @@ void main() {
         expect(xray, contains("startsWith('zfa:')"));
         expect(xray, contains("startsWith('zfa.')"));
         expect(xray, contains("substring('zfa:'.length)"));
-        expect(xray, contains("substring('zfa.'.length)"));
+        // #1926: the 'zfa.' prefix is preserved in its canonical dotted form,
+        // not stripped — the unconditional strip was the #1926 bug, enforced
+        // in the sibling suite. Assert the preserving branch and its absence
+        // of the strip rather than the stale pre-#1926 expectation.
+        final flatXray = xray.replaceAll(RegExp(r'\s+'), ' ');
+        expect(
+          flatXray,
+          contains(r"if (value.startsWith('zfa.')) { return value; }"),
+        );
+        expect(
+          flatXray,
+          isNot(contains(r"return value.substring('zfa.'.length);")),
+        );
       });
     });
   });

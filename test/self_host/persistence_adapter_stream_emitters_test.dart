@@ -8,9 +8,9 @@ void main() {
   const factory = PersistenceFactory();
 
   test('each stream member names its kernel port method', () {
-    expect(factory.queryMethod().name, 'query');
-    expect(factory.snapshotMethod().name, '_snapshot');
-    expect(factory.watchMethod().name, 'watch');
+    expect(factory.queryMethod('8.0.0-dev.67').name, 'query');
+    expect(factory.snapshotMethod('8.0.0-dev.67').name, '_snapshot');
+    expect(factory.watchMethod('8.0.0-dev.67').name, 'watch');
     expect(
       factory.watchQueryMethod(PersistenceMechanism.fileWal).name,
       'watchQuery',
