@@ -1,3 +1,9 @@
+## [8.0.0-dev.69] - 2026-12-28
+
+### Changed
+
+- Release-prep: zuraffa_core ^8.0.0-dev.69, zuraffa_ci ^1.5.12, zuraffa_mutation_gate ^0.20.1, zuraffa_mutation_test ^2.0.8, zorphy/zorphy_annotation ^3.11.7.
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added

@@ -178,21 +178,22 @@ Class _routeInformationProviderClass() => Class(
             ),
           ])
           ..initializers.addAll([
-            refer('_current').assign(
-              refer('RouteInformation').newInstance([], {
-                'uri': refer('Uri')
-                    .property('tryParse')
-                    .call([refer('initialLocation')])
-                    .ifNullThen(refer('Uri').call([])),
-              }),
-            ).code,
-            refer('_notifier').assign(
-              refer('ValueNotifier').newInstance(
-                [literal(0)],
-                {},
-                [refer('int')],
-              ),
-            ).code,
+            refer('_current')
+                .assign(
+                  refer('RouteInformation').newInstance([], {
+                    'uri': refer('Uri')
+                        .property('tryParse')
+                        .call([refer('initialLocation')])
+                        .ifNullThen(refer('Uri').call([])),
+                  }),
+                )
+                .code,
+            refer('_notifier')
+                .assign(
+                  refer('ValueNotifier')
+                      .newInstance([literal(0)], {}, [refer('int')]),
+                )
+                .code,
             refer('_epochSource').assign(refer('epochSource')).code,
           ])
           ..docs.addAll([
