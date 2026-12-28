@@ -90,7 +90,11 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
-    _mutableField('_lockReleased', 'bool', 'false'),
+    // JSONL-only: the only reader is the jsonl `_requireOpen` guard, which the
+    // #2010 split made jsonl-only, so emitting it on the SQLite facade left an
+    // unused field that failed the compiles-clean --fatal-infos gate.
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
     _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
@@ -439,7 +443,6 @@ try {
     try {
       await _lockHandle.close();
     } finally {
-      _lockReleased = true;
       await _releaseOwner(_lockFile, _ownerSocket);
     }
   }
