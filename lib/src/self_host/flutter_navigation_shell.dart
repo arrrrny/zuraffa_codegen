@@ -148,11 +148,21 @@ Class _routeInformationProviderClass() => Class(
       '/// The engine owns the provider (a `RouterConfig` asserts the',
       '/// provider and the parser are present together), and an OS intent',
       '/// pushes a location in through [setRouteInformation].',
+      '///',
+      '/// [routerReportsNewRouteInformation] is how the router echoes its own',
+      '/// current configuration back. Echoing the same route with no delegate',
+      '/// change used to notify on every re-report, which made the router',
+      '/// reprocess and re-report forever and never idle the frame queue',
+      '/// (issue #1969: `pumpAndSettle` timed out). Sustained repeats of the',
+      '/// same route with no intervening delegate notify are applied silently,',
+      '/// while the first few bootstrap reports and every report after a',
+      '/// delegate change still notify, so real navigation and tab shells are',
+      '/// unaffected.',
     ])
     ..constructors.add(
       Constructor(
         (c) => c
-          ..optionalParameters.add(
+          ..optionalParameters.addAll([
             Parameter(
               (p) => p
                 ..name = 'initialLocation'
@@ -160,41 +170,63 @@ Class _routeInformationProviderClass() => Class(
                 ..required = true
                 ..type = refer('String'),
             ),
-          )
-          ..initializers.add(
-            refer('_value')
+            Parameter(
+              (p) => p
+                ..name = 'epochSource'
+                ..named = true
+                ..type = navNullable(navType('int Function()')),
+            ),
+          ])
+          ..initializers.addAll([
+            refer('_current')
                 .assign(
-                  refer('ValueNotifier').newInstance(
-                    [
-                      refer('RouteInformation').newInstance([], {
-                        'uri': refer('Uri')
-                            .property('tryParse')
-                            .call([refer('initialLocation')])
-                            .ifNullThen(refer('Uri').call([])),
-                      }),
-                    ],
-                    {},
-                    [refer('RouteInformation')],
-                  ),
+                  refer('RouteInformation').newInstance([], {
+                    'uri': refer('Uri')
+                        .property('tryParse')
+                        .call([refer('initialLocation')])
+                        .ifNullThen(refer('Uri').call([])),
+                  }),
                 )
                 .code,
-          )
+            refer('_notifier')
+                .assign(
+                  refer('ValueNotifier')
+                      .newInstance([literal(0)], {}, [refer('int')]),
+                )
+                .code,
+          ])
+          ..body = Code('_epochSource = epochSource;')
           ..docs.addAll([
             '/// Creates the provider, booting on [initialLocation].',
           ]),
       ),
     )
-    ..fields.add(
+    ..fields.addAll([
+      navField('_current', navType('RouteInformation'), finalField: false),
+      navField('_notifier', navType('ValueNotifier', [navType('int')])),
       navField(
-        '_value',
-        navType('ValueNotifier', [navType('RouteInformation')]),
+        '_epochSource',
+        navNullable(navType('int Function()')),
+        finalField: false,
       ),
-    )
+      navField('_lastEpoch', navNullable(navType('int')), finalField: false),
+      navField(
+        '_lastReported',
+        navNullable(navType('RouteInformation')),
+        finalField: false,
+      ),
+      navField(
+        '_sameRun',
+        refer('int'),
+        assignment: const Code('0'),
+        finalField: false,
+      ),
+    ])
     ..methods.addAll([
       navGetter(
         'value',
         navType('RouteInformation'),
-        const Code('return _value.value;'),
+        const Code('return _current;'),
         override: true,
       ),
       navMethod(
@@ -202,20 +234,26 @@ Class _routeInformationProviderClass() => Class(
         returns: refer('void'),
         required: [navParam('listener', navFlutter('VoidCallback'))],
         override: true,
-        body: const Code('_value.addListener(listener);'),
+        body: const Code('_notifier.addListener(listener);'),
       ),
       navMethod(
         'removeListener',
         returns: refer('void'),
         required: [navParam('listener', navFlutter('VoidCallback'))],
         override: true,
-        body: const Code('_value.removeListener(listener);'),
+        body: const Code('_notifier.removeListener(listener);'),
       ),
       navMethod(
         'setRouteInformation',
         returns: refer('void'),
         required: [navParam('routeInformation', navType('RouteInformation'))],
-        body: const Code('_value.value = routeInformation;'),
+        body: const Code(
+          '_current = routeInformation;\n'
+          '_notifier.value++;\n'
+          '_lastReported = routeInformation;\n'
+          '_lastEpoch = _epochSource?.call();\n'
+          '_sameRun = 0;',
+        ),
         docs: ['/// Pushes an OS location into the router.'],
       ),
       navMethod(
@@ -234,12 +272,39 @@ Class _routeInformationProviderClass() => Class(
           ),
         ],
         override: true,
-        body: const Code('_value.value = routeInformation;'),
+        body: const Code(
+          'final last = _lastReported;\n'
+          'final epochSource = _epochSource;\n'
+          'final redundant = last != null &&\n'
+          '    last.uri == routeInformation.uri &&\n'
+          '    last.uri.query == routeInformation.uri.query &&\n'
+          '    last.state == routeInformation.state &&\n'
+          '    epochSource != null &&\n'
+          '    epochSource() == _lastEpoch;\n'
+          'if (redundant) {\n'
+          '  _sameRun++;\n'
+          '  if (_sameRun > 3) {\n'
+          '    // Sustained re-report of the same route with no delegate change: '
+          'the #1969 loop.\n'
+          '    // Apply the value silently (no notify/reprocess) to break the\n'
+          '    // never-idle frame queue; real navigation and tab shells notify\n'
+          '    // on their bootstrap and post-commit reports.\n'
+          '    _current = routeInformation;\n'
+          '    return;\n'
+          '  }\n'
+          '} else {\n'
+          '  _sameRun = 1;\n'
+          '}\n'
+          '_current = routeInformation;\n'
+          '_notifier.value++;\n'
+          '_lastReported = routeInformation;\n'
+          '_lastEpoch = _epochSource?.call();',
+        ),
       ),
       navMethod(
         'dispose',
         returns: refer('void'),
-        body: const Code('_value.dispose();'),
+        body: const Code('_notifier.dispose();'),
         docs: ['/// Releases the wrapped value notifier.'],
       ),
     ]),
@@ -267,6 +332,7 @@ Class _appRouterClass() => Class(
               'routerConfig = RouterConfig<ZfaRouteState>(\n'
               '  routeInformationProvider: ZfaRouteInformationProvider(\n'
               '    initialLocation: routerDelegate.currentState.location,\n'
+              '    epochSource: () => routerDelegate.reportEpoch,\n'
               '  ),\n'
               '  routeInformationParser: routeInformationParser,\n'
               '  routerDelegate: routerDelegate,\n'

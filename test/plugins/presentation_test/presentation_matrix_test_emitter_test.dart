@@ -34,13 +34,10 @@ void main() {
         source,
         contains("import 'package:flutter_test/flutter_test.dart';"),
       );
-      expect(
-        source,
-        contains(
-          "import 'package:zuraffa_ui_testing/zuraffa_ui_testing.dart';",
-        ),
-      );
       expect(source, contains("import 'package:zuraffa_ui/zfa.dart';"));
+      expect(source, isNot(contains('package:zuraffa_ui_testing/')));
+      expect(source, contains('Finder _byContractId(String contractId)'));
+      expect(source, contains('Future<void> _pumpUiScreen('));
     });
 
     test('crosses every axis: 48 cells for the defaults', () {

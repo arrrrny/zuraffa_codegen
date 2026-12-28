@@ -115,6 +115,36 @@ class GenerationContext {
     }
   }
 
+  /// The `zuraffa_core` version this session's consumer resolves from its
+  /// `pubspec.lock`, or `null` when the lock is absent, unreadable, or does not
+  /// name the kernel.
+  ///
+  /// Read through [fileSystem] so an in-memory session sees the same document a
+  /// real checkout does. Presentation emitters gate their imports on it: from
+  /// the release that re-exports the zorphy annotation surface, importing
+  /// `zuraffa_core` alone is sufficient and the direct `zorphy_annotation`
+  /// import is redundant (arrrrny/zuraffa_codegen#1915).
+  String? get lockedCoreVersion {
+    final files = fileSystem;
+    if (!files.existsSync('pubspec.lock')) return null;
+    try {
+      final document = loadYaml(files.readSync('pubspec.lock'));
+      if (document is! YamlMap) return null;
+      final packages = document['packages'];
+      if (packages is! YamlMap) return null;
+      final entry = packages['zuraffa_core'];
+      if (entry is! YamlMap) return null;
+      final version = entry['version'];
+      return version is String && version.trim().isNotEmpty
+          ? version.trim()
+          : null;
+    } on Exception {
+      // An unreadable or malformed lock reads as "no locked version", which
+      // emitters degrade on the same way an unparsable version does.
+      return null;
+    }
+  }
+
   /// The `name:` [pubspec] declares, or `null`.
   static String? packageNameOf(YamlMap? pubspec) {
     final name = pubspec?['name'];

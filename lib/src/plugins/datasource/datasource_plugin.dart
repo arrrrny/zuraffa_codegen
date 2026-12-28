@@ -44,6 +44,7 @@ class DataSourcePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
       for (final spec in dataSources)
         FileOperation.create(
@@ -51,7 +52,11 @@ class DataSourcePlugin extends ZuraffaCodegenPlugin {
               'lib/src/data/datasources/'
               '${snakeCase('${spec.mechanism}${spec.entityType}DataSource')}.dart',
           content: CodeBuilderFactory.emit(
-            RepositoryFactory.dataSource(spec.entityType, spec.mechanism),
+            RepositoryFactory.dataSource(
+              spec.entityType,
+              spec.mechanism,
+              coreVersion: coreVersion,
+            ),
           ),
         ),
     ];

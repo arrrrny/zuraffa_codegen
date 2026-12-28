@@ -120,6 +120,7 @@ void main() {
 
 import 'dart:async';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Persistent `InMemoryStoreDataSource<T>` adapter (Layer 3 / ZCG-011).
@@ -1843,7 +1844,7 @@ Future<void> watcherFailureIsolated() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: zuraffaCoreVersion() ?? '8.0.0-dev.3',
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
@@ -1915,7 +1916,7 @@ Future<void> watcherFailureIsolated() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: zuraffaCoreVersion() ?? '8.0.0-dev.3',
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);

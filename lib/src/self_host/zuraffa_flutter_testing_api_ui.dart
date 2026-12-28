@@ -23,7 +23,7 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
         annotations: ['override'],
         body: r'''
     final answer = _answer('tree', await _driver.call('tree'));
-    final node = ZfaE2eNode.fromJson(answer['tree'], fallbackId: 'root');
+    final node = ZfaE2eWireCodec.decodeNode(answer['tree'], fallbackId: 'root');
     return _lastTree = node;''',
       ),
       _method(
@@ -35,7 +35,7 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
         body: r'''
     final previous = before ?? _lastTree;
     final current = await tree();
-    return ZfaE2eTreeDiff.between(previous ?? current, current);''',
+    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);''',
       ),
       _method(
         'waitFor',
@@ -254,13 +254,6 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
     ],
   );
 
-  Method _numberHelper() => _method(
-    '_number',
-    returns: 'double',
-    required: [_positional('value', 'Object?')],
-    body: '    return value is num ? value.toDouble() : 0;',
-  );
-
   Method _textOfHelper() => _method(
     '_textOf',
     returns: 'String?',
@@ -291,56 +284,5 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
               if (item is String) item,
           ]
         : const <String>[];''',
-  );
-
-  Method _sameNodeHelper() => _method(
-    '_sameZfaE2eNode',
-    returns: 'bool',
-    required: [_positional('a', 'ZfaE2eNode'), _positional('b', 'ZfaE2eNode')],
-    // Issue 1445 finding 4: the old `_signature` concatenated the fields with
-    // `|`, so `text: 'a|b', value: 'c'` and `text: 'a', value: 'b|c'` hashed
-    // to the same string and `ZfaE2eTreeDiff.between` reported no change.
-    // Compare the fields structurally instead: text/value/enabled/visible by
-    // value (containers recursively), bounds by rectangle, children recursively.
-    body: r'''
-  bool sameValue(Object? a, Object? b) {
-    if (a is List<Object?> && b is List<Object?>) {
-      if (a.length != b.length) return false;
-      for (var i = 0; i < a.length; i++) {
-        if (!sameValue(a[i], b[i])) return false;
-      }
-      return true;
-    }
-    if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
-      if (a.length != b.length) return false;
-      for (final key in a.keys) {
-        if (!b.containsKey(key) || !sameValue(a[key], b[key])) return false;
-      }
-      return true;
-    }
-    return a == b;
-  }
-
-  bool sameRect(ZfaE2eRect? a, ZfaE2eRect? b) {
-    if (identical(a, b)) return true;
-    if (a == null || b == null) return a == b;
-    return a.left == b.left &&
-        a.top == b.top &&
-        a.width == b.width &&
-        a.height == b.height;
-  }
-
-  if (a.contractId != b.contractId) return false;
-  if (!sameValue(a.text, b.text)) return false;
-  if (!sameValue(a.value, b.value)) return false;
-  if (a.enabled != b.enabled) return false;
-  if (a.visible != b.visible) return false;
-  if (!sameRect(a.bounds, b.bounds)) return false;
-  if (a.children.length != b.children.length) return false;
-  for (var i = 0; i < a.children.length; i++) {
-    if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;
-  }
-  return true;
-''',
   );
 }

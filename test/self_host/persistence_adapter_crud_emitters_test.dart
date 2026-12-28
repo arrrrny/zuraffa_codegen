@@ -44,7 +44,7 @@ void main() {
   test('adapterConstructor: in-memory takes the store and descriptor and no '
       'durable members', () {
     final source = _renderConstructor(
-      factory.adapterConstructor(PersistenceMechanism.inMemory),
+      factory.adapterConstructor(PersistenceMechanism.inMemory, '8.0.0-dev.67'),
     );
     expect(source, contains('ZfaStore store'));
     expect(source, contains('ZorphyEntityDescriptor<T> descriptor'));
@@ -60,7 +60,9 @@ void main() {
       PersistenceMechanism.sqlite,
       PersistenceMechanism.fileWal,
     ]) {
-      final source = _renderConstructor(factory.adapterConstructor(mechanism));
+      final source = _renderConstructor(
+        factory.adapterConstructor(mechanism, '8.0.0-dev.67'),
+      );
       expect(
         source,
         contains('required PersistentStoreRows rows'),
@@ -175,7 +177,7 @@ void main() {
   });
 
   test('descriptorGetter returns the stored descriptor and overrides', () {
-    final source = _renderMethod(factory.descriptorGetter());
+    final source = _renderMethod(factory.descriptorGetter('8.0.0-dev.67'));
     expect(source, contains('ZorphyEntityDescriptor<T> get descriptor'));
     expect(source, contains('@override'));
     expect(source, contains('return _descriptor;'));
@@ -206,8 +208,8 @@ void main() {
         reason: '${mechanism.name}: upsert must ride the mutation write arm',
       );
       expect(
-        _renderMethod(factory.patchMethod(mechanism)),
-        _renderMethod(factory.patchWriteMethod(mechanism)),
+        _renderMethod(factory.patchMethod(mechanism, '8.0.0-dev.67')),
+        _renderMethod(factory.patchWriteMethod(mechanism, '8.0.0-dev.67')),
         reason: '${mechanism.name}: patch must ride the mutation write arm',
       );
     }

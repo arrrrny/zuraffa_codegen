@@ -21,6 +21,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
@@ -110,7 +111,11 @@ class StatePlugin extends ZuraffaCodegenPlugin {
       outputRoot: outputRoot,
       intents: intents,
     );
-    final files = buildFiles(feature, directory: featureDirectory(feature));
+    final files = buildFiles(
+      feature,
+      directory: featureDirectory(feature),
+      coreVersion: context.lockedCoreVersion,
+    );
     return GenerationPlan(
       operations: [
         for (final entry in files.entries)
@@ -209,26 +214,34 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   static String featureDirectory(VpcFeature feature) => feature.directory;
 
   /// Emits the domain-state class as a standalone compilation unit.
-  String emitDomainState(VpcFeature feature, {String? directory}) =>
-      CodeBuilderFactory.emit(
-        libraryOf(
-          [domainStateClass(feature)],
-          feature,
-          directory: directory,
-          part: zorphyPartOf(domainStateFile(feature)),
-        ),
-      );
+  String emitDomainState(
+    VpcFeature feature, {
+    String? directory,
+    String? coreVersion,
+  }) => CodeBuilderFactory.emit(
+    libraryOf(
+      [domainStateClass(feature)],
+      feature,
+      directory: directory,
+      part: zorphyPartOf(domainStateFile(feature)),
+      coreVersion: coreVersion,
+    ),
+  );
 
   /// Emits the UI-state class as a standalone compilation unit.
-  String emitUiState(VpcFeature feature, {String? directory}) =>
-      CodeBuilderFactory.emit(
-        libraryOf(
-          [uiStateClass(feature)],
-          feature,
-          directory: directory,
-          part: zorphyPartOf(uiStateFile(feature)),
-        ),
-      );
+  String emitUiState(
+    VpcFeature feature, {
+    String? directory,
+    String? coreVersion,
+  }) => CodeBuilderFactory.emit(
+    libraryOf(
+      [uiStateClass(feature)],
+      feature,
+      directory: directory,
+      part: zorphyPartOf(uiStateFile(feature)),
+      coreVersion: coreVersion,
+    ),
+  );
 
   /// The domain-state spec file name under the feature directory.
   static String domainStateFile(VpcFeature feature) =>
@@ -252,10 +265,13 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// The pair names only Layer-1 symbols: the kernel surface
   /// (`ZfaFeatureState`, `AsyncSlice`, `AsyncSliceReady`) comes from
   /// `zuraffa_core`, and the zorphy annotations (`@ZorphyState`,
-  /// `ZorphyPatch`) from `zorphy_annotation` — `zuraffa_core` does not
-  /// re-export them. The Layer-3 `zuraffa` umbrella is reserved for emitted
-  /// code that names Layer-3 symbols, so a pure-kernel consumer never has to
-  /// take it as a runtime dependency (arrrrny/zuraffa_codegen#775).
+  /// `ZorphyPatch`) from `zorphy_annotation`. The runtime barrel re-exports
+  /// the zorphy surface from dev.68 (zuraffa_core#564), where the direct
+  /// import is redundant and omitted; older targets keep the explicit import
+  /// (arrrrny/zuraffa_codegen#1915). The Layer-3 `zuraffa` umbrella is
+  /// reserved for emitted code that names Layer-3 symbols, so a pure-kernel
+  /// consumer never has to take it as a runtime dependency
+  /// (arrrrny/zuraffa_codegen#775).
   ///
   /// The entity's own library is imported because both state roots name
   /// [feature]'s entity (arrrrny/zuraffa_codegen#509).
@@ -268,6 +284,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     VpcFeature feature, {
     String? directory,
     required String part,
+    String? coreVersion,
   }) {
     final entityLibrary = p.posix.relative(
       entityPath ?? defaultEntityPath(feature.entity),
@@ -277,7 +294,9 @@ class StatePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffaCore),
-          Directive.import(SpecUrls.zorphyAnnotation),
+          if (!(coreVersion != null &&
+              kernelReexportsZorphyAnnotation(coreVersion)))
+            Directive.import(SpecUrls.zorphyAnnotation),
           Directive.import(entityLibrary),
           Directive.part(part),
         ])
@@ -290,14 +309,17 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   Map<String, String> buildFiles(
     VpcFeature feature, {
     required String directory,
+    String? coreVersion,
   }) => {
     '$directory/${domainStateFile(feature)}': emitDomainState(
       feature,
       directory: directory,
+      coreVersion: coreVersion,
     ),
     '$directory/${uiStateFile(feature)}': emitUiState(
       feature,
       directory: directory,
+      coreVersion: coreVersion,
     ),
   };
 

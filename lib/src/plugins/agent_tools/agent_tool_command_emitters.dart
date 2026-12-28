@@ -7,7 +7,10 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([
+          if (!kernelReexportsZorphyAnnotation(coreVersion))
+            Directive.import(SpecUrls.zorphyAnnotation),
+        ])
         ..body.addAll([
           Class(
             (c) => c
@@ -151,9 +154,10 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
   /// The `@ZorphyIntent` command library for [tool].
   Library intentLibrary(AgentToolSpec tool) {
     final stem = p.basenameWithoutExtension(tool.intentPath);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(Directive.import(annotationUri))
         ..directives.add(Directive.part('$stem.zorphy.dart'))
         ..body.add(
           Class(
@@ -163,7 +167,7 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
               ..annotations.add(
                 refer(
                   'ZorphyIntent',
-                  SpecUrls.zorphyAnnotation,
+                  annotationUri,
                 ).call(const [], {'replaySafe': literalBool(tool.replaySafe)}),
               )
               ..methods.addAll([
