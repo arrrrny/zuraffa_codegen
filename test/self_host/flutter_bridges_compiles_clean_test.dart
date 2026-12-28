@@ -76,6 +76,8 @@ void main() {
       '  vm_service: ^15.4.0\n'
       '  zuraffa:\n'
       '    path: ../zuraffa\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
       'dev_dependencies:\n'
       '  flutter_lints: ^6.0.0\n'
       '  # Issue 1445 finding 8: flutter_test is a dev dependency, not a '

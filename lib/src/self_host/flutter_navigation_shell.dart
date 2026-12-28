@@ -194,8 +194,8 @@ Class _routeInformationProviderClass() => Class(
                       .newInstance([literal(0)], {}, [refer('int')]),
                 )
                 .code,
-            refer('_epochSource').assign(refer('epochSource')).code,
           ])
+          ..body = Code('_epochSource = epochSource;')
           ..docs.addAll([
             '/// Creates the provider, booting on [initialLocation].',
           ]),
@@ -204,7 +204,11 @@ Class _routeInformationProviderClass() => Class(
     ..fields.addAll([
       navField('_current', navType('RouteInformation'), finalField: false),
       navField('_notifier', navType('ValueNotifier', [navType('int')])),
-      navField('_epochSource', navNullable(navType('int Function()'))),
+      navField(
+        '_epochSource',
+        navNullable(navType('int Function()')),
+        finalField: false,
+      ),
       navField('_lastEpoch', navNullable(navType('int')), finalField: false),
       navField(
         '_lastReported',
@@ -270,12 +274,13 @@ Class _routeInformationProviderClass() => Class(
         override: true,
         body: const Code(
           'final last = _lastReported;\n'
+          'final epochSource = _epochSource;\n'
           'final redundant = last != null &&\n'
           '    last.uri == routeInformation.uri &&\n'
           '    last.uri.query == routeInformation.uri.query &&\n'
           '    last.state == routeInformation.state &&\n'
-          '    _epochSource != null &&\n'
-          '    _epochSource() == _lastEpoch;\n'
+          '    epochSource != null &&\n'
+          '    epochSource() == _lastEpoch;\n'
           'if (redundant) {\n'
           '  _sameRun++;\n'
           '  if (_sameRun > 3) {\n'
