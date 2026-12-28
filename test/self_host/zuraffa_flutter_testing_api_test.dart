@@ -11,11 +11,11 @@ void main() {
 
   group('ZfaE2eNode', () {
     test('parses a contractId-keyed tree', () {
-      expect(api, contains('factory ZfaE2eNode.fromJson('));
+      expect(api, contains('static ZorphyBoundaryResult<ZfaE2eNode> fromWire('));
       expect(api, contains('if (rawChildren is Map<String, Object?>)'));
       expect(
         api,
-        contains('ZfaE2eNode.fromJson(entry.value, fallbackId: entry.key)'),
+        contains('ZfaE2eNode.fromWire(entry.value, fallbackId: entry.key)'),
       );
     });
 
@@ -125,7 +125,10 @@ void main() {
 
   group('ZfaE2eRect', () {
     test('reads both wire shapes and defaults to zero', () async {
-      expect(api, contains('factory ZfaE2eRect.fromJson(Object? json)'));
+      expect(
+        api,
+        contains('static ZorphyBoundaryResult<ZfaE2eRect> fromWire('),
+      );
       // Mutation survivor: builtin.logical.and_chain2_1 at
       // lib/src/self_host/zuraffa_flutter_testing_api.dart:58 negated the list
       // guard's length check (`json is List<Object?> && json.length >= 4` ->
@@ -136,11 +139,13 @@ void main() {
         api,
         contains(r'''
     if (json is List<Object?> && json.length >= 4) {
-      return ZfaE2eRect(
-        left: _number(json[0]),
-        top: _number(json[1]),
-        width: _number(json[2]),
-        height: _number(json[3]),
+      return BoundaryOk<ZfaE2eRect>(
+        ZfaE2eRect(
+          left: _number(json[0]),
+          top: _number(json[1]),
+          width: _number(json[2]),
+          height: _number(json[3]),
+        ),
       );
     }'''),
       );
@@ -150,7 +155,7 @@ void main() {
         contains('const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0)'),
       );
 
-      final fromJson = _extractFunction(api, 'factory ZfaE2eRect.fromJson(');
+      final rectClass = _extractFunction(api, 'class ZfaE2eRect');
       final number = _extractFunction(api, 'double _number(');
       final workspace = await Directory.systemTemp.createTemp('zcg_rect_');
       addTearDown(() {
@@ -158,21 +163,9 @@ void main() {
       });
       final probe = File('${workspace.path}/rect_probe.dart')
         ..writeAsStringSync('''
-class ZfaE2eRect {
-  const ZfaE2eRect({
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-  });
+import 'package:zuraffa_core/zuraffa_core.dart';
 
-  $fromJson
-
-  final double left;
-  final double top;
-  final double width;
-  final double height;
-}
+$rectClass
 
 $number
 
@@ -182,12 +175,12 @@ void main() {
   }
 
   // A map reads each named edge.
-  final fromMap = ZfaE2eRect.fromJson(<String, Object?>{
+  final fromMap = ZfaE2eRect.fromWire(<String, Object?>{
     'left': 1,
     'top': 2,
     'width': 3,
     'height': 4,
-  });
+  }).getOrThrow();
   check(
     fromMap.left == 1 &&
         fromMap.top == 2 &&
@@ -197,7 +190,7 @@ void main() {
   );
 
   // A list reads the four positional edges.
-  final fromList = ZfaE2eRect.fromJson(<Object?>[5, 6, 7, 8]);
+  final fromList = ZfaE2eRect.fromWire(<Object?>[5, 6, 7, 8]).getOrThrow();
   check(
     fromList.left == 5 &&
         fromList.top == 6 &&
@@ -207,7 +200,7 @@ void main() {
   );
 
   // A short list falls through the list guard to the zero default.
-  final short = ZfaE2eRect.fromJson(<Object?>[1, 2, 3]);
+  final short = ZfaE2eRect.fromWire(<Object?>[1, 2, 3]).getOrThrow();
   check(
     short.left == 0 &&
         short.top == 0 &&
@@ -217,7 +210,7 @@ void main() {
   );
 
   // Any other shape defaults to a zero rect.
-  final fallback = ZfaE2eRect.fromJson(null);
+  final fallback = ZfaE2eRect.fromWire(null).getOrThrow();
   check(
     fallback.left == 0 &&
         fallback.top == 0 &&
@@ -226,17 +219,21 @@ void main() {
     'an unknown shape defaults to zero',
   );
 
-  final other = ZfaE2eRect.fromJson('nope');
+  final other = ZfaE2eRect.fromWire('nope').getOrThrow();
   check(other.left == 0 && other.width == 0, 'an unknown shape defaults to zero');
   print('ok');
 }
 ''');
-      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      final pkgConfig = File('.dart_tool/package_config.json').absolute.path;
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['--packages=$pkgConfig', 'run', probe.path],
+      );
       expect(
         run.exitCode,
         0,
         reason:
-            'the emitted ZfaE2eRect.fromJson failed its probe:\n'
+            'the emitted ZfaE2eRect.fromWire failed its probe:\n'
             'STDOUT:${run.stdout}\nSTDERR:${run.stderr}',
       );
       expect(run.stdout, contains('ok'));
@@ -344,14 +341,15 @@ void main() {
     test('a null text falls back to a non-empty resolvedText', () async {
       final probe =
           '''
+import 'package:zuraffa_core/zuraffa_core.dart';
 ${_nodeDecls(api)}
 
 void main() {
-  final node = ZfaE2eNode.fromJson(<String, Object?>{
+  final node = ZfaE2eNode.fromWire(<String, Object?>{
     'contractId': 'zfa.total',
     'text': null,
     'resolvedText': '82 / 100',
-  });
+  }).getOrThrow();
   if (node.text != '82 / 100') {
     print('ACTUAL: ' + (node.text ?? 'null'));
     throw StateError('mismatch');
@@ -365,14 +363,15 @@ void main() {
     test('a static text loses to a non-empty resolvedText', () async {
       final probe =
           '''
+import 'package:zuraffa_core/zuraffa_core.dart';
 ${_nodeDecls(api)}
 
 void main() {
-  final node = ZfaE2eNode.fromJson(<String, Object?>{
+  final node = ZfaE2eNode.fromWire(<String, Object?>{
     'contractId': 'zfa.total',
     'text': 'static',
     'resolvedText': '82 / 100',
-  });
+  }).getOrThrow();
   if (node.text != '82 / 100') {
     print('ACTUAL: ' + (node.text ?? 'null'));
     throw StateError('mismatch');
@@ -386,14 +385,15 @@ void main() {
     test('an empty resolvedText falls back to the static text', () async {
       final probe =
           '''
+import 'package:zuraffa_core/zuraffa_core.dart';
 ${_nodeDecls(api)}
 
 void main() {
-  final node = ZfaE2eNode.fromJson(<String, Object?>{
+  final node = ZfaE2eNode.fromWire(<String, Object?>{
     'contractId': 'zfa.total',
     'text': 'fallback',
     'resolvedText': '',
-  });
+  }).getOrThrow();
   if (node.text != 'fallback') {
     print('ACTUAL: ' + (node.text ?? 'null'));
     throw StateError('mismatch');
@@ -588,7 +588,13 @@ Future<void> _runProbe(String body, String label) async {
   });
   final probe = File('${workspace.path}/probe_issue1927.dart')
     ..writeAsStringSync(body);
-  final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+  // The probe imports package:zuraffa_core for the Zorro boundary types the
+  // emitted DTOs reference, so it runs against this package's resolution.
+  final pkgConfig = File('.dart_tool/package_config.json').absolute.path;
+  final run = await Process.run(
+    Platform.resolvedExecutable,
+    ['--packages=$pkgConfig', 'run', probe.path],
+  );
   expect(
     run.exitCode,
     0,

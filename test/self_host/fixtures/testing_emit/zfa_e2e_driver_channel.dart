@@ -235,7 +235,10 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
   @override
   Future<ZfaE2eNode> tree() async {
     final answer = _answer('tree', await _driver.call('tree'));
-    final node = ZfaE2eNode.fromJson(answer['tree'], fallbackId: 'root');
+    final node = ZfaE2eNode.fromWire(
+      answer['tree'],
+      fallbackId: 'root',
+    ).getOrThrow();
     return _lastTree = node;
   }
 

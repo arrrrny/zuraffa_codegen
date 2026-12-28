@@ -88,29 +88,6 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _thisNamed('height', required: true),
         ],
       ),
-      _constructor(
-        name: 'fromJson',
-        factory: true,
-        required: [_positional('json', 'Object?')],
-        body: r'''
-    if (json is Map<String, Object?>) {
-      return ZfaE2eRect(
-        left: _number(json['left']),
-        top: _number(json['top']),
-        width: _number(json['width']),
-        height: _number(json['height']),
-      );
-    }
-    if (json is List<Object?> && json.length >= 4) {
-      return ZfaE2eRect(
-        left: _number(json[0]),
-        top: _number(json[1]),
-        width: _number(json[2]),
-        height: _number(json[3]),
-      );
-    }
-    return const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0);''',
-      ),
     ],
     fields: [
       _field('left', 'double', docs: ['/// The left edge.']),
@@ -120,7 +97,44 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     ],
     methods: [
       _method(
-        'toJson',
+        'fromWire',
+        static: true,
+        returns: 'ZorphyBoundaryResult<ZfaE2eRect>',
+        required: [_positional('json', 'Object?')],
+        optional: [
+          _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
+        ],
+        docs: [
+          '/// Strict Zorro wire codec. Accepts the map form or the array form; '
+          'the legacy zero-rectangle fallback on malformed input is preserved.',
+        ],
+        body: r'''
+    if (json is Map<String, Object?>) {
+      return BoundaryOk<ZfaE2eRect>(
+        ZfaE2eRect(
+          left: _number(json['left']),
+          top: _number(json['top']),
+          width: _number(json['width']),
+          height: _number(json['height']),
+        ),
+      );
+    }
+    if (json is List<Object?> && json.length >= 4) {
+      return BoundaryOk<ZfaE2eRect>(
+        ZfaE2eRect(
+          left: _number(json[0]),
+          top: _number(json[1]),
+          width: _number(json[2]),
+          height: _number(json[3]),
+        ),
+      );
+    }
+    return BoundaryOk<ZfaE2eRect>(
+      const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0),
+    );''',
+      ),
+      _method(
+        'toWire',
         returns: 'Map<String, Object?>',
         docs: ['/// The wire form.'],
         body: r'''
@@ -155,40 +169,6 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _thisNamed('bounds'),
           _thisNamed('children', defaultTo: 'const <ZfaE2eNode>[]'),
         ],
-      ),
-      _constructor(
-        name: 'fromJson',
-        factory: true,
-        required: [_positional('json', 'Object?')],
-        optional: [_named('fallbackId', 'String', defaultTo: "''")],
-        body: r'''
-    if (json is! Map<String, Object?>) {
-      return ZfaE2eNode(contractId: fallbackId);
-    }
-    final declared = json['contractId'];
-    final rawChildren = json['children'];
-    final children = <ZfaE2eNode>[];
-    if (rawChildren is List<Object?>) {
-      for (final child in rawChildren) {
-        children.add(ZfaE2eNode.fromJson(child));
-      }
-    } else if (rawChildren is Map<String, Object?>) {
-      for (final entry in rawChildren.entries) {
-        children.add(ZfaE2eNode.fromJson(entry.value, fallbackId: entry.key));
-      }
-    }
-    final rawBounds = json['bounds'];
-    return ZfaE2eNode(
-      contractId: declared is String && declared.isNotEmpty
-          ? declared
-          : fallbackId,
-      text: _textOf(json),
-      value: json['value'],
-      enabled: json['enabled'] != false,
-      visible: json['visible'] != false,
-      bounds: rawBounds == null ? null : ZfaE2eRect.fromJson(rawBounds),
-      children: children,
-    );''',
       ),
     ],
     fields: [
@@ -251,7 +231,55 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     return null;''',
       ),
       _method(
-        'toJson',
+        'fromWire',
+        static: true,
+        returns: 'ZorphyBoundaryResult<ZfaE2eNode>',
+        required: [_positional('json', 'Object?')],
+        optional: [
+          _named('fallbackId', 'String', defaultTo: "''"),
+          _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
+        ],
+        docs: [
+          '/// Strict Zorro wire codec. Decodes the recursive tree, preserving '
+          'the legacy fallbacks: a child map key becomes its `fallbackId`, '
+          'malformed bounds fall back to a zero rectangle, and an absent '
+          '`bounds` stays `null`.',
+        ],
+        body: r'''
+    if (json is! Map<String, Object?>) {
+      return BoundaryOk<ZfaE2eNode>(ZfaE2eNode(contractId: fallbackId));
+    }
+    final declared = json['contractId'];
+    final rawChildren = json['children'];
+    final children = <ZfaE2eNode>[];
+    if (rawChildren is List<Object?>) {
+      for (final child in rawChildren) {
+        children.add(ZfaE2eNode.fromWire(child).getOrThrow());
+      }
+    } else if (rawChildren is Map<String, Object?>) {
+      for (final entry in rawChildren.entries) {
+        children.add(
+          ZfaE2eNode.fromWire(entry.value, fallbackId: entry.key).getOrThrow(),
+        );
+      }
+    }
+    final rawBounds = json['bounds'];
+    return BoundaryOk<ZfaE2eNode>(
+      ZfaE2eNode(
+        contractId: declared is String && declared.isNotEmpty
+            ? declared
+            : fallbackId,
+        text: _textOf(json),
+        value: json['value'],
+        enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
+        bounds: rawBounds == null ? null : ZfaE2eRect.fromWire(rawBounds).getOrThrow(),
+        children: children,
+      ),
+    );''',
+      ),
+      _method(
+        'toWire',
         returns: 'Map<String, Object?>',
         docs: ['/// The wire form.'],
         body: r'''
@@ -261,9 +289,9 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       if (value != null) 'value': value,
       'enabled': enabled,
       'visible': visible,
-      if (bounds != null) 'bounds': bounds!.toJson(),
+      if (bounds != null) 'bounds': bounds!.toWire(),
       if (children.isNotEmpty)
-        'children': <Object?>[for (final child in children) child.toJson()],
+        'children': <Object?>[for (final child in children) child.toWire()],
     };''',
       ),
       _method(
@@ -354,7 +382,57 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
         body: '    return added.isEmpty && removed.isEmpty && changed.isEmpty;',
       ),
       _method(
-        'toJson',
+        'fromWire',
+        static: true,
+        returns: 'ZorphyBoundaryResult<ZfaE2eTreeDiff>',
+        required: [_positional('json', 'Object?')],
+        optional: [
+          _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
+        ],
+        docs: [
+          '/// Strict Zorro wire codec for the diff id lists. Rejects a '
+          'non-map or a non-list id list with a [BoundaryErr]; well-formed '
+          'input round-trips through [toWire] byte-for-byte.',
+        ],
+        body: r'''
+    if (json is! Map<String, Object?>) {
+      return BoundaryErr<ZfaE2eTreeDiff>(
+        targetType: 'ZfaE2eTreeDiff',
+        violations: [
+          FieldViolation(
+            path: '',
+            expected: 'a map with added/removed/changed',
+            actual: json.runtimeType.toString(),
+            code: 'type_mismatch',
+          ),
+        ],
+      );
+    }
+    for (final key in const <String>['added', 'removed', 'changed']) {
+      if (json[key] is! List<Object?>) {
+        return BoundaryErr<ZfaE2eTreeDiff>(
+          targetType: 'ZfaE2eTreeDiff',
+          violations: [
+            FieldViolation(
+              path: '/$key',
+              expected: 'a list of strings',
+              actual: 'non-list',
+              code: 'type_mismatch',
+            ),
+          ],
+        );
+      }
+    }
+    return BoundaryOk<ZfaE2eTreeDiff>(
+      ZfaE2eTreeDiff(
+        added: _stringList(json['added']),
+        removed: _stringList(json['removed']),
+        changed: _stringList(json['changed']),
+      ),
+    );''',
+      ),
+      _method(
+        'toWire',
         returns: 'Map<String, Object?>',
         docs: ['/// The wire form.'],
         body: r'''

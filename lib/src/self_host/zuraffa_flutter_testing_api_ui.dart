@@ -23,7 +23,7 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
         annotations: ['override'],
         body: r'''
     final answer = _answer('tree', await _driver.call('tree'));
-    final node = ZfaE2eNode.fromJson(answer['tree'], fallbackId: 'root');
+    final node = ZfaE2eNode.fromWire(answer['tree'], fallbackId: 'root').getOrThrow();
     return _lastTree = node;''',
       ),
       _method(
