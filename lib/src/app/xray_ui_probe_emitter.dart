@@ -125,19 +125,19 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         '/// Upserts deterministic E2E fixtures into the live store by entity\n'
         '/// type name.\n'
         '///\n'
-        '/// The request is `{"store":"Product","records":[{…}]}`: every record\n'
-        '/// is decoded through the registered descriptor\'s strict `fromWire`,\n'
-        '/// so a fixture is the same wire the app persists, never a\n'
-        '/// hand-assembled instance. The answer is\n'
-        '/// `{"store":…,"seeded":<count>}`.',
+        '/// The request is `{"store":"Product","records":[{…}]}`.\n'
+        '///\n'
+        '/// Seeding is concrete-aware: it resolves the registered CONCRETE\n'
+        '/// descriptor and decodes/upserts with it, so the concrete codec is\n'
+        '/// used without collapsing to the base type (zuraffa_core#558),\n'
+        '/// all-or-nothing. The answer is `{"store":…,"seeded":<count>}`.',
       )
       ..body = Code(
         'return _guard(() {\n'
         '  final request = _decodeRequest(requestJson);\n'
         '  final state = _requireState();\n'
         "  final storeName = _stringField(request, 'store');\n"
-        '  final descriptor = state.store.registry.find(storeName);\n'
-        '  if (descriptor == null) {\n'
+        '  if (state.store.registry.find(storeName) == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
         "        message: 'No entity descriptor is registered for \"\$storeName\"',\n"
@@ -153,31 +153,22 @@ extension XrayUiProbeEmitter on XraySeamFactory {
         "      code: 'xray.store.seed',\n"
         '    );\n'
         '  }\n'
-        '  var seeded = 0;\n'
-        '  for (final entry in records) {\n'
+        '  final wireRecords = <Map<String, Object?>>[];\n'
+        '  for (var i = 0; i < records.length; i++) {\n'
+        '    final entry = records[i];\n'
         '    if (entry is! Map<String, Object?>) {\n'
         '      throw AppFailure.boundaryViolation(\n'
-        "        message: 'Seed record \$seeded is not a wire object',\n"
+        "        message: 'Seed record \$i is not a wire object',\n"
         '        violations: const <FieldViolation>[],\n'
         "        code: 'xray.store.seed',\n"
         '      );\n'
         '    }\n'
-        '    final ZorphyEntityBase<Object?> entity;\n'
-        '    try {\n'
-        '      entity = descriptor\n'
-        '          .fromWire(entry, mode: ZorphyWireMode.strict)\n'
-        '          .getOrThrow();\n'
-        '    } on Object catch (error) {\n'
-        '      throw AppFailure.boundaryViolation(\n'
-        "        message: 'Seed record \$seeded for \"\$storeName\" is not '\n"
-        "            'valid wire: \$error',\n"
-        '        violations: const <FieldViolation>[],\n'
-        "        code: 'xray.store.seed',\n"
-        '      );\n'
-        '    }\n'
-        '    state.store.upsert(descriptor, entity);\n'
-        '    seeded += 1;\n'
+        '    wireRecords.add(entry);\n'
         '  }\n'
+        '  // Seed concretely: seedFromWire resolves the registered CONCRETE\n'
+        '  // descriptor and upserts with it, so the concrete codec is used\n'
+        '  // without collapsing to the base type (zuraffa_core#558).\n'
+        '  final seeded = state.store.seedFromWire(storeName, wireRecords);\n'
         "  return <String, Object?>{'store': storeName, 'seeded': seeded};\n"
         '});',
       );

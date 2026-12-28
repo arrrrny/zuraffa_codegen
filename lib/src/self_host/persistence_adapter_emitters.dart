@@ -22,7 +22,6 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
-part 'persistence_adapter_core_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
 const String persistentAdapterClass = 'PersistentStoreDataSource';
@@ -200,12 +199,12 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   ) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
-      PersistenceAdapterCoreEmitters(this).descriptorGetter(coreVersion),
-      PersistenceAdapterCoreEmitters(this).readMethod(),
-      PersistenceAdapterCoreEmitters(this).readAllMethod(),
+      descriptorGetter(coreVersion),
+      readMethod(),
+      readAllMethod(),
       decodeMethod(),
-      PersistenceAdapterCoreEmitters(this).upsertMethod(mechanism),
-      PersistenceAdapterCoreEmitters(this).patchMethod(mechanism, coreVersion),
+      upsertMethod(mechanism),
+      patchMethod(mechanism, coreVersion),
       compareAndSetMethod(mechanism),
       deleteMethod(mechanism),
       batchMethod(mechanism),
@@ -213,8 +212,8 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       snapshotMethod(coreVersion),
       watchMethod(coreVersion),
       watchQueryMethod(mechanism),
-      PersistenceAdapterCoreEmitters(this).disposeMethod(mechanism),
-      PersistenceAdapterCoreEmitters(this).notifyMethod(),
+      disposeMethod(mechanism),
+      notifyMethod(),
       if (persistent) serializedMethod(),
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
@@ -233,18 +232,18 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     PersistenceMechanism mechanism,
     String coreVersion,
   ) => [
-    PersistenceAdapterCoreEmitters(this).descriptorGetter(coreVersion),
-    PersistenceAdapterCoreEmitters(this).readMethod(),
-    PersistenceAdapterCoreEmitters(this).readAllMethod(),
+    descriptorGetter(coreVersion),
+    readMethod(),
+    readAllMethod(),
     decodeMethod(),
-    PersistenceAdapterCoreEmitters(this).upsertMethod(mechanism),
-    PersistenceAdapterCoreEmitters(this).patchMethod(mechanism, coreVersion),
+    upsertMethod(mechanism),
+    patchMethod(mechanism, coreVersion),
     compareAndSetMethod(mechanism),
     deleteMethod(mechanism),
     batchMethod(mechanism),
     watchMethod(coreVersion),
     watchQueryMethod(mechanism),
-    PersistenceAdapterCoreEmitters(this).disposeMethod(mechanism),
+    disposeMethod(mechanism),
     loadMethod(mechanism),
   ];
 
@@ -255,7 +254,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   List<Method> _adapterPrivateHelpers(PersistenceMechanism mechanism) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
-      PersistenceAdapterCoreEmitters(this).notifyMethod(),
+      notifyMethod(),
       if (persistent) serializedMethod(),
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
