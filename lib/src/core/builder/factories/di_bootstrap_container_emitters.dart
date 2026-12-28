@@ -87,7 +87,6 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
                   ..name = 'registry'
                   ..named = true
                   ..required = true
-                  ..type = refer('ZfaTypeRegistry')
                   ..toThis = true,
               ),
               _namedParam('store', 'ZfaStore?'),
@@ -96,7 +95,6 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
                   ..name = 'outboxStorage'
                   ..named = true
                   ..required = true
-                  ..type = refer('ZfaOutboxStorage')
                   ..toThis = true,
               ),
               Parameter(
@@ -104,14 +102,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
                   ..name = 'reactionBus'
                   ..named = true
                   ..required = true
-                  ..type = refer('ZfaReactionBus')
                   ..toThis = true,
               ),
               Parameter(
                 (p) => p
                   ..name = 'parent'
                   ..named = true
-                  ..type = refer('ZfaContainer?')
                   ..toThis = true,
               ),
             ])
