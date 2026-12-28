@@ -95,6 +95,7 @@ final class UseCaseEmissionSpec {
     this.streaming,
     this.durableGuard,
     this.storeFreshness,
+    this.coreVersion,
   });
 
   /// The use case's base name; `UseCase` is appended when absent.
@@ -160,6 +161,13 @@ final class UseCaseEmissionSpec {
 
   /// The store-freshness template, when declared.
   final UseCaseStoreFreshnessSpec? storeFreshness;
+
+  /// The consumer's pinned `zuraffa_core` version, when known.
+  ///
+  /// From dev.68 the kernel umbrella re-exports the zorphy surface, so the
+  /// emitter drops the redundant `zorphy_annotation` import
+  /// (zuraffa_core#564).
+  final String? coreVersion;
 
   /// Resolved PascalCase use case class name (e.g. `OrderCheckoutUseCase`).
   ///

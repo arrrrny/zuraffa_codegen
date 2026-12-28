@@ -18,6 +18,7 @@ Code _taskBody({
   required Reference outputRef,
   required Reference wireModeRef,
   required Reference phaseRef,
+  required String? coreVersion,
   required Map<String, String> injected,
   DurableInvocation? retryPolicy,
   UseCaseDurableGuardSpec? durableGuard,
@@ -44,6 +45,7 @@ Code _taskBody({
           identityFields: identityFields,
           durableGuard: durableGuard,
           phaseWrapper: phaseWrapper,
+          wireMode: wireModeRef,
         ),
     ].join('\n');
     final encodeInitial = _encodeClosure(
@@ -93,10 +95,10 @@ String _durablePhase(
   required List<String> identityFields,
   UseCaseDurableGuardSpec? durableGuard,
   String? phaseWrapper,
+  required Reference wireMode,
 }) {
   final inRef = refer(phase.inputType, typeImports[phase.inputType]);
   final outRef = refer(phase.outputType, typeImports[phase.outputType]);
-  final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
   final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
   final resolved = resolvedPhaseCall(phase, injected, identityFields);
   var execute = _executeExpression(
@@ -105,6 +107,7 @@ String _durablePhase(
     typeImports: typeImports,
     resolved: resolved,
     durableGuard: durableGuard,
+    wireMode: wireMode,
   );
   // The phase-wrap extension (issue #1760): when the task declares a
   // phaseWrapper, every execute closure is wrapped in a call to that public
@@ -198,6 +201,7 @@ String _executeExpression(
   required Map<String, String> typeImports,
   required PhaseCall resolved,
   UseCaseDurableGuardSpec? durableGuard,
+  required Reference wireMode,
 }) {
   final service = phase.serviceField;
   final method = phase.executeMethod;
@@ -224,7 +228,6 @@ String _executeExpression(
       : '$service.$method($arguments)';
   final outType = phase.outputType;
   final outRef = refer(outType, typeImports[outType]);
-  final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
   final resultRef = refer('Result', SpecUrls.zuraffaCore);
   final failureRef = refer('AppFailure', SpecUrls.zuraffaCore);
   // A thrown object is a failed ATTEMPT, not an answer: the phase converts
@@ -460,7 +463,7 @@ List<String> _conventionTail(
 /// `ZfaTask.taskId` is `zfaCanonicalJson(extractIdentity(input))`, so a raw
 /// archetype or enum here is a `JsonUnsupportedObjectError` at runtime
 /// (zuraffa_codegen#1363).
-Method identityWireValue() => Method(
+Method identityWireValue({String? coreVersion}) => Method(
   (m) => m
     ..name = '_zfaIdentityWireValue'
     ..static = true
@@ -478,7 +481,7 @@ Method identityWireValue() => Method(
           'switch (value) {\n'
           '  null => null,\n'
           '  final Enum enumValue => enumValue.name,\n'
-          '  final ${a(refer('ZorphyWireEncodable', SpecUrls.zorphyAnnotation))} encodable => encodable.toWire(),\n'
+          '  final ${a(refer('ZorphyWireEncodable', zorphyAnnotationSurfaceUri(coreVersion)))} encodable => encodable.toWire(),\n'
           '  final Map<Object?, Object?> map => <Object?, Object?>{\n'
           '    for (final entry in map.entries)\n'
           '      entry.key: _zfaIdentityWireValue(entry.value),\n'

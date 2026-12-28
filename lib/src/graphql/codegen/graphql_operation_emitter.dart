@@ -1,5 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../document/graphql_document.dart';
 import '../document/graphql_document_printer.dart';
@@ -27,13 +28,20 @@ part 'graphql_operation_dart_types.dart';
 ///
 /// Output is 100% `package:code_builder`.
 class GraphqlOperationEmitter {
-  GraphqlOperationEmitter({required this.schema, required this.typeMapper});
+  GraphqlOperationEmitter({
+    required this.schema,
+    required this.typeMapper,
+    this.coreVersion,
+  });
 
   /// The schema the operation is typed against.
   final GraphQLSchema schema;
 
   /// Maps GraphQL types to Dart type strings.
   final TypeMapper typeMapper;
+
+  /// The consumer's pinned `zuraffa_core` version, when known.
+  final String? coreVersion;
 
   /// Emits the operation library.
   ///
@@ -77,7 +85,9 @@ class GraphqlOperationEmitter {
 
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(
+          Directive.import(zorphyAnnotationSurfaceUri(coreVersion)),
+        )
         ..directives.addAll([
           for (final uri in typeMapper.packageImportsFor(memberTypes))
             Directive.import(uri),

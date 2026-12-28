@@ -293,7 +293,17 @@ Future<void> runDiStep(String root) async {
 Future<void> runStep(String root, MakeStep step) async {
   final plugin = pluginFromStep(step, root: root);
   final plan = await plugin.plan(
-    GenerationContext.create(fileSystem: InMemoryFileSystem()),
+    GenerationContext.create(
+      fileSystem: InMemoryFileSystem()
+        ..seed(
+          'pubspec.lock',
+          'packages:\n'
+              '  zuraffa_core:\n'
+              '    dependency: "direct main"\n'
+              '    version: "${resolvedCoreVersion()}"\n'
+              'version: 1\n',
+        ),
+    ),
   );
   for (final FileOperation operation in plan.operations) {
     writeFile(root, operation.path, operation.content!);

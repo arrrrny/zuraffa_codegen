@@ -80,8 +80,12 @@ void main() {
       ..createSync(recursive: true);
     File('${featureDir.path}/product_ui_state.zfa.dart')
         .writeAsStringSync(_uiStateSource);
-    File('${featureDir.path}/product_controller.zfa.dart')
-        .writeAsStringSync(ControllerPlugin().emitController(feature));
+    File('${featureDir.path}/product_controller.zfa.dart').writeAsStringSync(
+      ControllerPlugin().emitController(
+        feature,
+        coreVersion: zuraffaCoreVersion(),
+      ),
+    );
 
     final entity = File(
       '${app.path}/lib/src/domain/entities/product/product.dart',

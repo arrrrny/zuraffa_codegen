@@ -430,12 +430,19 @@ class EchoOutcome {
 /// from dev.34 through dev.52 and in the runtime barrel before and after that
 /// interval (kernels #294/#302 and #421).
 String _reactionProofFor(String coreVersion) {
-  final barrels = kernelBarrelsFor(
-    coreVersion: coreVersion,
-    proofReference: KernelProofReference.virtualClock,
-  ).map((url) => "import '$url';").join('\n');
+  final barrels =
+      kernelBarrelsFor(
+            coreVersion: coreVersion,
+            proofReference: KernelProofReference.virtualClock,
+          )
+          .map(
+            (url) => url == 'package:zuraffa_core/zuraffa_core.dart'
+                ? "import '$url' hide ZuraffaBootstrap;"
+                : "import '$url';",
+          )
+          .join('\n');
   return _reactionProofSource.replaceFirst(
-    "import 'package:zuraffa_core/zuraffa_core.dart';",
+    "import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap;",
     barrels,
   );
 }
@@ -444,7 +451,7 @@ String _reactionProofFor(String coreVersion) {
 /// value-equal chain without a retry key is halted as a cycle.
 const String _reactionProofSource = '''
 import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap;
 import 'package:zcg_app_reaction/reactions.dart';
 import 'package:zcg_app_reaction/src/app/zcg_app_reaction_bootstrap.dart';
 
@@ -522,7 +529,7 @@ int registerPoolTask(ZfaContainer container) =>
 /// and this call did not compile.
 const String _registrationProof = '''
 import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap;
 import 'package:zcg_app_registration/src/app/zcg_app_registration.dart';
 import 'package:zcg_app_registration/src/infrastructure/registration.dart';
 

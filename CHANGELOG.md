@@ -1,3 +1,19 @@
+## [8.0.0-dev.69] - 2026-12-28
+
+### Changed
+
+- Release-prep: zuraffa_core ^8.0.0-dev.69, zuraffa_ci ^1.5.12, zuraffa_mutation_gate ^0.20.1, zuraffa_mutation_test ^2.0.8, zorphy/zorphy_annotation ^3.11.7.
+
+### Fixed
+
+- Emitted files gate the `zorphy_annotation` import behind `zuraffa_core`
+  ≥ 8.0.0-dev.68 (its umbrella re-exports it), so consumer fixtures analyze
+  clean without `unnecessary_import`; duplicate plain imports collapse
+  centrally and in the GraphQL slice renderer (`duplicate_import`).
+- `zfa` CLI build-cache slot swaps tolerate concurrent isolated compiles.
+- Self-host persistence conformance runs against `sqlite3` 3.x without the
+  removed 2.x dynamic-library override.
+
 ## [8.0.0-dev.66] - 2026-12-25
 
 ### Added
