@@ -15,7 +15,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 /// this test instead of passing silently — the assertion the per-file substring
 /// tests did not provide.
 const Manifest _goldenManifest = Manifest(
-  coreVersion: '8.0.0-dev.1',
+  coreVersion: '8.0.0-dev.67',
   publicSurface: <String>[],
   capabilities: <CapabilityDescriptor>[],
   bridges: <WidgetBridgeDescriptor>[],
@@ -36,7 +36,7 @@ const Map<String, String> _fixtureFor = {
       'zfa_flutter_xray_driver.dart',
   'lib/src/testing/zfa_vm_service_e2e_driver.dart':
       'zfa_vm_service_e2e_driver.dart',
-  'test/src/testing/zfa_widget_e2e_driver.dart': 'zfa_widget_e2e_driver.dart',
+  'lib/src/testing/zfa_widget_e2e_driver.dart': 'zfa_widget_e2e_driver.dart',
   'lib/zuraffa_flutter_testing.dart': 'zuraffa_flutter_testing.dart',
   'test/testing/hydrate_facet_test.dart': 'hydrate_facet_suite.dart',
   'test/testing/zfa_e2e_driver_test.dart': 'generated_suite.dart',
@@ -59,9 +59,8 @@ void main() {
       );
       expect(
         reassembled,
-        File(
-          'test/self_host/fixtures/testing_emit/zfa_e2e_driver.single.golden',
-        ).readAsStringSync(),
+        File('testing_emit_fixtures/zfa_e2e_driver.single.golden')
+            .readAsStringSync(),
         reason:
             'the split does not reassemble to the original single facade '
             '— a part body or the builder order drifted',
@@ -83,9 +82,7 @@ void main() {
   group('zuraffa_flutter testing entrypoint golden', () {
     for (final path in emitted.keys.toList()..sort()) {
       test('emits $path byte-identically', () {
-        final fixture = File(
-          'test/self_host/fixtures/testing_emit/${_fixtureFor[path]}',
-        );
+        final fixture = File('testing_emit_fixtures/${_fixtureFor[path]}');
         expect(
           fixture.existsSync(),
           isTrue,

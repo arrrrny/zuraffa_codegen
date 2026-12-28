@@ -211,19 +211,18 @@ void main() {
 
         expect(
           dependencies,
-          isNot(contains('flutter_test')),
+          contains('flutter_test'),
           reason:
-              'issue 1445 finding 8: flutter_test must not be a production '
-              'dependency — the facade must never pull the test package into '
-              "a consumer's dependency graph",
+              'issue 2001: the in-process flutter_test backend lives in '
+              'lib/src/testing/ and the barrel re-exports it, so flutter_test '
+              'is a production dependency — the dev.63/65 trade-off restored',
         );
         expect(
-          (devDependencies['flutter_test'] as YamlMap)['sdk'],
-          'flutter',
+          devDependencies.containsKey('flutter_test'),
+          isFalse,
           reason:
-              'flutter_test stays a dev dependency: the generated widget '
-              'suite and the in-process widget backend (both under test/) '
-              'use it, and neither is shipped in lib/',
+              'flutter_test is not a dev dependency any more: the shipped '
+              'lib/ imports it (issue 2001)',
         );
         expect(
           devDependencies.keys,
@@ -256,42 +255,40 @@ void main() {
         });
       });
 
-      test('finding 8: nothing under lib/ imports flutter_test and the widget backend stays out of lib/', () {
+      test('issue 2001: the widget backend ships in lib/ and the barrel re-exports it', () {
         final files = emitMap(manifest);
-        for (final entry in files.entries.where(
-          (e) => e.key.startsWith('lib/') && e.key.endsWith('.dart'),
-        )) {
-          expect(
-            entry.value,
-            isNot(contains('package:flutter_test/')),
-            reason:
-                'issue 1445 finding 8: lib/${entry.key.substring(4)} imports '
-                'package:flutter_test, which would pull the test package into '
-                'the facade\'s production dependency graph',
-          );
-        }
+        // Issue 2001 restores the dev.65 layout: the in-process flutter_test
+        // backend is emitted into lib/src/testing/ and the lib/ barrel
+        // re-exports it, so `ZfaWidgetE2eDriver` is publicly importable from
+        // package:zuraffa_flutter/zuraffa_flutter_testing.dart. The
+        // flutter_test import in lib/ is the accepted trade-off (the facade
+        // pays flutter_test as a production dependency for the public API).
         expect(
           files.keys,
-          isNot(contains('lib/src/testing/zfa_widget_e2e_driver.dart')),
+          contains('lib/src/testing/zfa_widget_e2e_driver.dart'),
           reason:
-              'issue 1445 finding 8: the flutter_test-based widget backend '
-              'must not be emitted into production lib/',
+              'issue 2001: the flutter_test-based widget backend is emitted '
+              'into lib/src/testing/',
         );
         expect(
           files.keys,
-          contains('test/src/testing/zfa_widget_e2e_driver.dart'),
-          reason:
-              'issue 1445 finding 8: the widget backend is emitted under '
-              'test/ as the test-only home for the flutter_test backend',
+          isNot(contains('test/src/testing/zfa_widget_e2e_driver.dart')),
+          reason: 'issue 2001: the widget backend no longer lives under test/',
         );
-        // The barrel stays the lib/ testing entrypoint and must not re-export
-        // the test-only widget backend.
+        final barrel = files['lib/zuraffa_flutter_testing.dart']!;
         expect(
-          files['lib/zuraffa_flutter_testing.dart'],
-          isNot(contains('zfa_widget_e2e_driver.dart')),
+          barrel,
+          contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
           reason:
-              'issue 1445 finding 8: the lib/ barrel must not re-export the '
-              'flutter_test-based widget backend',
+              'issue 2001: the lib/ barrel re-exports the widget backend so '
+              'the public import yields ZfaWidgetE2eDriver',
+        );
+        expect(
+          files['lib/src/testing/zfa_widget_e2e_driver.dart'],
+          contains('package:flutter_test/'),
+          reason:
+              'issue 2001: the in-process backend is the flutter_test-based '
+              'driver, now shipped in lib/',
         );
       });
     });
