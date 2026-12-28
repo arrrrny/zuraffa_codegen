@@ -174,7 +174,6 @@ abstract final class CodeBuilderFactory {
       d.hide.isEmpty;
 
   /// Removes any unprefixed `import` directive from [unit] whose URI the
-/// Removes any unprefixed `import` directive from [unit] whose URI the
   /// [allocator] will emit on its own, so the same URI is not imported twice,
   /// and collapses duplicate plain `import` directives of the same URI (a
   /// `duplicate_import` finding under `dart analyze --fatal-infos`).
