@@ -1,3 +1,15 @@
+## [8.0.0-dev.70] - 2026-12-28
+
+### Fixed
+
+- The emitted redirect hop-limit failure interpolates
+  `${ZfaRouterDelegate._maxRedirectHops}` instead of printing the literal
+  field path, so the emitted navigation test can read the ceiling back.
+- The emitted E2E suite's fake VM client decodes the `{'request': <json>}`
+  envelope before dispatching, matching the live `ZfaVmServiceClient` seam,
+  so the VM backend runs the same store and navigation checks as the
+  in-process backend.
+
 ## [8.0.0-dev.69] - 2026-12-28
 
 ### Changed
