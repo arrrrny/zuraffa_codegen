@@ -119,8 +119,8 @@ import 'dart:io';
 
 import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
 import 'package:zcg_issue1902_fixture/support.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart'
+    hide ZuraffaBootstrap, ZfaContainer;
 
 Future<void> main() async {
   final descriptor = const WidgetDescriptor();
@@ -183,8 +183,8 @@ import 'dart:io';
 
 import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
 import 'package:zcg_issue1902_fixture/support.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart'
+    hide ZuraffaBootstrap, ZfaContainer;
 
 Future<void> main() async {
   final descriptor = const WidgetDescriptor();
@@ -260,8 +260,8 @@ import 'dart:io';
 
 import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
 import 'package:zcg_issue1902_fixture/support.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart'
+    hide ZuraffaBootstrap, ZfaContainer;
 
 Future<void> main() async {
   final descriptor = const WidgetDescriptor();
@@ -311,7 +311,6 @@ Future<void> main() async {
 const String _supportSource = r'''
 import 'dart:async';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 final class Widget implements ZorphyEntityBase<String> {

@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/graphql/codegen/graphql_slice_generator.dart
 import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
 import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// The Vendure Shop API slice: parsed from the real SDL, emitted, and pinned
 /// byte for byte. The compiles-clean gate analyzes these same golden files, so
 /// the two gates pin one set of bytes.
@@ -29,6 +31,7 @@ List<GraphqlGeneratedFile> generateSlice() {
   );
   final document = GraphqlDocumentParser.parse(_document);
   return GraphqlSliceGenerator(schema: schema).generate(
+    coreVersion: resolvedCoreVersion(),
     GraphqlSliceConfig(
       typeNames: const {
         'Country',

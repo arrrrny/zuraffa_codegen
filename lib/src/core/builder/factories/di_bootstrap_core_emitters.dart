@@ -240,8 +240,12 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         lib.directives.addAll(<Directive>[
           Directive.import(_coreUrl),
           // The adapter/outbox maps are bounded by `ZorphyEntityBase`, which
-          // the kernel does not re-export.
-          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+          // pre-dev.68 kernels do not re-export; on dev.68+ the kernel does,
+          // so the direct import is redundant.
+          if (!kernelReexportsZorphyAnnotation(coreVersion))
+            Directive.import(
+              'package:zorphy_annotation/zorphy_annotation.dart',
+            ),
         ]);
         lib.body.add(_containerClass());
       }),

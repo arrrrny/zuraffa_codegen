@@ -13,6 +13,19 @@ import 'package:zuraffa_codegen/src/dda/compiler/build_pipeline.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
 import '../core/builder/factories/locked_zorphy_annotation.dart';
+import '../support/zuraffa_core_gate.dart';
+
+/// A minimal `pubspec.lock` pinning `zuraffa_core` to the resolved kernel, the
+/// shape `GenerationContext.lockedCoreVersion` reads from an in-memory tree.
+String _coreLock() =>
+    'packages:\n'
+    '  zuraffa_core:\n'
+    '    dependency: "direct main"\n'
+    '    description:\n'
+    '      name: zuraffa_core\n'
+    '      url: "https://pub.dev"\n'
+    '    source: hosted\n'
+    '    version: "${resolvedCoreVersion()}"\n';
 
 /// Compiles-clean gate for the declarative durable-task plugin (AGENTS.md
 /// rule 4 / rule 15, issue #232).
@@ -410,7 +423,7 @@ void main() {
     final node = const AstScanner()
         .scan(taskSource, origin: 'lib/refresh_listings.dart')
         .single;
-    final plugin = DurableDdaPlugin();
+    final plugin = DurableDdaPlugin(coreVersion: resolvedCoreVersion());
     final header = plugin.generatedHeader;
     final useCase = CodeBuilderFactory.emit(
       Library((library) {
@@ -488,7 +501,7 @@ void main() {
   /// writing a package — the fast, in-process half of the regression.
   String emitDurableSource(String source, {required String origin}) {
     final node = const AstScanner().scan(source, origin: origin).single;
-    final plugin = DurableDdaPlugin();
+    final plugin = DurableDdaPlugin(coreVersion: resolvedCoreVersion());
     final header = plugin.generatedHeader;
     return CodeBuilderFactory.emit(
       Library((library) {
@@ -843,7 +856,10 @@ final class FetchPhaseOutput {
       fs,
       'lib/scrape_page_task.dart',
     )).single;
-    final plugin = DurableDdaPlugin(fileSystem: fs);
+    final plugin = DurableDdaPlugin(
+      fileSystem: fs,
+      coreVersion: resolvedCoreVersion(),
+    );
     final header = plugin.generatedHeader;
     final useCase = CodeBuilderFactory.emit(
       Library((library) {
@@ -953,7 +969,8 @@ class PrivateTask {
       // the use case calling same-library wrappers, and the companion operation
       // appends those wrappers to the annotated library — all in one commit.
       final fs = InMemoryFileSystem()
-        ..seed('lib/private_task.dart', privatePhaseTask);
+        ..seed('lib/private_task.dart', privatePhaseTask)
+        ..seed('pubspec.lock', _coreLock());
       final result = await BuildPipeline().run(
         GenerationContext(
           fileSystem: fs,
@@ -1088,7 +1105,8 @@ class WrappedTask {
 
   test('a phaseWrapper wraps every phase execute and analyzes clean', () async {
     final fs = InMemoryFileSystem()
-      ..seed('lib/wrapped_task.dart', wrappedPhaseTask);
+      ..seed('lib/wrapped_task.dart', wrappedPhaseTask)
+      ..seed('pubspec.lock', _coreLock());
     final result = await BuildPipeline().run(
       GenerationContext(
         fileSystem: fs,
@@ -1206,7 +1224,8 @@ class CompTask {
     'a phase with private execute and private compensate appends every wrapper',
     () async {
       final fs = InMemoryFileSystem()
-        ..seed('lib/comp_task.dart', privateCompensateTask);
+        ..seed('lib/comp_task.dart', privateCompensateTask)
+        ..seed('pubspec.lock', _coreLock());
       final result = await BuildPipeline().run(
         GenerationContext(
           fileSystem: fs,
@@ -1350,7 +1369,8 @@ class TaskB {
     'two private-phase tasks in one annotated file commit and analyze clean',
     () async {
       final fs = InMemoryFileSystem()
-        ..seed('lib/multi_task.dart', twoPrivateTasksOneFile);
+        ..seed('lib/multi_task.dart', twoPrivateTasksOneFile)
+        ..seed('pubspec.lock', _coreLock());
       final result = await BuildPipeline().run(
         GenerationContext(
           fileSystem: fs,
@@ -1741,7 +1761,8 @@ void main() {
     'and run',
     () async {
       final fs = InMemoryFileSystem()
-        ..seed('lib/codec_task.dart', customCodecFixture);
+        ..seed('lib/codec_task.dart', customCodecFixture)
+        ..seed('pubspec.lock', _coreLock());
       final result = await BuildPipeline().run(
         GenerationContext(
           fileSystem: fs,

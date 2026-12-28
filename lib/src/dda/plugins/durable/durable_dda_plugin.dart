@@ -52,10 +52,18 @@ class DurableDdaPlugin extends DdaPlugin {
   DurableDdaPlugin({
     this.typeImports = const <String, String>{},
     this.fileSystem,
+    this.coreVersion,
   });
 
   /// Explicit type name to import URI overrides.
   final Map<String, String> typeImports;
+
+  /// The consumer's locked `zuraffa_core` version, or `null` when unknown.
+  ///
+  /// Threaded into the emitted use case so its annotation surface matches the
+  /// kernel it compiles against: the umbrella barrel re-exports
+  /// `zorphy_annotation` from `8.0.0-dev.68` on (zuraffa#2621).
+  final String? coreVersion;
 
   /// The session filesystem the import table is resolved through.
   ///
@@ -135,6 +143,7 @@ class DurableDdaPlugin extends DdaPlugin {
       decodeInitialInput: task.decodeInitialInput,
       encodeInitialInput: task.encodeInitialInput,
       decodeFinalOutput: task.decodeFinalOutput,
+      coreVersion: coreVersion,
     );
   }
 

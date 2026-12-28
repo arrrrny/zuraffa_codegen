@@ -155,9 +155,7 @@ extension _EntityPluginSpecs on EntityPlugin {
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..directives.add(
-          Directive.import(
-            EntityPlugin._importUri(intentPath, codecPath, packageName),
-          ),
+          Directive.import(_importUri(intentPath, codecPath, packageName)),
         )
         ..body.add(_reactionIntentCodec(root)),
     );
@@ -256,4 +254,80 @@ extension _EntityPluginSpecs on EntityPlugin {
         ]),
     );
   }
+}
+
+/// The import that makes [entity]'s named upcaster resolvable from the
+/// library at [libraryPath].
+///
+/// `zfa entity migrate` writes the upcaster to
+/// `lib/migrations/<entity>_migrate.dart`; with a package name the import is
+/// the package URI, otherwise it is the relative path from the entity
+/// library (#525).
+String _migrationUri(String entity, String libraryPath, String? packageName) {
+  final stem = '${snakeCase(entity)}_migrate.dart';
+  if (packageName != null && p.posix.isWithin('lib', libraryPath)) {
+    return 'package:$packageName/migrations/$stem';
+  }
+  final target = p.posix.join('lib', 'migrations', stem);
+  return p.posix.relative(target, from: p.posix.dirname(libraryPath));
+}
+
+/// Every form [uri] is recognized by: as written, plus the package URI a
+/// relative import resolves to inside this package.
+///
+/// The resolver reports package URIs, while a spec may list an import
+/// relatively (`../navigation_state/navigation_state.dart`), so matching an
+/// explicit import against a resolution needs both spellings of the same
+/// library.
+Set<String> _uriForms(String uri, String libraryPath, String? packageName) {
+  final forms = <String>{uri};
+  if (packageName == null || uri.startsWith('package:')) return forms;
+  final parsed = Uri.tryParse(uri);
+  if (parsed == null || parsed.hasScheme) return forms;
+  final target = p.posix.normalize(
+    p.posix.join(p.posix.dirname(libraryPath), uri),
+  );
+  if (!p.isWithin('lib', target)) return forms;
+  forms.add(_packageUriOf(target, packageName));
+  return forms;
+}
+
+/// The import URI by which the library at [from] reaches [target].
+///
+/// A consumer package is imported by its package URI; without one (a bare
+/// plugin test, no pubspec) the relative path keeps the output analyzable.
+String _importUri(String target, String from, String? packageName) =>
+    packageName != null && p.isWithin('lib', target)
+    ? _packageUriOf(target, packageName)
+    : p.posix.relative(target, from: p.posix.dirname(from));
+
+/// The package URI of the library at [path], e.g.
+/// `package:shop_app/src/domain/entities/navigation_state/...`.
+String _packageUriOf(String path, String packageName) =>
+    'package:$packageName/'
+    '${p.posix.joinAll(p.split(p.relative(path, from: 'lib')))}';
+
+/// Every type name the fields of [group] reference.
+///
+/// The type is read as written (`NavigationState?`,
+/// `Map<String, NavigationState>`) and every identifier is kept:
+/// [TypeLibraryResolver] answers which of them a library declares, so SDK
+/// and package types simply stay unresolved and are not imported.
+Set<String> _referencedTypeNames(Iterable<EntitySpec> group) => {
+  for (final entity in group)
+    for (final field in [
+      ...entity.fields,
+      for (final intent in entity.intents) ...intent.fields,
+    ])
+      for (final match in _typeName.allMatches(field.type))
+        if (_isTypeName(match.group(0)!)) match.group(0)!,
+};
+
+final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+/// Whether [name] is a type identifier: Dart type names are capitalized,
+/// so `int`, `bool` and `dynamic` never enter the resolution request.
+bool _isTypeName(String name) {
+  final code = name.codeUnitAt(0);
+  return code >= 0x41 && code <= 0x5A;
 }

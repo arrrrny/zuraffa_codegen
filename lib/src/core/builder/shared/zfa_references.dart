@@ -10,6 +10,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'kernel_barrels.dart';
 import 'spec_library.dart';
 
 /// Builders for the parameterized references the emitted layers share.
@@ -51,13 +52,16 @@ abstract final class ZfaReferences {
       ..types.add(refer(entityType)),
   );
 
-  /// `ZorphyPatch<[entityType]>` from the zorphy annotations library.
-  static Reference zorphyPatch(String entityType) => TypeReference(
-    (b) => b
-      ..symbol = 'ZorphyPatch'
-      ..url = SpecUrls.zorphyAnnotation
-      ..types.add(refer(entityType)),
-  );
+  /// `ZorphyPatch<[entityType]>` from the annotation surface the targeted
+  /// kernel [coreVersion] re-exports: the umbrella barrel from `8.0.0-dev.68`
+  /// on, else the zorphy annotations library.
+  static Reference zorphyPatch(String entityType, {String? coreVersion}) =>
+      TypeReference(
+        (b) => b
+          ..symbol = 'ZorphyPatch'
+          ..url = zorphyAnnotationSurfaceUri(coreVersion)
+          ..types.add(refer(entityType)),
+      );
 
   /// `ZfaContext` from Layer 1 — the trailing coordination context.
   static Reference zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);

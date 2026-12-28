@@ -66,10 +66,19 @@ final class GraphqlSliceGenerator {
   final TypeMapper typeMapper;
 
   /// Generates the slice described by [config].
-  List<GraphqlGeneratedFile> generate(GraphqlSliceConfig config) {
+  ///
+  /// [coreVersion] is the consumer's locked `zuraffa_core` version; from
+  /// `8.0.0-dev.68` on its umbrella barrel re-exports the zorphy annotation
+  /// surface, so the emitted type libraries import that surface instead of
+  /// `zorphy_annotation` (zuraffa#2621).
+  List<GraphqlGeneratedFile> generate(
+    GraphqlSliceConfig config, {
+    String? coreVersion,
+  }) {
     final operationEmitter = GraphqlOperationEmitter(
       schema: schema,
       typeMapper: typeMapper,
+      coreVersion: coreVersion,
     );
     // operation + referenced type names, computed before types are emitted so
     // the closure contains everything the operation libraries import.
@@ -102,16 +111,20 @@ final class GraphqlSliceGenerator {
       final Library? library = switch (type) {
         GraphQLObjectType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: coreVersion,
         ).emitObject(type, partName: partName, imports: imports),
         GraphQLInputObjectType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: coreVersion,
         ).emitInput(type, partName: partName, imports: imports),
         GraphQLEnumType() => const GraphqlEnumEmitter().emit(type),
         GraphQLUnionType() => GraphqlUnionEmitter(
           typeMapper: typeMapper,
+          coreVersion: coreVersion,
         ).emit(type, partName: partName, imports: imports),
         GraphQLInterfaceType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: coreVersion,
         ).emitObject(type, partName: partName, imports: imports),
         _ => null,
       };
@@ -133,7 +146,10 @@ final class GraphqlSliceGenerator {
         GraphqlGeneratedFile(
           path,
           _render(
-            GraphqlCustomFieldsEmitter(typeMapper: typeMapper).emit(
+            GraphqlCustomFieldsEmitter(
+              typeMapper: typeMapper,
+              coreVersion: coreVersion,
+            ).emit(
               type,
               entry.value,
               partName: _partName(path),

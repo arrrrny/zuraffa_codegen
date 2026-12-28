@@ -46,6 +46,7 @@ void main() {
       required DurableFanOut fanOut,
     }) => CodeBuilderFactory.emit(
       DurableUseCaseFactory.durableUseCase(
+        coreVersion: resolvedCoreVersion(),
         name: name,
         inputType: 'ShipIntent',
         outputType: 'ShipReceipt',

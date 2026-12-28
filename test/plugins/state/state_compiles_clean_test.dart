@@ -80,8 +80,14 @@ void main() {
     final featureDir = Directory('${lib.path}/src/features/product')
       ..createSync(recursive: true);
     for (final entry in {
-      'product_domain_state.zfa.dart': plugin.emitDomainState(feature),
-      'product_ui_state.zfa.dart': plugin.emitUiState(feature),
+      'product_domain_state.zfa.dart': plugin.emitDomainState(
+        feature,
+        coreVersion: resolvedCoreVersion(),
+      ),
+      'product_ui_state.zfa.dart': plugin.emitUiState(
+        feature,
+        coreVersion: resolvedCoreVersion(),
+      ),
     }.entries) {
       File('${featureDir.path}/${entry.key}').writeAsStringSync(entry.value);
       // The generated part is zorphy's output, not this emitter's. It is

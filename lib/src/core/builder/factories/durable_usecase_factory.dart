@@ -6,6 +6,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../../core/dart_reserved_words.dart';
 import '../../errors/zfa_misuse_error.dart';
+import '../shared/kernel_barrels.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
 import 'durable_specs.dart';
@@ -62,6 +63,7 @@ abstract final class DurableUseCaseFactory {
     DurableCodec? decodeInitialInput,
     DurableCodec? encodeInitialInput,
     DurableCodec? decodeFinalOutput,
+    String? coreVersion,
   }) {
     // Every type the spec names is referenced with the url its library was
     // resolved to (zuraffa_codegen#349), so the emitter's allocator imports
@@ -72,7 +74,12 @@ abstract final class DurableUseCaseFactory {
     final className = useCaseClassName(taskName);
     final inputRef = typeRef(inputType);
     final outputRef = typeRef(outputType);
-    final wireModeRef = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
+    // The annotation surface: the kernel umbrella re-exports the zorphy
+    // surface from dev.68 on, so referencing the annotations through it keeps
+    // the redundant `package:zorphy_annotation/...` import out of the emitted
+    // library (zuraffa#2621).
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
+    final wireModeRef = refer('ZorphyWireMode', annotationUri);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
     final registryRef = refer('ZfaTaskRegistry', SpecUrls.zuraffaCore);
     final taskType = TypeReference(
@@ -300,7 +307,7 @@ abstract final class DurableUseCaseFactory {
           // The identity map normalizes wire-only values (an Enum, a Zorphy
           // archetype) before the kernel canonicalizes it into taskId. It is a
           // static member: only the registry helper is library scope.
-          if (identityFields.isNotEmpty) identityWireValue(),
+          if (identityFields.isNotEmpty) identityWireValue(annotationUri),
         ]),
     );
 

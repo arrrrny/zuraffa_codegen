@@ -260,8 +260,19 @@ abstract interface class CameraBackend {
         return;
       }
 
-      final contract = emit(RepositoryFactory.repositoryInterface('User'));
-      final dataSource = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      final contract = emit(
+        RepositoryFactory.repositoryInterface(
+          'User',
+          coreVersion: resolvedCoreVersion(),
+        ),
+      );
+      final dataSource = emit(
+        RepositoryFactory.dataSource(
+          'User',
+          'Remote',
+          coreVersion: resolvedCoreVersion(),
+        ),
+      );
 
       File('${temp.path}/pubspec.yaml').writeAsStringSync(
         'name: zcg_factory_golden\n'
@@ -273,7 +284,6 @@ abstract interface class CameraBackend {
       );
       Directory('${temp.path}/lib').createSync();
       File('${temp.path}/lib/support.dart').writeAsStringSync(r'''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 final class User implements ZorphyEntityBase<String> {

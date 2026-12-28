@@ -51,7 +51,11 @@ class DataSourcePlugin extends ZuraffaCodegenPlugin {
               'lib/src/data/datasources/'
               '${snakeCase('${spec.mechanism}${spec.entityType}DataSource')}.dart',
           content: CodeBuilderFactory.emit(
-            RepositoryFactory.dataSource(spec.entityType, spec.mechanism),
+            RepositoryFactory.dataSource(
+              spec.entityType,
+              spec.mechanism,
+              coreVersion: context.lockedCoreVersion,
+            ),
           ),
         ),
     ];

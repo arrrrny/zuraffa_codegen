@@ -17,6 +17,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/builder/patterns/common_patterns.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/errors/zfa_misuse_error.dart';
@@ -74,7 +75,10 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
     }
 
     final packageName = GenerationContext.packageNameOf(context.pubspec);
-    final emitter = _AgentToolEmitter(packageName: packageName);
+    final emitter = _AgentToolEmitter(
+      packageName: packageName,
+      coreVersion: context.lockedCoreVersion,
+    );
     return GenerationPlan(
       operations: [
         if (packs.isNotEmpty)
@@ -107,9 +111,12 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
 
 /// Emits the libraries and test scaffolds an agent-tool pack is made of.
 class _AgentToolEmitter {
-  const _AgentToolEmitter({required this.packageName});
+  const _AgentToolEmitter({required this.packageName, this.coreVersion});
 
   final _PackageName packageName;
+
+  /// The consumer's locked `zuraffa_core` version, or `null` when unknown.
+  final String? coreVersion;
 
   /// The pack-independent seam library every pack and use case shares.
   ///

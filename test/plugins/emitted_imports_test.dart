@@ -10,6 +10,8 @@ import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// **W1 — emitted app-level libraries carry their own imports (zuraffa_codegen#121).**
 ///
 /// Every app-level emitter used to write a library with no `import` directive:
@@ -99,14 +101,18 @@ void main() {
       ),
     );
 
-    // The kernel + annotation imports are allocated from the references...
+    // The kernel import is allocated from the references, and the umbrella
+    // barrel re-exports the zorphy annotation surface on dev.68+ — the direct
+    // annotation import would be redundant.
     expect(
       emitted,
       contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
     );
     expect(
       emitted,
-      contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      isNot(
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      ),
     );
     // ...the sibling entity is reached through a relative import...
     expect(emitted, contains("import '../entities/product/product.dart';"));
@@ -130,7 +136,14 @@ void main() {
 
 /// The repository contract the plugin plans for `Product`.
 Future<List<FileOperation>> _repositoryOperations() async {
-  final context = GenerationContext.create(fileSystem: InMemoryFileSystem());
+  final fileSystem = InMemoryFileSystem()
+    ..seed(
+      'pubspec.lock',
+      'packages:\n'
+          '  zuraffa_core:\n'
+          '    version: "${resolvedCoreVersion()}"\n',
+    );
+  final context = GenerationContext.create(fileSystem: fileSystem);
   final plan = await RepositoryPlugin(entities: const ['Product'])
       .plan(context);
   return plan.operations;

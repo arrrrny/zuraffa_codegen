@@ -1844,7 +1844,7 @@ Future<void> watcherFailureIsolated() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: resolvedCoreVersion(),
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
@@ -1916,7 +1916,7 @@ Future<void> watcherFailureIsolated() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: resolvedCoreVersion(),
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);

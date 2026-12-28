@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
@@ -10,9 +11,11 @@ import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import '../support/fake_zfa_process_manager.dart';
 import '../support/file_matchers.dart';
 
-/// A fake compiler that "succeeds" by writing [bytes] to the `--output`
-/// argument, so the cache/rename path can run without a real
-/// `dart compile exe`.
+/// A fake compiler that "succeeds" by writing [bytes] into the output the
+/// command was given: the `bundle/bin/<name>` executable (plus a sibling
+/// `bundle/lib/libsqlite3.dylib`) for `dart build cli`, or the `--output`
+/// file for `dart compile exe`, so the cache/rename path can run without a
+/// real compiler.
 ///
 /// The handler rebuilds the argv the manager splits (`[executable, …args]`),
 /// because that is what these tests assert on.
@@ -28,9 +31,23 @@ FakeZfaProcessManager argvCompiler({
     onCall?.call();
     onArgv?.call(argv);
     if (writeArtifact) {
-      final outputIndex = argv.indexOf('--output');
-      if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
-        File(argv[outputIndex + 1]).writeAsStringSync(bytes);
+      if (argv.length >= 3 && argv[1] == 'build' && argv[2] == 'cli') {
+        final target = _flagValue(argv, '-t') ?? _flagValue(argv, '--target');
+        final output = _flagValue(argv, '-o') ?? _flagValue(argv, '--output');
+        if (target != null && output != null) {
+          final stem = p.basenameWithoutExtension(target);
+          File('$output/bundle/bin/$stem')
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(bytes);
+          File('$output/bundle/lib/libsqlite3.dylib')
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('native');
+        }
+      } else {
+        final outputIndex = argv.indexOf('--output');
+        if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
+          File(argv[outputIndex + 1]).writeAsStringSync(bytes);
+        }
       }
     }
     return scriptedProcess(
@@ -39,6 +56,12 @@ FakeZfaProcessManager argvCompiler({
     );
   },
 );
+
+String? _flagValue(List<String> argv, String flag) {
+  final index = argv.indexOf(flag);
+  if (index < 0 || index + 1 >= argv.length) return null;
+  return argv[index + 1];
+}
 
 /// A live child whose exit code only settles when scripted, or when [kill]
 /// ends it, so a timeout test can prove the child was actually terminated.
@@ -213,8 +236,15 @@ void main() {
         environment: const {},
       );
 
-      expect(first, '${root.path}/.dart_tool/zfa_cli_bin/zfa_exe');
+      expect(first, '${root.path}/.dart_tool/zfa_cli_bin/zfa_exe/bin/zfa');
       expect(File(first), isFile);
+      expect(
+        File(
+          '${root.path}/.dart_tool/zfa_cli_bin/zfa_exe/lib/libsqlite3.dylib',
+        ),
+        isFile,
+        reason: 'the bundle keeps its sibling native libraries next to bin/',
+      );
       expect(compiles, 1);
 
       final second = await ZfaExecutable.ensureCompiled(
@@ -294,11 +324,7 @@ void main() {
         throwsA(
           isA<ZfaCompilationException>()
               .having((e) => e.exitCode, 'exitCode', 2)
-              .having(
-                (e) => e.command,
-                'command',
-                contains('dart compile exe'),
-              ),
+              .having((e) => e.command, 'command', contains('dart build cli')),
         ),
       );
     });
@@ -357,19 +383,44 @@ void main() {
       );
       expect(killed, isTrue, reason: 'the timed-out compiler must be killed');
       expect(
-        File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe'),
+        File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe/bin/zfa'),
         isNot(isFile),
       );
+      final leftovers = Directory('${root.path}/.dart_tool/zfa_cli_bin')
+          .listSync()
+          .where((entity) => p.basename(entity.path).startsWith('zfa_exe.tmp'));
+      expect(leftovers, isEmpty, reason: 'no temp build directory survives');
     });
 
-    test('the compile argv hands the compiler an --output temp path', () async {
+    test('the compile argv hands the compiler an output temp path', () async {
       File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
       Directory('${root.path}/bin').createSync();
-      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+      final entry = File('${root.path}/bin/zfa.dart')
+        ..writeAsStringSync('void main() {}');
       late List<String> seen;
 
       await ZfaExecutable.ensureCompiled(
-        '${root.path}/bin/zfa.dart',
+        entry.path,
+        sourceRoot: root.path,
+        processManager: argvCompiler(onArgv: (argv) => seen = argv),
+        environment: const {},
+      );
+
+      expect(seen.take(3), ['dart', 'build', 'cli']);
+      expect(seen, contains('-t'));
+      expect(seen, contains(entry.path));
+      expect(seen, contains('-o'));
+      expect(seen.last, startsWith('${root.path}/.dart_tool/zfa_cli_bin/'));
+      expect(p.basename(seen.last), startsWith('zfa_exe.tmp'));
+    });
+
+    test('compiles a standalone script with dart compile exe', () async {
+      final entry = File('${root.path}/script.dart')
+        ..writeAsStringSync('void main() {}');
+      late List<String> seen;
+
+      final compiled = await ZfaExecutable.ensureCompiled(
+        entry.path,
         sourceRoot: root.path,
         processManager: argvCompiler(onArgv: (argv) => seen = argv),
         environment: const {},
@@ -377,7 +428,11 @@ void main() {
 
       expect(seen.take(3), ['dart', 'compile', 'exe']);
       expect(seen, contains('--output'));
-      expect(seen.last, endsWith('zfa_exe.tmp'));
+      expect(
+        compiled,
+        startsWith('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe_'),
+      );
+      expect(File(compiled), isFile);
     });
   });
 }

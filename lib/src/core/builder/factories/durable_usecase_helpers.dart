@@ -42,6 +42,7 @@ Code _taskBody({
           typeImports,
           injected: injected,
           identityFields: identityFields,
+          wireModeRef: wireModeRef,
           durableGuard: durableGuard,
           phaseWrapper: phaseWrapper,
         ),
@@ -91,12 +92,13 @@ String _durablePhase(
   Map<String, String> typeImports, {
   required Map<String, String> injected,
   required List<String> identityFields,
+  required Reference wireModeRef,
   UseCaseDurableGuardSpec? durableGuard,
   String? phaseWrapper,
 }) {
   final inRef = refer(phase.inputType, typeImports[phase.inputType]);
   final outRef = refer(phase.outputType, typeImports[phase.outputType]);
-  final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
+  final wireMode = wireModeRef;
   final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
   final resolved = resolvedPhaseCall(phase, injected, identityFields);
   var execute = _executeExpression(
@@ -104,6 +106,7 @@ String _durablePhase(
     phase,
     typeImports: typeImports,
     resolved: resolved,
+    wireMode: wireMode,
     durableGuard: durableGuard,
   );
   // The phase-wrap extension (issue #1760): when the task declares a
@@ -197,6 +200,7 @@ String _executeExpression(
   DurablePhase phase, {
   required Map<String, String> typeImports,
   required PhaseCall resolved,
+  required Reference wireMode,
   UseCaseDurableGuardSpec? durableGuard,
 }) {
   final service = phase.serviceField;
@@ -224,7 +228,6 @@ String _executeExpression(
       : '$service.$method($arguments)';
   final outType = phase.outputType;
   final outRef = refer(outType, typeImports[outType]);
-  final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
   final resultRef = refer('Result', SpecUrls.zuraffaCore);
   final failureRef = refer('AppFailure', SpecUrls.zuraffaCore);
   // A thrown object is a failed ATTEMPT, not an answer: the phase converts
@@ -460,7 +463,7 @@ List<String> _conventionTail(
 /// `ZfaTask.taskId` is `zfaCanonicalJson(extractIdentity(input))`, so a raw
 /// archetype or enum here is a `JsonUnsupportedObjectError` at runtime
 /// (zuraffa_codegen#1363).
-Method identityWireValue() => Method(
+Method identityWireValue(String annotationUri) => Method(
   (m) => m
     ..name = '_zfaIdentityWireValue'
     ..static = true
@@ -478,7 +481,7 @@ Method identityWireValue() => Method(
           'switch (value) {\n'
           '  null => null,\n'
           '  final Enum enumValue => enumValue.name,\n'
-          '  final ${a(refer('ZorphyWireEncodable', SpecUrls.zorphyAnnotation))} encodable => encodable.toWire(),\n'
+          '  final ${a(refer('ZorphyWireEncodable', annotationUri))} encodable => encodable.toWire(),\n'
           '  final Map<Object?, Object?> map => <Object?, Object?>{\n'
           '    for (final entry in map.entries)\n'
           '      entry.key: _zfaIdentityWireValue(entry.value),\n'

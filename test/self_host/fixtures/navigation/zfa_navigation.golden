@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 ZfaRouteState? _stateFor(String location) {
   final uri = Uri.tryParse(location);
@@ -1258,14 +1258,15 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
     required String initialLocation,
     int Function()? epochSource,
   }) : _current = RouteInformation(uri: Uri.tryParse(initialLocation) ?? Uri()),
-       _notifier = ValueNotifier<int>(0),
-       _epochSource = epochSource;
+       _notifier = ValueNotifier<int>(0) {
+    _epochSource = epochSource;
+  }
 
   RouteInformation _current;
 
   final ValueNotifier<int> _notifier;
 
-  final int Function()? _epochSource;
+  late final int Function()? _epochSource;
 
   int? _lastEpoch;
 
@@ -1375,4 +1376,3 @@ final class ZfaAppRouter {
     }
   }
 }
-

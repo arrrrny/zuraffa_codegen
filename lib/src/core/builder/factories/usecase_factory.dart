@@ -101,8 +101,7 @@ abstract final class UseCaseFactory {
         : dependencyFieldName('ZfaStore');
     // A declared `ZfaStore` dependency already emits the field and its
     // constructor parameter; injecting it again would declare `_zfaStore`
-    // twice and the generated class would not compile
-    // (zuraffa_codegen#1171).
+    // twice and the generated class would not compile (zuraffa_codegen#1171).
     final injectStore =
         storeField != null &&
         !dependencies.any(
@@ -255,6 +254,7 @@ abstract final class UseCaseFactory {
     DurableCodec? decodeInitialInput,
     DurableCodec? encodeInitialInput,
     DurableCodec? decodeFinalOutput,
+    String? coreVersion,
   }) => DurableUseCaseFactory.durableUseCase(
     name: name,
     inputType: inputType,
@@ -270,6 +270,7 @@ abstract final class UseCaseFactory {
     decodeInitialInput: decodeInitialInput,
     encodeInitialInput: encodeInitialInput,
     decodeFinalOutput: decodeFinalOutput,
+    coreVersion: coreVersion,
   );
 
   static Method _execute(
@@ -338,9 +339,8 @@ abstract final class UseCaseFactory {
         '  final _ = ${dependencyFieldName(dependency)};',
       for (final field in shellInstanceFields) '  final _ = $field;',
     ].join('\n');
-    // The part is part of this library, so it shares the library's privacy
-    // scope: handing it `this` is what lets a consumer body reach the private
-    // fields the shell injected (zuraffa_codegen#1326).
+    // The part shares this library's privacy scope, so handing it `this` lets
+    // a consumer body reach the injected private fields (zuraffa_codegen#1326).
     return [
       if (touched.isNotEmpty) touched,
       '  return ${useCaseBodyFunctionName(name)}(this, intent, ctx);',

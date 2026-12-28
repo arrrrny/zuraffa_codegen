@@ -1,6 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 
-import '../../core/builder/shared/spec_library.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 
@@ -15,10 +15,15 @@ import '../types/graphql_type.dart';
 /// own builder generates the concrete classes, the boundary wire codec
 /// (`fromWire` / `toWire`) and identity from these annotations.
 class GraphqlEntityEmitter {
-  GraphqlEntityEmitter({required this.typeMapper});
+  GraphqlEntityEmitter({required this.typeMapper, String? coreVersion})
+    : annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
   /// Maps GraphQL types to the Dart type strings the fields declare.
   final TypeMapper typeMapper;
+
+  /// The URI the zophyy annotation surface is imported from: the kernel
+  /// umbrella from dev.68 on, else `zorphy_annotation` (zuraffa#2621).
+  final String annotationUri;
 
   /// Emits the `@ZorphyEntity` / `@ZorphyValue` contract for an object type.
   ///
@@ -48,9 +53,9 @@ class GraphqlEntityEmitter {
       annotation: hasId
           ? refer(
               'ZorphyEntity',
-              SpecUrls.zorphyAnnotation,
+              annotationUri,
             ).call([], {'principalKey': refer('#id')})
-          : refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+          : refer('ZorphyValue', annotationUri).call([]),
       members: [
         for (final field in fields)
           if (!field.isDeprecated)
@@ -72,7 +77,7 @@ class GraphqlEntityEmitter {
     typeName: type.name,
     partName: partName,
     imports: imports,
-    annotation: refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+    annotation: refer('ZorphyValue', annotationUri).call([]),
     members: [
       for (final field in type.inputFields)
         _Member(
@@ -91,17 +96,15 @@ class GraphqlEntityEmitter {
     required List<_Member> members,
   }) {
     final className = '\$${TypeMapper.className(typeName)}';
+    final directiveUris = <String>{
+      annotationUri,
+      ...typeMapper.packageImportsFor(members.map((member) => member.dartType)),
+      ...imports.values,
+    };
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
-          for (final uri in typeMapper.packageImportsFor(
-            members.map((member) => member.dartType),
-          ))
-            Directive.import(uri),
-        ])
-        ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
+          for (final uri in directiveUris) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
         ..body.add(
@@ -119,9 +122,10 @@ class GraphqlEntityEmitter {
                       ..returns = refer(member.dartType)
                       ..annotations.addAll([
                         if (member.wireName case final String wireName)
-                          SpecLibrary.zorphyField().call([], {
-                            'wireName': literalString(wireName),
-                          }),
+                          refer(
+                            'ZorphyField',
+                            annotationUri,
+                          ).call([], {'wireName': literalString(wireName)}),
                       ]),
                   ),
               ]),

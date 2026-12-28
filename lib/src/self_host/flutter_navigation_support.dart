@@ -107,10 +107,12 @@ Field navField(
   Code? assignment,
   List<String> docs = const [],
   bool finalField = true,
+  bool lateField = false,
 }) => Field((f) {
   f.name = name;
   f.type = type;
   if (finalField) f.modifier = FieldModifier.final$;
+  if (lateField) f.late = true;
   if (assignment != null) f.assignment = assignment;
   f.docs.addAll(docs);
 });

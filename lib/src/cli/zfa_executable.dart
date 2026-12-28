@@ -3,14 +3,19 @@
 ///
 /// Spawning `dart <path>/bin/zfa.dart` pays the Dart VM front-end plus a
 /// full-package JIT compile before the child runs a single command. So when
-/// the driver is running from source, the source is AOT compiled ONCE into
-/// `<sourceRoot>/.dart_tool/zfa_cli_bin/zfa_exe` and every child spawns that
+/// the driver is running from source, the source is built ONCE into
+/// `<sourceRoot>/.dart_tool/zfa_cli_bin/` and every child spawns that
 /// artifact instead.
+///
+/// Package entrypoints build as a CLI bundle through `dart build cli` (the
+/// only compiler path that supports packages with native-asset build hooks,
+/// such as `sqlite3`); a standalone `.dart` script with no enclosing package
+/// has no hooks and still builds with `dart compile exe`.
 ///
 /// Failures are LOUD: a compile that cannot happen throws
 /// [ZfaCompilationException] rather than degrading to a JIT spawn. The one
 /// escape hatch is `ZFA_ALLOW_JIT=1`, read per call, for environments that
-/// genuinely cannot run `dart compile exe`.
+/// genuinely cannot run `dart build cli`.
 library;
 
 import 'dart:async';
@@ -31,14 +36,14 @@ const String kZfaAllowJitEnv = 'ZFA_ALLOW_JIT';
 /// below-1.0 values read as 1.0 — the scale only ever RELAXES a budget.
 const String kZfaTimeoutScaleEnv = 'ZFA_TEST_TIMEOUT_SCALE';
 
-/// Base AOT compile budget before the scale is applied.
-const Duration kZfaCompileBaseTimeout = Duration(seconds: 100);
+/// Base build budget before the scale is applied.
+const Duration kZfaCompileBaseTimeout = Duration(seconds: 300);
 
-/// Directory (relative to the source root) holding the compiled entrypoint
+/// Directory (relative to the source root) holding the built entrypoint
 /// and its build lock.
 const List<String> kZfaBinaryCacheDir = ['.dart_tool', 'zfa_cli_bin'];
 
-/// File name of the cached compiled entrypoint.
+/// Slot name of the cached compiled entrypoint.
 const String kZfaBinaryName = 'zfa_exe';
 
 /// File name of the advisory build lock inside the cache directory.
@@ -105,7 +110,7 @@ abstract final class ZfaExecutable {
       fixHint:
           'resolve the entrypoint through ZfaExecutable.ensureCompiled, or set '
           '$kZfaAllowJitEnv=1 in a degraded environment that cannot run '
-          '`dart compile exe`',
+          '`dart build cli`',
     );
   }
 
@@ -119,7 +124,7 @@ abstract final class ZfaExecutable {
   ///
   /// A compile that fails, times out or writes nothing throws
   /// [ZfaCompilationException]. [processManager] and [environment] are the
-  /// seams: a test injects a fake manager and never invokes `dart compile exe`.
+  /// seams: a test injects a fake manager and never invokes the compiler.
   static Future<String> ensureCompiled(
     String candidate, {
     String? sourceRoot,
@@ -180,6 +185,13 @@ abstract final class ZfaExecutable {
     }
   }
 
+  /// The executable name `dart build cli` emits for [candidate] inside the
+  /// bundle's `bin/` directory.
+  static String _bundleExecutableName(String candidate) {
+    final stem = p.basenameWithoutExtension(candidate);
+    return Platform.isWindows ? '$stem.exe' : stem;
+  }
+
   /// Whether [candidate] is the canonical package entrypoint of
   /// [sourceRoot] — the one shape that shares the [kZfaBinaryName] slot.
   static bool _isCanonicalEntrypoint(String candidate, String sourceRoot) {
@@ -218,38 +230,55 @@ abstract final class ZfaExecutable {
     final cacheDir = Directory(
       p.join(sourceRoot, p.joinAll(kZfaBinaryCacheDir)),
     );
-    final exeName = _isCanonicalEntrypoint(candidate, sourceRoot)
+    final slotName = _isCanonicalEntrypoint(candidate, sourceRoot)
         ? kZfaBinaryName
         : '${kZfaBinaryName}_${_shortDigest(p.normalize(candidate))}';
-    final exePath = p.join(cacheDir.path, exeName);
-    final exeFile = File(exePath);
+    final slotDir = p.join(cacheDir.path, slotName);
+    final buildsBundle = File(p.join(sourceRoot, 'pubspec.yaml')).existsSync();
+    final artifactPath = buildsBundle
+        ? p.join(slotDir, 'bin', _bundleExecutableName(candidate))
+        : slotDir;
+    final artifactFile = File(artifactPath);
 
-    if (exeFile.existsSync() && !_isStale(exeFile, candidate, sourceRoot)) {
-      return exePath;
+    if (artifactFile.existsSync() &&
+        !_isStale(artifactFile, candidate, sourceRoot)) {
+      return artifactPath;
     }
 
     await cacheDir.create(recursive: true);
 
     // Serialize the build across every process sharing this cache; the
-    // atomic rename below is what keeps a partial binary from being exec'd.
+    // atomic rename below is what keeps a partial artifact from being exec'd.
     RandomAccessFile? lock;
     try {
       lock = await _acquireLock(File(p.join(cacheDir.path, kZfaBuildLockName)));
-      if (exeFile.existsSync() && !_isStale(exeFile, candidate, sourceRoot)) {
-        return exePath;
+      if (artifactFile.existsSync() &&
+          !_isStale(artifactFile, candidate, sourceRoot)) {
+        return artifactPath;
       }
 
-      final tmpPath = p.join(cacheDir.path, '$exeName.tmp');
-      final tmpFile = File(tmpPath);
-      if (tmpFile.existsSync()) tmpFile.deleteSync();
+      // Advisory file locks are per-process on POSIX, so two isolates in one
+      // VM can enter this section together; a per-attempt temp path keeps
+      // their builds from writing over each other.
+      final tmpPath = p.join(
+        cacheDir.path,
+        '$slotName.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}',
+      );
+      _deletePathQuietly(tmpPath);
 
-      final argv = ['dart', 'compile', 'exe', candidate, '--output', tmpPath];
+      final argv = buildsBundle
+          ? ['dart', 'build', 'cli', '-t', candidate, '-o', tmpPath]
+          : ['dart', 'compile', 'exe', candidate, '--output', tmpPath];
+      final toolName = buildsBundle ? 'dart build cli' : 'dart compile exe';
+      final builtArtifact = buildsBundle
+          ? p.join(tmpPath, 'bundle', 'bin', _bundleExecutableName(candidate))
+          : tmpPath;
       final budget = _compileTimeout(environment, override: compileTimeout);
       final ZfaProcessResult result;
       ZfaProcess? child;
       try {
         // `Process.run` cannot terminate its child when the future times out,
-        // so a slow compile leaked `dart compile exe` and raced the temp-file
+        // so a slow build leaked the compiler and raced the temp-path
         // cleanup. A live child can be killed, and its exit awaited.
         child = await processManager.start(
           argv.first,
@@ -268,18 +297,18 @@ abstract final class ZfaExecutable {
         final timedOut = child;
         if (timedOut != null) {
           timedOut.kill();
-          // Wait for the child to actually die before deleting the file it
-          // was writing, so it cannot recreate or keep writing to it.
+          // Wait for the child to actually die before deleting what it was
+          // writing, so it cannot recreate or keep writing to it.
           try {
             await timedOut.exitCode.timeout(const Duration(seconds: 5));
           } on TimeoutException {
             // It ignored the kill; the host reaps the pid eventually.
           }
         }
-        _deleteQuietly(tmpFile);
+        _deletePathQuietly(tmpPath);
         throw ZfaCompilationException(
           reason:
-              'dart compile exe exceeded its '
+              '$toolName exceeded its '
               '${budget.inMilliseconds}ms budget (raise it '
               'with $kZfaTimeoutScaleEnv)',
           command: argv.join(' '),
@@ -288,9 +317,9 @@ abstract final class ZfaExecutable {
       }
 
       if (result.exitCode != 0) {
-        _deleteQuietly(tmpFile);
+        _deletePathQuietly(tmpPath);
         throw ZfaCompilationException(
-          reason: 'dart compile exe failed',
+          reason: '$toolName failed',
           command: argv.join(' '),
           exitCode: result.exitCode,
           stderrTail: _tail(
@@ -298,20 +327,49 @@ abstract final class ZfaExecutable {
           ),
         );
       }
-      if (!tmpFile.existsSync()) {
+      if (!File(builtArtifact).existsSync()) {
+        _deletePathQuietly(tmpPath);
         throw ZfaCompilationException(
           reason:
-              'dart compile exe reported success but wrote no artifact at '
-              '"$tmpPath"',
+              '$toolName reported success but wrote no artifact at '
+              '"$builtArtifact"',
           command: argv.join(' '),
           exitCode: 0,
           stderrTail: _tail(result.stderr),
         );
       }
-      tmpFile.renameSync(exePath);
-      return exePath;
+      if (artifactFile.existsSync() &&
+          !_isStale(artifactFile, candidate, sourceRoot)) {
+        _deletePathQuietly(tmpPath);
+        return artifactPath;
+      }
+      _installArtifact(
+        tmpPath: tmpPath,
+        slotDir: slotDir,
+        bundle: buildsBundle,
+      );
+      return artifactPath;
     } finally {
       await lock?.close();
+    }
+  }
+
+  /// Replace [slotDir] with the freshly built artifact under [tmpPath].
+  ///
+  /// A bundled build moves the whole `bundle/` directory into place so the
+  /// executable keeps its sibling `lib/` native libraries; a standalone build
+  /// renames the single executable file.
+  static void _installArtifact({
+    required String tmpPath,
+    required String slotDir,
+    required bool bundle,
+  }) {
+    _deletePathQuietly(slotDir);
+    if (bundle) {
+      Directory(p.join(tmpPath, 'bundle')).renameSync(slotDir);
+      _deletePathQuietly(tmpPath);
+    } else {
+      File(tmpPath).renameSync(slotDir);
     }
   }
 
@@ -376,12 +434,18 @@ abstract final class ZfaExecutable {
     }
   }
 
-  static void _deleteQuietly(File file) {
+  static void _deletePathQuietly(String path) {
     try {
-      if (file.existsSync()) file.deleteSync();
+      final type = FileSystemEntity.typeSync(path);
+      if (type == FileSystemEntityType.notFound) return;
+      if (type == FileSystemEntityType.directory) {
+        Directory(path).deleteSync(recursive: true);
+      } else {
+        File(path).deleteSync();
+      }
     } on IOException {
-      // Best effort: the compile already failed, and the exception below is
-      // the report the caller acts on.
+      // Best effort: the build already failed (or is being replaced), and the
+      // exception the caller sees names the real problem.
     }
   }
 

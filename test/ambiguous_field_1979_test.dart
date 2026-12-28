@@ -1,20 +1,19 @@
 // Regression test for #1979.
 //
 // The ambiguous-`Field` compile error in zuraffa_codegen manifests when the
-// code is compiled against zuraffa_core 8.0.0-dev.68 + zorphy_annotation
+// code is compiled against zuraffa_core 8.0.0-dev.68+ + zorphy_annotation
 // 3.11.7 (the resolution zuraffa_ocr uses): zuraffa_core's barrel then
 // re-exports `package:zorphy_annotation/src/query/field.dart`'s `Field`,
 // which collides with code_builder's `Field` in
 //   lib/src/core/builder/factories/di_bootstrap_factory.dart
 //   lib/src/self_host/testing_factory.dart
 //   lib/src/self_host/link_factory.dart
-// (and their parts). The master repo's own dev.67 resolution does not leak
-// zorphine's `Field`, so this test pins the consumer's .68/3.11.7 graph in a
-// throwaway package rather than bumping the repo's own dependencies.
+// (and their parts). This test pins the consumer's graph to the dev.69 line
+// this generator requires in a throwaway package.
 //
 // The fix hides zorphy's `Field` from the `zuraffa_core` import in each of
 // those three libraries. This test builds a throwaway consumer that imports
-// the three fixed libraries under .68/3.11.7 and asserts they compile with no
+// the three fixed libraries under that graph and asserts they compile with no
 // ambiguous `Field`. On the unfixed tree the build fails with:
 //   'Field' is imported from both
 //   'package:code_builder/src/specs/field.dart' and
@@ -44,7 +43,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field libraries compile under zuraffa_core '
-      '8.0.0-dev.68 + zorphy_annotation 3.11.7 (#1979)', () {
+      '8.0.0-dev.69 + zorphy_annotation 3.11.7 (#1979)', () async {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue1979_');
 
@@ -57,7 +56,7 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.68
+  zuraffa_core: 8.0.0-dev.69
   zorphy_annotation: 3.11.7
   code_builder: ^4.12.0
 ''');
@@ -69,14 +68,14 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
 void main() {
   // Referencing the entry points forces compilation of the three libraries
-  // (and their parts) under the pinned .68/3.11.7 graph. On the unfixed
+  // (and their parts) under the pinned .69/3.11.7 graph. On the unfixed
   // tree this fails to compile with the ambiguous `Field` error.
   final factories = <Object>[DiBootstrapFactory.new, TestingFactory.new, LinkFactory.new];
   print(factories);
 }
 ''');
 
-      final pubGet = Process.runSync('dart', [
+      final pubGet = await Process.run('dart', [
         'pub',
         'get',
         '--no-example',
@@ -85,9 +84,10 @@ void main() {
         fail('pub get failed:\n${pubGet.stderr}');
       }
 
-      final compile = Process.runSync('dart', [
-        'compile',
-        'exe',
+      final compile = await Process.run('dart', [
+        'build',
+        'cli',
+        '-t',
         'bin/bin.dart',
         '-o',
         '${work.path}/out',
@@ -99,11 +99,11 @@ void main() {
         0,
         reason:
             'the three fixed libraries must compile under '
-            'zuraffa_core 8.0.0-dev.68 + zorphy_annotation 3.11.7 '
+            'zuraffa_core 8.0.0-dev.69 + zorphy_annotation 3.11.7 '
             '(#1979); unfixed tree fails with:\n${compile.stderr}',
       );
     } finally {
       if (work.existsSync()) work.deleteSync(recursive: true);
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

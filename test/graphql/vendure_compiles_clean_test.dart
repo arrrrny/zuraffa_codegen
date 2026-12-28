@@ -282,8 +282,10 @@ ${supportsV8Runtime ? '''
       final schema = SdlParser.parse(
         File('$vendureFixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
       );
-      final files = GraphqlSliceGenerator(schema: schema)
-          .generate(const GraphqlSliceConfig());
+      final files = GraphqlSliceGenerator(schema: schema).generate(
+        const GraphqlSliceConfig(),
+        coreVersion: resolvedCoreVersion(),
+      );
       expect(
         files.length,
         greaterThan(200),

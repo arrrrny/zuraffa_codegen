@@ -194,8 +194,8 @@ Class _routeInformationProviderClass() => Class(
                       .newInstance([literal(0)], {}, [refer('int')]),
                 )
                 .code,
-            refer('_epochSource').assign(refer('epochSource')).code,
           ])
+          ..body = const Code('_epochSource = epochSource;')
           ..docs.addAll([
             '/// Creates the provider, booting on [initialLocation].',
           ]),
@@ -204,7 +204,11 @@ Class _routeInformationProviderClass() => Class(
     ..fields.addAll([
       navField('_current', navType('RouteInformation'), finalField: false),
       navField('_notifier', navType('ValueNotifier', [navType('int')])),
-      navField('_epochSource', navNullable(navType('int Function()'))),
+      navField(
+        '_epochSource',
+        navNullable(navType('int Function()')),
+        lateField: true,
+      ),
       navField('_lastEpoch', navNullable(navType('int')), finalField: false),
       navField(
         '_lastReported',

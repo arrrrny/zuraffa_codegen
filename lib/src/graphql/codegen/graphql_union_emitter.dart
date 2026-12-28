@@ -1,6 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 
-import '../../core/builder/shared/spec_library.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../mapping/dart_type_namer.dart';
 import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
@@ -33,10 +33,15 @@ import '../types/graphql_type.dart';
 ///
 /// Output is 100% `package:code_builder`.
 class GraphqlUnionEmitter {
-  GraphqlUnionEmitter({required this.typeMapper});
+  GraphqlUnionEmitter({required this.typeMapper, String? coreVersion})
+    : annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
   /// Maps member types to the Dart type strings the wrappers declare.
   final TypeMapper typeMapper;
+
+  /// The URI the zophyy annotation surface is imported from: the kernel
+  /// umbrella from dev.68 on, else `zorphy_annotation` (zuraffa#2621).
+  final String annotationUri;
 
   /// Emits the `@ZorphyUnion` hierarchy and its GraphQL decoder for [union].
   Library emit(
@@ -46,11 +51,11 @@ class GraphqlUnionEmitter {
   }) {
     final root = '\$${TypeMapper.className(union.name)}';
     final rootName = TypeMapper.className(union.name);
+    final directiveUris = <String>{annotationUri, ...imports.values};
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
+          for (final uri in directiveUris) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
         ..body.addAll([
@@ -59,12 +64,11 @@ class GraphqlUnionEmitter {
               ..name = root
               ..abstract = true
               ..implements.add(refer(_wireType(rootName)))
-              ..annotations.add(
-                refer('ZorphyUnion', SpecUrls.zorphyAnnotation).call([]),
-              ),
+              ..annotations.add(refer('ZorphyUnion', annotationUri).call([])),
           ),
           _wireCodec(rootName),
-          for (final member in union.possibleTypes) _variantClass(root, member),
+          for (final member in union.possibleTypes)
+            _variantClass(root, member, annotationUri),
           _decoder(rootName, union.possibleTypes),
         ]),
     );
@@ -246,15 +250,13 @@ class GraphqlUnionEmitter {
   }
 
   /// The `@ZorphyValue` wrapper variant carrying the member entity.
-  static Class _variantClass(String root, String member) {
+  static Class _variantClass(String root, String member, String annotationUri) {
     final className = '$root\$${DartTypeNamer.className(member)}';
     return Class(
       (c) => c
         ..name = className
         ..abstract = true
-        ..annotations.add(
-          refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
-        )
+        ..annotations.add(refer('ZorphyValue', annotationUri).call([]))
         ..implements.add(refer(root))
         ..methods.add(
           Method(

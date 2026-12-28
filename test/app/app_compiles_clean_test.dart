@@ -430,10 +430,18 @@ class EchoOutcome {
 /// from dev.34 through dev.52 and in the runtime barrel before and after that
 /// interval (kernels #294/#302 and #421).
 String _reactionProofFor(String coreVersion) {
-  final barrels = kernelBarrelsFor(
-    coreVersion: coreVersion,
-    proofReference: KernelProofReference.virtualClock,
-  ).map((url) => "import '$url';").join('\n');
+  final barrels =
+      kernelBarrelsFor(
+            coreVersion: coreVersion,
+            proofReference: KernelProofReference.virtualClock,
+          )
+          .map((url) {
+            const umbrella = 'package:zuraffa_core/zuraffa_core.dart';
+            return url == umbrella
+                ? "import '$url' hide ZuraffaBootstrap;"
+                : "import '$url';";
+          })
+          .join('\n');
   return _reactionProofSource.replaceFirst(
     "import 'package:zuraffa_core/zuraffa_core.dart';",
     barrels,
@@ -522,7 +530,7 @@ int registerPoolTask(ZfaContainer container) =>
 /// and this call did not compile.
 const String _registrationProof = '''
 import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap;
 import 'package:zcg_app_registration/src/app/zcg_app_registration.dart';
 import 'package:zcg_app_registration/src/infrastructure/registration.dart';
 

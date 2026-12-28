@@ -1,5 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../document/graphql_document.dart';
 import '../document/graphql_document_printer.dart';
@@ -27,13 +28,21 @@ part 'graphql_operation_dart_types.dart';
 ///
 /// Output is 100% `package:code_builder`.
 class GraphqlOperationEmitter {
-  GraphqlOperationEmitter({required this.schema, required this.typeMapper});
+  GraphqlOperationEmitter({
+    required this.schema,
+    required this.typeMapper,
+    String? coreVersion,
+  }) : annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
   /// The schema the operation is typed against.
   final GraphQLSchema schema;
 
   /// Maps GraphQL types to Dart type strings.
   final TypeMapper typeMapper;
+
+  /// The URI the zophyy annotation surface is imported from: the kernel
+  /// umbrella from dev.68 on, else `zorphy_annotation` (zuraffa#2621).
+  final String annotationUri;
 
   /// Emits the operation library.
   ///
@@ -74,17 +83,17 @@ class GraphqlOperationEmitter {
         ? 'Map<String, Object?>'
         : '${classBase}Variables';
     final operationType = 'GraphqlOperation<$variablesType, $dataClass>';
+    final directiveUris = <String>{
+      annotationUri,
+      ...typeMapper.packageImportsFor(memberTypes),
+      SpecUrls.zuraffaGraphql,
+      ...imports.values,
+    };
 
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
-          for (final uri in typeMapper.packageImportsFor(memberTypes))
-            Directive.import(uri),
-        ])
-        ..directives.add(Directive.import(SpecUrls.zuraffaGraphql))
-        ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
+          for (final uri in directiveUris) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
         ..body.addAll([

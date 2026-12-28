@@ -7,7 +7,12 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([
+          // The kernel umbrella re-exports the zorphy surface from dev.68 on,
+          // so the direct annotation import is redundant there (zuraffa#2621).
+          if (!kernelReexportsZorphyAnnotation(coreVersion))
+            Directive.import(SpecUrls.zorphyAnnotation),
+        ])
         ..body.addAll([
           Class(
             (c) => c

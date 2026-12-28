@@ -207,7 +207,8 @@ final class UseCaseAstEmitter {
           // archetype, a collection of either) before the kernel
           // canonicalizes it into taskId. It lives on the class: only the
           // registry helper belongs at library scope.
-          if (_usesIdentityFields(spec)) identityWireValue(),
+          if (_usesIdentityFields(spec))
+            identityWireValue(SpecUrls.zorphyAnnotation),
         ]),
     );
   }
