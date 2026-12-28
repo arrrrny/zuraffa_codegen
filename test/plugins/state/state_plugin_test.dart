@@ -247,9 +247,11 @@ void main() {
       // consumer sees. The Layer-3 `zuraffa` umbrella is deliberately absent:
       // the emitted pair names only Layer-1 symbols plus the zorphy
       // annotations, so a pure-kernel consumer must not be forced onto the
-      // umbrella (arrrrny/zuraffa_codegen#775). `zorphy_annotation` is
-      // imported explicitly because `zuraffa_core` does not re-export the
-      // zorphy surface (`@ZorphyState`, `ZorphyPatch`). That is measured by
+      // umbrella (arrrrny/zuraffa_codegen#775). `zorphy_annotation` is imported
+      // explicitly by default because the pinned dev.67 kernel does not re-export
+      // the zorphy surface (`@ZorphyState`, `ZorphyPatch`); for a target kernel
+      // that does (dev.68+, zuraffa_core#564) the emitter omits it as redundant
+      // (arrrrny/zuraffa_codegen#1915). That is measured by
       // `test/plugins/state/state_compiles_clean_test.dart`, not assumed
       // (arrrrny/zuraffa_codegen#546).
       final sources = <String, String>{
@@ -378,4 +380,69 @@ void main() {
       }
     });
   });
+
+  group(
+    'StatePlugin — import shape follows the target kernel (issue #1915)',
+    () {
+      /// A make context rooted at a consumer whose `pubspec.lock` resolves
+      /// `zuraffa_core` to [coreVersion] — the shape `make_runner.dart` builds,
+      /// so the emission under test sees the same target kernel a real build does.
+      GenerationContext contextLockedTo(String coreVersion) {
+        final fs = InMemoryFileSystem()
+          ..seed(
+            'pubspec.lock',
+            'packages:\n'
+                '  zuraffa_core:\n'
+                '    dependency: "direct main"\n'
+                '    description:\n'
+                '      name: zuraffa_core\n'
+                '    source: hosted\n'
+                '    version: "$coreVersion"\n',
+          );
+        return GenerationContext.create(fileSystem: fs);
+      }
+
+      test(
+        'drops the redundant zorphy import when the lock resolves dev.68+',
+        () async {
+          final plan = await StatePlugin(target: 'Product')
+              .plan(contextLockedTo('8.0.0-dev.68'));
+          for (final operation in plan.operations) {
+            expect(
+              operation.content!,
+              isNot(
+                contains(
+                  "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+                ),
+              ),
+              reason:
+                  'zuraffa_core dev.68+ re-exports the zorphy surface from the '
+                  'runtime barrel, so the direct import is redundant '
+                  '(arrrrny/zuraffa_codegen#1915)',
+            );
+            expect(
+              operation.content!,
+              contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+            );
+          }
+        },
+      );
+
+      test(
+        'keeps the direct zorphy import when the lock resolves dev.67',
+        () async {
+          final plan = await StatePlugin(target: 'Product')
+              .plan(contextLockedTo('8.0.0-dev.67'));
+          for (final operation in plan.operations) {
+            expect(
+              operation.content!,
+              contains(
+                "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+              ),
+            );
+          }
+        },
+      );
+    },
+  );
 }

@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:code_builder/code_builder.dart' show FieldModifier;
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/route_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 
 /// Deep-link route-args schema + NotFoundRoute + nested tab shells
@@ -230,6 +234,88 @@ void main() {
       // the shell's path instead of being mounted relative to it.
       expect(source, contains("path: '/settings/profile'"));
       expect(source, contains("path: '/settings/security'"));
+    });
+  });
+
+  /// A throwaway consumer root whose `pubspec.lock` pins `zuraffa_core` to
+  /// [coreVersion] — the shape `zfa make` reads as the consumer's locked core.
+  Directory consumerRootWithLock(String coreVersion) {
+    final dir = Directory.systemTemp.createTempSync('zcg_route_lock_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File(p.join(dir.path, 'pubspec.yaml'))
+        .writeAsStringSync('name: shop_app\n');
+    File(p.join(dir.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    dependency: "direct main"
+    version: "$coreVersion"
+version: 1
+''');
+    return dir;
+  }
+
+  group('RoutePlugin.emitRouteArgs — zorphy_annotation gate (issue #1988)', () {
+    test('drops the annotation import when the locked core re-exports it '
+        '(dev.68)', () {
+      final source = RoutePlugin().emitRouteArgs(
+        detail,
+        coreVersion: '8.0.0-dev.68',
+      );
+      expect(
+        source,
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+      );
+      // The umbrella barrel still supplies @ZorphyValue and the part stays.
+      expect(source, contains('package:zuraffa_core/zuraffa_core.dart'));
+      expect(
+        source,
+        contains("part 'product_detail_view_route_args.zfa.zorphy.dart';"),
+      );
+    });
+
+    test('keeps the annotation import below the reexport (dev.67)', () {
+      final source = RoutePlugin().emitRouteArgs(
+        detail,
+        coreVersion: '8.0.0-dev.67',
+      );
+      expect(
+        source,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
+    });
+
+    test('keeps the annotation import when no locked version is known', () {
+      final source = RoutePlugin().emitRouteArgs(detail);
+      expect(
+        source,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
+    });
+
+    test('plan threads context.lockedCoreVersion: dev.68 drops it', () async {
+      final root = consumerRootWithLock('8.0.0-dev.68');
+      final plan = await RoutePlugin(route: detail)
+          .plan(GenerationContext.create(root: root.path));
+      final args = plan.operations.firstWhere(
+        (op) => op.path.endsWith('_route_args.zfa.dart'),
+      );
+      expect(
+        args.content!,
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+      );
+    });
+
+    test('plan threads context.lockedCoreVersion: dev.67 keeps it', () async {
+      final root = consumerRootWithLock('8.0.0-dev.67');
+      final plan = await RoutePlugin(route: detail)
+          .plan(GenerationContext.create(root: root.path));
+      final args = plan.operations.firstWhere(
+        (op) => op.path.endsWith('_route_args.zfa.dart'),
+      );
+      expect(
+        args.content!,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
     });
   });
 }

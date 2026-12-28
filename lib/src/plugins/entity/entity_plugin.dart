@@ -27,6 +27,7 @@ import 'package:path/path.dart' as p;
 import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/errors/zfa_misuse_error.dart';
@@ -105,6 +106,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
               entry.key,
               entry.value,
               typeImports.imports[entry.key] ?? const <String>[],
+              coreVersion: context.lockedCoreVersion,
             ),
           ),
         ),
@@ -268,137 +270,39 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   String _codecPath(EntitySpec root) =>
       'lib/src/data/reaction/${snakeCase(root.name)}_reaction_intent_codec.dart';
 
-  Library _library(String path, List<EntitySpec> group, List<String> imports) {
+  Library _library(
+    String path,
+    List<EntitySpec> group,
+    List<String> imports, {
+    String? coreVersion,
+  }) {
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     final classes = <Spec>[
       for (final entity in group) ...[
-        _archetypeClass(entity),
-        for (final intent in entity.intents) _intentClass(intent),
+        _archetypeClass(entity, annotationUri),
+        for (final intent in entity.intents)
+          _intentClass(intent, annotationUri),
       ],
     ];
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.addAll([for (final uri in imports) Directive.import(uri)])
+        ..directives.addAll(
+          // The annotation surface: the umbrella barrel from dev.68 (it
+          // re-exports the zorphy surface, zuraffa_core#564), else the
+          // annotation package. Importing the surface — and referencing the
+          // annotations through it — keeps the redundant
+          // `package:zorphy_annotation/...` import out; the allocator has no
+          // annotation URI left to re-add.
+          <Directive>[
+            Directive.import(annotationUri),
+            for (final uri in imports) Directive.import(uri),
+          ],
+        )
         ..directives.add(
           Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )
         ..body.addAll(classes),
     );
-  }
-
-  /// The import URIs each emitted library needs, keyed by output path, plus
-  /// the diagnostics for referenced types that no import can satisfy.
-  ///
-  /// A field type declared under the consumer package's `lib/` is resolved to
-  /// its declaring library (#498), so a sibling entity becomes a real import
-  /// instead of an undefined class in the generated part. Explicit
-  /// [EntitySpec.imports] come first (declared order, deduplicated), then the
-  /// resolved URIs, sorted, so the output is deterministic.
-  ///
-  /// A name no library under `lib/` declares is reported as a diagnostic
-  /// instead of being dropped silently: the emitted part would name an
-  /// undefined class (the original #498 failure) and the user would only learn
-  /// it from `dart analyze` on the output. The fix is the spec `imports` escape
-  /// hatch, so the diagnostic points at it.
-  Future<({Map<String, List<String>> imports, List<String> diagnostics})>
-  _importsByPath(
-    Map<String, List<EntitySpec>> byPath,
-    String? packageName,
-  ) async {
-    final projectRoot = root;
-    final requested = <String>{
-      for (final group in byPath.values) ..._referencedTypeNames(group),
-    };
-    final resolution = projectRoot == null || requested.isEmpty
-        ? null
-        : await TypeLibraryResolver(root: projectRoot).resolve(requested);
-
-    final out = <String, List<String>>{};
-    final diagnostics = <String>[];
-    for (final entry in byPath.entries) {
-      final group = entry.value;
-      final referenced = _referencedTypeNames(group);
-      final explicit = <String>[for (final entity in group) ...entity.imports];
-      // The resolver answers package URIs while a spec may list an import
-      // relatively (the documented escape-hatch form), so a raw string check
-      // would never let a relative import select an ambiguous declaration.
-      final explicitForms = <String>{
-        for (final uri in explicit) ..._uriForms(uri, entry.key, packageName),
-      };
-      final seen = <String>{SpecUrls.zorphyAnnotation};
-      final uris = <String>[];
-      for (final uri in explicit) {
-        if (seen.add(uri)) uris.add(uri);
-      }
-      // A named upcaster (`migrateWireName`) is a symbol the entity library
-      // must see: `zfa entity migrate` writes it to
-      // `lib/migrations/<entity>_migrate.dart`, so the library imports it
-      // (#525).
-      for (final entity in group) {
-        // `migrateWireName` is emitted on `@ZorphyEntity` alone, so a
-        // value/union/state/intent spec carrying it must not import the
-        // upcaster: the import would have no reference (#525).
-        if (entity.archetype != ZorphyArchetype.entity ||
-            entity.migrateWireName == null) {
-          continue;
-        }
-        final uri = _migrationUri(entity.name, entry.key, packageName);
-        if (seen.add(uri)) uris.add(uri);
-      }
-
-      // A type declared by this very library (its archetypes or intents) is
-      // local: importing the file into itself would not compile.
-      final local = <String>{
-        for (final entity in group) ...[
-          entity.name,
-          for (final intent in entity.intents) intent.name,
-        ],
-      };
-      final ownUri = packageName == null || !p.isWithin('lib', entry.key)
-          ? null
-          : _packageUriOf(entry.key, packageName);
-      final resolved = <String>[];
-      for (final name in referenced.difference(local)) {
-        final ambiguous = resolution?.ambiguous[name];
-        if (ambiguous != null) {
-          final chosen = ambiguous.where(explicitForms.contains).toSet();
-          if (chosen.length != 1) {
-            throw ZfaMisuseError(
-              'entity "${group.map((entity) => entity.name).join(', ')}" '
-              'references "$name", which ${ambiguous.length} libraries '
-              'declare: ${ambiguous.join(', ')}',
-              fixHint:
-                  'keep one declaration under lib/, or add exactly one of '
-                  'those URIs to the spec "imports" list to choose it',
-            );
-          }
-          resolved.add(chosen.single);
-          continue;
-        }
-        final uri = resolution?.imports[name];
-        if (uri == null ||
-            uri == ownUri ||
-            seen.contains(uri) ||
-            explicitForms.contains(uri)) {
-          continue;
-        }
-        resolved.add(uri);
-      }
-      resolved.sort();
-      for (final uri in resolved) {
-        if (!explicitForms.contains(uri) && seen.add(uri)) uris.add(uri);
-      }
-      final owners = group.map((entity) => entity.name).join(', ');
-      for (final name in resolution?.unresolved ?? const <String>[]) {
-        if (local.contains(name) || !referenced.contains(name)) continue;
-        diagnostics.add(
-          'entity "$owners" references "$name", which no library under lib/ '
-          'declares: add its declaring import to the spec "imports" list',
-        );
-      }
-      out[entry.key] = uris;
-    }
-    return (imports: out, diagnostics: diagnostics);
   }
 
   /// The import that makes [entity]'s named upcaster resolvable from the

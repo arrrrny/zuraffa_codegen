@@ -25,12 +25,17 @@ abstract final class RepositoryFactory {
   static Class repositoryInterface(
     String entityType, {
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) => CodeBuilderFactory.buildClass(
     name: '${entityType}Repository',
     abstract: true,
     modifier: ClassModifier.interface,
     methods: [
-      ...RepositoryPatterns.crudMethods(entityType, key: key),
+      ...RepositoryPatterns.crudMethods(
+        entityType,
+        key: key,
+        coreVersion: coreVersion,
+      ),
       RepositoryPatterns.dispose(),
     ],
   );
@@ -44,6 +49,7 @@ abstract final class RepositoryFactory {
     String entityType,
     String mechanism, {
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) {
     if (key.composite) {
       throw ArgumentError.value(
@@ -72,7 +78,11 @@ abstract final class RepositoryFactory {
         'return Result.ok($entityType.fromWire(raw));',
       ),
       _override(
-        RepositoryPatterns.patch(entityType, key: key),
+        RepositoryPatterns.patch(
+          entityType,
+          key: key,
+          coreVersion: coreVersion,
+        ),
         'final raw = await backend.patch(id, delta);\n'
         'return Result.ok($entityType.fromWire(raw));',
       ),

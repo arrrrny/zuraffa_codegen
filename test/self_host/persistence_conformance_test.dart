@@ -92,7 +92,7 @@ void main() {
         'environment:\n'
         "  sdk: '>=3.9.0 <4.0.0'\n"
         'dependencies:\n'
-        '  sqlite3: ^2.9.4\n'
+        '  sqlite3: ^3.0.0\n'
         '  test: any\n'
         '  zorphy_annotation: any\n'
         '  zuraffa_core: any\n'
@@ -141,11 +141,8 @@ void main() {
 /// certified against a temp database rather than a renamed in-memory driver.
 const String _probeSupportSource = r'''
 import 'dart:convert';
-import 'dart:ffi';
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:sqlite3/open.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -383,12 +380,6 @@ final class SqliteRows implements PersistentStoreRows {
   SqliteRows._(this._db);
 
   factory SqliteRows.open(String path) {
-    if (Platform.isLinux) {
-      open.overrideFor(
-        OperatingSystem.linux,
-        () => DynamicLibrary.open('libsqlite3.so.0'),
-      );
-    }
     final db = sqlite3.open(path);
     db.execute(
       'CREATE TABLE IF NOT EXISTS store_rows ('

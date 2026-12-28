@@ -111,8 +111,82 @@ Library navigationTestLibrary() => Library(
     ]),
 );
 
+/// The #1969 regression fragment: `ZfaAppRouter` used to keep scheduling
+/// frames — `ZfaRouteInformationProvider.routerReportsNewRouteInformation`
+/// re-reported its own route on every frame and notified, so the router
+/// reprocessed and re-reported forever and `pumpAndSettle` timed out
+/// (plain and tab-shell routers alike). The provider keeps a delegate
+/// report-epoch counter and applies only sustained same-route,
+/// same-epoch repeats silently, so the frame queue idles. These two tests
+/// time out on the buggy runtime and settle with the fix.
+const String navigationTestPumpSettleBody = '''
+  // #1969: mounting a ZfaAppRouter and pumping must settle — the router
+  // used to re-report the same route information every frame and never
+  // idle the frame queue (both the plain and the tab-shell routers).
+  Widget zfaPumpSettleHost(ZfaRouterDelegate delegate) {
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Router.withConfig(config: router.routerConfig),
+    );
+  }
+
+  testWidgets('ZfaAppRouter: plain router pumpAndSettle settles',
+      (tester) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'home',
+          path: '/',
+          builder: (_) => const Text('home'),
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    await tester.pumpWidget(zfaPumpSettleHost(delegate));
+    await tester.pumpAndSettle(const Duration(seconds: 15));
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  testWidgets('ZfaAppRouter: tab-shell router pumpAndSettle settles',
+      (tester) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (_) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (_) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    await tester.pumpWidget(zfaPumpSettleHost(delegate));
+    await tester.pumpAndSettle(const Duration(seconds: 15));
+    expect(find.text('profile'), findsOneWidget);
+  });
+''';
+
 /// The delegate half of the suite: the pattern, parser, buffer and delegate
 /// navigation contracts, followed by the routing half from
 /// [navigationTestRoutingBody].
 const String _navigationTestBody =
-    '$navigationTestCoreBody$navigationTestRoutingBody';
+    '$navigationTestCoreBody$navigationTestRoutingBody'
+    '$navigationTestPumpSettleBody';

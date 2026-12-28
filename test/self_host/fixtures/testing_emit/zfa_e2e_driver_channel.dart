@@ -235,7 +235,7 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
   @override
   Future<ZfaE2eNode> tree() async {
     final answer = _answer('tree', await _driver.call('tree'));
-    final node = ZfaE2eNode.fromJson(answer['tree'], fallbackId: 'root');
+    final node = ZfaE2eWireCodec.decodeNode(answer['tree'], fallbackId: 'root');
     return _lastTree = node;
   }
 
@@ -243,7 +243,7 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
   Future<ZfaE2eTreeDiff> diff({ZfaE2eNode? before}) async {
     final previous = before ?? _lastTree;
     final current = await tree();
-    return ZfaE2eTreeDiff.between(previous ?? current, current);
+    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);
   }
 
   @override
@@ -417,10 +417,6 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
   }
 }
 
-double _number(Object? value) {
-  return value is num ? value.toDouble() : 0;
-}
-
 String? _textOf(Map<String, Object?> json) {
   // Issue 1927: prefer a non-empty resolvedText (zuraffa_ui writes reactive
   // bound values there) over the static text/label/title, while still
@@ -434,47 +430,6 @@ String? _textOf(Map<String, Object?> json) {
     if (value is String) return value;
   }
   return null;
-}
-
-bool _sameZfaE2eNode(ZfaE2eNode a, ZfaE2eNode b) {
-  bool sameValue(Object? a, Object? b) {
-    if (a is List<Object?> && b is List<Object?>) {
-      if (a.length != b.length) return false;
-      for (var i = 0; i < a.length; i++) {
-        if (!sameValue(a[i], b[i])) return false;
-      }
-      return true;
-    }
-    if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
-      if (a.length != b.length) return false;
-      for (final key in a.keys) {
-        if (!b.containsKey(key) || !sameValue(a[key], b[key])) return false;
-      }
-      return true;
-    }
-    return a == b;
-  }
-
-  bool sameRect(ZfaE2eRect? a, ZfaE2eRect? b) {
-    if (identical(a, b)) return true;
-    if (a == null || b == null) return a == b;
-    return a.left == b.left &&
-        a.top == b.top &&
-        a.width == b.width &&
-        a.height == b.height;
-  }
-
-  if (a.contractId != b.contractId) return false;
-  if (!sameValue(a.text, b.text)) return false;
-  if (!sameValue(a.value, b.value)) return false;
-  if (a.enabled != b.enabled) return false;
-  if (a.visible != b.visible) return false;
-  if (!sameRect(a.bounds, b.bounds)) return false;
-  if (a.children.length != b.children.length) return false;
-  for (var i = 0; i < a.children.length; i++) {
-    if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;
-  }
-  return true;
 }
 
 List<String> _stringList(Object? value) {

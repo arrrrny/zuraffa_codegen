@@ -1038,11 +1038,9 @@ void main() {
     );
   });
 
-group('#1964 subprocess exit regression (undrained accepted socket)', () {
-  test(
-    'subprocess: open → refused concurrent open → close exits 0 (not hung) '
-    'for both JSONL and SQLite',
-    () async {
+  group('#1964 subprocess exit regression (undrained accepted socket)', () {
+    test('subprocess: open → refused concurrent open → close exits 0 (not hung) '
+        'for both JSONL and SQLite', () async {
       // Materialize a sandbox around the EMITTED backends, so the probe runs
       // the exact code the emitter produces: the bug lives in the emitted
       // `_acquireOwner` socket handler, not in these test helpers.
@@ -1050,11 +1048,15 @@ group('#1964 subprocess exit regression (undrained accepted socket)', () {
       addTearDown(() async {
         if (await sandbox.exists()) await sandbox.delete(recursive: true);
       });
-      await File(p.join(sandbox.path, 'jsonl_durable_storage.dart'))
-          .writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
-      await File(p.join(sandbox.path, 'sqlite_durable_storage.dart'))
-          .writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
-      await _materializeSandbox(sandbox); // moves lib/ in, writes pubspec, pub get
+      await File(
+        p.join(sandbox.path, 'jsonl_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
+      await File(
+        p.join(sandbox.path, 'sqlite_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
+      await _materializeSandbox(
+        sandbox,
+      ); // moves lib/ in, writes pubspec, pub get
 
       // The probe is a plain script: open -> (refused concurrent open — the
       // leak trigger, which probes the owner's accepted socket) -> close, then
@@ -1108,8 +1110,9 @@ Future<void> main(List<String> args) async {
           Platform.resolvedExecutable,
           args,
           workingDirectory: sandbox.path,
-          environment:
-              warmup ? {...Platform.environment, 'PROBE_WARMUP': '1'} : null,
+          environment: warmup
+              ? {...Platform.environment, 'PROBE_WARMUP': '1'}
+              : null,
         );
         final outF = process.stdout.transform(utf8.decoder).join();
         final errF = process.stderr.transform(utf8.decoder).join();
@@ -1165,14 +1168,16 @@ Future<void> main(List<String> args) async {
         expect(
           wCode,
           0,
-          reason: '$script warmup failed (infra, no leak expected):\n$wOut\n$wErr',
+          reason:
+              '$script warmup failed (infra, no leak expected):\n$wOut\n$wErr',
         );
 
         final budget = const Duration(seconds: 20);
-        final (code, out, err) = await runChild(
-          ['run', script, timedStore],
-          timeout: budget,
-        );
+        final (code, out, err) = await runChild([
+          'run',
+          script,
+          timedStore,
+        ], timeout: budget);
         expect(
           code,
           0,
@@ -1183,10 +1188,8 @@ Future<void> main(List<String> args) async {
               'STDOUT:\n$out\nSTDERR:\n$err',
         );
       }
-    },
-  );
-});
-
+    });
+  });
 }
 
 /// Resolves [packageName]'s root directory from this package's resolved

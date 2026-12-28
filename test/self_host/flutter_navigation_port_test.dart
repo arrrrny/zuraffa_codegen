@@ -152,6 +152,13 @@ void main() {
         contains('if (hops >= ZfaRouterDelegate._maxRedirectHops) {'),
       );
       expect(source, contains('redirect hop limit of'));
+      expect(
+        source,
+        contains(
+          r"'redirect hop limit of ${ZfaRouterDelegate._maxRedirectHops} exceeded'",
+        ),
+        reason: 'the ceiling must interpolate, not print the literal name',
+      );
       expect(source, contains('current = _resolve(next).state;'));
     });
 

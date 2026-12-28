@@ -4,15 +4,17 @@
 ///
 /// [ZuraffaFlutterPackageEmitter] is a pure function of a [Manifest] to
 /// the file set of the `zuraffa_flutter` package: a pubspec that depends on
-/// Flutter and the sibling `zuraffa` facade (never a tool-time package), a
-/// barrel that re-exports `zuraffa` plus each bridge widget, and one Flutter
-/// widget per bridge. The bridge symbols are disjoint from the core surface and
-/// the capability adapters (the zero-symbol-collision invariant, BUG-1173 /
-/// spec 014). Emission is 100% `package:code_builder` for Dart (zero
-/// `StringBuffer`) and byte-deterministic.
+/// Flutter and `zuraffa_core` (never the umbrella `zuraffa`, never a
+/// tool-time package), a barrel that re-exports `zuraffa_core` plus each
+/// bridge widget, and one Flutter widget per bridge. The bridge symbols are
+/// disjoint from the core surface and the capability adapters (the
+/// zero-symbol-collision invariant, BUG-1173 / spec 014). Emission is 100%
+/// `package:code_builder` for Dart (zero `StringBuffer`) and
+/// byte-deterministic.
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -41,7 +43,7 @@ final class ZuraffaFlutterPackageEmitter {
   /// Plans every file of the `zuraffa_flutter` package, in sorted path order.
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{
-      'pubspec.yaml': _pubspec(manifest.coreVersion),
+      'pubspec.yaml': _pubspec(manifest),
       'lib/zuraffa_flutter.dart': _barrel(manifest),
     };
     for (final bridge in manifest.bridges) {
@@ -89,9 +91,18 @@ final class ZuraffaFlutterPackageEmitter {
     ];
   }
 
-  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa` facade, and no
-  /// tool-time package.
-  String _pubspec(String coreVersion) {
+  /// The `zuraffa_flutter` pubspec: Flutter + `zuraffa_core` (issue #1959)
+  /// + `zorphy_annotation` (the facade parent imports it directly for the
+  /// archetype annotation, issue #1998) plus the zorphy build toolchain in
+  /// dev_dependencies that generates the `*.zorphy.dart` parts (issue #1998).
+  ///
+  /// The archetype specs are emitted in the facade parent with a
+  /// `part '...zorphy.dart'` directive; the part itself is a ZORPHY build
+  /// output — never emitter-emitted, never hand-written (repo rules 7/12) —
+  /// and `zfa self-host emit` runs the build in the target so the generated
+  /// parts are present and the package compiles.
+  String _pubspec(Manifest manifest) {
+    final coreVersion = manifest.coreVersion;
     final lines = <String>[
       'name: zuraffa_flutter',
       'description: Layer 3 Flutter facade generated from zuraffa_core by '
@@ -105,16 +116,31 @@ final class ZuraffaFlutterPackageEmitter {
       '  flutter:',
       '    sdk: flutter',
     ];
-    // Exact pin, never a caret (#2388): this facade is EMITTED from one
-    // zuraffa version, and a caret lets pub pair it with a newer zuraffa
-    // whose interface it does not implement. Same rule as the Dart facade's
-    // `zuraffa_core` pin.
+    // A compatible range, never a bare exact pin (#553): the facade is
+    // EMITTED from one core version, but ecosystem Flutter packages depend on
+    // `zuraffa_core: ^8.0.0-dev.N`, and an exact `8.0.0-dev.N` pin makes
+    // those two constraints unsatisfiable in one solve. The lower bound is
+    // the version the facade was emitted from (templated from the manifest,
+    // never a literal) and the upper bound is the next major. The facade
+    // depends on `zuraffa_core`, not the umbrella `zuraffa`: the layer-2 DI
+    // (`ZuraffaBootstrap`, `ZfaContainer`) and the zorphy re-export live in
+    // zuraffa_core's barrel (zuraffa_core#562/#564), so the umbrella is not a
+    // runtime dependency (issue #1959).
     //
     // No runtime-only adapter is declared: `go_router` is a Flutter-consumer
     // concern, deliberately absent from the Layer 3 boundary (#99), and a
     // declared-but-unimported dependency is exactly the bug this emitter
     // shipped once (issue #417).
-    lines.add('  zuraffa: $coreVersion');
+    lines.add(
+      '  zuraffa_core: \'>=$coreVersion '
+      '<${Version.parse(coreVersion).major + 1}.0.0\'',
+    );
+    // The facade parent imports `package:zorphy_annotation` directly for the
+    // `@ZorphyValue()` archetype annotation (issue #1998), so it is a runtime
+    // dependency the emitted `lib/` compiles against. The constraint uses the
+    // same intersection policy as the `zuraffa` pubspec (never below the
+    // kernel's pin nor the generator's floor).
+    lines.add('  zorphy_annotation: ${_zorphyAnnotationConstraint(manifest)}');
     lines.addAll([
       // The VM-service backend of the E2E driver speaks to a live app
       // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
@@ -122,6 +148,12 @@ final class ZuraffaFlutterPackageEmitter {
       // of the package a consumer resolves.
       '  vm_service: ^15.4.0',
       'dev_dependencies:',
+      // Issue 1998: the facade emits Zorphy archetypes, so the generated
+      // `*.zorphy.dart` parts come from a ZORPHY build (build_runner + zorphy);
+      // `zfa self-host emit` runs that build in the target. The parts are build
+      // output — never emitter-emitted, never hand-written.
+      '  build_runner: ^2.16.1',
+      '  zorphy: ^3.11.6',
       // Issue 1445 finding 8: the flutter_test-based WidgetTester backend is
       // emitted under `test/src/testing/`, outside production `lib/`, so it
       // never pulls flutter_test into the dependencies above; flutter_test is
@@ -137,11 +169,31 @@ final class ZuraffaFlutterPackageEmitter {
     return '${lines.join('\n')}\n';
   }
 
-  /// The `zuraffa_flutter` barrel: the `zuraffa` facade plus each bridge.
+  /// The `zorphy_annotation` constraint the emitted facade pubspec pins —
+  /// the same intersection policy as the `zuraffa` pubspec
+  /// (`_zorphyAnnotationConstraint`): never below the kernel's pin nor the
+  /// generator's floor, so the facade re-exporting the emitted archetype
+  /// annotations cannot resolve one below the emitter's.
+  String _zorphyAnnotationConstraint(Manifest manifest) {
+    final declared = VersionConstraint.parse(
+      manifest.zorphyAnnotationConstraint,
+    );
+    const floor = '^3.11.6';
+    final floorConstraint = VersionConstraint.parse(floor);
+    final intersection = declared.intersect(floorConstraint);
+    if (intersection == floorConstraint) return floor;
+    final selected = intersection == declared || intersection.isEmpty
+        ? manifest.zorphyAnnotationConstraint
+        : intersection.toString();
+    return selected.startsWith('^') ? selected : "'$selected'";
+  }
+
+  /// The `zuraffa_flutter` barrel: the `zuraffa_core` surface plus each
+  /// bridge.
   String _barrel(Manifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        Directive.export(SpecUrls.zuraffa),
+        Directive.export(SpecUrls.zuraffaCore),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
         for (final navigation in flutterNavigationFiles())

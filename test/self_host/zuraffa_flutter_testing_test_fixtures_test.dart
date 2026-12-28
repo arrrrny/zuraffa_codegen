@@ -48,6 +48,15 @@ void main() {
       expect(suite, contains('await _widget.ui.tap(target!);'));
     });
 
+    test('the fake VM client decodes the request envelope', () {
+      expect(suite, contains("import 'dart:convert';"));
+      expect(suite, contains("final payload = args['request'];"));
+      expect(suite, contains('if (payload is! String) {'));
+      expect(suite, contains('final decoded = jsonDecode(payload);'));
+      expect(suite, contains('return _callUi(extension, request);'));
+      expect(suite, contains('return _app.call(extension, request);'));
+    });
+
     test('the fake VM client reports one main isolate', () {
       expect(suite, contains("name: 'main',"));
       expect(
