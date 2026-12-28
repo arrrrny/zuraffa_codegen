@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — migration scenario — writes the v7 symbol fixture the migrate command codemods
 /// Scenarios for REQ-16 through REQ-20: CLI framework & scaffolding,
 /// `tdd_verify` library barrels, and offline CLI subprocess verification for
 /// `zfa`, `zfa_codegen`, and `tdd_verify`.

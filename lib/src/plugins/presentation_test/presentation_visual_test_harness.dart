@@ -80,6 +80,54 @@ Map<String, String> _textByContractId(
   return texts;
 }
 
+/// Finds the single rendered node marked with [contractId].
+///
+/// The emitted suite carries its own finder so it does not depend on the
+/// flutter_test-coupled harness that `zuraffa_ui_testing` 8.0.0-dev.70 moved
+/// out of its public library.
+Finder _byContractId(String contractId) => find.byWidgetPredicate(
+  (widget) => widget is ZfaContractMarker && widget.contractId == contractId,
+  description: 'contract id "$contractId"',
+);
+
+/// Pumps [screen] through the real v8 renderer inside the ambient widgets a
+/// widget test needs: direction, media query, theme scope and overlay.
+Future<void> _pumpUiScreen(
+  WidgetTester tester,
+  UiScreenDocument screen, {
+  required ZfaController<Object, ZorphyIntentBase, Object> controller,
+  required ZfaStore store,
+  TextDirection textDirection = TextDirection.ltr,
+  MediaQueryData? mediaQuery,
+}) {
+  final themeData = ShadThemeData();
+  return tester.pumpWidget(
+    Directionality(
+      textDirection: textDirection,
+      child: MediaQuery(
+        data: mediaQuery ?? const MediaQueryData(),
+        child: ShadTheme(
+          data: themeData,
+          child: ZfaThemeScope(
+            tokens: ZfaThemeTokens.fromThemeData(themeData),
+            child: Overlay(
+              initialEntries: <OverlayEntry>[
+                OverlayEntry(
+                  builder: (context) => UiScreenRenderer.fromDocument(
+                    screen,
+                    controller: controller,
+                    store: store,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A deterministic view so the whole workspace lays out.
 ///
 /// [size] defaults to phone-width but tall; the matrix harness passes each
@@ -99,7 +147,8 @@ Future<void> _pumpWorkspace(
   Brightness brightness = Brightness.light,
   bool disableAnimations = false,
 }) async {
-  await tester.pumpUiScreen(
+  await _pumpUiScreen(
+    tester,
     screen,
     controller: _RecordingController(),
     store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
@@ -238,6 +287,61 @@ Future<void> _pumpWire(
     ),
   );
   await tester.pump();
+}
+
+/// The single element [contractId]'s marker resolves, or a [TestFailure]
+/// naming the id and how many widgets matched.
+Element _singleContractMarker(String contractId) {
+  final elements = _byContractId(contractId).evaluate();
+  if (elements.length != 1) {
+    throw TestFailure(
+      'contract id "$contractId" resolved to ${elements.length} widgets; '
+      'expected exactly one',
+    );
+  }
+  return elements.single;
+}
+
+/// Asserts that the node marked with [contractId] is rendered and visible,
+/// and records the `verify.v1` receipt `zfa verify` scans for.
+void _expectContractVisible(String contractId) {
+  void emit(String status, [String? detail]) {
+    print(
+      'ZFA_VERIFY_V1: ${jsonEncode(<String, Object?>{
+        'schema': 'verify.v1',
+        'kind': 'ui_contract',
+        'contractId': contractId,
+        'role': 'expectVisible',
+        'status': status,
+        'detail': ?detail,
+      })}',
+    );
+  }
+
+  final marker = _byContractId(contractId);
+  try {
+    expect(
+      marker,
+      findsOneWidget,
+      reason: 'contract id "$contractId" is not rendered',
+    );
+    final renderObject = _singleContractMarker(contractId).renderObject;
+    expect(
+      renderObject,
+      isA<RenderBox>(),
+      reason: 'contract id "$contractId" has no render box',
+    );
+    final box = renderObject! as RenderBox;
+    expect(
+      box.hasSize && !box.size.isEmpty,
+      isTrue,
+      reason: 'contract id "$contractId" is rendered but has no size',
+    );
+    emit('passed');
+  } on Object catch (error, stackTrace) {
+    emit('failed', error.toString());
+    Error.throwWithStackTrace(error, stackTrace);
+  }
 }
 ''';
 

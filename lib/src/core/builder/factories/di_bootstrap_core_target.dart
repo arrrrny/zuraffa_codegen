@@ -158,7 +158,8 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
                 (f) => f
                   ..name = 'ownerId'
                   ..type = refer('String')
-                  ..modifier = FieldModifier.final$,
+                  ..modifier = FieldModifier.final$
+                  ..annotations.add(refer('override')),
               ),
             );
             c.methods.add(

@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -228,6 +229,89 @@ void main() {
         expect(second[i].path, first[i].path);
         expect(second[i].content, first[i].content);
       }
+    });
+  });
+
+  group('zuraffa_codegen#2009 emitted DI set is lint-clean (zuraffa_core dev.69 gate)', () {
+    /// The full core DI set emitted for the issue's exact version, dev.69.
+    Map<String, String> emitted2009() => {
+      for (final op in const DiBootstrapFactory().emitCoreDi(
+        coreVersion: '8.0.0-dev.69',
+      ))
+        op.path: op.content!,
+    };
+
+    test('ZfaContainer uses initializing formals for the public fields, binds '
+        '_store in the body, the store setter omits its return type, and '
+        'ownerId carries @override (zuraffa_codegen#2009)', () {
+      final files = emitted2009();
+      final container = files['lib/src/di/zfa_container.dart']!;
+      final owner =
+          files['lib/src/di/process_idempotency_owner_provider.dart']!;
+
+      // Acceptance: initializing formals for the public fields, the plain
+      // `store` param for the private _store, and _store = store in the body.
+      expect(container, contains('required ZfaTypeRegistry this.registry,'));
+      expect(container, contains('required ZfaStore? store,'));
+      expect(
+        container,
+        contains('required ZfaOutboxStorage this.outboxStorage,'),
+      );
+      expect(container, contains('required ZfaReactionBus this.reactionBus,'));
+      expect(container, contains('ZfaContainer? this.parent,'));
+      expect(container, contains('}) {\n    _store = store;\n  }'));
+
+      // The lint-prone forms are gone.
+      expect(container, isNot(contains('registry = registry')));
+      expect(container, isNot(contains('void set store')));
+      expect(container, contains('set store(ZfaStore? value) {'));
+
+      // Acceptance: the overriding ownerId carries @override.
+      expect(owner, contains('@override\n  final String ownerId;'));
+    });
+
+    test('the full dev.69 core DI set passes dart analyze --fatal-infos with '
+        'zero infos (zuraffa_codegen#2009)', () async {
+      final files = emitted2009();
+      final temp = await Directory.systemTemp.createTemp('zcg_2009_analyze_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: zcg_2009_fixture\n'
+        'publish_to: none\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  sqlite3: ^3.0.0\n'
+        '  zorphy_annotation: ^3.11.6\n'
+        '  zuraffa_core: 8.0.0-dev.69\n',
+      );
+      for (final entry in files.entries) {
+        final file = File(p.join(temp.path, entry.key));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+      final get = await Process.run(Platform.resolvedExecutable, [
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(
+        get.exitCode,
+        0,
+        reason: 'fixture pub get failed:\n${get.stdout}\n${get.stderr}',
+      );
+      final analyze = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'regenerated core DI set does not analyze clean:\n'
+            '${analyze.stdout}\n${analyze.stderr}',
+      );
     });
   });
 
