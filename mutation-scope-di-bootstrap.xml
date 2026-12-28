@@ -73,6 +73,8 @@
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_methods.dart</file>
