@@ -377,9 +377,8 @@ void main() {
           // Issue 1925: the live client now throws ZfaE2eUnavailable on a
           // malformed envelope, so the probe needs that real class too.
           _extractClass(
-            File(
-              'test/self_host/fixtures/testing_emit/zfa_e2e_driver_errors.dart',
-            ).readAsStringSync(),
+            File('testing_emit_fixtures/zfa_e2e_driver_errors.dart')
+                .readAsStringSync(),
             'final class ZfaE2eUnavailable',
           ),
         ].join('\n\n');
@@ -647,8 +646,7 @@ String _extractByHeader(String source, String header) {
 
 /// The errors facet, for the real [ZfaE2eUnavailable] the driver throws.
 String _errorsFixtureSource() =>
-    File('test/self_host/fixtures/testing_emit/zfa_e2e_driver_errors.dart')
-        .readAsStringSync();
+    File('testing_emit_fixtures/zfa_e2e_driver_errors.dart').readAsStringSync();
 
 /// Runs [probeSource] in a temp file against the repo's package config and
 /// asserts it exits 0 printing ok, with [reason] on failure.

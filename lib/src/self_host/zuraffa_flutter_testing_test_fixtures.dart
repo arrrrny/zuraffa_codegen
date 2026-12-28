@@ -207,7 +207,7 @@ ZfaE2eStore<_Product>(
         body: r'''
     switch (extension) {
       case 'tree':
-        return <String, Object?>{'tree': (await _widget.ui.tree()).toJson()};
+        return <String, Object?>{'tree': (await _widget.ui.tree()).toWire()};
       case 'ui.query':
         final contractId = args['contractId']! as String;
         final node = (await _widget.ui.tree()).find(contractId);
