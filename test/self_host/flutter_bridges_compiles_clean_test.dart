@@ -74,9 +74,13 @@ void main() {
       '  flutter:\n'
       '    sdk: flutter\n'
       '  vm_service: ^15.4.0\n'
+      '  zorphy_annotation: ^3.11.6\n'
+      '  zuraffa_core: ${manifest.coreVersion}\n'
       '  zuraffa:\n'
       '    path: ../zuraffa\n'
       'dev_dependencies:\n'
+      '  build_runner: ^2.16.1\n'
+      '  zorphy: ^3.11.6\n'
       '  flutter_lints: ^6.0.0\n'
       '  # Issue 1445 finding 8: flutter_test is a dev dependency, not a '
       'production one — the emitted lib/ never imports it; the widget backend '
@@ -126,6 +130,28 @@ void main() {
       get.exitCode,
       0,
       reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+
+    // The emitted facade references generated `*.zorphy.dart` parts; the ZORPHY
+    // build produces them before analyze (review of #1999: this gate analyzed
+    // the emitted package without the build, so the part was missing and
+    // analyze failed with uri_does_not_exist). Mirrors the archetype
+    // integration test, which builds before analyzing.
+    final build = await Process.run(
+      Platform.resolvedExecutable,
+      const ['run', 'zorphy:zorphy_cli', 'build'],
+      workingDirectory: app.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      build.exitCode,
+      0,
+      reason:
+          'zorroof build failed to generate the *.zorphy.dart parts:\n'
+          '${build.stdout}\n${build.stderr}',
     );
 
     final analyze = await Process.run(Platform.resolvedExecutable, const [

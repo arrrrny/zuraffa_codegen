@@ -182,6 +182,15 @@ final class SelfHostVerifier {
             // A file of an axis outside the stated selection is neither
             // expected nor drift (issue #201).
             if (unselectedPaths.contains(key)) continue;
+            // Issue #1998: a `*.zorphy.dart` is a ZORPHY build output, not
+            // emitter source — the emitter owns the archetype spec that
+            // generates it, and `zfa self-host emit` runs the build in the
+            // target so the generated part is present and compiles. Its content
+            // is deterministic from the spec (repo rule 3) and is validated by
+            // the emit build, the compile gate and the archetype integration
+            // test, so the strict source diff must not flag the generated
+            // sibling as an extra file.
+            if (p.basename(relPath).endsWith('.zorphy.dart')) continue;
             if (!emittedPaths.contains(key)) drifted.add(key);
           }
         }

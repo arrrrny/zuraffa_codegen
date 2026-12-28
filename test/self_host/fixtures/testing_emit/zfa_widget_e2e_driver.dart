@@ -169,7 +169,7 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
   Future<ZfaE2eTreeDiff> diff({ZfaE2eNode? before}) async {
     final previous = before ?? _lastTree;
     final current = await tree();
-    return ZfaE2eTreeDiff.between(previous ?? current, current);
+    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);
   }
 
   @override
