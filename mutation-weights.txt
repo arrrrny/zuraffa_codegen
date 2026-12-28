@@ -217,6 +217,7 @@ lib/src/proof/proof_chain_visitors.dart 77
 lib/src/proof/proof_diagnostic.dart 7
 lib/src/proof/receipt_verifier.dart 8
 lib/src/self_host/persistence_adapter_crud_emitters.dart 15
+lib/src/self_host/persistence_adapter_core_emitters.dart 7
 lib/src/self_host/self_host_lockstep.dart 79
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 10

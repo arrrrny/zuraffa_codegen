@@ -4,11 +4,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart'
     show resolveDartExecutable;
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// **W1 — emitted app-level libraries carry their own imports (zuraffa_codegen#121).**
 ///
@@ -104,10 +107,23 @@ void main() {
       emitted,
       contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
     );
-    expect(
-      emitted,
-      contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
-    );
+    if (kernelReexportsZorphyAnnotation(zuraffaCoreVersion())) {
+      // From dev.68 the kernel umbrella re-exports the zorphy surface, so the
+      // direct annotation import is redundant (zuraffa_core#564).
+      expect(
+        emitted,
+        isNot(
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        ),
+      );
+    } else {
+      expect(
+        emitted,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+    }
     // ...the sibling entity is reached through a relative import...
     expect(emitted, contains("import '../entities/product/product.dart';"));
     // ...and Layer 3 is never a compile-time dependency of domain code.
@@ -130,7 +146,19 @@ void main() {
 
 /// The repository contract the plugin plans for `Product`.
 Future<List<FileOperation>> _repositoryOperations() async {
-  final context = GenerationContext.create(fileSystem: InMemoryFileSystem());
+  final fs = InMemoryFileSystem();
+  final coreVersion = zuraffaCoreVersion();
+  if (coreVersion != null) {
+    fs.seed(
+      'pubspec.lock',
+      'packages:\n'
+          '  zuraffa_core:\n'
+          '    dependency: "direct main"\n'
+          '    version: "$coreVersion"\n'
+          'version: 1\n',
+    );
+  }
+  final context = GenerationContext.create(fileSystem: fs);
   final plan = await RepositoryPlugin(entities: const ['Product'])
       .plan(context);
   return plan.operations;

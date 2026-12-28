@@ -13,6 +13,16 @@ import 'package:zuraffa_codegen/src/dda/compiler/build_pipeline.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
 import '../core/builder/factories/locked_zorphy_annotation.dart';
+import '../support/zuraffa_core_gate.dart';
+
+/// The minimal lockfile a session reads `lockedCoreVersion` from: the resolved
+/// kernel version, so emitters gate the redundant zorphy import.
+String get _coreLock =>
+    'packages:\n'
+    '  zuraffa_core:\n'
+    '    dependency: "direct main"\n'
+    '    version: "${resolvedCoreVersion()}"\n'
+    'version: 1\n';
 
 /// Compiles-clean gate for the declarative durable-task plugin (AGENTS.md
 /// rule 4 / rule 15, issue #232).
@@ -410,7 +420,7 @@ void main() {
     final node = const AstScanner()
         .scan(taskSource, origin: 'lib/refresh_listings.dart')
         .single;
-    final plugin = DurableDdaPlugin();
+    final plugin = DurableDdaPlugin(coreVersion: zuraffaCoreVersion());
     final header = plugin.generatedHeader;
     final useCase = CodeBuilderFactory.emit(
       Library((library) {
@@ -488,7 +498,7 @@ void main() {
   /// writing a package — the fast, in-process half of the regression.
   String emitDurableSource(String source, {required String origin}) {
     final node = const AstScanner().scan(source, origin: origin).single;
-    final plugin = DurableDdaPlugin();
+    final plugin = DurableDdaPlugin(coreVersion: zuraffaCoreVersion());
     final header = plugin.generatedHeader;
     return CodeBuilderFactory.emit(
       Library((library) {
@@ -843,7 +853,10 @@ final class FetchPhaseOutput {
       fs,
       'lib/scrape_page_task.dart',
     )).single;
-    final plugin = DurableDdaPlugin(fileSystem: fs);
+    final plugin = DurableDdaPlugin(
+      fileSystem: fs,
+      coreVersion: zuraffaCoreVersion(),
+    );
     final header = plugin.generatedHeader;
     final useCase = CodeBuilderFactory.emit(
       Library((library) {
@@ -953,6 +966,7 @@ class PrivateTask {
       // the use case calling same-library wrappers, and the companion operation
       // appends those wrappers to the annotated library — all in one commit.
       final fs = InMemoryFileSystem()
+        ..seed('pubspec.lock', _coreLock)
         ..seed('lib/private_task.dart', privatePhaseTask);
       final result = await BuildPipeline().run(
         GenerationContext(
@@ -1088,6 +1102,7 @@ class WrappedTask {
 
   test('a phaseWrapper wraps every phase execute and analyzes clean', () async {
     final fs = InMemoryFileSystem()
+      ..seed('pubspec.lock', _coreLock)
       ..seed('lib/wrapped_task.dart', wrappedPhaseTask);
     final result = await BuildPipeline().run(
       GenerationContext(
@@ -1206,6 +1221,7 @@ class CompTask {
     'a phase with private execute and private compensate appends every wrapper',
     () async {
       final fs = InMemoryFileSystem()
+        ..seed('pubspec.lock', _coreLock)
         ..seed('lib/comp_task.dart', privateCompensateTask);
       final result = await BuildPipeline().run(
         GenerationContext(
@@ -1350,6 +1366,7 @@ class TaskB {
     'two private-phase tasks in one annotated file commit and analyze clean',
     () async {
       final fs = InMemoryFileSystem()
+        ..seed('pubspec.lock', _coreLock)
         ..seed('lib/multi_task.dart', twoPrivateTasksOneFile);
       final result = await BuildPipeline().run(
         GenerationContext(
@@ -1393,6 +1410,7 @@ class TaskB {
         '  test: ^1.34.0\n',
       );
       for (final entry in fs.files.entries) {
+        if (entry.key == 'pubspec.lock') continue;
         final file = File(p.join(temp.path, entry.key));
         file.parent.createSync(recursive: true);
         file.writeAsStringSync(entry.value);
@@ -1741,6 +1759,7 @@ void main() {
     'and run',
     () async {
       final fs = InMemoryFileSystem()
+        ..seed('pubspec.lock', _coreLock)
         ..seed('lib/codec_task.dart', customCodecFixture);
       final result = await BuildPipeline().run(
         GenerationContext(

@@ -48,6 +48,30 @@ enum Status { ACTIVE INACTIVE }
     }
   });
 
+  test(
+    'collapses the core umbrella import when the annotation surface is it',
+    () {
+      final schema = SdlParser.parse(r'''
+type Query { product: Product }
+type Product { id: ID!, price: Money! }
+scalar Money
+''');
+      final files = GraphqlSliceGenerator(schema: schema).generate(
+        const GraphqlSliceConfig(
+          typeNames: {'Product'},
+          coreVersion: '8.0.0-dev.69',
+        ),
+      );
+      final product = files.firstWhere((f) => f.path == 'types/product.dart');
+      expect(
+        "import 'package:zuraffa_core/zuraffa_core.dart';"
+            .allMatches(product.content)
+            .length,
+        1,
+      );
+    },
+  );
+
   test('generated wire decoders are exempt from the ZFA004 purity rule', () {
     final schema = SdlParser.parse(r'''
 type Query { activeOrder: ActiveOrderResult }

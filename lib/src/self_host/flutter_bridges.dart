@@ -143,8 +143,8 @@ final Directive _dartUiImport = Directive.import(
   show: ['PlatformDispatcher'],
 );
 
-/// The `package:zuraffa/zuraffa.dart` import directive.
-final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffa);
+/// The `package:zuraffa_core/zuraffa_core.dart` import directive.
+final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffaCore);
 
 /// The `dart:async` import directive (subscriptions, timers, `unawaited`).
 final Directive _dartAsyncImport = Directive.import(_dartAsync);
@@ -178,12 +178,12 @@ Reference _controllerBound() => _zfa('ZfaController', [
   refer('Object'),
 ]);
 
-/// A Layer 3 reference (`package:zuraffa/zuraffa.dart`).
+/// A Layer 3 reference (`package:zuraffa_core/zuraffa_core.dart`).
 Reference _zfa(String symbol, [List<Reference> types = const []]) =>
     TypeReference(
       (t) => t
         ..symbol = symbol
-        ..url = SpecUrls.zuraffa
+        ..url = SpecUrls.zuraffaCore
         ..types.addAll(types),
     );
 
