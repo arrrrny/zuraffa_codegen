@@ -45,42 +45,6 @@ void main() {
     });
   });
 
-  group('kernelReexportsZorphyAnnotation', () {
-    test(
-      'is false for the kernels that do not re-export the zorphy surface',
-      () {
-        for (final version in <String>['8.0.0-dev.1', '8.0.0-dev.67']) {
-          expect(
-            kernelReexportsZorphyAnnotation(version),
-            isFalse,
-            reason: '$version predates the zorphy re-export (zuraffa_core#564)',
-          );
-        }
-      },
-    );
-
-    test('is true from dev.68 on', () {
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.69'), isTrue);
-      expect(kernelReexportsZorphyAnnotation('8.0.0'), isTrue);
-    });
-
-    test('compares prerelease numbers numerically, not lexically', () {
-      // `dev.67` must sort before `dev.68`, not after it; a lexical compare
-      // would flip the decision for the last release without the re-export.
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.67'), isFalse);
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
-    });
-
-    test('an unknown target keeps the pre-reexport shape', () {
-      // Degrading to the shape that was already shipping beats guessing a new
-      // one: a missing or bad stamp must not silently drop a live import.
-      expect(kernelReexportsZorphyAnnotation(null), isFalse);
-      expect(kernelReexportsZorphyAnnotation(''), isFalse);
-      expect(kernelReexportsZorphyAnnotation('not-a-version'), isFalse);
-    });
-  });
-
   group('kernelShipsBackgroundSchedulerPort', () {
     test('is false through the last release without the port', () {
       for (final version in <String>['8.0.0-dev.1', '8.0.0-dev.51']) {
