@@ -154,11 +154,11 @@ final class ZuraffaFlutterPackageEmitter {
       // dev.66 re-emit moved the backend under test/ and dropped the export).
       '  flutter_test:',
       '    sdk: flutter',
+      'dev_dependencies:',
       // Flutter 3.50 deprecates `package:flutter/material.dart` in favor of
       // `package:material_ui/material_ui.dart`; the emitted testing suites
       // import the current Material API (issue #1940).
       '  material_ui: ^1.14.0',
-      'dev_dependencies:',
       // Issue 1998: the facade emits Zorphy archetypes, so the generated
       // `*.zorphy.dart` parts come from a ZORPHY build (build_runner + zorphy);
       // `zfa self-host emit` runs that build in the target. The parts are build
