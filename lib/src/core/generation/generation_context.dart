@@ -143,6 +143,7 @@ class GenerationContext {
       // emitters degrade on the same way an unparsable version does.
       return null;
     }
+
   }
 
   /// The `name:` [pubspec] declares, or `null`.

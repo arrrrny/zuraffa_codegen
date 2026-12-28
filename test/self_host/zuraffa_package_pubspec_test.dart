@@ -99,9 +99,31 @@ void main() {
         publicSurface: const ['Result'],
         capabilities: const [],
         bridges: const [],
-        zorphyAnnotationConstraint: '>=3.11.0 <3.11.5',
+        zorphyAnnotationConstraint: '>=3.11.5 <3.11.9',
       ),
     );
-    expect(source, contains("zorphy_annotation: '>=3.11.4 <3.11.5'"));
+    expect(source, contains("zorphy_annotation: '>=3.11.7 <3.11.9'"));
   });
+
+  test(
+    'the facade dev_dependencies declare zuraffa_ci for the reusable CI engine',
+    () {
+      final source = pubspec(manifest);
+      // Exactly one zuraffa_ci line: the duplicate this test used to allow
+      // made the emitted pubspec invalid YAML ("Duplicate mapping key" from
+      // `dart pub get`), so the facade must emit the ^1.5.9 line once.
+      expect(source, contains('  zuraffa_ci: ^1.5.9'));
+      expect(source, isNot(contains('  zuraffa_ci: ^1.5.7')));
+      expect(
+        source,
+        contains(
+          '# The local + hosted CI engine: `scripts/local_ci.sh` drives the '
+          'engine and',
+        ),
+        reason:
+            'the explanatory comment zuraffa_core uses is emitted with it '
+            '(issue #1879)',
+      );
+    },
+  );
 }

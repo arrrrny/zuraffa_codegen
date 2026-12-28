@@ -1802,8 +1802,7 @@ final class ZfaStartupReport {
 const String _bootstrapRunScript = r'''
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 
@@ -2039,8 +2038,7 @@ Future<void> main() async {
 const String _deadLetterDriverScript = r'''
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 

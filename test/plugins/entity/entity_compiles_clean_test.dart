@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 
 import '../../support/compiles_clean_gate.dart';
@@ -48,127 +49,17 @@ void main() {
       return;
     }
 
-    final plugin = EntityPlugin(
-      entities: [
-        EntitySpec(
-          name: 'UiNode',
-          archetype: ZorphyArchetype.value,
-          path: 'lib/src/ast/ui_node.dart',
-          discriminator: 'nodeType',
-          explicitSubTypes: const ['LayoutUiNode', 'DisplayUiNode'],
-          fields: const [PatternField(name: 'contractId', type: 'String')],
-        ),
-        EntitySpec(
-          name: 'LayoutUiNode',
-          archetype: ZorphyArchetype.value,
-          path: 'lib/src/ast/ui_node.dart',
-          implementsType: 'UiNode',
-          fields: const [PatternField(name: 'children', type: 'List<UiNode>')],
-        ),
-        EntitySpec(
-          name: 'DisplayUiNode',
-          archetype: ZorphyArchetype.value,
-          path: 'lib/src/ast/ui_node.dart',
-          implementsType: 'UiNode',
-        ),
-        EntitySpec(
-          name: 'StackUiNode',
-          archetype: ZorphyArchetype.value,
-          // A branch path override must not split the hierarchy: the emitted
-          // `implements $LayoutUiNode` is library-local.
-          path: 'lib/src/ast/stack_ui_node.dart',
-          implementsType: 'LayoutUiNode',
-        ),
-        EntitySpec(
-          name: 'Shape',
-          archetype: ZorphyArchetype.union,
-          path: 'lib/src/ast/shape.dart',
-          discriminator: 'shapeKind',
-          // `@ZorphyUnion` accepts only `discriminator`; the emitter gates the
-          // argument off or the annotation does not analyze.
-          explicitSubTypes: const ['Circle'],
-          fields: const [PatternField(name: 'area', type: 'double')],
-        ),
-        EntitySpec(
-          name: 'Ping',
-          archetype: ZorphyArchetype.intent,
-          path: 'lib/src/ast/ping.dart',
-          replaySafe: true,
-          fields: const [PatternField(name: 'id', type: 'String')],
-        ),
-        EntitySpec(
-          name: 'UiScreenDocument',
-          principalKey: ['screenId'],
-          path: 'lib/src/ast/ui_screen_document.dart',
-          fields: const [
-            PatternField(name: 'screenId', type: 'String'),
-            PatternField(name: 'title', type: 'String'),
-            PatternField(name: 'tags', type: 'List<String>'),
-          ],
-          // Both `@ZorphyMock` argument forms must analyze against the real
-          // annotation package (issue #616).
-          mockSeeds: const {
-            'title': MockSeed(preset: 'email'),
-            'tags': MockSeed(example: ['seed-a'], hasExample: true),
-          },
-        ),
-        // #498: a field typed by a sibling library is only compilable when
-        // that library is imported.
-        EntitySpec(
-          name: 'ImportProbe',
-          archetype: ZorphyArchetype.value,
-          path: 'lib/src/ast/import_probe.dart',
-          imports: const ['navigation_state.dart'],
-          fields: const [PatternField(name: 'state', type: 'NavigationState')],
-        ),
-      ],
-    );
+    final plugin = EntityPlugin(entities: _valueHierarchySpecs());
 
     final plan = await plugin.plan(
       GenerationContext.create(fileSystem: InMemoryFileSystem()),
     );
-    final files = <String, String>{
-      'pubspec.yaml':
-          'name: zcg_entity_compiles\n'
-          'environment:\n'
-          '  sdk: ^3.13.0\n'
-          'dependencies:\n'
-          '  zorphy_annotation:\n'
-          '    path: ${zorphyAnnotationRoot.path}\n'
-          '  zuraffa_core:\n'
-          '    path: ${zuraffaCoreRoot.path}\n'
-          'dependency_overrides:\n'
-          '  zorphy_annotation:\n'
-          '    path: ${zorphyAnnotationRoot.path}\n',
-      // The sibling library ImportProbe imports by its relative URI.
-      'lib/src/ast/navigation_state.dart': 'final class NavigationState {}\n',
-    };
-    for (final operation in plan.operations.where(
-      (operation) => !operation.path.startsWith('test/'),
-    )) {
-      files[operation.path] = operation.content!;
-      final stem = operation.path.split('/').last.replaceAll('.dart', '');
-      // The generated part is zorphy's output, not this emitter's: an empty
-      // `part of` file keeps the library analyzable, and the concrete stubs
-      // below are the siblings the emitted code refers to (the same ones
-      // zorphy would generate from the `$` roots): `UiNode` for the getter,
-      // and `Ping` for the reaction codec's `fromWire` / `toWire` /
-      // `intentName` delegation.
-      files['${operation.path.substring(0, operation.path.length - 5)}.zorphy.dart'] =
-          "part of '$stem.dart';\n"
-          '${switch (stem) {
-            'ui_node' => '\nclass UiNode {}\n',
-            'ping' => '\nclass Ping {\n'
-                '  static ZorphyBoundaryResult<Ping> fromWire(\n'
-                '    Map<String, Object?> raw,\n'
-                '  ) => throw UnimplementedError();\n'
-                "  String get intentName => 'Ping';\n"
-                '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
-                '      <String, Object?>{};\n'
-                '}\n',
-            _ => '',
-          }}';
-    }
+    final files = _entityValueHierarchyFiles(
+      plan,
+      zorphyAnnotationRoot,
+      zuraffaCoreRoot,
+      coreOnly: false,
+    );
 
     final report = await PooledCompilesCleanGate(
       processes: const LocalZfaProcessManager(),
@@ -186,6 +77,71 @@ void main() {
       outcome.analyze?.exitCode,
       0,
       reason: 'emitted output does not compile:\n${outcome.analyze?.stdout}',
+    );
+    expect(report.passed, isTrue, reason: report.describe());
+  });
+
+  test('the gated (dev.68) entity output compiles against zuraffa_core alone', () async {
+    final zuraffaCoreRoot = _packageRoot('zuraffa_core');
+    if (zuraffaCoreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json — '
+        'the compiles-clean gate needs the resolved kernel',
+      );
+      return;
+    }
+
+    final plugin = EntityPlugin(entities: _valueHierarchySpecs());
+    // Gated: the root lock pins zuraffa_core 8.0.0-dev.68, so the emitter
+    // drops the redundant zorphy_annotation import and references the
+    // annotations through the umbrella barrel (zuraffa_core#564). The fixture
+    // package carries zuraffa_core and NO zorphy_annotation dependency, so a
+    // green analyze proves the gated output compiles against the core barrel
+    // alone — the import is not merely absent from the text, it is not needed.
+    // No pubspec.yaml is seeded: with no package name the codec emits relative
+    // imports (as the normal fixture does), so the only thing this context
+    // changes is the locked core version.
+    final fs = InMemoryFileSystem()
+      ..seed(
+        'pubspec.lock',
+        'packages:\n'
+            '  zuraffa_core:\n'
+            '    dependency: "direct main"\n'
+            '    version: "8.0.0-dev.68"\n'
+            'version: 1\n',
+      );
+    final plan = await plugin.plan(GenerationContext.create(fileSystem: fs));
+    final files = _entityValueHierarchyFiles(
+      plan,
+      // Placeholder for the normal fixture's zorphy_annotation root: ignored
+      // when coreOnly, which is the gated case.
+      zuraffaCoreRoot,
+      zuraffaCoreRoot,
+      coreOnly: true,
+    );
+    final report =
+        await PooledCompilesCleanGate(
+          processes: const LocalZfaProcessManager(),
+          workspace: temp,
+          concurrency: 1,
+        ).run([
+          CompilesCleanFixture(
+            name: 'entity_value_hierarchy_gated',
+            files: files,
+          ),
+        ]);
+
+    final outcome = report.outcomes.single;
+    expect(
+      outcome.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${outcome.pubGet?.stderr}',
+    );
+    expect(
+      outcome.analyze?.exitCode,
+      0,
+      reason:
+          'gated emitted output does not compile:\n${outcome.analyze?.stdout}',
     );
     expect(report.passed, isTrue, reason: report.describe());
   });
@@ -600,4 +556,156 @@ Directory? _packageRoot(String name) {
     return dir.existsSync() ? dir : null;
   }
   return null;
+}
+
+/// The value-hierarchy entity specs both compiles-clean fixtures emit, shared
+/// so the normal and gated (dev.68) fixtures can't drift.
+List<EntitySpec> _valueHierarchySpecs() => [
+  EntitySpec(
+    name: 'UiNode',
+    archetype: ZorphyArchetype.value,
+    path: 'lib/src/ast/ui_node.dart',
+    discriminator: 'nodeType',
+    explicitSubTypes: const ['LayoutUiNode', 'DisplayUiNode'],
+    fields: const [PatternField(name: 'contractId', type: 'String')],
+  ),
+  EntitySpec(
+    name: 'LayoutUiNode',
+    archetype: ZorphyArchetype.value,
+    path: 'lib/src/ast/ui_node.dart',
+    implementsType: 'UiNode',
+    fields: const [PatternField(name: 'children', type: 'List<UiNode>')],
+  ),
+  EntitySpec(
+    name: 'DisplayUiNode',
+    archetype: ZorphyArchetype.value,
+    path: 'lib/src/ast/ui_node.dart',
+    implementsType: 'UiNode',
+  ),
+  EntitySpec(
+    name: 'StackUiNode',
+    archetype: ZorphyArchetype.value,
+    // A branch path override must not split the hierarchy: the emitted
+    // `implements $LayoutUiNode` is library-local.
+    path: 'lib/src/ast/stack_ui_node.dart',
+    implementsType: 'LayoutUiNode',
+  ),
+  EntitySpec(
+    name: 'Shape',
+    archetype: ZorphyArchetype.union,
+    path: 'lib/src/ast/shape.dart',
+    discriminator: 'shapeKind',
+    // `@ZorphyUnion` accepts only `discriminator`; the emitter gates the
+    // argument off or the annotation does not analyze.
+    explicitSubTypes: const ['Circle'],
+    fields: const [PatternField(name: 'area', type: 'double')],
+  ),
+  EntitySpec(
+    name: 'Ping',
+    archetype: ZorphyArchetype.intent,
+    path: 'lib/src/ast/ping.dart',
+    replaySafe: true,
+    fields: const [PatternField(name: 'id', type: 'String')],
+  ),
+  EntitySpec(
+    name: 'UiScreenDocument',
+    principalKey: ['screenId'],
+    path: 'lib/src/ast/ui_screen_document.dart',
+    fields: const [
+      PatternField(name: 'screenId', type: 'String'),
+      PatternField(name: 'title', type: 'String'),
+      PatternField(name: 'tags', type: 'List<String>'),
+    ],
+    // Both `@ZorphyMock` argument forms must analyze against the real
+    // annotation package (issue #616).
+    mockSeeds: const {
+      'title': MockSeed(preset: 'email'),
+      'tags': MockSeed(example: ['seed-a'], hasExample: true),
+    },
+  ),
+  // #498: a field typed by a sibling library is only compilable when
+  // that library is imported.
+  EntitySpec(
+    name: 'ImportProbe',
+    archetype: ZorphyArchetype.value,
+    path: 'lib/src/ast/import_probe.dart',
+    imports: const ['navigation_state.dart'],
+    fields: const [PatternField(name: 'state', type: 'NavigationState')],
+  ),
+];
+
+/// Builds the throwaway package for [plan]: the emitted libraries, their empty
+/// `part of` stubs, the ImportProbe sibling, and a pubspec that either carries
+/// zorphy_annotation (normal) or zuraffa_core alone (gated, [coreOnly]).
+Map<String, String> _entityValueHierarchyFiles(
+  GenerationPlan plan,
+  Directory zorphyAnnotationRoot,
+  Directory zuraffaCoreRoot, {
+  required bool coreOnly,
+}) {
+  final files = <String, String>{
+    'pubspec.yaml': _entityPackageYaml(
+      zorphyAnnotationRoot,
+      zuraffaCoreRoot,
+      coreOnly: coreOnly,
+    ),
+    // The sibling library ImportProbe imports by its relative URI.
+    'lib/src/ast/navigation_state.dart': 'final class NavigationState {}\n',
+  };
+  for (final operation in plan.operations.where(
+    (operation) => !operation.path.startsWith('test/'),
+  )) {
+    files[operation.path] = operation.content!;
+    final stem = operation.path.split('/').last.replaceAll('.dart', '');
+    // The generated part is zorphy's output, not this emitter's: an empty
+    // `part of` file keeps the library analyzable, and the concrete stubs
+    // below are the siblings the emitted code refers to (the same ones
+    // zorphy would generate from the `$` roots): `UiNode` for the getter,
+    // and `Ping` for the reaction codec's `fromWire` / `toWire` /
+    // `intentName` delegation.
+    files['${operation.path.substring(0, operation.path.length - 5)}.zorphy.dart'] =
+        "part of '$stem.dart';\n"
+        '${switch (stem) {
+          'ui_node' => '\nclass UiNode {}\n',
+          'ping' => '\nclass Ping {\n'
+              '  static ZorphyBoundaryResult<Ping> fromWire(\n'
+              '    Map<String, Object?> raw,\n'
+              '  ) => throw UnimplementedError();\n'
+              "  String get intentName => 'Ping';\n"
+              '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+              '      <String, Object?>{};\n'
+              '}\n',
+          _ => '',
+        }}';
+  }
+  return files;
+}
+
+/// The fixture pubspec: the normal one pins both packages; the gated one
+/// carries zuraffa_core only, so a green analyze proves the gated output does
+/// not need `zorphy_annotation` at all.
+String _entityPackageYaml(
+  Directory zorphyAnnotationRoot,
+  Directory zuraffaCoreRoot, {
+  required bool coreOnly,
+}) {
+  if (coreOnly) {
+    return 'name: zcg_entity_compiles\n'
+        'environment:\n'
+        '  sdk: ^3.13.0\n'
+        'dependencies:\n'
+        '  zuraffa_core:\n'
+        '    path: ${zuraffaCoreRoot.path}\n';
+  }
+  return 'name: zcg_entity_compiles\n'
+      'environment:\n'
+      '  sdk: ^3.13.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphyAnnotationRoot.path}\n'
+      '  zuraffa_core:\n'
+      '    path: ${zuraffaCoreRoot.path}\n'
+      'dependency_overrides:\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphyAnnotationRoot.path}\n';
 }

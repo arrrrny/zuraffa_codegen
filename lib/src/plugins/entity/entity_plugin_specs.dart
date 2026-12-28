@@ -1,29 +1,31 @@
 part of 'entity_plugin.dart';
 
 extension _EntityPluginSpecs on EntityPlugin {
-  Class _archetypeClass(EntitySpec entity) => Class(
+  Class _archetypeClass(EntitySpec entity, String annotationUri) => Class(
     (b) => b
       ..name = '\$${entity.name}'
       ..abstract = true
-      ..annotations.add(_archetypeAnnotation(entity))
+      ..annotations.add(_archetypeAnnotation(entity, annotationUri))
       ..implements.addAll([
         if (entity.implementsType != null) refer('\$${entity.implementsType}'),
       ])
-      ..methods.addAll(_getters(entity.fields, entity.mockSeeds)),
+      ..methods.addAll(
+        _getters(entity.fields, annotationUri, entity.mockSeeds),
+      ),
   );
 
-  Class _intentClass(IntentSpec intent) => Class(
+  Class _intentClass(IntentSpec intent, String annotationUri) => Class(
     (b) => b
       ..name = '\$${intent.name}'
       ..abstract = true
       ..annotations.add(
-        refer('ZorphyIntent', SpecUrls.zorphyAnnotation).call([], {
+        refer('ZorphyIntent', annotationUri).call([], {
           'replaySafe': literalBool(intent.replaySafe),
           if (intent.intentName != null)
             'name': literalString(intent.intentName!, raw: true),
         }),
       )
-      ..methods.addAll(_getters(intent.fields)),
+      ..methods.addAll(_getters(intent.fields, annotationUri)),
   );
 
   /// The archetype annotation with only the arguments the archetype accepts.
@@ -32,7 +34,7 @@ extension _EntityPluginSpecs on EntityPlugin {
   /// by every archetype; `explicitSubTypes` by every archetype except
   /// `@ZorphyUnion`, which declares only `discriminator` (zorphy_annotation
   /// 3.3.1); `replaySafe` is `@ZorphyIntent`'s required decision.
-  Expression _archetypeAnnotation(EntitySpec entity) {
+  Expression _archetypeAnnotation(EntitySpec entity, String annotationUri) {
     final args = <String, Expression>{
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.principalKey != null)
@@ -58,7 +60,7 @@ extension _EntityPluginSpecs on EntityPlugin {
     };
     return refer(
       _archetypeAnnotationName(entity.archetype),
-      SpecUrls.zorphyAnnotation,
+      annotationUri,
     ).call([], args);
   }
 
@@ -82,7 +84,8 @@ extension _EntityPluginSpecs on EntityPlugin {
       };
 
   List<Method> _getters(
-    List<PatternField> fields, [
+    List<PatternField> fields,
+    String annotationUri, [
     Map<String, MockSeed> mockSeeds = const {},
   ]) => [
     for (final field in fields)
@@ -93,7 +96,7 @@ extension _EntityPluginSpecs on EntityPlugin {
           ..returns = refer(field.type)
           ..annotations.addAll([
             if (mockSeeds[field.name] != null)
-              _mockAnnotation(mockSeeds[field.name]!),
+              _mockAnnotation(mockSeeds[field.name]!, annotationUri),
           ]),
       ),
   ];
@@ -103,8 +106,8 @@ extension _EntityPluginSpecs on EntityPlugin {
   /// `example` is emitted whenever the spec supplied one, even `null`: the
   /// annotation's constructor distinguishes an absent argument from an
   /// explicit `null`, and a nullable field's seed may legitimately be `null`.
-  Expression _mockAnnotation(MockSeed seed) =>
-      refer('ZorphyMock', SpecUrls.zorphyAnnotation).call([], {
+  Expression _mockAnnotation(MockSeed seed, String annotationUri) =>
+      refer('ZorphyMock', annotationUri).call([], {
         if (seed.preset != null) 'preset': literalString(seed.preset!),
         if (seed.hasExample) 'example': _exampleExpression(seed.example),
       });
@@ -252,5 +255,126 @@ extension _EntityPluginSpecs on EntityPlugin {
           ),
         ]),
     );
+  }
+
+  /// The import URIs each emitted library needs, keyed by output path, plus
+  /// the diagnostics for referenced types that no import can satisfy.
+  ///
+  /// A field type declared under the consumer package's `lib/` is resolved to
+  /// its declaring library (#498), so a sibling entity becomes a real import
+  /// instead of an undefined class in the generated part. Explicit
+  /// [EntitySpec.imports] come first (declared order, deduplicated), then the
+  /// resolved URIs, sorted, so the output is deterministic.
+  ///
+  /// A name no library under `lib/` declares is reported as a diagnostic
+  /// instead of being dropped silently: the emitted part would name an
+  /// undefined class (the original #498 failure) and the user would only learn
+  /// it from `dart analyze` on the output. The fix is the spec `imports` escape
+  /// hatch, so the diagnostic points at it.
+  Future<({Map<String, List<String>> imports, List<String> diagnostics})>
+  _importsByPath(
+    Map<String, List<EntitySpec>> byPath,
+    String? packageName,
+  ) async {
+    final projectRoot = root;
+    final requested = <String>{
+      for (final group in byPath.values)
+        ...EntityPlugin._referencedTypeNames(group),
+    };
+    final resolution = projectRoot == null || requested.isEmpty
+        ? null
+        : await TypeLibraryResolver(root: projectRoot).resolve(requested);
+
+    final out = <String, List<String>>{};
+    final diagnostics = <String>[];
+    for (final entry in byPath.entries) {
+      final group = entry.value;
+      final referenced = EntityPlugin._referencedTypeNames(group);
+      final explicit = <String>[for (final entity in group) ...entity.imports];
+      // The resolver answers package URIs while a spec may list an import
+      // relatively (the documented escape-hatch form), so a raw string check
+      // would never let a relative import select an ambiguous declaration.
+      final explicitForms = <String>{
+        for (final uri in explicit)
+          ...EntityPlugin._uriForms(uri, entry.key, packageName),
+      };
+      final seen = <String>{SpecUrls.zorphyAnnotation};
+      final uris = <String>[];
+      for (final uri in explicit) {
+        if (seen.add(uri)) uris.add(uri);
+      }
+      // A named upcaster (`migrateWireName`) is a symbol the entity library
+      // must see: `zfa entity migrate` writes it to
+      // `lib/migrations/<entity>_migrate.dart`, so the library imports it
+      // (#525).
+      for (final entity in group) {
+        // `migrateWireName` is emitted on `@ZorphyEntity` alone, so a
+        // value/union/state/intent spec carrying it must not import the
+        // upcaster: the import would have no reference (#525).
+        if (entity.archetype != ZorphyArchetype.entity ||
+            entity.migrateWireName == null) {
+          continue;
+        }
+        final uri = EntityPlugin._migrationUri(
+          entity.name,
+          entry.key,
+          packageName,
+        );
+        if (seen.add(uri)) uris.add(uri);
+      }
+
+      // A type declared by this very library (its archetypes or intents) is
+      // local: importing the file into itself would not compile.
+      final local = <String>{
+        for (final entity in group) ...[
+          entity.name,
+          for (final intent in entity.intents) intent.name,
+        ],
+      };
+      final ownUri = packageName == null || !p.isWithin('lib', entry.key)
+          ? null
+          : EntityPlugin._packageUriOf(entry.key, packageName);
+      final resolved = <String>[];
+      for (final name in referenced.difference(local)) {
+        final ambiguous = resolution?.ambiguous[name];
+        if (ambiguous != null) {
+          final chosen = ambiguous.where(explicitForms.contains).toSet();
+          if (chosen.length != 1) {
+            throw ZfaMisuseError(
+              'entity "${group.map((entity) => entity.name).join(', ')}" '
+              'references "$name", which ${ambiguous.length} libraries '
+              'declare: ${ambiguous.join(', ')}',
+              fixHint:
+                  'keep one declaration under lib/, or add exactly one of '
+                  'those URIs to the spec "imports" list to choose it',
+            );
+          }
+          resolved.add(chosen.single);
+          continue;
+        }
+        final uri = resolution?.imports[name];
+        if (uri == null ||
+            uri == ownUri ||
+            seen.contains(uri) ||
+            explicitForms.contains(uri)) {
+          continue;
+        }
+        resolved.add(uri);
+      }
+      resolved.sort();
+      for (final uri in resolved) {
+        if (!explicitForms.contains(uri) && seen.add(uri)) uris.add(uri);
+      }
+      final owners = group.map((entity) => entity.name).join(', ');
+      for (final name in resolution?.unresolved ?? const <String>[]) {
+        if (local.contains(name) || !referenced.contains(name)) continue;
+        diagnostics.add(
+          'entity "$owners" references "$name", which no library under lib/ '
+          'declares: add its declaring import to the spec "imports" list',
+        );
+      }
+      out[entry.key] = uris;
+    }
+    return (imports: out, diagnostics: diagnostics);
   }
 }

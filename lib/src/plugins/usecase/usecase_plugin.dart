@@ -118,6 +118,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
 
     final pubspec = context.pubspec;
     final packageName = GenerationContext.packageNameOf(pubspec);
+    final coreVersion = context.lockedCoreVersion;
     final typeImports = await _resolveTypeImports(packageName: packageName);
     final ignoredIntentFields = root == null
         ? const <String>[]
@@ -148,7 +149,11 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
           // sibling class (zuraffa_codegen#171); a consumer-declared layout
           // overrides the whole path (zuraffa_codegen#1249).
           path: spec.resolvedOutputPath,
-          spec: _library(spec, typeImports: typeImports),
+          spec: _library(
+            spec,
+            typeImports: typeImports,
+            coreVersion: coreVersion,
+          ),
         ),
         if (spec.bodyExtension &&
             !context.fileSystem.existsSync(
@@ -197,7 +202,11 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
   /// With [UseCaseSpec.bodyExtension] the class delegates to a function in the
   /// paired `<stem>.body.dart` part, so the part is consumer-owned while this
   /// library is regenerated on every run (zuraffa_codegen#1249).
-  Spec _library(UseCaseSpec spec, {required Map<String, String> typeImports}) {
+  Spec _library(
+    UseCaseSpec spec, {
+    required Map<String, String> typeImports,
+    String? coreVersion,
+  }) {
     final shell = spec.shell;
     final Spec useCase = spec.durable
         ? UseCaseFactory.durableUseCase(
@@ -210,6 +219,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
             phases: spec.phases,
             typeImports: typeImports,
             durableGuard: spec.durableGuard,
+            coreVersion: coreVersion,
           )
         : UseCaseFactory.useCase(
             name: spec.resolvedClassName,

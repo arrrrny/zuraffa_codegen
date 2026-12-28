@@ -28,7 +28,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     String rootPath = _facadeRootPath,
   ]) => Library((lib) {
     lib.directives.addAll([
-      ..._imports(spec),
+      ..._imports(spec, coreVersion),
       Directive.part(_partRelativeToRoot(rootPath)),
     ]);
     lib.body.addAll(<Spec>[
@@ -240,8 +240,12 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         lib.directives.addAll(<Directive>[
           Directive.import(_coreUrl),
           // The adapter/outbox maps are bounded by `ZorphyEntityBase`, which
-          // the kernel does not re-export.
-          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+          // pre-dev.68 kernels do not re-export; on dev.68+ the kernel does,
+          // so the direct import is redundant (zuraffa#2621).
+          if (!kernelReexportsZorphyAnnotation(coreVersion))
+            Directive.import(
+              'package:zorphy_annotation/zorphy_annotation.dart',
+            ),
         ]);
         lib.body.add(_containerClass());
       }),
@@ -266,7 +270,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   /// One import per URI: a library imported twice is a finding, and the
   /// container's `show` combinator must not be shadowed by a later plain
   /// entry for the same URI.
-  List<Directive> _imports(DiBootstrapSpec spec) {
+  List<Directive> _imports(DiBootstrapSpec spec, String coreVersion) {
     final shows = <String, List<String>?>{};
     void add(String uri, {List<String>? show}) {
       if (show == null) {
@@ -283,9 +287,20 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     // so an in-memory-only emission must not import it: `dart analyze
     // --fatal-infos` reports an unused import otherwise.
     if (spec.emitsJsonlStorage || spec.emitsSqliteStorage) add('dart:io');
-    add('package:zorphy_annotation/zorphy_annotation.dart');
-    add('package:zuraffa_core/durable.dart');
-    add('package:zuraffa_core/runtime.dart');
+    // Pre-dev.68 kernels do not re-export the zorphy annotation surface; from
+    // dev.68 the core barrels carry it, so the direct import is redundant
+    // (zuraffa_core#564).
+    final aggregateReexportsZorphy = kernelReexportsZorphyAnnotation(
+      coreVersion,
+    );
+    if (aggregateReexportsZorphy) {
+      // The aggregate barrel (added below) re-exports runtime.dart and
+      // durable.dart; one import per URI, not two.
+    } else {
+      add('package:zorphy_annotation/zorphy_annotation.dart');
+      add('package:zuraffa_core/durable.dart');
+      add('package:zuraffa_core/runtime.dart');
+    }
     add(
       spec.processOwnerImport,
       show: <String>['ProcessIdempotencyOwnerProvider'],
@@ -312,10 +327,29 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // bare use ambiguous.
       add(spec.containerImport, show: <String>['ZfaContainer']);
     }
-    return <Directive>[
+    final directives = <Directive>[
       for (final entry in shows.entries)
         Directive.import(entry.key, show: entry.value ?? const <String>[]),
     ];
+    // From dev.68 the kernel umbrella re-exports the zorphy annotation surface
+    // and the DI classes, so a bootstrap that dropped the direct
+    // `zorphy_annotation` import still resolves them through the aggregate
+    // (zuraffa_core#564). The kernel's own `ZuraffaBootstrap`/`ZfaContainer`
+    // are hidden: the bootstrap declares its own (or imports the app's from
+    // the facade), and an un-hidden umbrella import would make both ambiguous.
+    if (kernelReexportsZorphyAnnotation(coreVersion)) {
+      directives.add(
+        Directive.import(
+          'package:zuraffa_core/zuraffa_core.dart',
+          hide: const <String>[
+            'ZuraffaBootstrap',
+            'ZfaContainer',
+            'ProcessIdempotencyOwnerProvider',
+          ],
+        ),
+      );
+    }
+    return directives;
   }
 
   /// The `expectedDurableTaskNames` constant: one entry per durable use case.

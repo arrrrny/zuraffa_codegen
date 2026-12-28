@@ -59,6 +59,12 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
     }
     lines.addAll(<String>[
       'dev_dependencies:',
+      // The facade declares the CI engine the reusable-dart caller runs, so a
+      // consumer re-emitting the facade resolves `dart run zuraffa_ci:zci`
+      // from its own package config (issue #1879, mirroring zuraffa_core).
+      '  # The local + hosted CI engine: `scripts/local_ci.sh` drives the engine and',
+      '  # the reusable-dart caller in ci.yaml resolves `dart run zuraffa_ci:zci`',
+      '  # from this package config.',
       // Declaring `lints` unblocks the facade's intended
       // `package:lints/recommended.yaml` include: its hand-written
       // `analysis_options.yaml` stays self-contained while the emitter owns

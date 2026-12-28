@@ -179,11 +179,22 @@ ZfaE2eStore<_Product>(
     final extension = method.startsWith('ext.zuraffa.')
         ? method.substring('ext.zuraffa.'.length)
         : method;
+    final payload = args['request'];
+    if (payload is! String) {
+      throw StateError(
+        'expected JSON-string args["request"] for $method, '
+        'got ${payload.runtimeType}',
+      );
+    }
+    final decoded = jsonDecode(payload);
+    final request = decoded is Map<String, Object?>
+        ? decoded
+        : const <String, Object?>{};
     if (extension == 'tree' ||
         extension.startsWith('ui.')) {
-      return _callUi(extension, args);
+      return _callUi(extension, request);
     }
-    return _app.call(extension, args);''',
+    return _app.call(extension, request);''',
       ),
       _method(
         '_callUi',

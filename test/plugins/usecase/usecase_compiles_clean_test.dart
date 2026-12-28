@@ -930,8 +930,7 @@ void _writeShellShapeTypes(Directory app) {
   _write(
     app,
     'lib/src/domain/shapes.dart',
-    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
-        "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+    "import 'package:zuraffa_core/zuraffa_core.dart';\n"
         '\n'
         '/// The intent the hydrate shell is driven by.\n'
         'final class HydratePriceIntent implements ZorphyIntentBase {\n'
