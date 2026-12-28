@@ -3,7 +3,7 @@ part of 'durable_storage_factory.dart';
 extension _DurableStorageEngineEmitters on DurableStorageFactory {
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
-    if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
+    _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),

@@ -44,6 +44,7 @@ try {
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
+_requireOpen();
 _requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
@@ -362,6 +363,7 @@ try {
   /// transaction`). The caller-transaction precondition itself is enforced by
   /// [_requireAutocommit] at every mutation.
   String _sqliteRewriteBody() => r'''
+_requireOpen();
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
 try {
