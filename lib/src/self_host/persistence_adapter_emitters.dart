@@ -46,15 +46,25 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// mechanism is a thin wrapper over [persistentAdapterClass] in
   /// `persistent_store_adapter.dart`: sqlite and file_wal differ only by the
   /// class name, so their shared body is emitted once (issue #1197).
-  String emitAdapter(String coreVersion, PersistenceMechanism mechanism) {
+  String emitAdapter(
+    String coreVersion,
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     final spec = Library((lib) {
-      lib.directives.addAll([
-        if (!persistent) Directive.import('dart:async'),
-        if (!persistent) Directive.import(zuraffaCoreUrl),
-        Directive.import(zorphyAnnotationUrl),
-        if (persistent) Directive.import(persistentAdapterImport),
-      ]);
+      lib.directives.addAll(
+        coreTarget
+            // Core target: the shared adapter and the zorphy types come from
+            // the package's own barrel; no sibling/zorphy_annotation imports.
+            ? [Directive.import(zuraffaCoreUrl)]
+            : [
+                if (!persistent) Directive.import('dart:async'),
+                if (!persistent) Directive.import(zuraffaCoreUrl),
+                Directive.import(zorphyAnnotationUrl),
+                if (persistent) Directive.import(persistentAdapterImport),
+              ],
+      );
       lib.body.add(
         Class((b) {
           final adapterName = adapterClass(mechanism);
@@ -115,12 +125,14 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       Field(
         (f) => f
           ..name = '_store'
+          ..late = true
           ..modifier = FieldModifier.final$
           ..type = refer('ZfaStore', zuraffaCoreUrl),
       ),
       Field(
         (f) => f
           ..name = '_descriptor'
+          ..late = true
           ..modifier = FieldModifier.final$
           ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
       ),
@@ -128,6 +140,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         Field(
           (f) => f
             ..name = '_rows'
+            ..late = true
             ..modifier = FieldModifier.final$
             ..type = refer('PersistentStoreRows', rowsImport),
         ),
@@ -174,6 +187,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         Field(
           (f) => f
             ..name = '_disposeTimeout'
+            ..late = true
             ..modifier = FieldModifier.final$
             ..type = refer('Duration'),
         ),
@@ -259,14 +273,13 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// root can `extend` it instead of mixing it in — a mixin would need
   /// `on PersistentStoreDataSource<T>`, which is the class itself and
   /// therefore recursive.
-  Library _adapterRootLibrary(String coreVersion) => Library((lib) {
-    lib.directives.addAll([
-      Directive.import('dart:async'),
-      Directive.import(rowsImport),
-      Directive.import(zuraffaCoreUrl),
-      Directive.import(zorphyAnnotationUrl),
-      Directive.part('persistent_store_adapter/store_internals.dart'),
-    ]);
+  Library _adapterRootLibrary(String coreVersion, {bool coreTarget = false}) => Library((lib) {
+    lib.directives.addAll(
+      coreTarget
+          ? [Directive.import('dart:async'), Directive.import(zuraffaCoreUrl)]
+          : [Directive.import('dart:async'), Directive.import(rowsImport), Directive.import(zuraffaCoreUrl)],
+    );
+    lib.directives.add(Directive.part('persistent_store_adapter/store_internals.dart'));
     lib.body.add(
       Class((b) {
         b
@@ -348,10 +361,13 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The split adapter as root + part files, keyed by path
   /// (zuraffa_codegen#2598): the root `persistent_store_adapter.dart` and the
   /// `persistent_store_adapter/store_internals.dart` part of private helpers.
-  Map<String, String> emitPersistentAdapterFiles(String coreVersion) => {
+  Map<String, String> emitPersistentAdapterFiles(
+    String coreVersion, {
+    bool coreTarget = false,
+  }) => {
     persistentAdapterModule:
-        '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion))}',
+        '${header(coreVersion, coreTarget: coreTarget)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion, coreTarget: coreTarget))}',
     'lib/src/persistence/persistent_store_adapter/store_internals.dart':
-        '${header(coreVersion)}\n\n${_emitPart(_adapterPartLibrary(coreVersion))}',
+        '${header(coreVersion, coreTarget: coreTarget)}\n\n${_emitPart(_adapterPartLibrary(coreVersion))}',
   };
 }

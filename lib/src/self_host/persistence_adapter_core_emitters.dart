@@ -30,6 +30,7 @@ extension PersistenceAdapterCoreEmitters on PersistenceFactory {
   Method disposeMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'dispose'
+      ..annotations.add(refer('override'))
       ..docs.add(
         [
           '/// Closes the mutation stream and completes every live watchQuery',

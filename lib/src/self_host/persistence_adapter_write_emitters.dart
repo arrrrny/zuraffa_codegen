@@ -378,7 +378,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '  final durable = <T>[];\n'
         '  final durableKeys = <Object>{};\n'
         '  for (final raw in await _rows.rows(_descriptor.typeName)) {\n'
-        '    final decoded = await _store.decode<T>(\n'
+        '    final decoded = _store.decode<T>(\n'
         '      _descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '    switch (decoded) {\n'
         '      case Ok(: final value):\n'

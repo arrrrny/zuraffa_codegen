@@ -26,45 +26,28 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   /// rows driver and the dispose bound on a mechanism-backed one.
   Constructor adapterConstructor(PersistenceMechanism mechanism) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
+    // The state fields the constructor receives are `late final` and assigned
+    // in the body (see `_adapterFields`), so this constructor has no
+    // initializer list and cannot fire `prefer_initializing_formals` under
+    // `--fatal-infos` (zuraffa_core#604). The inline-initialised fields
+    // (`_changes` / `_watches` / `_mutations` / `_barrier` / `_disposed`) keep
+    // their field initialisers and are not listed here.
     return Constructor(
       (c) => c
         ..requiredParameters.addAll([
-          Parameter(
-            (p) => p
-              ..name = 'store'
-              ..type = refer('ZfaStore', zuraffaCoreUrl),
-          ),
-          Parameter(
-            (p) => p
-              ..name = 'descriptor'
-              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
-          ),
+          Parameter((p) => p..name = 'store'..type = refer('ZfaStore', zuraffaCoreUrl)),
+          Parameter((p) => p..name = 'descriptor'..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl)),
         ])
         ..optionalParameters.addAll([
           if (persistent)
-            Parameter(
-              (p) => p
-                ..name = 'rows'
-                ..named = true
-                ..required = true
-                ..type = refer('PersistentStoreRows', rowsImport),
-            ),
+            Parameter((p) => p..name = 'rows'..named = true..required = true..type = refer('PersistentStoreRows', rowsImport)),
           if (persistent)
-            Parameter(
-              (p) => p
-                ..name = 'disposeTimeout'
-                ..named = true
-                ..type = refer('Duration')
-                ..defaultTo = const Code(disposeTimeoutDefault),
-            ),
+            Parameter((p) => p..name = 'disposeTimeout'..named = true..type = refer('Duration')..defaultTo = const Code(disposeTimeoutDefault)),
         ])
-        ..initializers.addAll([
-          refer('_store').assign(refer('store')).code,
-          refer('_descriptor').assign(refer('descriptor')).code,
-          if (persistent) refer('_rows').assign(refer('rows')).code,
-          if (persistent)
-            refer('_disposeTimeout').assign(refer('disposeTimeout')).code,
-        ]),
+        ..body = Code('''
+      _store = store;
+      _descriptor = descriptor;
+      ${persistent ? '_rows = rows;\n      _disposeTimeout = disposeTimeout;' : ''}'''),
     );
   }
 
@@ -166,6 +149,7 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   Method disposeMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'dispose'
+      ..annotations.add(refer('override'))
       ..docs.add(
         [
           '/// Closes the mutation stream and completes every live watchQuery',

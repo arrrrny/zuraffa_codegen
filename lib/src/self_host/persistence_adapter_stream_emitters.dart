@@ -22,6 +22,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method queryMethod() => Method(
     (m) => m
       ..name = 'query'
+      ..annotations.add(refer('override'))
       ..docs.add(
         '/// A typed query over this adapter\'s entity type. The optional [where] '
         'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
@@ -95,6 +96,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method watchMethod() => Method(
     (m) => m
       ..name = 'watch'
+      ..annotations.add(refer('override'))
       ..docs.add(
         '/// Emits the matching entities on listen and again after every '
         'mutation — the reactive sibling of [query].',
@@ -290,6 +292,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   Method loadMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'load'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
       ..modifier = MethodModifier.async
       ..docs.add(switch (mechanism) {
@@ -361,7 +364,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       ..body = Code(
         'final decoded = <T>[];\n'
         'for (final raw in rows) {\n'
-        '  final result = await _store.decode<T>('
+        '  final result = _store.decode<T>('
         '_descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '  switch (result) {\n'
         '    case Ok(: final value):\n'
