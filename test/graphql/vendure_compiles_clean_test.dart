@@ -283,7 +283,7 @@ ${supportsV8Runtime ? '''
         File('$vendureFixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
       );
       final files = GraphqlSliceGenerator(schema: schema)
-          .generate(const GraphqlSliceConfig());
+          .generate(GraphqlSliceConfig(coreVersion: zuraffaCoreVersion()));
       expect(
         files.length,
         greaterThan(200),

@@ -29,7 +29,7 @@ void main() {
   });
 
   test('descriptorGetter emits the descriptor getter', () {
-    final method = factory.descriptorGetter();
+    final method = factory.descriptorGetter('8.0.0-dev.67');
     expect(method.name, 'descriptor');
     expect(method.type, MethodType.getter);
     expect(method.body, isNotNull);
@@ -51,7 +51,7 @@ void main() {
   test('upsertMethod and patchMethod emit the write arms per mechanism', () {
     for (final mechanism in PersistenceMechanism.values) {
       expect(factory.upsertMethod(mechanism).name, 'upsert');
-      expect(factory.patchMethod(mechanism).name, 'patch');
+      expect(factory.patchMethod(mechanism, '8.0.0-dev.67').name, 'patch');
     }
   });
 }

@@ -108,6 +108,7 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
     String entityType, {
     required bool sync,
     EntityKey key = const EntityKey.scalar(),
+    String? coreVersion,
   }) {
     // The adapter addresses a row by the canonical components map: a composite
     // record is destructured once, and every adapter call in this method uses
@@ -179,7 +180,10 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
           Parameter(
             (p) => p
               ..name = 'delta'
-              ..type = ZfaReferences.zorphyPatch(entityType),
+              ..type = ZfaReferences.zorphyPatch(
+                entityType,
+                coreVersion: coreVersion,
+              ),
           ),
           Parameter(
             (p) => p

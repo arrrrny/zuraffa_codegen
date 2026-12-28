@@ -45,7 +45,10 @@ extension _GraphqlOperationDartTypes on GraphqlOperationEmitter {
         ..name = name
         ..abstract = true
         ..annotations.add(
-          refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+          refer(
+            'ZorphyValue',
+            zorphyAnnotationSurfaceUri(coreVersion),
+          ).call([]),
         )
         ..methods.addAll([
           for (final getter in getters)
@@ -56,9 +59,10 @@ extension _GraphqlOperationDartTypes on GraphqlOperationEmitter {
                 ..returns = refer(getter.dartType)
                 ..annotations.addAll([
                   if (getter.wireName case final String wireName)
-                    SpecLibrary.zorphyField().call([], {
-                      'wireName': literalString(wireName),
-                    }),
+                    refer(
+                      'ZorphyField',
+                      zorphyAnnotationSurfaceUri(coreVersion),
+                    ).call([], {'wireName': literalString(wireName)}),
                 ]),
             ),
         ]),

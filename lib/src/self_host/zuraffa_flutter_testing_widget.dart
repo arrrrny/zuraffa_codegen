@@ -253,7 +253,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         body: r'''
     final previous = before ?? _lastTree;
     final current = await tree();
-    return ZfaE2eTreeDiff.between(previous ?? current, current);''',
+    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);''',
       ),
       _method(
         'waitFor',
