@@ -130,7 +130,9 @@ abstract final class CodeBuilderFactory {
   }
 
   /// Removes any unprefixed `import` directive from [unit] whose URI the
-  /// allocator will emit on its own, so the same URI is not imported twice.
+  /// allocator will emit on its own, so the same URI is not imported twice,
+  /// and collapses duplicate plain `import` directives of the same URI (a
+  /// `duplicate_import` finding under `dart analyze --fatal-infos`).
   /// An import carrying a `show`/`hide` combinator is kept even when its URI is
   /// allocated, so the combinator is not lost; every other library-level facet
   /// is preserved on the rebuilt library.
@@ -143,15 +145,18 @@ abstract final class CodeBuilderFactory {
         .where((d) => d.type == DirectiveType.import)
         .map((d) => d.url)
         .toSet();
-    if (allocated.isEmpty) return unit;
-    final kept = unit.directives.where(
-      (d) =>
-          d.type != DirectiveType.import ||
-          d.as != null ||
-          d.show.isNotEmpty ||
-          d.hide.isNotEmpty ||
-          !allocated.contains(d.url),
-    );
+    final seenPlain = <String>{};
+    final kept = unit.directives
+        .where(
+          (d) =>
+              d.type != DirectiveType.import ||
+              d.as != null ||
+              d.show.isNotEmpty ||
+              d.hide.isNotEmpty ||
+              (!allocated.contains(d.url) && seenPlain.add(d.url)),
+        )
+        .toList();
+    if (kept.length == unit.directives.length) return unit;
     return Library((b) {
       if (unit.name != null) b.name = unit.name;
       b.comments.addAll(unit.comments);

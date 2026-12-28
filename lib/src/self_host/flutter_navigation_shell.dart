@@ -194,7 +194,7 @@ Class _routeInformationProviderClass() => Class(
                       .newInstance([literal(0)], {}, [refer('int')]),
                 )
                 .code,
-            refer('_epochSource').assign(refer('epochSource')).code,
+            refer('_epochProbe').assign(refer('epochSource')).code,
           ])
           ..docs.addAll([
             '/// Creates the provider, booting on [initialLocation].',
@@ -204,7 +204,7 @@ Class _routeInformationProviderClass() => Class(
     ..fields.addAll([
       navField('_current', navType('RouteInformation'), finalField: false),
       navField('_notifier', navType('ValueNotifier', [navType('int')])),
-      navField('_epochSource', navNullable(navType('int Function()'))),
+      navField('_epochProbe', navNullable(navType('int Function()'))),
       navField('_lastEpoch', navNullable(navType('int')), finalField: false),
       navField(
         '_lastReported',
@@ -247,7 +247,7 @@ Class _routeInformationProviderClass() => Class(
           '_current = routeInformation;\n'
           '_notifier.value++;\n'
           '_lastReported = routeInformation;\n'
-          '_lastEpoch = _epochSource?.call();\n'
+          '_lastEpoch = _epochProbe?.call();\n'
           '_sameRun = 0;',
         ),
         docs: ['/// Pushes an OS location into the router.'],
@@ -274,8 +274,8 @@ Class _routeInformationProviderClass() => Class(
           '    last.uri == routeInformation.uri &&\n'
           '    last.uri.query == routeInformation.uri.query &&\n'
           '    last.state == routeInformation.state &&\n'
-          '    _epochSource != null &&\n'
-          '    _epochSource() == _lastEpoch;\n'
+          '    _epochProbe != null &&\n'
+          '    _epochProbe() == _lastEpoch;\n'
           'if (redundant) {\n'
           '  _sameRun++;\n'
           '  if (_sameRun > 3) {\n'
@@ -293,7 +293,7 @@ Class _routeInformationProviderClass() => Class(
           '_current = routeInformation;\n'
           '_notifier.value++;\n'
           '_lastReported = routeInformation;\n'
-          '_lastEpoch = _epochSource?.call();',
+          '_lastEpoch = _epochProbe?.call();',
         ),
       ),
       navMethod(

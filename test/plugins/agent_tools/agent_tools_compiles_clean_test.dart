@@ -62,7 +62,15 @@ void main() {
       );
 
       final fileSystem = InMemoryFileSystem()
-        ..seed('pubspec.yaml', 'name: agent_tools_app\n');
+        ..seed('pubspec.yaml', 'name: agent_tools_app\n')
+        ..seed(
+          'pubspec.lock',
+          'packages:\n'
+              '  zuraffa_core:\n'
+              '    dependency: "direct main"\n'
+              '    version: "$coreVersion"\n'
+              'version: 1\n',
+        );
       final operations = (await AgentToolsPlugin(
         packs: const [pack],
       ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;

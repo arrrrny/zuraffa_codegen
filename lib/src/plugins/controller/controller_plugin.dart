@@ -27,6 +27,7 @@ import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/transaction/file_operation.dart';
 
 /// Emits the lean dispatch controller for one feature.
@@ -60,7 +61,10 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       operations: [
         FileOperation.create(
           path: '${target.directory}/${target.feature}_controller.zfa.dart',
-          content: emitController(target),
+          content: emitController(
+            target,
+            coreVersion: context.lockedCoreVersion,
+          ),
         ),
       ],
     );
@@ -136,19 +140,27 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   /// The UI state is a sibling part of the same feature directory, and each
   /// intent's use case lives in the domain layer, so both are imported rather
   /// than left dangling for the analyzer.
-  String emitController(VpcFeature feature) => CodeBuilderFactory.emit(
+  String emitController(
+    VpcFeature feature, {
+    String? coreVersion,
+  }) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.addAll([
           // Layer 1 only: the controller names the kernel surface
           // (`ZfaController`, `ZfaSignal`, `ZfaContext`, `AsyncSlice`,
-          // `Result`, `AppFailure`) plus zorphy's `ZorphyIntentBase`, which
-          // `zuraffa_core` does not re-export. The Layer-3 `zuraffa` umbrella
-          // is reserved for code that names Layer-3 symbols, so a pure-kernel
+          // `Result`, `AppFailure`) plus zorphy's `ZorphyIntentBase`. From
+          // the kernel release that re-exports the zorphy surface
+          // (zuraffa_core#564, dev.68+) the runtime barrel carries it, so the
+          // direct `zorphy_annotation` import is redundant and omitted; it
+          // stays for older targets. The Layer-3 `zuraffa` umbrella is
+          // reserved for code that names Layer-3 symbols, so a pure-kernel
           // consumer never has to take it as a runtime dependency
           // (zuraffa_codegen#775).
           Directive.import(SpecUrls.zuraffaCore),
-          Directive.import(SpecUrls.zorphyAnnotation),
+          if (!(coreVersion != null &&
+              kernelReexportsZorphyAnnotation(coreVersion)))
+            Directive.import(SpecUrls.zorphyAnnotation),
           Directive.import('${feature.feature}_ui_state.zfa.dart'),
           // The intent command classes live in the declared intents library,
           // or in the entity library when the step names none. An intent's

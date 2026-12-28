@@ -1,6 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 
-import '../../core/builder/shared/spec_library.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 
@@ -23,11 +23,17 @@ import '../types/graphql_type.dart';
 /// field is the drift this emitter exists to stop. Output is 100%
 /// `package:code_builder`.
 class GraphqlCustomFieldsEmitter {
-  const GraphqlCustomFieldsEmitter({required this.typeMapper});
+  const GraphqlCustomFieldsEmitter({
+    required this.typeMapper,
+    this.coreVersion,
+  });
 
   /// Resolves the package imports the declared field Dart types need
   /// (`graphql.customFields.X.y: ZfaMoney` -> `zuraffa_core`).
   final TypeMapper typeMapper;
+
+  /// The consumer's pinned `zuraffa_core` version, when known.
+  final String? coreVersion;
 
   /// Emits the custom-fields library for [type].
   ///
@@ -60,10 +66,11 @@ class GraphqlCustomFieldsEmitter {
     final customFieldsClass = '${className}CustomFields';
     final fragmentName = '${TypeMapper.className(type.name)}CustomFields';
     final fragmentField = '${TypeMapper.fieldName(fragmentName)}Fragment';
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
     return Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(Directive.import(annotationUri))
         ..directives.addAll([
           for (final uri in typeMapper.packageImportsFor(fields.values))
             Directive.import(uri),
@@ -77,9 +84,7 @@ class GraphqlCustomFieldsEmitter {
             (c) => c
               ..name = customFieldsClass
               ..abstract = true
-              ..annotations.add(
-                refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
-              )
+              ..annotations.add(refer('ZorphyValue', annotationUri).call([]))
               ..methods.addAll([
                 for (final entry in fields.entries)
                   Method(

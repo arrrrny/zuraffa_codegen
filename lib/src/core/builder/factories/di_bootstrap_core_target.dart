@@ -111,7 +111,8 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
     final library = Library((lib) {
       lib.directives.addAll(<Directive>[
         Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-        Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        if (!kernelReexportsZorphyAnnotation(coreVersion))
+          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
       ]);
       lib.body.add(_containerClass());
     });
