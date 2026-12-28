@@ -91,6 +91,27 @@ void main() {
       );
     });
 
+    test('no emitted file calls the removed ZfaE2eTreeDiff.between factory (#1998)', () {
+      final files = emitMap(manifest);
+      for (final entry in files.entries) {
+        expect(
+          entry.value,
+          isNot(contains('ZfaE2eTreeDiff.between(')),
+          reason: '${entry.key} still calls the removed '
+              'ZfaE2eTreeDiff.between factory; use '
+              'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
+        );
+      }
+      expect(
+        files.entries
+            .where((e) => e.value.contains('ZfaE2eWireCodec.treeDiffBetween'))
+            .map((e) => e.key),
+        isNotEmpty,
+        reason: 'no emitted file uses the facade codec '
+            'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
+      );
+    });
+
     test('every pubspec dependency is imported by an emitted Dart file', () {
       final files = emitMap(manifest);
       final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
