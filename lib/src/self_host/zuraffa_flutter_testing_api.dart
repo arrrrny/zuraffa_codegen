@@ -96,17 +96,18 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       _field('height', 'double', docs: ['/// The height.']),
     ],
     methods: [
+      // Lenient by design (never rejects; the zero-rectangle fallback is the
+      // documented behavior), so a strict/tolerant mode cannot change the
+      // result — the mode parameter is dropped rather than left dead (review
+      // finding 1: "honor the mode or drop the parameter").
       _method(
         'fromWire',
         static: true,
         returns: 'ZorphyBoundaryResult<ZfaE2eRect>',
         required: [_positional('json', 'Object?')],
-        optional: [
-          _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
-        ],
         docs: [
           '/// Strict Zorro wire codec. Accepts the map form or the array form; '
-          'the legacy zero-rectangle fallback on malformed input is preserved.',
+              'the legacy zero-rectangle fallback on malformed input is preserved.',
         ],
         body: r'''
     if (json is Map<String, Object?>) {
@@ -230,20 +231,20 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     }
     return null;''',
       ),
+      // Lenient by design (never rejects; the legacy fallbacks are documented),
+      // so mode cannot change the result — dropped rather than left dead
+      // (review finding 1). `fallbackId` stays: it is behavior.
       _method(
         'fromWire',
         static: true,
         returns: 'ZorphyBoundaryResult<ZfaE2eNode>',
         required: [_positional('json', 'Object?')],
-        optional: [
-          _named('fallbackId', 'String', defaultTo: "''"),
-          _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
-        ],
+        optional: [_named('fallbackId', 'String', defaultTo: "''")],
         docs: [
           '/// Strict Zorro wire codec. Decodes the recursive tree, preserving '
-          'the legacy fallbacks: a child map key becomes its `fallbackId`, '
-          'malformed bounds fall back to a zero rectangle, and an absent '
-          '`bounds` stays `null`.',
+              'the legacy fallbacks: a child map key becomes its `fallbackId`, '
+              'malformed bounds fall back to a zero rectangle, and an absent '
+              '`bounds` stays `null`.',
         ],
         body: r'''
     if (json is! Map<String, Object?>) {
@@ -390,44 +391,77 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _named('mode', 'ZorphyWireMode', defaultTo: 'ZorphyWireMode.strict'),
         ],
         docs: [
-          '/// Strict Zorro wire codec for the diff id lists. Rejects a '
-          'non-map or a non-list id list with a [BoundaryErr]; well-formed '
-          'input round-trips through [toWire] byte-for-byte.',
+          '/// Zorro wire codec for the diff id lists. Strict '
+              '([ZorphyWireMode.strict], the default) rejects a non-map, a '
+              'non-list id list, or a non-string element with a [BoundaryErr]; '
+              'tolerant ([ZorphyWireMode.tolerant]) is lenient — it drops '
+              'non-string elements and reads a malformed envelope as empty id '
+              'lists. Well-formed input round-trips through [toWire] '
+              'byte-for-byte.',
         ],
         body: r'''
-    if (json is! Map<String, Object?>) {
-      return BoundaryErr<ZfaE2eTreeDiff>(
-        targetType: 'ZfaE2eTreeDiff',
-        violations: [
-          FieldViolation(
-            path: '',
-            expected: 'a map with added/removed/changed',
-            actual: json.runtimeType.toString(),
-            code: 'type_mismatch',
-          ),
-        ],
-      );
-    }
-    for (final key in const <String>['added', 'removed', 'changed']) {
-      if (json[key] is! List<Object?>) {
+    if (mode == ZorphyWireMode.strict) {
+      if (json is! Map<String, Object?>) {
         return BoundaryErr<ZfaE2eTreeDiff>(
           targetType: 'ZfaE2eTreeDiff',
           violations: [
             FieldViolation(
-              path: '/$key',
-              expected: 'a list of strings',
-              actual: 'non-list',
+              path: '',
+              expected: 'a map with added/removed/changed',
+              actual: json.runtimeType.toString(),
               code: 'type_mismatch',
             ),
           ],
         );
       }
+      for (final key in const <String>['added', 'removed', 'changed']) {
+        final list = json[key];
+        if (list is! List<Object?>) {
+          return BoundaryErr<ZfaE2eTreeDiff>(
+            targetType: 'ZfaE2eTreeDiff',
+            violations: [
+              FieldViolation(
+                path: '/$key',
+                expected: 'a list of strings',
+                actual: 'non-list',
+                code: 'type_mismatch',
+              ),
+            ],
+          );
+        }
+        for (final item in list) {
+          if (item is! String) {
+            return BoundaryErr<ZfaE2eTreeDiff>(
+              targetType: 'ZfaE2eTreeDiff',
+              violations: [
+                FieldViolation(
+                  path: '/$key',
+                  expected: 'a list of strings',
+                  actual: item.runtimeType.toString(),
+                  code: 'type_mismatch',
+                ),
+              ],
+            );
+          }
+        }
+      }
+      return BoundaryOk<ZfaE2eTreeDiff>(
+        ZfaE2eTreeDiff(
+          added: _stringList(json['added']),
+          removed: _stringList(json['removed']),
+          changed: _stringList(json['changed']),
+        ),
+      );
     }
+    // Tolerant: the pre-mode lenient policy — drop non-string elements and
+    // read a malformed envelope as empty id lists instead of rejecting.
+    final lenientMap =
+        json is Map<String, Object?> ? json : const <String, Object?>{};
     return BoundaryOk<ZfaE2eTreeDiff>(
       ZfaE2eTreeDiff(
-        added: _stringList(json['added']),
-        removed: _stringList(json['removed']),
-        changed: _stringList(json['changed']),
+        added: _stringList(lenientMap['added']),
+        removed: _stringList(lenientMap['removed']),
+        changed: _stringList(lenientMap['changed']),
       ),
     );''',
       ),

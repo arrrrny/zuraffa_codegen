@@ -22,10 +22,7 @@ final class ZfaE2eRect {
   final double height;
 
   /// Strict Zorro wire codec. Accepts the map form or the array form; the legacy zero-rectangle fallback on malformed input is preserved.
-  static ZorphyBoundaryResult<ZfaE2eRect> fromWire(
-    Object? json, {
-    ZorphyWireMode mode = ZorphyWireMode.strict,
-  }) {
+  static ZorphyBoundaryResult<ZfaE2eRect> fromWire(Object? json) {
     if (json is Map<String, Object?>) {
       return BoundaryOk<ZfaE2eRect>(
         ZfaE2eRect(
@@ -120,7 +117,6 @@ final class ZfaE2eNode {
   static ZorphyBoundaryResult<ZfaE2eNode> fromWire(
     Object? json, {
     String fallbackId = '',
-    ZorphyWireMode mode = ZorphyWireMode.strict,
   }) {
     if (json is! Map<String, Object?>) {
       return BoundaryOk<ZfaE2eNode>(ZfaE2eNode(contractId: fallbackId));
@@ -226,44 +222,74 @@ final class ZfaE2eTreeDiff {
     return added.isEmpty && removed.isEmpty && changed.isEmpty;
   }
 
-  /// Strict Zorro wire codec for the diff id lists. Rejects a non-map or a non-list id list with a [BoundaryErr]; well-formed input round-trips through [toWire] byte-for-byte.
+  /// Zorro wire codec for the diff id lists. Strict ([ZorphyWireMode.strict], the default) rejects a non-map, a non-list id list, or a non-string element with a [BoundaryErr]; tolerant ([ZorphyWireMode.tolerant]) is lenient — it drops non-string elements and reads a malformed envelope as empty id lists. Well-formed input round-trips through [toWire] byte-for-byte.
   static ZorphyBoundaryResult<ZfaE2eTreeDiff> fromWire(
     Object? json, {
     ZorphyWireMode mode = ZorphyWireMode.strict,
   }) {
-    if (json is! Map<String, Object?>) {
-      return BoundaryErr<ZfaE2eTreeDiff>(
-        targetType: 'ZfaE2eTreeDiff',
-        violations: [
-          FieldViolation(
-            path: '',
-            expected: 'a map with added/removed/changed',
-            actual: json.runtimeType.toString(),
-            code: 'type_mismatch',
-          ),
-        ],
-      );
-    }
-    for (final key in const <String>['added', 'removed', 'changed']) {
-      if (json[key] is! List<Object?>) {
+    if (mode == ZorphyWireMode.strict) {
+      if (json is! Map<String, Object?>) {
         return BoundaryErr<ZfaE2eTreeDiff>(
           targetType: 'ZfaE2eTreeDiff',
           violations: [
             FieldViolation(
-              path: '/$key',
-              expected: 'a list of strings',
-              actual: 'non-list',
+              path: '',
+              expected: 'a map with added/removed/changed',
+              actual: json.runtimeType.toString(),
               code: 'type_mismatch',
             ),
           ],
         );
       }
+      for (final key in const <String>['added', 'removed', 'changed']) {
+        final list = json[key];
+        if (list is! List<Object?>) {
+          return BoundaryErr<ZfaE2eTreeDiff>(
+            targetType: 'ZfaE2eTreeDiff',
+            violations: [
+              FieldViolation(
+                path: '/$key',
+                expected: 'a list of strings',
+                actual: 'non-list',
+                code: 'type_mismatch',
+              ),
+            ],
+          );
+        }
+        for (final item in list) {
+          if (item is! String) {
+            return BoundaryErr<ZfaE2eTreeDiff>(
+              targetType: 'ZfaE2eTreeDiff',
+              violations: [
+                FieldViolation(
+                  path: '/$key',
+                  expected: 'a list of strings',
+                  actual: item.runtimeType.toString(),
+                  code: 'type_mismatch',
+                ),
+              ],
+            );
+          }
+        }
+      }
+      return BoundaryOk<ZfaE2eTreeDiff>(
+        ZfaE2eTreeDiff(
+          added: _stringList(json['added']),
+          removed: _stringList(json['removed']),
+          changed: _stringList(json['changed']),
+        ),
+      );
     }
+    // Tolerant: the pre-mode lenient policy — drop non-string elements and
+    // read a malformed envelope as empty id lists instead of rejecting.
+    final lenientMap = json is Map<String, Object?>
+        ? json
+        : const <String, Object?>{};
     return BoundaryOk<ZfaE2eTreeDiff>(
       ZfaE2eTreeDiff(
-        added: _stringList(json['added']),
-        removed: _stringList(json['removed']),
-        changed: _stringList(json['changed']),
+        added: _stringList(lenientMap['added']),
+        removed: _stringList(lenientMap['removed']),
+        changed: _stringList(lenientMap['changed']),
       ),
     );
   }

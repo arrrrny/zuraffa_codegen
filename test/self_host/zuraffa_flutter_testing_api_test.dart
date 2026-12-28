@@ -11,7 +11,10 @@ void main() {
 
   group('ZfaE2eNode', () {
     test('parses a contractId-keyed tree', () {
-      expect(api, contains('static ZorphyBoundaryResult<ZfaE2eNode> fromWire('));
+      expect(
+        api,
+        contains('static ZorphyBoundaryResult<ZfaE2eNode> fromWire('),
+      );
       expect(api, contains('if (rawChildren is Map<String, Object?>)'));
       expect(
         api,
@@ -225,10 +228,11 @@ void main() {
 }
 ''');
       final pkgConfig = File('.dart_tool/package_config.json').absolute.path;
-      final run = await Process.run(
-        Platform.resolvedExecutable,
-        ['--packages=$pkgConfig', 'run', probe.path],
-      );
+      final run = await Process.run(Platform.resolvedExecutable, [
+        '--packages=$pkgConfig',
+        'run',
+        probe.path,
+      ]);
       expect(
         run.exitCode,
         0,
@@ -238,6 +242,115 @@ void main() {
       );
       expect(run.stdout, contains('ok'));
     });
+  });
+
+  group('ZfaE2eTreeDiff.fromWire mode and element validation', () {
+    test('strict rejects a non-string element with a BoundaryErr', () async {
+      final probe =
+          '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+${_treeDiffDecls(api)}
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final result = ZfaE2eTreeDiff.fromWire(<String, Object?>{
+    'added': <Object?>['a', 2],
+    'removed': <Object?>[],
+    'changed': <Object?>[],
+  });
+  if (result is! BoundaryErr<ZfaE2eTreeDiff>) {
+    throw StateError('strict should reject a non-string element');
+  }
+  check(
+    result.violations.any(
+      (v) => v.code == 'type_mismatch' && v.path == '/added',
+    ),
+    'strict reports a type_mismatch on /added',
+  );
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'strict TreeDiff element rejection');
+    });
+
+    test('tolerant drops non-string elements instead of rejecting', () async {
+      final probe =
+          '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+${_treeDiffDecls(api)}
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final result = ZfaE2eTreeDiff.fromWire(
+    <String, Object?>{
+      'added': <Object?>['a', 2],
+      'removed': <Object?>[3, 'b'],
+      'changed': <Object?>[],
+    },
+    mode: ZorphyWireMode.tolerant,
+  );
+  if (result is! BoundaryOk<ZfaE2eTreeDiff>) {
+    throw StateError('tolerant should accept the lenient input');
+  }
+  final diff = result.getOrThrow();
+  check(diff.added.join(',') == 'a', 'tolerant drops the non-string in added');
+  check(diff.removed.join(',') == 'b', 'tolerant drops the non-string in removed');
+  check(diff.changed.isEmpty, 'tolerant keeps a well-formed empty changed');
+  print('ok');
+}
+''';
+      await _runProbe(probe, 'tolerant TreeDiff leniency');
+    });
+
+    test(
+      'strict accepts a well-formed diff and tolerant round-trips it',
+      () async {
+        final probe =
+            '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+${_treeDiffDecls(api)}
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  final wire = <String, Object?>{
+    'added': <Object?>['c', 'a'],
+    'removed': <Object?>['b'],
+    'changed': <Object?>['d'],
+  };
+  final strict = ZfaE2eTreeDiff.fromWire(wire);
+  if (strict is! BoundaryOk<ZfaE2eTreeDiff>) {
+    throw StateError('strict rejected a well-formed diff');
+  }
+  final strictDiff = strict.getOrThrow();
+  check(
+    strictDiff.added.join(',') == 'c,a' &&
+        strictDiff.removed.join(',') == 'b' &&
+        strictDiff.changed.join(',') == 'd',
+    'strict keeps the well-formed ids in order',
+  );
+  final tolerant = ZfaE2eTreeDiff.fromWire(wire, mode: ZorphyWireMode.tolerant);
+  if (tolerant is! BoundaryOk<ZfaE2eTreeDiff>) {
+    throw StateError('tolerant rejected a well-formed diff');
+  }
+  check(
+    tolerant.getOrThrow().added.join(',') == 'c,a',
+    'tolerant keeps the well-formed ids',
+  );
+  print('ok');
+}
+''';
+        await _runProbe(probe, 'TreeDiff well-formed round-trip');
+      },
+    );
   });
 
   // Issue 1445 finding 6: an adapter reply that carries no JSON becomes an
@@ -337,7 +450,7 @@ void main() {
   // Issue 1927: the emitted _textOf must prefer a non-empty resolvedText over
   // text/label/title, and readText must read a direct resolvedText or the
   // first match's resolvedText. These tests execute the exact emitted text.
-  group('ZfaE2eNode.fromJson resolvedText precedence (issue 1927)', () {
+  group('ZfaE2eNode.fromWire resolvedText precedence (issue 1927)', () {
     test('a null text falls back to a non-empty resolvedText', () async {
       final probe =
           '''
@@ -530,6 +643,17 @@ String _nodeDecls(String api) => [
 /// stubs a probe needs to execute them standalone (issue 1927's `readText`
 /// fix). The extracted methods keep their own `$` interpolations as literal
 /// text; this scaffolding carries none.
+/// The emitted `ZfaE2eTreeDiff` class, the rect/node helpers it references
+/// through `between`, and the `_stringList` helper it calls, extracted from
+/// the reassembled facade so a probe executes the exact emitted text (review
+/// finding 2's element validation and finding 1's mode dispatch).
+String _treeDiffDecls(String api) => [
+  _nodeDecls(api),
+  _extractFunction(api, 'class ZfaE2eTreeDiff'),
+  _extractFunction(api, 'bool _sameZfaE2eNode('),
+  _extractFunction(api, 'List<String> _stringList('),
+].join('\n');
+
 String _readTextDecls(String api) {
   final readText = _extractFunction(
     api,
@@ -591,10 +715,11 @@ Future<void> _runProbe(String body, String label) async {
   // The probe imports package:zuraffa_core for the Zorro boundary types the
   // emitted DTOs reference, so it runs against this package's resolution.
   final pkgConfig = File('.dart_tool/package_config.json').absolute.path;
-  final run = await Process.run(
-    Platform.resolvedExecutable,
-    ['--packages=$pkgConfig', 'run', probe.path],
-  );
+  final run = await Process.run(Platform.resolvedExecutable, [
+    '--packages=$pkgConfig',
+    'run',
+    probe.path,
+  ]);
   expect(
     run.exitCode,
     0,
