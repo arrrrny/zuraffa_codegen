@@ -239,7 +239,7 @@ Method redirectMethod() => navMethod(
     '  if (hops >= ZfaRouterDelegate._maxRedirectHops) {\n'
     '    return Result<ZfaRouteState, AppFailure>.err(\n'
     '      AppFailure.unexpected(\n'
-    "        message: 'redirect hop limit of \$ZfaRouterDelegate._maxRedirectHops exceeded'\n"
+    "        message: 'redirect hop limit of \${ZfaRouterDelegate._maxRedirectHops} exceeded'\n"
     "            ' at \${current.location}',\n"
     '      ),\n'
     '    );\n'

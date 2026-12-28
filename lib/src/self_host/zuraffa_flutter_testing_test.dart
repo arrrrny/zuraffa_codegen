@@ -7,6 +7,7 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
       lib
         ..ignoreForFile.add('deprecated_member_use')
         ..directives.addAll([
+          Directive.import('dart:convert'),
           Directive.import('package:flutter/material.dart'),
           Directive.import('package:flutter_test/flutter_test.dart'),
           Directive.import(
