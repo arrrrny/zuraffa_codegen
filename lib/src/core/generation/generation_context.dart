@@ -115,35 +115,35 @@ class GenerationContext {
     }
   }
 
-  /// The consumer's pinned `zuraffa_core` version, read from the root's
-  /// `pubspec.lock`, or `null` when the root carries no lock naming it.
+  /// The `zuraffa_core` version this session's consumer resolves from its
+  /// `pubspec.lock`, or `null` when the lock is absent, unreadable, or does not
+  /// name the kernel.
   ///
-  /// Read through [fileSystem] so an in-memory session sees the same document
-  /// a real checkout does. The sibling emitters gate the redundant
-  /// `zorphy_annotation` import on this: from `8.0.0-dev.68` the umbrella
-  /// barrel re-exports the zorphy surface (zuraffa_core#564), so the import
-  /// is redundant and the gate drops it. An absent or unreadable lock answers
-  /// `null`, which the gate treats as "unknown" and keeps the import — the
-  /// shape that compiled before the reexport.
+  /// Read through [fileSystem] so an in-memory session sees the same document a
+  /// real checkout does. Presentation emitters gate their imports on it: from
+  /// the release that re-exports the zorphy annotation surface, importing
+  /// `zuraffa_core` alone is sufficient and the direct `zorphy_annotation`
+  /// import is redundant (arrrrny/zuraffa_codegen#1915).
   String? get lockedCoreVersion {
     final files = fileSystem;
     if (!files.existsSync('pubspec.lock')) return null;
-    final Object? document;
     try {
-      document = loadYaml(files.readSync('pubspec.lock'));
+      final document = loadYaml(files.readSync('pubspec.lock'));
+      if (document is! YamlMap) return null;
+      final packages = document['packages'];
+      if (packages is! YamlMap) return null;
+      final entry = packages['zuraffa_core'];
+      if (entry is! YamlMap) return null;
+      final version = entry['version'];
+      return version is String && version.trim().isNotEmpty
+          ? version.trim()
+          : null;
     } on Exception {
-      // A malformed lock is an unreadable lock: no pinned kernel, no drop.
+      // An unreadable or malformed lock reads as "no locked version", which
+      // emitters degrade on the same way an unparsable version does.
       return null;
     }
-    if (document is! YamlMap) return null;
-    final packages = document['packages'];
-    if (packages is! YamlMap) return null;
-    final entry = packages['zuraffa_core'];
-    if (entry is! YamlMap) return null;
-    final version = entry['version'];
-    return version is String && version.trim().isNotEmpty
-        ? version.trim()
-        : null;
+
   }
 
   /// The `name:` [pubspec] declares, or `null`.

@@ -223,6 +223,8 @@ lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 10
 lib/tdd_verify_models.dart 12
 lib/zuraffa_codegen.dart 0
+lib/src/core/builder/factories/durable_phase_call.dart 1
+lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 39
 # mutant-line lib/src/app/app_composition_factory.dart 85 3
 # mutant-line lib/src/app/app_composition_factory.dart 91 3
 # mutant-line lib/src/app/app_composition_factory.dart 92 3
@@ -3246,6 +3248,29 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/tdd_verify_models.dart 203 4
 # mutant-line lib/tdd_verify_models.dart 215 1
 # mutant-line lib/tdd_verify_models.dart 217 2
+# mutant-line lib/src/core/builder/factories/durable_phase_call.dart 45 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 18 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 32 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 36 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 37 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 41 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 48 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 51 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 54 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 64 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 69 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 72 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 74 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 90 6
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 92 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 97 3
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 101 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 103 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 105 1
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 116 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 117 5
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 128 2
+# mutant-line lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 141 1
 # mutant-span lib/src/app/app_composition_factory.dart 85 85
 # mutant-span lib/src/app/app_composition_factory.dart 91 91
 # mutant-span lib/src/app/app_composition_factory.dart 92 92
@@ -6269,3 +6294,26 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/tdd_verify_models.dart 203 203
 # mutant-span lib/tdd_verify_models.dart 215 215
 # mutant-span lib/tdd_verify_models.dart 217 217
+# mutant-span lib/src/core/builder/factories/durable_phase_call.dart 45 45
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 18 41
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 32 32
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 36 41
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 37 37
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 41 41
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 48 49
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 51 51
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 54 57
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 64 64
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 69 69
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 72 72
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 74 74
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 90 90
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 92 92
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 97 98
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 101 102
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 103 103
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 105 105
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 116 117
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 117 117
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 128 129
+# mutant-span lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 141 145
