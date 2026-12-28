@@ -22,3 +22,14 @@ Map<String, String> emitTesting([Manifest manifest = testingManifest]) => {
 /// zuraffa_flutter_testing_test and the emit golden.
 String emitTestingSingle() =>
     ZuraffaFlutterTestingEmitter().apiSingleSource(testingManifest.coreVersion);
+
+/// The emitted E2E facade split files (parent + parts), by path. The parent
+/// carries the archetypes and the Zorphy-generated part directive (#1998);
+/// the single source has no part directives, so parent-only assertions read
+/// this map.
+Map<String, String> emitTestingFacadeFiles([
+  Manifest manifest = testingManifest,
+]) => {
+        for (final e in emitTesting(manifest).entries)
+          if (e.key.startsWith('lib/src/testing/zfa_e2e_driver')) e.key: e.value,
+      };
