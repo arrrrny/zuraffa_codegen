@@ -83,6 +83,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     final mechanism = persistence;
     final storeBound = store || mechanism != null;
     final rootPackage = GenerationContext.packageNameOf(context.pubspec);
+    final coreVersion = context.lockedCoreVersion;
     final imports = await _importsByEntity();
     final operations = <FileOperation>[
       for (final entity in entities)
@@ -92,6 +93,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
           storeBound,
           imports[entity] ?? _EntityImports.unresolved(entity),
           rootPackage,
+          coreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
@@ -104,6 +106,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     bool storeBound,
     _EntityImports imports,
     String? rootPackage,
+    String? coreVersion,
   ) sync* {
     final path = snakeCase(entity);
     yield generatedFile(
@@ -121,6 +124,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
           ])
           ..body.add(RepositoryFactory.repositoryInterface(entity, key: key)),
       ),
+      coreVersion: coreVersion,
     );
     if (!storeBound) return;
     yield generatedFile(
@@ -149,6 +153,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ),
           ),
       ),
+      coreVersion: coreVersion,
     );
     if (sync) {
       yield generatedFile(
@@ -168,6 +173,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ])
             ..body.add(const StoreBindingFactory().outboxCodec(entity, key)),
         ),
+        coreVersion: coreVersion,
       );
     }
     if (mechanism == null) return;
@@ -199,6 +205,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ),
           ),
       ),
+      coreVersion: coreVersion,
     );
   }
 
