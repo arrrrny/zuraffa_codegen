@@ -16,12 +16,14 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
       .toString();
 
-  /// The root library of the split bootstrap emission (zuraffa_codegen#1866):
-  /// the proof.v2 header, the imports every part shares, the `part`
-  /// directive, and the `ZuraffaBootstrap` facade — constructor, fields, the
-  /// public entry points and `dispose` — plus the optional kernel-module and
-  /// container classes and `ZfaStartupReport`. The composition body and the
-  /// private statics live in the `lifecycle.dart` part.
+  /// The root library of the split bootstrap emission (zuraffa_codegen#1866,
+  /// with the #2020 facade part): the proof.v2 header, the imports every part
+  /// shares, the `part` directives, and the optional kernel-module and
+  /// container classes and `ZfaStartupReport`. The `ZuraffaBootstrap` facade
+  /// class — the root's largest cohesive chunk (~420 LOC for the real
+  /// zuraffa_core target) — moved into its own `facade.dart` part (#2020) so
+  /// the root stays under the 450-LOC cap; the composition body is in the
+  /// `lifecycle.dart` part.
   Library _bootstrapLibrary(
     DiBootstrapSpec spec,
     String coreVersion, [
@@ -30,16 +32,29 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     lib.directives.addAll([
       ..._imports(spec, coreVersion),
       Directive.part(_partRelativeToRoot(rootPath)),
+      Directive.part(_facadePartRelativeToRoot(rootPath)),
     ]);
     lib.body.addAll(<Spec>[
-      _buildClass(spec, coreVersion),
-      // The kernel owns this contract from 8.0.0-dev.34 on (zuraffa_core#291);
-      // declaring it beside the kernel's is a name collision at every import
-      // site that names both libraries, not a harmless local shadow.
+      // #2020: the facade class lives in `zuraffa_bootstrap/facade.dart`, not
+      // the root, so the root stays <= 450 LOC.
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
       _startupReportClass(),
     ]);
+  });
+
+  /// The `zuraffa_bootstrap/facade.dart` part: the `ZuraffaBootstrap` facade
+  /// class — constructor, fields, public entry points and `dispose` — the root's
+  /// largest cohesive chunk (#2020). A part carries no imports (it sees the
+  /// root's) and calls the private `_runBootstrap` in `lifecycle.dart`; the
+  /// emitted public API is identical to the root the #1866 split replaced.
+  Library _bootstrapFacadePartLibrary(
+    DiBootstrapSpec spec,
+    String coreVersion,
+    String rootPath,
+  ) => Library((lib) {
+    lib.directives.add(Directive.partOf(_partOfFromPart(rootPath)));
+    lib.body.addAll(<Spec>[_buildClass(spec, coreVersion)]);
   });
 
   /// The `lifecycle.dart` part: the composition root's `run` body and the
@@ -114,9 +129,28 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     return '$dir$stem/lifecycle.dart';
   }
 
+  /// The `part` directive the root writes for [rootPath]'s facade part (#2020):
+  /// the facade sits in the same subdirectory as the lifecycle part.
+  static String _facadePartRelativeToRoot(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$stem/facade.dart';
+  }
+
+  /// The facade part path for [rootPath] (#2020): `<dir><stem>/facade.dart`.
+  static String _facadePartPathFor(String rootPath) {
+    final slash = rootPath.lastIndexOf('/');
+    final dir = rootPath.substring(0, slash + 1);
+    final file = rootPath.substring(slash + 1);
+    final stem = file.substring(0, file.length - '.dart'.length);
+    return '$dir$stem/facade.dart';
+  }
+
   /// The split bootstrap emission as root + part files, keyed by path
-  /// (zuraffa_codegen#1866). The app composition writes both; the package
-  /// emitter adds the part alongside the root.
+  /// (zuraffa_codegen#1866, extended by #2020 with the facade part). The app
+  /// composition writes all of them; the package emitter adds the parts
+  /// alongside the root.
   Map<String, String> emitBootstrapFiles(
     DiBootstrapSpec spec, {
     String? coreVersion,
@@ -129,6 +163,11 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ),
       _partPathFor(rootPath): _format(
         CodeBuilderFactory.emit(_bootstrapPartLibrary(spec, version, rootPath)),
+      ),
+      _facadePartPathFor(rootPath): _format(
+        CodeBuilderFactory.emit(
+          _bootstrapFacadePartLibrary(spec, version, rootPath),
+        ),
       ),
     };
   }

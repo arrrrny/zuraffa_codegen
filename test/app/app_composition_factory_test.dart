@@ -103,21 +103,27 @@ void main() {
     );
 
     test('the bootstrap composes ZuraffaBootstrap and registers the task', () {
-      final bootstrap = _files(
-        _manifest(),
-      )['lib/src/app/demo_app_bootstrap.dart']!;
-
-      expect(bootstrap, startsWith(AppCompositionFactory.generatedHeader));
-      expect(bootstrap, contains('class ZuraffaBootstrap'));
-      expect(bootstrap, contains('RefreshListingsUseCase'));
+      final files = _files(_manifest());
+      final root = files['lib/src/app/demo_app_bootstrap.dart']!;
+      final facade = files['lib/src/app/demo_app_bootstrap/facade.dart']!;
+      final lifecycle = files['lib/src/app/demo_app_bootstrap/lifecycle.dart']!;
+      // #2020 facade split: the ZuraffaBootstrap class lives in the facade
+      // part; the root carries the header/imports/parts and ZfaStartupReport.
+      expect(root, startsWith(AppCompositionFactory.generatedHeader));
+      expect(facade, contains('class ZuraffaBootstrap'));
+      expect(root, isNot(contains('class ZuraffaBootstrap')));
+      // The composition content (use cases, storage wiring) spans the parts.
+      final combined = '$root\n$facade\n$lifecycle';
+      expect(combined, contains('RefreshListingsUseCase'));
       expect(
-        bootstrap,
+        combined,
         contains('package:demo_app/src/domain/usecases/refresh.dart'),
       );
       // The exhaustive persistence switch names both durable backends, so
-      // both storage libraries are emitted beside it.
-      expect(bootstrap, contains('jsonl_durable_storage.dart'));
-      expect(bootstrap, contains('sqlite_durable_storage.dart'));
+      // both storage libraries are emitted beside it (the root carries the
+      // shared imports).
+      expect(root, contains('jsonl_durable_storage.dart'));
+      expect(root, contains('sqlite_durable_storage.dart'));
     });
 
     test('the bootstrap consumes the kernel ZfaContainer instead of declaring '
@@ -143,7 +149,8 @@ void main() {
       'the DI composition names the bootstrap this emitter declares',
       () async {
         final files = _files(_manifest());
-        final appBootstrap = files['lib/src/app/demo_app_bootstrap.dart']!;
+        final appRoot = files['lib/src/app/demo_app_bootstrap.dart']!;
+        final appFacade = files['lib/src/app/demo_app_bootstrap/facade.dart']!;
         final fs = InMemoryFileSystem();
         for (final entry in files.entries) {
           fs.seed(entry.key, entry.value);
@@ -155,10 +162,11 @@ void main() {
             .singleWhere((o) => o.path.endsWith('app_composition.dart'))
             .content!;
 
-        // `zfa app` declares the application's own `ZuraffaBootstrap`; the DI
-        // composition must name that declaration, never the kernel's unrelated
-        // same-named class (zuraffa_codegen#1314).
-        expect(appBootstrap, contains('final class ZuraffaBootstrap {'));
+        // `zfa app` declares the application's own `ZuraffaBootstrap` (#2020
+        // facade part); the DI composition must name that declaration, never
+        // the kernel's unrelated same-named class (zuraffa_codegen#1314).
+        expect(appFacade, contains('final class ZuraffaBootstrap {'));
+        expect(appRoot, contains("part 'demo_app_bootstrap/facade.dart';"));
         expect(
           composition,
           contains("import '../app/demo_app_bootstrap.dart';"),
