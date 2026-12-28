@@ -150,7 +150,8 @@ String? _resolvedCoreRoot() {
 
 String? _resolveRootUri(String rootUri, String configDir) {
   var path = rootUri;
-  if (path.startsWith('file://')) path = Uri.decodeComponent(Uri.parse(path).path);
+  if (path.startsWith('file://'))
+    path = Uri.decodeComponent(Uri.parse(path).path);
   // Absolute paths (POSIX or Windows) are used as-is; only a relative rootUri
   // is resolved against the package_config.json directory. Joining an absolute
   // path against the config dir produced a bogus `.dart_tool/...` path and
@@ -176,7 +177,9 @@ Future<int> _run(List<String> argv, String cwd) async {
 /// `ProcessResult` streams to `String` (they are typed loosely across SDKs so
 /// callers never hit a non-bool/nullable condition).
 Future<({String out, String err, int code})> _capture(
-    List<String> argv, String cwd) async {
+  List<String> argv,
+  String cwd,
+) async {
   final result = await Process.run(
     argv.first,
     argv.skip(1).toList(),
@@ -203,115 +206,127 @@ void main() {
     coreRoot = resolved;
   });
 
-  test(
-    'emits zorphy archetypes, generates the .zorphy.dart, and stays '
-    'byte-compatible with the legacy wire',
-    () async {
-      final manifest = ManifestReader(
-        coreBarrelPath: '$coreRoot/lib/zuraffa_core.dart',
-      ).read();
-      final workspace = await Directory.systemTemp.createTemp('zcg_archetype_');
-      addTearDown(() {
-        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-      });
+  test('emits zorphy archetypes, generates the .zorphy.dart, and stays '
+      'byte-compatible with the legacy wire', () async {
+    final manifest = ManifestReader(
+      coreBarrelPath: '$coreRoot/lib/zuraffa_core.dart',
+    ).read();
+    final workspace = await Directory.systemTemp.createTemp('zcg_archetype_');
+    addTearDown(() {
+      if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    });
 
-      // 1. Emit the driver-core facade (parent + part siblings) via the real
-      //    emitter and assert the archetypes / no legacy codec / part directive.
-      final emitted = ZuraffaFlutterPackageEmitter()
-          .emit(manifest)
-          .where((op) =>
+    // 1. Emit the driver-core facade (parent + part siblings) via the real
+    //    emitter and assert the archetypes / no legacy codec / part directive.
+    final emitted = ZuraffaFlutterPackageEmitter()
+        .emit(manifest)
+        .where(
+          (op) =>
               op.path.startsWith(_driverCorePrefix) &&
               !op.path.contains('_vm') &&
               !op.path.contains('_widget') &&
-              op.path.endsWith('.dart'))
-          .toList();
-      expect(emitted, isNotEmpty, reason: 'emitter produced no driver-core files');
-      for (final op in emitted) {
-        final file = File('${workspace.path}/${op.path}')
-          ..createSync(recursive: true);
-        file.writeAsStringSync(op.content!);
+              op.path.endsWith('.dart'),
+        )
+        .toList();
+    expect(
+      emitted,
+      isNotEmpty,
+      reason: 'emitter produced no driver-core files',
+    );
+    for (final op in emitted) {
+      final file = File('${workspace.path}/${op.path}')
+        ..createSync(recursive: true);
+      file.writeAsStringSync(op.content!);
+    }
+    final parent = emitted
+        .firstWhere((op) => op.path.endsWith('zfa_e2e_driver.dart'))
+        .content!;
+    expect(parent, contains('@ZorphyValue()'));
+    expect(parent, contains(r"part 'zfa_e2e_driver.zorphy.dart';"));
+    expect(parent, isNot(contains('factory ZfaE2eNode.fromJson(')));
+    expect(parent, isNot(contains('factory ZfaE2eRect.fromJson(')));
+    expect(parent, isNot(contains("name: 'toJson'")));
+
+    // 2. Pubspec: the facade plus the ZORPHY build toolchain the emitter
+    //    declares (mirrors the emitted zuraffa_flutter pubspec).
+    File('${workspace.path}/pubspec.yaml').writeAsStringSync(
+      'name: zuraffa_flutter\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: ^3.13.0\n'
+      'dependencies:\n'
+      '  zuraffa_core: ^${manifest.coreVersion}\n'
+      '  zorphy_annotation: ^3.11.6\n'
+      'dev_dependencies:\n'
+      '  build_runner: ^2.16.1\n'
+      '  zorphy: ^3.11.6\n',
+    );
+
+    // 3. Resolve, generate the .zorphy.dart with a ZORPHY build, analyze.
+    expect(
+      await _run(['dart', 'pub', 'get'], workspace.path),
+      0,
+      reason: 'pub get failed',
+    );
+    expect(
+      await _run(['dart', 'run', 'zorphy:zorphy_cli', 'build'], workspace.path),
+      0,
+      reason: 'zorphy build failed to generate the .zorphy.dart',
+    );
+    // The ZORPHY build writes the concrete sibling next to the archetype
+    // spec. Locate it by glob (and report the tree if it landed elsewhere,
+    // e.g. a build/ output) so the failure names the real location.
+    // The build generates the sibling; locate it anywhere under the workspace
+    // and dump the full tree if it did not land next to the spec.
+    final allFiles = <String>[];
+    final wsDir = Directory(workspace.path);
+    if (wsDir.existsSync()) {
+      for (final e in wsDir.listSync(recursive: true)) {
+        if (e is File) allFiles.add(e.path);
       }
-      final parent = emitted
-          .firstWhere((op) => op.path.endsWith('zfa_e2e_driver.dart'))
-          .content!;
-      expect(parent, contains('@ZorphyValue()'));
-      expect(parent, contains(r"part 'zfa_e2e_driver.zorphy.dart';"));
-      expect(parent, isNot(contains('factory ZfaE2eNode.fromJson(')));
-      expect(parent, isNot(contains('factory ZfaE2eRect.fromJson(')));
-      expect(parent, isNot(contains("name: 'toJson'")));
+    }
+    final generatedParts = allFiles
+        .where((p) => p.endsWith('.zorphy.dart'))
+        .map(File.new)
+        .toList();
+    expect(
+      generatedParts,
+      isNotEmpty,
+      reason:
+          'the zorphy build generated no *.zorphy.dart anywhere; '
+          'workspace files: ${allFiles.join(', ')}',
+    );
+    final generated = generatedParts.firstWhere(
+      (f) => f.path.endsWith('zfa_e2e_driver.zorphy.dart'),
+      orElse: () => generatedParts.first,
+    );
+    final generatedText = generated.readAsStringSync();
+    expect(generatedText, contains('fromWire'));
+    expect(generatedText, contains('toWire'));
+    expect(
+      await _run(['dart', 'analyze', 'lib'], workspace.path),
+      0,
+      reason: 'the generated facade does not analyze clean',
+    );
 
-      // 2. Pubspec: the facade plus the ZORPHY build toolchain the emitter
-      //    declares (mirrors the emitted zuraffa_flutter pubspec).
-      File('${workspace.path}/pubspec.yaml').writeAsStringSync(
-        'name: zuraffa_flutter\n'
-        'publish_to: none\n'
-        'environment:\n'
-        '  sdk: ^3.13.0\n'
-        'dependencies:\n'
-        '  zuraffa_core: ^${manifest.coreVersion}\n'
-        '  zorphy_annotation: ^3.11.6\n'
-        'dev_dependencies:\n'
-        '  build_runner: ^2.16.1\n'
-        '  zorphy: ^3.11.6\n',
-      );
-
-      // 3. Resolve, generate the .zorphy.dart with a ZORPHY build, analyze.
-      expect(await _run(['dart', 'pub', 'get'], workspace.path), 0,
-          reason: 'pub get failed');
-      expect(
-        await _run(
-          ['dart', 'run', 'zorphy:zorphy_cli', 'build'],
-          workspace.path,
-        ),
-        0,
-        reason: 'zorphy build failed to generate the .zorphy.dart',
-      );
-      // The ZORPHY build writes the concrete sibling next to the archetype
-      // spec. Locate it by glob (and report the tree if it landed elsewhere,
-      // e.g. a build/ output) so the failure names the real location.
-      // The build generates the sibling; locate it anywhere under the workspace
-      // and dump the full tree if it did not land next to the spec.
-      final allFiles = <String>[];
-      final wsDir = Directory(workspace.path);
-      if (wsDir.existsSync()) {
-        for (final e in wsDir.listSync(recursive: true)) {
-          if (e is File) allFiles.add(e.path);
-        }
-      }
-      final generatedParts =
-          allFiles.where((p) => p.endsWith('.zorphy.dart')).map(File.new).toList();
-      expect(
-        generatedParts,
-        isNotEmpty,
-        reason: 'the zorphy build generated no *.zorphy.dart anywhere; '
-            'workspace files: ${allFiles.join(', ')}',
-      );
-      final generated = generatedParts.firstWhere(
-        (f) => f.path.endsWith('zfa_e2e_driver.zorphy.dart'),
-        orElse: () => generatedParts.first,
-      );
-      final generatedText = generated.readAsStringSync();
-      expect(generatedText, contains('fromWire'));
-      expect(generatedText, contains('toWire'));
-      expect(
-        await _run(['dart', 'analyze', 'lib'], workspace.path),
-        0,
-        reason: 'the generated facade does not analyze clean',
-      );
-
-      // 4. The behavioral probe: byte-compat + lenient decode.
-      Directory('${workspace.path}/bin').createSync();
-      File('${workspace.path}/bin/probe.dart').writeAsStringSync(_probe);
-      final probe =
-          await _capture([Platform.resolvedExecutable, 'bin/probe.dart'], workspace.path);
-      if (probe.out.isNotEmpty) stdout.write(probe.out);
-      if (probe.err.isNotEmpty) stderr.write(probe.err);
-      expect(probe.code, 0,
-          reason: 'the byte-compat/lenient-decode probe failed');
-      expect(probe.out,
-          contains('ALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED'));
-      expect(probe.out, isNot(contains('DIFF')));
-    },
-    timeout: const Timeout(Duration(minutes: 10)),
-  );
+    // 4. The behavioral probe: byte-compat + lenient decode.
+    Directory('${workspace.path}/bin').createSync();
+    File('${workspace.path}/bin/probe.dart').writeAsStringSync(_probe);
+    final probe = await _capture([
+      Platform.resolvedExecutable,
+      'bin/probe.dart',
+    ], workspace.path);
+    if (probe.out.isNotEmpty) stdout.write(probe.out);
+    if (probe.err.isNotEmpty) stderr.write(probe.err);
+    expect(
+      probe.code,
+      0,
+      reason: 'the byte-compat/lenient-decode probe failed',
+    );
+    expect(
+      probe.out,
+      contains('ALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED'),
+    );
+    expect(probe.out, isNot(contains('DIFF')));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }

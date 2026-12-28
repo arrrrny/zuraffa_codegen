@@ -175,7 +175,9 @@ final class ZuraffaFlutterPackageEmitter {
   /// generator's floor, so the facade re-exporting the emitted archetype
   /// annotations cannot resolve one below the emitter's.
   String _zorphyAnnotationConstraint(Manifest manifest) {
-    final declared = VersionConstraint.parse(manifest.zorphyAnnotationConstraint);
+    final declared = VersionConstraint.parse(
+      manifest.zorphyAnnotationConstraint,
+    );
     const floor = '^3.11.6';
     final floorConstraint = VersionConstraint.parse(floor);
     final intersection = declared.intersect(floorConstraint);

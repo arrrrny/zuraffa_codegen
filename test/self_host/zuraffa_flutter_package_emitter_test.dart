@@ -97,7 +97,8 @@ void main() {
         expect(
           entry.value,
           isNot(contains('ZfaE2eTreeDiff.between(')),
-          reason: '${entry.key} still calls the removed '
+          reason:
+              '${entry.key} still calls the removed '
               'ZfaE2eTreeDiff.between factory; use '
               'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
         );
@@ -107,7 +108,8 @@ void main() {
             .where((e) => e.value.contains('ZfaE2eWireCodec.treeDiffBetween'))
             .map((e) => e.key),
         isNotEmpty,
-        reason: 'no emitted file uses the facade codec '
+        reason:
+            'no emitted file uses the facade codec '
             'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
       );
     });

@@ -285,5 +285,4 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
           ]
         : const <String>[];''',
   );
-
 }

@@ -13,14 +13,19 @@ import 'zuraffa_flutter_testing_support.dart';
 /// build + execute).
 void main() {
   final api = emitTestingSingle(); // reassembled single facade (lossless from the #1865 split)
-  final parent = emitTestingFacadeFiles()['lib/src/testing/zfa_e2e_driver.dart']!;
+  final parent =
+      emitTestingFacadeFiles()['lib/src/testing/zfa_e2e_driver.dart']!;
 
   group('ZfaE2eRect/ZfaE2eNode/ZfaE2eTreeDiff are Zorphy archetypes', () {
     test('each DTO is a Zorphy archetype with the ZorphyValue annotation', () {
       final dollarSign = r'$';
-        for (final name in ['ZfaE2eRect', 'ZfaE2eNode', 'ZfaE2eTreeDiff']) {
-          expect(api, contains('class $dollarSign$name'), reason: 'archetype $name');
-        }
+      for (final name in ['ZfaE2eRect', 'ZfaE2eNode', 'ZfaE2eTreeDiff']) {
+        expect(
+          api,
+          contains('class $dollarSign$name'),
+          reason: 'archetype $name',
+        );
+      }
       expect(api, contains('@ZorphyValue()'));
       expect(
         parent,
@@ -158,22 +163,30 @@ void main() {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
-        expect(run.exitCode, 0, reason: 'the emitted _answer failed: ${run.stdout}\n${run.stderr}');
+        final run = await Process.run(Platform.resolvedExecutable, [
+          probe.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason: 'the emitted _answer failed: ${run.stdout}\n${run.stderr}',
+        );
         expect(run.stdout, contains('ok'));
       },
     );
   });
 
   group('ZfaE2eExtensionUi.readText resolvedText and matches (issue 1927)', () {
-    test('_textOf prefers a non-empty resolvedText over the static text', () async {
-      final textOf = _extractFunction(api, 'String? _textOf(');
-      final workspace = await Directory.systemTemp.createTemp('zcg_textof_');
-      addTearDown(() {
-        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-      });
-      final probe = File('${workspace.path}/textof_probe.dart')
-        ..writeAsStringSync('''
+    test(
+      '_textOf prefers a non-empty resolvedText over the static text',
+      () async {
+        final textOf = _extractFunction(api, 'String? _textOf(');
+        final workspace = await Directory.systemTemp.createTemp('zcg_textof_');
+        addTearDown(() {
+          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        });
+        final probe = File('${workspace.path}/textof_probe.dart')
+          ..writeAsStringSync('''
 $textOf
 
 void main() {
@@ -193,8 +206,14 @@ void main() {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
-        expect(run.exitCode, 0, reason: 'the emitted _textOf failed: ${run.stdout}\n${run.stderr}');
+        final run = await Process.run(Platform.resolvedExecutable, [
+          probe.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason: 'the emitted _textOf failed: ${run.stdout}\n${run.stderr}',
+        );
         expect(run.stdout, contains('ok'));
       },
     );

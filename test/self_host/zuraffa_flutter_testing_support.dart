@@ -30,6 +30,6 @@ String emitTestingSingle() =>
 Map<String, String> emitTestingFacadeFiles([
   Manifest manifest = testingManifest,
 ]) => {
-        for (final e in emitTesting(manifest).entries)
-          if (e.key.startsWith('lib/src/testing/zfa_e2e_driver')) e.key: e.value,
-      };
+  for (final e in emitTesting(manifest).entries)
+    if (e.key.startsWith('lib/src/testing/zfa_e2e_driver')) e.key: e.value,
+};
