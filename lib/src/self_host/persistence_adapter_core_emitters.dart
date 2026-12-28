@@ -101,11 +101,14 @@ extension PersistenceAdapterCoreEmitters on PersistenceFactory {
       ),
   );
 
-  Method descriptorGetter() => Method(
+  Method descriptorGetter(String coreVersion) => Method(
     (m) => m
       ..name = 'descriptor'
       ..type = MethodType.getter
-      ..returns = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl)
+      ..returns = refer(
+        'ZorphyEntityDescriptor<T>',
+        zorphyUrlForKernel(coreVersion),
+      )
       ..annotations.add(refer('override'))
       ..body = Code('return _descriptor;'),
   );
@@ -160,6 +163,6 @@ extension PersistenceAdapterCoreEmitters on PersistenceFactory {
   /// The write itself is
   /// [PersistenceAdapterMutationEmitters.patchWriteMethod], beside the
   /// per-key chain it rides.
-  Method patchMethod(PersistenceMechanism mechanism) =>
-      patchWriteMethod(mechanism);
+  Method patchMethod(PersistenceMechanism mechanism, String coreVersion) =>
+      patchWriteMethod(mechanism, coreVersion);
 }

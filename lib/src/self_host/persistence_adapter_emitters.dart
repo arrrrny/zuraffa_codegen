@@ -66,7 +66,8 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         // non-core bytes — review F2.)
         if (!persistent) Directive.import('dart:async'),
         if (!persistent) Directive.import(zuraffaCoreUrl),
-        if (persistent || !coreTarget) Directive.import(zorphyAnnotationUrl),
+        if (persistent || zorphyImportRequired(coreVersion))
+          Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
       lib.body.add(
@@ -75,7 +76,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           b
             ..name = adapterName
             ..modifier = ClassModifier.final$
-            ..types.add(_entityType())
+            ..types.add(_entityType(coreVersion))
             ..docs.add(
               persistent
                   ? '/// Durable `$adapterName<T>` adapter (Layer 3 / ZCG-011): '
@@ -86,16 +87,22 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..constructors.add(
               persistent
                   ? wrapperConstructor()
-                  : adapterConstructor(mechanism, coreTarget: coreTarget),
+                  : adapterConstructor(
+                      mechanism,
+                      coreVersion,
+                      coreTarget: coreTarget,
+                    ),
             );
           if (persistent) {
             b.extend = refer('$persistentAdapterClass<T>');
           } else {
             b
               ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
-              ..fields.addAll(_adapterFields(mechanism, coreTarget: coreTarget))
+              ..fields.addAll(
+                _adapterFields(mechanism, coreVersion, coreTarget: coreTarget),
+              )
               ..methods.addAll(
-                adapterMethods(mechanism, coreTarget: coreTarget),
+                adapterMethods(mechanism, coreVersion, coreTarget: coreTarget),
               );
           }
         }),
@@ -120,16 +127,20 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// `ZfaStoreAdapter<T>` declares: the raw `ZorphyEntityBase` reads as
   /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
   /// (zuraffa_codegen#1225).
-  TypeReference _entityType() => TypeReference(
+  TypeReference _entityType(String coreVersion) => TypeReference(
     (t) => t
       ..symbol = 'T'
-      ..bound = refer('ZorphyEntityBase<Object?>', zorphyAnnotationUrl),
+      ..bound = refer(
+        'ZorphyEntityBase<Object?>',
+        zorphyUrlForKernel(coreVersion),
+      ),
   );
 
   /// The fields an adapter holds: the store port and the watch registry
   /// always, the durable chain only for a mechanism-backed adapter.
   List<Field> _adapterFields(
-    PersistenceMechanism mechanism, {
+    PersistenceMechanism mechanism,
+    String coreVersion, {
     bool coreTarget = false,
   }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
@@ -146,7 +157,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           ..name = '_descriptor'
           ..late = coreTarget
           ..modifier = FieldModifier.final$
-          ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+          ..type = refer(
+            'ZorphyEntityDescriptor<T>',
+            zorphyUrlForKernel(coreVersion),
+          ),
       ),
       if (persistent)
         Field(
@@ -209,23 +223,24 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The adapter's member set for [mechanism]: the kernel port methods plus
   /// the persistence-only read/write members.
   List<Method> adapterMethods(
-    PersistenceMechanism mechanism, {
+    PersistenceMechanism mechanism,
+    String coreVersion, {
     bool coreTarget = false,
   }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
-      PersistenceAdapterCoreEmitters(this).descriptorGetter(),
+      PersistenceAdapterCoreEmitters(this).descriptorGetter(coreVersion),
       PersistenceAdapterCoreEmitters(this).readMethod(),
       PersistenceAdapterCoreEmitters(this).readAllMethod(),
       decodeMethod(),
       PersistenceAdapterCoreEmitters(this).upsertMethod(mechanism),
-      PersistenceAdapterCoreEmitters(this).patchMethod(mechanism),
+      PersistenceAdapterCoreEmitters(this).patchMethod(mechanism, coreVersion),
       compareAndSetMethod(mechanism),
       deleteMethod(mechanism),
       batchMethod(mechanism),
-      queryMethod(coreTarget: coreTarget),
-      snapshotMethod(),
-      watchMethod(coreTarget: coreTarget),
+      queryMethod(coreVersion, coreTarget: coreTarget),
+      snapshotMethod(coreVersion),
+      watchMethod(coreVersion, coreTarget: coreTarget),
       watchQueryMethod(mechanism),
       PersistenceAdapterCoreEmitters(this)
           .disposeMethod(mechanism, coreTarget: coreTarget),
@@ -245,19 +260,20 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The public CRUD/watch members that stay on the root class
   /// (zuraffa_codegen#1866).
   List<Method> _adapterPublicMethods(
-    PersistenceMechanism mechanism, {
+    PersistenceMechanism mechanism,
+    String coreVersion, {
     bool coreTarget = false,
   }) => [
-    PersistenceAdapterCoreEmitters(this).descriptorGetter(),
+    PersistenceAdapterCoreEmitters(this).descriptorGetter(coreVersion),
     PersistenceAdapterCoreEmitters(this).readMethod(),
     PersistenceAdapterCoreEmitters(this).readAllMethod(),
     decodeMethod(),
     PersistenceAdapterCoreEmitters(this).upsertMethod(mechanism),
-    PersistenceAdapterCoreEmitters(this).patchMethod(mechanism),
+    PersistenceAdapterCoreEmitters(this).patchMethod(mechanism, coreVersion),
     compareAndSetMethod(mechanism),
     deleteMethod(mechanism),
     batchMethod(mechanism),
-    watchMethod(coreTarget: coreTarget),
+    watchMethod(coreVersion, coreTarget: coreTarget),
     watchQueryMethod(mechanism),
     PersistenceAdapterCoreEmitters(this)
         .disposeMethod(mechanism, coreTarget: coreTarget),
@@ -311,18 +327,17 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       Directive.import('dart:async'),
       Directive.import(rowsImport),
       Directive.import(zuraffaCoreUrl),
-      if (!coreTarget) Directive.import(zorphyAnnotationUrl),
-    ]);
-    lib.directives.add(
+      if (zorphyImportRequired(coreVersion))
+        Directive.import(zorphyAnnotationUrl),
       Directive.part('persistent_store_adapter/store_internals.dart'),
-    );
+    ]);
     lib.body.add(
       Class((b) {
         b
           ..name = persistentAdapterClass
           ..modifier = ClassModifier.base
           ..abstract = true
-          ..types.add(_entityType())
+          ..types.add(_entityType(coreVersion))
           ..docs.add(
             '/// The shared durable `ZfaStoreAdapter<T>` implementation: the\n'
             '/// rows-backed write path, its per-key mutation chain and the\n'
@@ -340,9 +355,13 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           ..methods.addAll([
             // `_snapshot` stays on the root, not the part base: it composes
             // the root's public `query`, which the base must not depend on.
-            queryMethod(coreTarget: coreTarget),
-            snapshotMethod(),
-            ..._adapterPublicMethods(_durableShape, coreTarget: coreTarget),
+            queryMethod(coreVersion, coreTarget: coreTarget),
+            snapshotMethod(coreVersion),
+            ..._adapterPublicMethods(
+              _durableShape,
+              coreVersion,
+              coreTarget: coreTarget,
+            ),
           ])
           ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl));
         b.extend = refer('_PersistentStoreState<T>');
@@ -367,7 +386,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         b
           ..name = '_PersistentStoreState'
           ..abstract = true
-          ..types.add(_entityType())
+          ..types.add(_entityType(coreVersion))
           ..docs.add(
             '/// The shared adapter state and its private helpers\n'
             '/// (zuraffa_codegen#2598). The single public root\n'
@@ -375,9 +394,15 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             '/// here is private, so the emitted public API is unchanged.',
           )
           ..constructors.add(
-            adapterConstructor(_durableShape, coreTarget: coreTarget),
+            adapterConstructor(
+              _durableShape,
+              coreVersion,
+              coreTarget: coreTarget,
+            ),
           )
-          ..fields.addAll(_adapterFields(_durableShape, coreTarget: coreTarget))
+          ..fields.addAll(
+            _adapterFields(_durableShape, coreVersion, coreTarget: coreTarget),
+          )
           ..methods.addAll(
             _adapterPrivateHelpers(_durableShape, coreTarget: coreTarget),
           );

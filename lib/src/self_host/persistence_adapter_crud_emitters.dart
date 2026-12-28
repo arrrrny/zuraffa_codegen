@@ -25,7 +25,8 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   /// The constructor of an adapter: the store port and descriptor, plus the
   /// rows driver and the dispose bound on a mechanism-backed one.
   Constructor adapterConstructor(
-    PersistenceMechanism mechanism, {
+    PersistenceMechanism mechanism,
+    String coreVersion, {
     bool coreTarget = false,
   }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
@@ -91,7 +92,10 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
           Parameter(
             (p) => p
               ..name = 'descriptor'
-              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+              ..type = refer(
+                'ZorphyEntityDescriptor<T>',
+                zorphyUrlForKernel(coreVersion),
+              ),
           ),
         ])
         ..optionalParameters.addAll([
@@ -291,11 +295,14 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
       ),
   );
 
-  Method descriptorGetter() => Method(
+  Method descriptorGetter(String coreVersion) => Method(
     (m) => m
       ..name = 'descriptor'
       ..type = MethodType.getter
-      ..returns = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl)
+      ..returns = refer(
+        'ZorphyEntityDescriptor<T>',
+        zorphyUrlForKernel(coreVersion),
+      )
       ..annotations.add(refer('override'))
       ..body = Code('return _descriptor;'),
   );
@@ -350,6 +357,6 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   /// The write itself is
   /// [PersistenceAdapterMutationEmitters.patchWriteMethod], beside the
   /// per-key chain it rides.
-  Method patchMethod(PersistenceMechanism mechanism) =>
-      patchWriteMethod(mechanism);
+  Method patchMethod(PersistenceMechanism mechanism, String coreVersion) =>
+      patchWriteMethod(mechanism, coreVersion);
 }

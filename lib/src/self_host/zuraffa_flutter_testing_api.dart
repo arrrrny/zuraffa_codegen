@@ -7,7 +7,12 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
   List<({String name, List<Spec> specs})> get apiPartGroups => [
     (
       name: 'zfa_e2e_driver_model.dart',
-      specs: [_rectClass(), _nodeClass(), _treeDiffClass()],
+      // The facade-side driver logic: the `flattened`/`find` extension, the
+      // structural tree diff, and the strict-codec wire adapters that preserve
+      // the legacy wire shape (list-or-map bounds, map-key fallbackId children,
+      // the #1927 resolvedText precedence, the omitted-empty-children encode,
+      // the non-map default) around the Zorphy archetypes emitted in the parent.
+      specs: _modelHelpers(),
     ),
     (
       name: 'zfa_e2e_driver_errors.dart',
@@ -27,35 +32,55 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       specs: [
         _channelDriver(),
         _extensionUiClass(),
-        _numberHelper(),
         _textOfHelper(),
-        _sameNodeHelper(),
         _stringListHelper(),
       ],
     ),
   ];
 
-  /// The reassembled single E2E facade source from [apiPartGroups] (issue
-  /// #1865) — must equal the pre-split single facade byte-for-byte.
+  /// The three e2e DTOs as Zorphy archetypes (AGENTS.md rule 7, ZFA010): the
+  /// generated siblings carry the strict wire codecs (`fromWire(..., mode:
+  /// ZorphyWireMode.strict)` / `toWire()`) and the value equality, and the
+  /// facade-side helpers in the model part preserve the legacy wire shape
+  /// around them. Emitted in the facade parent (a library — zorphy generates
+  /// the siblings only for archetypes in a library, not a part file).
+  List<Spec> _dtoArchetypes() => [
+    _rectArchetype(),
+    _nodeArchetype(),
+    _treeDiffArchetype(),
+  ];
+
+  /// The reassembled single E2E facade source from [apiPartGroups] plus the
+  /// parent archetypes (issue #1865 / #1998) — must equal the reassembled
+  /// split byte-for-byte.
   String apiSingleSource(String coreVersion) {
     final imports = <Directive>[
       Directive.import('dart:async'),
       Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+      // The archetypes carry the @ZorphyValue annotation (issue #1998);
+      // imported directly so it resolves in the archetype library.
+      Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
     ];
-    final bodies = <Spec>[for (final group in apiPartGroups) ...group.specs];
+    final bodies = <Spec>[
+      ..._dtoArchetypes(),
+      for (final group in apiPartGroups) ...group.specs,
+    ];
     return _file(coreVersion, _library(imports, bodies));
   }
 
   /// The `zfa_e2e_driver.dart` facade split into a parent plus part siblings
-  /// (issue #1865): every emitted part is <=600 LOC and the reassembled single
-  /// library is byte-identical to the pre-split facade. The groups partition
-  /// the emitter's builder order, so reassembling the parts in parent order
-  /// reproduces the original single file exactly.
+  /// (issue #1865): the parent carries the DTO archetypes and declares the
+  /// Zorphy-generated `zfa_e2e_driver.zorphy.dart` sibling (issue #1998); every
+  /// emitted part is <=600 LOC and the reassembled single library is
+  /// byte-identical to the pre-split facade.
   Map<String, String> _apiFiles(String coreVersion) {
     const parent = 'lib/src/testing/zfa_e2e_driver.dart';
     final imports = <Directive>[
       Directive.import('dart:async'),
       Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+      // The archetypes carry the @ZorphyValue annotation (issue #1998);
+      // imported directly so it resolves in the archetype library.
+      Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
     ];
     final groups = <String, List<Spec>>{
       for (final group in apiPartGroups) group.name: group.specs,
@@ -64,7 +89,11 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       lib.directives.addAll(imports);
       lib.directives.addAll([
         for (final name in groups.keys) Directive.part(name),
+        // The Zorphy-generated siblings of the parent-body archetypes (#1998);
+        // `zfa self-host emit` generates them via `zorphy build`.
+        Directive.part('zfa_e2e_driver.zorphy.dart'),
       ]);
+      lib.body.addAll(_dtoArchetypes());
     });
     final files = <String, String>{parent: _file(coreVersion, parentLibrary)};
     for (final entry in groups.entries) {
@@ -75,10 +104,25 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     return files;
   }
 
-  Class _rectClass() => _finalClass(
-    'ZfaE2eRect',
-    docs: ['/// One rectangle in logical pixels, as the UI tree reports it.'],
-    constructors: [
+  /// `@ZorphyValue()` — the annotation with its empty argument list (the
+  /// archetype must be invoked; the bare type does not compile).
+  Expression _zorphyValueAnnotation() =>
+      InvokeExpression.newOf(refer('ZorphyValue'), const <Expression>[]);
+
+  Class _rectArchetype() => Class((c) {
+    c
+      ..name = r'$ZfaE2eRect'
+      ..docs.add(
+        '/// One rectangle in logical pixels, as the UI tree reports it.',
+      )
+      ..fields.addAll([
+        _field('left', 'double', docs: ['/// The left edge.']),
+        _field('top', 'double', docs: ['/// The top edge.']),
+        _field('width', 'double', docs: ['/// The width.']),
+        _field('height', 'double', docs: ['/// The height.']),
+      ]);
+    c.annotations.add(_zorphyValueAnnotation());
+    c.constructors.add(
       _constructor(
         constant: true,
         required: [
@@ -88,62 +132,48 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _thisNamed('height', required: true),
         ],
       ),
-      _constructor(
-        name: 'fromJson',
-        factory: true,
-        required: [_positional('json', 'Object?')],
-        body: r'''
-    if (json is Map<String, Object?>) {
-      return ZfaE2eRect(
-        left: _number(json['left']),
-        top: _number(json['top']),
-        width: _number(json['width']),
-        height: _number(json['height']),
-      );
-    }
-    if (json is List<Object?> && json.length >= 4) {
-      return ZfaE2eRect(
-        left: _number(json[0]),
-        top: _number(json[1]),
-        width: _number(json[2]),
-        height: _number(json[3]),
-      );
-    }
-    return const ZfaE2eRect(left: 0, top: 0, width: 0, height: 0);''',
-      ),
-    ],
-    fields: [
-      _field('left', 'double', docs: ['/// The left edge.']),
-      _field('top', 'double', docs: ['/// The top edge.']),
-      _field('width', 'double', docs: ['/// The width.']),
-      _field('height', 'double', docs: ['/// The height.']),
-    ],
-    methods: [
-      _method(
-        'toJson',
-        returns: 'Map<String, Object?>',
-        docs: ['/// The wire form.'],
-        body: r'''
-    return <String, Object?>{
-      'left': left,
-      'top': top,
-      'width': width,
-      'height': height,
-    };''',
-      ),
-      _method(
-        'toString',
-        returns: 'String',
-        annotations: ['override'],
-        body: r"""    return 'ZfaE2eRect($left, $top, $width x $height)';""",
-      ),
-    ],
-  );
+    );
+  });
 
-  Class _nodeClass() => _finalClass(
-    'ZfaE2eNode',
-    docs: ['/// One contract-addressed node of the live UI tree.'],
-    constructors: [
+  Class _nodeArchetype() => Class((c) {
+    c
+      ..name = r'$ZfaE2eNode'
+      ..docs.add('/// One contract-addressed node of the live UI tree.')
+      ..fields.addAll([
+        _field(
+          'contractId',
+          'String',
+          docs: ['/// The stable contract id the app addresses this node by.'],
+        ),
+        _field(
+          'text',
+          'String?',
+          docs: ['/// The resolved text, when the node renders one.'],
+        ),
+        _field(
+          'value',
+          'Object?',
+          docs: ['/// The resolved value, when the node carries one.'],
+        ),
+        _field(
+          'enabled',
+          'bool',
+          docs: ['/// Whether the node accepts interaction.'],
+        ),
+        _field('visible', 'bool', docs: ['/// Whether the node is on screen.']),
+        _field(
+          'bounds',
+          'ZfaE2eRect?',
+          docs: ['/// The node\'s bounds, when the backend reports them.'],
+        ),
+        _field(
+          'children',
+          'List<ZfaE2eNode>',
+          docs: ['/// The child nodes, in tree order.'],
+        ),
+      ]);
+    c.annotations.add(_zorphyValueAnnotation());
+    c.constructors.add(
       _constructor(
         constant: true,
         required: [_thisNamed('contractId', required: true)],
@@ -156,131 +186,36 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _thisNamed('children', defaultTo: 'const <ZfaE2eNode>[]'),
         ],
       ),
-      _constructor(
-        name: 'fromJson',
-        factory: true,
-        required: [_positional('json', 'Object?')],
-        optional: [_named('fallbackId', 'String', defaultTo: "''")],
-        body: r'''
-    if (json is! Map<String, Object?>) {
-      return ZfaE2eNode(contractId: fallbackId);
-    }
-    final declared = json['contractId'];
-    final rawChildren = json['children'];
-    final children = <ZfaE2eNode>[];
-    if (rawChildren is List<Object?>) {
-      for (final child in rawChildren) {
-        children.add(ZfaE2eNode.fromJson(child));
-      }
-    } else if (rawChildren is Map<String, Object?>) {
-      for (final entry in rawChildren.entries) {
-        children.add(ZfaE2eNode.fromJson(entry.value, fallbackId: entry.key));
-      }
-    }
-    final rawBounds = json['bounds'];
-    return ZfaE2eNode(
-      contractId: declared is String && declared.isNotEmpty
-          ? declared
-          : fallbackId,
-      text: _textOf(json),
-      value: json['value'],
-      enabled: json['enabled'] != false,
-      visible: json['visible'] != false,
-      bounds: rawBounds == null ? null : ZfaE2eRect.fromJson(rawBounds),
-      children: children,
-    );''',
-      ),
-    ],
-    fields: [
-      _field(
-        'contractId',
-        'String',
-        docs: ['/// The stable contract id the app addresses this node by.'],
-      ),
-      _field(
-        'text',
-        'String?',
-        docs: ['/// The resolved text, when the node renders one.'],
-      ),
-      _field(
-        'value',
-        'Object?',
-        docs: ['/// The resolved value, when the node carries one.'],
-      ),
-      _field(
-        'enabled',
-        'bool',
-        docs: ['/// Whether the node accepts interaction.'],
-      ),
-      _field('visible', 'bool', docs: ['/// Whether the node is on screen.']),
-      _field(
-        'bounds',
-        'ZfaE2eRect?',
-        docs: ['/// The node\'s bounds, when the backend reports them.'],
-      ),
-      _field(
-        'children',
-        'List<ZfaE2eNode>',
-        docs: ['/// The child nodes, in tree order.'],
-      ),
-    ],
-    methods: [
-      _method(
-        'flattened',
-        getter: true,
-        syncStar: true,
-        returns: 'Iterable<ZfaE2eNode>',
-        docs: [
-          '/// Every node of this subtree, depth first, this one included.',
-        ],
-        body: r'''
-    yield this;
-    for (final child in children) {
-      yield* child.flattened;
-    }''',
-      ),
-      _method(
-        'find',
-        returns: 'ZfaE2eNode?',
-        required: [_positional('contractId', 'String')],
-        docs: ['/// The node carrying [contractId], or `null`.'],
-        body: r'''
-    for (final node in flattened) {
-      if (node.contractId == contractId) return node;
-    }
-    return null;''',
-      ),
-      _method(
-        'toJson',
-        returns: 'Map<String, Object?>',
-        docs: ['/// The wire form.'],
-        body: r'''
-    return <String, Object?>{
-      'contractId': contractId,
-      if (text != null) 'text': text,
-      if (value != null) 'value': value,
-      'enabled': enabled,
-      'visible': visible,
-      if (bounds != null) 'bounds': bounds!.toJson(),
-      if (children.isNotEmpty)
-        'children': <Object?>[for (final child in children) child.toJson()],
-    };''',
-      ),
-      _method(
-        'toString',
-        returns: 'String',
-        annotations: ['override'],
-        body: r"""    return 'ZfaE2eNode($contractId, text: $text)';""",
-      ),
-    ],
-  );
+    );
+  });
 
-  Class _treeDiffClass() => _finalClass(
-    'ZfaE2eTreeDiff',
-    docs: [
-      '/// The structural difference between two UI trees, by contract id.',
-    ],
-    constructors: [
+  Class _treeDiffArchetype() => Class((c) {
+    c
+      ..name = r'$ZfaE2eTreeDiff'
+      ..docs.addAll([
+        '/// The structural difference between two UI trees, by contract id.',
+      ])
+      ..fields.addAll([
+        _field(
+          'added',
+          'List<String>',
+          docs: ['/// The contract ids present only in the newer tree.'],
+        ),
+        _field(
+          'removed',
+          'List<String>',
+          docs: ['/// The contract ids present only in the older tree.'],
+        ),
+        _field(
+          'changed',
+          'List<String>',
+          docs: [
+            '/// The contract ids present in both whose resolved state moved.',
+          ],
+        ),
+      ]);
+    c.annotations.add(_zorphyValueAnnotation());
+    c.constructors.add(
       _constructor(
         constant: true,
         required: [
@@ -289,9 +224,106 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _thisNamed('changed', required: true),
         ],
       ),
-      _constructor(
-        name: 'between',
-        factory: true,
+    );
+  });
+
+  /// The facade-side driver logic for the archetypes (issue #1998): traversal
+  /// as an extension (the generated concrete cannot carry hand-written
+  /// members) and the strict-codec wire adapters as a helper class, preserving
+  /// the exact legacy wire shape around the generated `fromWire`/`toWire`.
+  List<Spec> _modelHelpers() => [_flattenedExtension(), _wireCodecClass()];
+
+  Extension _flattenedExtension() => Extension((e) {
+    e
+      ..name = 'ZfaE2eNodeFlattened'
+      ..on = refer('ZfaE2eNode')
+      ..docs.add(
+        '/// Tree traversal over the generated `ZfaE2eNode` (issue #1998: the '
+        'DTO is a Zorphy archetype, so traversal lives in an extension).',
+      )
+      ..methods.add(
+        _method(
+          'flattened',
+          getter: true,
+          syncStar: true,
+          returns: 'Iterable<ZfaE2eNode>',
+          docs: [
+            '/// Every node of this subtree, depth first, this one included.',
+          ],
+          body: r'''
+      yield this;
+      for (final child in children) {
+        yield* child.flattened;
+      }''',
+        ),
+      )
+      ..methods.add(
+        _method(
+          'find',
+          returns: 'ZfaE2eNode?',
+          docs: ['/// The node carrying [contractId], or `null`.'],
+          required: [_positional('contractId', 'String')],
+          body: r'''
+      for (final node in flattened) {
+        if (node.contractId == contractId) return node;
+      }
+      return null;''',
+        ),
+      );
+  });
+
+  Class _wireCodecClass() => Class((c) {
+    c
+      ..name = 'ZfaE2eWireCodec'
+      ..modifier = ClassModifier.final$
+      ..docs.addAll([
+        '/// Strict Zorphy wire adapters for the e2e DTOs (issue #1998).',
+        '///',
+        '/// Decoding uses the generated strict `fromWire`; encoding re-emits the',
+        '/// exact legacy wire shape (nulls and the empty-`children` key omitted,',
+        '/// bounds via the generated strict rect `toWire`, children recursive) so',
+        '/// the emitted protocol is byte-compatible with the pre-#1998 emitter.',
+      ]);
+    c.methods.addAll([
+      _method(
+        'decodeNode',
+        static: true,
+        returns: 'ZfaE2eNode',
+        docs: [
+          '/// Strict decode of one UI tree node from the wire, preserving the',
+          '/// legacy tolerant shapes (issue #1998): a non-map answer defaults to',
+          '/// the defensive node, a map-key `children` map applies the key as',
+          '/// fallbackId, a list or map `bounds` normalizes to the strict map,',
+          '/// and the #1927 `resolvedText` precedence feeds the effective',
+          '/// `text`. Anything the strict codec rejects throws',
+          '/// `ZfaE2eProtocolError`.',
+        ],
+        required: [_positional('raw', 'Object?')],
+        optional: [_named('fallbackId', 'String', defaultTo: "''")],
+        body: r'''
+    if (raw is! Map<String, Object?>) {
+      return ZfaE2eNode(contractId: fallbackId);
+    }
+    final normalized = _normalizeNodeWire(raw, fallbackId);
+    final decoded = ZfaE2eNode.fromWire(normalized, mode: ZorphyWireMode.strict);
+    return switch (decoded) {
+      BoundaryOk<ZfaE2eNode>(:final value) => value,
+      BoundaryErr<ZfaE2eNode>(:final violations) => throw ZfaE2eProtocolError(
+          'ZfaE2eNode',
+          normalized,
+          detail: 'boundary violations: $violations',
+        ),
+    };''',
+      ),
+      _method(
+        'treeDiffBetween',
+        static: true,
+        returns: 'ZfaE2eTreeDiff',
+        docs: [
+          '/// The structural diff between two trees, by contract id (issue',
+          '/// #1998: the generated value equality replaces the old',
+          '/// signature helper).',
+        ],
         required: [
           _positional('before', 'ZfaE2eNode'),
           _positional('after', 'ZfaE2eNode'),
@@ -314,10 +346,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     final changed = <String>[];
     for (final entry in afterById.entries) {
       final previous = beforeById[entry.key];
-      if (previous == null) continue;
-      if (!_sameZfaE2eNode(previous, entry.value)) {
-        changed.add(entry.key);
-      }
+      if (previous != null && previous != entry.value) changed.add(entry.key);
     }
     changed.sort();
     return ZfaE2eTreeDiff(
@@ -326,52 +355,129 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
       changed: changed,
     );''',
       ),
-    ],
-    fields: [
-      _field(
-        'added',
-        'List<String>',
-        docs: ['/// The contract ids present only in the newer tree.'],
-      ),
-      _field(
-        'removed',
-        'List<String>',
-        docs: ['/// The contract ids present only in the older tree.'],
-      ),
-      _field(
-        'changed',
-        'List<String>',
-        docs: [
-          '/// The contract ids present in both whose resolved state moved.',
-        ],
-      ),
-    ],
-    methods: [
       _method(
-        'isEmpty',
-        returns: 'bool',
-        docs: ['/// Whether the two trees are structurally equal.'],
-        body: '    return added.isEmpty && removed.isEmpty && changed.isEmpty;',
-      ),
-      _method(
-        'toJson',
+        'encodeNode',
+        static: true,
         returns: 'Map<String, Object?>',
-        docs: ['/// The wire form.'],
+        docs: [
+          '/// Encodes one node to the exact legacy wire shape (issue #1998):',
+          '/// nulls and the empty-`children` key are omitted, bounds use the',
+          '/// generated strict rect `toWire`, and children recurse through this',
+          '/// shim so a leaf carries no `children` key — byte-compatible with',
+          '/// the pre-#1998 emitter.',
+        ],
+        required: [_positional('node', 'ZfaE2eNode')],
         body: r'''
     return <String, Object?>{
-      'added': added,
-      'removed': removed,
-      'changed': changed,
+      'contractId': node.contractId,
+      if (node.text != null) 'text': node.text,
+      if (node.value != null) 'value': node.value,
+      'enabled': node.enabled,
+      'visible': node.visible,
+      if (node.bounds != null) 'bounds': node.bounds!.toWire(),
+      if (node.children.isNotEmpty)
+        'children': <Object?>[
+          for (final child in node.children) encodeNode(child),
+        ],
     };''',
       ),
       _method(
-        'toString',
-        returns: 'String',
-        annotations: ['override'],
-        body: r"""
-    return 'ZfaE2eTreeDiff(added: $added, removed: $removed, '
-        'changed: $changed)';""",
+        '_normalizeNodeWire',
+        static: true,
+        returns: 'Map<String, Object?>',
+        docs: [
+          '/// Canonicalizes one legacy node wire map (or a map-children entry) to',
+          '/// the strict Zorphy wire shape: contractId fallback, effective text',
+          '/// via the #1927 precedence, bounds list-or-map to a coerced map, and',
+          '/// a map-key `children` map to a list with the key as fallbackId',
+          '/// (recursively). Omitted children stay omitted (the strict codec',
+          '/// defaults them to empty).',
+        ],
+        required: [
+          _positional('raw', 'Map<String, Object?>'),
+          _positional('fallbackId', 'String'),
+        ],
+        body: r'''
+    final normalized = <String, Object?>{};
+    final contractId = raw['contractId'];
+    normalized['contractId'] =
+        (contractId is String && contractId.isNotEmpty) ? contractId : fallbackId;
+    final text = _textOf(raw);
+    if (text != null) normalized['text'] = text;
+    if (raw.containsKey('value')) normalized['value'] = raw['value'];
+    if (raw.containsKey('enabled')) normalized['enabled'] = raw['enabled'];
+    if (raw.containsKey('visible')) normalized['visible'] = raw['visible'];
+    final rawBounds = raw['bounds'];
+    if (rawBounds != null) {
+      normalized['bounds'] = _normalizeRectWire(rawBounds);
+    }
+    final rawChildren = raw['children'];
+    if (rawChildren is Map) {
+      normalized['children'] = [
+        for (final entry in rawChildren.entries)
+          _normalizeNodeWire(_asMap(entry.value), entry.key as String),
+      ];
+    } else if (rawChildren is List) {
+      normalized['children'] = [
+        for (final child in rawChildren) _normalizeNodeWire(_asMap(child), ''),
+      ];
+    } else if (rawChildren != null) {
+      throw ZfaE2eProtocolError('ZfaE2eNode', raw,
+          detail: 'children has unsupported shape ${rawChildren.runtimeType}');
+    }
+    return normalized;''',
       ),
-    ],
-  );
+      _method(
+        '_asMap',
+        static: true,
+        returns: 'Map<String, Object?>',
+        required: [_positional('value', 'Object?')],
+        body: r'''
+    return value is Map<String, Object?> ? value : <String, Object?>{};''',
+      ),
+      _method(
+        '_normalizeRectWire',
+        static: true,
+        returns: 'Map<String, Object?>',
+        docs: [
+          '/// Canonicalizes one legacy bounds value (map or list-of-four, the',
+          '/// legacy rect wire shapes, non-numeric edges defaulting to zero as',
+          '/// the old `_number` did) to the strict rect map.',
+        ],
+        required: [_positional('raw', 'Object?')],
+        body: r'''
+    if (raw is Map<String, Object?>) {
+      return <String, Object?>{
+        'left': _e2eDouble(raw['left']),
+        'top': _e2eDouble(raw['top']),
+        'width': _e2eDouble(raw['width']),
+        'height': _e2eDouble(raw['height']),
+      };
+    }
+    if (raw is List && raw.length >= 4) {
+      return <String, Object?>{
+        'left': _e2eDouble(raw[0]),
+        'top': _e2eDouble(raw[1]),
+        'width': _e2eDouble(raw[2]),
+        'height': _e2eDouble(raw[3]),
+      };
+    }
+    // Legacy default: an unrecognised bounds shape is a zero rect.
+    return const <String, Object?>{
+      'left': 0,
+      'top': 0,
+      'width': 0,
+      'height': 0,
+    };''',
+      ),
+      _method(
+        '_e2eDouble',
+        static: true,
+        returns: 'double',
+        required: [_positional('value', 'Object?')],
+        body: r'''
+    return value is num ? value.toDouble() : 0;''',
+      ),
+    ]);
+  });
 }

@@ -27,13 +27,16 @@ class PluginDiscovery {
   ///
   /// [fileSystem] is the session filesystem: the durable plugin resolves the
   /// types it references against the imports of the source it scanned.
-  List<DdaPlugin> discover({FileSystem? fileSystem}) =>
+  /// [coreVersion] is the consumer's locked `zuraffa_core` version, so the
+  /// durable emitter can drop the redundant `zorphy_annotation` import from
+  /// `8.0.0-dev.68` on.
+  List<DdaPlugin> discover({FileSystem? fileSystem, String? coreVersion}) =>
       <DdaPlugin>[
             DIDdaPlugin(),
             RouteDdaPlugin(),
             CacheDdaPlugin(),
             MiddlewareDdaPlugin(),
-            DurableDdaPlugin(fileSystem: fileSystem),
+            DurableDdaPlugin(fileSystem: fileSystem, coreVersion: coreVersion),
           ]
           .where((plugin) => only?.contains(plugin.id) ?? true)
           .toList(growable: false);

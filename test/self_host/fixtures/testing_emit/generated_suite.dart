@@ -3,6 +3,8 @@
 
 // ignore_for_file: deprecated_member_use
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuraffa_flutter/zuraffa_flutter_testing.dart';
@@ -293,10 +295,21 @@ final class _FakeVmClient implements ZfaVmServiceClient {
     final extension = method.startsWith('ext.zuraffa.')
         ? method.substring('ext.zuraffa.'.length)
         : method;
-    if (extension == 'tree' || extension.startsWith('ui.')) {
-      return _callUi(extension, args);
+    final payload = args['request'];
+    if (payload is! String) {
+      throw StateError(
+        'expected JSON-string args["request"] for $method, '
+        'got ${payload.runtimeType}',
+      );
     }
-    return _app.call(extension, args);
+    final decoded = jsonDecode(payload);
+    final request = decoded is Map<String, Object?>
+        ? decoded
+        : const <String, Object?>{};
+    if (extension == 'tree' || extension.startsWith('ui.')) {
+      return _callUi(extension, request);
+    }
+    return _app.call(extension, request);
   }
 
   Future<Map<String, Object?>> _callUi(
@@ -305,7 +318,7 @@ final class _FakeVmClient implements ZfaVmServiceClient {
   ) async {
     switch (extension) {
       case 'tree':
-        return <String, Object?>{'tree': (await _widget.ui.tree()).toJson()};
+        return <String, Object?>{'tree': (await _widget.ui.tree()).toWire()};
       case 'ui.query':
         final contractId = args['contractId']! as String;
         final node = (await _widget.ui.tree()).find(contractId);

@@ -55,6 +55,14 @@ void main() {
       expect(stderrText, contains('zfa.dart'));
       expect(nonEmptyLines(stderrText).last, startsWith('--> fix:'));
     },
-    timeout: const Timeout(Duration(minutes: 3)),
+    // Cold-start: the subprocess JIT-compiles bin/zfa.dart (a large app). It
+    // passes on an idle box in ~1m36s, but the 3-min cap is exceeded when the
+    // full `dart test -j 2` suite saturates both cores under parallel load
+    // (isolated run: passed in 1m36s; under -j 2 it timed out at 3 min).
+    // The cap is a wall-clock limit, not an assertion: the contract (exit
+    // failure, the causal chain, the trailing `--> fix:` line) is asserted
+    // above and is unchanged. 6 min gives the cold start headroom under -j 2
+    // while still failing a genuine hang.
+    timeout: const Timeout(Duration(minutes: 6)),
   );
 }

@@ -52,6 +52,7 @@ class DurableDdaPlugin extends DdaPlugin {
   DurableDdaPlugin({
     this.typeImports = const <String, String>{},
     this.fileSystem,
+    this.coreVersion,
   });
 
   /// Explicit type name to import URI overrides.
@@ -64,6 +65,14 @@ class DurableDdaPlugin extends DdaPlugin {
   /// type declared in a sibling file or a foreign package imports exactly the
   /// library the source imported.
   final FileSystem? fileSystem;
+
+  /// The consumer's pinned `zuraffa_core` version, when known.
+  ///
+  /// From dev.68 the kernel umbrella re-exports the zorphy surface, so the
+  /// emitter must drop the redundant `zorphy_annotation` import
+  /// (zuraffa_core#564). Null keeps the pre-.68 import — the shape that
+  /// compiled before the reexport.
+  final String? coreVersion;
 
   /// Identity names the generator refuses: the `ZFA009` runtime-context
   /// members plus the wall-clock / random / hash tokens the same rule polices.
@@ -135,6 +144,7 @@ class DurableDdaPlugin extends DdaPlugin {
       decodeInitialInput: task.decodeInitialInput,
       encodeInitialInput: task.encodeInitialInput,
       decodeFinalOutput: task.decodeFinalOutput,
+      coreVersion: coreVersion,
     );
   }
 
