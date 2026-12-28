@@ -1,3 +1,4 @@
+// zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
