@@ -22,6 +22,7 @@ final class GraphqlSliceConfig {
     this.documents = const [],
     this.customFields = const {},
     this.emitDataSources = true,
+    this.coreVersion,
   });
 
   /// Restricts the generated schema types to these names plus their
@@ -36,6 +37,9 @@ final class GraphqlSliceConfig {
 
   /// Whether each operation also gets its datasource/repository/fake file.
   final bool emitDataSources;
+
+  /// The consumer's pinned `zuraffa_core` version, when known.
+  final String? coreVersion;
 }
 
 /// One generated file: its path relative to the output root, and its bytes.
@@ -70,6 +74,7 @@ final class GraphqlSliceGenerator {
     final operationEmitter = GraphqlOperationEmitter(
       schema: schema,
       typeMapper: typeMapper,
+      coreVersion: config.coreVersion,
     );
     // operation + referenced type names, computed before types are emitted so
     // the closure contains everything the operation libraries import.
@@ -102,16 +107,20 @@ final class GraphqlSliceGenerator {
       final Library? library = switch (type) {
         GraphQLObjectType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: config.coreVersion,
         ).emitObject(type, partName: partName, imports: imports),
         GraphQLInputObjectType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: config.coreVersion,
         ).emitInput(type, partName: partName, imports: imports),
         GraphQLEnumType() => const GraphqlEnumEmitter().emit(type),
         GraphQLUnionType() => GraphqlUnionEmitter(
           typeMapper: typeMapper,
+          coreVersion: config.coreVersion,
         ).emit(type, partName: partName, imports: imports),
         GraphQLInterfaceType() => GraphqlEntityEmitter(
           typeMapper: typeMapper,
+          coreVersion: config.coreVersion,
         ).emitObject(type, partName: partName, imports: imports),
         _ => null,
       };
@@ -133,7 +142,10 @@ final class GraphqlSliceGenerator {
         GraphqlGeneratedFile(
           path,
           _render(
-            GraphqlCustomFieldsEmitter(typeMapper: typeMapper).emit(
+            GraphqlCustomFieldsEmitter(
+              typeMapper: typeMapper,
+              coreVersion: config.coreVersion,
+            ).emit(
               type,
               entry.value,
               partName: _partName(path),
@@ -305,6 +317,29 @@ final class GraphqlSliceGenerator {
     return relative.startsWith('.') ? relative : './$relative';
   }
 
-  static String _render(Library library) =>
-      '$generatedFileHeader\n\n${const DartFormatterSeam().formatDart(library.accept(DartEmitter()).toString())}';
+  static String _render(Library library) {
+    final seen = <String>{};
+    final deduped = Library((b) {
+      if (library.name != null) b.name = library.name;
+      b.comments.addAll(library.comments);
+      b.docs.addAll(library.docs);
+      b.annotations.addAll(library.annotations);
+      if (library.generatedByComment != null) {
+        b.generatedByComment = library.generatedByComment;
+      }
+      b.ignoreForFile.addAll(library.ignoreForFile);
+      b.directives.addAll(
+        library.directives.where(
+          (d) =>
+              d.type != DirectiveType.import ||
+              d.as != null ||
+              d.show.isNotEmpty ||
+              d.hide.isNotEmpty ||
+              seen.add(d.url),
+        ),
+      );
+      b.body.addAll(library.body);
+    });
+    return '$generatedFileHeader\n\n${const DartFormatterSeam().formatDart(deduped.accept(DartEmitter()).toString())}';
+  }
 }

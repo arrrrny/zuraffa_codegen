@@ -8,6 +8,7 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/factories/store_binding_factory.dart';
 import '../../core/builder/shared/entity_key.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/errors/zfa_misuse_error.dart';
@@ -122,7 +123,13 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ),
             ..._directives(imports.keyTypeDirectives()),
           ])
-          ..body.add(RepositoryFactory.repositoryInterface(entity, key: key)),
+          ..body.add(
+            RepositoryFactory.repositoryInterface(
+              entity,
+              key: key,
+              coreVersion: coreVersion,
+            ),
+          ),
       ),
       coreVersion: coreVersion,
     );
@@ -150,6 +157,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               entity,
               sync: sync,
               key: key,
+              coreVersion: coreVersion,
             ),
           ),
       ),
@@ -161,7 +169,8 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
         spec: Library(
           (b) => b
             ..directives.addAll([
-              Directive.import(SpecUrls.zorphyAnnotation),
+              if (!kernelReexportsZorphyAnnotation(coreVersion))
+                Directive.import(SpecUrls.zorphyAnnotation),
               Directive.import(SpecUrls.zuraffaCore),
               Directive.import(
                 imports.entityDirective(

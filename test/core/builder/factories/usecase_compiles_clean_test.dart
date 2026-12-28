@@ -52,6 +52,7 @@ void main() {
           'UpdateProductInput': 'package:zcg_usecase_compiles/retrying.dart',
           'Product': 'package:zcg_usecase_compiles/retrying.dart',
         },
+        coreVersion: zuraffaCoreVersion(),
         retryPolicy: const DurableInvocation(
           type: 'ZfaTaskRetryPolicy',
           arguments: <String, Object?>{
@@ -91,7 +92,6 @@ void main() {
       // The declaration library: the public identifier the policy names lives
       // here, and the generated library imports it for its own types.
       'lib/retrying.dart': '''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 Duration retryBackoff(int attempt) => Duration(milliseconds: attempt * 10);
@@ -220,6 +220,7 @@ final class ProductRepository {
           'PatchProductInput': 'package:zcg_usecase_compiles/patching.dart',
           'Product': 'package:zcg_usecase_compiles/patching.dart',
         },
+        coreVersion: zuraffaCoreVersion(),
         phases: const [
           DurablePhase(
             name: 'patch',
@@ -253,7 +254,6 @@ final class ProductRepository {
           '  zorphy_annotation:\n'
           '    path: ${zorphyRoot.path}\n',
       'lib/patching.dart': '''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 final class PatchProductInput implements ZorphyIntentBase, ZorphyIntentDigestible {

@@ -19,7 +19,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
   /// store's typed query, so a consumer translates its predicate through the
   /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
-  Method queryMethod() => Method(
+  Method queryMethod(String coreVersion) => Method(
     (m) => m
       ..name = 'query'
       ..docs.add(
@@ -33,7 +33,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zorphyUrlForKernel(coreVersion)),
         ),
       )
       ..body = Block.of([
@@ -56,7 +56,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   );
 
   /// The current snapshot [watch] emits — the same translation [query] gives.
-  Method snapshotMethod() => Method(
+  Method snapshotMethod(String coreVersion) => Method(
     (m) => m
       ..name = '_snapshot'
       ..returns = refer('List<T>')
@@ -64,7 +64,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         Parameter(
           (p) => p
             ..name = 'where'
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zorphyUrlForKernel(coreVersion)),
         ),
       )
       ..body = Code('return query(where: where).all();'),
@@ -92,7 +92,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// failing store read) surfaces on the watcher's own stream via
   /// `addError`, never as the mutation's `Result.err` or an unhandled throw
   /// out of `patch` (review #429).
-  Method watchMethod() => Method(
+  Method watchMethod(String coreVersion) => Method(
     (m) => m
       ..name = 'watch'
       ..docs.add(
@@ -105,7 +105,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           (p) => p
             ..name = 'where'
             ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+            ..type = refer('ZorphyFilter<T>?', zorphyUrlForKernel(coreVersion)),
         ),
       )
       ..body = Code(

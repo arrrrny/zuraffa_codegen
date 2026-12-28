@@ -92,13 +92,13 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
     int Function()? epochSource,
   }) : _current = RouteInformation(uri: Uri.tryParse(initialLocation) ?? Uri()),
        _notifier = ValueNotifier<int>(0),
-       _epochSource = epochSource;
+       _epochProbe = epochSource;
 
   RouteInformation _current;
 
   final ValueNotifier<int> _notifier;
 
-  final int Function()? _epochSource;
+  final int Function()? _epochProbe;
 
   int? _lastEpoch;
 
@@ -126,7 +126,7 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
     _current = routeInformation;
     _notifier.value++;
     _lastReported = routeInformation;
-    _lastEpoch = _epochSource?.call();
+    _lastEpoch = _epochProbe?.call();
     _sameRun = 0;
   }
 
@@ -141,8 +141,8 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
         last.uri == routeInformation.uri &&
         last.uri.query == routeInformation.uri.query &&
         last.state == routeInformation.state &&
-        _epochSource != null &&
-        _epochSource() == _lastEpoch;
+        _epochProbe != null &&
+        _epochProbe() == _lastEpoch;
     if (redundant) {
       _sameRun++;
       if (_sameRun > 3) {
@@ -159,7 +159,7 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
     _current = routeInformation;
     _notifier.value++;
     _lastReported = routeInformation;
-    _lastEpoch = _epochSource?.call();
+    _lastEpoch = _epochProbe?.call();
   }
 
   /// Releases the wrapped value notifier.

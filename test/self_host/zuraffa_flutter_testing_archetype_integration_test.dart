@@ -150,8 +150,9 @@ String? _resolvedCoreRoot() {
 
 String? _resolveRootUri(String rootUri, String configDir) {
   var path = rootUri;
-  if (path.startsWith('file://'))
+  if (path.startsWith('file://')) {
     path = Uri.decodeComponent(Uri.parse(path).path);
+  }
   // Absolute paths (POSIX or Windows) are used as-is; only a relative rootUri
   // is resolved against the package_config.json directory. Joining an absolute
   // path against the config dir produced a bogus `.dart_tool/...` path and

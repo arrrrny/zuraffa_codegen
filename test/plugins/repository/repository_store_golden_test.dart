@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 
+import '../../support/zuraffa_core_gate.dart';
+
 /// Golden pins for the store-binding axes (zuraffa_codegen#231, #400).
 ///
 /// Each case is a **checked-in entity fixture** emitted through the same
@@ -95,9 +97,21 @@ final List<_Case> _cases = <_Case>[
 
 Future<List<FileOperation>> _emit(MakeStep step) async {
   final plugin = pluginFromStep(step);
-  final plan = await plugin.plan(
-    GenerationContext.create(fileSystem: InMemoryFileSystem()),
-  );
+  final fs = InMemoryFileSystem();
+  final coreVersion = zuraffaCoreVersion();
+  if (coreVersion != null) {
+    // Pin the resolved kernel in the lock so the emitter gates the redundant
+    // `zorphy_annotation` import the way a real checkout does (dev.68+).
+    fs.seed(
+      'pubspec.lock',
+      'packages:\n'
+          '  zuraffa_core:\n'
+          '    dependency: "direct main"\n'
+          '    version: "$coreVersion"\n'
+          'version: 1\n',
+    );
+  }
+  final plan = await plugin.plan(GenerationContext.create(fileSystem: fs));
   return plan.operations;
 }
 

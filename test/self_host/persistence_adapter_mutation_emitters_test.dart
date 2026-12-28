@@ -15,7 +15,12 @@ void main() {
       factory.upsertWriteMethod(PersistenceMechanism.sqlite).name,
       'upsert',
     );
-    expect(factory.patchWriteMethod(PersistenceMechanism.sqlite).name, 'patch');
+    expect(
+      factory
+          .patchWriteMethod(PersistenceMechanism.sqlite, '8.0.0-dev.67')
+          .name,
+      'patch',
+    );
     expect(factory.deleteMethod(PersistenceMechanism.sqlite).name, 'delete');
     expect(factory.batchMethod(PersistenceMechanism.sqlite).name, 'batch');
     expect(factory.flushMethod().name, '_flush');
@@ -47,7 +52,10 @@ void main() {
         reason: '${mechanism.wireName} must key the chain by the principal key',
       );
 
-      final patch = factory.patchWriteMethod(mechanism).body.toString();
+      final patch = factory
+          .patchWriteMethod(mechanism, '8.0.0-dev.67')
+          .body
+          .toString();
       expect(patch, contains('_serialized(key'), reason: mechanism.wireName);
       expect(
         patch.indexOf('await _persist(next)'),
@@ -65,7 +73,7 @@ void main() {
         isNot(contains('_serialized(')),
       );
       expect(
-        factory.patchWriteMethod(mechanism).body.toString(),
+        factory.patchWriteMethod(mechanism, '8.0.0-dev.67').body.toString(),
         isNot(contains('_serialized(')),
       );
     }
@@ -115,7 +123,10 @@ void main() {
       PersistenceMechanism.sqlite,
       PersistenceMechanism.fileWal,
     ]) {
-      final patch = factory.patchWriteMethod(mechanism).body.toString();
+      final patch = factory
+          .patchWriteMethod(mechanism, '8.0.0-dev.67')
+          .body
+          .toString();
       expect(
         patch,
         contains('if (published != next) {'),

@@ -1,11 +1,9 @@
 /// Builds a concrete use case: a class that extends the matching v8 kernel
 /// archetype (`ZfaUseCase`, `ZfaSyncUseCase`, `ZfaStreamUseCase`) and overrides
-/// its `execute` entry point.
-///
-/// Dependency inversion is structural: the constructor accepts only the
-/// `*Repository` and `*Service` interfaces the caller passes, never a
-/// `*DataSource` or `*Provider` implementation, so a use case can only depend
-/// on the domain contracts.
+/// its `execute` entry point. The constructor accepts only the `*Repository`
+/// and `*Service` interfaces the caller passes, never a `*DataSource` or
+/// `*Provider` implementation, so a use case can only depend on the domain
+/// contracts.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -255,6 +253,7 @@ abstract final class UseCaseFactory {
     DurableCodec? decodeInitialInput,
     DurableCodec? encodeInitialInput,
     DurableCodec? decodeFinalOutput,
+    String? coreVersion,
   }) => DurableUseCaseFactory.durableUseCase(
     name: name,
     inputType: inputType,
@@ -270,6 +269,7 @@ abstract final class UseCaseFactory {
     decodeInitialInput: decodeInitialInput,
     encodeInitialInput: encodeInitialInput,
     decodeFinalOutput: decodeFinalOutput,
+    coreVersion: coreVersion,
   );
 
   static Method _execute(

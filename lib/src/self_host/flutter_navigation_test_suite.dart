@@ -123,7 +123,7 @@ const String navigationTestPumpSettleBody = '''
   // #1969: mounting a ZfaAppRouter and pumping must settle — the router
   // used to re-report the same route information every frame and never
   // idle the frame queue (both the plain and the tab-shell routers).
-  Widget _zfaPumpSettleHost(ZfaRouterDelegate delegate) {
+  Widget zfaPumpSettleHost(ZfaRouterDelegate delegate) {
     final router = ZfaAppRouter(
       routerDelegate: delegate,
       routeInformationParser: const ZfaRouteInformationParser(),
@@ -148,7 +148,7 @@ const String navigationTestPumpSettleBody = '''
       ],
     );
     addTearDown(delegate.dispose);
-    await tester.pumpWidget(_zfaPumpSettleHost(delegate));
+    await tester.pumpWidget(zfaPumpSettleHost(delegate));
     await tester.pumpAndSettle(const Duration(seconds: 15));
     expect(find.text('home'), findsOneWidget);
   });
@@ -178,7 +178,7 @@ const String navigationTestPumpSettleBody = '''
       ],
     );
     addTearDown(delegate.dispose);
-    await tester.pumpWidget(_zfaPumpSettleHost(delegate));
+    await tester.pumpWidget(zfaPumpSettleHost(delegate));
     await tester.pumpAndSettle(const Duration(seconds: 15));
     expect(find.text('profile'), findsOneWidget);
   });
