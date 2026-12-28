@@ -111,13 +111,15 @@ final class PersistenceFactory {
       (mechanism) => mechanism != PersistenceMechanism.inMemory,
     );
     final files = <String, String>{
-      if (persistent) rowsModule: _emitRows(coreVersion, coreTarget: coreTarget),
+      if (persistent)
+        rowsModule: _emitRows(coreVersion, coreTarget: coreTarget),
       // One shared durable adapter implementation: sqlite and file_wal
       // differ only by the wrapper class that names them (issue #1197).
       // Emitted as a root + part (zuraffa_codegen#2598): a single public root
       // that extends a private state/helpers base in the store_internals.dart
       // part — one public class, no base+facade split, no mixin.
-      if (persistent) ...emitPersistentAdapterFiles(coreVersion, coreTarget: coreTarget),
+      if (persistent)
+        ...emitPersistentAdapterFiles(coreVersion, coreTarget: coreTarget),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             emitAdapter(coreVersion, mechanism, coreTarget: coreTarget),
