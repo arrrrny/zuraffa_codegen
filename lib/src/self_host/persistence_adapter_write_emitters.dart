@@ -355,7 +355,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
   /// entity type: re-reads the driver's rows and re-mirrors them, so entries
   /// that already flushed stay and entries that did not revert. Best effort —
   /// the caller still answers the batch failure it saw (zuraffa_codegen#1912).
-  Method reconcileMirrorToDurableMethod() => Method(
+  Method reconcileMirrorToDurableMethod({bool coreTarget = false}) => Method(
     (m) => m
       ..name = '_reconcileMirrorToDurable'
       ..returns = refer('Future<bool>')
@@ -378,7 +378,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '  final durable = <T>[];\n'
         '  final durableKeys = <Object>{};\n'
         '  for (final raw in await _rows.rows(_descriptor.typeName)) {\n'
-        '    final decoded = _store.decode<T>(\n'
+        '    final decoded = ${coreTarget ? '' : 'await '}_store.decode<T>(\n'
         '      _descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '    switch (decoded) {\n'
         '      case Ok(: final value):\n'

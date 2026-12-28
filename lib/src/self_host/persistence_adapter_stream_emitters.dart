@@ -19,10 +19,12 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
   /// store's typed query, so a consumer translates its predicate through the
   /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
-  Method queryMethod() => Method(
+  Method queryMethod({bool coreTarget = false}) => Method(
     (m) => m
       ..name = 'query'
-      ..annotations.add(refer('override'))
+      ..annotations.addAll(
+        coreTarget ? [refer('override')] : const <Reference>[],
+      )
       ..docs.add(
         '/// A typed query over this adapter\'s entity type. The optional [where] '
         'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
@@ -93,10 +95,12 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// failing store read) surfaces on the watcher's own stream via
   /// `addError`, never as the mutation's `Result.err` or an unhandled throw
   /// out of `patch` (review #429).
-  Method watchMethod() => Method(
+  Method watchMethod({bool coreTarget = false}) => Method(
     (m) => m
       ..name = 'watch'
-      ..annotations.add(refer('override'))
+      ..annotations.addAll(
+        coreTarget ? [refer('override')] : const <Reference>[],
+      )
       ..docs.add(
         '/// Emits the matching entities on listen and again after every '
         'mutation — the reactive sibling of [query].',
@@ -289,10 +293,15 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// so a cold-started adapter answered `Ok([p1, p2])` from `load()` and `[]`
   /// from `query()` for the same two rows (review #193). The durable rows are
   /// the authority after a load: the mirror is replaced, not merged.
-  Method loadMethod(PersistenceMechanism mechanism) => Method(
+  Method loadMethod(
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) => Method(
     (m) => m
       ..name = 'load'
-      ..annotations.add(refer('override'))
+      ..annotations.addAll(
+        coreTarget ? [refer('override')] : const <Reference>[],
+      )
       ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
       ..modifier = MethodModifier.async
       ..docs.add(switch (mechanism) {
@@ -349,7 +358,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
 
   /// The `_decodeAll` helper the persistent [load] bodies call — decodes every
   /// raw row through the strict boundary and returns the unmodifiable list.
-  Method decodeAllMethod() => Method(
+  Method decodeAllMethod({bool coreTarget = false}) => Method(
     (m) => m
       ..name = '_decodeAll'
       ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
@@ -364,7 +373,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       ..body = Code(
         'final decoded = <T>[];\n'
         'for (final raw in rows) {\n'
-        '  final result = _store.decode<T>('
+        '  final result = ${coreTarget ? '' : 'await '}_store.decode<T>('
         '_descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '  switch (result) {\n'
         '    case Ok(: final value):\n'

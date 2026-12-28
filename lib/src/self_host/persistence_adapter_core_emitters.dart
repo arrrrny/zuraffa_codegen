@@ -27,10 +27,15 @@ extension PersistenceAdapterCoreEmitters on PersistenceFactory {
   /// running, so clearing them would leave a `_persist()` nobody can await
   /// again. The incomplete drain is reported as a [TimeoutException], and a
   /// later [dispose] call awaits the same futures.
-  Method disposeMethod(PersistenceMechanism mechanism) => Method(
+  Method disposeMethod(
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) => Method(
     (m) => m
       ..name = 'dispose'
-      ..annotations.add(refer('override'))
+      ..annotations.addAll(
+        coreTarget ? [refer('override')] : const <Reference>[],
+      )
       ..docs.add(
         [
           '/// Closes the mutation stream and completes every live watchQuery',
