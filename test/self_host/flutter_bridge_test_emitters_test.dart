@@ -63,6 +63,13 @@ void main() {
       );
     });
 
+    test('the flight recorder trigger test uses the kernel clock', () {
+      final source = emit('ZfaFlightRecorderTrigger');
+      expect(source, contains('clock: const ZfaSystemClock()'));
+      expect(source, isNot(contains('package:clock/clock.dart')));
+      expect(source, isNot(contains('clock: clock')));
+    });
+
     test('a non-widgets bridge does not import the widgets library', () {
       expect(
         emit('ZfaPlatformMenuBar'),

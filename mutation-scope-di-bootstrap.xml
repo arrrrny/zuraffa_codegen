@@ -38,11 +38,13 @@
     <file>lib/src/self_host/flutter_bridge_forms.dart</file>
     <file>lib/src/self_host/flutter_bridge_shortcuts.dart</file>
     <file>lib/src/self_host/flutter_bridge_platform.dart</file>
+    <file>lib/src/self_host/flutter_bridge_platform_windows.dart</file>
     <file>lib/src/self_host/flutter_bridge_resilience.dart</file>
     <file>lib/src/self_host/flutter_bridge_runtime.dart</file>
     <file>lib/src/self_host/flutter_bridge_screens.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_emitters.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_suites.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites_tail.dart</file>
     <file>lib/src/self_host/flutter_bridge_widgets.dart</file>
     <file>lib/src/self_host/flutter_bridges.dart</file>
     <file>lib/src/self_host/flutter_navigation.dart</file>

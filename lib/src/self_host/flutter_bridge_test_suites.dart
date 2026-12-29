@@ -73,7 +73,7 @@ testWidgets(
     // Platform global sentinel, mirroring the FlutterError one: the bridge owns
     // the platform hook too, so the test installs a non-reporting sentinel and
     // pins the restore to it.
-    final platformSentinel = (Object error, StackTrace stack) => true;
+    bool platformSentinel(Object error, StackTrace stack) => true;
     final previousPlatform = PlatformDispatcher.instance.onError;
     addTearDown(() => PlatformDispatcher.instance.onError = previousPlatform);
 
@@ -162,9 +162,9 @@ testWidgets(
     // A non-reporting sentinel (see the uncaught bridge test).
     addTearDown(() => FlutterError.onError = original);
     final outerRecorder =
-        ZfaFlightRecorder(clock: clock, maxEntries: 100, maxBytes: 1 << 20);
+        ZfaFlightRecorder(clock: const ZfaSystemClock(), maxEntries: 100, maxBytes: 1 << 20);
     final innerRecorder =
-        ZfaFlightRecorder(clock: clock, maxEntries: 100, maxBytes: 1 << 20);
+        ZfaFlightRecorder(clock: const ZfaSystemClock(), maxEntries: 100, maxBytes: 1 << 20);
     final outerKey = GlobalKey();
     final innerKey = GlobalKey();
     var mountOuter = true;
