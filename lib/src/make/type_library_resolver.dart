@@ -1,12 +1,14 @@
 /// Resolves the type names a make spec references to the libraries that
 /// declare them (zuraffa_codegen#349).
 ///
-/// A make spec names types as bare identifiers (`RefreshListingIntent`,
-/// `FetchedDocument`, `ScrapePhaseService`) and the use-case emitter used to
-/// reference them with `refer(name)` and no url, so the emitted file imported
-/// none of them and never compiled outside the fixture tree. This resolver
-/// walks the consumer package's `lib/` through the analyzer and answers, for
-/// every requested name, the one library URI an import must carry.
+/// A make spec names types as expressions (`List<ProfileRecord>`,
+/// `WebViewHandle?`, `Map<String, Cookie>`, `RefreshListingIntent`) and the
+/// use-case emitter used to reference them with `refer(name)` and no url, so
+/// the emitted file imported none of them and never compiled outside the
+/// fixture tree. This resolver decomposes every expression into its
+/// referenced identifiers and walks the consumer package's `lib/` through the
+/// analyzer, answering for each name the one library URI an import must
+/// carry.
 ///
 /// The search walks the app's package graph (zuraffa_codegen#944): the app's
 /// own package first, then every local package `package_config.json` lists
@@ -35,6 +37,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../core/ast/file_parser.dart';
 import '../core/errors/zfa_misuse_error.dart';
@@ -151,7 +154,10 @@ final class TypeLibraryResolver {
   /// searched in the graph's LOCAL packages — every `package_config.json`
   /// entry outside the installed pub cache and the SDK/Flutter checkouts — so
   /// an entity hosted by a path dependency resolves to that package's URI
-  /// (zuraffa_codegen#944).
+  /// (zuraffa_codegen#944). The consumer's direct dependencies that are
+  /// hosted in the pub cache are collected as well, so a type a hosted direct
+  /// dependency exports resolves to that package's URI
+  /// (zuraffa_codegen#2026).
   ///
   /// Never throws for an unresolvable name: it is a verdict in the returned
   /// resolution. It throws [ZfaMisuseError] only when the project itself cannot
@@ -161,11 +167,15 @@ final class TypeLibraryResolver {
     final requested = <String>[];
     final seen = <String>{};
     for (final raw in typeNames) {
-      final name = raw.trim();
-      // A `dart:core` name is visible without an import, and no consumer
-      // library declares it: requesting it would only walk the tree.
-      if (name.isEmpty || _coreTypeNames.contains(name)) continue;
-      if (seen.add(name)) requested.add(name);
+      // A spec names a type as an expression (`List<ProfileRecord>`,
+      // `WebViewHandle?`, `Map<String, Cookie>`), so every referenced
+      // identifier is decomposed before it is requested (zuraffa_codegen#2026).
+      for (final token in _extractReferencedIdentifiers(raw)) {
+        // A `dart:core` name is visible without an import, and no consumer
+        // library declares it: requesting it would only walk the tree.
+        if (_coreTypeNames.contains(token)) continue;
+        if (seen.add(token)) requested.add(token);
+      }
     }
     if (requested.isEmpty) return TypeImportResolution.empty;
 
@@ -186,11 +196,16 @@ final class TypeLibraryResolver {
     // Only the names the app's own package does not declare need the graph,
     // and the graph is scanned only when there are any: the common case (a
     // type in the app's lib/) never pays for a dependency walk.
+    final localPackages = _localPackages(projectRoot);
+    final scannedLibDirs = <String>{
+      if (libDir.existsSync()) p.normalize(libDir.path),
+      for (final package in localPackages) package.libDir,
+    };
     final remaining = requested
         .where((name) => !declaredBy.containsKey(name))
         .toSet();
     if (remaining.isNotEmpty) {
-      for (final package in _localPackages(projectRoot)) {
+      for (final package in localPackages) {
         await _collect(
           libDir: package.libDir,
           packageName: package.name,
@@ -198,6 +213,29 @@ final class TypeLibraryResolver {
           requested: remaining,
           declaredBy: declaredBy,
         );
+      }
+      // Hosted direct dependencies live under the pub cache, which
+      // _localPackages skips by design (zuraffa_codegen#944), so a type they
+      // export would be reported unresolved. The consumer's own pubspec.yaml
+      // decides which packages count: only its direct dependencies are
+      // collected, never transitive dependencies or SDK libraries
+      // (zuraffa_codegen#2026).
+      var hostedRemaining = requested
+          .where((name) => !declaredBy.containsKey(name))
+          .toSet();
+      for (final library in _directDependencyLibraries(projectRoot)) {
+        if (scannedLibDirs.contains(library.libDir)) continue;
+        await _collect(
+          libDir: library.libDir,
+          packageName: library.name,
+          projectRoot: projectRoot,
+          requested: hostedRemaining,
+          declaredBy: declaredBy,
+        );
+        hostedRemaining = requested
+            .where((name) => !declaredBy.containsKey(name))
+            .toSet();
+        if (hostedRemaining.isEmpty) break;
       }
     }
 
@@ -353,8 +391,77 @@ final class TypeLibraryResolver {
     return packages;
   }
 
-  /// Whether [path] is [parent] or lies under it; a null parent contains
-  /// nothing.
+  /// Extracts non-empty Dart identifier tokens from a possibly nullable,
+  /// parameterized, or record type expression (e.g.
+  /// `Map<String, Cookie?>` -> `['Map', 'String', 'Cookie']`).
+  Iterable<String> _extractReferencedIdentifiers(String rawType) sync* {
+    for (final match in RegExp(r'[A-Za-z_][A-Za-z0-9_]*').allMatches(rawType)) {
+      yield match.group(0)!;
+    }
+  }
+
+  /// The consumer's direct dependencies that `package_config.json` maps to a
+  /// `lib/` directory, in configuration order, including hosted entries
+  /// under the pub cache.
+  ///
+  /// The pubspec.yaml dependency list — not the full package graph — decides
+  /// which packages count, so transitive dependencies are never scanned and
+  /// SDK libraries, which are not dependencies, cannot be collected. The
+  /// app's own package is excluded: its declarations were resolved first and
+  /// win (zuraffa_codegen#944).
+  List<({String name, String libDir})> _directDependencyLibraries(
+    String projectRoot,
+  ) {
+    final pubspec = File(p.join(projectRoot, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return const [];
+    final Object? decoded;
+    try {
+      decoded = loadYaml(pubspec.readAsStringSync());
+    } on Exception {
+      return const [];
+    }
+    if (decoded is! Map || decoded['dependencies'] is! Map) return const [];
+    final declared = <String>{
+      for (final name in (decoded['dependencies'] as Map).keys)
+        if (name is String) name,
+    };
+
+    final config = File(
+      p.join(projectRoot, '.dart_tool', 'package_config.json'),
+    );
+    if (!config.existsSync()) return const [];
+    final Object? decodedConfig;
+    try {
+      decodedConfig = jsonDecode(config.readAsStringSync());
+    } on FormatException {
+      return const [];
+    }
+    if (decodedConfig is! Map || decodedConfig['packages'] is! List) {
+      return const [];
+    }
+    final configDir = p.dirname(config.path);
+    final libraries = <({String name, String libDir})>[];
+    for (final entry in decodedConfig['packages'] as List) {
+      if (entry is! Map) continue;
+      final name = entry['name'];
+      final rootUri = entry['rootUri'];
+      if (name is! String || rootUri is! String) continue;
+      if (!declared.contains(name)) continue;
+      final packageRoot = PackageConfigLookup.resolveRootUri(
+        rootUri,
+        configDir,
+      );
+      if (p.equals(packageRoot, projectRoot)) continue;
+      final packageUri = entry['packageUri'];
+      final libDir = p.normalize(
+        p.join(packageRoot, packageUri is String ? packageUri : 'lib'),
+      );
+      if (!Directory(libDir).existsSync()) continue;
+      libraries.add((name: name, libDir: libDir));
+    }
+    return libraries;
+  }
+
   static bool _under(String? parent, String path) =>
       parent != null && (p.equals(parent, path) || p.isWithin(parent, path));
 
