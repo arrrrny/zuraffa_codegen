@@ -20,6 +20,10 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
       Directive.import('package:flutter_test/flutter_test.dart'),
       if (_bridgeTestUsesWidgets(widget))
         Directive.import('package:flutter/widgets.dart'),
+      if (widget == 'ZfaFlightRecorderTrigger')
+        Directive.import('package:clock/clock.dart'),
+      if (widget == 'FlutterUncaughtErrorBridge')
+        Directive.import('package:flutter/foundation.dart'),
       if (widget == 'ZuraffaAppRunner' ||
           widget == 'ZfaReactionListener' ||
           widget == 'ZfaTaskProgressBuilder' ||
@@ -49,6 +53,7 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZfaSignalBuilder',
   'CleanView',
   'FlutterUncaughtErrorBridge',
+  'ZfaFlightRecorderTrigger',
   'ZfaScope',
   'ZfaFormField',
   'ZuraffaAppRunner',

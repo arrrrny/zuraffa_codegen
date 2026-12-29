@@ -153,6 +153,7 @@ return ColoredBox(
 Library _flightRecorderTrigger() {
   const widget = 'ZfaFlightRecorderTrigger';
   const state = '_ZfaFlightRecorderTriggerState';
+  const chain = '_ZfaFlightRecorderTriggerChain';
 
   return _library(
     [_flutterImport, _zuraffaImport],
@@ -167,6 +168,10 @@ Library _flightRecorderTrigger() {
           '/// Hooks [FlutterError.onError] while mounted and records every',
           '/// error into [recorder] under [traceId], then forwards it to the',
           '/// handler it replaced. The handler is restored on teardown.',
+          '///',
+          '/// Mounted triggers share one chain, so a trigger disposed out of',
+          '/// order is removed from it immediately and the pre-mount handler',
+          '/// is restored verbatim once none remain.',
         ],
         constructors: [
           Constructor((c) {
@@ -199,22 +204,6 @@ Library _flightRecorderTrigger() {
         state,
         modifier: ClassModifier.final$,
         extend: _type('State', [_type(widget)]),
-        fields: [
-          _field(
-            '_previous',
-            _nullable(
-              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
-            ),
-            finalField: false,
-          ),
-          _field(
-            '_installed',
-            _nullable(
-              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
-            ),
-            finalField: false,
-          ),
-        ],
         methods: [
           _method(
             'initState',
@@ -222,9 +211,7 @@ Library _flightRecorderTrigger() {
             override: true,
             body: Code('''
 super.initState();
-_previous = FlutterError.onError;
-_installed = _onError;
-FlutterError.onError = _installed;
+$chain._register(this);
 '''),
           ),
           _method(
@@ -232,10 +219,7 @@ FlutterError.onError = _installed;
             returns: refer('void'),
             override: true,
             body: Code('''
-final installed = _installed;
-if (installed != null && identical(FlutterError.onError, installed)) {
-  FlutterError.onError = _previous;
-}
+$chain._unregister(this);
 super.dispose();
 '''),
           ),
@@ -247,7 +231,7 @@ super.dispose();
             body: Code('return widget.child;'),
           ),
           _method(
-            '_onError',
+            '_forwardError',
             returns: refer('void'),
             required: [_param('details', _flutter('FlutterErrorDetails'))],
             body: Code('''
@@ -256,19 +240,106 @@ widget.recorder.recordFailure(
   traceId: widget.traceId,
   spanId: widget.spanId,
 );
-final previous = _previous;
-if (previous != null) {
-  previous(details);
-} else {
-  FlutterError.presentError(details);
-}
 '''),
           ),
         ],
       ),
+      _flightRecorderTriggerChainClass(state),
     ],
   );
 }
+
+/// The shared single-global handler chain every [`state`] registers into: one
+/// dispatcher that reaches each mounted trigger and then the handler captured
+/// before the first trigger mounted, restored verbatim once the last unregisters.
+Class _flightRecorderTriggerChainClass(String state) => Class((c) {
+  c.name = '_ZfaFlightRecorderTriggerChain';
+  c.modifier = ClassModifier.final$;
+  c.docs.addAll([
+    '/// The shared handler chain for [ZfaFlightRecorderTrigger].',
+    '///',
+    '/// One dispatcher reaches every mounted trigger and then the handler',
+    '/// captured before the first trigger mounted; when the last trigger',
+    '/// unregisters the dispatcher is removed and that handler restored',
+    '/// verbatim, so a trigger disposed out of order never stays installed.',
+  ]);
+  c.fields.addAll([
+    _field(
+      '_states',
+      _type('List', [_type(state)]),
+      assignment: Code('<$state>[]'),
+      static: true,
+      finalField: true,
+    ),
+    _field(
+      '_original',
+      _nullable(_function(refer('void'), [_flutter('FlutterErrorDetails')])),
+      static: true,
+      finalField: false,
+    ),
+    _field(
+      '_hooked',
+      refer('bool'),
+      assignment: Code('false'),
+      static: true,
+      finalField: false,
+    ),
+  ]);
+  c.methods.addAll([
+    _method(
+      '_register',
+      static: true,
+      returns: refer('void'),
+      required: [_param('s', _type(state))],
+      body: Code('''
+if (!_hooked) {
+  _original = FlutterError.onError;
+  FlutterError.onError = _dispatch;
+  _hooked = true;
+}
+_states.add(s);
+'''),
+    ),
+    _method(
+      '_unregister',
+      static: true,
+      returns: refer('void'),
+      required: [_param('s', _type(state))],
+      body: Code('''
+_states.removeWhere((candidate) => identical(candidate, s));
+_restoreIfIdle();
+'''),
+    ),
+    _method(
+      '_restoreIfIdle',
+      static: true,
+      returns: refer('void'),
+      body: Code('''
+if (_hooked && _states.isEmpty) {
+  FlutterError.onError = _original;
+  _hooked = false;
+}
+'''),
+    ),
+    _method(
+      '_dispatch',
+      static: true,
+      returns: refer('void'),
+      required: [_param('details', _flutter('FlutterErrorDetails'))],
+      body: Code('''
+for (final s in List<$state>.of(_states).reversed) {
+  s._forwardError(details);
+}
+final original = _original;
+if (original != null) {
+  original(details);
+} else {
+  FlutterError.presentError(details);
+}
+'''),
+    ),
+  ]);
+});
 
 /// `ZfaComputeBuilder<I, O>`: runs one computation on the compute pool.
 Library _computeBuilder() {
