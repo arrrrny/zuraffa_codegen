@@ -26,9 +26,61 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   /// rows driver and the dispose bound on a mechanism-backed one.
   Constructor adapterConstructor(
     PersistenceMechanism mechanism,
-    String coreVersion,
-  ) {
+    String coreVersion, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
+    // Core target (zuraffa_core#604): the state fields are `late final` and
+    // assigned in the body, so this constructor has no initializer list and
+    // cannot fire `prefer_initializing_formals` under `--fatal-infos`. The
+    // layer-3 target keeps the initializer list over plain `final` fields so
+    // its emitted bytes stay pinned (review F2). The inline-initialised fields
+    // (`_changes` / `_watches` / `_mutations` / `_barrier` / `_disposed`) keep
+    // their field initialisers and are not listed either way.
+    if (coreTarget) {
+      return Constructor(
+        (c) => c
+          ..requiredParameters.addAll([
+            Parameter(
+              (p) => p
+                ..name = 'store'
+                ..type = refer('ZfaStore', zuraffaCoreUrl),
+            ),
+            Parameter(
+              (p) => p
+                ..name = 'descriptor'
+                ..type = refer(
+                  'ZorphyEntityDescriptor<T>',
+                  zorphyAnnotationUrl,
+                ),
+            ),
+          ])
+          ..optionalParameters.addAll([
+            if (persistent)
+              Parameter(
+                (p) => p
+                  ..name = 'rows'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('PersistentStoreRows', rowsImport),
+              ),
+            if (persistent)
+              Parameter(
+                (p) => p
+                  ..name = 'disposeTimeout'
+                  ..named = true
+                  ..type = refer('Duration')
+                  ..defaultTo = const Code(disposeTimeoutDefault),
+              ),
+          ])
+          ..body = Code(
+            '''
+      _store = store;
+      _descriptor = descriptor;
+      ${persistent ? '_rows = rows;\n      _disposeTimeout = disposeTimeout;' : ''}''',
+          ),
+      );
+    }
     return Constructor(
       (c) => c
         ..requiredParameters.addAll([
@@ -169,9 +221,15 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
   /// running, so clearing them would leave a `_persist()` nobody can await
   /// again. The incomplete drain is reported as a [TimeoutException], and a
   /// later [dispose] call awaits the same futures.
-  Method disposeMethod(PersistenceMechanism mechanism) => Method(
+  Method disposeMethod(
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) => Method(
     (m) => m
       ..name = 'dispose'
+      ..annotations.addAll(
+        coreTarget ? [refer('override')] : const <Reference>[],
+      )
       ..docs.add(
         [
           '/// Closes the mutation stream and completes every live watchQuery',
