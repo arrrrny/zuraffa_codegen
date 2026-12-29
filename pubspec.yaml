@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.69
+version: 8.0.0-dev.70
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -40,6 +40,12 @@ dependencies:
   # publishes on the same line once zuraffa .67 ships; until then the facade
   # is held at .66 (see the `zuraffa` dev-dependency comment below and
   # `_heldFacadeVersions` in test/release/facade_lock_line_test.dart).
+  # The floor is dev.68: it adds the concrete-aware `ZfaStore.seedFromWire`
+  # (zuraffa_core#558, PR #559) that the generated xray seed seam
+  # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
+  # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
+  # emitter cannot emit that call against a kernel without it. The pin tracks
+  # the current master line, .69 (see the committed lock).
   zuraffa_core: ^8.0.0-dev.69
   analyzer: ^14.7.0
   code_builder: ^4.12.0

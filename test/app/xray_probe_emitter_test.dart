@@ -74,8 +74,18 @@ void main() {
         source,
         contains('String zfaXraySeedStoreJson(String requestJson)'),
       );
-      expect(source, contains('.fromWire(entry, mode: ZorphyWireMode.strict)'));
-      expect(source, contains('state.store.upsert(descriptor, entity);'));
+      // Concrete-aware seeding: pins the seedFromWire call and asserts the
+      // base-typed decode/upsert loop (the collapse) is gone
+      // (zuraffa_core#558 / zuraffa_codegen#1867).
+      expect(source, contains('final wireRecords = <Map<String, Object?>>[]'));
+      expect(
+        source,
+        contains('state.store.seedFromWire(storeName, wireRecords)'),
+      );
+      expect(
+        source,
+        isNot(contains('state.store.upsert(descriptor, entity);')),
+      );
       expect(
         source,
         contains('Future<String> zfaXrayWaitTaskIdleJson(String requestJson)'),

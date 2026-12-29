@@ -39,9 +39,6 @@ final class PresentationMatrixTestEmitter {
             ),
             Directive.import('package:zuraffa_core/durable.dart'),
             Directive.import('package:zuraffa_core/runtime.dart'),
-            Directive.import(
-              'package:zuraffa_ui_testing/zuraffa_ui_testing.dart',
-            ),
             Directive.import('package:zuraffa_ui/zfa.dart'),
             Directive.import(
               spec.test.registryImport(packageName: packageName),
@@ -237,7 +234,7 @@ void main() {
         );
         for (final contractId in {{REGISTRY}}.codecs.keys) {
           expect(
-            find.byContractId(contractId),
+            _byContractId(contractId),
             findsOneWidget,
             reason: '"\$contractId" is not rendered in \${cell.label}',
           );
@@ -245,7 +242,7 @@ void main() {
         if (cell.direction == TextDirection.rtl) {
           expect(
             Directionality.of(
-              tester.element(find.byContractId(screen.root.contractId)),
+              tester.element(_byContractId(screen.root.contractId)),
             ),
             TextDirection.rtl,
             reason: 'RTL cell \${cell.label} rendered LTR',
@@ -276,7 +273,7 @@ void main() {
           expect(texts, isNotEmpty);
           for (final entry in texts.entries) {
             final rendered = find.descendant(
-              of: find.byContractId(entry.key),
+              of: _byContractId(entry.key),
               matching: find.text(entry.value),
             );
             expect(
