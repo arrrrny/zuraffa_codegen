@@ -13,10 +13,10 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
           Directive.import(
             'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
           ),
-          // Issue 1445 finding 8: the in-process widget backend lives under
-          // `test/src/testing/`, outside the barrel, so the suite imports it
-          // relatively instead of relying on a barrel export.
-          Directive.import('../src/testing/zfa_widget_e2e_driver.dart'),
+          // Issue 2001: the in-process widget backend is exported by the
+          // barrel, so the suite reaches it through the barrel import above
+          // instead of a relative import into lib/ (the old relative import
+          // pointed at test/src/testing/, where the backend used to live).
         ])
         ..body.addAll([
           _mainFunction(),
