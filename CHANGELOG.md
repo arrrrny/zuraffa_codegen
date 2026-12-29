@@ -1,3 +1,36 @@
+## [8.0.0-dev.71] - 2026-12-29
+
+### Added
+
+- Emit the widget E2E driver into `lib/` and export it from the testing
+  barrel, so a generated Flutter test tree ships `ZfaWidgetE2eDriver`
+  alongside its E2E suite (#2001).
+- Concrete-aware X-Ray seed seeding through `ZfaStore.seedFromWire` (#1867).
+
+### Changed
+
+- Split the SQLite durable emitter's `_apply` into replay ops and drop the
+  unreachable `_requireOpen` guard (#2010); decompose the apply emitters to
+  the 500-line module ceiling.
+- Drop duplicate `PersistenceFactory` member emitters from the crud extension
+  (#1929) and collapse duplicate emitted imports centrally (#1946).
+
+### Fixed
+
+- Gate the redundant `zorphy_annotation` import on the kernel version: emitted
+  files drop it for `zuraffa_core` >= 8.0.0-dev.68, whose umbrella re-exports
+  it, so consumer fixtures analyze clean without `unnecessary_import`
+  (#2004, #1915, zuraffa#2621); the consumer fixture resolves its lock before
+  `zfa make` runs.
+- Correct Layer-3 persistence emitter output for the core target (#604).
+- Type GraphQL union-rooted mutation DTOs as the sealed union root (#1983).
+- Share one handler chain for the `FlutterUncaughtErrorBridge` /
+  `ZfaFlightRecorderTrigger` out-of-order dispose fix (#1967).
+- Emit strict Zorro codecs for `ZfaE2eRect` / `ZfaE2eNode` / `ZfaE2eTreeDiff`
+  in the `zuraffa_flutter` testing emitter instead of legacy
+  `fromJson`/`toJson` (#1995).
+- Emit a lint-clean core DI set (#2009).
+
 ## [8.0.0-dev.70] - 2026-12-28
 
 ### Fixed

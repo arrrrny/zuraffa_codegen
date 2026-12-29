@@ -23,6 +23,20 @@ query GetCountries {
     name
   }
 }
+
+# #1983: a mutation root whose GraphQL type is a union (UpdateOrderItemsResult)
+# is emitted typed as the sealed union root, not Object — the DTO's fromWire
+# decodes it through the union's __typename codec and the mock seeds it.
+mutation AddItemToOrder($productVariantId: ID!, $quantity: Int!) {
+  addItemToOrder(productVariantId: $productVariantId, quantity: $quantity) {
+    __typename
+    ... on Order {
+      id
+      code
+      state
+    }
+  }
+}
 ''';
 
 List<GraphqlGeneratedFile> generateSlice() {
@@ -49,6 +63,9 @@ List<GraphqlGeneratedFile> generateSlice() {
         // decode them through the union's GraphQL `__typename` codec.
         'SearchResult',
         'SearchResultPrice',
+        // #1983: the union-rooted mutation's sealed root (and its members, via
+        // the closure) so the golden pins the typed union decode.
+        'UpdateOrderItemsResult',
       },
       documents: [document],
       customFields: const {

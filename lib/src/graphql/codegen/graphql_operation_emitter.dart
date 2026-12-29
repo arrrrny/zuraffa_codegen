@@ -22,9 +22,10 @@ part 'graphql_operation_dart_types.dart';
 /// and then the pre-printed document, its SHA-256 APQ hash, and the
 /// `GraphqlOperation` constant wiring `encodeVariables` (the variables DTO's
 /// `toWire`) to `decodeData` (the data DTO's generated `fromWire` boundary
-/// codec). A field whose selected type is a GraphQL union is carried as its
-/// raw `Object` map: the union root's `fromGraphqlWire` owns that decode, and
-/// guessing one member here would be wrong for every other member.
+/// codec). A field whose selected type is a GraphQL union is typed as the
+/// emitted sealed union root (`<Union>`), so its `fromWire` decodes through the
+/// union's `__typename` codec and the mock seeds it — no consumer cast
+/// (zuraffa_codegen#1983).
 ///
 /// Output is 100% `package:code_builder`.
 class GraphqlOperationEmitter {
@@ -150,8 +151,9 @@ class GraphqlOperationEmitter {
 
   /// The generated type names [operation]'s library references, and so must
   /// import: variable types (input objects and enums) and every selected enum
-  /// leaf. Nested selection classes live in the same library, and a union
-  /// field is carried as a raw map, so neither adds an import.
+  /// leaf. Nested selection classes live in the same library; a union field
+  /// is typed as the emitted sealed union root — a referenced generated type
+  /// from another library — so it adds an import.
   ///
   /// Throws the same errors as [emit] for an unknown field or fragment.
   Set<String> referencedTypes(
@@ -176,6 +178,12 @@ class GraphqlOperationEmitter {
         final nested = field.selection;
         if (nested == null) {
           if (inner is GraphQLEnumType) names.add(inner.name);
+          continue;
+        }
+        if (inner is GraphQLUnionType) {
+          // #1983: the sealed union root is a referenced generated type — the
+          // operation imports its library and the slice closure generates it.
+          names.add(inner.name);
           continue;
         }
         if (inner is GraphQLObjectType || inner is GraphQLInterfaceType) {
@@ -264,11 +272,13 @@ class GraphqlOperationEmitter {
           continue;
         }
         if (inner is GraphQLUnionType) {
-          // The union root's `fromGraphqlWire` owns this decode.
+          // #1983: a union root is the emitted sealed union (`<Union>`), not
+          // `Object` — the DTO's fromWire then decodes it through the union's
+          // `__typename` codec and the mock can seed it, with no consumer cast.
           getters.add(
             _Getter(
               dartName,
-              _wrap(fieldType, 'Object'),
+              _wrap(fieldType, TypeMapper.className(inner.name)),
               wireName: TypeMapper.wireName(field.responseKey),
             ),
           );
