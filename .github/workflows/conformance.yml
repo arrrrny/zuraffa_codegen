@@ -14,6 +14,7 @@ on:
   push:
     branches: [master, main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [master, main]
   workflow_dispatch:
 
@@ -23,7 +24,9 @@ on:
 # A PR supersedes its predecessor; a push keeps running (so a commit gets
 # verified) but the queue collapses to running + one pending (zuraffa_codegen).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The PR number keys every pull_request action (including `closed`) to the
+  # same group, so merging a PR cancels the queued or running run for it.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -34,6 +37,7 @@ env:
 
 jobs:
   boundary:
+    if: github.event.action != 'closed'
     name: Layer 2 boundary + codegen conformance scans
     runs-on: ubuntu-latest
     steps:

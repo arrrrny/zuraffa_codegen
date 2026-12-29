@@ -242,51 +242,37 @@ exit 0
     );
   });
 
-  test(
-    'pull request mutation uses only the changed slice with acceleration',
-    () {
-      final workflow = active(read('.github/workflows/ci.yaml'));
-      final mutation = job(workflow, 'mutation-pr');
+  test('pull requests do not run a mutation sweep', () {
+    final workflow = active(read('.github/workflows/ci.yaml'));
+    expect(workflow, isNot(contains('mutation-pr')));
+    expect(workflow, isNot(contains('--changed-only')));
+    // The pairing gate moved here so PRs still enforce it after the daily
+    // mutation workflow stopped firing on pull_request.
+    expect(job(workflow, 'tdd-pairing'), contains('--check-tdd-pairing'));
+    expect(
+      read('scripts/mutation_gate.sh'),
+      contains('zuraffa_mutation_gate:zmutation_gate'),
+    );
+  });
 
-      expect(mutation, contains("github.event_name == 'pull_request'"));
-      expect(mutation, contains('needs: verify'));
-      expect(mutation, contains('name: pr-coverage'));
-      expect(mutation, contains('coverage/lcov.head'));
-      expect(mutation, contains('--changed-only'));
-      expect(mutation, contains(r'--base "origin/${{ github.base_ref }}"'));
-      expect(mutation, contains('--head HEAD'));
-      expect(mutation, contains('--run mutation-scope.xml'));
-      expect(mutation, contains('--engine-arg=--select-tests=imports'));
-      expect(mutation, contains('--engine-arg=--fail-fast-tests'));
-      expect(mutation, contains('--engine-arg=--coverage=coverage/lcov.info'));
-      expect(
-        mutation,
-        contains('--engine-arg=--cache=.dart_tool/mutation_cache'),
-      );
-      expect(
-        read('scripts/mutation_gate.sh'),
-        contains('zuraffa_mutation_gate:zmutation_gate'),
-      );
-      expect(workflow, contains('name: mutation-pr'));
-    },
-  );
-
-  test('non-PR certification retains the full sharded scope', () {
+  test('one daily full-scope sweep carries the reports', () {
     final workflow = active(read('.github/workflows/mutation-gate.yaml'));
     final scope = job(workflow, 'mutation-scope-check');
     final shards = job(workflow, 'mutation-scope-shards');
     final aggregate = job(workflow, 'mutation-gate');
 
     expect(workflow, contains('schedule:'));
+    expect(workflow, contains("cron: '23 4 * * *'"));
     expect(workflow, contains('workflow_dispatch:'));
-    expect(scope, contains("github.event_name != 'pull_request'"));
+    expect(workflow, isNot(contains('pull_request:')));
+    expect(workflow, isNot(contains('push:')));
     expect(scope, contains(r'echo "sweep=true" >> "$GITHUB_OUTPUT"'));
-    expect(shards, contains("github.event_name != 'pull_request'"));
     expect(shards, isNot(contains('--changed-only')));
     expect(shards, contains('dart run zuraffa_mutation_test'));
-    expect(aggregate, contains("github.event_name != 'pull_request'"));
     expect(shards, contains('mutation-run.head'));
     expect(shards, contains('shard-out/'));
+    expect(aggregate, contains('mutation-report.txt'));
+    expect(aggregate, contains('name: mutation-report'));
   });
 
   test('secondary sweeps use the maintained engine executable', () {

@@ -24,14 +24,10 @@ name: CI Gate
 # the retired `mutation-scope-plugins.xml` (its plugins + factories targets), so
 # running both swept the same mutants twice for no extra kill signal.
 on:
-  pull_request:
-  push:
-    branches: [master]
   schedule:
-    # Full certification stays off the PR critical path. Pull requests use the
-    # changed-only mutation-pr job in ci.yaml; push, schedule and manual runs
-    # retain the complete measured-mass sharded scope.
-    - cron: '17 3 * * 0'
+    # The complete measured-mass sharded scope runs once a day with its
+    # reports; pull requests pay only the fast gates in ci.yaml.
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -66,8 +62,8 @@ env:
   # scope to learn the same numbers.
 
 concurrency:
-  group: mutation-gate-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   # The pairing rule is one cheap pass over the whole tree; sharding it would
@@ -99,7 +95,6 @@ jobs:
   # that is what starves the queue. Decide once, cheaply, and let the shards not
   # exist when the answer is no.
   mutation-scope-check:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
@@ -159,7 +154,7 @@ jobs:
 
   mutation-scope-shards:
     needs: mutation-scope-check
-    if: github.event_name != 'pull_request' && needs.mutation-scope-check.outputs.sweep == 'true'
+    if: needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     # Sized to the heaviest slice, not to the average: with the mass-weighted
     # partition that is the 212-mutant shard (the 210-mutant
@@ -228,14 +223,8 @@ jobs:
           fi
 
       - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }})
-        env:
-          # Untrusted input reaches the shell only through the environment,
-          # never interpolated into the script text.
-          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          BASE="origin/$BASE_REF"
-          [ -z "$BASE_REF" ] && BASE="HEAD~1"
           # Grade the config the sweep ran, never a re-derived slice:
           # zuraffa_mutation_gate 0.6.0 refuses `--shard` + `--report` because
           # two partitions of one scope disagree as soon as weights are used.
@@ -246,7 +235,6 @@ jobs:
           # every shard that reached grading, after a sweep that had already
           # passed. The shards that stayed green were the ones that never ran.
           bash scripts/mutation_gate.sh \
-            --base "$BASE" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
             --scope shard-${{ matrix.shard }}.xml
@@ -280,7 +268,7 @@ jobs:
     # Pull requests are graded by mutation-pr in ci.yaml; this aggregate owns
     # only full certification events.
     needs: [tdd-pairing, mutation-scope-check, mutation-scope-shards]
-    if: always() && github.event_name != 'pull_request'
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -361,7 +349,11 @@ jobs:
             echo "FAIL: the shards' union is not $SCOPE (see diff above)" >&2
             exit 1
           fi
-          echo "PASS: shards partition $SCOPE exactly ($actual file(s))"
+          {
+            echo "PASS: shards partition $SCOPE exactly ($actual file(s))"
+            echo "shard manifests: $present/$SHARD_COUNT"
+            echo "head: $head_now"
+          } | tee mutation-report.txt
 
       - name: Gate verdict
         env:
@@ -402,3 +394,26 @@ jobs:
             exit 1
           fi
           echo "mutation_gate: PASS — every shard green and the partition is complete"
+
+      - name: Publish the mutation report
+        if: always()
+        run: |
+          {
+            echo '## Mutation daily report'
+            echo ''
+            echo '```'
+            cat mutation-report.txt 2>/dev/null || echo '(no report was produced)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-report
+          path: |
+            mutation-report.txt
+            expected.txt
+            actual.txt
+            shards
+          if-no-files-found: warn
