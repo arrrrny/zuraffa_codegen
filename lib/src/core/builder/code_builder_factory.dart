@@ -9,6 +9,9 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
+import 'shared/kernel_barrels.dart';
+import 'shared/spec_library.dart';
+
 /// Builds and emits `code_builder` specs for generated code.
 abstract final class CodeBuilderFactory {
   /// Builds a class spec.
@@ -86,9 +89,13 @@ abstract final class CodeBuilderFactory {
 
   /// Emits [spec] to deterministic Dart source text.
   ///
-  /// The emitted source is run through [DartFormatter] (a declared dependency)
-  /// so generated code — committed into consumer repos as `build_to: source`
-  /// parts — is readable and diff-friendly.
+  /// When [coreVersion] re-exports the zorphy annotation surface (zuraffa_core
+  /// dev.68+), the zorro annotation references are allocated to the
+  /// zuraffa_core umbrella barrel and the redundant direct
+  /// `package:zorphy_annotation/...` import is dropped, so a dev.68+ target no
+  /// longer receives the `unnecessary_import` the redundant import produced
+  /// (zuraffa_codegen#2004 / #2621). A null or older version keeps the
+  /// pre-reexport emission shape exactly.
   ///
   /// A [spec] that is not a whole compilation unit (a bare [Class], [Method],
   /// [Field], …) is wrapped in a [Library] first, so the allocator sees every
@@ -111,11 +118,14 @@ abstract final class CodeBuilderFactory {
   ///
   /// Fragments that are still not a complete unit after wrapping are returned
   /// unformatted, since the formatter only accepts whole libraries.
-  static String emit(Spec spec) {
+  static String emit(Spec spec, {String? coreVersion}) {
     final unit = spec is Library ? spec : Library((b) => b..body.add(spec));
-    final deduped = _dropRedundantImports(unit);
+    final remap = kernelReexportsZorphyAnnotation(coreVersion);
+    final working = remap ? _stripDirectZorroImports(unit) : unit;
+    final allocator = remap ? _CoreBarrelAllocator() : Allocator();
+    final deduped = _dropRedundantImports(working, allocator: allocator);
     final emitter = DartEmitter(
-      allocator: Allocator(),
+      allocator: allocator,
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
@@ -129,15 +139,49 @@ abstract final class CodeBuilderFactory {
     }
   }
 
+  /// Drops the plain, unprefixed `package:zorphy_annotation/...` import
+  /// directives from [unit] when the allocator remaps them to the core barrel:
+  /// with every annotation reference rerouted, the direct import has no
+  /// references left to serve and is redundant. A directive carrying a
+  /// `show`/`hide` combinator or an `as` prefix is kept — its shape is not
+  /// safe to rewrite — and the allocator still routes its references, so such
+  /// a file keeps a redundant-but-harmless import rather than lose a symbol.
+  static Library _stripDirectZorroImports(Library unit) {
+    final kept = unit.directives.where((d) => !_isRedundantZorroImport(d));
+    if (kept.length == unit.directives.length) return unit;
+    return Library((b) {
+      if (unit.name != null) b.name = unit.name;
+      b.comments.addAll(unit.comments);
+      b.docs.addAll(unit.docs);
+      b.annotations.addAll(unit.annotations);
+      if (unit.generatedByComment != null) {
+        b.generatedByComment = unit.generatedByComment;
+      }
+      b.ignoreForFile.addAll(unit.ignoreForFile);
+      b.directives.addAll(kept);
+      b.body.addAll(unit.body);
+    });
+  }
+
+  /// Whether [d] is a plain `import 'package:zorphy_annotation/zorphy_annotation.dart'`
+  /// with no combinator and no prefix — the one shape that is redundant to
+  /// drop once the allocator routes the annotations to the barrel.
+  static bool _isRedundantZorroImport(Directive d) =>
+      d.type == DirectiveType.import &&
+      d.url == SpecUrls.zorphyAnnotation &&
+      d.as == null &&
+      d.show.isEmpty &&
+      d.hide.isEmpty;
+
   /// Removes any unprefixed `import` directive from [unit] whose URI the
-  /// allocator will emit on its own, so the same URI is not imported twice,
+  /// [allocator] will emit on its own, so the same URI is not imported twice,
   /// and collapses duplicate plain `import` directives of the same URI (a
   /// `duplicate_import` finding under `dart analyze --fatal-infos`).
   /// An import carrying a `show`/`hide` combinator is kept even when its URI is
   /// allocated, so the combinator is not lost; every other library-level facet
   /// is preserved on the rebuilt library.
-  static Library _dropRedundantImports(Library unit) {
-    final probe = Allocator();
+  static Library _dropRedundantImports(Library unit, {Allocator? allocator}) {
+    final probe = allocator ?? Allocator();
     unit.accept<StringSink>(
       DartEmitter(allocator: probe, useNullSafetySyntax: true),
     );
@@ -170,4 +214,29 @@ abstract final class CodeBuilderFactory {
       b.body.addAll(unit.body);
     });
   }
+}
+
+/// An [Allocator] that routes every `package:zorphy_annotation/...` reference
+/// to the zuraffa_core umbrella barrel, which re-exports the zorro surface from
+/// dev.68 (zuraffa_core#564 / #2621). The imports the allocator emits then
+/// name the barrel, so the redundant direct annotation import is never
+/// allocated and never emitted. All other references allocate exactly as the
+/// default allocator does (unqualified symbol, bare `package:`/`dart:` URI, no
+/// prefixing).
+class _CoreBarrelAllocator implements Allocator {
+  final _imports = <String>{};
+
+  @override
+  String allocate(Reference reference) {
+    final url = reference.url;
+    if (url == SpecUrls.zorphyAnnotation) {
+      _imports.add(SpecUrls.zuraffaCore);
+      return reference.symbol!;
+    }
+    if (url != null) _imports.add(url);
+    return reference.symbol!;
+  }
+
+  @override
+  Iterable<Directive> get imports => _imports.map(Directive.import);
 }
