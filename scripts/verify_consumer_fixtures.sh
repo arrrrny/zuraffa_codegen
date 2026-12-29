@@ -219,6 +219,13 @@ EOF
     exit 1
   fi
 
+  # Resolve the consumer before generating: the emitters gate kernel-version
+  # behaviour (zorphy_annotation re-export, barrel split) on the resolved
+  # zuraffa_core in pubspec.lock, so a generator run before pub get sees no
+  # lock and conservatively keeps imports the resolved kernel makes redundant.
+  step "pub get: $fixture"
+  (cd "$consumer" && bounded dart pub get)
+
   step "make: $fixture (full feature/module/state/UI slices)"
   # --only: the fixture chain declares its whole slice explicitly; capability
   # closure would synthesize a use case from the target alone, which cannot
@@ -241,9 +248,6 @@ EOF
       exit 1
     fi
   done <"$FIXTURE_ROOT/$fixture/expected.txt"
-
-  step "pub get: $fixture"
-  (cd "$consumer" && bounded dart pub get)
 
   step "build_runner: $fixture (zorphy parts)"
   (cd "$consumer" && bounded dart run build_runner build)
