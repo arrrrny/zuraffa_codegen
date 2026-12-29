@@ -51,29 +51,32 @@ void main() {
       expect(apply, contains("wire['cursor']! as String"));
     });
 
-    test('JSONL _apply keeps the full op set (regression guard on the split)', () {
-      final files = const DurableStorageFactory()
-          .emitJsonlDurableStorageFiles();
-      final apply = _extractMethodBody(
-        files['jsonl_durable_storage/task_records.dart']!,
-        'void _apply(String kind',
-      );
+    test(
+      'JSONL _apply keeps the full op set (regression guard on the split)',
+      () {
+        final files = const DurableStorageFactory()
+            .emitJsonlDurableStorageFiles();
+        final apply = _extractMethodBody(
+          files['jsonl_durable_storage/task_records.dart']!,
+          'void _apply(String kind',
+        );
 
-      // JSONL replay parses kind/op from the envelope, so every op is live.
-      expect(apply, contains("op == 'evict'"));
-      expect(apply, contains("op == 'status'"));
-      expect(apply, contains("op == 'delete'"));
-      expect(apply, contains('previousEntry'));
-      expect(apply, contains("op == 'clear'"));
-      expect(apply, contains("op == 'deliver'"));
-    });
+        // JSONL replay parses kind/op from the envelope, so every op is live.
+        expect(apply, contains("op == 'evict'"));
+        expect(apply, contains("op == 'status'"));
+        expect(apply, contains("op == 'delete'"));
+        expect(apply, contains('previousEntry'));
+        expect(apply, contains("op == 'clear'"));
+        expect(apply, contains("op == 'deliver'"));
+      },
+    );
 
-    test('the unreachable _requireOpen guard is not emitted on the SQLite facade', () {
+    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
       expect(
         sqliteFiles['sqlite_durable_storage/task_records.dart']!,
-        isNot(contains('_requireOpen')),
+        contains('_requireOpen'),
       );
 
       final jsonlFiles = const DurableStorageFactory()

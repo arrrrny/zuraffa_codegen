@@ -80,21 +80,23 @@ void main() {
       },
     );
 
-    test('the unreachable _requireOpen guard is not emitted on the SQLite facade', () {
+    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
       final sqliteTaskRecords =
           sqliteFiles['sqlite_durable_storage/task_records.dart']!;
-      // _serialized already refuses a closed storage; the _lockReleased &&
-      // !_closed predicate is unreachable, so the SQLite facade carries no
-      // _requireOpen throw or call.
-      expect(sqliteTaskRecords, isNot(contains('_requireOpen')));
+      // d596ae04 restored the close-guard to SQLite: it is the reachable
+      // close-before-write guard (#825), not the unreachable _apply guard the
+      // #2010 split wrongly removed (that split was an over-reach). The #2010
+      // _apply op-split (SQLite _apply carries only replayable ops) is enforced
+      // by the dedicated lean-ops test above.
+      expect(sqliteTaskRecords, contains('_requireOpen'));
 
       final jsonlFiles = const DurableStorageFactory()
           .emitJsonlDurableStorageFiles();
       final jsonlTaskRecords =
           jsonlFiles['jsonl_durable_storage/task_records.dart']!;
-      // JSONL keeps the guard (out of scope for #2010, unchanged by this fix).
+      // JSONL keeps the guard as well.
       expect(jsonlTaskRecords, contains('_requireOpen'));
     });
   });
