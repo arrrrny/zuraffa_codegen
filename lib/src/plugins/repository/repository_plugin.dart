@@ -341,8 +341,13 @@ final class _EntityImports {
     // unresolved entity falls back to the package-local relative path
     // (zuraffa_codegen#944 review).
     if (uri == null) return local;
-    if (rootPackage == null) return uri;
-    return uri.startsWith('package:$rootPackage/') ? local : uri;
+    // A pattern, not `rootPackage == null`: the flipped comparison would be
+    // equivalent (both arms return `uri`), so the null case stays a
+    // fall-through and the guard stays mutation-free.
+    if (rootPackage case final String root) {
+      return uri.startsWith('package:$root/') ? local : uri;
+    }
+    return uri;
   }
 
   /// The extra imports the principal-key type needs in a library.
