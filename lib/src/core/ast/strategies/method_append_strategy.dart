@@ -4,13 +4,13 @@ library;
 import '../ast_modifier.dart';
 import 'append_strategy.dart';
 
-/// Inserts [methodSource] into class [className] unless a method named
-/// [methodName] is already declared there.
+/// Inserts [methodSource] into class [className] unless a member of the same
+/// kind and name is already declared there.
 class MethodAppendStrategy implements AppendStrategy {
   /// The target class to add the method to.
   final String className;
 
-  /// The method name used for the idempotency check.
+  /// The member name used for the identity check.
   final String methodName;
 
   /// The method source to splice in (e.g. `'int age() => 1;'`).
