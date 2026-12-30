@@ -95,6 +95,47 @@ void main() {
       expect(source, contains('String? profileId'));
     });
 
+    test('goNamedScoped guards non-default windowId/tabId/profileId', () {
+      final source = emit();
+      final guard = source.indexOf(
+        "if (windowId != 'main' || tabId != null || profileId != null) {",
+      );
+      expect(
+        guard,
+        isNonNegative,
+        reason: 'the single-window guard must be emitted before any navigation',
+      );
+      final denied = source.indexOf('AppFailure.policyDenied', guard);
+      expect(denied, greaterThan(guard));
+      expect(
+        source,
+        contains('windowId=\$windowId, tabId=\$tabId, profileId=\$profileId'),
+        reason: 'the denial must name the scope the caller passed',
+      );
+      final delegate = source.indexOf('return goNamed(', guard);
+      expect(delegate, greaterThan(denied));
+      expect(
+        source.substring(guard, delegate),
+        isNot(contains('_navigate')),
+        reason: 'the denied path must not navigate',
+      );
+      expect(source.substring(guard, delegate), isNot(contains('_stack')));
+    });
+
+    test('goNamedScoped keeps its single-window signature and default delegation', () {
+      final source = emit();
+      expect(source, contains("String windowId = 'main'"));
+      expect(source, contains('String? tabId'));
+      expect(source, contains('String? profileId'));
+      expect(source, contains('required ZfaContext context'));
+      final delegate = source.indexOf('return goNamed(');
+      expect(delegate, isNonNegative);
+      final body = source.substring(delegate);
+      expect(body, contains('pathParameters: pathParameters,'));
+      expect(body, contains('queryParameters: queryParameters,'));
+      expect(body, contains('context: context,'));
+    });
+
     test('selecting a tab defers to the guarded switch', () {
       final source = emit();
       expect(
