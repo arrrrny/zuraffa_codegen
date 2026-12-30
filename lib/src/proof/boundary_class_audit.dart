@@ -33,10 +33,19 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     final implementsNames =
         implementsClause?.interfaces.map((n) => n.name.lexeme).toList() ??
         const <String>[];
-    final implementsRepository = implementsNames.any(
+    // Inspect extends/with in addition to implements: a concrete class can
+    // extend or mix in a *Repository/*Service without implementing it, and
+    // those are misplaced implementations too (#2084).
+    final appliedNames = <String>[
+      if (node.extendsClause != null)
+        node.extendsClause!.superclass.name.lexeme,
+      ...?node.withClause?.mixinTypes.map((n) => n.name.lexeme),
+    ];
+    final placementNames = <String>[...implementsNames, ...appliedNames];
+    final implementsRepository = placementNames.any(
       (n) => n.endsWith('Repository'),
     );
-    final implementsService = implementsNames.any((n) => n.endsWith('Service'));
+    final implementsService = placementNames.any((n) => n.endsWith('Service'));
 
     // ZFA001 — CRUD axis.
     if (inRepositories && isAbstract && !isRepository) {
@@ -48,7 +57,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         ),
       );
     }
-    if (implementsRepository && !inDatasources) {
+    if (!isAbstract && implementsRepository && !inDatasources) {
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.crudAxis,
@@ -57,7 +66,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         ),
       );
     }
-    if (implementsRepository && inDatasources && !isDataSource) {
+    if (!isAbstract && implementsRepository && inDatasources && !isDataSource) {
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.crudAxis,
@@ -81,7 +90,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     // domain/data/presentation tree: its concrete providers live beside their
     // ports, so the v8 data/providers segment describes generated application
     // code only (#1183).
-    if (implementsService && !inProviders && !kernel) {
+    if (!isAbstract && implementsService && !inProviders && !kernel) {
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.behavioralAxis,
@@ -90,7 +99,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         ),
       );
     }
-    if (implementsService && inProviders && !isProvider) {
+    if (!isAbstract && implementsService && inProviders && !isProvider) {
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.behavioralAxis,
@@ -184,8 +193,8 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
       if (contractApplies && !kernelContract && !valueAccessor) {
         final hasContextLast =
             paramList.isNotEmpty &&
-            _typeString(paramList.last.type) == 'ZfaContext';
-        final returnsResult = returnType.contains('Result<');
+            _isZfaContextNonNullable(paramList.last.type);
+        final returnsResult = _isResultType(member.returnType);
         // `ZfaDurableUseCase.buildTask(I)` is the declarative phase-graph
         // factory (#79): it returns a `ZfaTask`, never a `Result`, and takes no
         // context — the runner supplies it per phase. It is exempt from the
@@ -245,17 +254,33 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
       }
 
       if (isStateModel) {
-        final hasSlice = returnType.contains('AsyncSlice<');
-        if (!hasSlice) {
-          out.add(
-            BoundaryViolation(
-              rule: BoundaryRule.noBoolFlags,
-              path: relPath,
-              message:
-                  '$name.$methodName must return AsyncSlice<T> '
-                  '(found "$returnType")',
-            ),
-          );
+        // A getter is a value read, not an action: exempt from the
+        // AsyncSlice return requirement, but a lifecycle boolean getter is
+        // still a banned lifecycle name (#2084).
+        if (member.isGetter) {
+          if (_isLifecycleBoolean(methodName) &&
+              _typeString(member.returnType) == 'bool') {
+            out.add(
+              BoundaryViolation(
+                rule: BoundaryRule.noBoolFlags,
+                path: relPath,
+                message: '$name.$methodName is a lifecycle boolean',
+              ),
+            );
+          }
+        } else {
+          final hasSlice = returnType.contains('AsyncSlice<');
+          if (!hasSlice) {
+            out.add(
+              BoundaryViolation(
+                rule: BoundaryRule.noBoolFlags,
+                path: relPath,
+                message:
+                    '$name.$methodName must return AsyncSlice<T> '
+                    '(found "$returnType")',
+              ),
+            );
+          }
         }
       }
     }
@@ -265,15 +290,21 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
       for (final member in node.body.members) {
         if (member is! FieldDeclaration) continue;
         final typeName = _typeString(member.fields.type);
-        final fieldName = member.fields.variables.first.name.lexeme;
-        if (typeName == 'bool' && _isLifecycleBoolean(fieldName)) {
-          out.add(
-            BoundaryViolation(
-              rule: BoundaryRule.noBoolFlags,
-              path: relPath,
-              message: '$name.$fieldName is a lifecycle boolean',
-            ),
-          );
+        if (typeName != 'bool') continue;
+        // Iterate every variable: a multi-variable declaration
+        // (`final bool ok = false, isLoading = false;`) hides its lifecycle
+        // boolean behind the first name (#2084).
+        for (final variable in member.fields.variables) {
+          final fieldName = variable.name.lexeme;
+          if (_isLifecycleBoolean(fieldName)) {
+            out.add(
+              BoundaryViolation(
+                rule: BoundaryRule.noBoolFlags,
+                path: relPath,
+                message: '$name.$fieldName is a lifecycle boolean',
+              ),
+            );
+          }
         }
       }
     }
