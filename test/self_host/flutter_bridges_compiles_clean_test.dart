@@ -24,10 +24,11 @@ import '../support/zuraffa_core_gate.dart';
 /// the hosted facade predating that allowlist cannot resolve them. Emitting it
 /// here measures the bridges against the facade a consumer will receive.
 void main() {
-  // Shared-host headroom: `pub get` + `dart analyze` over the emitted
-  // Flutter facade took over 3 minutes unloaded and exceeded 5 minutes
-  // under `dart test -j 2` on the shared lane host.
-  const toolchainTimeout = Timeout(Duration(minutes: 10));
+  // Shared-host headroom: `pub get` + zorphy build + `dart analyze` over the
+  // emitted Flutter facade took over 3 minutes unloaded, exceeded 5 and then
+  // 10 minutes under `dart test -j 2` on a loaded lane host. Matches the
+  // 15-minute budget `vendure_compiles_clean_test` already carries.
+  const toolchainTimeout = Timeout(Duration(minutes: 15));
 
   test('every emitted bridge analyzes clean in a real Flutter package', () async {
     final flutterRoot = _flutterRoot();
