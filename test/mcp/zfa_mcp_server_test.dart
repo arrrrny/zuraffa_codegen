@@ -93,7 +93,7 @@ void main() {
     test('tools/call zuraffa_make plans a chain in a sandbox', () async {
       final root = Directory.systemTemp.createTempSync('zfa_mcp_make_');
       addTearDown(() => root.deleteSync(recursive: true));
-      final response = (await server.handle({
+      final response = (await ZfaMcpServer(workingDirectory: root).handle({
         'jsonrpc': '2.0',
         'id': 20,
         'method': 'tools/call',
@@ -109,7 +109,7 @@ void main() {
         },
       }))!;
       final result = response['result'] as Map<String, Object?>;
-      expect(result['isError'], isNot(true));
+      expect(result['isError'], isFalse);
       final text =
           ((result['content'] as List).single as Map)['text'] as String;
       final payload = jsonDecode(text) as Map<String, Object?>;
@@ -126,7 +126,7 @@ void main() {
       () async {
         final root = Directory.systemTemp.createTempSync('zfa_mcp_make_check_');
         addTearDown(() => root.deleteSync(recursive: true));
-        final response = (await server.handle({
+        final response = (await ZfaMcpServer(workingDirectory: root).handle({
           'jsonrpc': '2.0',
           'id': 22,
           'method': 'tools/call',
@@ -142,7 +142,7 @@ void main() {
           },
         }))!;
         final result = response['result'] as Map<String, Object?>;
-        expect(result['isError'], isNot(true));
+        expect(result['isError'], isTrue);
         final text =
             ((result['content'] as List).single as Map)['text'] as String;
         final payload = jsonDecode(text) as Map<String, Object?>;
@@ -159,6 +159,92 @@ void main() {
         );
       },
     );
+
+    group('zuraffa_make path confinement (#2061)', () {
+      test('refuses a root outside the working directory', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_base_');
+        final escape = await Directory.systemTemp.createTemp(
+          'zfa_make_escape_',
+        );
+        addTearDown(() async {
+          if (base.existsSync()) await base.delete(recursive: true);
+          if (escape.existsSync()) await escape.delete(recursive: true);
+        });
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 30,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': escape.path, // absolute, outside the working directory
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        expect(text, contains('outside the base directory'));
+      });
+
+      test('a make that exits non-zero is an isError result', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_fail_');
+        addTearDown(() => base.delete(recursive: true));
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 31,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': base.path, // in-base: allowed, but the check fails
+              'check': true, // no package config in a bare root -> exit 1
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        final payload = jsonDecode(text) as Map<String, Object?>;
+        expect(payload['exitCode'], 1);
+      });
+
+      test('a root inside the working directory still runs', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_inbase_');
+        addTearDown(() => base.delete(recursive: true));
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 32,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': base.path, // in-base: allowed
+              'dryRun': true,
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(
+          result['isError'],
+          isNot(true),
+        ); // negative control: not over-refused
+      });
+    });
 
     test(
       'tools/call zuraffa_make reports a bad step as a tool error',

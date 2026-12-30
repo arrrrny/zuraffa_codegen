@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/builder/factories/bootstrap_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/bootstrap_specs.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_output_writer.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_spec_parsers.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_tool_support.dart';
@@ -203,6 +204,22 @@ final class McpDurableTools {
     final projectRoot = p.normalize(
       p.absolute(workingDirectory.path, projectInput),
     );
+    // Confine the project to the server's working directory: a `projectPath`
+    // that escapes it is refused before the proof chain runs. A not-yet-
+    // existing in-base path passes this check and falls through to
+    // `project_not_found` below, so an ordinary missing directory is unchanged.
+    try {
+      resolveConfinedDirectory(projectRoot, baseDir: workingDirectory.path);
+    } on ZfaMisuseError catch (error) {
+      return JsonRpcEnvelope.result(
+        id,
+        McpToolResult.failure(<String, Object?>{
+          'code': 'path_outside_working_directory',
+          'message': error.message,
+          'fixHint': error.fixHint,
+        }),
+      );
+    }
     if (!await Directory(projectRoot).exists()) {
       return JsonRpcEnvelope.result(
         id,
