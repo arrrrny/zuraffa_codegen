@@ -95,15 +95,13 @@ void main() {
     expect(check.reason, contains('drift'));
   });
 
-  test('an absolute artifact path outside root is rejected without reading it',
-      () {
+  test('an absolute artifact path outside root is rejected without reading it', () {
     // The receipt pins the outside file with the CORRECT digest: an unconfined
     // verifier would read it and report ok. The confined one must refuse
     // before touching disk.
-    final outside =
-        File('${root.path}_outside/secret.zfa.dart')
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync('outside secret\n');
+    final outside = File('${root.path}_outside/secret.zfa.dart')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('outside secret\n');
     final digest = sha256.convert(outside.readAsBytesSync()).toString();
     File('${root.path}/.zfa/receipts/escape_abs.json').writeAsStringSync(
       jsonEncode({'artifact': outside.path, 'sha256': digest}),
@@ -116,10 +114,9 @@ void main() {
   });
 
   test('a ../ artifact path that escapes root is rejected', () {
-    final outside =
-        File('${root.path}_outside/secret2.zfa.dart')
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync('outside secret 2\n');
+    final outside = File('${root.path}_outside/secret2.zfa.dart')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('outside secret 2\n');
     final digest = sha256.convert(outside.readAsBytesSync()).toString();
     final relativeEscape =
         '../${root.path.split('/').last}_outside/secret2.zfa.dart';

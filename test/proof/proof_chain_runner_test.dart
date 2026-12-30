@@ -103,8 +103,10 @@ void main() {
   test('a receipt pinned to another prerelease of the same major exits 4', () {
     // The runner pins the exact generator build: a same-major older prerelease
     // is skew, not clean. Before the fix the major-only check called it clean.
-    final stalePrerelease =
-        packageVersion.replaceFirst(RegExp(r'dev\.\d+$'), 'dev.0');
+    final stalePrerelease = packageVersion.replaceFirst(
+      RegExp(r'dev\.\d+$'),
+      'dev.0',
+    );
     receiptFor('lib/generated/product.zfa.dart', version: stalePrerelease);
 
     final result = run();
@@ -124,23 +126,25 @@ void main() {
     expect(result.report, contains('--> fix:'));
   });
 
-  test('a malformed receipt for a generated artifact is drift, not missing',
-      () {
-    final artifact = 'lib/generated/product.zfa.dart';
-    File('${root.path}/$artifact')
-      ..parent.createSync(recursive: true)
-      ..writeAsStringSync('generated: product\n');
-    // The receipt file exists but is corrupt, at the digest-named path the
-    // writer uses. It must be DRIFT (exit 1), not MISSING (exit 3): the
-    // artifact is pinned by something on disk, it is just unreadable.
-    File('${root.path}/${ReceiptWriter.receiptPathFor(artifact)}')
-        .writeAsStringSync('{ not json');
+  test(
+    'a malformed receipt for a generated artifact is drift, not missing',
+    () {
+      final artifact = 'lib/generated/product.zfa.dart';
+      File('${root.path}/$artifact')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('generated: product\n');
+      // The receipt file exists but is corrupt, at the digest-named path the
+      // writer uses. It must be DRIFT (exit 1), not MISSING (exit 3): the
+      // artifact is pinned by something on disk, it is just unreadable.
+      File('${root.path}/${ReceiptWriter.receiptPathFor(artifact)}')
+          .writeAsStringSync('{ not json');
 
-    final result = run();
+      final result = run();
 
-    expect(result.exitCode, ProofChainRunner.exitDrift);
-    expect(result.exitCode, isNot(ProofChainRunner.exitMissingReceipt));
-  });
+      expect(result.exitCode, ProofChainRunner.exitDrift);
+      expect(result.exitCode, isNot(ProofChainRunner.exitMissingReceipt));
+    },
+  );
 
   test('the report lists every drift, sorted', () {
     receiptFor('lib/generated/a.zfa.dart');
