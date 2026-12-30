@@ -81,40 +81,38 @@ String _stripComments(String source) {
 }
 
 void main() {
-  test(
-    'no hand-written lib/ emitter formats at DartFormatter.latestLanguageVersion '
-    '(issue #2054: format at sdkLanguageVersion(emittedSdkConstraint))',
-    () {
-      final offenders = <String>[];
-      var scanned = 0;
-      for (final entity in Directory('lib').listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        scanned++;
-        final rel = entity.path;
-        if (_exemptFiles.contains(rel)) continue;
-        if (_generatedPart.hasMatch(rel)) continue;
-        final stripped = _stripComments(entity.readAsStringSync());
-        final lines = stripped.split('\n');
-        for (var ln = 0; ln < lines.length; ln++) {
-          if (lines[ln].contains(_needle)) {
-            offenders.add('$rel:${ln + 1}');
-          }
+  test('no hand-written lib/ emitter formats at DartFormatter.latestLanguageVersion '
+      '(issue #2054: format at sdkLanguageVersion(emittedSdkConstraint))', () {
+    final offenders = <String>[];
+    var scanned = 0;
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      scanned++;
+      final rel = entity.path;
+      if (_exemptFiles.contains(rel)) continue;
+      if (_generatedPart.hasMatch(rel)) continue;
+      final stripped = _stripComments(entity.readAsStringSync());
+      final lines = stripped.split('\n');
+      for (var ln = 0; ln < lines.length; ln++) {
+        if (lines[ln].contains(_needle)) {
+          offenders.add('$rel:${ln + 1}');
         }
       }
-      // Fail closed: an emptied or missing lib/ must not read as clean.
-      expect(
-        scanned,
-        greaterThan(50),
-        reason: 'the guard scanned $scanned lib/ dart files; the scan is broken',
-      );
-      expect(
-        offenders,
-        isEmpty,
-        reason: 'hand-written emitters still format at the dart_style ceiling '
-            'instead of sdkLanguageVersion(emittedSdkConstraint) '
-            '(lib/src/version.dart, issue #1353). Offenders:\n'
-            '${offenders.join('\n')}',
-      );
-    },
-  );
+    }
+    // Fail closed: an emptied or missing lib/ must not read as clean.
+    expect(
+      scanned,
+      greaterThan(50),
+      reason: 'the guard scanned $scanned lib/ dart files; the scan is broken',
+    );
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'hand-written emitters still format at the dart_style ceiling '
+          'instead of sdkLanguageVersion(emittedSdkConstraint) '
+          '(lib/src/version.dart, issue #1353). Offenders:\n'
+          '${offenders.join('\n')}',
+    );
+  });
 }
