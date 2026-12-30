@@ -328,21 +328,24 @@ void main() {
     expect(rootSrc, contains('implements ZfaStoreAdapter<T>'));
     expect(rootSrc, contains('ZfaQuery<T> query'));
     expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
-    // the flush-failure reconcile is AWAITED before the notify so the
-    // watcher sees the reconciled mirror, not the pre-reconcile one; the
-    // notify is gated on the reconcile succeeding so a failed reconciliation
-    // never publishes the un-reconciled mirror as committed (#1912 fix).
-    expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
-    expect(rootSrc, contains('_notify();'));
-    // part: the private state base carrying the helpers, incl. the
-    // flush-failure reconcile; not a mixin over the root (that would be
-    // recursive).
+    // #2279: the emitted batch body snapshots the touched buckets before the
+    // per-row flush, restores them on failure, and reconciles EVERY touched
+    // bucket — not just the adapter's own type — so a failed multi-entity
+    // batch leaves mirror and durable at pre-batch state.
+    expect(rootSrc, contains('_snapshotTouchedDurable(value)'));
+    expect(rootSrc, contains('_restoreDurableSnapshot(snapshot)'));
+    expect(rootSrc, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
+    // the reconcile is a per-type loop over the touched buckets, in the part
+    // with the snapshot/undo helpers; not a mixin over the root.
     expect(partSrc, contains('part of'));
     expect(partSrc, contains('abstract class _PersistentStoreState'));
     expect(partSrc, isNot(contains('mixin _PersistentStoreQuerySync')));
     expect(partSrc, contains('_serialized'));
     expect(partSrc, contains('_reconcilePatch'));
     expect(partSrc, contains('_reconcileMirrorToDurable'));
+    expect(partSrc, contains('_reconcileBucketToDurable'));
+    expect(partSrc, contains('_snapshotTouchedDurable'));
+    expect(partSrc, contains('_restoreDurableSnapshot'));
     expect(partSrc, contains('_persist'));
     // the in-memory adapter is not split: a single file that still exposes query.
     final inMemory = factory.emitAdapter(
