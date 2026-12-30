@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/skew/pubspec_reader.dart';
 
 /// `ZfaPubspec` — the clean-room `pubspec.yaml` reader the skew contract
@@ -75,5 +76,23 @@ version: 8.0.0-dev.7
 
   test('a missing pubspec yields a reader with a null version', () {
     expect(ZfaPubspec.load(root.path).version, isNull);
+  });
+
+  // issue #2040: a YAML syntax error must fail closed with ZfaMisuseError
+  // (carrying a fix hint), never a raw YamlException.
+  test('a malformed pubspec throws ZfaMisuseError with a fix hint', () {
+    final dir = Directory('${root.path}/pkg')..createSync(recursive: true);
+    File('${dir.path}/pubspec.yaml').writeAsStringSync('name: p\nversion: [1, 2\n');
+
+    expect(
+      () => ZfaPubspec.load(dir.path),
+      throwsA(
+        isA<ZfaMisuseError>().having(
+          (e) => e.fixHint,
+          'fixHint',
+          isNotEmpty,
+        ),
+      ),
+    );
   });
 }

@@ -118,4 +118,84 @@ void main() {
     expect(config.packages, isEmpty);
     expect(config.rootOf('missing'), isNull);
   });
+
+  // issue #2040: a pub workspace member has no local package_config.json; its
+  // entries live at the workspace root. The reader must walk up to it.
+  test('a workspace member resolves packages from the ancestor workspace root', () {
+    final ws = Directory('${root.path}/ws')..createSync(recursive: true);
+    File('${ws.path}/pubspec.yaml').writeAsStringSync(
+      'name: ws\nworkspace:\n  - members/a\n  - members/b\n',
+    );
+    for (final m in ['a', 'b']) {
+      final member = Directory('${ws.path}/members/$m')
+        ..createSync(recursive: true);
+      File('${member.path}/pubspec.yaml').writeAsStringSync(
+        'name: $m\nresolution: workspace\n',
+      );
+    }
+    Directory('${ws.path}/.dart_tool').createSync(recursive: true);
+    File('${ws.path}/.dart_tool/package_config.json').writeAsStringSync(
+      jsonEncode({
+        'configVersion': 2,
+        'packages': [
+          {
+            'name': 'a',
+            'rootUri': 'file://${ws.path}/members/a',
+            'packageUri': 'lib/',
+          },
+          {
+            'name': 'b',
+            'rootUri': 'file://${ws.path}/members/b',
+            'packageUri': 'lib/',
+          },
+          {
+            'name': 'zorphy',
+            'rootUri': 'file://${ws.path}/zorphy',
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+    // The member deliberately has NO local .dart_tool/package_config.json.
+
+    final config = ZfaPackageConfig.load('${ws.path}/members/a');
+
+    expect(config.rootOf('a'), '${ws.path}/members/a');
+    expect(config.rootOf('b'), '${ws.path}/members/b');
+    expect(config.rootOf('zorphy'), '${ws.path}/zorphy');
+  });
+
+  test('a relative percent-encoded rootUri decodes', () {
+    final spaceDir = Directory('${root.path}/my pkg')..createSync(recursive: true);
+    writeConfig([
+      {'name': 'c', 'rootUri': '../my%20pkg', 'packageUri': 'lib/'},
+    ]);
+
+    final config = ZfaPackageConfig.load(root.path);
+
+    expect(config.rootOf('c'), spaceDir.path);
+  });
+
+  test('a corrupt package_config.json throws ZfaMisuseError, not FormatException',
+      () {
+    final dir = Directory('${root.path}/.dart_tool')
+      ..createSync(recursive: true);
+    File('${dir.path}/package_config.json').writeAsStringSync('{ not json');
+
+    expect(
+      () => ZfaPackageConfig.load(root.path),
+      throwsA(isA<ZfaMisuseError>()),
+    );
+  });
+
+  test('an entry with an empty rootUri fails closed with ZfaMisuseError', () {
+    writeConfig([
+      {'name': 'e', 'rootUri': '', 'packageUri': 'lib/'},
+    ]);
+
+    expect(
+      () => ZfaPackageConfig.load(root.path),
+      throwsA(isA<ZfaMisuseError>()),
+    );
+  });
 }

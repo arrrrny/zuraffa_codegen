@@ -326,4 +326,20 @@ void main() {
 
     expect(second, first);
   });
+
+  // issue #2040: _surfaceFloor must reuse the guarded ZfaPubspec reader, so an
+  // unparseable surface_floor is skipped (null floor) instead of surfacing the
+  // raw Version.parse FormatException.
+  test('a malformed surface_floor is skipped, not a raw FormatException', () {
+    writePackageRaw(
+      'zuraffa_core',
+      'name: zuraffa_core\nversion: 8.0.0-dev.1\nsurface_floor: not-a-version\n',
+    );
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+  });
 }
