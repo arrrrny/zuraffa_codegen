@@ -5,6 +5,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/ast/type_reference_names.dart';
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/factories/store_binding_factory.dart';
 import '../../core/builder/shared/entity_key.dart';
@@ -267,20 +268,12 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     };
   }
 
-  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-  /// The type identifiers [type] names (`ZfaMoney?`, `Map<String, Money>`).
-  static Set<String> _typeIdentifiers(String type) => {
-    for (final match in _typeName.allMatches(type))
-      if (_isTypeName(match.group(0)!)) match.group(0)!,
-  };
-
-  /// Whether [name] is a type identifier: Dart type names are capitalized,
-  /// so `int`, `bool` and `dynamic` never enter the resolution request.
-  static bool _isTypeName(String name) {
-    final code = name.codeUnitAt(0);
-    return code >= 0x41 && code <= 0x5A;
-  }
+  /// The type identifiers [type] names (`ZfaMoney?`, `Map<String, Money>`),
+  /// extracted with the analyzer ([TypeReferenceNames]) so a `$Entity` archetype
+  /// or `_Private` type in the key is kept and `dart:core` built-ins and type
+  /// parameters are not pulled into the resolution request.
+  Set<String> _typeIdentifiers(String type) =>
+      TypeReferenceNames.extract(type, knownType: entities.toSet());
 
   /// The `package:zuraffa` symbols the registration reaches besides
   /// `ZfaContainer`: the mechanism's adapter, the rows driver a durable one

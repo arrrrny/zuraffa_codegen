@@ -32,9 +32,9 @@ void main() {
     _write(
       app,
       'lib/src/domain/entities/archetype/archetype.dart',
-      'abstract class \$Archetype {}\n'
-          'class Thing {}\n',
+      'abstract class \$Archetype {}\n',
     );
+    _write(app, 'lib/src/domain/entities/thing/thing.dart', 'class Thing {}\n');
   });
 
   tearDown(() {
@@ -50,9 +50,12 @@ void main() {
       root: app.path,
     );
     final plan = await plugin.plan(GenerationContext.create(root: app.path));
-    final contract = plan.operations.firstWhere(
-      (op) => op.path == 'lib/src/domain/repositories/thing_repository.dart',
-    ).content!;
+    final contract = plan.operations
+        .firstWhere(
+          (op) =>
+              op.path == 'lib/src/domain/repositories/thing_repository.dart',
+        )
+        .content!;
     expect(
       contract,
       contains(
