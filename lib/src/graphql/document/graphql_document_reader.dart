@@ -16,6 +16,27 @@ final class _DocumentReader {
   final List<_Token> _tokens;
   int _index = 0;
 
+  /// The recursion budget (issue 2292): nesting deeper than this throws a
+  /// bounded [FormatException] instead of overflowing the stack.
+  static const int _maxNestingDepth = 64;
+  int _depth = 0;
+
+  /// Runs [body] one nesting level deeper, throwing a bounded
+  /// [FormatException] past [_maxNestingDepth].
+  T _descend<T>(T Function() body) {
+    if (++_depth > _maxNestingDepth) {
+      throw FormatException(
+        'Maximum nesting depth of $_maxNestingDepth exceeded '
+        '(line ${_peek.line})',
+      );
+    }
+    try {
+      return body();
+    } finally {
+      _depth--;
+    }
+  }
+
   GraphqlDocument parse() {
     final operations = <GraphqlOperationNode>[];
     final fragments = <String, GraphqlFragmentNode>{};
@@ -112,7 +133,7 @@ final class _DocumentReader {
   String _parseTypeText() {
     if (_checkPunctuation('[')) {
       _advance();
-      final inner = _parseTypeText();
+      final inner = _descend(_parseTypeText);
       _expectPunctuation(']');
       final list = '[$inner]';
       if (_checkPunctuation('!')) {
@@ -165,13 +186,13 @@ final class _DocumentReader {
         _skipDirectives();
         return GraphqlInlineFragmentNode(
           onType: onType,
-          selection: _parseSelectionSet(),
+          selection: _descend(_parseSelectionSet),
         );
       }
       if (_checkPunctuation('{')) {
         return GraphqlInlineFragmentNode(
           onType: '',
-          selection: _parseSelectionSet(),
+          selection: _descend(_parseSelectionSet),
         );
       }
       return GraphqlFragmentSpreadNode(_expectName());
@@ -196,7 +217,9 @@ final class _DocumentReader {
       _expectPunctuation(')');
     }
     final directives = _skipDirectives();
-    final selection = _checkPunctuation('{') ? _parseSelectionSet() : null;
+    final selection = _checkPunctuation('{')
+        ? _descend(_parseSelectionSet)
+        : null;
     return GraphqlFieldNode(
       name: name,
       alias: alias,
@@ -231,7 +254,7 @@ final class _DocumentReader {
         _advance();
         final values = <String>[];
         while (!_checkPunctuation(']')) {
-          values.add(_parseValue());
+          values.add(_descend(_parseValue));
         }
         _expectPunctuation(']');
         return '[${values.join(', ')}]';
@@ -241,7 +264,7 @@ final class _DocumentReader {
         while (!_checkPunctuation('}')) {
           final key = _expectName();
           _expectPunctuation(':');
-          values.add('$key: ${_parseValue()}');
+          values.add('$key: ${_descend(_parseValue)}');
         }
         _expectPunctuation('}');
         return '{${values.join(', ')}}';
@@ -274,7 +297,7 @@ final class _DocumentReader {
   }
 
   static String _quote(String value) =>
-      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"').replaceAll('\n', r'\n').replaceAll('\r', r'\r').replaceAll('\t', r'\t')}"';
 
   bool get _atEnd => _peek.kind == _TokenKind.eof;
 
@@ -311,6 +334,14 @@ final class _DocumentReader {
 }
 
 /// Splits [source] into tokens, dropping whitespace, commas and comments.
+///
+/// A number token is validated against the GraphQL number grammar (Spec
+/// §2.5) and a malformed literal (`-`, `1..2`, `1.`, `1e`, `01`, …) throws a
+/// [FormatException] instead of being accepted as a number.
+final _graphQLNumber = RegExp(
+  r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$',
+);
+
 List<_Token> _tokenize(String source) {
   final tokens = <_Token>[];
   var index = 0;
@@ -337,8 +368,17 @@ List<_Token> _tokenize(String source) {
       continue;
     }
     if (source.startsWith('"""', index)) {
-      final end = source.indexOf('"""', index + 3);
-      if (end < 0) {
+      // Scan for the closing delimiter without stopping at a `\"""`: a
+      // triple quote preceded by a backslash is content, not the terminator
+      // (GraphQL spec §2.9.4).
+      var end = index + 3;
+      while (end < source.length) {
+        if (source.startsWith('"""', end) && source[end - 1] != r'\') {
+          break;
+        }
+        end += 1;
+      }
+      if (end >= source.length) {
         throw GraphqlDocumentError('Unterminated block string (line $line)');
       }
       final raw = source.substring(index + 3, end);
@@ -372,7 +412,11 @@ List<_Token> _tokenize(String source) {
           RegExp(r'[0-9.eE+-]').hasMatch(source[cursor])) {
         cursor += 1;
       }
-      add(_TokenKind.number, source.substring(index, cursor), line);
+      final value = source.substring(index, cursor);
+      if (!_graphQLNumber.hasMatch(value)) {
+        throw FormatException('Invalid number literal "$value" (line $line)');
+      }
+      add(_TokenKind.number, value, line);
       index = cursor;
       continue;
     }
