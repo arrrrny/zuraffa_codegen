@@ -106,13 +106,6 @@ abstract final class CodeBuilderFactory {
   /// attach are dropped and every emitted app-level file is an uncompilable
   /// fragment.
   ///
-  /// Fragments are wrapped in a [Library] first, so the allocator sees every
-  /// reference and the file carries the `import` directives its symbols need
-  /// (zuraffa_codegen#121). The emitter uses a real [Allocator] rather than
-  /// [Allocator.none]; without it the `url`-bearing references the factories
-  /// attach are dropped and every emitted app-level file is an uncompilable
-  /// fragment.
-  ///
   /// A [Library] that *also* declares an unprefixed `import` for a URI the
   /// allocator already emits — a hand-written directive left over from before
   /// imports were allocated — would emit that URI twice (`duplicate_import`).
