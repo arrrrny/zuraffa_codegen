@@ -162,12 +162,16 @@ abstract final class EntityFieldResolver {
 
   static ZorphyArchetype? _archetypeOf(ClassDeclaration decl) {
     for (final annotation in decl.metadata) {
-      final name = annotation.name.name;
-      final archetype = _archetypes[name];
+      final archetype = _archetypes[_simpleName(annotation.name)];
       if (archetype != null) return archetype;
     }
     return null;
   }
+
+  /// The simple name of an annotation's constructor, dropping any import
+  /// prefix — `@z.ZorphyEntity()` reads as `ZorphyEntity`.
+  static String _simpleName(Identifier name) =>
+      name is PrefixedIdentifier ? name.identifier.name : name.name;
 
   /// The principal-key field names, in declaration order.
   ///
@@ -209,7 +213,7 @@ abstract final class EntityFieldResolver {
   /// The expression bound to named argument [label] on the archetype annotation.
   static Expression? _namedArg(ClassDeclaration decl, String label) {
     for (final annotation in decl.metadata) {
-      if (!_archetypes.containsKey(annotation.name.name)) continue;
+      if (!_archetypes.containsKey(_simpleName(annotation.name))) continue;
       final arguments = annotation.arguments?.arguments;
       if (arguments == null) continue;
       for (final argument in arguments) {
@@ -273,14 +277,45 @@ abstract final class EntityFieldResolver {
   /// initializer's explicit type arguments. Handles both the `const`-keyword
   /// form (`InstanceCreationExpression`) and the idiomatic const-less form
   /// (`MethodInvocation`, e.g. `ZorphyField<User, String>(...)`).
+  ///
+  /// Returns `null` unless the member really declares a `ZorphyField`: any
+  /// other static 2-type-argument field in a `<Entity>Fields` class
+  /// (`MapEntry<String, int>`, a tuple, a domain helper) is not a value the
+  /// entity declares and must not be emitted as a [ResolvedField].
   static String? _fieldValueType(
     TypeAnnotation? declared,
     Expression? initializer,
   ) {
+    if (!_isZorphyField(declared, initializer)) return null;
     final fromDeclared = _secondTypeArg(declared);
     if (fromDeclared != null) return fromDeclared;
     return _secondTypeArgFromList(_typeArgumentsOf(initializer));
   }
+
+  /// Whether the member's declared type or initializer constructs a
+  /// `ZorphyField`, optionally import-prefixed (`z.ZorphyField<…>`).
+  static bool _isZorphyField(
+    TypeAnnotation? declared,
+    Expression? initializer,
+  ) {
+    if (declared is NamedType) {
+      return _isZorphyFieldName(declared.name.lexeme);
+    }
+    return switch (initializer) {
+      InstanceCreationExpression(:final constructorName) => _isZorphyFieldName(
+        constructorName.type.name.lexeme,
+      ),
+      MethodInvocation(:final methodName) => _isZorphyFieldName(
+        methodName.name,
+      ),
+      _ => false,
+    };
+  }
+
+  /// Whether [name] denotes `ZorphyField`, allowing an import prefix
+  /// (`z.ZorphyField`).
+  static bool _isZorphyFieldName(String name) =>
+      name == 'ZorphyField' || name.endsWith('.ZorphyField');
 
   static TypeArgumentList? _typeArgumentsOf(Expression? initializer) {
     if (initializer is InstanceCreationExpression) {

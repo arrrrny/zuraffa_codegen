@@ -250,12 +250,15 @@ class User {
       );
     });
 
-    test('addMethod refuses syntactically invalid methodSource via parseStrict', () {
-      expect(
-        () => AstModifier.addMethod('class A {}', 'A', 'void ( ) {}'),
-        throwsA(isA<FileParserException>()),
-      );
-    });
+    test(
+      'addMethod refuses syntactically invalid methodSource via parseStrict',
+      () {
+        expect(
+          () => AstModifier.addMethod('class A {}', 'A', 'void ( ) {}'),
+          throwsA(isA<FileParserException>()),
+        );
+      },
+    );
 
     test('indents every non-empty line of a multi-line member, blank lines stay blank', () {
       const source = 'class A {\n  void a() {}\n}\n';
