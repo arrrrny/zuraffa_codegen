@@ -1,7 +1,7 @@
 # The published archive is selected by THIS file instead of `.gitignore`
 # whenever it exists (dart.dev/tools/pub/publishing), so it carries every
 # exclusion `.gitignore` has — taking over the selection must not re-include
-# scratch output into the archive.
+scratch output into the archive.
 
 # Mirror of .gitignore (keep the two in sync):
 .dart_tool/
@@ -19,3 +19,22 @@ mutation-ratchet-survivors.md
 
 mutation-test-report/
 .zread/
+
+# Internal dev/CI artifacts: tracked by git (so .gitignore must NOT ignore
+# them) but not shipped in the pub.dev archive (issue #2196). These are EXTRA
+# rules beyond the .gitignore mirror above — .pubignore contains all of
+# .gitignore, it is not equal to it.
+test/
+testing_emit_fixtures/
+scripts/
+specs/
+tool/
+mutation-weights.txt
+mutation-scope*.xml
+mutation-scope-exempt.txt
+AGENTS.md
+EXAMPLE_PLAN.md
+PUBLISH.md
+api.txt
+coverage-floor.txt
+dart_test.yaml
