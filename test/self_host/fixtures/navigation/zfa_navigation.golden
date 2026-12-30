@@ -575,6 +575,17 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     Map<String, String> queryParameters = const <String, String>{},
     required ZfaContext context,
   }) {
+    if (windowId != 'main' || tabId != null || profileId != null) {
+      return Future<Result<void, AppFailure>>.value(
+        Result<void, AppFailure>.err(
+          AppFailure.policyDenied(
+            message:
+                'single-window ZfaRouterDelegate cannot scope navigation to '
+                'windowId=$windowId, tabId=$tabId, profileId=$profileId',
+          ),
+        ),
+      );
+    }
     return goNamed(
       name,
       pathParameters: pathParameters,
