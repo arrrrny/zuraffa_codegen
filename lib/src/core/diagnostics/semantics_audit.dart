@@ -86,7 +86,7 @@ abstract final class SemanticsAudit {
   ///
   /// [registeredContractIds] is the set of `contractId`s the skin vocabulary
   /// authority has registered (a `@ZfaWidgetComponent(contractId: ...)`
-  /// custom widget). A [UiNodeKind.custom] node passes ZFA008 exactly when its
+  /// custom widget). A [UiNodeKind.custom] node passes ZFA_A11Y_LABEL exactly when its
   /// [UiNode.contractId] is in that set; an unregistered custom widget is an
   /// unknown widget and fails (issue #70).
   static List<ZfaDiagnostic> audit(

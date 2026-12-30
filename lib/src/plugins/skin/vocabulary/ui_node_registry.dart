@@ -58,7 +58,7 @@ class UiNodeRegistry {
   /// Every indexed contract, in insertion order.
   List<UiNodeContract> get nodes => _byId.values.toList(growable: false);
 
-  /// The registered `contractId`s as a set — the lookup the ZFA008 audit
+  /// The registered `contractId`s as a set — the lookup the ZFA_A11Y_LABEL audit
   /// consults to decide whether a custom widget is known (issue #70). The set
   /// carries no ordering contract; the audit only tests membership.
   Set<String> get registeredContractIds => _byId.keys.toSet();
@@ -67,7 +67,7 @@ class UiNodeRegistry {
   ///
   /// This is the registration hook a `@ZfaWidgetComponent(contractId: ...)`
   /// custom widget lands through: a skin registers the contract once, and every
-  /// [UiNode] of [UiNodeKind.custom] that names it then passes ZFA008.
+  /// [UiNode] of [UiNodeKind.custom] that names it then passes ZFA_A11Y_LABEL.
   void register(UiNodeContract node) => _add(node);
 
   void _add(UiNodeContract node) {
