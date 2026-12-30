@@ -164,7 +164,7 @@ final class ZuraffaFlutterPackageEmitter {
       // `zfa self-host emit` runs that build in the target. The parts are build
       // output — never emitter-emitted, never hand-written.
       '  build_runner: ^2.16.1',
-      '  zorphy: ^3.11.6',
+      '  zorphy: $packageZorphyConstraint',
       // Issue 2001: the flutter_test-based WidgetTester backend lives in
       // `lib/src/testing/` — restored from the dev.66 re-emit that moved it
       // under test/ and dropped the public export — so it is a production
@@ -211,10 +211,13 @@ final class ZuraffaFlutterPackageEmitter {
     final declared = VersionConstraint.parse(
       manifest.zorphyAnnotationConstraint,
     );
-    const floor = '^3.11.6';
-    final floorConstraint = VersionConstraint.parse(floor);
+    final floorConstraint = VersionConstraint.parse(
+      packageZorphyAnnotationConstraint,
+    );
     final intersection = declared.intersect(floorConstraint);
-    if (intersection == floorConstraint) return floor;
+    if (intersection == floorConstraint) {
+      return packageZorphyAnnotationConstraint;
+    }
     final selected = intersection == declared || intersection.isEmpty
         ? manifest.zorphyAnnotationConstraint
         : intersection.toString();
