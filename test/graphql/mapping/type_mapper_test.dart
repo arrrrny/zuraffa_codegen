@@ -291,6 +291,24 @@ void main() {
     test('enumValue escapes a leading underscore instead of stripping it', () {
       expect(TypeMapper.enumValue('_private'), r'private$');
     });
+
+    test('enumValue escapes the enum-member collision set', () {
+      // The generated enum declares these members/fields (implicit `Enum`
+      // members plus the emitter's own `wire`/`toWire`/`fromWire`), so a bare
+      // colliding word would not resolve — it must be escaped with `$`, like
+      // the reserved and leading-underscore cases.
+      expect(TypeMapper.enumValue('VALUES'), isNot('values'));
+      expect(TypeMapper.enumValue('VALUES'), endsWith(r'$'));
+      expect(TypeMapper.enumValue('wire'), r'wire$');
+      expect(TypeMapper.enumValue('INDEX'), isNot('index'));
+      expect(TypeMapper.enumValue('INDEX'), endsWith(r'$'));
+      expect(TypeMapper.enumValue('name'), r'name$');
+      expect(TypeMapper.enumValue('FROM_WIRE'), r'fromWire$');
+      expect(TypeMapper.enumValue('TO_WIRE'), r'toWire$');
+      // Non-colliding values still camelCase unchanged (no over-escaping).
+      expect(TypeMapper.enumValue('USD'), 'usd');
+      expect(TypeMapper.enumValue('SHIPPING_DELAY'), 'shippingDelay');
+    });
   });
 
   group(

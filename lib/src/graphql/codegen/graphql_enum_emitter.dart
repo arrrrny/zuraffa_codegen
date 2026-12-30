@@ -132,19 +132,13 @@ class GraphqlEnumEmitter {
   static bool _collides(String name) => _reservedConstantNames.contains(name);
 
   static const Set<String> _reservedConstantNames = {
-    // the enum's own members, declared in `emit`
-    'wire',
-    'fromWire',
-    'toWire',
+    // The universal implicit-`Enum` + codec-member names, shared with
+    // `DartTypeNamer.enumConstantCollisions` so `TypeMapper.enumValue` and
+    // this emitter cannot disagree on the collision set.
+    ...DartTypeNamer.enumConstantCollisions,
+    // This emitter's own generated map field. A member can never equal it (a
+    // leading `_` would be escaped), kept here so the emitter's set is unchanged.
     '_byWire',
-    // implicit Enum members
-    'values',
-    'index',
-    'name',
-    'hashCode',
-    'toString',
-    'noSuchMethod',
-    'runtimeType',
   };
 
   static List<_EnumMember> _members(List<String> wireValues) {

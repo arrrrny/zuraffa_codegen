@@ -175,9 +175,15 @@ class TypeMapper {
           parts.first +
           parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
     }
-    // Escape a leading underscore rather than silently stripping it, and a
-    // Dart-reserved result, with the documented `$` suffix.
-    if (graphQLValue.startsWith('_') || DartTypeNamer.isReserved(dartName)) {
+    // Escape a leading underscore rather than silently stripping it, a
+    // Dart-reserved result, or a name that collides with a generated enum
+    // member/field (implicit `Enum` members plus the emitter's `wire`,
+    // `toWire`/`fromWire`) — the shared `DartTypeNamer.enumConstantCollisions`
+    // set, so `enumValue` and `GraphqlEnumEmitter` cannot disagree — with the
+    // documented `$` suffix.
+    if (graphQLValue.startsWith('_') ||
+        DartTypeNamer.isReserved(dartName) ||
+        DartTypeNamer.enumConstantCollisions.contains(dartName)) {
       return '$dartName\$';
     }
     return dartName;
