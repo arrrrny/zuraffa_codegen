@@ -325,11 +325,11 @@ test('onUnauthorized fires once between the 401 and the retry authorize',
 ''';
 
 /// The #2129 bug reproduction, executed against the emitted transport: a
-  /// non-primitive key round-trips when decodeKey is supplied; a decodeKey
-  /// that answers null or throws becomes a typed sync.pull.key failure (never
-  /// a raw throw); omitting decodeKey keeps the `key is K` behavior in both
-  /// directions (a String key still pulls, a Map key still fails).
-  const String _decodeKeySuite = r'''
+/// non-primitive key round-trips when decodeKey is supplied; a decodeKey
+/// that answers null or throws becomes a typed sync.pull.key failure (never
+/// a raw throw); omitting decodeKey keeps the `key is K` behavior in both
+/// directions (a String key still pulls, a Map key still fails).
+const String _decodeKeySuite = r'''
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -775,21 +775,18 @@ void main() {
   // that answers null or throws becomes a typed sync.pull.key failure (never
   // a raw throw); omitting decodeKey keeps the `key is K` behavior in both
   // directions (a String key still pulls, a Map key still fails).
-  test(
-    'the emitted transport honours decodeKey and keeps the default key behavior',
-    () async {
-      final result = await _runEmittedSuite(
-        'decode_key_test.dart',
-        _decodeKeySuite,
-      );
-      expect(
-        result.exitCode,
-        0,
-        reason:
-            'the emitted transport must decode keys through decodeKey and '
-            'preserve the default key is K behavior\n'
-            '${result.stdout}\n${result.stderr}',
-      );
-    },
-  );
+  test('the emitted transport honours decodeKey and keeps the default key behavior', () async {
+    final result = await _runEmittedSuite(
+      'decode_key_test.dart',
+      _decodeKeySuite,
+    );
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'the emitted transport must decode keys through decodeKey and '
+          'preserve the default key is K behavior\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
 }
