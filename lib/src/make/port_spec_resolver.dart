@@ -211,26 +211,73 @@ final class _PortScope {
 
   /// Resolves [name], written with the optional [prefix], as seen from the
   /// library at [from].
+  ///
+  /// A name is visible from [from] when [from] declares or exports it, or when
+  /// one of [from]'s direct imports declares or exports it. An export chain is
+  /// followed transitively (a barrel), with a cycle guard and the directive's
+  /// show/hide filtering; imports themselves are never followed transitively —
+  /// a name is visible through an import only because that imported library
+  /// declares or exports it.
   _TypeShape? resolve(String name, String? prefix, {required String from}) {
-    final units = unitsAt(from);
-    for (final unit in units) {
-      final shape = _shapeNamed(unit, name, from);
-      if (shape != null) return shape;
-    }
-    for (final unit in units) {
+    final own = _resolveVisible(name, from, <String>{from});
+    if (own != null) return own;
+    for (final unit in unitsAt(from)) {
       for (final directive in unit.directives.whereType<ImportDirective>()) {
         if (directive.prefix?.name != prefix) continue;
         final uri = directive.uri.stringValue;
         if (uri == null) continue;
         final target = _pathOf(uri, from);
         if (target == null || !File(target).existsSync()) continue;
-        for (final imported in unitsAt(target)) {
-          final shape = _shapeNamed(imported, name, target);
-          if (shape != null) return shape;
-        }
+        final shape = _resolveVisible(name, target, <String>{target});
+        if (shape != null) return shape;
       }
     }
     return null;
+  }
+
+  /// Resolves [name] as visible from the library at [path]: its declarations
+  /// first, then the libraries its exports reach (transitively through
+  /// `export` directives, honoring show/hide and guarded against cycles).
+  /// Imports are not followed here — visibility through an import comes from
+  /// the imported library itself, never from a chain of imports.
+  _TypeShape? _resolveVisible(String name, String path, Set<String> visited) {
+    for (final unit in unitsAt(path)) {
+      final shape = _shapeNamed(unit, name, path);
+      if (shape != null) return shape;
+    }
+    for (final unit in unitsAt(path)) {
+      for (final directive in unit.directives.whereType<ExportDirective>()) {
+        final uri = directive.uri.stringValue;
+        if (uri == null) continue;
+        final target = _pathOf(uri, path);
+        if (target == null || !File(target).existsSync()) continue;
+        if (!_isExported(directive, name)) continue;
+        if (!visited.add(target)) continue; // cycle guard
+        final shape = _resolveVisible(name, target, visited);
+        if (shape != null) return shape;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the export at [directive] re-exposes [name] unqualified, honoring
+  /// its `show`/`hide` combinators. A prefixed export (`export 'x.dart' as p;`)
+  /// exposes the name only as `p.<name>` and is left to the import path, which
+  /// resolves prefixed references directly.
+  bool _isExported(ExportDirective directive, String name) {
+    for (final combinator in directive.combinators) {
+      switch (combinator) {
+        case ShowCombinator():
+          if (!combinator.shownNames.map((n) => n.name).contains(name)) {
+            return false;
+          }
+        case HideCombinator():
+          if (combinator.hiddenNames.map((n) => n.name).contains(name)) {
+            return false;
+          }
+      }
+    }
+    return true;
   }
 
   String? _pathOf(String uri, String from) {
@@ -361,6 +408,9 @@ List<PortMemberSpec>? _membersOf(_TypeShape declaration, _PortScope scope) {
 List<PortMemberSpec> _ownMembersOf(List<ClassMember> members) {
   final specs = <PortMemberSpec>[];
   for (final member in members) {
+    // An operator (`operator []`) is not a regular method: emitting it as one
+    // produces an invalid fake declaration, so it is left out of the contract.
+    if (member is MethodDeclaration && member.isOperator) continue;
     if (member is MethodDeclaration) {
       final name = member.name.lexeme;
       if (member.isStatic || _isPrivate(name)) continue;
@@ -439,29 +489,57 @@ List<PortParameterSpec> _parametersOf(FormalParameterList? list) {
   return parameters;
 }
 
-/// The declared type of [parameter], read from the source before its name.
+/// The declared type of [parameter], read from the AST rather than sliced
+/// out of the source text.
 ///
-/// Slicing before the name token keeps function-typed parameters
-/// (`void Function(int) callback`) whole, which `parameter.type` alone does
-/// not express; the modifiers `code_builder` renders itself (`required`,
-/// `covariant`, `final`, `const`, `var`) are stripped from the slice.
+/// The AST node carries the type itself, so an annotation (`@deprecated`) or
+/// a modifier (`required`) around the parameter never leaks into the result,
+/// and a function-typed parameter keeps its full `Function` type. A
+/// `DefaultFormalParameter` is unwrapped to the parameter it defaults and a
+/// `FunctionTypedFormalParameter` contributes its function type directly.
 String? _typeOf(FormalParameter parameter) {
+  final type = parameter.type;
+  if (type == null) return null;
+  final typeSource = type.toSource();
+  // A function-typed parameter written in declaration style
+  // (`void onProgress(int count)`) is parsed by the analyzer as a plain
+  // `void` type with the function's parameter list trailing the name; the
+  // type node alone drops that list, so rebuild the function type from the
+  // declaration. A plain parameter never has a list trailing its name.
+  if (!typeSource.contains('Function') && _hasTrailingParamList(parameter)) {
+    return _functionTypeFromDeclaration(parameter);
+  }
+  return typeSource;
+}
+
+/// Whether the parameter source continues past the name with a parameter list
+/// — the declaration-style function-type shape `void onProgress(int count)`.
+bool _hasTrailingParamList(FormalParameter parameter) {
   final name = parameter.name;
-  if (name == null) return null;
-  final source = parameter.toSource();
-  final end = name.offset - parameter.offset;
-  if (end <= 0 || end > source.length) return null;
-  var type = source.substring(0, end).trim();
-  for (final modifier in const [
-    'required ',
-    'covariant ',
-    'final ',
-    'const ',
-    'var ',
-  ]) {
-    while (type.startsWith(modifier)) {
-      type = type.substring(modifier.length).trimLeft();
+  if (name == null) return false;
+  final after = parameter.toSource().substring(
+    name.offset - parameter.offset + name.length,
+  );
+  return after.trimLeft().startsWith('(');
+}
+
+/// Rebuilds the function type of a declaration-style parameter
+/// (`void onProgress(int count)` → `void Function(int)`) by parsing the
+/// source as a function declaration and reading its return type and parameter
+/// types.
+String _functionTypeFromDeclaration(FormalParameter parameter) {
+  final unit = FileParser.parseString('${parameter.toSource()} {}');
+  for (final declaration in unit.declarations) {
+    if (declaration is FunctionDeclaration) {
+      final returnType = declaration.returnType?.toSource() ?? 'void';
+      final parameters = [
+        for (final parameter
+            in declaration.functionExpression.parameters?.parameters ??
+                const <FormalParameter>[])
+          parameter.type?.toSource() ?? 'dynamic',
+      ];
+      return '$returnType Function(${parameters.join(', ')})';
     }
   }
-  return type.isEmpty ? null : type;
+  return parameter.type?.toSource() ?? 'void';
 }
