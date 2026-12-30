@@ -342,6 +342,21 @@ class TypeImportResolver {
     return p.normalize(p.join(from, uri));
   }
 
+  /// Whether [path] exists inside the session filesystem.
+  ///
+  /// A hosted package resolves through `package_config.json` into the pub
+  /// cache, outside a rooted [DefaultFileSystem]: the root confinement refuses
+  /// it with a [ZfaMisuseError] (#2033). Such a library is not session-local,
+  /// so it is read as declaring nothing this resolver can see rather than
+  /// aborting the whole emission.
+  bool _existsInSession(String path) {
+    try {
+      return fileSystem.existsSync(path);
+    } on ZfaMisuseError {
+      return false;
+    }
+  }
+
   /// The file a `package:` URI names, via the nearest `package_config.json`.
   String? _packagePath(Uri uri, String from) {
     final segments = uri.pathSegments;
@@ -379,7 +394,7 @@ class TypeImportResolver {
       final candidate = p.normalize(
         p.join(dir, '.dart_tool', 'package_config.json'),
       );
-      if (fileSystem.existsSync(candidate)) return candidate;
+      if (_existsInSession(candidate)) return candidate;
       // A relative path bottoms out at '.', an absolute one at its root:
       // `dirname` is then its own input, so one check ends both.
       final parent = p.dirname(dir);
@@ -406,7 +421,7 @@ class TypeImportResolver {
   /// re-exports and parts.
   bool _declares(String path, String name, Set<String> visited, int depth) {
     if (depth > _maxDepth || !visited.add(path)) return false;
-    if (!fileSystem.existsSync(path)) return false;
+    if (!_existsInSession(path)) return false;
     final unit = _units[path] ??= FileParser.parseString(
       fileSystem.readSync(path),
     );
