@@ -135,6 +135,27 @@ void main() {
       );
     });
 
+    test('issue #1940: emitted transports carry no stale workaround or '
+        'lint-suppression ignore', () {
+      // zuraffa_core#577/#584 made `addCancelListener` public, so the emitted
+      // link transports need neither the stale `@internal` workaround comment
+      // nor the `// ignore: invalid_use_of_internal_member` suppression
+      // (ZFA014).
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      for (final op in ops) {
+        expect(
+          op.content,
+          isNot(contains('// ignore')),
+          reason: '${op.path} emits a lint-suppression ignore (ZFA014)',
+        );
+        expect(
+          op.content,
+          isNot(contains('is `@internal`')),
+          reason: '${op.path} carries the stale addCancelListener workaround',
+        );
+      }
+    });
+
     test('emission is byte-deterministic', () {
       const factory = LinkFactory();
       final first = factory.emit(coreVersion: '8.0.0-dev.5');
@@ -268,10 +289,6 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
           onError: controller.addError,
           onDone: finish,
         );
-        // The kernel exposes no public detachable cancellation registration
-        // yet (`addCancelListener` is `@internal`); without it a short-lived
-        // link would leave a callback on the long-lived context token.
-        // ignore: invalid_use_of_internal_member
         detachCancelListener = _context.cancellation.addCancelListener(finish);
       },
       onPause: () => subscription.pause(),
@@ -362,10 +379,6 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
           onError: controller.addError,
           onDone: finish,
         );
-        // The kernel exposes no public detachable cancellation registration
-        // yet (`addCancelListener` is `@internal`); without it a short-lived
-        // link would leave a callback on the long-lived context token.
-        // ignore: invalid_use_of_internal_member
         detachCancelListener = _context.cancellation.addCancelListener(finish);
       },
       onPause: () => subscription.pause(),

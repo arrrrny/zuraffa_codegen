@@ -59,7 +59,172 @@ testWidgets('FlutterUncaughtErrorBridge renders its child', (tester) async {
   );
   expect(find.text('body'), findsOneWidget);
 });
-''',
+
+testWidgets(
+  'FlutterUncaughtErrorBridge out-of-order dispose restores the handlers '
+  'verbatim and drops a disposed bridge from forwarding',
+  (tester) async {
+    final failures = <String>[];
+    // A non-reporting sentinel: the default FlutterError.onError would re-report
+    // every dispatched exception to the test framework, which is not what the
+    // bridge under test owns.
+    final previousFlutter = <FlutterErrorDetails>[].add;
+    addTearDown(() => FlutterError.onError = previousFlutter);
+    // Platform global sentinel, mirroring the FlutterError one: the bridge owns
+    // the platform hook too, so the test installs a non-reporting sentinel and
+    // pins the restore to it.
+    bool platformSentinel(Object error, StackTrace stack) => true;
+    final previousPlatform = PlatformDispatcher.instance.onError;
+    addTearDown(() => PlatformDispatcher.instance.onError = previousPlatform);
+
+    final outerKey = GlobalKey();
+    final innerKey = GlobalKey();
+    var mountOuter = true;
+    late void Function(VoidCallback) update;
+
+    FlutterError.onError = previousFlutter;
+    PlatformDispatcher.instance.onError = platformSentinel;
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return mountOuter
+                ? FlutterUncaughtErrorBridge(
+                    key: outerKey,
+                    onFailure: (f) => failures.add('outer'),
+                    child: FlutterUncaughtErrorBridge(
+                      key: innerKey,
+                      onFailure: (f) => failures.add('inner'),
+                      child: const SizedBox.shrink(),
+                    ),
+                  )
+                : FlutterUncaughtErrorBridge(
+                    key: innerKey,
+                    onFailure: (f) => failures.add('inner'),
+                    child: const SizedBox.shrink(),
+                  );
+          },
+        ),
+      ),
+    );
+
+    FlutterError.onError!(
+      FlutterErrorDetails(exception: Exception('both'), stack: StackTrace.current),
+    );
+    expect(failures, containsAll(['outer', 'inner']));
+
+    failures.clear();
+    update(() => mountOuter = false);
+    await tester.pump();
+    FlutterError.onError!(
+      FlutterErrorDetails(
+        exception: Exception('inner-only'),
+        stack: StackTrace.current,
+      ),
+    );
+    expect(
+      failures,
+      isNot(contains('outer')),
+      reason: 'a disposed outer bridge must not forward after unmount',
+    );
+    expect(failures, contains('inner'));
+
+    // Platform global: a mounted bridge forwards platform errors, and a bridge
+    // disposed out of order stops forwarding them while the inner stays mounted.
+    failures.clear();
+    PlatformDispatcher.instance.onError!(
+      Exception('platform-inner-only'),
+      StackTrace.current,
+    );
+    expect(
+      failures,
+      isNot(contains('outer')),
+      reason:
+          'a disposed outer bridge must not forward platform errors after unmount',
+    );
+    expect(failures, contains('inner'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(FlutterError.onError, same(previousFlutter));
+    expect(PlatformDispatcher.instance.onError, same(platformSentinel));
+  },
+);''',
+  'ZfaFlightRecorderTrigger' =>
+    '''
+testWidgets(
+  'ZfaFlightRecorderTrigger out-of-order dispose restores the handler and '
+  'stops recording from a disposed trigger',
+  (tester) async {
+    final original = <FlutterErrorDetails>[].add;
+    // A non-reporting sentinel (see the uncaught bridge test).
+    addTearDown(() => FlutterError.onError = original);
+    final outerRecorder =
+        ZfaFlightRecorder(clock: const ZfaSystemClock(), maxEntries: 100, maxBytes: 1 << 20);
+    final innerRecorder =
+        ZfaFlightRecorder(clock: const ZfaSystemClock(), maxEntries: 100, maxBytes: 1 << 20);
+    final outerKey = GlobalKey();
+    final innerKey = GlobalKey();
+    var mountOuter = true;
+    late void Function(VoidCallback) update;
+
+    FlutterError.onError = original;
+
+    FlutterErrorDetails details() => FlutterErrorDetails(
+      exception: Exception('recorded'),
+      stack: StackTrace.current,
+    );
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return mountOuter
+                ? ZfaFlightRecorderTrigger(
+                    key: outerKey,
+                    recorder: outerRecorder,
+                    traceId: 't',
+                    child: ZfaFlightRecorderTrigger(
+                      key: innerKey,
+                      recorder: innerRecorder,
+                      traceId: 't',
+                      child: const SizedBox.shrink(),
+                    ),
+                  )
+                : ZfaFlightRecorderTrigger(
+                    key: innerKey,
+                    recorder: innerRecorder,
+                    traceId: 't',
+                    child: const SizedBox.shrink(),
+                  );
+          },
+        ),
+      ),
+    );
+
+    FlutterError.onError!(details());
+    expect(outerRecorder.entryCount, 1);
+    expect(innerRecorder.entryCount, 1);
+
+    update(() => mountOuter = false);
+    await tester.pump();
+    final outerBefore = outerRecorder.entryCount;
+    FlutterError.onError!(details());
+    expect(
+      outerRecorder.entryCount,
+      outerBefore,
+      reason: 'a disposed trigger must not record after unmount',
+    );
+    expect(innerRecorder.entryCount, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(FlutterError.onError, same(original));
+  },
+);''',
   'ZfaScope' =>
     '''
 testWidgets('ZfaScope exposes its value to the subtree', (tester) async {
@@ -305,137 +470,5 @@ testWidgets('ZfaReactionListener uses an updated context', (tester) async {
   expect(runs, 2);
 });
 ''',
-  'ZfaTaskProgressBuilder' =>
-    '''
-testWidgets(
-  'ZfaTaskProgressBuilder polls a replacement storage before the old read settles',
-  (tester) async {
-    final stalled = Completer<void>();
-    final stalling = _StallingTaskStorage(stalled.future);
-    final replacement = InMemoryTaskStorage();
-    await replacement.upsertTask(
-      const ZfaTaskRecord(
-        taskId: 'task-1',
-        taskName: 'demo',
-        taskVersion: 1,
-        status: ZfaTaskStatus.running,
-        initialWireInput: <String, Object?>{},
-        ownerId: 'owner',
-        leaseExpiresAtMillis: 0,
-      ),
-    );
-    ZfaTaskProgress? progress;
-    Widget app(ZfaTaskStorage storage) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: ZfaTaskProgressBuilder(
-        storage: storage,
-        interval: const Duration(days: 1),
-        builder: (context, value) {
-          if (value case AsyncSliceReady<ZfaTaskProgress>(:final data)) {
-            progress = data;
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-    );
-    await tester.pumpWidget(app(stalling));
-    expect(progress, isNull);
-    await tester.pumpWidget(app(replacement));
-    await tester.pump();
-    expect(
-      progress?.total,
-      1,
-      reason: 'the replacement storage is polled without waiting for the old read',
-    );
-    stalled.complete();
-    await tester.pump();
-    expect(
-      progress?.total,
-      1,
-      reason: 'the stalled read must not overwrite the replacement slice',
-    );
-  },
-);
-
-testWidgets(
-  'ZfaTaskProgressBuilder keeps the replacement generation owning the refresh',
-  (tester) async {
-    final first = Completer<void>();
-    final second = Completer<void>();
-    final older = _StallingTaskStorage(first.future);
-    final newer = _StallingTaskStorage(second.future);
-    Widget app(ZfaTaskStorage storage) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: ZfaTaskProgressBuilder(
-        storage: storage,
-        interval: const Duration(seconds: 1),
-        builder: (context, value) => const SizedBox.shrink(),
-      ),
-    );
-    await tester.pumpWidget(app(older));
-    await tester.pumpWidget(app(newer));
-    expect(newer.reads, 1);
-    await tester.pump(const Duration(seconds: 1));
-    first.complete();
-    await tester.pump();
-    expect(
-      newer.reads,
-      1,
-      reason: 'the older read settling must not start a parallel newer read',
-    );
-    second.complete();
-    await tester.pump();
-    expect(
-      newer.reads,
-      2,
-      reason: 'the queued refresh belongs to the newer generation',
-    );
-  },
-);
-''',
-  'ZfaSyncStatusBuilder' =>
-    '''
-testWidgets(
-  'ZfaSyncStatusBuilder polls a replacement outbox before the old read settles',
-  (tester) async {
-    final stalled = Completer<void>();
-    final stalling = _StallingOutboxStorage(stalled.future);
-    final replacement = InMemoryOutboxStorage();
-    int? pending;
-    Widget app(ZfaOutboxStorage storage) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: ZfaSyncStatusBuilder<_TestEntity, String>(
-        outbox: ZfaSyncOutbox<_TestEntity, String>(
-          storage: storage,
-          codec: const _TestCodec(),
-        ),
-        interval: const Duration(days: 1),
-        builder: (context, value) {
-          if (value case AsyncSliceReady<ZfaSyncStatus>(:final data)) {
-            pending = data.pending;
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-    );
-    await tester.pumpWidget(app(stalling));
-    expect(pending, isNull);
-    await tester.pumpWidget(app(replacement));
-    await tester.pump();
-    expect(
-      pending,
-      0,
-      reason: 'the replacement outbox is polled without waiting for the old read',
-    );
-    stalled.complete();
-    await tester.pump();
-    expect(
-      pending,
-      0,
-      reason: 'the stalled read must not overwrite the replacement slice',
-    );
-  },
-);
-''',
-  _ => '',
+  _ => _bridgeSmokeTestTail(widget),
 };

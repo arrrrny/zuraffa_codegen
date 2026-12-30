@@ -219,12 +219,14 @@ EOF
     exit 1
   fi
 
+  # Resolve the consumer before generating: the emitters gate kernel-version
+  # behaviour (zorphy_annotation re-export, barrel split) on the resolved
+  # zuraffa_core in pubspec.lock, so a generator run before pub get sees no
+  # lock and conservatively keeps imports the resolved kernel makes redundant.
+  # The lock must exist before the first make or every generated file carries
+  # the redundant `zorphy_annotation` import and analyze --fatal-infos fails
+  # on it (#2021).
   step "pub get: $fixture"
-  # Before make: the emitter drops the redundant `zorphy_annotation` import
-  # only when the consumer's locked zuraffa_core version is readable
-  # (kernelReexportsZorphyAnnotation), which needs pubspec.lock — so the lock
-  # must exist before the first make or every generated file carries the
-  # redundant import and analyze --fatal-infos fails on it (#2021).
   (cd "$consumer" && bounded dart pub get)
 
   step "make: $fixture (full feature/module/state/UI slices)"

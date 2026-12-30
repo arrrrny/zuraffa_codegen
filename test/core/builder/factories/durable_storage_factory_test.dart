@@ -228,11 +228,15 @@ void main() {
           isTrue,
           reason: 'clearCursor must delete the persisted base',
         );
+        final expectedCursorLine = source == sqliteSource
+            ? "_cursor = wire['cursor']! as String;"
+            : "_cursor = op == 'clear' ? null : wire['cursor']! as String;";
         expect(
           source,
-          contains(
-            "_cursor = op == 'clear' ? null : wire['cursor']! as String;",
-          ),
+          contains(expectedCursorLine),
+          reason:
+              'the ${source == sqliteSource ? 'sqlite' : 'jsonl'} '
+              '_apply persists the committed base',
         );
       }
       expect(

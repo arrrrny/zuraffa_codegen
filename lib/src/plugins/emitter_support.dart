@@ -30,11 +30,20 @@ const String generatedFileHeader =
 
 /// A single generated file: its repo-relative [path] and the [content] emitted
 /// from [spec], opening with [generatedFileHeader].
-FileOperation generatedFile({required String path, required Spec spec}) =>
-    FileOperation.create(
-      path: path,
-      content: '$generatedFileHeader\n\n${CodeBuilderFactory.emit(spec)}',
-    );
+///
+/// [coreVersion] is the consumer's pinned `zuraffa_core` version; when it
+/// re-exports the zorphy surface (dev.68+) the emission routes the annotation
+/// references to the umbrella barrel and drops the redundant direct import
+/// (zuraffa_codegen#2004). Null keeps the historical shape.
+FileOperation generatedFile({
+  required String path,
+  required Spec spec,
+  String? coreVersion,
+}) => FileOperation.create(
+  path: path,
+  content:
+      '$generatedFileHeader\n\n${CodeBuilderFactory.emit(spec, coreVersion: coreVersion)}',
+);
 
 /// A `final class <name>` with [fields], [methods] and [constructors] and no
 /// implicit constructor — the shape every emitted adapter shares.

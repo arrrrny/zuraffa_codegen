@@ -3,6 +3,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/graphql/codegen/graphql_operation_emitter.dart';
+import 'package:zuraffa_codegen/src/graphql/codegen/graphql_slice_generator.dart';
 import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
 import 'package:zuraffa_codegen/src/graphql/mapping/type_mapper.dart';
 import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
@@ -199,8 +200,10 @@ query GetProduct($id: ID!) {
     );
   });
 
-  test('a mutation carries its kind and a union field stays a raw map', () {
-    final code = emit(r'''
+  test(
+    'a mutation carries its kind and a union root is typed as the sealed union',
+    () {
+      final code = emit(r'''
 mutation AddItem($variantId: ID!, $quantity: Int!) {
   addItem(productVariantId: $variantId, quantity: $quantity) {
     ... on Order {
@@ -211,15 +214,62 @@ mutation AddItem($variantId: ID!, $quantity: Int!) {
 }
 ''');
 
-    expect(code, contains('kind: GraphqlOperationKind.mutation'));
-    expect(code, contains(r'abstract class $AddItemData'));
-    expect(code, contains('Object get addItem;'));
-    expect(
-      code,
-      isNot(contains(r'abstract class $AddItemDataAddItem')),
-      reason: 'a union member is decoded by the union root, not guessed here',
-    );
-  });
+      expect(code, contains('kind: GraphqlOperationKind.mutation'));
+      expect(code, contains(r'abstract class $AddItemData'));
+      // #1983: a mutation root whose GraphQL type is a union is typed as the
+      // emitted sealed union root (`AddItemResult`), not `Object`, so the DTO's
+      // fromWire decodes it through the union's `__typename` codec and the mock
+      // can seed it — no consumer cast.
+      expect(code, contains(r'AddItemResult get addItem;'));
+      expect(
+        code,
+        isNot(contains('Object get addItem;')),
+        reason: 'the union root must not be carried as a raw Object map',
+      );
+      expect(
+        code,
+        isNot(contains(r'abstract class $AddItemDataAddItem')),
+        reason: 'the union is a separate type, not a nested selection class',
+      );
+    },
+  );
+
+  test(
+    'a union-rooted mutation imports the sealed root and the slice emits it',
+    () {
+      final schema = SdlParser.parse(_sdl);
+      final document = GraphqlDocumentParser.parse(r'''
+mutation AddItem($variantId: ID!, $quantity: Int!) {
+  addItem(productVariantId: $variantId, quantity: $quantity) {
+    ... on Order {
+      id
+      code
+    }
+  }
+}
+''');
+      final files = GraphqlSliceGenerator(schema: schema).generate(
+        GraphqlSliceConfig(
+          typeNames: const {'AddItemResult', 'Order', 'ErrorResult'},
+          documents: [document],
+        ),
+      );
+      final byPath = {for (final file in files) file.path: file.content};
+
+      // The union library is generated and declares the sealed root spec.
+      expect(byPath.keys, contains('types/add_item_result.dart'));
+      expect(
+        byPath['types/add_item_result.dart'],
+        contains(r'abstract class $AddItemResult'),
+      );
+
+      // #1983: the operation is typed as the sealed root (not Object) and
+      // imports the union library, so the generated DTO decodes and seeds it.
+      final op = byPath['operations/add_item_operation.dart'];
+      expect(op, contains(r'AddItemResult get addItem;'));
+      expect(op, contains(r"import '../types/add_item_result.dart';"));
+    },
+  );
 
   test('variables declared non-null list map through the wrapper', () {
     final code = emit(r'''

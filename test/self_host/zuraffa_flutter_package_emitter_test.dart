@@ -231,6 +231,21 @@ void main() {
               'the facade is analyzed against package:flutter_lints, so the '
               'emitter owns declaring it',
         );
+        expect(
+          devDependencies.keys,
+          contains('material_ui'),
+          reason:
+              'issue #1940: only the emitted test/ suites import material_ui, '
+              'so it is a dev dependency',
+        );
+        expect(
+          dependencies.containsKey('material_ui'),
+          isFalse,
+          reason:
+              'material_ui is test-only: declaring it as a runtime dependency '
+              'pulls cupertino_ui, intl and flutter_localizations into every '
+              'consumer',
+        );
 
         final files = emitMap(manifest);
         final declared = <String>{
