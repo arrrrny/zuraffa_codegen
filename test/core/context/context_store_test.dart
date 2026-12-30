@@ -81,4 +81,76 @@ void main() {
     store.set('a', 2);
     expect(calls, 1);
   });
+
+  test('re-entrant removeListener inside a listener does not throw', () {
+    final store = ContextStore();
+    var calls = 0;
+    void victim() => calls++;
+
+    void first() {
+      calls++;
+      store.removeListener('key', victim);
+    }
+
+    store.addListener('key', first);
+    store.addListener('key', victim);
+    expect(() => store.set('key', 1), returnsNormally);
+    // The in-flight dispatch iterates a snapshot, so `victim` still fires once.
+    expect(calls, 2);
+  });
+
+  test('re-entrant addListener inside a listener does not throw', () {
+    final store = ContextStore();
+    var calls = 0;
+    void lateListener() => calls++;
+
+    void first() {
+      calls++;
+      store.addListener('key', lateListener);
+    }
+
+    store.addListener('key', first);
+    expect(() => store.set('key', 1), returnsNormally);
+    expect(calls, 1); // lateListener joins after this dispatch
+
+    store.set('key', 2); // next dispatch fires both
+    expect(calls, 3);
+  });
+
+  test('clear inside a listener for the same key does not throw', () {
+    final store = ContextStore();
+    var calls = 0;
+    void listener() {
+      calls++;
+      store.clear();
+    }
+
+    store.addListener('key', listener);
+    expect(() => store.set('key', 1), returnsNormally);
+    expect(calls, 1);
+  });
+
+  test('remove of an absent key does not fire its listeners', () {
+    final store = ContextStore();
+    var calls = 0;
+    store.addListener('key', () => calls++);
+    expect(store.has('key'), isFalse);
+
+    store.remove('key'); // never set — must not notify
+
+    expect(calls, 0);
+  });
+
+  test('set with an identical value does not fire listeners', () {
+    final store = ContextStore();
+    var calls = 0;
+    store.addListener('key', () => calls++);
+
+    store.set('key', 1);
+    expect(calls, 1);
+
+    store.set('key', 1); // same value — must not notify
+
+    expect(calls, 1);
+  });
 }
