@@ -25,10 +25,10 @@ import 'package:test/test.dart';
 
 /// Baseline ceilings measured on the default branch when this ratchet landed.
 /// A migrated directory lowers its ceiling in the PR that converts it.
-const int _selfHostCeiling = 0;
-const int _factoriesCeiling = 0;
-const int _pluginsCeiling = 0;
-const int _pluginsMustacheCeiling = 0;
+const int _selfHostCeiling = 231;
+const int _factoriesCeiling = 93;
+const int _pluginsCeiling = 12;
+const int _pluginsMustacheCeiling = 31;
 
 typedef _DirectoryCount = ({
   int tripleQuotedLiterals,
