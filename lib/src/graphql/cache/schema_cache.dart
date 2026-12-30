@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../core/errors/zfa_misuse_error.dart';
 import '../schema/schema_parser.dart';
 import '../sdl/sdl_printer.dart';
 import '../types/graphql_type.dart';
@@ -47,10 +48,21 @@ class CachedSchema {
 /// `<name>.schema.prev.json` so `zfa graphql diff <name>` can compare the
 /// two most recent versions (pull → mutate → re-pull → diff).
 class SchemaCache {
-  SchemaCache({required this.cacheDir});
+  SchemaCache({
+    required this.cacheDir,
+    this.requestTimeout = const Duration(seconds: 30),
+  });
 
   /// Cache root, e.g. `.zfa/graphql`.
   final String cacheDir;
+
+  /// Bound on one introspection HTTP request (headers + body) in the default
+  /// transport; defaults to 30s so a wedged endpoint cannot hang a pull forever.
+  final Duration requestTimeout;
+
+  /// Monotonic counter making each temp name unique per process, so concurrent
+  /// writes to the same artifact never collide on one fixed `.tmp` path.
+  int _tmpSeq = 0;
 
   String _dirJsonFor(String name) => '$cacheDir/$name/$name.schema.json';
   String _dirSdlFor(String name) => '$cacheDir/$name/$name.schema.graphql';
@@ -58,6 +70,19 @@ class SchemaCache {
       '$cacheDir/$name/$name.schema.prev.json';
   String _flatJsonFor(String name) => '$cacheDir/$name.schema.json';
   String _flatSdlFor(String name) => '$cacheDir/$name.schema.graphql';
+
+  /// Rejects a schema name that could escape the cache directory: only a
+  /// single path segment of `[A-Za-z0-9_-]` starting alphanumeric is safe.
+  void _validateSchemaName(String name) {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(name)) {
+      throw ZfaMisuseError(
+        "Schema name '$name' is not a safe cache directory name.",
+        fixHint:
+            'Use one path segment of [A-Za-z0-9_-] starting with an '
+            'alphanumeric character (no `/`, `..`, or leading punctuation).',
+      );
+    }
+  }
 
   /// Fetches a schema via introspection and persists both artifacts.
   ///
@@ -70,12 +95,22 @@ class SchemaCache {
     Map<String, String>? headers,
     IntrospectionTransport? transport,
   }) async {
+    _validateSchemaName(name);
     if (endpoint == null && transport == null) {
       throw SchemaCacheError(
         "Cannot pull schema '$name': provide --endpoint (or a transport).",
       );
     }
-    final client = IntrospectionClient(transport: transport ?? _httpTransport);
+    final client = IntrospectionClient(
+      transport:
+          transport ??
+          (endpoint, headers, query) => _httpTransport(
+            endpoint,
+            headers,
+            query,
+            requestTimeout: requestTimeout,
+          ),
+    );
     final data = await client.fetch(
       endpoint ?? Uri.parse('fixture://$name'),
       headers: headers,
@@ -85,14 +120,17 @@ class SchemaCache {
 
   /// Persists an already-fetched introspection result (envelope with
   /// `data.__schema`, or the bare data object) without any network access.
-  Future<CachedSchema> write(String name, Map<String, Object?> json) =>
-      _persist(name, json);
+  Future<CachedSchema> write(String name, Map<String, Object?> json) async {
+    _validateSchemaName(name);
+    return _persist(name, json);
+  }
 
   /// Reads the current cached schema for [name].
   ///
   /// Throws [SchemaCacheError] naming the expected file when the schema is
   /// not cached or the artifact is corrupt — never returns null on failure.
   Future<CachedSchema> read(String name) async {
+    _validateSchemaName(name);
     final jsonFile = File(_dirJsonFor(name));
     if (!await jsonFile.exists()) {
       final flat = File(_flatJsonFor(name));
@@ -109,6 +147,7 @@ class SchemaCache {
   /// Reads the previous version of [name]'s schema, or `null` when only one
   /// version has ever been pulled.
   Future<CachedSchema?> readPrevious(String name) async {
+    _validateSchemaName(name);
     final prevFile = File(_dirPrevJsonFor(name));
     if (!await prevFile.exists()) return null;
     return _loadFrom(prevFile, name);
@@ -116,6 +155,7 @@ class SchemaCache {
 
   /// Whether a current schema artifact exists for [name].
   Future<bool> hasSchema(String name) async {
+    _validateSchemaName(name);
     if (await File(_dirJsonFor(name)).exists()) return true;
     return File(_flatJsonFor(name)).exists();
   }
@@ -234,7 +274,7 @@ class SchemaCache {
 
   Future<void> _atomicWrite(File file, String content) async {
     await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
+    final tmp = File('${file.path}.$pid.${_tmpSeq++}.tmp');
     await tmp.writeAsString(content);
     await tmp.rename(file.path);
   }
@@ -244,18 +284,24 @@ class SchemaCache {
   /// an [endpoint] but no injected [transport] (the documented production
   /// path). The client never throws on a non-2xx — it returns the status and
   /// body for [IntrospectionClient] to classify into an actionable error.
+  /// [requestTimeout] bounds the header exchange and the body read separately,
+  /// so a wedged endpoint fails instead of hanging.
   static Future<IntrospectionResponse> _httpTransport(
     Uri endpoint,
     Map<String, String> headers,
-    String query,
-  ) async {
+    String query, {
+    Duration requestTimeout = const Duration(seconds: 30),
+  }) async {
     final client = HttpClient();
     try {
       final request = await client.postUrl(endpoint);
       headers.forEach(request.headers.set);
       request.add(utf8.encode(jsonEncode({'query': query})));
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response = await request.close().timeout(requestTimeout);
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(requestTimeout);
       return IntrospectionResponse(response.statusCode, body);
     } finally {
       client.close(force: true);

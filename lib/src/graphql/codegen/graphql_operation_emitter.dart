@@ -312,11 +312,17 @@ class GraphqlOperationEmitter {
 
   /// Flattens fragment spreads and inline fragments into the field list that
   /// applies to [type], merged by response key.
+  ///
+  /// [activeFragments] tracks the spreads currently being expanded so a cycle
+  /// (A spreads B, B spreads A) fails with a [FormatException] instead of
+  /// recursing until [StackOverflowError].
   static List<GraphqlFieldNode> _flattenFields(
     GraphQLType type,
     GraphqlSelectionSet selection,
-    Map<String, GraphqlFragmentNode> fragments,
-  ) {
+    Map<String, GraphqlFragmentNode> fragments, {
+    Set<String>? activeFragments,
+  }) {
+    final active = activeFragments ?? <String>{};
     final byKey = <String, GraphqlFieldNode>{};
     void collect(GraphqlSelectionSet set) {
       for (final node in set.selections) {
@@ -346,8 +352,13 @@ class GraphqlOperationEmitter {
                 "Fragment '${node.name}' is spread but never declared.",
               );
             }
+            if (active.contains(node.name)) {
+              throw FormatException('cyclic fragment spread: ${node.name}');
+            }
             if (_appliesTo(type, fragment.onType)) {
+              active.add(node.name);
               collect(fragment.selection);
+              active.remove(node.name);
             }
           case GraphqlInlineFragmentNode():
             if (node.onType.isEmpty || _appliesTo(type, node.onType)) {
