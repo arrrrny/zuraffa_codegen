@@ -277,10 +277,18 @@ void main() {
           'name: sample_app\n'
               'flutter:\n'
               '  assets:\n'
-              '    - assets/im' + r'$ag.png' + '\n',
+              '    - assets/im'
+              r'$ag.png'
+              '\n',
         )
-        ..seed('assets/im' + r'$ag.png', 'png');
-      final source = SkinPlugin().emitAppAssets(await SkinPlugin().scan(fileSystem));
+        ..seed(
+          'assets/im'
+              r'$ag.png',
+          'png',
+        );
+      final source = SkinPlugin().emitAppAssets(
+        await SkinPlugin().scan(fileSystem),
+      );
       expect(source, contains(r"'assets/im\$ag.png'"));
     });
   });

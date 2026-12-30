@@ -285,7 +285,9 @@ void main() {
       // literals. Real names are identifiers, but the emitter must escape any
       // dynamic name it interpolates into a literal, so a `$` is emitted
       // escaped (defense-in-depth for a non-identifier spec name).
-      const key = 'id' + r'$x'; // id$x
+      const key =
+          'id'
+          r'$x'; // id$x
       final content = emit(
         entities: [
           EntityTestTarget(

@@ -85,15 +85,20 @@ void main() {
       expect(plugin.name, isNotEmpty);
     });
 
-    test('escapes a dollar sign and a backslash in the package mode (issue #2149)', () {
-      // literalString(raw: false) left `$` and `\` unescaped in the emitted
-      // mode getter, so a mode carrying either interpolated or mis-escaped.
-      const tricky = 'mo' + r'$de\x'; // mo$de\x
-      final source = PackagePlugin(
-        package: const PackageSpec(name: 'ledger', mode: tricky),
-      ).emit();
-      expect(source, contains(r"'mo\$de\\x'"));
-      expect(parseString(content: source).errors, isEmpty);
-    });
+    test(
+      'escapes a dollar sign and a backslash in the package mode (issue #2149)',
+      () {
+        // literalString(raw: false) left `$` and `\` unescaped in the emitted
+        // mode getter, so a mode carrying either interpolated or mis-escaped.
+        const tricky =
+            'mo'
+            r'$de\x'; // mo$de\x
+        final source = PackagePlugin(
+          package: const PackageSpec(name: 'ledger', mode: tricky),
+        ).emit();
+        expect(source, contains(r"'mo\$de\\x'"));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
   });
 }

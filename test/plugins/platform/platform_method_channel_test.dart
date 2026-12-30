@@ -166,7 +166,9 @@ void main() {
         lifecycleType: 'TrickyLifecycleState',
         desktopLifecycle: 'TrickyDesktopLifecycle',
         desktopBridge: 'TrickyDesktopBridge',
-        channel: 'ch' + r'$nel\x', // ch$nel\x
+        channel:
+            'ch'
+            r'$nel\x', // ch$nel\x
       ),
     );
     expect(operation.content, contains(r"'ch\$nel\\x'"));

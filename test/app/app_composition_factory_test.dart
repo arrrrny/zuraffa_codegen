@@ -694,7 +694,9 @@ void main() {
           name: 'demo_app',
           persistence: StorePersistence.inMemory,
           capabilities: const [],
-          syncTransport: 'http' + r'$x', // http$x
+          syncTransport:
+              'http'
+              r'$x', // http$x
           cachePolicy: 'none',
           tasks: const [],
           routes: const [],

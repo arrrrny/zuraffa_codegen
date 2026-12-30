@@ -279,17 +279,22 @@ void main() {
     expect(emit([root, started, ended]), emit([root, started, ended]));
   });
 
-  test('escapes a dollar sign and a backslash in a discriminator (issue #2149)', () {
-    // literalString(raw: false) on the discriminator (line 205) left `$` and
-    // `\` unescaped in the emitted contract assertion.
-    const disc = 'k' + r'$nd\te'; // k$nd\te
-    const trickyRoot = IntentTestTarget(
-      name: 'Root',
-      root: 'Root',
-      discriminator: disc,
-    );
-    final content = emit([trickyRoot]);
-    expect(content, contains(r"'k\$nd\\te'"));
-    expect(parseString(content: content).errors, isEmpty);
-  });
+  test(
+    'escapes a dollar sign and a backslash in a discriminator (issue #2149)',
+    () {
+      // literalString(raw: false) on the discriminator (line 205) left `$` and
+      // `\` unescaped in the emitted contract assertion.
+      const disc =
+          'k'
+          r'$nd\te'; // k$nd\te
+      const trickyRoot = IntentTestTarget(
+        name: 'Root',
+        root: 'Root',
+        discriminator: disc,
+      );
+      final content = emit([trickyRoot]);
+      expect(content, contains(r"'k\$nd\\te'"));
+      expect(parseString(content: content).errors, isEmpty);
+    },
+  );
 }

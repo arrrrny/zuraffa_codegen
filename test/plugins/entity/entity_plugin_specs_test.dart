@@ -82,7 +82,9 @@ void main() {
       // literalString(raw: false) on the preset (line 111) left `$` and `\`
       // unescaped in the emitted @ZorphyMock(preset: ...). The preset is a seed
       // NAME string, not a symbol, so it must be escaped.
-      const preset = 'pr' + r'$ef\x'; // pr$ef\x
+      const preset =
+          'pr'
+          r'$ef\x'; // pr$ef\x
       final plugin = EntityPlugin(
         entities: [
           EntitySpec(
