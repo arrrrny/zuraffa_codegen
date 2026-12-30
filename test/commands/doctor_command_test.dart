@@ -137,11 +137,14 @@ void main() {
         final shadowDir = root.path;
         // A real global-activation shim: the remedy printed for it is pub's,
         // and a compiled binary gets a path remedy instead (issue #224 review).
-        File('$shadowDir/zfa').writeAsStringSync(
-          '#!/usr/bin/env sh\n'
-          '# Package: zuraffa\n'
-          '# Version: 7.6.1\n',
-        );
+        final shim = File('$shadowDir/zfa')
+          ..writeAsStringSync(
+            '#!/usr/bin/env sh\n'
+            '# Package: zuraffa\n'
+            '# Version: 7.6.1\n',
+          );
+        // A pub shim is executable; a non-executable `zfa` is not resolvable.
+        if (!Platform.isWindows) Process.runSync('chmod', ['+x', shim.path]);
         final shadow = PathShadow(
           environment: {'PATH': shadowDir},
           shadowedPackage: 'zuraffa',

@@ -309,11 +309,14 @@ void main() {
 
   group('the fix line is derived from the finding (issue #224 review)', () {
     test('a pub shim is cleared by deactivating its package', () async {
-      File(p.join(first.path, 'zfa')).writeAsStringSync(
-        '#!/usr/bin/env sh\n'
-        '# Package: zuraffa\n'
-        '# Version: 8.0.0-dev.1\n',
-      );
+      final shim = File(p.join(first.path, 'zfa'))
+        ..writeAsStringSync(
+          '#!/usr/bin/env sh\n'
+          '# Package: zuraffa\n'
+          '# Version: 8.0.0-dev.1\n',
+        );
+      // A pub shim is executable; a non-executable `zfa` is not resolvable.
+      if (!Platform.isWindows) Process.runSync('chmod', ['+x', shim.path]);
       final finding = await PathShadow(environment: {'PATH': first.path})
           .detect();
 

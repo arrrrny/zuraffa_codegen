@@ -80,11 +80,14 @@ void main() {
 
     /// A pub global-activation shim in [tmp] owned by [package] at [version].
     void plantShim(String package, String version) {
-      File(p.join(tmp.path, 'zfa')).writeAsStringSync(
-        '#!/usr/bin/env sh\n'
-        '# Package: $package\n'
-        '# Version: $version\n',
-      );
+      final shim = File(p.join(tmp.path, 'zfa'))
+        ..writeAsStringSync(
+          '#!/usr/bin/env sh\n'
+          '# Package: $package\n'
+          '# Version: $version\n',
+        );
+      // A pub shim is executable; a non-executable `zfa` is not resolvable.
+      if (!Platform.isWindows) Process.runSync('chmod', ['+x', shim.path]);
     }
 
     /// A shadow probe over [tmp] that would throw if it executed the shim.

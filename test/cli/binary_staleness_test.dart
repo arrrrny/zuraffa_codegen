@@ -111,22 +111,25 @@ void main() {
 
     test('findCheckout finds a zuraffa_codegen checkout', () {
       final repo = Directory('${tmp.path}/repo')..createSync();
-      File('${repo.path}/pubspec.yaml').writeAsStringSync('name: zuraffa_codegen\n');
+      File('${repo.path}/pubspec.yaml')
+          .writeAsStringSync('name: zuraffa_codegen\n');
       final nested = Directory('${repo.path}/lib/src/deep')
         ..createSync(recursive: true);
 
       expect(BinaryStaleness.findCheckout(nested.path), repo.path);
     });
 
-    test('findCheckout matches a quoted zuraffa_codegen name with a comment', () {
-      final repo = Directory('${tmp.path}/quoted')..createSync();
-      File('${repo.path}/pubspec.yaml').writeAsStringSync(
-        "name: 'zuraffa_codegen' # the codegen tool\n",
-      );
-      final nested = Directory('${repo.path}/lib')..createSync();
+    test(
+      'findCheckout matches a quoted zuraffa_codegen name with a comment',
+      () {
+        final repo = Directory('${tmp.path}/quoted')..createSync();
+        File('${repo.path}/pubspec.yaml')
+            .writeAsStringSync("name: 'zuraffa_codegen' # the codegen tool\n");
+        final nested = Directory('${repo.path}/lib')..createSync();
 
-      expect(BinaryStaleness.findCheckout(nested.path), repo.path);
-    });
+        expect(BinaryStaleness.findCheckout(nested.path), repo.path);
+      },
+    );
 
     test('findCheckout ignores a foreign pubspec and keeps walking', () {
       final repo = Directory('${tmp.path}/repo')..createSync();
