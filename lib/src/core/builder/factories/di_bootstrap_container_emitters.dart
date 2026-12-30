@@ -225,15 +225,23 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..types.add(_objectTypeParameter())
       ..returns = refer('T')
       ..docs.add('/// The service bound under [T], or a [ZfaMisuseError].')
-      ..body = const Code(
-        'final service = resolve<T>();\n'
-        'if (service == null) {\n'
-        '  throw ZfaMisuseError(\n'
-        "    'ZfaContainer has no \$T service registered',\n"
-        "    fixHint: 'Register it with ZfaContainer.register before resolving',\n"
-        '  );\n'
-        '}\n'
-        'return service;',
+      ..body = EmissionPatterns.requireService(
+        variable: 'service',
+        resolveExpression: InvokeExpression.newOf(
+          refer('resolve'),
+          const <Expression>[],
+          const <String, Expression>{},
+          [refer('T')],
+        ),
+        throwExpression: refer('ZfaMisuseError').call(
+          [literalString('ZfaContainer has no \$T service registered')],
+          {
+            'fixHint': literalString(
+              'Register it with ZfaContainer.register before resolving',
+            ),
+          },
+        ),
+        returnExpression: refer('service'),
       ),
   );
 
