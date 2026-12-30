@@ -72,8 +72,11 @@ void main() {
         'encodeInitialInputExpression',
         'decodeFinalOutputExpression',
       ]) {
-        expect(declared(name)?['type'], 'string',
-            reason: 'zfa_generate_usecase must declare "$name"');
+        expect(
+          declared(name)?['type'],
+          'string',
+          reason: 'zfa_generate_usecase must declare "$name"',
+        );
       }
       final phasesSpec = properties['phases']! as Map<String, Object?>;
       final phases =
@@ -87,8 +90,11 @@ void main() {
         'decodeOutputExpression',
         'encodeOutputExpression',
       ]) {
-        expect(phaseDeclared(name)?['type'], 'string',
-            reason: 'the phase schema must declare "$name"');
+        expect(
+          phaseDeclared(name)?['type'],
+          'string',
+          reason: 'the phase schema must declare "$name"',
+        );
       }
     });
   });

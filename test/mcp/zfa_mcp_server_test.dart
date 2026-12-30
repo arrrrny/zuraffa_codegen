@@ -709,66 +709,59 @@ void main() {
     );
 
     group('zfa_proof_check argument errors (#2177)', () {
-      test(
-        'a non-bool strict answers an isError result, not -32603',
-        () async {
-          final root = Directory.systemTemp.createTempSync('zfa_proof_strict_');
-          addTearDown(() => root.deleteSync(recursive: true));
-          final response = (await ZfaMcpServer(
-            workingDirectory: root,
-          ).handle({
-            'jsonrpc': '2.0',
-            'id': 40,
-            'method': 'tools/call',
-            'params': {
-              'name': 'zfa_proof_check',
-              'arguments': {'projectPath': root.path, 'strict': 'yes'},
-            },
-          }))!;
-          expect(
-            response.containsKey('error'),
-            isFalse,
-            reason: 'an ArgumentError must not escape as -32603',
-          );
-          final result = response['result'] as Map<String, Object?>;
-          expect(result['isError'], isTrue);
-          final text =
-              ((result['content'] as List).single as Map)['text'] as String;
-          expect(text, contains('invalid_arguments'));
-        },
-      );
+      test('a non-bool strict answers an isError result, not -32603', () async {
+        final root = Directory.systemTemp.createTempSync('zfa_proof_strict_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final response = (await ZfaMcpServer(workingDirectory: root).handle({
+          'jsonrpc': '2.0',
+          'id': 40,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zfa_proof_check',
+            'arguments': {'projectPath': root.path, 'strict': 'yes'},
+          },
+        }))!;
+        expect(
+          response.containsKey('error'),
+          isFalse,
+          reason: 'an ArgumentError must not escape as -32603',
+        );
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        expect(text, contains('invalid_arguments'));
+      });
     });
 
     group('TestCapability follows the server working directory (#2177)', () {
-      test(
-        'zfa_mutation_gate walks the working directory, not "."',
-        () async {
-          final work = Directory.systemTemp.createTempSync('zfa_mcp_cwd_');
-          addTearDown(() => work.deleteSync(recursive: true));
-          File('${work.path}/lib/src/zz_unpaired.dart')
-            ..createSync(recursive: true)
-            ..writeAsStringSync('void zz_unpaired() {}\n');
-          final response = (await ZfaMcpServer(
-            workingDirectory: work,
-          ).handle({
-            'jsonrpc': '2.0',
-            'id': 41,
-            'method': 'tools/call',
-            'params': {'name': 'zfa_mutation_gate', 'arguments': {}},
-          }))!;
-          final result = response['result'] as Map<String, Object?>;
-          expect(result['isError'], isFalse);
-          final decoded = jsonDecode(
-            ((result['content'] as List).single as Map)['text'] as String,
-          ) as Map<String, Object?>;
-          expect(decoded['pairingOk'], isFalse);
-          expect(
-            decoded['unpaired'],
-            anyElement(contains('zz_unpaired.dart')),
-            reason: 'the mutation gate must walk the working directory, not "."',
-          );
-        },
-      );
+      test('zfa_mutation_gate walks the working directory, not "."', () async {
+        final work = Directory.systemTemp.createTempSync('zfa_mcp_cwd_');
+        addTearDown(() => work.deleteSync(recursive: true));
+        File('${work.path}/lib/src/zz_unpaired.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void zz_unpaired() {}\n');
+        final response = (await ZfaMcpServer(workingDirectory: work).handle({
+          'jsonrpc': '2.0',
+          'id': 41,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zfa_mutation_gate',
+            'arguments': <String, Object?>{},
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isFalse);
+        final decoded = jsonDecode(
+          ((result['content'] as List).single as Map)['text'] as String,
+        ) as Map<String, Object?>;
+        expect(decoded['pairingOk'], isFalse);
+        expect(
+          decoded['unpaired'],
+          anyElement(contains('zz_unpaired.dart')),
+          reason: 'the mutation gate must walk the working directory, not "."',
+        );
+      });
     });
   });
 }
