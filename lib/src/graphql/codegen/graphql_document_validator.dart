@@ -218,6 +218,11 @@ final class GraphqlDocumentValidator {
         allowed.addAll(interfaces);
         _addUnionMembers(parentType.name, allowed);
       case GraphQLInterfaceType():
+        // An interface parent also allows any object that implements it (the
+        // GraphQL spec's PossibleTypeSpreads: `... on ConcreteObject` on an
+        // interface is legal when the object implements it — the vendure
+        // UrlEndpoint spreads `... on ProductUrlTemplate` on `UrlTemplate`).
+        allowed.addAll(_implementingObjects(parentType.name));
         _addUnionMembers(parentType.name, allowed);
       case _:
         break;
@@ -233,15 +238,26 @@ final class GraphqlDocumentValidator {
     }
   }
 
+  /// The object type names in the schema that implement [interfaceName].
+  Set<String> _implementingObjects(String interfaceName) {
+    return {
+      for (final type in schema.types.values)
+        if (type is GraphQLObjectType &&
+            type.interfaces.contains(interfaceName))
+          type.name,
+    };
+  }
+
   /// The members listed in an impossible-spread message: a union's members, or
   /// an object's implemented interfaces (unions it belongs to are reported via
   /// [AllowedSpreadTypes]'s parent itself for the message's purpose).
   String _spreadMembers(GraphQLType parentType) {
+    final implementers = _implementingObjects(parentType.name).join(', ');
     return switch (parentType) {
       GraphQLUnionType(:final possibleTypes) => possibleTypes.join(', '),
       GraphQLObjectType(:final interfaces) =>
         interfaces.isEmpty ? 'none' : interfaces.join(', '),
-      GraphQLInterfaceType() => 'none',
+      GraphQLInterfaceType() => implementers.isEmpty ? 'none' : implementers,
       _ => parentType.name,
     };
   }

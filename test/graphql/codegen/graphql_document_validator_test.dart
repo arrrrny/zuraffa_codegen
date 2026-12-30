@@ -177,6 +177,36 @@ void main() {
     );
   });
 
+  test('interface parent allows implementing object spread passes', () {
+    // UrlTemplate is an interface; ProductUrlTemplate implements it. Spreading
+    // the implementing object on the interface is valid GraphQL (PossibleTypeSpreads)
+    // — the vendure UrlEndpoint document does exactly this and must not be
+    // rejected.
+    final schema = SdlParser.parse('''
+      interface UrlTemplate {
+        template: String
+      }
+      type ProductUrlTemplate implements UrlTemplate {
+        template: String
+      }
+      type Query {
+        urlTemplate: UrlTemplate
+      }
+    ''');
+    final validator = GraphqlDocumentValidator(schema: schema);
+    validator.validate(
+      _doc('''
+      query Q {
+        urlTemplate {
+          ... on ProductUrlTemplate {
+            template
+          }
+        }
+      }
+    '''),
+    );
+  });
+
   test('all violations reported at once', () {
     final validator = GraphqlDocumentValidator(schema: _schema());
     final impossibleSpread = _doc('''
