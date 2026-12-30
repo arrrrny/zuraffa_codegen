@@ -60,6 +60,48 @@ void main() {
       expect(err.toString(), contains('no such feature directory'));
     });
 
+    test('verify --branch prints the ZfaMisuseError fixHint, not a generic '
+        'one', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'no-such-ref', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('does not resolve'));
+      expect(err.toString(), contains('pass a ref that exists'));
+      expect(
+        err.toString(),
+        isNot(contains('run `zfa help` to list commands')),
+        reason:
+            'the ZfaMisuseError hint must survive, not be replaced by the '
+            'generic CliUsageException line',
+      );
+    });
+
+    test('verify treats a feature directory named "branch" as the feature, '
+        'not branch mode', () async {
+      final ws = Directory.systemTemp.createTempSync('zfa-branch-named-');
+      addTearDown(() => ws.deleteSync(recursive: true));
+      Directory(p.join(ws.path, 'branch')).createSync(recursive: true);
+      Directory(p.join(ws.path, '.specify/memory')).createSync(recursive: true);
+
+      final code = await runner.run(
+        ['tdd', 'verify', 'branch', '-C', ws.path],
+        out: out,
+        err: err,
+      );
+
+      expect(err.toString(), isNot(contains('not inside a git repository')));
+      expect(out.toString(), isNot(contains('zfa tdd verify --branch')));
+      expect(code, ExitProtocol.failure);
+      expect(out.toString(), contains('BLOCKED'));
+    });
+
     test('an unknown tdd subcommand is a grammar error', () async {
       final code = await runner.run(['tdd', 'nope'], out: out, err: err);
 
@@ -370,6 +412,51 @@ void main() {
       expect(row, contains(testSha));
       expect(row.indexOf(libSha), lessThan(row.indexOf(testSha)));
     }, timeout: const Timeout(Duration(minutes: 10)));
+
+    test(
+      'the legacy tdd_verify binary exits 0 on passWithGaps, not 1',
+      () async {
+        // Regression: bin/tdd_verify.dart mapped every non-pass verdict to
+        // failure, so passWithGaps exited 1 while `zfa tdd verify` (same
+        // mapping as the CLI) exited 0. The fixture has no git history, so
+        // every row classifies LIKELY and the audit returns PASS_WITH_GAPS
+        // with no HIGH findings.
+        final ws = Directory.systemTemp.createTempSync(
+          'zfa-legacy-tdd-verify-',
+        );
+        addTearDown(() => ws.deleteSync(recursive: true));
+        _copyTree(
+          Directory(p.join('test', 'fixtures')),
+          p.join(ws.path, 'test', 'fixtures'),
+        );
+        _copyTree(
+          Directory(p.join('test', 'fixtures', '.specify')),
+          p.join(ws.path, '.specify'),
+        );
+        final featureDir = p.join(
+          ws.path,
+          'test',
+          'fixtures',
+          'sample-feature',
+        );
+
+        final entrypoint = await ZfaExecutable.ensureCompiled(
+          p.absolute(p.join(p.current, 'bin', 'tdd_verify.dart')),
+          sourceRoot: p.current,
+          compileTimeout: const Duration(minutes: 8),
+        );
+        final result = await Process.run(
+          entrypoint,
+          [featureDir, 'quick'],
+          workingDirectory: ws.path,
+          environment: {kZfaAllowJitEnv: ''},
+        );
+
+        expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+        expect(result.stdout as String, contains('PASS_WITH_GAPS'));
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
   });
 }
 
@@ -413,3 +500,17 @@ class _QuietStaleness extends BinaryStaleness {
 }
 
 BinaryStaleness quietStaleness() => _QuietStaleness();
+
+void _copyTree(Directory src, String dest) {
+  for (final e in src.listSync(recursive: true)) {
+    final rel = p.relative(e.path, from: src.path);
+    final target = p.join(dest, rel);
+    if (e is Directory) {
+      Directory(target).createSync(recursive: true);
+    } else if (e is File) {
+      File(target)
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(e.readAsStringSync());
+    }
+  }
+}
