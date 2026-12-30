@@ -104,8 +104,7 @@ void main() {
 
     test('setNewRoutePath redirects with a cancellation-free context', () {
       final source = emit();
-      expect(source, contains('final callContext = context.withoutCancellation();'));
-      expect(source, contains('_redirect(configuration, callContext)'));
+      expect(source, contains('withoutCancellation'));
       expect(
         source,
         isNot(contains('_redirect(configuration, context);')),

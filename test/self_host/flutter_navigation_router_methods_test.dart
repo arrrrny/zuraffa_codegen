@@ -10,7 +10,7 @@ void main() {
 
   /// Emits a delegate-shaped class carrying the router methods, so the
   /// emitted bodies can be asserted on.
-  String _emit() => CodeBuilderFactory.emit(
+  String emitDelegate() => CodeBuilderFactory.emit(
     navLibrary(
       [
         Directive.import('dart:async'),
@@ -65,42 +65,51 @@ void main() {
     });
 
     test('selectTabGuarded redirects with a cancellation-free context', () {
-      final source = _emit();
+      final source = emitDelegate();
       expect(
-        source,
-        contains(
-          "_redirect(_resolve('\$location\$query').state, "
-          'context.withoutCancellation())',
-        ),
+        RegExp(
+          r"_redirect\(\s*_resolve\('\$location\$query'\)\.state,\s*"
+          r'context\.withoutCancellation\(\),?\s*\)',
+        ).hasMatch(source),
+        isTrue,
+        reason: 'the redirect must pass a cancellation-free context (#2108)',
       );
       expect(
-        source,
-        isNot(contains("_redirect(_resolve('\$location\$query').state, context);")),
+        RegExp(
+          r"_redirect\(\s*_resolve\('\$location\$query'\)\.state,\s*"
+          r'context\s*\)',
+        ).hasMatch(source),
+        isFalse,
         reason: 'the boot-time context must not be reused after it can abort (#2108)',
       );
     });
 
     test('selectTabGuarded collapses a tab guard redirect to a mounted shell', () {
-      final source = _emit();
-      expect(source, contains('final shell = _shellOf(redirectedState);'));
+      final source = emitDelegate();
       expect(
-        source,
-        contains('indexWhere((entry) => _shellOf(entry.state) == shell)'),
-      );
-      expect(source, contains('_stack.removeRange(existing + 1, _stack.length);'));
-      expect(
-        source,
-        contains(
-          '_stack[existing] = _StackEntry(_stack[existing].id, redirectedState);',
-        ),
+        RegExp(
+          r'final shell = _shellOf\(redirectedState\);\s*'
+          r'if \(shell != null\) \{\s*'
+          r'final existing = _stack\.indexWhere\(\s*'
+          r'\(entry\) => _shellOf\(entry\.state\) == shell,\s*\)\s*;\s*'
+          r'if \(existing >= 0\) \{\s*'
+          r'_stack\.removeRange\(existing \+ 1, _stack\.length\);\s*'
+          r'_stack\[existing\] = _StackEntry\(_stack\[existing\]\.id, '
+          r'redirectedState\);\s*'
+          r'_notify\(\);\s*'
+          r'return;',
+        ).hasMatch(source),
+        isTrue,
+        reason: 'a tab guard must collapse to the mounted shell, not stack a duplicate (#2108)',
       );
       // the plain replace remains as the fallback when no shell is mounted
       expect(
-        source,
-        contains(
-          '_stack[_stack.length - 1] = '
-          '_StackEntry(_stack.last.id, redirectedState);',
-        ),
+        RegExp(
+          r'_stack\[_stack\.length - 1\] = '
+          r'_StackEntry\(_stack\.last\.id, redirectedState\);\s*',
+        ).hasMatch(source),
+        isTrue,
+        reason: 'the plain replace must remain as the no-shell fallback',
       );
     });
 
