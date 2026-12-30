@@ -357,7 +357,7 @@ plugins:
       expect(contract.pluginId, 'zfa.forms');
     });
 
-    test('rejects an oversized stdout line instead of buffering it', () async {
+    test('rejects an oversized stdout line after buffering it', () async {
       final manager = _FakeProcessManager();
       final oversized = 'x' * (5 * 1024 * 1024);
       manager.onWrite = (request) async {

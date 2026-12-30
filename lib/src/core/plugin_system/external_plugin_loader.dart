@@ -227,7 +227,11 @@ class _StdioPluginTransport implements PluginTransport {
   int _nextId = 1;
 
   /// The largest stdout line accepted before it is refused as malformed.
-  static const int _maxStdoutLineBytes = 4 * 1024 * 1024;
+  ///
+  /// The cap counts UTF-16 characters of the fully buffered line: the line
+  /// splitter materializes the whole line before this check runs, so the bound
+  /// applies after buffering and limits what is parsed, not peak memory.
+  static const int _maxStdoutLineCharacters = 4 * 1024 * 1024;
 
   /// How long a reply still in the pipe waits after the process exit before
   /// the exit counts as a premature answer, so a reply flushed just before
@@ -288,14 +292,14 @@ class _StdioPluginTransport implements PluginTransport {
     final subscription = lines.listen(
       (line) {
         if (done.isCompleted) return;
-        if (line.length > _maxStdoutLineBytes) {
+        if (line.length > _maxStdoutLineCharacters) {
           done.completeError(
             ZfaMisuseError(
               'plugin "$method" reply line is ${line.length} characters, '
-              'over the $_maxStdoutLineBytes-character cap',
+              'over the $_maxStdoutLineCharacters-character cap',
               fixHint:
                   'keep the plugin\'s JSON-RPC replies under '
-                  '$_maxStdoutLineBytes characters per line',
+                  '$_maxStdoutLineCharacters characters per line',
             ),
           );
           return;
