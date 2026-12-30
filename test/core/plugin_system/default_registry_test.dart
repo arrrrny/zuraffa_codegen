@@ -36,8 +36,24 @@ void main() {
           'skin',
           'theme',
           'tui',
+          'dda.durable',
         ]),
       );
+    });
+
+    test('registers the dda.durable emitter wired by `make` (issue #2203)', () {
+      final registry = zfaDefaultRegistry();
+      final plugin = registry.getById('dda.durable');
+      expect(
+        plugin,
+        isNotNull,
+        reason: 'dda.durable is wired in pluginFromStep but omitted from '
+            'zfaDefaultRegistry, hiding it from the catalog and the runner',
+      );
+      expect(plugin!.id, 'dda.durable');
+      // It provides and depends on no capabilities, so registering it never
+      // shadows an exclusive capability and never blocks the catalog.
+      expect(plugin.provides, isEmpty);
     });
 
     test('registers several providers of the shared ui capability', () {
