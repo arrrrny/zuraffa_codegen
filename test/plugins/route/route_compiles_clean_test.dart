@@ -308,9 +308,107 @@ void main() {
           'facade and navigation engine:\n${analyze.stdout}',
     );
   }, timeout: toolchainTimeout);
+
+  test('the emitted route/route_params/route_args for a scalar route compile '
+      'as siblings with a concrete schema (issues #2154: dollar-prefixed spec, '
+      'route_params import, strict fromState)', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from '
+        'package_config.json',
+      );
+      return;
+    }
+    final temp = Directory.systemTemp.createTempSync('zcg_route_emitted_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final lib = Directory('${temp.path}/lib')..createSync();
+
+    File('${temp.path}/pubspec.yaml').writeAsStringSync(
+      'name: zcg_route_emitted\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+
+    // A route with an int query scalar: exercises the $-prefixed abstract
+    // spec, the _routeArg parser, the strict fromState, and the route ->
+    // route_params sibling import, compiled together with the concrete
+    // sibling zorphy generates into the part.
+    const route = RouteSpec(
+      className: 'ProductDetailView',
+      path: '/products/:id',
+      pathParameters: {'id': 'String'},
+      queryParameters: {'tab': 'int'},
+    );
+    final plugin = RoutePlugin();
+    // Target the dev.68 umbrella surface: from dev.72 the umbrella hides
+    // zorphy_annotation.Field and the root imports the annotation package
+    // directly (an unrelated #1988 nuance that would trip --fatal-infos here).
+    // The #2154 semantic content (the $-spec, the _routeArg parser, the strict
+    // fromState, the route_params sibling import, the concrete sibling) is
+    // identical across that boundary; the version gating itself is covered by
+    // the #1988 unit tests.
+    File('${lib.path}/product_detail_route_params.zfa.dart')
+        .writeAsStringSync(plugin.emitRouteParams(route));
+    File('${lib.path}/product_detail_route.zfa.dart')
+        .writeAsStringSync(plugin.emitRoute(route, stem: 'product_detail'));
+    File('${lib.path}/product_detail_route_args.zfa.dart').writeAsStringSync(
+      plugin.emitRouteArgs(
+        route,
+        stem: 'product_detail',
+        coreVersion: '8.0.0-dev.68',
+      ),
+    );
+    // The concrete sibling zorphy generates into the part; it extends the
+    // $-prefixed abstract and provides the fromWire the abstract's fromState
+    // decodes through — a non-$ abstract would collide with this class name.
+    File(
+      '${lib.path}/product_detail_route_args.zfa.zorphy.dart',
+    ).writeAsStringSync(
+      "part of 'product_detail_route_args.zfa.dart';\n"
+      '\n'
+      'class ProductDetailViewArgs extends \$ProductDetailViewArgs {\n'
+      '  ProductDetailViewArgs({required super.id, required super.tab});\n'
+      '\n'
+      '  static ProductDetailViewArgs fromWire(Map<String, Object?> json) =>\n'
+      '      ProductDetailViewArgs(\n'
+      "        id: json['id']! as String,\n"
+      "        tab: json['tab']! as int,\n"
+      '      );\n'
+      '}\n',
+    );
+
+    final get = await Process.run(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: temp.path);
+    expect(
+      get.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+    final ana = await Process.run(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+      'lib',
+    ], workingDirectory: temp.path);
+    expect(
+      ana.exitCode,
+      0,
+      reason:
+          'the emitted route/route_params/route_args do not compile as '
+          'siblings with a concrete schema:\n${ana.stdout}\n${ana.stderr}',
+    );
+  }, timeout: toolchainTimeout);
 }
 
-/// A route that exercises every argument the emitter passes to `ZfaRoute`.
 const _spec = RouteSpec(
   className: 'ProductDetailView',
   path: '/products/:id',
