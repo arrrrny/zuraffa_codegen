@@ -269,21 +269,27 @@ int _criteriaCovered(List<Behavior> behaviors, String featureDir) {
 
 // --- remediation tasks -------------------------------------------------------
 
-/// [tasks] with any `## TDD remediation` section removed: the heading through
-/// the next line-start `## ` heading (or EOF), along with the blank line(s)
-/// before it. Everything else is preserved byte-for-byte.
+/// [tasks] with any `## TDD remediation` section removed: every heading
+/// through the next line-start `## ` heading (or EOF), along with the blank
+/// line(s) before it, looping so a pre-duplicated file — left by the old
+/// appending code, the exact bug this PR fixes — loses all of them. Everything
+/// else is preserved byte-for-byte.
 String _withoutRemediationSection(String tasks) {
   const heading = '## TDD remediation';
-  final start = tasks.indexOf(heading);
-  if (start < 0) return tasks;
-  var beginning = start;
-  while (beginning > 0 && tasks[beginning - 1] == '\n') {
-    beginning--;
+  var out = tasks;
+  while (true) {
+    final start = out.indexOf(heading);
+    if (start < 0) break;
+    var beginning = start;
+    while (beginning > 0 && out[beginning - 1] == '\n') {
+      beginning--;
+    }
+    final next = out.indexOf('\n## ', start + heading.length);
+    final end = next < 0 ? out.length : next;
+    final head = out.substring(0, beginning).replaceAll(RegExp(r'\n+$'), '');
+    out = '$head${out.substring(end)}';
   }
-  final next = tasks.indexOf('\n## ', start + heading.length);
-  final end = next < 0 ? tasks.length : next;
-  final head = tasks.substring(0, beginning).replaceAll(RegExp(r'\n+$'), '');
-  return '$head${tasks.substring(end)}';
+  return out;
 }
 
 // --- git ---------------------------------------------------------------------

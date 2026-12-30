@@ -370,6 +370,57 @@ void main() {
     expect(r.evidence['A9'], Evidence.proven);
   });
 
+  test('non-branch first-touch records the OLDEST commit, not the newest', () {
+    // The traced test is ADDED in the oldest commit and MODIFIED in the newest.
+    // With --reverse the map records the oldest first-touch ('A'); dropping
+    // --reverse makes it record the newest ('M'). The evidence path reads only
+    // the key set, so the map value is asserted directly to give this test
+    // teeth on the ordering the R100 test above cannot see.
+    final feature = _miniFeature(
+      ws,
+      'mini-order',
+      spec: '- [ ] AC-1: oldest first touch\n',
+      rows: [
+        [
+          'O1',
+          'oldest first touch',
+          'AC-1',
+          'example',
+          'DONE',
+          'test/fixtures/mini-order/foo_test.dart',
+        ],
+      ],
+      cycleIds: ['O1'],
+    );
+    final fake = _gitFakeOrdered(
+      commitsNewestFirst: [
+        // newest commit: modifies the traced test and an unrelated file
+        'M\ttest/fixtures/mini-order/foo_test.dart\n'
+            'M\tlib/other.dart\n',
+        // oldest commit: adds the traced test
+        'A\ttest/fixtures/mini-order/foo_test.dart\n',
+      ],
+    );
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: feature.path,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+    expect(r.evidence['O1'], Evidence.proven);
+    final touched = touchedFilesForTest(ws.path, false, fake);
+    expect(
+      touched['test/fixtures/mini-order/foo_test.dart'],
+      'A',
+      reason:
+          'first-touch must be the OLDEST commit (A), not the newest (M); '
+          'dropping --reverse records M and fails this assertion',
+    );
+  });
+
   test(
     'a non-zero git log does not feed truncated stdout into the touched set',
     () {
@@ -476,6 +527,61 @@ void main() {
     );
     expect(tasks, contains('Remediate finding 1'));
   });
+
+  test(
+    'a pre-duplicated tasks.md is healed to a single remediation section',
+    () {
+      // Seeds the exact bug this PR fixes: the old appending code left TWO
+      // remediation sections in tasks.md. The strip must remove every one and
+      // the append must leave exactly one fresh section.
+      final feature = _miniFeature(
+        ws,
+        'mini-dup-remediate',
+        spec: '- [ ] AC-1: dup remediate\n',
+        rows: [
+          [
+            'C2',
+            'needs remediation',
+            'AC-1',
+            'example',
+            'DONE',
+            'test/fixtures/mini-dup-remediate/c2_test.dart',
+          ],
+        ],
+        cycleIds: [], // no red cycle -> findings on every run, so a fresh block is written
+      );
+      File(p.join(feature.path, 'tasks.md')).writeAsStringSync(
+        '# Tasks: mini-dup-remediate\n'
+        '- [X] C2 needs remediation\n'
+        '\n'
+        '## TDD remediation\n'
+        'Remediate finding 1 (stale)\n'
+        '- stale item one\n'
+        '\n'
+        '## TDD remediation\n'
+        'Remediate finding 2 (stale)\n'
+        '- stale item two\n',
+      );
+      runAudit(
+        repoRoot: ws.path,
+        featureDir: feature.path,
+        modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+        verifiedAtOverride: 'deadbeef',
+        writeReport: false,
+        writeTasks: true,
+      );
+      final tasks = File(p.join(feature.path, 'tasks.md')).readAsStringSync();
+      expect(
+        tasks.split('## TDD remediation').length - 1,
+        1,
+        reason:
+            'a pre-duplicated tasks.md must be healed to exactly one section',
+      );
+      expect(tasks, contains('Remediate finding 1')); // the fresh block
+      expect(tasks, isNot(contains('stale item one')));
+      expect(tasks, isNot(contains('stale item two')));
+    },
+  );
 
   group('branch audit', () {
     late Directory repo;
@@ -1571,6 +1677,37 @@ FakeZfaProcessManager _gitFake({
       }
       if (arguments.contains('--format=%h')) {
         return ZfaProcessResult(exitCode: 0, stdout: commits);
+      }
+      if (arguments.contains('rev-parse')) {
+        return const ZfaProcessResult(exitCode: 0, stdout: 'abc1234\n');
+      }
+    }
+    return const ZfaProcessResult(exitCode: 0);
+  },
+);
+
+/// A [FakeZfaProcessManager] that models COMMIT ORDER for a non-branch audit:
+/// `commitsNewestFirst` is a list of per-commit `--name-status` blocks in
+/// newest-first order. When the audit passes `--reverse` the blocks are emitted
+/// oldest-first, like real git; otherwise newest-first, like unfixed git. This
+/// lets a test observe which commit a touched path was FIRST seen in.
+FakeZfaProcessManager _gitFakeOrdered({
+  required List<String> commitsNewestFirst,
+  List<String> commitShas = const ['ccc1111', 'bbb2222'],
+}) => FakeZfaProcessManager(
+  onRunSync: (executable, arguments, workingDirectory) {
+    if (executable == 'git') {
+      if (arguments.contains('--name-status')) {
+        final blocks = arguments.contains('--reverse')
+            ? commitsNewestFirst.reversed.toList()
+            : commitsNewestFirst;
+        return ZfaProcessResult(exitCode: 0, stdout: blocks.join());
+      }
+      if (arguments.contains('--format=%h')) {
+        return ZfaProcessResult(
+          exitCode: 0,
+          stdout: '${commitShas.join('\n')}\n',
+        );
       }
       if (arguments.contains('rev-parse')) {
         return const ZfaProcessResult(exitCode: 0, stdout: 'abc1234\n');
