@@ -447,13 +447,17 @@ void main() {
     });
 
     test('the due-recovery half times resumeDue on the context clock and '
-        'reports the measured elapsedMillis for a failed due outcome (#2136)',
-        () {
-      final source = const DiBootstrapFactory().emitBootstrap(demoBootstrapSpec);
+        'reports the measured elapsedMillis for a failed due outcome (#2136)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
       final flat = source.replaceAll(RegExp(r'\s+'), ' ');
 
       // The due half is timed on the context clock around the resumeDue call...
-      expect(flat, contains('final dueStartedAt = effectiveContext.clock.now;'));
+      expect(
+        flat,
+        contains('final dueStartedAt = effectiveContext.clock.now;'),
+      );
       expect(flat, contains('final dueElapsedRaw'));
       expect(flat, contains('.difference(dueStartedAt)'));
       expect(flat, contains('.inMilliseconds'));
@@ -463,8 +467,9 @@ void main() {
 
       // The dueOutcomes failure row reports the measured elapsed, not a
       // literal 0 — the reported bug (#2136).
-      final dueLoopStart =
-          source.indexOf('for (final outcome in dueOutcomes) {');
+      final dueLoopStart = source.indexOf(
+        'for (final outcome in dueOutcomes) {',
+      );
       expect(dueLoopStart, isNonNegative);
       final dueLoop = source
           .substring(dueLoopStart)
