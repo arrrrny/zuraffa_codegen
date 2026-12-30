@@ -124,6 +124,7 @@ List<ExternalPluginConfig> discoverExternalPlugins(String document) {
     );
   }
   final result = <ExternalPluginConfig>[];
+  final seenIds = <String>{};
   for (final entry in plugins) {
     if (entry is! YamlMap) {
       throw ZfaMisuseError(
@@ -131,11 +132,29 @@ List<ExternalPluginConfig> discoverExternalPlugins(String document) {
         fixHint: 'each plugins entry must be a mapping with "id" and "command"',
       );
     }
-    result.add(
-      externalPluginConfigFromJson(
-        jsonDecode(jsonEncode(entry)) as Map<String, Object?>,
-      ),
-    );
+    final Map<String, Object?> json;
+    try {
+      json = jsonDecode(jsonEncode(entry)) as Map<String, Object?>;
+    } on JsonUnsupportedObjectError {
+      throw ZfaMisuseError(
+        'a zfa.yaml plugins entry is not JSON-encodable: it carries a YAML '
+        'scalar the wire cannot represent (e.g. a date, a binary, or a '
+        'non-string key)',
+        fixHint:
+            'replace non-string scalars in the plugins entry '
+            '(dates, binaries) with plain strings',
+      );
+    }
+    final config = externalPluginConfigFromJson(json);
+    if (!seenIds.add(config.id)) {
+      throw ZfaMisuseError(
+        'zfa.yaml declares duplicate plugin id "${config.id}"',
+        fixHint:
+            'each plugin needs a unique "id" '
+            '(e.g. rename the duplicate entry)',
+      );
+    }
+    result.add(config);
   }
   return result;
 }
@@ -203,6 +222,18 @@ class _StdioPluginTransport implements PluginTransport {
   final List<String> _stderrLines = [];
   static const int _maxStderrLines = 20;
 
+  /// The id of the next JSON-RPC request; the plugin echoes it in its reply,
+  /// pairing replies to requests.
+  int _nextId = 1;
+
+  /// The largest stdout line accepted before it is refused as malformed.
+  static const int _maxStdoutLineBytes = 4 * 1024 * 1024;
+
+  /// How long a reply still in the pipe waits after the process exit before
+  /// the exit counts as a premature answer, so a reply flushed just before
+  /// exit is not lost to an exit-vs-stdout race.
+  static const Duration _replyFlushGrace = Duration(milliseconds: 50);
+
   @override
   Future<void> start(String command, List<String> arguments) async {
     final process = await _processManager.start(command, arguments);
@@ -243,10 +274,12 @@ class _StdioPluginTransport implements PluginTransport {
     }
     final request = jsonEncode({
       'jsonrpc': '2.0',
-      'id': 1,
+      'id': _nextId,
       'method': method,
       'params': params,
     });
+    final requestId = _nextId;
+    _nextId++;
 
     // Subscribe before writing so the reply line cannot be missed, and hold the
     // subscription so it can be cancelled when this request settles — a
@@ -254,28 +287,58 @@ class _StdioPluginTransport implements PluginTransport {
     final done = Completer<String>();
     final subscription = lines.listen(
       (line) {
-        if (!done.isCompleted) done.complete(line);
+        if (done.isCompleted) return;
+        if (line.length > _maxStdoutLineBytes) {
+          done.completeError(
+            ZfaMisuseError(
+              'plugin "$method" reply line is ${line.length} characters, '
+              'over the $_maxStdoutLineBytes-character cap',
+              fixHint:
+                  'keep the plugin\'s JSON-RPC replies under '
+                  '$_maxStdoutLineBytes characters per line',
+            ),
+          );
+          return;
+        }
+        done.complete(line);
+      },
+      onDone: () {
+        if (!done.isCompleted) {
+          done.completeError(
+            ZfaMisuseError(
+              'plugin "$method" closed stdout without answering',
+              fixHint:
+                  'check the plugin command and its stderr; a healthy plugin '
+                  'answers $method with a pluginApiVersion '
+                  '$zfaPluginApiVersion contract before exiting',
+            ),
+          );
+        }
       },
       onError: (Object error, StackTrace stack) {
         if (!done.isCompleted) done.completeError(error, stack);
       },
     );
-    // A plugin that crashed or exited non-zero never answers; surface that as
-    // the real cause instead of a generic 30s timeout.
-    final exitFuture = process.exitCode.then((code) {
-      if (!done.isCompleted) {
-        final tail = _stderrTail;
-        done.completeError(
-          ZfaMisuseError(
-            'plugin "$method" exited with code $code before answering'
-            '${tail.isEmpty ? '' : ' (stderr: $tail)'}',
-            fixHint:
-                'run the plugin command by hand to see why it exited; a healthy '
-                'plugin answers $method with a '
-                'pluginApiVersion $zfaPluginApiVersion contract',
-          ),
-        );
-      }
+    // A plugin that crashed or exited never answers; surface that as the real
+    // cause instead of a generic 30s timeout. When the exit races a buffered
+    // reply, the flush grace below lets the reply win.
+    final exitFuture = process.exitCode.then((code) async {
+      if (done.isCompleted) return;
+      // The process may have exited before its last stdout line was delivered
+      // by the pipe; give that line a short grace instead of failing early.
+      await Future<void>.delayed(_replyFlushGrace);
+      if (done.isCompleted) return;
+      final tail = _stderrTail;
+      done.completeError(
+        ZfaMisuseError(
+          'plugin "$method" exited with code $code before answering'
+          '${tail.isEmpty ? '' : ' (stderr: $tail)'}',
+          fixHint:
+              'run the plugin command by hand to see why it exited; a healthy '
+              'plugin answers $method with a '
+              'pluginApiVersion $zfaPluginApiVersion contract',
+        ),
+      );
     });
     final timer = Timer(const Duration(seconds: 30), () {
       if (!done.isCompleted) {
@@ -293,6 +356,24 @@ class _StdioPluginTransport implements PluginTransport {
         throw ZfaMisuseError(
           'plugin "$method" reply is not a JSON object',
           fixHint: 'a plugin must answer with one JSON-RPC 2.0 response object',
+        );
+      }
+      if (decoded['jsonrpc'] != '2.0') {
+        throw ZfaMisuseError(
+          'plugin "$method" reply has jsonrpc '
+          '"${decoded['jsonrpc']}", not "2.0"',
+          fixHint:
+              'a plugin must speak JSON-RPC 2.0 '
+              '("jsonrpc": "2.0") in every reply',
+        );
+      }
+      if (decoded['id'] != requestId) {
+        throw ZfaMisuseError(
+          'plugin "$method" reply has id ${decoded['id']}, '
+          'but the request carried id $requestId',
+          fixHint:
+              'a plugin must echo the request id in its reply; '
+              'a mismatched id means two replies crossed',
         );
       }
       final error = decoded['error'];
@@ -335,7 +416,15 @@ class _StdioPluginTransport implements PluginTransport {
       const Duration(seconds: 5),
       onTimeout: () {
         process.kill();
-        return process.exitCode;
+        // Second bounded wait: a child that traps SIGTERM must not keep
+        // close() pending forever; give up after a short grace rather than
+        // waiting on an exit that never arrives. (The ZfaProcess seam only
+        // carries a signal-free kill, so SIGKILL itself is unreachable here;
+        // the bound is what guarantees close() terminates.)
+        return process.exitCode.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => -1,
+        );
       },
     );
   }
