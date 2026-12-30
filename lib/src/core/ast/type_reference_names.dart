@@ -9,8 +9,9 @@
 ///
 /// This extractor parses the type with `package:analyzer` and collects every
 /// `NamedType`, so `$Entity` and `_Private` are ordinary identifiers here and
-/// survive. It then drops `dart:core` built-ins (no import is needed for them)
-/// and type parameters. A type parameter is a single-uppercase identifier the
+/// survive. It then drops `dart:core` built-ins (no import is needed for them),
+/// type parameters, and lowercase-leading identifiers (key/field names, not
+/// types). A type parameter is a single-uppercase identifier the
 /// type references that is neither a `dart:core` type nor one of the [knownType]
 /// real types the caller accounts for (the plugin's entity and key names); a
 /// real type like `UiNode` or `AppFailure` is multi-uppercase and kept, so the
@@ -97,8 +98,9 @@ abstract final class TypeReferenceNames {
     'void',
   };
 
-  /// The named type references in [type], excluding `dart:core` built-ins and
-  /// type parameters.
+  /// The named type references in [type], excluding `dart:core` built-ins,
+  /// type parameters, and lowercase-leading identifiers (key/field names, not
+  /// types).
   ///
   /// [knownType] lists the real types the caller accounts for (the plugin's
   /// entity and key names); a name in it is never mistaken for a type
@@ -111,6 +113,7 @@ abstract final class TypeReferenceNames {
     return collected
         .where((name) => !dartCoreTypeNames.contains(name))
         .where((name) => !_isTypeParameter(name, knownType))
+        .where(_isTypeReferenceName)
         .toSet();
   }
 
@@ -122,6 +125,20 @@ abstract final class TypeReferenceNames {
       name.length == 1 &&
       name.toUpperCase() == name &&
       !knownType.contains(name);
+
+  /// Whether [name] is a type-reference identifier: it starts with an uppercase
+  /// ASCII letter, `$`, or `_`.
+  ///
+  /// The analyzer's `NamedType` cannot tell a lowercase identifier (`legacyId`)
+  /// apart from a real type in type position, so the leading-character guard is
+  /// what keeps key/field names out of the resolution request. It mirrors the
+  /// old regex's `A-Z` filter plus the `$`/`_` coverage #2295 restores:
+  /// `_Private` and `$Entity` are kept (they are types), `legacyId` stays out.
+  static bool _isTypeReferenceName(String name) {
+    if (name.isEmpty) return false;
+    final first = name.codeUnitAt(0);
+    return (first >= 0x41 && first <= 0x5A) || first == 0x24 || first == 0x5F;
+  }
 
   /// Every `NamedType` in [type], recursing into type arguments, so nested
   /// generics (`Map<String, List<_Inner>>`) yield each named type once.
