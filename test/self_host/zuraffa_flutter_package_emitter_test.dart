@@ -15,6 +15,22 @@ import 'package:zuraffa_codegen/src/version.dart';
 /// Flutter widget per bridge. The bridge symbols are disjoint from the core
 /// surface and the capability adapters (the zero-symbol-collision invariant,
 /// BUG-1173 / spec 014), and the whole emission is byte-deterministic.
+/// The symbols hidden by the barrel's `zuraffa_core` export, or empty when
+/// the export is bare. Whitespace-tolerant: `code_builder` emits the hide
+/// clause multi-line (one indented name per line).
+Set<String> _hiddenCoreSymbols(String barrel) {
+  final match = RegExp(
+    r"export 'package:zuraffa_core/zuraffa_core\.dart'\s+hide\s+([^;]+);",
+  ).firstMatch(barrel);
+  if (match == null) return <String>{};
+  return match
+      .group(1)!
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toSet();
+}
+
 void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -337,14 +353,49 @@ void main() {
       });
     });
 
-    test('the barrel re-exports zuraffa_core and each bridge module', () {
-      final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
-      expect(
-        barrel,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart';"),
-      );
-      expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
-    });
+    test(
+      'the barrel re-exports zuraffa_core (hidden) and each bridge module',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        // Negative control: the umbrella is still exported — now with the
+        // compiler-only descriptors hidden — and the bridge module is still
+        // re-exported (issue #2189; the bare export leaked the descriptors).
+        expect(
+          barrel,
+          contains("export 'package:zuraffa_core/zuraffa_core.dart'"),
+        );
+        expect(
+          _hiddenCoreSymbols(barrel),
+          isNotEmpty,
+          reason: 'the umbrella export must hide the compiler-only specs',
+        );
+        expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
+      },
+    );
+
+    test(
+      'issue 2189: the flutter barrel hides exactly the compiler-only specs',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        expect(
+          _hiddenCoreSymbols(barrel),
+          {
+            'ZfaCapabilityDescriptor',
+            'ZfaDiBootstrapDescriptor',
+            'ZfaLinkDescriptor',
+            'ZfaWidgetBridgeDescriptor',
+          },
+          reason:
+              'exactly the compiler-only descriptors are hidden (no over-hide)',
+        );
+        // The bare (leaky) umbrella export is gone.
+        expect(
+          barrel,
+          isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+          reason: 'a bare umbrella export would leak the descriptors',
+        );
+      },
+    );
 
     test('bridge symbols never collide with the core surface or adapters', () {
       // The standard catalog is collision-free across both emitted packages.
