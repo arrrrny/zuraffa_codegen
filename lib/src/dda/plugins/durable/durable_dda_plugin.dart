@@ -352,6 +352,15 @@ class DurableDdaPlugin extends DdaPlugin {
             'top-level generic function',
       );
     }
+    if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
+      throw ZfaMisuseError(
+        'durable task "$task" declares phaseWrapper: "$name", which is not a '
+        'valid public function name',
+        fixHint:
+            'name a public generic function in the annotated library, e.g. '
+            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+      );
+    }
     return name;
   }
 
@@ -380,16 +389,43 @@ class DurableDdaPlugin extends DdaPlugin {
   ) {
     final wrapper = _wrapperName(taskName, methodName)!;
     final params = method.parameters;
-    final String signature;
     if (params.isEmpty) {
-      signature = '$taskName instance';
-    } else {
-      final rendered = params.map((p) => '${p.type} ${p.name}').join(', ');
-      signature = '$taskName instance, $rendered';
+      return '${method.returnType} $wrapper($taskName instance) => '
+          'instance.$methodName();';
     }
-    final args = params.map((p) => p.name).join(', ');
-    return '${method.returnType} $wrapper($signature) => '
-        'instance.$methodName($args);';
+    final requiredPositional = <DecoratorParameter>[];
+    final optionalPositional = <DecoratorParameter>[];
+    final requiredNamed = <DecoratorParameter>[];
+    final optionalNamed = <DecoratorParameter>[];
+    for (final p in params) {
+      if (p.isNamed) {
+        (p.isOptional ? optionalNamed : requiredNamed).add(p);
+      } else if (p.isOptional) {
+        optionalPositional.add(p);
+      } else {
+        requiredPositional.add(p);
+      }
+    }
+    final positional = <String>[
+      ...requiredPositional.map((p) => '${p.type} ${p.name}'),
+      if (optionalPositional.isNotEmpty)
+        '[${optionalPositional.map((p) => '${p.type} ${p.name}').join(', ')}]',
+    ];
+    final named = <String>[
+      if (requiredNamed.isNotEmpty)
+        '{required ${requiredNamed.map((p) => '${p.type} ${p.name}').join(', ')}}',
+      if (optionalNamed.isNotEmpty)
+        '{${optionalNamed.map((p) => '${p.type} ${p.name}').join(', ')}}',
+    ];
+    final rendered = [...positional, ...named].join(', ');
+    final forwarded = <String>[
+      ...requiredPositional.map((p) => p.name),
+      ...optionalPositional.map((p) => p.name),
+      ...requiredNamed.map((p) => '${p.name}: ${p.name}'),
+      ...optionalNamed.map((p) => '${p.name}: ${p.name}'),
+    ].join(', ');
+    return '${method.returnType} $wrapper($taskName instance, $rendered) => '
+        'instance.$methodName($forwarded);';
   }
 
   /// Companion operation: append the same-library wrappers for this
@@ -434,8 +470,15 @@ class DurableDdaPlugin extends DdaPlugin {
     }
     if (missing.isEmpty) return const <FileOperation>[];
     final existing = fileSystem!.readSync(origin);
+    // Idempotent by declared name, not substring: a mention of the wrapper
+    // inside `zfaPrivateTask_fetchAll` or a comment must not suppress its
+    // declaration (issue #2056).
+    final declared = <String>{
+      for (final declaration in FileParser.parseString(existing).declarations)
+        if (declaration is FunctionDeclaration) declaration.name.lexeme,
+    };
     final toAppend = missing
-        .where((entry) => !existing.contains(entry.key))
+        .where((entry) => !declared.contains(entry.key))
         .map((entry) => entry.value)
         .join('\n\n');
     if (toAppend.isEmpty) return const <FileOperation>[];
