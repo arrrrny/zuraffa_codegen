@@ -215,6 +215,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
+      '      taskRunnerForTeardown?.dispose();',
       '      await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
