@@ -346,9 +346,17 @@ try {
       <String, Object?>{'cursor': cursor},
     ));
   }
-  final tmp = File('\${_file.path}.tmp');
-  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-  await tmp.rename(_file.path);
+  final tmp = File('\${_file.path}.\$_rewriteIsolateTag.\${_rewriteSeq++}.tmp');
+  try {
+    await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+    await tmp.rename(_file.path);
+  } finally {
+    try {
+      if (await tmp.exists()) await tmp.delete();
+    } on FileSystemException {
+      // Cleanup is best effort: never mask the rewrite/rename failure.
+    }
+  }
 } finally {
   _leaveInFlight();
 }
