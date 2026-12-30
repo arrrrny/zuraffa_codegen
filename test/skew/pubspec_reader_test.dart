@@ -126,4 +126,11 @@ version: 8.0.0-dev.7
     expect(pubspec.surfaceFloor, isNull);
     expect(pubspec.version?.toString(), '8.0.0-dev.7');
   });
+
+  // PR #2238 review (📐): `version` is null for a non-semantic version,
+  // matching the field doc and the guarded `surface_floor` beside it — a
+  // malformed version must not throw a raw FormatException through load.
+  test('a non-semantic version yields null, not a throw', () {
+    expect(readVersionFrom('name: p\nversion: not-a-version\n'), isNull);
+  });
 }

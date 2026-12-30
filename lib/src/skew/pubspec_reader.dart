@@ -55,7 +55,7 @@ class ZfaPubspec {
     final rawResolution = decoded['resolution'];
     final rawFloor = decoded['surface_floor'];
     return ZfaPubspec._(
-      rawVersion is String ? Version.parse(rawVersion) : null,
+      rawVersion is String ? _parseVersionOrNull(rawVersion) : null,
       rawResolution is String ? rawResolution : null,
       rawFloor is String ? _parseVersionOrNull(rawFloor) : null,
     );

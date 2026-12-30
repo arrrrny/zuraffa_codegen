@@ -51,8 +51,9 @@ class ZfaPackageConfig {
   /// A missing config with no enclosing workspace yields an empty reader (the
   /// caller reports the layer as "not resolved"). A config that is not valid
   /// JSON, is not an object, has a non-2 `configVersion`, or has an entry
-  /// with an empty/non-string `rootUri` fails closed with a [ZfaMisuseError]
-  /// carrying a `--> fix:` hint, never a silent empty map.
+  /// with an empty/non-string `rootUri` or a malformed escape in it fails
+  /// closed with a [ZfaMisuseError] carrying a `--> fix:` hint, never a
+  /// silent empty map.
   factory ZfaPackageConfig.load(String root) {
     final local = File(p.join(root, '.dart_tool', 'package_config.json'));
     if (local.existsSync()) return _readConfig(local.path);
@@ -197,6 +198,8 @@ class ZfaPackageConfig {
   /// All three legal forms occur in practice: an absolute `file://` URI, a
   /// `../`-relative path, and a percent-encoded (`%20`) path. Every path
   /// segment is percent-decoded, so `%20` becomes a space and `%23` a `#`.
+  /// A malformed escape fails closed with a [ZfaMisuseError] instead of
+  /// leaking the raw [ArgumentError] that `Uri.decodeComponent` throws.
   static String _resolveRootUri(String rootUri, String configDir) {
     if (rootUri.isEmpty) {
       throw ZfaMisuseError(
@@ -210,12 +213,26 @@ class ZfaPackageConfig {
       // to decode (throws "Illegal path character"), and a literal '#' would
       // be read as a fragment — so the text after the scheme is decoded
       // directly: %20/%23/%2F all resolve to their characters.
-      final path = Uri.decodeComponent(rootUri.substring('file://'.length));
+      final path = _decodeRootUriSegment(rootUri.substring('file://'.length));
       return p.normalize(p.isAbsolute(path) ? path : p.join(configDir, path));
     }
-    final decoded = rootUri.split('/').map(Uri.decodeComponent).join('/');
+    final decoded = rootUri.split('/').map(_decodeRootUriSegment).join('/');
     return p.normalize(
       p.isAbsolute(decoded) ? decoded : p.join(configDir, decoded),
     );
+  }
+
+  /// Percent-decodes [text] as one `rootUri` path, failing closed with a
+  /// [ZfaMisuseError] on a malformed escape instead of leaking the raw
+  /// [ArgumentError] that `Uri.decodeComponent` throws.
+  static String _decodeRootUriSegment(String text) {
+    try {
+      return Uri.decodeComponent(text);
+    } on ArgumentError {
+      throw ZfaMisuseError(
+        'package_config.json rootUri has an invalid escape',
+        fixHint: 'restore a valid package_config.json (run `dart pub get`)',
+      );
+    }
   }
 }

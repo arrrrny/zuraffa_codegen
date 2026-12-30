@@ -203,4 +203,31 @@ void main() {
       throwsA(isA<ZfaMisuseError>()),
     );
   });
+
+  // PR #2238 review (🔒): a malformed percent-escape in a relative rootUri
+  // must fail closed with ZfaMisuseError, not leak the raw ArgumentError that
+  // Uri.decodeComponent throws (fix: guarded decode).
+  test('a malformed percent-escape in a relative rootUri fails closed with ZfaMisuseError', () {
+    writeConfig([
+      {'name': 'm', 'rootUri': '../a%zzb', 'packageUri': 'lib/'},
+    ]);
+
+    expect(
+      () => ZfaPackageConfig.load(root.path),
+      throwsA(isA<ZfaMisuseError>()),
+    );
+  });
+
+  // PR #2238 review (🔒): the same exposure on the file:// branch (:213) —
+  // decode after the scheme is guarded too.
+  test('a malformed percent-escape in a file:// rootUri fails closed with ZfaMisuseError', () {
+    writeConfig([
+      {'name': 'm', 'rootUri': 'file://../a%zzb', 'packageUri': 'lib/'},
+    ]);
+
+    expect(
+      () => ZfaPackageConfig.load(root.path),
+      throwsA(isA<ZfaMisuseError>()),
+    );
+  });
 }
