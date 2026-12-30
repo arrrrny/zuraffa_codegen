@@ -1069,6 +1069,7 @@ final class ZuraffaBootstrap {
           }
         } on Object catch (error, stackTrace) {
           final failure = AppFailure.from(error, stackTrace);
+          taskRunnerForTeardown.dispose();
           await _teardownModules(
             startedModules,
             hydratedAdapters,
@@ -1103,135 +1104,138 @@ final class ZuraffaBootstrap {
                 .toList()
           : const <ZfaTaskRecord>[];
       final pool = recoveryPool ?? ZfaPool(resumeConcurrency);
-      final durationsMillis = <String, int>{};
-      final settled = await Future.wait(
-        <Future<Result<ZfaTaskResumeOutcome, AppFailure>>>[
-          for (final record in pendingTasks)
-            pool.withResource<ZfaTaskResumeOutcome>(() async {
-              final taskStartedAt = effectiveContext.clock.now;
-              final taskContext = effectiveContext.child();
-              try {
-                return await taskRunner
-                    .resumeOne(record, taskContext)
-                    .timeout(
-                      perTaskDeadline,
-                      onTimeout: () {
-                        taskContext.cancellation.cancel(
-                          'resume deadline exceeded',
-                        );
-                        throw TimeoutException(
-                          'resume deadline exceeded',
-                          perTaskDeadline,
-                        );
-                      },
-                    );
-              } finally {
-                final taskElapsedMillis = effectiveContext.clock.now
-                    .difference(taskStartedAt)
-                    .inMilliseconds;
-                durationsMillis[record.taskId] = taskElapsedMillis < 0
-                    ? 0
-                    : taskElapsedMillis;
-              }
-            }),
-        ],
-      );
-      final dueOutcomes = recovery is RecoverOnStartupPolicy
-          ? await taskRunner.resumeDue(effectiveContext, pool: pool)
-          : const <ZfaTaskResumeOutcome>[];
-      if (recoveryPool == null) {
-        await pool.close();
-      }
-      final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];
-      var recoveredTasks = 0;
-      final failedRecoveries = <ZfaTaskRecoveryOutcome>[];
-      for (var index = 0; index < settled.length; index++) {
-        final result = settled[index];
-        final record = pendingTasks[index];
-        final outcome = result.valueOrNull;
-        if (outcome != null) {
-          resumeOutcomes.add(outcome);
+      try {
+        final durationsMillis = <String, int>{};
+        final settled = await Future.wait(
+          <Future<Result<ZfaTaskResumeOutcome, AppFailure>>>[
+            for (final record in pendingTasks)
+              pool.withResource<ZfaTaskResumeOutcome>(() async {
+                final taskStartedAt = effectiveContext.clock.now;
+                final taskContext = effectiveContext.child();
+                try {
+                  return await taskRunner
+                      .resumeOne(record, taskContext)
+                      .timeout(
+                        perTaskDeadline,
+                        onTimeout: () {
+                          taskContext.cancellation.cancel(
+                            'resume deadline exceeded',
+                          );
+                          throw TimeoutException(
+                            'resume deadline exceeded',
+                            perTaskDeadline,
+                          );
+                        },
+                      );
+                } finally {
+                  final taskElapsedMillis = effectiveContext.clock.now
+                      .difference(taskStartedAt)
+                      .inMilliseconds;
+                  durationsMillis[record.taskId] = taskElapsedMillis < 0
+                      ? 0
+                      : taskElapsedMillis;
+                }
+              }),
+          ],
+        );
+        final dueOutcomes = recovery is RecoverOnStartupPolicy
+            ? await taskRunner.resumeDue(effectiveContext, pool: pool)
+            : const <ZfaTaskResumeOutcome>[];
+        final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];
+        var recoveredTasks = 0;
+        final failedRecoveries = <ZfaTaskRecoveryOutcome>[];
+        for (var index = 0; index < settled.length; index++) {
+          final result = settled[index];
+          final record = pendingTasks[index];
+          final outcome = result.valueOrNull;
+          if (outcome != null) {
+            resumeOutcomes.add(outcome);
+          }
+          final failure = result.errorOrNull ?? outcome?.result.errorOrNull;
+          if (failure == null) {
+            recoveredTasks++;
+            continue;
+          }
+          failedRecoveries.add(
+            ZfaTaskRecoveryOutcome.fromTrusted(
+              taskId: outcome?.taskId ?? record.taskId,
+              taskName: outcome?.taskName ?? record.taskName,
+              durationMillis: durationsMillis[record.taskId] ?? 0,
+              failureWire: <String, Object?>{
+                'message': failure.message,
+                'code': failure.code,
+              },
+            ),
+          );
         }
-        final failure = result.errorOrNull ?? outcome?.result.errorOrNull;
-        if (failure == null) {
-          recoveredTasks++;
-          continue;
+        for (final outcome in dueOutcomes) {
+          final failure = outcome.result.errorOrNull;
+          if (failure == null) {
+            recoveredTasks++;
+            continue;
+          }
+          failedRecoveries.add(
+            ZfaTaskRecoveryOutcome.fromTrusted(
+              taskId: outcome.taskId,
+              taskName: outcome.taskName,
+              durationMillis: durationsMillis[outcome.taskId] ?? 0,
+              failureWire: <String, Object?>{
+                'message': failure.message,
+                'code': failure.code,
+              },
+            ),
+          );
         }
-        failedRecoveries.add(
-          ZfaTaskRecoveryOutcome.fromTrusted(
-            taskId: outcome?.taskId ?? record.taskId,
-            taskName: outcome?.taskName ?? record.taskName,
-            durationMillis: durationsMillis[record.taskId] ?? 0,
-            failureWire: <String, Object?>{
-              'message': failure.message,
-              'code': failure.code,
-            },
+        final waitingTasks = recovery is RecoverOnStartupPolicy
+            ? (await taskStorage.listIncompleteTasks())
+                  .where((record) => record.status == ZfaTaskStatus.waiting)
+                  .length
+            : 0;
+        final syncOutboxPending = sync == null
+            ? 0
+            : (await outboxStorage.readPending()).length;
+        final elapsedMillis = effectiveContext.clock.now
+            .difference(startedAt)
+            .inMilliseconds;
+        final startupReport = ZfaStartupReport(
+          recoveredTasks: recoveredTasks,
+          failedRecoveries: failedRecoveries,
+          waitingTasks: waitingTasks,
+          hydratedEntities: hydratedEntities,
+          syncOutboxPending: syncOutboxPending,
+          durationMillis: elapsedMillis < 0 ? 0 : elapsedMillis,
+        );
+        return Ok<ZuraffaBootstrap, AppFailure>(
+          ZuraffaBootstrap._(
+            container,
+            registry,
+            closeStorage,
+            closeStorageOverride,
+            closeSyncTransport,
+            startedModules,
+            taskStorage: taskStorage,
+            idempotencyStorage: idempotencyStorage,
+            journalStorage: journalStorage,
+            outboxStorage: outboxStorage,
+            taskRegistry: taskRegistry,
+            taskRunner: taskRunner,
+            idempotencyStore: idempotencyStore,
+            intentRegistry: intentRegistry,
+            walJournal: walJournal,
+            supervisor: supervisor,
+            reactionDeadLetter: reactionDeadLetter,
+            startupTaskRecoveryResults: resumeOutcomes,
+            startupReport: startupReport,
+            syncTransport: sync,
+            cachePolicy: cache,
+            drainTimeout: drainTimeout,
           ),
         );
-      }
-      for (final outcome in dueOutcomes) {
-        final failure = outcome.result.errorOrNull;
-        if (failure == null) {
-          recoveredTasks++;
-          continue;
+      } finally {
+        if (recoveryPool == null) {
+          await pool.close();
         }
-        failedRecoveries.add(
-          ZfaTaskRecoveryOutcome.fromTrusted(
-            taskId: outcome.taskId,
-            taskName: outcome.taskName,
-            durationMillis: durationsMillis[outcome.taskId] ?? 0,
-            failureWire: <String, Object?>{
-              'message': failure.message,
-              'code': failure.code,
-            },
-          ),
-        );
       }
-      final waitingTasks = recovery is RecoverOnStartupPolicy
-          ? (await taskStorage.listIncompleteTasks())
-                .where((record) => record.status == ZfaTaskStatus.waiting)
-                .length
-          : 0;
-      final syncOutboxPending = sync == null
-          ? 0
-          : (await outboxStorage.readPending()).length;
-      final elapsedMillis = effectiveContext.clock.now
-          .difference(startedAt)
-          .inMilliseconds;
-      final startupReport = ZfaStartupReport(
-        recoveredTasks: recoveredTasks,
-        failedRecoveries: failedRecoveries,
-        waitingTasks: waitingTasks,
-        hydratedEntities: hydratedEntities,
-        syncOutboxPending: syncOutboxPending,
-        durationMillis: elapsedMillis < 0 ? 0 : elapsedMillis,
-      );
-      return Ok<ZuraffaBootstrap, AppFailure>(
-        ZuraffaBootstrap._(
-          container,
-          registry,
-          closeStorage,
-          closeStorageOverride,
-          closeSyncTransport,
-          startedModules,
-          taskStorage: taskStorage,
-          idempotencyStorage: idempotencyStorage,
-          journalStorage: journalStorage,
-          outboxStorage: outboxStorage,
-          taskRegistry: taskRegistry,
-          taskRunner: taskRunner,
-          idempotencyStore: idempotencyStore,
-          intentRegistry: intentRegistry,
-          walJournal: walJournal,
-          supervisor: supervisor,
-          reactionDeadLetter: reactionDeadLetter,
-          startupTaskRecoveryResults: resumeOutcomes,
-          startupReport: startupReport,
-          syncTransport: sync,
-          cachePolicy: cache,
-          drainTimeout: drainTimeout,
-        ),
-      );
     } on Object catch (error, stackTrace) {
       taskRunnerForTeardown?.dispose();
       try {

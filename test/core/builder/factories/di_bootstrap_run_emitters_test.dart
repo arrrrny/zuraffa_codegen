@@ -450,19 +450,27 @@ void main() {
   group('#2280 startup-failure resource leaks (regression)', () {
     test('the self-created ZfaPool is closed in a finally, so a throwing '
         'resumeDue() cannot leak it', () {
-      final source = const DiBootstrapFactory().emitBootstrap(demoBootstrapSpec);
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
       final poolCreate = normalized.indexOf(
         'final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
       );
-      expect(poolCreate, isNonNegative, reason: 'the resume pool must be created');
+      expect(
+        poolCreate,
+        isNonNegative,
+        reason: 'the resume pool must be created',
+      );
 
       // The close must sit in a finally that also guards the throwing resume
       // sweep — not as a bare statement after it that a throw skips.
       expect(
         normalized,
-        contains('} finally { if (recoveryPool == null) { await pool.close(); } }'),
+        contains(
+          '} finally { if (recoveryPool == null) { await pool.close(); } }',
+        ),
         reason:
             'the self-created pool must be closed in a finally, not as a bare '
             'statement after the sweep that a throwing resumeDue() skips',
@@ -473,33 +481,45 @@ void main() {
         'resumeDue(effectiveContext, pool: pool)',
         poolCreate,
       );
-      final fin =
-          normalized.indexOf('} finally { if (recoveryPool == null)', poolCreate);
+      final fin = normalized.indexOf(
+        '} finally { if (recoveryPool == null)',
+        poolCreate,
+      );
       expect(resumeDue, isNonNegative);
       expect(resumeDue, lessThan(fin));
     });
 
     test('a failing module.start() disposes taskRunnerForTeardown before '
         'returning Err', () {
-      final source = const DiBootstrapFactory().emitBootstrap(demoBootstrapSpec);
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
       final startIdx = normalized.indexOf(
         'final started = await module.start(effectiveContext);',
       );
-      expect(startIdx, isNonNegative, reason: 'the module start loop must be emitted');
+      expect(
+        startIdx,
+        isNonNegative,
+        reason: 'the module start loop must be emitted',
+      );
 
       final catchIdx = normalized.indexOf(
         '} on Object catch (error, stackTrace) {',
         startIdx,
       );
-      expect(catchIdx, greaterThan(startIdx), reason: 'the per-module failure catch must follow module.start');
+      expect(
+        catchIdx,
+        greaterThan(startIdx),
+        reason: 'the per-module failure catch must follow module.start',
+      );
 
       final blockEnd = normalized.indexOf('return Err<', catchIdx);
       final block = normalized.substring(catchIdx, blockEnd);
       expect(
         block,
-        contains('taskRunnerForTeardown?.dispose();'),
+        contains('taskRunnerForTeardown.dispose();'),
         reason: 'the module-start failure teardown must dispose taskRunnerForTeardown',
       );
     });
