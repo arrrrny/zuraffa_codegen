@@ -1,9 +1,11 @@
 /// `mutation_gate` — the TDD file-pairing gate for this package.
 ///
 /// `--check-tdd-pairing [--all]` fails when a hand-written source under
-/// `lib/src/**` has no paired `test/**_test.dart`. Generated parts
-/// (`*.zorphy.dart`, `*.g.dart`, `*.zfa.dart`) are exempt: they are builder
-/// output, pinned by the contract suite the same descriptors emit.
+/// `lib/**` (top-level `lib/*.dart` and `lib/src/**`) has no paired
+/// `test/**_test.dart`. Generated parts (`*.zorphy.dart`, `*.g.dart`,
+/// `*.zfa.dart`) are exempt: they are builder output, pinned by the contract
+/// suite the same descriptors emit. The two pure export barrels in
+/// [_pairingAllowlist] are allowlisted, never silently.
 ///
 /// Everything else this tool used to do — scope parsing, shard partition, shard
 /// manifest emission, report grading and the textual mutant runner — now comes
