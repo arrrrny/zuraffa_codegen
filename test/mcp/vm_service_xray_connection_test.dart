@@ -1095,6 +1095,202 @@ void main() {
       );
     });
   });
+
+  group('VmServiceXrayConnection loopback guard (#2063)', () {
+    test('rejects a non-loopback http VM service URI by default', () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'http://10.0.0.5:8181/abc=/'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('rejects a non-loopback https VM service URI by default', () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'https://example.com:8181/abc=/'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('rejects a non-loopback ws VM service URI by default', () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'ws://10.0.0.5:8181/abc=/ws'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('allows loopback hosts by default (construction is not a connection)',
+        () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'http://127.0.0.1:8181/abc=/'),
+        returnsNormally,
+      );
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'http://localhost:8181/abc=/'),
+        returnsNormally,
+      );
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'http://[::1]:8181/abc=/'),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('VmServiceXrayConnection close vs _connect (#2063)', () {
+    test('close() while _connect() is pending disposes the late socket, '
+        'not leak it', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final release = Completer<void>();
+      final lateSocketClosed = Completer<void>();
+      server.listen((request) async {
+        // Hold the WebSocket handshake open until the test closes the
+        // connection, so the client's _connect() is pending when close()
+        // runs and lands after it. Once released, answer like a minimal VM
+        // service so an unfixed build would select an isolate (leaking the
+        // late socket) instead of stalling on an unanswered RPC.
+        await release.future;
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen(
+          (message) {
+            final call = jsonDecode(message as String) as Map<String, Object?>;
+            final result = switch (call['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [{'type': '@Isolate', 'id': 'iso-1'}],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-1',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/1',
+                    'uri': 'package:app/main.dart',
+                    'name': 'main',
+                  },
+                ],
+              },
+              _ => <String, Object?>{},
+            };
+            socket.add(
+              jsonEncode({'jsonrpc': '2.0', 'id': call['id'], 'result': result}),
+            );
+          },
+          onDone: () {
+            if (!lateSocketClosed.isCompleted) lateSocketClosed.complete();
+          },
+          onError: (_) {
+            if (!lateSocketClosed.isCompleted) lateSocketClosed.complete();
+          },
+        );
+      });
+
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+      );
+      // _connect() is pending: the server has not completed the handshake.
+      final pending = connection.libraries();
+      await connection.close(); // the closed guard; nothing is attached yet
+      release.complete(); // the handshake lands; _connect() must discard it
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'connection closed during connect',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'create a new connection instead of reusing a closed one',
+              ),
+        ),
+      );
+      expect(connection.isAttached, isFalse);
+      // The late socket was disposed, not left open: the server sees it close.
+      await lateSocketClosed.future.timeout(const Duration(seconds: 5));
+    });
+  });
+
+  group('VmServiceXrayConnection isolate discovery (#2063)', () {
+    test('a timed-out isolate does not stop inspecting the later isolates',
+        () async {
+      final service = _scriptedWithSilentGetIsolate(
+        silentId: 'iso-slow',
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-slow'},
+              {'type': '@Isolate', 'id': 'iso-fast'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-fast',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/fast',
+                'uri': 'package:app/fast.dart',
+                'name': 'fast',
+              },
+            ],
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: service,
+        rpcTimeout: const Duration(milliseconds: 200),
+      );
+
+      final libraries = await connection.libraries();
+
+      expect(libraries.single.id, 'libs/fast');
+      await connection.close();
+    });
+
+    test('a non-RPCError from one getIsolate does not abort the scan',
+        () async {
+      final service = _scriptedWithGetIsolateFailure(
+        boomingId: 'iso-boom',
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-boom'},
+              {'type': '@Isolate', 'id': 'iso-fast'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-fast',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/fast',
+                'uri': 'package:app/fast.dart',
+                'name': 'fast',
+              },
+            ],
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: service,
+      );
+
+      final libraries = await connection.libraries();
+
+      expect(libraries.single.id, 'libs/fast');
+      await connection.close();
+    });
+  });
 }
 
 /// A [vm.VmService] whose `evaluate` fails the way a dead socket does: a
@@ -1190,4 +1386,113 @@ vm.VmService _scriptedVmService({
         : <String, Object?>{};
     responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
   }, disposeHandler: responses.close);
+}
+
+/// A scripted [vm.VmService] whose `getIsolate` throws a plain [StateError]
+/// (a non-`RPCError`, the shape a dead socket produces) for [boomingId] and
+/// delegates every other RPC to the scripted transport it carries (#2063).
+vm.VmService _scriptedWithGetIsolateFailure({
+  required String boomingId,
+  required List<({String method, Map<String, Object?> result})> results,
+}) {
+  final responses = StreamController<dynamic>();
+  final byMethod = <String, List<Map<String, Object?>>>{};
+  for (final entry in results) {
+    byMethod.putIfAbsent(entry.method, () => []).add(entry.result);
+  }
+  return _GetIsolateFailureVmService(
+    responses.stream,
+    (String message) {
+      final request = jsonDecode(message) as Map<String, Object?>;
+      final method = request['method'] as String;
+      final id = request['id'];
+      final queue = byMethod[method];
+      final result = (queue != null && queue.isNotEmpty)
+          ? queue.removeAt(0)
+          : <String, Object?>{};
+      responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
+    },
+    responses,
+    boomingId,
+  );
+}
+
+/// A scripted transport whose `getIsolate` throws a plain [StateError] for
+/// [boomingId] — a non-`RPCError` — while every other isolate's `getIsolate`
+/// and every other RPC go through the real service path on the same transport.
+final class _GetIsolateFailureVmService extends vm.VmService {
+  _GetIsolateFailureVmService(
+    Stream<dynamic> inStream,
+    void Function(String message) writeMessage,
+    StreamController<dynamic> responses,
+    String boomingId,
+  ) : _responses = responses,
+       _boomingId = boomingId,
+       super(inStream, writeMessage, disposeHandler: responses.close);
+
+  final StreamController<dynamic> _responses;
+  final String _boomingId;
+
+  @override
+  Future<vm.Isolate> getIsolate(String isolateId) async {
+    if (isolateId == _boomingId) {
+      throw StateError('The WebSocket connection was closed');
+    }
+    return super.getIsolate(isolateId);
+  }
+}
+
+/// A scripted transport whose `getIsolate` never answers for [silentId] — a
+/// paused isolate — while every other RPC goes through the real service path
+/// on the same transport (#2063).
+vm.VmService _scriptedWithSilentGetIsolate({
+  required String silentId,
+  required List<({String method, Map<String, Object?> result})> results,
+}) {
+  final responses = StreamController<dynamic>();
+  final byMethod = <String, List<Map<String, Object?>>>{};
+  for (final entry in results) {
+    byMethod.putIfAbsent(entry.method, () => []).add(entry.result);
+  }
+  return _SilentGetIsolateVmService(
+    responses.stream,
+    (String message) {
+      final request = jsonDecode(message) as Map<String, Object?>;
+      final method = request['method'] as String;
+      final id = request['id'];
+      final queue = byMethod[method];
+      final result = (queue != null && queue.isNotEmpty)
+          ? queue.removeAt(0)
+          : <String, Object?>{};
+      responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
+    },
+    responses,
+    silentId,
+  );
+}
+
+/// A scripted transport whose `getIsolate` for [silentId] never completes, so
+/// the client's per-isolate timeout fires, while every other RPC goes through
+/// the real service path on the same transport.
+final class _SilentGetIsolateVmService extends vm.VmService {
+  _SilentGetIsolateVmService(
+    Stream<dynamic> inStream,
+    void Function(String message) writeMessage,
+    StreamController<dynamic> responses,
+    String silentId,
+  ) : _responses = responses,
+       _silentId = silentId,
+       super(inStream, writeMessage, disposeHandler: responses.close);
+
+  final StreamController<dynamic> _responses;
+  final String _silentId;
+
+  @override
+  Future<vm.Isolate> getIsolate(String isolateId) {
+    if (isolateId == _silentId) {
+      // A paused isolate never answers: the client must time out on it.
+      return Completer<vm.Isolate>().future;
+    }
+    return super.getIsolate(isolateId);
+  }
 }
