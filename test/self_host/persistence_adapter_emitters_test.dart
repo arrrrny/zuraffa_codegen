@@ -64,7 +64,12 @@ void main() {
   test('every durable mechanism emits the same adapter body', () {
     String body(PersistenceMechanism mechanism) => factory
         .emitAdapter('9.9.9', mechanism)
-        .replaceAll(factory.adapterClass(mechanism), '<Adapter>');
+        .replaceAll(factory.adapterClass(mechanism), '<Adapter>')
+        // The shared hide list names both durable wrapper classes (preserving
+        // the CommonView hide of the kernel's exports); normalize the other
+        // mechanism's name so the comparison stays a body comparison.
+        .replaceAll('SqliteStoreDataSource', '<Adapter>')
+        .replaceAll('FileWalStoreDataSource', '<Adapter>');
 
     expect(
       body(PersistenceMechanism.sqlite),

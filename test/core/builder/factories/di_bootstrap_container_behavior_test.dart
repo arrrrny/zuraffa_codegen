@@ -308,6 +308,7 @@ Future<void> main() async {
 const String _supportSource = r'''
 import 'dart:async';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
 
 final class Widget implements ZorphyEntityBase<String> {

@@ -14,6 +14,8 @@
 - Emit the `zuraffa_bootstrap` facade in its own part so the root stays ≤450 LOC (#2020, #2021).
 - Drop emitted ignore suppressions and use `material_ui` in emitted Flutter suites (#1940, #2022).
 - Commit the 74 generated `zorphy` parts under the Vendure golden fixtures so the zorphy-parts gate is green (#2224).
+- Emit `zuraffa_core 8.0.0-dev.72` compatible output: hide the kernel's new umbrella persistence exports (`FileWalRows`, `FileWalStoreDataSource`, `PersistentStoreDataSource`, `PersistentStoreRows`, `WalCorruption`) on the facade persistence files' kernel import, and import `zorphy_annotation` directly in entity roots whose generated `.zorphy.dart` part names `Field` now that the umbrella hides it (zuraffa_core#2618, zuraffa_core#604).
+- Update the release compiles-clean fixtures to import `zorphy_annotation` for `Field` where the kernel umbrella no longer re-exports it and to run the persistence behaviour probe against the resolved kernel.
 - Drop the redundant `hide Field` combinator from generator imports now that the `zuraffa_core` umbrella hides `zorphy_annotation.Field` (#2618).
 
 ## [8.0.0-dev.71] - 2026-12-29

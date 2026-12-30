@@ -162,6 +162,29 @@ final class PersistenceFactory {
 }
 
 const String zuraffaCoreUrl = 'package:zuraffa_core/zuraffa_core.dart';
+
+/// The kernel-owned file_wal entity-persistence symbols the umbrella exports
+/// from dev.72 (zuraffa_core#604). An emitted facade that defines its own
+/// copies hides these on its core import, so the local declaration/import keeps
+/// the bare names unambiguous.
+const List<String> kernelPersistenceSymbols = <String>[
+  'FileWalRows',
+  'FileWalStoreDataSource',
+  'PersistentStoreDataSource',
+  'PersistentStoreRows',
+  'WalCorruption',
+];
+
+/// The symbols to hide on a facade persistence file's core umbrella import.
+///
+/// Empty before dev.72 (the kernel exports none) and for a core-target emission
+/// (the file lives inside the kernel, which owns the names).
+List<String> kernelPersistenceHideFor(
+  String coreVersion, {
+  bool coreTarget = false,
+}) => !coreTarget && kernelShipsFileWalPersistence(coreVersion)
+    ? kernelPersistenceSymbols
+    : const <String>[];
 const String zorphyAnnotationUrl =
     'package:zorphy_annotation/zorphy_annotation.dart';
 
