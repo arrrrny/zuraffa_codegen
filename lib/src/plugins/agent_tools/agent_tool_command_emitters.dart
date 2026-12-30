@@ -154,7 +154,7 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
   /// The `@ZorphyIntent` command library for [tool].
   Library intentLibrary(AgentToolSpec tool) {
     final stem = p.basenameWithoutExtension(tool.intentPath);
-    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
+    final annotationUri = zorphyRootAnnotationUri(coreVersion);
     return Library(
       (b) => b
         ..directives.add(Directive.import(annotationUri))

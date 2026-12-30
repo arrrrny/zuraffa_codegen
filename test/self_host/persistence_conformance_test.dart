@@ -440,7 +440,11 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/testing.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+// Core dev.72 exports its own file_wal persistence classes (zuraffa_core#604)
+// while this emitted facade defines the same names locally; hide the kernel
+// copies so the local declarations stay unambiguous.
+import 'package:zuraffa_core/zuraffa_core.dart'
+    hide FileWalStoreDataSource, FileWalRows, PersistentStoreDataSource, PersistentStoreRows, WalCorruption;
 
 import 'package:zfa_store_adapter_conformance/src/persistence/file_wal_store_datasource.dart';
 import 'package:zfa_store_adapter_conformance/src/persistence/in_memory_store_datasource.dart';

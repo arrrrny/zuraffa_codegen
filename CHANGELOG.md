@@ -16,7 +16,8 @@
 - Commit the 74 generated `zorphy` parts under the Vendure golden fixtures so the zorphy-parts gate is green (#2224).
 - Emit `zuraffa_core 8.0.0-dev.72` compatible output: hide the kernel's new umbrella persistence exports (`FileWalRows`, `FileWalStoreDataSource`, `PersistentStoreDataSource`, `PersistentStoreRows`, `WalCorruption`) on the facade persistence files' kernel import, and import `zorphy_annotation` directly in entity roots whose generated `.zorphy.dart` part names `Field` now that the umbrella hides it (zuraffa_core#2618, zuraffa_core#604).
 - Update the release compiles-clean fixtures to import `zorphy_annotation` for `Field` where the kernel umbrella no longer re-exports it and to run the persistence behaviour probe against the resolved kernel.
-- Drop the redundant `hide Field` combinator from generator imports now that the `zuraffa_core` umbrella hides `zorphy_annotation.Field` (#2618).
+- Drop the redundant `hide Field` combinator from generator imports now that the `zuraffa_core` umbrella hides `zorphy_annotation.Field` (#2618), and retire the `zorphy-field-collision` workaround record.
+- Import `zorphy_annotation` directly from GraphQL, route-args and agent-tool roots whose generated `.zorphy.dart` part names `Field`, drop the unused `zuraffa_core` import from the emitted `zfa_e2e_driver`, hide the kernel's dev.72 persistence exports in the persistence conformance and scheduler-proof fixtures, and re-pin the ambiguous-`Field` regression test to the supported dev.72 graph.
 
 ## [8.0.0-dev.71] - 2026-12-29
 
