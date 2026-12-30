@@ -19,7 +19,7 @@ import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 ///    a high-contrast flag and a platform-brightness source, plus the two
 ///    providers the issue names: `SystemThemeProvider` (follows the platform)
 ///    and `OverrideThemeProvider` (an explicit mode it can clear).
-///  * Both files are emitted through `package:code_builder` only — the bytes
+///  * All files are emitted through `package:code_builder` only — the bytes
 ///    are deterministic and parse as valid Dart.
 void main() {
   const spec = ThemeSpec(
