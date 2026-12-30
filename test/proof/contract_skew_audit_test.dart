@@ -105,7 +105,7 @@ ${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
           bindings: [
             'store:User/42/name',
             'store:User/42/address',
-            'store-query:User?where=name',
+            'store-query:User?where=%7B%22status%22%3A%22open%22%7D',
             'domain:/orders',
             'ui:/query',
           ],
@@ -363,4 +363,203 @@ ${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
       expect(violations.where((v) => v.code == 'ZFA008'), isEmpty);
     });
   });
+
+  group('bare scheme pointers (plan item 1 / acceptance 1)', () {
+    setUp(() {
+      write('lib/src/domain/user.dart', user);
+      write('lib/src/domain/order_state.dart', orderState);
+    });
+
+    test('rejects a bare domain: binding', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['domain:']),
+      );
+
+      expect(findings(), hasLength(1));
+      expect(findings().single.message, contains('bare'));
+    });
+
+    test('rejects a bare ui:/ binding', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['ui:/']),
+      );
+
+      expect(findings(), hasLength(1));
+      expect(findings().single.message, contains('bare'));
+    });
+
+    test('rejects domain:/ and ui: with empty pointers', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['domain:/', 'ui:']),
+      );
+
+      expect(findings(), hasLength(2));
+      for (final finding in findings()) {
+        expect(finding.message, contains('bare'));
+      }
+    });
+  });
+
+  group('store-query validation (plan item 2 / acceptance 2)', () {
+    setUp(() {
+      write('lib/src/domain/user.dart', user);
+    });
+
+    test('rejects a store-query with a malformed where', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store-query:User?where=not-json']),
+      );
+
+      expect(findings(), hasLength(1));
+      expect(findings().single.message, contains('where'));
+    });
+
+    test('rejects a store-query with a non-object sort', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store-query:User?sort=5']),
+      );
+
+      expect(findings(), hasLength(1));
+      expect(findings().single.message, contains('sort'));
+    });
+
+    test('rejects a store-query with an unknown entity', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store-query:Unknown?where=x']),
+      );
+
+      expect(findings(), hasLength(1));
+      expect(findings().single.message, contains('Unknown'));
+    });
+
+    test('accepts a well-formed store-query', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(
+          bindings: [
+            'store-query:User?where=%7B%22a%22%3A1%7D&sort=%7B%22field%22%3A%22name%22%7D',
+          ],
+        ),
+      );
+
+      expect(findings(), isEmpty);
+    });
+  });
+
+  group(
+    'initialLocalParams is not walked as UI (plan item 3 / acceptance 3)',
+    () {
+      test('does not read nodeType inside initialLocalParams as a UI node', () {
+        write('lib/src/domain/user.dart', user);
+        write('lib/src/domain/order_state.dart', orderState);
+        write(
+          'lib/src/presentation/home_screen.json',
+          screen(
+            localParams: {
+              'query': '',
+              'data': {
+                'nodeType': 'zfa_text_node',
+                'nested': {'nodeType': 'x'},
+              },
+            },
+            bindings: ['domain:/orders'],
+          ),
+        );
+
+        expect(findings(), isEmpty);
+      });
+
+      test('still rejects a real node without a contractId', () {
+        write(
+          'lib/src/presentation/home_screen.json',
+          jsonEncode({
+            'screenId': 'home',
+            'schemaVersion': 8,
+            'initialLocalParams': {'query': ''},
+            'root': {
+              'nodeType': 'zfa_column_node',
+              'contractId': 'home.root',
+              'children': [
+                {'nodeType': 'zfa_text_node'}, // a real node, no contractId
+              ],
+            },
+          }),
+        );
+
+        expect(findings(), hasLength(1));
+        expect(findings().single.message, contains('no non-empty contractId'));
+      });
+    },
+  );
+
+  group('codec registry literal keys (plan item 4 / ground truth)', () {
+    test('accepts a registry with a top-level const codecs map', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write(
+        'lib/src/presentation/home_ui_codec_registry.dart',
+        'const codecs = {\n'
+            "  'home.root': 'node',\n"
+            '};\n',
+      );
+
+      expect(findings(), isEmpty);
+    });
+
+    test('rejects a registry with a non-literal codec key', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write('lib/src/presentation/home_ui_codec_registry.dart', '''
+final class R {
+  static final Map<String, String> codecs = {
+    'home.root': 'node',
+    dynamicKey: 'node2',
+  };
+}
+''');
+
+      expect(findings(), isNotEmpty);
+    });
+  });
+
+  group(
+    'stateFields indexing (ground truth; plan/acceptance scope it out)',
+    () {
+      test(
+        'accepts a domain field declared by any state (flat domain root)',
+        () {
+          write('lib/src/domain/user.dart', user);
+          write('lib/src/domain/order_state.dart', orderState);
+          write(
+            'lib/src/presentation/home_screen.json',
+            screen(bindings: ['domain:/orders']), // orders is on $OrderState
+          );
+
+          expect(findings(), isEmpty);
+        },
+      );
+
+      test('rejects a domain field declared by no state', () {
+        write('lib/src/domain/user.dart', user);
+        write('lib/src/domain/order_state.dart', orderState);
+        write(
+          'lib/src/presentation/home_screen.json',
+          screen(bindings: ['domain:/cartTotal']),
+        );
+
+        expect(findings(), hasLength(1));
+        expect(findings().single.message, contains('cartTotal'));
+      });
+    },
+  );
 }
