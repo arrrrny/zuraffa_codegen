@@ -284,15 +284,18 @@ _db.execute(
       ),
   );
 
+  /// Streams the JSONL file one line at a time instead of loading the whole
+  /// file plus a split list into RAM at once (issue #2126). Invalid UTF-8
+  /// throws a `FormatException` from the strict decoder, which `_replay` maps
+  /// to `storage.corrupt_record`; an absent file is an empty stream.
   Method _readLinesMethod() => Method(
     (m) => m
       ..name = '_readLines'
-      ..returns = refer('Future<List<String>>')
+      ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
       ..body = Code(r'''
-if (!await _file.exists()) return const <String>[];
-final content = await _file.readAsString();
-return content.split('\n');
+if (!await _file.exists()) return Stream<String>.empty();
+return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
 '''),
   );
 
