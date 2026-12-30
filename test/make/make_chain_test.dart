@@ -134,4 +134,51 @@ steps:
       ]);
     });
   });
+
+  group('unified shapes (issue #2045)', () {
+    test('accepts a plugin/target map chain through the canonical parser', () {
+      final steps = parseChainYaml(
+        'steps:\n  - plugin: entity\n    target: Widget\n',
+      );
+      expect(steps.map((s) => s.label).toList(), ['entity:Widget']);
+      expect(steps.single.plugin, 'entity');
+      expect(steps.single.target, 'Widget');
+    });
+
+    test('accepts a plugin/target map chain with a spec map', () {
+      final steps = parseChainYaml(
+        'steps:\n'
+        '  - plugin: usecase\n'
+        '    target: UpdateWidget\n'
+        '    spec:\n'
+        '      outputType: Widget\n',
+      );
+      expect(steps.single.plugin, 'usecase');
+      expect(steps.single.target, 'UpdateWidget');
+      expect(steps.single.spec['outputType'], 'Widget');
+    });
+
+    test('rejects a map mixing plugin and step keys', () {
+      expect(
+        () =>
+            parseChainYaml('steps:\n  - plugin: entity\n    step: entity:A\n'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('rejects a step map with an unknown key', () {
+      expect(
+        () => parseChainYaml('steps:\n  - step: entity:A\n    bogus: 1\n'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('parseChainFile accepts a plugin/target map chain from disk', () {
+      final temp = Directory.systemTemp.createTempSync('zfa_chain_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final file = File('${temp.path}/chain.yaml')
+        ..writeAsStringSync('steps:\n  - plugin: entity\n    target: Widget\n');
+      expect(parseChainFile(file).single.label, 'entity:Widget');
+    });
+  });
 }
