@@ -168,7 +168,7 @@ final class ArchCapability implements McpCapability {
     final name = _requiredString(entity, 'name');
     final principalKey = _requiredString(entity, 'principalKey');
     final fields = <PatternField>[
-      for (final entry in _list(entity['fields']))
+      for (final entry in _fields(entity['fields']))
         PatternField(
           name: _requiredString(_map(entry), 'name'),
           type: _requiredString(_map(entry), 'valueType'),
@@ -220,8 +220,17 @@ final class ArchCapability implements McpCapability {
     _ => 'value',
   };
 
-  List<Object?> _list(Object? value) =>
-      value is List ? value.cast<Object?>() : const [];
+  List<Object?> _fields(Object? value) {
+    if (value is! List) {
+      throw ZfaMisuseError(
+        '"fields" must be a list',
+        fixHint:
+            'pass "fields" as a list of {name, valueType} objects, '
+            'e.g. "fields": [{"name": "id", "valueType": "String"}]',
+      );
+    }
+    return value.cast<Object?>();
+  }
 
   Map<String, Object?> _map(Object? value) =>
       value is Map<String, Object?> ? value : const {};
