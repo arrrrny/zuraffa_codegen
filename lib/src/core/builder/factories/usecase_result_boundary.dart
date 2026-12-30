@@ -189,18 +189,16 @@ abstract final class UseCaseResultBoundary {
       '  return Result.err(failure);\n'
       '}';
 
-  /// The store-freshness body in `Result` space: the cached row answers `Ok`,
-  /// the port's failure answers `Err`, and only an `Ok` is committed back.
   /// The store-freshness body in `Result` space, as a `code_builder` block.
   ///
   /// The cache read is a real typed reference, so the emitter's allocator
   /// imports [spec.storeType] when it is a distinct type; interpolating it
   /// into a raw string left the emitted library without its import
   /// (zuraffa_codegen#2167). The switch keeps its pattern text verbatim and
-  /// resolves through that import. The kernel's `call` runs this checkpoint
-  /// before the body; the boundary override owns it now, so a cancelled,
-  /// expired or over-budget context never reaches the port or commits a value
-  /// (zuraffa_codegen#1338, #1343).
+  /// resolves through that import. The explicit `abortFailure` checkpoint
+  /// short-circuits an already-cancelled context before the port; port
+  /// failures are not contained here — containment is out of #2167's scope
+  /// (zuraffa_codegen#1338, #1343) and stays with their own issue.
   static Block freshnessBoundaryBody(
     String outputType,
     UseCaseStoreFreshnessSpec spec,
@@ -219,7 +217,6 @@ abstract final class UseCaseResultBoundary {
       <Reference>[storeTypeRef],
     );
     return Block.of([
-      const Code('try {'),
       Code('  final abort = ctx.abortFailure;'),
       Code('  if (abort != null) return Result.err(abort);'),
       Code('  final key = ${spec.keyExpression};'),
@@ -256,13 +253,6 @@ abstract final class UseCaseResultBoundary {
       }
       return Result.ok(value);
   }'''),
-      Code(
-        '} on ZfaContextAbortedException catch (aborted) {\n'
-        '  return Result.err(aborted.failure);\n'
-        '} on AppFailure catch (failure) {\n'
-        '  return Result.err(failure);\n'
-        '}',
-      ),
     ]);
   }
 

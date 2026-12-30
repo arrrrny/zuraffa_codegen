@@ -160,6 +160,21 @@ void main() {
         throwsA(isA<ArgumentError>()),
         reason: 'a durable use case cannot use the streaming template',
       );
+      // isDurable + storeFreshness
+      expect(
+        () => validator.validateStructural(
+          const UseCaseEmissionSpec(
+            name: 'DurableFresh',
+            inputType: 'In',
+            outputType: 'Out',
+            isDurable: true,
+            identityFields: <String>['id'],
+            storeFreshness: freshness,
+          ),
+        ),
+        throwsA(isA<ArgumentError>()),
+        reason: 'a durable use case cannot use the storeFreshness template',
+      );
       // !isDurable + durableGuard
       expect(
         () => validator.validateStructural(
