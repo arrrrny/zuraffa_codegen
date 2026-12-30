@@ -138,6 +138,17 @@ void main() {
         contains('SCENARIO_B:wal-500-d1:committed'),
         reason: 'replayed record is not committed\n$out',
       );
+      // Criterion 3 (review finding): a null re-commit must clear commitMetadata,
+      // and the clear must survive replay (reopen) and a rewrite — the stale
+      // marker must be gone from the rewritten log (a stale model would
+      // re-emit it).
+      expect(
+        out,
+        contains('SCENARIO_C_FILE_META:no'),
+        reason:
+            'stale commitMetadata survived a null re-commit + reopen + '
+            'rewrite (marker re-emitted)\n$out',
+      );
     });
   });
 }
@@ -212,6 +223,28 @@ Future<void> main(List<String> args) async {
   stdout.writeln(
     'SCENARIO_B_FILE_META2:'
     '${secondContents.contains('meta-xyz-2093') ? 'yes' : 'no'}',
+  );
+
+  // Scenario C: a null re-commit must clear commitMetadata, and the clear
+  // must survive replay (reopen) and a rewrite — the stale marker must not
+  // reappear in the rewritten log.
+  final fileC = File('${root.path}/c.jsonl');
+  final storeC = await JsonlDurableStorage.open(fileC);
+  final c1 = _rec('c1', 900, 'd1');
+  await storeC.append(c1);
+  await storeC.markCommitted(
+    c1.recordId,
+    commitMetadata: {'marker': 'meta-stale-2093'},
+  );
+  await storeC.markCommitted(c1.recordId, commitMetadata: null); // null re-commit
+  await storeC.close();
+  final storeC2 = await JsonlDurableStorage.open(fileC); // reopen: replay must clear
+  await storeC2.compactThrough(2); // forces rewrite; stale metadata would re-emit
+  await storeC2.close();
+  final fileContentsC = fileC.readAsStringSync();
+  stdout.writeln(
+    'SCENARIO_C_FILE_META:'
+    '${fileContentsC.contains('meta-stale-2093') ? 'yes' : 'no'}',
   );
 }
 ''';

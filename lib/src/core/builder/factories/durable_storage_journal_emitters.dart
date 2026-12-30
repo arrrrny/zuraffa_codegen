@@ -101,15 +101,21 @@ try {
   /// [commitMetadata] when it is non-null (and records it in the in-memory
   /// map), so the metadata survives a rewrite/replay instead of being dropped
   /// into a record upsert — the bug this replaces (zuraffa_codegen#2093). With
-  /// no metadata the commit is a plain committed upsert and any stale metadata
-  /// for the id is cleared, matching the previous wire for that case.
+  /// no metadata it appends a commit envelope carrying explicit null metadata
+  /// so replay can observe the clear — a plain upsert would leave any stale
+  /// metadata replay (the review finding on #2335).
   String _jsonlMarkCommittedBody() => '''
 final existing = _journal[recordId];
 if (existing == null) return;
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
 if (commitMetadata == null) {
   _commitMetadata.remove(recordId);
-  await _append('wal', 'upsert', recordId, committed.toWire());
+  await _append(
+    'wal',
+    'commit',
+    recordId,
+    <String, Object?>{'commitMetadata': null},
+  );
   _journal[recordId] = committed;
   return;
 }
