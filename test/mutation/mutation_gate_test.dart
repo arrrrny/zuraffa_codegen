@@ -55,11 +55,26 @@ void main() {
       expect(pairedTestPath(r'lib\src\a\b.dart'), 'test/a/b_test.dart');
     });
 
-    test('demands no pairing outside lib/src/', () {
-      expect(pairedTestPath('lib/builder.dart'), isNull);
+    test('maps a top-level lib/<file>.dart to test/<file>_test.dart', () {
+      // #2047 regression: top-level libraries were silently skipped by the
+      // pairing gate. The mapping works; a pure export barrel is excluded from
+      // `findUnpairedSources` by its explicit allowlist, not by a null here.
+      expect(pairedTestPath('lib/builder.dart'), 'test/builder_test.dart');
+      expect(pairedTestPath('lib/tdd_verify.dart'), 'test/tdd_verify_test.dart');
+    });
+
+    test('demands no pairing outside lib/ (bin/, test/, lib/srcx/ are not units)',
+        () {
       expect(pairedTestPath('bin/zfa.dart'), isNull);
       expect(pairedTestPath('test/a/b_test.dart'), isNull);
+      // lib/srcx/ is a sibling directory of lib/src/, not lib/src/ itself and
+      // not a top-level lib file — still no pairing.
       expect(pairedTestPath('lib/srcx/b.dart'), isNull);
+    });
+
+    test('normalizes a Windows top-level path before mapping', () {
+      expect(pairedTestPath(r'lib\builder.dart'), 'test/builder_test.dart');
+      expect(pairedTestPath(r'lib\tdd_verify.dart'), 'test/tdd_verify_test.dart');
     });
 
     test('demands no pairing for generated output', () {
@@ -109,13 +124,26 @@ void main() {
       expect(findUnpairedSources(root.path, <String>['lib/src']), isEmpty);
     });
 
-    test('pairs only lib/src/**, so a root-level library is not reported', () {
-      write('lib/builder.dart');
-      write('lib/src/a/deep.dart');
-      write('test/a/deep_test.dart');
+    test(
+      'reports an unpaired top-level lib/ file and does not demand a part test',
+      () {
+      write('lib/foo.dart', 'library foo;\n');
+      write('lib/foo_part.dart', "part of 'foo';\n");
+      write(
+        'test/foo_test.dart',
+        "import 'package:test/test.dart';\n"
+        "void main() { test('foo', () { expect(1, 1); }); }\n",
+      );
+      write('lib/top.dart'); // unpaired top-level, not a part
 
-      expect(findUnpairedSources(root.path, <String>['lib']), isEmpty);
-    });
+      // #2047 regression: scanning `lib` must report the genuinely unpaired
+      // top-level file. The `part of` file is not its own pairing unit (it is
+      // exercised by the paired library `foo`), so it is not reported.
+      expect(findUnpairedSources(root.path, <String>['lib']), <String>[
+        'lib/top.dart',
+      ]);
+    },
+    );
 
     test(
       'pairs a single-file entry, which is how a shard declares its slice',

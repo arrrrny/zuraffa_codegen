@@ -110,4 +110,82 @@ void main() {
     expect(r.ok, isTrue);
     expect(r.findings, isEmpty);
   });
+
+  // --- #2047: _asserts must not count a bare test()/group()/testWidgets()
+  // scaffold as an assertion, must recognise the real assertion calls, and
+  // must fail closed (return false) on a file that does not parse. ---
+
+  test('an empty test() scaffold is not an assertion', () {
+    write('lib/src/empty.dart', 'class Empty {}\n');
+    write(
+      'test/empty_test.dart',
+      "import 'package:test/test.dart';\n"
+      "void main() { test('does nothing', () {}); }\n",
+    );
+
+    final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
+
+    expect(r.ok, isFalse);
+    expect(r.findings.single.source, 'lib/src/empty.dart');
+    expect(r.findings.single.message, contains('assert'));
+  });
+
+  test('an empty testWidgets() scaffold is not an assertion either', () {
+    write('lib/src/emptyw.dart', 'class EmptyW {}\n');
+    write(
+      'test/emptyw_test.dart',
+      "import 'package:test/test.dart';\n"
+      "void main() { testWidgets('does nothing', (t) async {}); }\n",
+    );
+
+    final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
+
+    expect(r.ok, isFalse);
+    expect(r.findings.single.source, 'lib/src/emptyw.dart');
+  });
+
+  test('expectLater / fail / verify / verifyNever / throwsA credit an assertion',
+      () {
+    // Each fixture carries one of the calls the OLD _asserts did not count, and
+    // nothing the old code treated as an assertion (a bare test()/group() or a
+    // bare expect()), so it is a clean discriminator.
+    final bodies = <String>[
+      "import 'package:test/test.dart';\nvoid main() { expectLater(1, 1); }\n",
+      "import 'package:test/test.dart';\nvoid main() { fail('boom'); }\n",
+      "import 'package:test/test.dart';\nvoid main() { verify(mock).called(1); }\n",
+      "import 'package:test/test.dart';\nvoid main() { verifyNever(mock).called(1); }\n",
+      "import 'package:test/test.dart';\nvoid main() { throwsA(isA<Error>()); }\n",
+    ];
+    for (var i = 0; i < bodies.length; i++) {
+      write('lib/src/pos$i.dart', 'class Pos$i {}\n');
+      write('test/pos${i}_test.dart', bodies[i]);
+    }
+
+    final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
+
+    expect(
+      r.ok,
+      isTrue,
+      reason: 'each fixture must credit an assertion: '
+          '${r.findings.map((f) => f.message).join(' | ')}',
+    );
+    expect(r.checked, bodies.length);
+  });
+
+  test('a syntax-broken paired test is a finding, not a crash', () {
+    write('lib/src/broken.dart', 'class Broken {}\n');
+    write(
+      'test/broken_test.dart',
+      "import 'package:test/test.dart';\n"
+      "void main() { test('x', () { expect(1, 1); }\n", // unbalanced brace
+    );
+
+    // Must return a finding and must NOT throw out of the audit.
+    expect(() => TddPairingAuditor(repoRoot: ws.path).auditAll(), returnsNormally);
+
+    final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
+    expect(r.ok, isFalse);
+    expect(r.findings.single.source, 'lib/src/broken.dart');
+    expect(r.findings.single.message, contains('assert'));
+  });
 }
