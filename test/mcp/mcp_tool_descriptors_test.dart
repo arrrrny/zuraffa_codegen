@@ -58,5 +58,38 @@ void main() {
       expect(schema('xray_query_store')['required'], ['store']);
       expect(schema('xray_dispatch_intent')['required'], ['intent']);
     });
+
+    test('zfa_generate_usecase declares the expression fields it parses', () {
+      Map<String, Object?> schema(String name) =>
+          descriptors[name]!['inputSchema'] as Map<String, Object?>;
+      final properties =
+          schema('zfa_generate_usecase')['properties'] as Map<String, Object?>;
+      Map<String, Object?>? declared(String name) =>
+          properties[name] as Map<String, Object?>?;
+      for (final name in [
+        'registryHelperName',
+        'decodeInitialInputExpression',
+        'encodeInitialInputExpression',
+        'decodeFinalOutputExpression',
+      ]) {
+        expect(declared(name)?['type'], 'string',
+            reason: 'zfa_generate_usecase must declare "$name"');
+      }
+      final phasesSpec = properties['phases']! as Map<String, Object?>;
+      final phases =
+          (phasesSpec['items']! as Map<String, Object?>)['properties']
+              as Map<String, Object?>;
+      Map<String, Object?>? phaseDeclared(String name) =>
+          phases[name] as Map<String, Object?>?;
+      for (final name in [
+        'decodeInputExpression',
+        'encodeInputExpression',
+        'decodeOutputExpression',
+        'encodeOutputExpression',
+      ]) {
+        expect(phaseDeclared(name)?['type'], 'string',
+            reason: 'the phase schema must declare "$name"');
+      }
+    });
   });
 }
