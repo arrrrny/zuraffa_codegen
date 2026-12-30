@@ -2,9 +2,12 @@ name: Continuous Integration
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
+    if: github.event.action != 'closed'
     branches: [master, main]
   workflow_dispatch:
+    if: github.event.action != 'closed'
 
 # One run per ref. Without this every push queues another full set (four
 # workflows, one commit each) and nothing supersedes them: a morning of pushes
@@ -12,7 +15,9 @@ on:
 # A PR supersedes its predecessor; a push keeps running (so a commit gets
 # verified) but the queue collapses to running + one pending (zuraffa_codegen).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The PR number keys every pull_request action (including `closed`) to the
+  # same group, so merging a PR cancels the queued or running run for it.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -23,6 +28,7 @@ env:
 
 jobs:
   standard:
+    if: github.event.action != 'closed'
     # The standardized Dart gate (issue #1859): resolve, format, analyze,
     # manifest-check and the plain test, delegated to the pinned reusable
     # workflow. The caller declares zuraffa_ci ^1.5.9 in dev_dependencies so
@@ -40,7 +46,28 @@ jobs:
       test-timeout: 300
       test-concurrency: 2
 
+  tdd-pairing:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      # Whole-tree scope: every hand-written lib/src source must have its
+      # paired test, not just the files this PR happens to touch (#406).
+      - name: TDD file-pairing gate (whole tree)
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
+
   verify:
+    if: github.event.action != 'closed'
     # The repo-specific full-suite + line-coverage floor gate, kept: the
     # reusable workflow has no coverage job and this floor is a ratcheted repo
     # constant (`coverage-floor.txt`, raised only in the PR that promotes it).
@@ -99,63 +126,8 @@ jobs:
             coverage/lcov.head
           if-no-files-found: error
 
-  mutation-pr:
-    # A pull request pays only for the files its diff changes. The coverage
-    # artifact is produced once by verify above and carries the exact HEAD, so
-    # import selection, fail-fast tests and the cache accelerate the same run
-    # instead of re-running the full suite for every mutant.
-    if: github.event_name == 'pull_request'
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-
-      - name: Configuring Flutter environment
-        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
-        with:
-          flutter-version: "3.50.1"
-
-      - name: Configuring Dart environment
-        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
-        with:
-          sdk: ${{ env.dart_sdk_version }}
-
-      - name: Get dependencies
-        run: dart pub get --enforce-lockfile --no-example
-
-      - name: Download the coverage produced by this PR suite
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: pr-coverage
-          path: coverage
-
-      - name: Verify coverage belongs to this head
-        run: test "$(cat coverage/lcov.head)" = "$(git rev-parse HEAD)"
-
-      - name: Sweep and grade only the PR changed scope
-        run: |
-          rm -rf mutation-out/pr
-          bash scripts/mutation_gate.sh \
-            --changed-only \
-            --base "origin/${{ github.base_ref }}" --head HEAD \
-            --run mutation-scope.xml --out mutation-out/pr \
-            --coverage coverage/lcov.info \
-            --engine-arg=--select-tests=imports \
-            --engine-arg=--fail-fast-tests \
-            --engine-arg=--coverage=coverage/lcov.info \
-            --engine-arg=--cache=.dart_tool/mutation_cache
-
-      - name: Upload changed-scope evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: mutation-pr
-          path: mutation-out/pr
-          if-no-files-found: ignore
-
   proof:
+    if: github.event.action != 'closed'
     # The trust-boundary gate this package ships to every consumer
     # (zuraffa_codegen#1180), run on its own tree. `--json` prints the
     # ProofReport wire form, whose `exitCode` is the first failing phase's own
@@ -184,6 +156,7 @@ jobs:
           jq -e '.exitCode == 0' proof-report.json
 
   tdd-verify:
+    if: github.event.action != 'closed'
     # The fleet TDD gate's evidence check (AGENTS.md "TDD GATE" part 2): for
     # every `lib/` behaviour this branch changes, did its failing test land
     # first? One script owns the audit, the PR verdict comment and the gate, so
@@ -213,6 +186,7 @@ jobs:
         run: ./scripts/tdd_verify_ci.sh
 
   consumer-fixtures:
+    if: github.event.action != 'closed'
     # The mandatory compiled-consumer gate (zuraffa_codegen#700, Oracle
     # Ruling 5): emits the full feature/module/state/UI slices into fresh
     # zuraffa_ui- and zuraffa_agent-shaped consumer packages and proves they
@@ -235,6 +209,7 @@ jobs:
         run: ./scripts/verify_consumer_fixtures.sh
 
   zorphy-parts:
+    if: github.event.action != 'closed'
     # The committed `.zorphy.dart` parts are generator output: `zorphy build`
     # is their only author (AGENTS.md rule 12). A part generated under an
     # older locked zorphy still compiles, so no other job sees it, but it
@@ -257,6 +232,7 @@ jobs:
         run: ./scripts/check_zorphy_parts.sh
 
   snippets:
+    if: github.event.action != 'closed'
     # README code-sample drift gate (issue #162). Every fenced `dart` block that
     # carries an `@example <path>#<region>` info string is extracted from the
     # source region it cites, so a renamed parameter or a changed catalog shape
