@@ -399,6 +399,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      backgroundScheduler: backgroundScheduler,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundShutdown: backgroundShutdown,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',

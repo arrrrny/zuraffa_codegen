@@ -470,8 +470,11 @@ void main() {
 
       // ZFA007: a policy VALUE with a default, never a bool flag. The run
       // parameter is optional and defaults to cancelAll, preserving #1452.
+      // The formatter wraps the long default across lines, so compare
+      // whitespace-normalized (as the lease/drain knob assertions do).
+      final flat = source.replaceAll(RegExp(r'\s+'), ' ');
       expect(
-        source,
+        flat,
         contains(
           'ZfaBackgroundShutdownPolicy backgroundShutdown = '
           'ZfaBackgroundShutdownPolicy.cancelAll',
@@ -497,7 +500,10 @@ void main() {
       final switchRegion = dispose.substring(switchStart, drainStart);
 
       // Exhaustive: both cases, no default.
-      expect(switchRegion, contains('case ZfaBackgroundShutdownPolicy.cancelAll:'));
+      expect(
+        switchRegion,
+        contains('case ZfaBackgroundShutdownPolicy.cancelAll:'),
+      );
       expect(
         switchRegion,
         contains('case ZfaBackgroundShutdownPolicy.preserveScheduled:'),
@@ -578,10 +584,7 @@ void main() {
       expect(runBody, contains('backgroundScheduler?.cancelAll'));
       // ...and is NOT wrapped in the new policy switch, so it stays
       // unconditional even when the policy is preserveScheduled.
-      expect(
-        runBody,
-        isNot(contains('switch (_backgroundShutdownPolicy)')),
-      );
+      expect(runBody, isNot(contains('switch (_backgroundShutdownPolicy)')));
     });
   });
 }
