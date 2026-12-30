@@ -176,6 +176,73 @@ abstract final class UseCaseResultBoundary {
     ]);
   }
 
+  /// The throwing shape of an ephemeral wired chain: one port call per phase
+  /// in order, each outcome folded into the next phase's input or rethrown as
+  /// its typed [AppFailure]. Shared by `UseCaseFactory._wiredBody`
+  /// (zuraffa_codegen#2303); the `Result` boundary keeps its own channel
+  /// above.
+  ///
+  /// The phase call is addressed like the durable one, with `ctx` standing in
+  /// for the phase runtime: a `*Repository` phase is context-last, every other
+  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. Unlike the
+  /// durable runtime's `idempotencyKey(...)`, the ephemeral `requestId` is
+  /// correlation-only: it is the trace id shared by every call in one trace,
+  /// so a port must not treat it as a per-call idempotency key
+  /// (zuraffa_codegen#576). Phase `arguments` are evaluated in the ephemeral
+  /// scope: `stepInput` is `intent` in the first phase and the previous
+  /// phase's unwrapped output afterwards, and `ctx` is available. Every
+  /// injected dependency no phase calls is touched, so the emitted file has
+  /// no `unused_field` warning (zuraffa_codegen#576). Each phase's method must
+  /// return a `Result<Output, AppFailure>`; a failure is rethrown as its
+  /// typed [AppFailure], which the archetype's `call` converts back to an
+  /// `Err`.
+  static String ephemeralThrowingBody(
+    UseCaseKind kind,
+    List<String> dependencies,
+    List<DurablePhase> phases,
+  ) {
+    if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
+      throw ZfaMisuseError(
+        'an ephemeral use case wires phases only for kind "use" or "sync"',
+        fixHint: 'drop the phases, or declare kind "use" or "sync"',
+      );
+    }
+    final injected = wiredInjected(dependencies, phases);
+    final called = {for (final phase in phases) phase.serviceField};
+    final body = <String>[];
+    for (var index = 0; index < phases.length; index++) {
+      final phase = phases[index];
+      // The first phase consumes the intent; every later phase consumes the
+      // previous phase's unwrapped value. The shared helper resolves the call
+      // and rewrites each leading argument's unqualified `stepInput` to
+      // `scopeInput` with the analyzer (zuraffa_codegen#2285).
+      final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
+      final resolved = resolveEphemeralPhaseCall(phase, injected, scopeInput);
+      final tail = ephemeralTail(resolved.call, phase);
+      final call =
+          '${phase.serviceField}.${phase.executeMethod}('
+          '${[...resolved.leading, ...tail].join(', ')})';
+      final awaited = kind == UseCaseKind.use ? 'await ' : '';
+      body.add('  final outcome$index = $awaited$call;');
+      final fold =
+          'outcome$index.fold((value) => value, (failure) => throw failure)';
+      if (index == phases.length - 1) {
+        body.add('  return $fold;');
+      } else {
+        body.add('  final step$index = $fold;');
+      }
+    }
+    // Touch every dependency no phase calls: an unread private field is an
+    // `unused_field` warning, and `dart analyze --fatal-infos` fails on it
+    // (zuraffa_codegen#576). Same shape as `_stubBody`.
+    final untouched = [
+      for (final dependency in dependencies)
+        if (!called.contains(dependencyFieldName(dependency)))
+          '  final _ = ${dependencyFieldName(dependency)};',
+    ];
+    return [...untouched, ...body].join('\n');
+  }
+
   /// Wraps a boundary body in the kernel's typed try/catch: a context abort
   /// and a typed [AppFailure] both answer `Err`, and a raw error still
   /// escapes (normalizing it is the controller boundary's job).
