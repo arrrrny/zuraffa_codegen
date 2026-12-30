@@ -2479,6 +2479,30 @@ class PrivateTask {
       expect(ops.single.content, contains('zfaPrivateTask_fetch('));
       expect(ops.single.content, contains('instance._fetch('));
     });
+
+    test('does not append a wrapper that is already declared', () {
+      // Idempotency: a wrapper genuinely declared as a top-level function is
+      // not appended again (issue #2056 keeps the declared-name check, so
+      // real declarations still suppress duplicates).
+      const source = '''
+String zfaPrivateTask_fetch(String input) => input;
+
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, isEmpty);
+    });
   });
 
   group('_wrapperSource parameter fidelity', () {
