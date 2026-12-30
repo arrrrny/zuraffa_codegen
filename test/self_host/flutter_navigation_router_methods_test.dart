@@ -21,9 +21,7 @@ void main() {
         Class(
           (b) => b
             ..name = 'ZfaRouterDelegate'
-            ..methods.addAll(
-              [selectTabGuardedMethod(), branchStateMethod()],
-            ),
+            ..methods.addAll([selectTabGuardedMethod(), branchStateMethod()]),
         ),
       ],
     ),
@@ -84,34 +82,37 @@ void main() {
       );
     });
 
-    test('selectTabGuarded collapses a tab guard redirect to a mounted shell', () {
-      final source = emitDelegate();
-      expect(
-        RegExp(
-          r'final shell = _shellOf\(redirectedState\);\s*'
-          r'if \(shell != null\) \{\s*'
-          r'final existing = _stack\.indexWhere\(\s*'
-          r'\(entry\) => _shellOf\(entry\.state\) == shell,\s*\)\s*;\s*'
-          r'if \(existing >= 0\) \{\s*'
-          r'_stack\.removeRange\(existing \+ 1, _stack\.length\);\s*'
-          r'_stack\[existing\] = _StackEntry\(_stack\[existing\]\.id, '
-          r'redirectedState\);\s*'
-          r'_notify\(\);\s*'
-          r'return;',
-        ).hasMatch(source),
-        isTrue,
-        reason: 'a tab guard must collapse to the mounted shell, not stack a duplicate (#2108)',
-      );
-      // the plain replace remains as the fallback when no shell is mounted
-      expect(
-        RegExp(
-          r'_stack\[_stack\.length - 1\] = '
-          r'_StackEntry\(_stack\.last\.id, redirectedState\);\s*',
-        ).hasMatch(source),
-        isTrue,
-        reason: 'the plain replace must remain as the no-shell fallback',
-      );
-    });
+    test(
+      'selectTabGuarded collapses a tab guard redirect to a mounted shell',
+      () {
+        final source = emitDelegate();
+        expect(
+          RegExp(
+            r'final shell = _shellOf\(redirectedState\);\s*'
+            r'if \(shell != null\) \{\s*'
+            r'final existing = _stack\.indexWhere\(\s*'
+            r'\(entry\) => _shellOf\(entry\.state\) == shell,\s*\)\s*;\s*'
+            r'if \(existing >= 0\) \{\s*'
+            r'_stack\.removeRange\(existing \+ 1, _stack\.length\);\s*'
+            r'_stack\[existing\] = _StackEntry\(_stack\[existing\]\.id, '
+            r'redirectedState\);\s*'
+            r'_notify\(\);\s*'
+            r'return;',
+          ).hasMatch(source),
+          isTrue,
+          reason: 'a tab guard must collapse to the mounted shell, not stack a duplicate (#2108)',
+        );
+        // the plain replace remains as the fallback when no shell is mounted
+        expect(
+          RegExp(
+            r'_stack\[_stack\.length - 1\] = '
+            r'_StackEntry\(_stack\.last\.id, redirectedState\);\s*',
+          ).hasMatch(source),
+          isTrue,
+          reason: 'the plain replace must remain as the no-shell fallback',
+        );
+      },
+    );
 
     test('branchStateMethod builds the per-branch state resolution', () {
       final m = branchStateMethod();

@@ -53,35 +53,6 @@ List<Method> navigationPortMethods() {
         '}',
       ),
     ),
-    navMethod(
-      '_replayDeepLinks',
-      returns: navType('Future', [refer('void')]),
-      async: true,
-      body: const Code(
-        'if (_disposed) {\n'
-        '  return;\n'
-        '}\n'
-        'if (_replaying) {\n'
-        '  return;\n'
-        '}\n'
-        '_replaying = true;\n'
-        'try {\n'
-        '  while (!_disposed) {\n'
-        '    final ready = isReady;\n'
-        '    if (ready != null && !ready()) {\n'
-        '      return;\n'
-        '    }\n'
-        '    final next = _deepLinks.take();\n'
-        '    if (next == null) {\n'
-        '      return;\n'
-        '    }\n'
-        '    await setNewRoutePath(next);\n'
-        '  }\n'
-        '} finally {\n'
-        '  _replaying = false;\n'
-        '}',
-      ),
-    ),
     for (final mode in const [
       (name: 'goNamed', call: '_NavigationMode.go'),
       (name: 'pushNamed', call: '_NavigationMode.push'),
@@ -243,6 +214,41 @@ List<Method> navigationPortMethods() {
     ...navigationPortSupportMethods(),
   ];
 }
+
+/// The extracted `_replayDeepLinks` method, emitted as a private member of
+/// the private `_ZfaRouterDelegateActions` extension (issue #2108): lifting it
+/// out of the class part frees the ~26 lines the 600-LOC facade ceiling needs
+/// for the `setNewRoutePath` context fix. Privacy is library-wide, so the
+/// class body's unqualified calls still resolve through the extension.
+Method replayDeepLinksMethod() => navMethod(
+  '_replayDeepLinks',
+  returns: navType('Future', [refer('void')]),
+  async: true,
+  body: const Code(
+    'if (_disposed) {\n'
+    '  return;\n'
+    '}\n'
+    'if (_replaying) {\n'
+    '  return;\n'
+    '}\n'
+    '_replaying = true;\n'
+    'try {\n'
+    '  while (!_disposed) {\n'
+    '    final ready = isReady;\n'
+    '    if (ready != null && !ready()) {\n'
+    '      return;\n'
+    '    }\n'
+    '    final next = _deepLinks.take();\n'
+    '    if (next == null) {\n'
+    '      return;\n'
+    '    }\n'
+    '    await setNewRoutePath(next);\n'
+    '  }\n'
+    '} finally {\n'
+    '  _replaying = false;\n'
+    '}',
+  ),
+);
 
 /// The extracted `_navigate` method, emitted as a private method
 /// (issue #1865).

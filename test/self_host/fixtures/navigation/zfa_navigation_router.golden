@@ -181,31 +181,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
   }
 
-  Future<void> _replayDeepLinks() async {
-    if (_disposed) {
-      return;
-    }
-    if (_replaying) {
-      return;
-    }
-    _replaying = true;
-    try {
-      while (!_disposed) {
-        final ready = isReady;
-        if (ready != null && !ready()) {
-          return;
-        }
-        final next = _deepLinks.take();
-        if (next == null) {
-          return;
-        }
-        await setNewRoutePath(next);
-      }
-    } finally {
-      _replaying = false;
-    }
-  }
-
   @override
   Future<Result<void, AppFailure>> goNamed(
     String name, {

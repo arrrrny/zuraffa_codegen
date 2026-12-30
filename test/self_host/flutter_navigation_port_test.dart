@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 
 import '../support/untyped_catch.dart';
 
@@ -27,10 +28,20 @@ void main() {
     ),
   );
 
+  /// The full facade (single library) — the shipped artifact. After issue
+  /// #2108 the private `_replayDeepLinks` lives on the
+  /// `_ZfaRouterDelegateActions` extension, so the port-surface and replay
+  /// assertions read the facade that actually ships it (the split placement
+  /// itself is pinned by flutter_navigation_test.dart).
+  String emitFacade() =>
+      CodeBuilderFactory.emit(flutterNavigationSingleLibrary());
+
   group('navigationPortMethods', () {
     test('emits the kernel port surface', () {
       expect(navigationPortMethods().length, greaterThanOrEqualTo(5));
-      final source = emit();
+      // Facade emitter: after #2108 `_replayDeepLinks` lives on the actions
+      // extension, so the port surface is read from the shipped facade.
+      final source = emitFacade();
       for (final member in [
         'setNewRoutePath',
         '_replayDeepLinks',
@@ -116,7 +127,9 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration, callContext);'),
+        contains(
+          'final redirected = await _redirect(configuration, callContext);',
+        ),
       );
       expect(
         source,
@@ -239,7 +252,8 @@ void main() {
     });
 
     test('replays every parked link and parks a deep link until ready', () {
-      final source = emit();
+      // Facade emitter: `_replayDeepLinks` moved to the actions extension (#2108).
+      final source = emitFacade();
       expect(source, contains('while (!_disposed) {'));
       expect(source, contains('await setNewRoutePath(next);'));
       expect(
