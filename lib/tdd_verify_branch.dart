@@ -51,13 +51,13 @@ BranchAudit runBranchAudit({
     final parts = line.split('\t');
     if (parts.length < 2) continue;
     final status = parts.first;
-    if (!RegExp(r'^[AMDRC]$').hasMatch(status)) continue;
+    if (!RegExp(r'^[AMDRC]').hasMatch(status)) continue;
     // A rename reports the old path then the new one; the new one is last.
     final path = parts.last;
     if (_isLibSourcePath(path, packagePrefix)) {
       firstTouch.putIfAbsent(path, () => (index: index, commit: commit));
     } else if (_isTestPath(path, packagePrefix) &&
-        RegExp(r'^[AMRC]$').hasMatch(status)) {
+        RegExp(r'^[AMRC]').hasMatch(status)) {
       testFirstTouch.putIfAbsent(path, () => (index: index, commit: commit));
     }
   }

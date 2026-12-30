@@ -593,6 +593,31 @@ void main() {
           expect(audit.passed, isFalse);
         },
       );
+
+      test('a renamed lib source is audited under its new path '
+          '(renames must not fall through the status gate)', () {
+        _write(repo, 'lib/src/a.dart', 'int a() => 1;\n');
+        _write(repo, 'test/a_test.dart', 'void main() { expect(a(), 1); }\n');
+        final pinSha = _commit(repo, 'feat: pin a');
+        _git(repo, ['mv', 'lib/src/a.dart', 'lib/src/z.dart']);
+        _git(repo, ['mv', 'test/a_test.dart', 'test/z_test.dart']);
+        _commit(repo, 'refactor: rename a to z');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: pinSha);
+
+        final renamed = audit.files.where((f) => f.source == 'lib/src/z.dart');
+        expect(
+          renamed,
+          hasLength(1),
+          reason: 'a rename must still produce a row for the new path',
+        );
+        expect(
+          renamed.single.evidence,
+          BranchEvidence.sameCommit,
+          reason: 'the source and its test rename in one commit',
+        );
+        expect(audit.passed, isTrue);
+      });
     });
 
     test('a source change with a pre-existing, untouched test is '
