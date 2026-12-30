@@ -640,4 +640,71 @@ void main() {
       _expectFinding(root, 'the mutation gate is not wired');
     });
   });
+
+  group('ZFA019 AST scans match names exactly, not substrings (#2302)', () {
+    test('a module calling a method named like dispose is still reported', () {
+      // The old text scan matched the substring `dispose(` inside any lowercase
+      // identifier such as `mydispose(`; the AST scan matches the method name
+      // exactly, so a module that never disposes the platform is still
+      // reported. Fails on the old lexer/text scans, passes on the AST.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void> stop() async {\n'
+            '    mydispose();\n'
+            '  }\n\n'
+            '  void mydispose() {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not dispose the platform contract');
+    });
+
+    test('an interface token merely named like verifyToken is not accepted', () {
+      // The old text scan matched the substring `verifyToken` inside
+      // `myverifyToken`; the AST scan matches the identifier exactly, so the
+      // interface is correctly reported for lacking a verifyToken.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_platform_interface/lib/src/share_platform.dart',
+        (_) =>
+            'abstract class SharePlatform {\n'
+            "  static const myverifyToken = 'share';\n"
+            '}\n',
+      );
+
+      _expectFinding(root, 'declares no verifyToken');
+    });
+
+    test('a stop() that is not exactly Future<void> is not an override', () {
+      // Pins the return-type precision of the stop() scan: a nullable
+      // `Future<void>? stop()` does not satisfy the override (parity with the
+      // old text scan, which required the exact non-nullable `Future<void>`).
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void>? stop() async {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+  });
 }
