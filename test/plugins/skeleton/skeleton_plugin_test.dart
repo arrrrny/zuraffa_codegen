@@ -57,6 +57,17 @@ void main() {
         await plannedPath('ProductZebra'),
         'lib/src/skeleton/product_zebra_skeleton.dart',
       );
+      // A kebab stem normalizes its separators before snake-casing, and a
+      // pure acronym collapses to one stem: `api-feature` is
+      // `api_feature_skeleton.dart`, not `api-feature_skeleton.dart`.
+      expect(
+        await plannedPath('api-feature'),
+        'lib/src/skeleton/api_feature_skeleton.dart',
+      );
+      expect(
+        await plannedPath('APIKey'),
+        'lib/src/skeleton/api_key_skeleton.dart',
+      );
     });
 
     test('pascal-cases a snake or kebab stem into the class name', () {

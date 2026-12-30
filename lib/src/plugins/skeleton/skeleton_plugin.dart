@@ -10,6 +10,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
@@ -73,7 +74,8 @@ class SkeletonPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
-    final path = 'lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart';
+    final stem = skeleton.name.replaceAll(RegExp(r'[-]+'), '_');
+    final path = 'lib/src/skeleton/${snakeCase(stem)}_skeleton.dart';
     final content = emit();
     return GenerationPlan(
       operations: [FileOperation.create(path: path, content: content)],
@@ -88,17 +90,5 @@ class SkeletonPlugin extends ZuraffaCodegenPlugin {
       buffer.add(part[0].toUpperCase() + part.substring(1));
     }
     return buffer.join();
-  }
-
-  static String _snake(String input) {
-    final chars = <String>[];
-    for (var i = 0; i < input.length; i++) {
-      final char = input[i];
-      final code = char.codeUnitAt(0);
-      final isUpper = code >= 0x41 && code <= 0x5A;
-      if (i > 0 && isUpper) chars.add('_');
-      chars.add(char.toLowerCase());
-    }
-    return chars.join();
   }
 }
