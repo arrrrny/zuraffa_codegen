@@ -82,6 +82,22 @@ void main() {
     );
   });
 
+  test('fromZfaConfig throws FormatException for a non-object errorMapping '
+      'section', () {
+    expect(
+      () => ErrorMappingConfig.fromZfaConfig({
+        'graphql': {'errorMapping': 'nope'},
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => ErrorMappingConfig.fromZfaConfig({
+        'graphql': {'errorMapping': 42},
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('fromZfaConfig tolerates a missing errorMapping section', () {
     final config = ErrorMappingConfig.fromZfaConfig({'graphql': {}});
     expect(config.globalMappings, isEmpty);

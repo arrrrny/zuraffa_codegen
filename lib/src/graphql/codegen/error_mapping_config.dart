@@ -61,6 +61,11 @@ class ErrorMappingConfig {
         ? Map<String, Object?>.from(graphql)
         : <String, Object?>{};
     final errorMappingRaw = errorMapping['errorMapping'];
+    if (errorMappingRaw != null && errorMappingRaw is! Map) {
+      throw const FormatException(
+        'graphql.errorMapping must be a JSON object.',
+      );
+    }
     final errorMappingMap = errorMappingRaw is Map
         ? Map<String, Object?>.from(errorMappingRaw)
         : <String, Object?>{};
