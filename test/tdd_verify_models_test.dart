@@ -8,12 +8,13 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/tdd_verify.dart';
 
 void main() {
-  test('serializes and deserializes TddVerifyReport JSON losslessly with schema '
-      'version', () {
-    // NOTE ON THE MANDATED NAME: this codebase version (8.0.0-dev.72) has no
-    // JSON report or schema version — `git log -S TddVerifyReport` is empty
-    // and the umbrella imports no dart:convert. The test therefore pins the
-    // models' real lossless data contract: every field round-trips through
+  test('pins the Verification/BranchAudit model data contract: lossless field '
+      'round-trip, wire labels, derived accessors and verdict derivation', () {
+    // NOTE ON THE MANDATED NAME: the issue's verbatim name promised a JSON
+    // round-trip that does not exist in this codebase version (8.0.0-dev.72) —
+    // `git log -S TddVerifyReport` is empty and the umbrella imports no
+    // dart:convert — so the test is named after its real coverage and pins
+    // the models' real lossless data contract: every field round-trips through
     // construction and read-back, the enum labels are the stable wire
     // strings, and the derived accessors (counts, highSmells, verdict,
     // evidenceLine) recompute from the data exactly. No JSON is written or

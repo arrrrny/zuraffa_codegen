@@ -52,13 +52,15 @@ void main() {
   });
 
   test(
-    'accepts active unexpired waiver matching exact path and rejects expired '
-    'or malformed waiver entry',
+    'accepts a waiver matching the exact path and rejects malformed, blanket, '
+    'or non-matching entries',
     () {
-      // The codebase version has no expiry concept — the grammar (README and
-      // _readTddWaivers) is "<path-or-glob> <mandatory reason>" with no date,
-      // so any well-formed entry is current by definition. This test pins the
-      // real contract: a well-formed exact-path waiver ACCEPTS the row, and a
+      // NOTE ON THE MANDATED NAME: the issue's verbatim name included an
+      // "expired" rejection this codebase version cannot have — the grammar
+      // (README and _readTddWaivers) is "<path-or-glob> <mandatory reason>"
+      // with no date — so the test is named after its real coverage. Any
+      // well-formed entry is current by definition. This test pins the real
+      // contract: a well-formed exact-path waiver ACCEPTS the row, and a
       // malformed entry or a blanket "*" REJECTS the whole file with
       // ZfaMisuseError (the real rejection paths; there is no expiry to
       // reject because the grammar has none).
