@@ -2451,4 +2451,153 @@ class Bad {
       );
     });
   });
+
+  group('companionOperations declared-name check', () {
+    test('appends the wrapper when a longer name or a comment mentions it', () {
+      // `zfaPrivateTask_fetchAll` and a comment mentioning
+      // `zfaPrivateTask_fetch` must not suppress the `zfaPrivateTask_fetch`
+      // wrapper (issue #2056): the check is a declared-name check, not a
+      // substring match.
+      const source = '''
+String zfaPrivateTask_fetchAll(String input) => input;
+// zfaPrivateTask_fetch is the per-item wrapper
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('zfaPrivateTask_fetch('));
+      expect(ops.single.content, contains('instance._fetch('));
+    });
+  });
+
+  group('_wrapperSource parameter fidelity', () {
+    test('wraps private compensate methods with named and optional parameters faithfully', () {
+      // The wrapper mirrors each private method's signature and forwards named
+      // args by name; the old all-positional emitter broke this (issue #2056).
+      // Dart forbids mixing optional positional and named in one parameter
+      // list, so each shape gets its own private compensate method.
+      const source = '''
+@ZfaDurableTask(name: 'NamedTask', identity: [#id])
+class NamedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoNamed)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'done', compensate: #_undoOptional)
+  Future<Result<String, AppFailure>> done(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoNamed(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, int? backoff},
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoOptional(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    [int? attempts],
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('{required String reason'));
+      expect(ops.single.content, contains('int? backoff'));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('backoff: backoff'));
+      expect(ops.single.content, contains('[int? attempts]'));
+      expect(ops.single.content, contains('instance._undoOptional('));
+      expect(ops.single.content, contains('instance._undoNamed('));
+    });
+  });
+
+  group('_readPhaseWrapper validation', () {
+    test(
+      'refuses a reserved word and an invalid identifier as phaseWrapper',
+      () {
+        for (final value in <String>["'class'", "'1bad'"]) {
+          final source =
+              '''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: $value)
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+          expect(
+            () => emit(source),
+            throwsA(
+              isA<ZfaMisuseError>().having(
+                (error) => error.message,
+                'message',
+                contains('phaseWrapper'),
+              ),
+            ),
+            reason: '$value must be refused as a phaseWrapper',
+          );
+        }
+      },
+    );
+
+    test('still refuses a private phaseWrapper and accepts a public one', () {
+      expect(
+        () => emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: '_hidden')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: 'trackPhase')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        contains('trackPhase'),
+      );
+    });
+  });
 }
