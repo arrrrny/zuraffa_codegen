@@ -636,16 +636,22 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
     // unchanged.
     final kernelVersion = _packageVersion(coreRoot);
     final files = emittedPackageFiles(coreVersion: kernelVersion);
-    final emitted = files['lib/bootstrap.g.dart']!;
+    // #2020: the ZuraffaBootstrap class — and its background-scheduler port
+    // field — lives in the facade part, not the root; the facade part is part
+    // of the composed root library, so the port is still exposed there.
+    final facade =
+        files[files.keys.firstWhere((k) => k.endsWith('facade.dart'))]!;
     expect(
-      emitted,
+      facade,
       contains('ZfaBackgroundSchedulerPort? backgroundScheduler'),
       reason: 'the run parameter must be emitted for $kernelVersion',
     );
     expect(
-      emitted,
+      facade,
       contains('final ZfaBackgroundSchedulerPort? backgroundScheduler;'),
-      reason: 'the composed root must expose the port for $kernelVersion',
+      reason:
+          'the composed root library must expose the port for '
+          '$kernelVersion',
     );
 
     final temp = await analyzeEmitted(files);

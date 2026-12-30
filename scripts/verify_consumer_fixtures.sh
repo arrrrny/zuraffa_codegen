@@ -223,6 +223,9 @@ EOF
   # behaviour (zorphy_annotation re-export, barrel split) on the resolved
   # zuraffa_core in pubspec.lock, so a generator run before pub get sees no
   # lock and conservatively keeps imports the resolved kernel makes redundant.
+  # The lock must exist before the first make or every generated file carries
+  # the redundant `zorphy_annotation` import and analyze --fatal-infos fails
+  # on it (#2021).
   step "pub get: $fixture"
   (cd "$consumer" && bounded dart pub get)
 

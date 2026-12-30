@@ -27,8 +27,8 @@ void main() {
       expect(source, contains("import 'dart:async';"));
     });
 
-    test('the bootstrap splits into a thin root + lifecycle part (body moved, '
-        'no duplication), wired and deterministic (#1866)', () {
+    test('the bootstrap splits into a root + facade + lifecycle parts (body '
+        'moved, no duplication), wired and deterministic (#1866/#2020)', () {
       const rootPath = 'lib/src/di/zuraffa_bootstrap.dart';
       final split = const DiBootstrapFactory().emitBootstrapFiles(
         demoBootstrapSpec,
@@ -38,30 +38,35 @@ void main() {
       final rootKey = split.keys.firstWhere(
         (k) => k.endsWith('zuraffa_bootstrap.dart') && !k.contains('lifecycle'),
       );
+      final facadeKey = split.keys.firstWhere(
+        (k) => k.endsWith('zuraffa_bootstrap/facade.dart'),
+      );
       final partKey = split.keys.firstWhere(
         (k) => k.contains('zuraffa_bootstrap/lifecycle.dart'),
       );
       final rootSrc = split[rootKey]!;
+      final facadeSrc = split[facadeKey]!;
       final partSrc = split[partKey]!;
-      // wiring: root carries the part directive, the part is a partOf.
+      // wiring: root carries both part directives; each part is a partOf.
       expect(rootSrc, contains("part '"));
       expect(rootSrc, contains('zuraffa_bootstrap/lifecycle.dart'));
+      expect(rootSrc, contains('zuraffa_bootstrap/facade.dart'));
+      expect(facadeSrc, contains('part of'));
       expect(partSrc, contains('part of'));
-      // root keeps the public facade + completeness check; the run BODY moved
-      // to the part as the top-level `_runBootstrap`, and the root's `run` is
-      // a thin forwarder (`return _runBootstrap`) — not a duplicated body (#1866).
-      expect(rootSrc, contains('class ZuraffaBootstrap'));
-      expect(rootSrc, contains('verifyTaskRegistryCompleteness'));
-      expect(rootSrc, contains('return _runBootstrap'));
+      // #2020: the facade class lives in its own part; the root does not
+      // declare it, so the root stays under the 450-LOC cap.
+      expect(facadeSrc, contains('class ZuraffaBootstrap'));
+      expect(rootSrc, isNot(contains('class ZuraffaBootstrap')));
+      // #1866: the run BODY lives in the lifecycle part as the top-level
+      // `_runBootstrap`; the facade's `run` forwards to it — not duplicated.
+      expect(facadeSrc, contains('return _runBootstrap'));
       expect(partSrc, contains('_runBootstrap'));
-      // no duplication: a deep chunk of the part's body is absent from the root.
+      expect(facadeSrc, contains('verifyTaskRegistryCompleteness'));
+      // no duplication: a deep chunk of the lifecycle body is absent from the
+      // root and from the facade part.
       final bodyChunk = partSrc.split('\n').skip(40).take(15).join('\n');
-      expect(
-        rootSrc,
-        isNot(contains(bodyChunk)),
-        reason:
-            'the run body must live in the part, not be duplicated in the root',
-      );
+      expect(rootSrc, isNot(contains(bodyChunk)));
+      expect(facadeSrc, isNot(contains(bodyChunk)));
       // pure move: re-emitting is byte-identical.
       final again = const DiBootstrapFactory().emitBootstrapFiles(
         demoBootstrapSpec,
@@ -69,13 +74,41 @@ void main() {
         rootPath: rootPath,
       );
       expect(again, split);
-      // NOTE on the 600-LOC cap: this fixture's facade content is ~689 lines
-      // (it carries a container, a module and a startup report), so its root
-      // legitimately exceeds 600 — it is not the real 800-line facade. For the
-      // real `zuraffa_bootstrap.dart` (800 total, ~425 facade content) the
-      // same split yields ~425/~425, under the cap (scratch facade-like
-      // ~1000 -> 511/486; see the PR evidence). The adapter split is asserted
-      // <=600 on the real emission below/elsewhere.
+      // NOTE: the fixture facade is ~689 lines (it carries a container, a
+      // module and a startup report); the 450-LOC cap is asserted on the real
+      // `emitCoreDi` zuraffa_core emission in the test below, not on this
+      // synthetic fixture.
+    });
+
+    test('the real zuraffa_core bootstrap root is <= 450 LOC with the facade '
+        'in its own part (#2020)', () {
+      final ops = const DiBootstrapFactory().emitCoreDi(
+        coreVersion: '8.0.0-dev.70',
+      );
+      final root = ops.firstWhere(
+        (o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart',
+      );
+      final facade = ops.firstWhere(
+        (o) => o.path == 'lib/src/di/zuraffa_bootstrap/facade.dart',
+      );
+      final rootLoc = root.content!.split('\n').length;
+      expect(
+        rootLoc,
+        lessThanOrEqualTo(450),
+        reason:
+            'zuraffa_bootstrap.dart root is $rootLoc LOC; #2020 caps it '
+            'at 450',
+      );
+      // the facade class is not in the root (it moved to facade.dart, #2020)
+      expect(root.content, isNot(contains('class ZuraffaBootstrap')));
+      expect(facade.content, contains('class ZuraffaBootstrap'));
+      // every emitted lib/src/di/ file is <= 450 LOC (zuraffa_core#575).
+      for (final op in ops) {
+        if (op.path.startsWith('lib/src/di/')) {
+          final loc = op.content!.split('\n').length;
+          expect(loc, lessThanOrEqualTo(450), reason: '${op.path} is $loc LOC');
+        }
+      }
     });
   });
 }
