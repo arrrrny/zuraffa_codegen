@@ -322,7 +322,7 @@ final class RemoteBackend {
   Future<Map<String, Object?>> patch(String id, ZorphyPatch<User> delta) async =>
       {'id': id};
 
-  Future<Map<String, Object?>> compareAndSet(
+  Future<Map<String, Object?>?> compareAndSet(
     String id,
     bool Function(User? current) predicate,
     User Function(User? current) next,
@@ -337,7 +337,6 @@ final class RemoteBackend {
       File('${temp.path}/lib/user_repository.dart')
           .writeAsStringSync("import 'support.dart';\n\n$contract");
       File('${temp.path}/lib/remote_user_data_source.dart').writeAsStringSync(
-        "import 'package:zuraffa_core/zuraffa_core.dart';\n"
         "import 'support.dart';\nimport 'user_repository.dart';\n\n"
         '$dataSource',
       );
