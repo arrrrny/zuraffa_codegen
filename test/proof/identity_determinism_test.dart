@@ -160,6 +160,41 @@ void main() {
     });
   });
 
+  group('import-prefixed generators and wall-clock reads are reported', () {
+    test(
+      'an import-prefixed generator construction is reported with its prefix',
+      () {
+        expect(_scan('math.Random()').map((f) => f.token), ['math.Random']);
+        expect(_scan('uuid.Uuid()').map((f) => f.token), ['uuid.Uuid']);
+        // The `new` form is an instance creation, not an invocation.
+        expect(_scan('new math.Random()').map((f) => f.token), ['math.Random']);
+      },
+    );
+
+    test(
+      'an import-prefixed DateTime wall-clock read is reported with its prefix',
+      () {
+        expect(_scan('core.DateTime.now()').map((f) => f.token), [
+          'core.DateTime.now',
+        ]);
+        expect(_scan('core.DateTime.timestamp()').map((f) => f.token), [
+          'core.DateTime.timestamp',
+        ]);
+        // The named constructor through `new` is an instance creation.
+        expect(_scan('new DateTime.now()').map((f) => f.token), [
+          'DateTime.now',
+        ]);
+      },
+    );
+
+    test('a prefixed near-miss is still not reported', () {
+      // The fail-closed direction: a prefixed type that is not a banned
+      // generator or wall-clock static stays clean.
+      expect(_scan('core.DateTime.parse(\'2026-01-01\')'), isEmpty);
+      expect(_scan('myMath.random()'), isEmpty);
+    });
+  });
+
   group('one finding per chain, at the chain root', () {
     test('a context clock chain yields only its root', () {
       final findings = _scan('context.clock.nowMillis');

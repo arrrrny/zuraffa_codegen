@@ -680,6 +680,75 @@ class OrderClient { const OrderClient(); }
       );
     });
 
+    test('new Random() in a phase body is a finding', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final id = new Random().nextInt(9);',
+        ),
+      });
+      expect(
+        only(BoundaryRule.phaseWallClock.code).message,
+        contains('phase body reads Random()'),
+      );
+    });
+
+    test('const Uuid() in a phase body is a finding', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final id = const Uuid();',
+        ),
+      });
+      expect(
+        only(BoundaryRule.phaseWallClock.code).message,
+        contains('phase body reads Uuid()'),
+      );
+    });
+
+    test('new Stopwatch() in a phase body is a finding', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final watch = new Stopwatch();',
+        ),
+      });
+      expect(
+        only(BoundaryRule.phaseWallClock.code).message,
+        contains('phase body reads Stopwatch()'),
+      );
+    });
+
+    test('core.DateTime.now() in a phase body is a finding', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final stamp = core.DateTime.now();',
+        ),
+      });
+      expect(
+        only(BoundaryRule.phaseWallClock.code).message,
+        contains('phase body reads core.DateTime.now()'),
+      );
+    });
+
+    test('new DateTime.now() in a phase body is a finding', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final stamp = new DateTime.now();',
+        ),
+      });
+      expect(
+        only(BoundaryRule.phaseWallClock.code).message,
+        contains('phase body reads DateTime.now()'),
+      );
+    });
+
+    test('a context clock call in a phase body stays clean', () {
+      appWith({
+        'lib/src/domain/usecases/place_order.dart': _durableUseCase(
+          'final stamp = rt.context.clock.now();',
+        ),
+      });
+      expect(audit(), isEmpty);
+    });
+
     test('reading rt.context.clock.now in the same body is clean', () {
       appWith({
         'lib/src/domain/usecases/place_order.dart': _durableUseCase(
