@@ -682,4 +682,65 @@ Future<void> main() async {
       );
     },
   );
+
+  group('the emitted driver canonicalizes composite Map slot keys (issue #2286)', () {
+    test('put with one key order erases with a different order, zero live rows', () async {
+      final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', {'a': 1, 'b': 2}, <String, Object?>{'v': 1});
+  final erased = await driver.erase('C', {'b': 2, 'a': 1});
+  final rows = await driver.rows('C');
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(
+        walLinesOf(run),
+        <String>['ERASED=true', 'COUNT=0'],
+        reason: 'reordered composite keys must address the same slot',
+      );
+    });
+
+    test(
+      'a corrupt line newer than the key raises WalCorruption instead of returning false',
+      () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_livecorrupt_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  // A corrupt line NEWER than k1's record: _isLive must surface
+  // WalCorruption instead of silently skipping it and erasing.
+  File('${dir.path}/C.wal').writeAsStringSync('not json\n', mode: FileMode.append);
+  var verdict = 'NO-THROW';
+  try {
+    await driver.erase('C', 'k1');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  } on Object catch (error) {
+    verdict = 'OTHER:${error.runtimeType}';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(
+          walLinesOf(run),
+          <String>['VERDICT=WAL_CORRUPTION'],
+          reason: '_isLive must report corruption like _fold does',
+        );
+      },
+    );
+  });
 }
