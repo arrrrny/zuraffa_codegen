@@ -153,12 +153,14 @@ abstract final class UseCasePatterns {
       throw ZfaMisuseError(
         '"$source" is not a Dart type the analyzer accepts: '
         '${parsed.errors.first.message}',
-        fixHint: 'write a type, e.g. "Cart", "Future<Result<T, E>>" or '
+        fixHint:
+            'write a type, e.g. "Cart", "Future<Result<T, E>>" or '
             '"void Function(Event event)"',
       );
     }
-    final aliases =
-        parsed.unit.declarations.whereType<GenericTypeAlias>().toList();
+    final aliases = parsed.unit.declarations
+        .whereType<GenericTypeAlias>()
+        .toList();
     final annotation = aliases.isEmpty ? null : aliases.first.type;
     if (annotation == null) {
       throw ZfaMisuseError(
@@ -314,8 +316,7 @@ abstract final class UseCasePatterns {
             ])
             ..optionalParameters.addAll([
               for (final parameter in annotation.parameters.parameters)
-                if (parameter.isOptionalPositional)
-                  ref(parameter),
+                if (parameter.isOptionalPositional) ref(parameter),
             ])
             ..namedRequiredParameters.addAll({
               for (final parameter in annotation.parameters.parameters)
