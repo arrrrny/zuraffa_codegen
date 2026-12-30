@@ -309,7 +309,20 @@ _withCapabilityClosure(
     }
   }
 
-  final byPlugin = {for (final step in steps) step.plugin: step};
+  // Keep every caller-supplied step in input order: keying the closure by
+  // plugin id silently dropped an earlier step whenever a chain declared the
+  // same plugin twice (two `entity:` steps, two `usecase:` steps,
+  // zuraffa_codegen#2030). Synthesized dependencies are appended, never
+  // substituted for an explicit step.
+  final orderedSteps = <MakeStep>[...steps];
+  // Explicit providers: never synthesize over a plugin the operator named.
+  final presentPlugins = <String>{for (final step in steps) step.plugin};
+  // Every supplied dependency key (explicit or synthesized), so one
+  // (plugin, target) is emitted once even when several capabilities resolve to
+  // it.
+  final presentKeys = <(String, String?)>{
+    for (final step in steps) (step.plugin, step.target),
+  };
   final synthesizedPlugins = <String>{};
   final declaredTypes = <String, String>{};
   final queue = [...steps];
@@ -317,7 +330,11 @@ _withCapabilityClosure(
     final step = queue.removeLast();
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
-      if (provider == null || byPlugin.containsKey(provider)) continue;
+      // An operator-named provider is never replaced by a synthesized one;
+      // synthesized providers live in presentKeys (per target), not here, so a
+      // chain needing two different entities still synthesizes both
+      // (zuraffa_codegen#2030).
+      if (provider == null || presentPlugins.contains(provider)) continue;
       // A port is not an entity: never synthesize `entity:<Port>` for it.
       if (provider == 'entity' &&
           step.plugin == 'mock' &&
@@ -326,6 +343,7 @@ _withCapabilityClosure(
         continue;
       }
       final target = dependencyTargetFor(providerId: provider, step: step);
+      if (presentKeys.contains((provider, target))) continue;
       // The consumer's own tree decides whether the entity dependency is
       // already satisfied: a type it declares is referenced by the generated
       // use case, never re-emitted under the generator's default path
@@ -364,7 +382,7 @@ _withCapabilityClosure(
         if (provider == 'state' && step.spec.containsKey('intents'))
           'intents': step.spec['intents'],
       };
-      byPlugin[provider] = MakeStep(
+      final synthesized = MakeStep(
         plugin: added.plugin,
         target: added.target,
         spec: {
@@ -373,12 +391,14 @@ _withCapabilityClosure(
           ...carried,
         },
       );
+      orderedSteps.add(synthesized);
+      presentKeys.add((provider, target));
       synthesizedPlugins.add(provider);
-      queue.add(byPlugin[provider]!);
+      queue.add(synthesized);
     }
   }
   return (
-    steps: [...byPlugin.values],
+    steps: orderedSteps,
     synthesized: synthesizedPlugins,
     declaredTypes: declaredTypes,
   );
