@@ -23,6 +23,8 @@ void main() {
   String plantZfa(Directory dir) {
     final file = File(p.join(dir.path, 'zfa'))
       ..writeAsStringSync('#!/bin/sh\n');
+    // Windows resolves `zfa` through extensions, not a mode bit.
+    if (!Platform.isWindows) Process.runSync('chmod', ['+x', file.path]);
     return file.path;
   }
 
@@ -56,6 +58,20 @@ void main() {
     );
     expect(shadow.firstZfa, wanted);
   });
+
+  test('firstZfa ignores a non-executable zfa on POSIX', () async {
+    // A `zfa` without the execute bit is not runnable, so it is not a
+    // resolvable `zfa` and must not be reported as a shadow. Windows
+    // resolves through executable extensions instead (issue #2052).
+    final zfa = File(p.join(first.path, 'zfa'))
+      ..writeAsStringSync('#!/bin/sh\n');
+    Process.runSync('chmod', ['0644', zfa.path]);
+    final shadow = PathShadow(environment: {'PATH': first.path});
+
+    expect(shadow.firstZfa, isNull);
+    expect(await shadow.detect(), isNull);
+    expect(await shadow.warning, isNull);
+  }, skip: Platform.isWindows ? 'POSIX execute bit' : null);
 
   test('detect reports a shadow when zfa is not this executable', () async {
     final shadowPath = plantZfa(first);
@@ -188,6 +204,8 @@ void main() {
           '# Executable: zfa\n'
           'dart "snapshot" "\$@"\n',
         );
+      // Windows resolves `zfa` through extensions, not a mode bit.
+      if (!Platform.isWindows) Process.runSync('chmod', ['+x', file.path]);
       return file.path;
     }
 
