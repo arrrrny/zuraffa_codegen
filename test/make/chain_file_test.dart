@@ -127,9 +127,8 @@ void main() {
 
     test('rejects a map mixing plugin and step keys', () {
       expect(
-        () => parseChainYaml(
-          'steps:\n  - plugin: entity\n    step: entity:A\n',
-        ),
+        () =>
+            parseChainYaml('steps:\n  - plugin: entity\n    step: entity:A\n'),
         throwsA(isA<CliUsageException>()),
       );
     });

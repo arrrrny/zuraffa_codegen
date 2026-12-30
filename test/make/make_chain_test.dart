@@ -137,7 +137,9 @@ steps:
 
   group('unified shapes (issue #2045)', () {
     test('accepts a plugin/target map chain through the canonical parser', () {
-      final steps = parseChainYaml('steps:\n  - plugin: entity\n    target: Widget\n');
+      final steps = parseChainYaml(
+        'steps:\n  - plugin: entity\n    target: Widget\n',
+      );
       expect(steps.map((s) => s.label).toList(), ['entity:Widget']);
       expect(steps.single.plugin, 'entity');
       expect(steps.single.target, 'Widget');
@@ -158,7 +160,8 @@ steps:
 
     test('rejects a map mixing plugin and step keys', () {
       expect(
-        () => parseChainYaml('steps:\n  - plugin: entity\n    step: entity:A\n'),
+        () =>
+            parseChainYaml('steps:\n  - plugin: entity\n    step: entity:A\n'),
         throwsA(isA<FormatException>()),
       );
     });
