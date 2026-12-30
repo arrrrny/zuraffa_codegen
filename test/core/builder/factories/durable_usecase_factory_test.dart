@@ -319,5 +319,88 @@ void main() {
         ),
       );
     });
+
+    test('a phase output typed as a non-wire SDK type is refused without a codec', () {
+      // Issue #2290: these six built-ins were missing from
+      // _nonWireTypeNames, so a phase output of one without a custom codec
+      // emitted uncompilable `<Type>.fromWire(...)`. (The issue also names
+      // Function/void/dynamic; they are refused today by dartReservedWords.)
+      const blocked = <String>[
+        'BigInt',
+        'Uint8List',
+        'Record',
+        'FutureOr',
+        'StreamSubscription',
+        'Completer',
+      ];
+      for (final type in blocked) {
+        expect(
+          () => DurableUseCaseFactory.durableUseCase(
+            name: 'Run',
+            inputType: 'RunInput',
+            outputType: 'RunReceipt',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const ['RunRepository'],
+            phases: [
+              DurablePhase(
+                name: 'run',
+                inputType: 'RunInput',
+                outputType: type,
+                serviceField: '_runRepository',
+                executeMethod: 'execute',
+              ),
+            ],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.fixHint,
+              'fixHint',
+              allOf(
+                contains('decodeOutput on @ZfaPhase "run"'),
+                contains(type),
+              ),
+            ),
+          ),
+          reason: 'phase output "$type" without a codec must be refused',
+        );
+      }
+    });
+
+    test('a phase output typed as a non-wire SDK type is allowed with a codec', () {
+      // Negative control for the refusal above: AC1 refuses "without a custom
+      // codec", so a method codec on the output sidesteps the default codec and
+      // BigInt must still be accepted.
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'Run',
+          inputType: 'RunInput',
+          outputType: 'BigInt',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['RunRepository'],
+          phases: [
+            DurablePhase(
+              name: 'run',
+              inputType: 'RunInput',
+              outputType: 'BigInt',
+              serviceField: '_runRepository',
+              executeMethod: 'execute',
+              decodeOutput: const DurableCodec(
+                'decodeBigInt',
+                receiver: '_runRepository',
+              ),
+              encodeOutput: const DurableCodec(
+                'encodeBigInt',
+                receiver: '_runRepository',
+              ),
+            ),
+          ],
+        ),
+      );
+      final flat = out.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains('_runRepository.decodeBigInt(input, wire)'));
+      expect(flat, contains('_runRepository.encodeBigInt(input, value)'));
+    });
   });
 }
