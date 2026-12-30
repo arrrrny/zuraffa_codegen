@@ -68,4 +68,28 @@ void main() {
     expect(single.map((violation) => violation.code), contains('ZFA003'));
     expect(single.first.path, 'lib/src/foo_impl.dart');
   });
+
+  test('a symlink cycle under lib/ does not hang or traverse symlinks', () {
+    final root = Directory.systemTemp.createTempSync('zfa_cycle_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final lib = Directory('${root.path}/lib')..createSync(recursive: true);
+    File('${lib.path}/good.dart').writeAsStringSync('class Good {}\n');
+    Link('${lib.path}/loop').createSync(lib.path); // lib/loop -> lib (cycle)
+    final target = Directory('${root.path}/target')..createSync();
+    File('${target.path}/bad.dart').writeAsStringSync('class BadImpl {}\n');
+    Link('${lib.path}/ext').createSync(target.path); // lib/ext -> target
+
+    // Unfixed audit() follows symlinks: the recursive walk loops on lib/loop
+    // (reproduced standalone via `dart run`: all cycle shapes hang, exit 124)
+    // and, under the test runner, still traverses lib/ext and reports
+    // bad.dart. The fix passes followLinks: false -- matching auditDirectory --
+    // so the walk neither loops nor descends into symlinked directories.
+    final violations = BoundaryHygieneAuditor(root: root.path).audit();
+
+    expect(
+      violations.map((v) => v.path).any((path) => path.contains('bad.dart')),
+      isFalse,
+      reason: 'audit() must not traverse the symlinked lib/ext directory',
+    );
+  });
 }

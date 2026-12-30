@@ -547,4 +547,26 @@ void main() {
       },
     );
   });
+
+  group('the validate/commit docstring contract', () {
+    test('validate validates without formatting; commit formats', () async {
+      final fs = InMemoryFileSystem();
+      final formatter = FakeFormatter();
+      final transaction = GenerationTransaction(formatter: formatter)
+        ..add(FileOperation.create(path: 'a.dart', content: 'class  A{}'));
+
+      final validated = await transaction.validate(fs);
+      expect(validated.success, isTrue);
+      expect(
+        formatter.formatted,
+        isEmpty,
+        reason: 'validate() never formats — formatting runs in commit()',
+      );
+
+      final committed = await transaction.commit(fs);
+      expect(committed.success, isTrue);
+      expect(formatter.formatted, ['a.dart']);
+      expect(await fs.read('a.dart'), contains('// formatted'));
+    });
+  });
 }
