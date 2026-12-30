@@ -224,7 +224,8 @@ class _UnitShape {
   /// Top-level class/mixin/enum/typedef/extension-type names.
   final Set<String> declaredTypeNames;
 
-  /// Unprefixed type names a class or mixin extends.
+  /// Unprefixed type names a class extends (mixins cannot extend a class, and
+  /// analyzer 14.x exposes no mixin extends clause).
   final Set<String> extendsNames;
 
   /// The shape of [unit], walked once with the analyzer.
@@ -320,9 +321,10 @@ class _UnitCollector extends RecursiveAstVisitor<void> {
   return (typeNames: typeNames, extendsNames: extendsNames);
 }
 
-/// Whether [shape] declares a class or mixin extending [typeName] — the AST
+/// Whether [shape] declares a class extending [typeName] — the AST
 /// replacement for the text `extends ZfaModule` scan, which also matched a
-/// type-parameter bound and so over-reported.
+/// type-parameter bound and so over-reported. (Mixins cannot extend a class,
+/// so only class extends clauses can name ZfaModule.)
 bool _declaresModule(_UnitShape shape, String typeName) =>
     shape.extendsNames.contains(typeName);
 
