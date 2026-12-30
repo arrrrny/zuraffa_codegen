@@ -990,12 +990,13 @@ void main() {
     );
 
     // Durable == pre-batch for both buckets: the partial Widget w1 write is
-    // undone, and the failed Gadget row never landed.
+    // undone, and the failed Gadget row never landed. Cold adapters (fresh
+    // mirror) load from the rows driver, which is the durable store.
     final coldWidgets =
         FileWalStoreDataSource<Widget>(freshStore(), descriptor, rows: inner);
     addTearDown(coldWidgets.dispose);
     expect(
-      (await coldWidgets.readAll()).valueOrNull!.map((w) => w.id).toList(),
+      (await coldWidgets.load()).valueOrNull!.map((w) => w.id).toList(),
       <String>['w0'],
       reason: 'durable Widget must not hold the partial w1 from the failed batch',
     );
@@ -1006,7 +1007,7 @@ void main() {
     );
     addTearDown(coldGadgets.dispose);
     expect(
-      (await coldGadgets.readAll()).valueOrNull,
+      (await coldGadgets.load()).valueOrNull,
       isEmpty,
       reason: 'durable Gadget must not hold g1 from the failed batch',
     );
