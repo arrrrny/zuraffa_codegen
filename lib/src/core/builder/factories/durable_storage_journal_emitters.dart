@@ -1,7 +1,7 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageJournalEmitters on DurableStorageFactory {
-  List<Method> _journalMethods() => [
+  List<Method> _journalMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'append'
@@ -66,7 +66,23 @@ _journal[recordId] = committed;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('sequenceNumber', 'int'))
-        ..body = _serializedBody('''
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.sqlite
+              ? _sqliteCompactThroughBody()
+              : _jsonlCompactThroughBody(),
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = 'maxSequence'
+        ..returns = refer('Future<int>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('return _walMaxSequence;'),
+    ),
+  ];
+
+  String _jsonlCompactThroughBody() => '''
 final doomed = _journal.values
     .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
@@ -86,23 +102,35 @@ try {
   _journal.addAll(removed);
   rethrow;
 }
-'''),
-    ),
-    Method(
-      (m) => m
-        ..name = 'maxSequence'
-        ..returns = refer('Future<int>')
-        ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
-        ..body = Code('return _walMaxSequence;'),
-    ),
-  ];
+''';
+
+  String _sqliteCompactThroughBody() => '''
+final doomed = _journal.values
+    .where((r) => r.sequence <= sequenceNumber)
+    .map((r) => r.recordId)
+    .toList();
+final removed = <String, ZfaWalRecord>{};
+for (final recordId in doomed) {
+  final record = _journal.remove(recordId);
+  if (record != null) {
+    removed[recordId] = record;
+  }
+}
+try {
+  _deleteRowsById('durable_journal', doomed);
+} on Object {
+  // The delete is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _journal.addAll(removed);
+  rethrow;
+}
+''';
 
   // ---------------------------------------------------------------------------
   // ZfaOutboxStorage
   // ---------------------------------------------------------------------------
 
-  List<Method> _outboxMethods() => [
+  List<Method> _outboxMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'enqueue'
@@ -257,7 +285,16 @@ for (final entryId in entryIds) {
         ..name = 'compactDelivered'
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
-        ..body = _serializedBody('''
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.sqlite
+              ? _sqliteCompactDeliveredBody()
+              : _jsonlCompactDeliveredBody(),
+        ),
+    ),
+    ..._cursorMethods(),
+  ];
+
+  String _jsonlCompactDeliveredBody() => '''
 final removed = <String, ZfaOutboxEntry>{
   for (final id in _delivered) id: ?_outbox[id],
 };
@@ -272,10 +309,25 @@ try {
   _delivered.addAll(removed.keys);
   rethrow;
 }
-'''),
-    ),
-    ..._cursorMethods(),
-  ];
+''';
+
+  String _sqliteCompactDeliveredBody() => '''
+final removed = <String, ZfaOutboxEntry>{
+  for (final id in _delivered) id: ?_outbox[id],
+};
+final deliveredIds = _delivered.toList();
+_outbox.removeWhere((id, _) => _delivered.contains(id));
+_delivered.clear();
+try {
+  _deleteRowsById('durable_outbox', deliveredIds);
+} on Object {
+  // The delete is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _outbox.addAll(removed);
+  _delivered.addAll(removed.keys);
+  rethrow;
+}
+''';
 
   // ---------------------------------------------------------------------------
   // ZfaOutboxStorage.cursor — the sync pull base
