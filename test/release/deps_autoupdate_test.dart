@@ -56,21 +56,23 @@ urllib.request.urlopen = _fake_urlopen
     if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
   });
 
-  String readPubspec() => File('${sandbox.path}/pubspec.yaml').readAsStringSync();
+  String readPubspec() =>
+      File('${sandbox.path}/pubspec.yaml').readAsStringSync();
 
   /// Builds a sandbox holding the real script, a fixture pubspec, the API stub
   /// and a `dart` that exits 0 (the script only uses it for `pub get`, which in
   /// a fixture sandbox would need real resolution the stub does not cover), then
   /// runs the real script against the fixture.
   ProcessResult runScript(Map<String, String> versions, {bool dryRun = false}) {
-    Directory('${sandbox.path}/scripts')..createSync(recursive: true);
-    File('${sandbox.path}/scripts/deps_autoupdate.sh')
-      ..writeAsStringSync(File('scripts/deps_autoupdate.sh').readAsStringSync());
-    Directory('${sandbox.path}/stubs')..createSync(recursive: true);
+    Directory('${sandbox.path}/scripts').createSync(recursive: true);
+    File(
+      '${sandbox.path}/scripts/deps_autoupdate.sh',
+    ).writeAsStringSync(File('scripts/deps_autoupdate.sh').readAsStringSync());
+    Directory('${sandbox.path}/stubs').createSync(recursive: true);
     File('${sandbox.path}/stubs/sitecustomize.py').writeAsStringSync(stubPy);
-    Directory('${sandbox.path}/bin')..createSync(recursive: true);
+    Directory('${sandbox.path}/bin').createSync(recursive: true);
     File('${sandbox.path}/bin/dart')
-      ..writeAsStringSync('#!/usr/bin/env bash\nexit 0\n');
+        .writeAsStringSync('#!/usr/bin/env bash\nexit 0\n');
     Process.runSync('chmod', ['+x', '${sandbox.path}/bin/dart']);
 
     final args = <String>['--no-issue'];
@@ -150,10 +152,26 @@ dependencies:
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
 
     final out = readPubspec();
-    expect(out, contains('  zeta: ^1.2.4\n'), reason: 'non-breaking floor bump applies');
-    expect(out, contains('  delta: ^3.4.0\n'), reason: 'a breaking upgrade is never auto-bumped');
-    expect(out, contains('  beta: ^2.0.0\n'), reason: 'an already-current dependency is untouched');
-    expect(out, contains('  gamma:\n    path: ../gamma\n'), reason: 'a path dependency is skipped');
+    expect(
+      out,
+      contains('  zeta: ^1.2.4\n'),
+      reason: 'non-breaking floor bump applies',
+    );
+    expect(
+      out,
+      contains('  delta: ^3.4.0\n'),
+      reason: 'a breaking upgrade is never auto-bumped',
+    );
+    expect(
+      out,
+      contains('  beta: ^2.0.0\n'),
+      reason: 'an already-current dependency is untouched',
+    );
+    expect(
+      out,
+      contains('  gamma:\n    path: ../gamma\n'),
+      reason: 'a path dependency is skipped',
+    );
   });
 
   test('classifier through the real script: 0.x minor is breaking, a prerelease latest is kept', () {
@@ -172,9 +190,17 @@ dependencies:
     }, dryRun: true);
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
 
-    expect(result.stdout, contains('HOLD  demo_zero_x'), reason: result.stdout);
+    expect(
+      result.stdout,
+      contains('HOLD  demo_zero_x'),
+      reason: '${result.stdout}',
+    );
     expect(result.stdout, isNot(contains('BUMP  demo_zero_x')));
-    expect(result.stdout, isNot(contains('BUMP  demo_pre')), reason: 'a prerelease latest is not auto-bumped onto');
+    expect(
+      result.stdout,
+      isNot(contains('BUMP  demo_pre')),
+      reason: 'a prerelease latest is not auto-bumped onto',
+    );
     expect(result.stdout, isNot(contains('HOLD  demo_pre')));
   });
 }

@@ -32,16 +32,6 @@ PUBSPEC="$ROOT/pubspec.yaml"
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "need python3" >&2; exit 1; }
 
-# latest_version <pkg> — the newest published version on pub.dev, or empty.
-latest_version() {
-  curl -s --max-time 20 "https://pub.dev/api/packages/$1" 2>/dev/null \
-    | "$PYTHON" -c 'import sys,json
-try:
-    d=json.load(sys.stdin); print(d.get("latest",{}).get("version",""))
-except Exception:
-    print("")'
-}
-
 # The plan is computed in python (robust pubspec parsing + semver compare) and
 # emitted as tab-separated rows: name<TAB>current<TAB>latest<TAB>kind
 # where kind is one of: keep | nonbreaking | breaking | skip
@@ -193,7 +183,13 @@ bumps = dict(a.split(':', 1) for a in sys.argv[2:])
 lines = open(pubspec).read().splitlines(keepends=True)
 out = []
 for line in lines:
-    m = re.match(r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$', line.rstrip('\n'))
+    # Group 3 is the full caret constraint including any prerelease/build
+    # suffix; the bump replaces it whole. Appending the old line's suffix (the
+    # old group 4) corrupted ^8.0.0-dev.69 -> 8.0.1 into ^8.0.1-dev.69.
+    m = re.match(
+        r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(\s*)$',
+        line.rstrip('\n'),
+    )
     if m and m.group(1) in bumps:
         nl = '\n' if line.endswith('\n') else ''
         out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}')

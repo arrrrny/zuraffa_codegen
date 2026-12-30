@@ -641,9 +641,12 @@ esac
       // separate record the close pass cannot match; flattening keeps the whole
       // body as one record so the marker is still found.
       final bin = install(<(int, String)>[
-        (134, 'first line\n'
-            '${marker(at: '2026-12-08T06:01:03Z')}\n'
-            'last line'),
+        (
+          134,
+          'first line\n'
+              '${marker(at: '2026-12-08T06:01:03Z')}\n'
+              'last line',
+        ),
       ]);
 
       final result = runTriage(bin);
@@ -672,10 +675,10 @@ esac
       final callsFile = File(path('calls.log'));
       final issueListCalls = callsFile.existsSync()
           ? callsFile
-              .readAsStringSync()
-              .split('\n')
-              .where((line) => line.contains('issue list'))
-              .toList()
+                .readAsStringSync()
+                .split('\n')
+                .where((line) => line.contains('issue list'))
+                .toList()
           : <String>[];
       expect(
         issueListCalls,

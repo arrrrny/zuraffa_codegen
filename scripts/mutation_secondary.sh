@@ -168,10 +168,24 @@ tail -n 5 "$OUT/sweep.log" | sed 's/^/    /' || true
 
 REPORT="$OUT/mutation-test.xunit.xml"
 if [ ! -f "$REPORT" ]; then
-    echo "mutation_secondary: the sweep produced no report at $REPORT (exit $sweep_status)" >&2
-    echo "  the sweep's last lines:" >&2
-    tail -n 20 "$OUT/sweep.log" | sed 's/^/    /' >&2 || true
-    exit 1
+    if [ "$sweep_status" -eq 0 ]; then
+        # A clean zero-mutant sweep exits green but writes no xunit report.
+        # Synthesize the empty 0/0 evidence the shared gate grades, as
+        # mutation-gate.yaml does for the pull-request shards, instead of
+        # reading the absence as a crash.
+        cat > "$REPORT" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="mutation" tests="0" failures="0" errors="0"/>
+</testsuites>
+XML
+        echo "mutation_secondary: zero mutants, synthesized empty 0/0 report" >&2
+    else
+        echo "mutation_secondary: the sweep produced no report at $REPORT (exit $sweep_status)" >&2
+        echo "  the sweep's last lines:" >&2
+        tail -n 20 "$OUT/sweep.log" | sed 's/^/    /' >&2 || true
+        exit 1
+    fi
 fi
 git rev-parse HEAD > "$OUT/mutation-run.head"
 
@@ -184,6 +198,18 @@ scripts/mutation_gate.sh --scope "$SWEEP_MANIFEST" --report "$REPORT" \
 gate_status=$?
 set -e
 echo "mutation_secondary: gate verdict exit $gate_status (see $OUT/gate.log)"
+
+# The gate's exit is the verdict: 0 (clean) and 1 (survivors graded) are normal
+# outcomes for these manifests; anything else (2 = usage/configuration, or a
+# crash) is a hard error and must fail the run rather than fall through to the
+# not-filed exit 0.
+case "$gate_status" in
+    0|1) ;;
+    *)
+        echo "mutation_secondary: grading gate failed with exit $gate_status (see $OUT/gate.log)" >&2
+        exit "$gate_status"
+        ;;
+esac
 
 # One issue per distinct survivor — filed by the SHARED gate.
 #

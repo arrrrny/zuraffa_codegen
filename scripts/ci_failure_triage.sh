@@ -277,19 +277,15 @@ print("\n".join(lines[:12]))
 '
 }
 
-# Existing open issues this script owns, as key -> number.
-known_issues() {
+# The open ci-failure issues as number<TAB>body records, from ONE gh call.
+# Bodies are flattened (newlines to spaces) so a multiline body stays a single
+# record: a marker on line 2+ used to split one issue across several records,
+# breaking both the dedupe key and the close pass. The same records feed the
+# dedupe keys and the close pass, so it is one query, not two.
+owned_issues() {
     gh issue list --repo "$REPO" --label "$LABEL" --state open --limit 100 \
         --json number,body \
-        --jq '.[] | "\(.number)\t\(.body)"' \
-    | python3 -c '
-import re, sys
-for line in sys.stdin:
-    number, _, body = line.partition("\t")
-    m = re.search(r"ci-triage key=([0-9a-f]+)", body)
-    if m:
-        print(m.group(1) + "\t" + number.strip())
-'
+        --jq '.[] | "\(.number)\t\(.body | gsub("\r?\n"; " "))"' 2>/dev/null || true
 }
 
 record_issue() {
@@ -472,10 +468,17 @@ main() {
         log "$(printf '%s\n' "$found" | wc -l | tr -d ' ') failed run(s) in the last ${SINCE_HOURS}h"
     fi
 
-    local known owned
-    known="$(known_issues)"
-    owned="$(gh issue list --repo "$REPO" --label "$LABEL" --state open --limit 100 \
-        --json number,body --jq '.[] | "\(.number)\t\(.body)"' 2>/dev/null || true)"
+    local owned known
+    # One query: the records feed both the dedupe keys and the close pass.
+    owned="$(owned_issues)"
+    known="$(printf '%s\n' "$owned" | python3 -c '
+import re, sys
+for line in sys.stdin:
+    number, _, body = line.partition("\t")
+    m = re.search(r"ci-triage key=([0-9a-f]+)", body)
+    if m:
+        print(m.group(1) + "\t" + number.strip())
+')"
 
     file_new_failures "$known" "$found"
     close_recovered "$owned"

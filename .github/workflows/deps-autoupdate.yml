@@ -43,6 +43,15 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: bash scripts/deps_autoupdate.sh
 
+      - name: Refresh zorphy parts and the example lockfile
+        run: |
+          # A floor bump can move what the generator emits and example/ resolves
+          # the root package by path, so both the committed parts and
+          # example/pubspec.lock must be regenerated or this PR ships stale
+          # artifacts and a stale example lock.
+          dart run zorphy:zorphy_cli build
+          (cd example && dart pub get)
+
       - name: Verify the bumped tree is green
         run: |
           dart pub get --enforce-lockfile --no-example
