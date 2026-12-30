@@ -64,6 +64,99 @@ void main() {
       expect(api, contains('ZfaE2eNode(contractId: fallbackId)'));
     });
 
+    test(
+      'a non-string children map key throws ZfaE2eProtocolError, never a '
+      'TypeError (issue #2113)',
+      () async {
+        final normalizeNodeWire = _extractFunction(
+          api,
+          'Map<String, Object?> _normalizeNodeWire(',
+        );
+        final asMap = _extractFunction(api, 'Map<String, Object?> _asMap(');
+        final normalizeRectWire = _extractFunction(
+          api,
+          'Map<String, Object?> _normalizeRectWire(',
+        );
+        final e2eDouble = _extractFunction(api, 'double _e2eDouble(');
+        final textOf = _extractFunction(api, 'String? _textOf(');
+        final workspace = await Directory.systemTemp.createTemp('zcg_norm_');
+        addTearDown(() {
+          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        });
+        final probe = File('${workspace.path}/normalize_probe.dart')
+          ..writeAsStringSync('''
+class ZfaE2eProtocolError implements Exception {
+  const ZfaE2eProtocolError(this.operation, this.answer, {this.detail});
+  final String operation;
+  final Map<String, Object?> answer;
+  final String? detail;
+  @override
+  String toString() => 'ZfaE2eProtocolError: \$operation (\$detail)';
+}
+
+$normalizeNodeWire
+
+$asMap
+
+$e2eDouble
+
+$normalizeRectWire
+
+$textOf
+
+void main() {
+  bool throwsProtocolError(Map<String, Object?> raw) {
+    try {
+      _normalizeNodeWire(raw, 'root');
+      return false;
+    } on ZfaE2eProtocolError {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  check(
+    throwsProtocolError(<String, Object?>{
+      'children': <int, Object?>{1: {'contractId': 'x'}},
+    }),
+    'an int children map key throws ZfaE2eProtocolError (not a TypeError)',
+  );
+  final normalized = _normalizeNodeWire(
+    <String, Object?>{
+      'children': <String, Object?>{
+        'a': {'contractId': 'a'},
+        'b': {'contractId': 'b'},
+      },
+    },
+    'root',
+  );
+  check(normalized['children'] is List, 'string-keyed children still a list');
+  check(
+    (normalized['children'] as List).length == 2,
+    'both string-keyed children kept',
+  );
+  print('ok');
+}
+''');
+        final run = await Process.run(Platform.resolvedExecutable, [
+          probe.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'the emitted _normalizeNodeWire failed: '
+              '${run.stdout}\n${run.stderr}',
+        );
+        expect(run.stdout, contains('ok'));
+      },
+    );
+
     test('encodeNode preserves the exact legacy wire shape (empty children omitted)', () {
       expect(api, contains('static Map<String, Object?> encodeNode('));
       expect(api, contains('if (node.children.isNotEmpty)'));
