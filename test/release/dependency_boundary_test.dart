@@ -50,10 +50,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.70',
+        '^8.0.0-dev.72',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.70 hosted release',
+            '8.0.0-dev.72 hosted release',
       );
     },
   );
@@ -73,9 +73,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.70',
+      '8.0.0-dev.72',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.70 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.72 '
           'hosted release',
     );
   });
@@ -85,13 +85,13 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
-      // 3.11.7, the newest 3.x stable this release emits against. The lock
+      // 3.11.8, the newest 3.x stable this release emits against. The lock
       // also stays resolvable by the held facade runtime half: zuraffa
-      // 8.0.0-dev.66 declares `zorphy_annotation ^3.11.4`, which 3.11.7
-      // satisfies — the facade itself stays on 8.0.0-dev.66 because .67/.68
-      // are not published yet (see facade_lock_line_test's hold).
-      const constraint = {'zorphy': '3.11.7', 'zorphy_annotation': '3.11.7'};
-      const locked = {'zorphy': '3.11.7', 'zorphy_annotation': '3.11.7'};
+      // 8.0.0-dev.70 declares `zorphy_annotation ^3.11.4`, which 3.11.8
+      // satisfies — the facade itself stays on 8.0.0-dev.70 because .72 is
+      // not published yet (see facade_lock_line_test's hold).
+      const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
+      const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {
