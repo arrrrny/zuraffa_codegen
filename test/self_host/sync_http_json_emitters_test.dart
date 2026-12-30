@@ -133,4 +133,35 @@ void main() {
     );
     expect(body, contains('_clock = clock ?? const SystemClockProvider()'));
   });
+
+  // #2039: the transport gains an optional named onUnauthorized callback,
+  // keeping authorize()'s existing type/signature backwards compatible.
+  test('the HTTP-JSON transport declares an optional onUnauthorized hook', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // Constructor: an optional named callback of the void-taking shape.
+    expect(
+      body,
+      contains('Future<void> Function()? onUnauthorized'),
+      reason: 'the constructor must take an optional named onUnauthorized',
+    );
+    // Field: the callback is stored beside _authorize.
+    expect(
+      body,
+      contains('final Future<void> Function()? _onUnauthorized'),
+      reason: 'the class must hold an _onUnauthorized field',
+    );
+    // Initializer: the constructor parameter is wired to the field.
+    expect(
+      body,
+      contains('_onUnauthorized = onUnauthorized'),
+      reason:
+          'the constructor must initialize _onUnauthorized from the parameter',
+    );
+    // Backwards compatibility: authorize keeps its exact type.
+    expect(
+      body,
+      contains('Future<String?> Function()? authorize'),
+      reason: 'authorize keeps its existing Future<String?> Function()? type',
+    );
+  });
 }
