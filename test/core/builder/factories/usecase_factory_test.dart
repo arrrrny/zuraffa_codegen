@@ -453,6 +453,61 @@ void main() {
       );
     });
 
+    test('phases cannot be combined with the streaming/storeFreshness templates', () {
+      // zuraffa_codegen#2167: the factory let a spec declare phases alongside a
+      // template; the template won and the phases were silently dropped (and
+      // the AST emitter emitted an unused import).
+      expect(
+        () => UseCaseFactory.useCase(
+          name: 'PhasedStream',
+          outputType: 'Offer',
+          intentType: 'StreamIntent',
+          kind: UseCaseKind.watch,
+          dependencies: const ['OfferService'],
+          streaming: const UseCaseStreamingSpec(
+            serviceField: '_offerService',
+            sourceMethod: 'watchOffers',
+            itemMethod: 'compare',
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'extra',
+              inputType: 'Offer',
+              outputType: 'Offer',
+              serviceField: '_offerService',
+              executeMethod: 'compare',
+            ),
+          ],
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        () => UseCaseFactory.useCase(
+          name: 'PhasedFreshness',
+          outputType: 'Price',
+          intentType: 'FreshIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['PricePort', 'ZfaStore'],
+          storeFreshness: const UseCaseStoreFreshnessSpec(
+            serviceField: '_pricePort',
+            portMethod: 'fetch',
+            keyExpression: 'intent.listingId',
+            freshnessWindow: Duration(minutes: 5),
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'extra',
+              inputType: 'Price',
+              outputType: 'Price',
+              serviceField: '_pricePort',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
     test('constructor accepts only repository and service interfaces', () {
       final out = emit(
         UseCaseFactory.useCase(

@@ -304,5 +304,40 @@ void main() {
         );
       },
     );
+
+    test('the freshness boundary allocates the storeType import for a distinct type', () {
+      // zuraffa_codegen#2167: freshnessBoundaryBody interpolated `storeType`
+      // into read<>/patch<>/descriptor/diff as a raw string, so the allocator
+      // never saw the type and the emitted library was missing its import.
+      final methods = UseCaseResultBoundary.resultBoundary(
+        outputType: 'Price',
+        intentType: 'LoadOrderIntent',
+        dependencies: const <String>['OrderRepository'],
+        phases: const <DurablePhase>[],
+        typeImports: const <String, String>{
+          'CachedPrice': 'package:models/models.dart',
+        },
+        storeFreshness: const UseCaseStoreFreshnessSpec(
+          serviceField: '_orderRepository',
+          portMethod: 'refresh',
+          keyExpression: 'intent.orderId',
+          freshnessWindow: Duration(minutes: 5),
+          storeType: 'CachedPrice',
+        ),
+      );
+      final out = emit(
+        Class(
+          (b) => b
+            ..name = 'Probe'
+            ..methods.addAll(methods),
+        ),
+      );
+      expect(
+        out,
+        contains("import 'package:models/models.dart';"),
+        reason: 'the storeType import must be allocated, not interpolated',
+      );
+      expect(out, contains('CachedPrice'));
+    });
   });
 }
