@@ -395,5 +395,164 @@ void main() {
         expect(seen.last, endsWith('zfa_exe.tmp'));
       },
     );
+
+    test(
+      'recompiles when a file under bin/ or hook/ is newer than the artifact',
+      () async {
+        File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+        Directory('${root.path}/bin').createSync();
+        Directory('${root.path}/hook').createSync();
+        File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+        File('${root.path}/bin/helper.dart')
+            .writeAsStringSync('void helper() {}');
+        File('${root.path}/hook/build.dart').writeAsStringSync('void run() {}');
+        var compiles = 0;
+
+        await ZfaExecutable.ensureCompiled(
+          '${root.path}/bin/zfa.dart',
+          sourceRoot: root.path,
+          processManager: argvCompiler(onCall: () => compiles++),
+          environment: const {},
+        );
+        expect(compiles, 1);
+
+        // Issue #2088: _isStale skipped sibling files in bin/ and hook/.
+        File('${root.path}/bin/helper.dart')
+          ..writeAsStringSync('void helper() {}')
+          ..setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+        File('${root.path}/hook/build.dart')
+          ..writeAsStringSync('void run() {}')
+          ..setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+
+        await ZfaExecutable.ensureCompiled(
+          '${root.path}/bin/zfa.dart',
+          sourceRoot: root.path,
+          processManager: argvCompiler(onCall: () => compiles++),
+          environment: const {},
+        );
+
+        expect(
+          compiles,
+          2,
+          reason: 'a bin/ or hook/ change must invalidate the bundle',
+        );
+      },
+    );
+
+    /// A fake compiler that redirects the attempt directory onto another
+    /// filesystem ([otherDir]) before writing the bundle, so the final
+    /// bundle->slot rename crosses devices (EXDEV) while the slot->.old rename
+    /// stays on-device and succeeds. No timing involved: the cross-device
+    /// rename cannot succeed by construction.
+    FakeZfaProcessManager argvCompilerCrossDevice({
+      String bytes = 'new',
+      required String otherDir,
+    }) {
+      var redirected = false;
+      return FakeZfaProcessManager(
+        onStart: (executable, arguments, workingDirectory) {
+          final argv = [executable, ...arguments];
+          final outputIndex = argv.indexOf('--output');
+          final targetIndex = argv.indexOf('--target');
+          final tmpDir = argv[outputIndex + 1];
+          final attemptDir = p.dirname(tmpDir);
+          final stem = p.basenameWithoutExtension(argv[targetIndex + 1]);
+          if (!redirected) {
+            redirected = true;
+            // The attempt tree does not exist yet; the code only creates the
+            // cache dir. Symlink it onto the other filesystem so everything
+            // under it (the bundle) lives there.
+            Link(attemptDir).createSync(otherDir);
+          }
+          final artifact = File(p.join(tmpDir, 'bundle', 'bin', stem));
+          artifact.parent.createSync(recursive: true);
+          artifact.writeAsStringSync(bytes);
+          return scriptedProcess(exitCode: 0);
+        },
+      );
+    }
+
+    /// A directory on a filesystem other than [anchor]'s, or null when every
+    /// candidate shares it (the caller skips: no EXDEV to provoke on this
+    /// host).
+    String? crossDeviceDir(String anchor) {
+      final candidates = <String>[
+        '/dev/shm',
+        '/tmp',
+        '/var/tmp',
+        Directory.systemTemp.path,
+      ];
+      for (final base in candidates) {
+        final dir = Directory(
+          '$base/issue-2088-d83fc329-919f-48b4-aeca-b999f4cfb734-xdev'
+          '-${pid}_${DateTime.now().microsecondsSinceEpoch}',
+        )..createSync(recursive: true);
+        final probe = Directory('${dir.path}/probe')..createSync();
+        File('${probe.path}/f').writeAsStringSync('x');
+        final src = Directory('$anchor/issue-2088-xdev-probe-src')
+          ..createSync();
+        File('${src.path}/f').writeAsStringSync('x');
+        try {
+          src.renameSync('${dir.path}/probe-moved');
+          // Same filesystem — not usable. Clean up and try the next base.
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          return dir.path;
+        }
+      }
+      return null;
+    }
+
+    test('restores the previous bundle when the slot swap fails', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      final entry = File('${root.path}/bin/zfa.dart')
+        ..writeAsStringSync('void main() {}');
+
+      // 1. A first bundle lands on the slot.
+      await ZfaExecutable.ensureCompiled(
+        entry.path,
+        sourceRoot: root.path,
+        processManager: argvCompiler(bytes: 'old'),
+        environment: const {},
+      );
+      final slot = File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe/bin/zfa');
+      expect(slot.readAsStringSync(), 'old');
+
+      // 2. The attempt tree must be on a genuinely cross-device filesystem,
+      //    otherwise the second rename would succeed and there is no swap
+      //    failure to restore from.
+      final otherDir = crossDeviceDir(root.path);
+      if (otherDir == null) {
+        markTestSkipped(
+          'no second filesystem available for the cross-device swap',
+        );
+        return;
+      }
+
+      // 3. Rebuild; the fake puts the attempt tree on the other filesystem,
+      //    so the final rename fails with EXDEV after the old slot moved.
+      File('${root.path}/bin/zfa.dart')
+        ..writeAsStringSync('void main() { print(2); }')
+        ..setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+
+      await expectLater(
+        ZfaExecutable.ensureCompiled(
+          entry.path,
+          sourceRoot: root.path,
+          processManager: argvCompilerCrossDevice(
+            bytes: 'new',
+            otherDir: otherDir,
+          ),
+          environment: const {},
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      // 4. The previous bundle must be back at the slot (issue #2088: a
+      //    failed swap used to leave slotDir missing with the old bundle
+      //    stranded in .old_<id>).
+      expect(slot.readAsStringSync(), 'old');
+    });
   });
 }

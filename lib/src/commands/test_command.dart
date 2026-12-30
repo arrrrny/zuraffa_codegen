@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_matrix_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_matrix_test_emitter.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_spec.dart';
@@ -122,8 +123,9 @@ CliCommand testCommand({ZfaProcessManager? processManager}) {
       if (results['run'] != true) return ExitProtocol.success;
       final ZfaProcessResult run;
       try {
-        run = processes.runSync('flutter', <String>[
+        run = processes.runSync(resolveFlutterExecutable(), <String>[
           'test',
+          '--concurrency=2',
           resolvedOutput,
         ], workingDirectory: base);
       } on ProcessException catch (error) {
@@ -182,10 +184,10 @@ MatrixLocale _locale(String entry) {
         direction = MatrixTextDirection.rtl;
       default:
         final scale = double.tryParse(value);
-        if (scale == null || scale <= 0) {
+        if (scale == null || !scale.isFinite || scale <= 0) {
           throw CliUsageException(
             '--locales entry "$entry" has "$value": expected ltr, rtl or a '
-            'positive text scale',
+            'finite positive text scale',
           );
         }
         textScale = scale;
@@ -215,10 +217,12 @@ MatrixViewport _viewport(String entry) {
   if (name.isEmpty ||
       width == null ||
       height == null ||
+      !width.isFinite ||
+      !height.isFinite ||
       width <= 0 ||
       height <= 0) {
     throw CliUsageException(
-      '--viewports entry "$entry" is not name:WxH with positive numbers',
+      '--viewports entry "$entry" is not name:WxH with finite positive numbers',
     );
   }
   return MatrixViewport(name, width, height);

@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/commands/test_command.dart';
 
 import '../support/fake_zfa_process_manager.dart';
@@ -121,23 +122,29 @@ void main() {
       expect(source, contains("'en-US',\n    TextDirection.ltr"));
     });
 
-    test('--run hands the emitted suite to flutter test', () async {
-      final processes = FakeZfaProcessManager.succeeding();
+    test(
+      '--run hands the emitted suite to flutter test with --concurrency=2',
+      () async {
+        final processes = FakeZfaProcessManager.succeeding();
 
-      final (code, _, _) = await run(
-        matrix(extra: ['--run']),
-        processes: processes,
-      );
+        final (code, _, _) = await run(
+          matrix(extra: ['--run']),
+          processes: processes,
+        );
 
-      expect(code, ExitProtocol.success);
-      final invocation = processes.invocations.single;
-      expect(invocation.executable, 'flutter');
-      expect(invocation.arguments, [
-        'test',
-        '${root.path}/test/presentation/dynamic_ui/'
-            'agent_workspace_ui_matrix_test.dart',
-      ]);
-    });
+        expect(code, ExitProtocol.success);
+        final invocation = processes.invocations.single;
+        // The fix resolves the flutter executable instead of spawning the bare
+        // 'flutter' name, and caps the suite at --concurrency=2 (issue #2088).
+        expect(invocation.executable, resolveFlutterExecutable());
+        expect(invocation.arguments, [
+          'test',
+          '--concurrency=2',
+          '${root.path}/test/presentation/dynamic_ui/'
+              'agent_workspace_ui_matrix_test.dart',
+        ]);
+      },
+    );
 
     test('--run maps a failing flutter test onto the failure exit', () async {
       final processes = FakeZfaProcessManager(
@@ -202,6 +209,26 @@ void main() {
     test('rejects an unknown animations mode', () async {
       await expectLater(
         run(matrix(extra: ['--animations', 'sometimes'])),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    for (final bad in const ['NaN', 'Infinity']) {
+      test('--locales rejects a non-finite text scale ($bad)', () async {
+        await expectLater(
+          run(matrix(extra: ['--locales', 'en-US:$bad'])),
+          throwsA(isA<CliUsageException>()),
+        );
+      });
+    }
+
+    test('--viewports rejects a non-finite dimension', () async {
+      await expectLater(
+        run(matrix(extra: ['--viewports', 'wide:NaNx100'])),
+        throwsA(isA<CliUsageException>()),
+      );
+      await expectLater(
+        run(matrix(extra: ['--viewports', 'wide:100xInfinity'])),
         throwsA(isA<CliUsageException>()),
       );
     });
