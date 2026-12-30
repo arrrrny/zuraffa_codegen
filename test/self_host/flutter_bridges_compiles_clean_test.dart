@@ -29,6 +29,14 @@ void main() {
   test('every emitted bridge analyzes clean in a real Flutter package', () async {
     final flutterRoot = _flutterRoot();
     if (flutterRoot == null) {
+      if (Platform.environment['CI'] == 'true') {
+        fail(
+          'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) '
+          'while CI=true — the compiles-clean gate must fail closed instead of '
+          'marking itself skipped, or a Flutter job would pass without ever '
+          'compiling the emitted bridges (issue #2197).',
+        );
+      }
       markTestSkipped(
         'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) — '
         'the compiles-clean gate resolves package:flutter from the SDK',
