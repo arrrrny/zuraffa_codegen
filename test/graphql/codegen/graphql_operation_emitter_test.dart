@@ -580,6 +580,72 @@ type Product { id: ID!, title: String! }
     },
   );
 
+  // #2193 review follow-up: merged duplicate fields and conditional aliased
+  // __typename.
+
+  test('a mixed conditional duplicate tags only the conditional sub-fields nullable', () {
+    final code = emitForSchema(
+      r'''
+type Query { product: Product }
+type Product { id: ID!, title: String!, price: String! }
+''',
+      r'''
+query Q($x: Boolean!) {
+  product { title }
+  product @include(if: $x) { price }
+}
+''',
+    );
+
+    // `title` comes from the unconditional occurrence: non-null. `price` comes
+    // from the conditional occurrence: nullable even though the merged field
+    // itself is guaranteed present.
+    expect(code, contains('String get title;'));
+    expect(code, contains('String? get price;'));
+  });
+
+  test('two unconditional duplicates keep every sub-field non-null (negative control)', () {
+    final code = emitForSchema(r'''
+type Query { product: Product }
+type Product { id: ID!, title: String!, price: String! }
+''', r'query Q { product { title } product { price } }');
+
+    expect(code, contains('String get title;'));
+    expect(code, contains('String get price;'));
+    expect(code, isNot(contains('String? get price;')));
+  });
+
+  test('two conditional duplicates make the merged field nullable (AND semantics)', () {
+    final code = emitForSchema(
+      r'''
+type Query { product: Product }
+type Product { id: ID!, title: String!, price: String! }
+''',
+      r'''
+query Q($x: Boolean!, $y: Boolean!) {
+  product @include(if: $x) { title }
+  product @include(if: $y) { price }
+}
+''',
+    );
+
+    // Every occurrence is conditional, so the merged field itself is nullable.
+    expect(code, contains('Product? get product;'));
+  });
+
+  test('an aliased __typename behind a conditional fragment emits a nullable getter', () {
+    final code = emitForSchema(r'''
+type Query { node: Node }
+interface Node { id: ID! }
+type Product implements Node { id: ID!, title: String! }
+type Order implements Node { id: ID!, code: String! }
+''', r'query Q { node { id ... on Product { kind: __typename } } }');
+
+    // `kind` only exists on Product, so it is absent for an Order runtime.
+    expect(code, contains('String? get kind;'));
+    expect(code, contains('String get id;'));
+  });
+
   test('a cyclic fragment spread fails with a FormatException, not a stack overflow', () {
     expect(
       () => emitForSchema(_sdl, r'''

@@ -257,7 +257,10 @@ class GraphqlOperationEmitter {
           getters.add(
             _Getter(
               TypeMapper.fieldName(field.responseKey),
-              'String',
+              // #2193: an aliased __typename behind a conditional selection
+              // may be absent for a non-matching runtime type, so it is
+              // nullable there; unconditional stays non-null.
+              conditional ? 'String?' : 'String',
               wireName: TypeMapper.wireName(field.responseKey),
             ),
           );
@@ -360,19 +363,69 @@ class GraphqlOperationEmitter {
             if (prior == null) {
               byKey[node.responseKey] = _FlattenedField(node, fieldConditional);
             } else {
-              final merged =
-                  prior.node.selection != null && node.selection != null
-                  ? GraphqlFieldNode(
-                      name: prior.node.name,
-                      alias: prior.node.alias,
-                      arguments: prior.node.arguments,
-                      directives: prior.node.directives,
-                      selection: GraphqlSelectionSet([
-                        ...prior.node.selection!.selections,
-                        ...node.selection!.selections,
-                      ]),
-                    )
-                  : prior.node;
+              final bothHaveSub =
+                  prior.node.selection != null && node.selection != null;
+              GraphqlFieldNode merged;
+              if (bothHaveSub && prior.conditional != fieldConditional) {
+                // Mixed conditional: the merged field is unconditional (AND is
+                // false) but the conditional occurrence's sub-fields may be
+                // omitted by the server, so they must be tagged nullable
+                // (#2193 finding 1). Rebuild the merged sub-selection with the
+                // conditional occurrence's plain fields carrying the directive,
+                // in the original prior-then-node order; the field itself takes
+                // the unconditional occurrence's directives.
+                final condField = prior.conditional ? prior.node : node;
+                final condDirective = _conditionalDirective(
+                  condField.directives,
+                );
+                GraphqlSelectionSet tagCond(GraphqlSelectionSet sel) =>
+                    GraphqlSelectionSet([
+                      for (final s in sel.selections)
+                        s is GraphqlFieldNode
+                            ? GraphqlFieldNode(
+                                name: s.name,
+                                alias: s.alias,
+                                arguments: s.arguments,
+                                directives: _withDirective(
+                                  s.directives,
+                                  condDirective,
+                                ),
+                                selection: s.selection,
+                              )
+                            : s,
+                    ]);
+                final mergedPrior = prior.conditional
+                    ? tagCond(prior.node.selection!)
+                    : prior.node.selection!;
+                final mergedNodeSel = fieldConditional
+                    ? tagCond(node.selection!)
+                    : node.selection!;
+                merged = GraphqlFieldNode(
+                  name: prior.node.name,
+                  alias: prior.node.alias,
+                  arguments: prior.node.arguments,
+                  directives: prior.conditional
+                      ? node.directives
+                      : prior.node.directives,
+                  selection: GraphqlSelectionSet([
+                    ...mergedPrior.selections,
+                    ...mergedNodeSel.selections,
+                  ]),
+                );
+              } else if (bothHaveSub) {
+                merged = GraphqlFieldNode(
+                  name: prior.node.name,
+                  alias: prior.node.alias,
+                  arguments: prior.node.arguments,
+                  directives: prior.node.directives,
+                  selection: GraphqlSelectionSet([
+                    ...prior.node.selection!.selections,
+                    ...node.selection!.selections,
+                  ]),
+                );
+              } else {
+                merged = prior.node;
+              }
               // An unconditional occurrence guarantees presence, so the merged
               // field is unconditional unless every occurrence was conditional.
               byKey[node.responseKey] = _FlattenedField(
@@ -429,6 +482,23 @@ class GraphqlOperationEmitter {
         : directive.substring(1, open);
     return name == 'include' || name == 'skip';
   }
+
+  /// The first `@include`/`@skip` directive in [directives], or null when the
+  /// node carries none — e.g. a field made conditional by a narrower fragment
+  /// rather than by a directive.
+  static String? _conditionalDirective(List<String> directives) {
+    for (final d in directives) {
+      if (_isConditionalDirective(d)) return d;
+    }
+    return null;
+  }
+
+  /// [directives] with [directive] appended, or [directives] unchanged when it
+  /// is null — tags a merged duplicate field's conditional sub-fields (#2193).
+  static List<String> _withDirective(
+    List<String> directives,
+    String? directive,
+  ) => directive == null ? directives : [...directives, directive];
 
   /// Whether a selection on [onType] is conditional relative to a selection
   /// over [type]: it is guaranteed only when [type] is exactly [onType] or a
