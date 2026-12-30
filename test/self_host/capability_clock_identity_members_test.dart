@@ -22,14 +22,53 @@ void main() {
       expect(source, contains('Future<void> sleep(Duration duration)'));
     });
 
-    test('virtualClock pins a duration-free now from _nowMs', () {
-      final source = emit((b) => b.configureVirtualClock());
-      expect(source, contains('final int _nowMs;'));
-      expect(source, contains('const Probe(int nowMs)'));
-      expect(source, contains('_nowMs = nowMs'));
-      expect(source, contains('DateTime.fromMillisecondsSinceEpoch(_nowMs)'));
-      expect(source, contains('Future<void>.value()'));
-    });
+    // #2184: the virtual clock must ADVANCE time, SUSPEND sleep() until
+  // advanced, and return UTC DateTime. These assert the fixed emission; the
+  // old test pinned the buggy one (final _nowMs, const ctor, local-time
+  // now, instant Future.value() sleep, no advance).
+  test('virtualClock: _nowMs is mutable and the constructor is non-const', () {
+    final source = emit((b) => b.configureVirtualClock());
+    // #2184: _nowMs must be MUTABLE so advance() can move it, which makes the
+    // constructor non-const (a const constructor requires final fields).
+    expect(source, contains('int _nowMs;'));
+    expect(source, isNot(contains('final int _nowMs;')));
+    expect(source, contains(': _nowMs = nowMs'));
+    expect(source, isNot(contains('const Probe(int nowMs)')));
+  });
+
+  test('virtualClock: now() is UTC from _nowMs', () {
+    final source = emit((b) => b.configureVirtualClock());
+    // #2184: now() is UTC — it used to be local-timezone (no isUtc: true).
+    expect(
+      source,
+      contains('DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true)'),
+    );
+    expect(
+      source,
+      isNot(contains('DateTime.fromMillisecondsSinceEpoch(_nowMs);')),
+    );
+  });
+
+  test('virtualClock: sleep suspends through a completer (zero/negative complete at once)', () {
+    final source = emit((b) => b.configureVirtualClock());
+    // #2184: sleep must SUSPEND until advance(), not return Future.value()
+    // at once; only duration <= zero completes immediately (the carve-out).
+    expect(source, contains('Completer<void>'));
+    expect(source, contains('_sleepers[targetMs] = completer'));
+    expect(source, contains('if (duration <= Duration.zero)'));
+    expect(source, contains('return completer.future'));
+  });
+
+  test('virtualClock: advance() moves _nowMs and completes due sleepers chronologically', () {
+    final source = emit((b) => b.configureVirtualClock());
+    // #2184: advance() exists, moves _nowMs, and completes due sleepers in
+    // chronological order from the pending-sleeper map.
+    expect(source, contains('void advance(Duration delta)'));
+    expect(source, contains('_nowMs += delta.inMilliseconds'));
+    expect(source, contains('_sleepers.remove(target)'));
+    expect(source, contains('.sort()'));
+    expect(source, contains('Map<int, Completer<void>> _sleepers'));
+  });
 
     test('uuidRandomId and seededRandomId differ in their id source', () {
       final uuid = emit((b) => b.configureUuidRandomId());
