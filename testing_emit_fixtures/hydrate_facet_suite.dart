@@ -73,5 +73,98 @@ void main() {
         'k1',
       );
     });
+
+    test('the identity carries refreshKey when the request has one', () {
+      final facet = HydrateFacet(
+        refresher: (request, runtime) async => Ok(
+          HydrateFacetSummary(
+            facetId: request.facetId,
+            refreshedCount: 1,
+            elapsedMillis: 0,
+            ok: true,
+          ),
+        ),
+      );
+      final request = HydrateFacetRequest(
+        facetId: 'price',
+        configVersion: 3,
+        refreshKey: 'k1',
+      );
+      final task = facet.build(request);
+      expect(
+        task.extractIdentity(request),
+        equals(<String, Object?>{
+          'facetId': 'price',
+          'configVersion': 3,
+          'refreshKey': 'k1',
+        }),
+      );
+      final other = HydrateFacetRequest(
+        facetId: 'price',
+        configVersion: 3,
+        refreshKey: 'k2',
+      );
+      expect(
+        task.extractIdentity(other),
+        isNot(equals(task.extractIdentity(request))),
+      );
+    });
+
+    test('the phase wire rejects malformed maps with FormatException', () {
+      final facet = HydrateFacet(
+        refresher: (request, runtime) async => Ok(
+          HydrateFacetSummary(
+            facetId: request.facetId,
+            refreshedCount: 1,
+            elapsedMillis: 0,
+            ok: true,
+          ),
+        ),
+      );
+      final task = facet.build(
+        HydrateFacetRequest(facetId: 'price', configVersion: 3),
+      );
+      final phase = task.phases.first;
+      expect(
+        () => phase.decodeInput({'facetId': 42, 'configVersion': 1}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeInput({'configVersion': 1}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeInput({'facetId': 'price', 'configVersion': '1'}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeOutput({
+          'facetId': 'price',
+          'refreshedCount': '1',
+          'elapsedMillis': 0,
+          'ok': true,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeOutput({
+          'facetId': 'price',
+          'refreshedCount': 1,
+          'elapsedMillis': 0,
+        }),
+        throwsFormatException,
+      );
+      // valid maps still round-trip (negative control)
+      final rt = phase.decodeInput(
+        phase.encodeInput(
+          HydrateFacetRequest(
+            facetId: 'listing',
+            configVersion: 1,
+            refreshKey: 'k1',
+          ),
+        ),
+      ) as HydrateFacetRequest;
+      expect(rt.refreshKey, 'k1');
+    });
   });
 }

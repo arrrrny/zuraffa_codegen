@@ -163,24 +163,68 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
           'configVersion': i.configVersion,
           if (i.refreshKey != null) 'refreshKey': i.refreshKey,
         };
-    HydrateFacetRequest decodeRequest(Map<String, Object?> w) => HydrateFacetRequest(
-          facetId: w['facetId']! as String,
-          configVersion: w['configVersion']! as int,
-          refreshKey: w['refreshKey'] as String?,
+    HydrateFacetRequest decodeRequest(Map<String, Object?> w) {
+      final facetId = w['facetId'];
+      if (facetId is! String) {
+        throw FormatException(
+          'facetId must be a String, was ${w['facetId']?.runtimeType}',
         );
+      }
+      final configVersion = w['configVersion'];
+      if (configVersion is! int) {
+        throw FormatException(
+          'configVersion must be an int, was ${w['configVersion']?.runtimeType}',
+        );
+      }
+      final rawRefreshKey = w['refreshKey'];
+      final refreshKey = rawRefreshKey is String ? rawRefreshKey : null;
+      if (rawRefreshKey != null && refreshKey == null) {
+        throw FormatException(
+          'refreshKey must be a String or null, was ${rawRefreshKey.runtimeType}',
+        );
+      }
+      return HydrateFacetRequest(
+        facetId: facetId,
+        configVersion: configVersion,
+        refreshKey: refreshKey,
+      );
+    }
     Map<String, Object?> encodeSummary(HydrateFacetSummary o) => <String, Object?>{
           'facetId': o.facetId,
           'refreshedCount': o.refreshedCount,
           'elapsedMillis': o.elapsedMillis,
           'ok': o.ok,
         };
-    HydrateFacetSummary decodeSummary(Map<String, Object?> w) =>
-        HydrateFacetSummary(
-          facetId: w['facetId']! as String,
-          refreshedCount: w['refreshedCount']! as int,
-          elapsedMillis: w['elapsedMillis']! as int,
-          ok: w['ok']! as bool,
+    HydrateFacetSummary decodeSummary(Map<String, Object?> w) {
+      final facetId = w['facetId'];
+      if (facetId is! String) {
+        throw FormatException(
+          'facetId must be a String, was ${w['facetId']?.runtimeType}',
         );
+      }
+      final refreshedCount = w['refreshedCount'];
+      if (refreshedCount is! int) {
+        throw FormatException(
+          'refreshedCount must be an int, was ${w['refreshedCount']?.runtimeType}',
+        );
+      }
+      final elapsedMillis = w['elapsedMillis'];
+      if (elapsedMillis is! int) {
+        throw FormatException(
+          'elapsedMillis must be an int, was ${w['elapsedMillis']?.runtimeType}',
+        );
+      }
+      final ok = w['ok'];
+      if (ok is! bool) {
+        throw FormatException('ok must be a bool, was ${ok.runtimeType}');
+      }
+      return HydrateFacetSummary(
+        facetId: facetId,
+        refreshedCount: refreshedCount,
+        elapsedMillis: elapsedMillis,
+        ok: ok,
+      );
+    }
     final phase = ZfaTaskPhase<HydrateFacetRequest, HydrateFacetSummary>(
       name: 'refresh',
       decodeInput: decodeRequest,
@@ -196,6 +240,7 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
       extractIdentity: (input) => <String, Object?>{
         'facetId': input.facetId,
         'configVersion': input.configVersion,
+        if (input.refreshKey != null) 'refreshKey': input.refreshKey,
       },
       encodeInitialInput: encodeRequest,
       decodeFinalOutput: decodeSummary,
@@ -291,6 +336,99 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
             .refreshKey,
         'k1',
       );
+    });
+
+    test('the identity carries refreshKey when the request has one', () {
+      final facet = HydrateFacet(
+        refresher: (request, runtime) async => Ok(
+          HydrateFacetSummary(
+            facetId: request.facetId,
+            refreshedCount: 1,
+            elapsedMillis: 0,
+            ok: true,
+          ),
+        ),
+      );
+      final request = HydrateFacetRequest(
+        facetId: 'price',
+        configVersion: 3,
+        refreshKey: 'k1',
+      );
+      final task = facet.build(request);
+      expect(
+        task.extractIdentity(request),
+        equals(<String, Object?>{
+          'facetId': 'price',
+          'configVersion': 3,
+          'refreshKey': 'k1',
+        }),
+      );
+      final other = HydrateFacetRequest(
+        facetId: 'price',
+        configVersion: 3,
+        refreshKey: 'k2',
+      );
+      expect(
+        task.extractIdentity(other),
+        isNot(equals(task.extractIdentity(request))),
+      );
+    });
+
+    test('the phase wire rejects malformed maps with FormatException', () {
+      final facet = HydrateFacet(
+        refresher: (request, runtime) async => Ok(
+          HydrateFacetSummary(
+            facetId: request.facetId,
+            refreshedCount: 1,
+            elapsedMillis: 0,
+            ok: true,
+          ),
+        ),
+      );
+      final task = facet.build(
+        HydrateFacetRequest(facetId: 'price', configVersion: 3),
+      );
+      final phase = task.phases.first;
+      expect(
+        () => phase.decodeInput({'facetId': 42, 'configVersion': 1}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeInput({'configVersion': 1}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeInput({'facetId': 'price', 'configVersion': '1'}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeOutput({
+          'facetId': 'price',
+          'refreshedCount': '1',
+          'elapsedMillis': 0,
+          'ok': true,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeOutput({
+          'facetId': 'price',
+          'refreshedCount': 1,
+          'elapsedMillis': 0,
+        }),
+        throwsFormatException,
+      );
+      // valid maps still round-trip (negative control)
+      final rt = phase.decodeInput(
+        phase.encodeInput(
+          HydrateFacetRequest(
+            facetId: 'listing',
+            configVersion: 1,
+            refreshKey: 'k1',
+          ),
+        ),
+      ) as HydrateFacetRequest;
+      expect(rt.refreshKey, 'k1');
     });
   });
 ''');
