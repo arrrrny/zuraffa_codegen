@@ -228,6 +228,48 @@ void main() {
       expect(out, isNot(contains('stepInput')));
     });
 
+    test('ephemeral rewrite preserves string literals and property accesses (#2285)', () {
+      // zuraffa_codegen#2285: the ephemeral `stepInput` rewrite must be AST-aware.
+      // A string literal `'stepInput'` and a property access
+      // `_widgetService.stepInput` are preserved verbatim; only the bare
+      // identifier rewrites to the first phase's scope input `intent`.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ReadThing',
+          outputType: 'Thing',
+          intentType: 'ReadThingIntent',
+          kind: UseCaseKind.sync,
+          dependencies: ['WidgetService'],
+          phases: const [
+            DurablePhase(
+              name: 'read',
+              inputType: 'ReadThingIntent',
+              outputType: 'Thing',
+              serviceField: '_widgetService',
+              executeMethod: 'read',
+              arguments: [
+                PhaseArgument('stepInput'), // bare -> intent
+                PhaseArgument("'stepInput'"), // literal -> preserved
+                PhaseArgument(
+                  '_widgetService.stepInput',
+                ), // property -> preserved
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r"_widgetService\.read\(\s*intent,\s*'stepInput',\s*"
+            r'_widgetService\.stepInput,\s*',
+          ),
+        ),
+      );
+      expect(out, isNot(contains('_widgetService.intent')));
+    });
+
     test('mapped phase arguments wire a repository by parameter name', () {
       // zuraffa_codegen#947: `{from, to}` names the callee's parameter, so the
       // generated contract's own parameter order decides the positional call.

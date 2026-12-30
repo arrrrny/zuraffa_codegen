@@ -149,6 +149,54 @@ void main() {
       );
     });
 
+    test('the wired boundary rewrites bare stepInput but preserves literals and property accesses (#2285)', () {
+      // zuraffa_codegen#2285: the boundary's ephemeral rewrite is AST-aware —
+      // a string literal `'stepInput'` and a property access
+      // `_orderRepository.stepInput` are preserved verbatim; the bare
+      // identifier still rewrites to `intent`.
+      final phases = <DurablePhase>[
+        DurablePhase(
+          name: 'load',
+          inputType: 'LoadOrderIntent',
+          outputType: 'Order',
+          serviceField: '_orderRepository',
+          executeMethod: 'readOrder',
+          arguments: const [
+            PhaseArgument('stepInput'), // bare -> intent
+            PhaseArgument("'stepInput'"), // literal -> preserved
+            PhaseArgument(
+              '_orderRepository.stepInput',
+            ), // property -> preserved
+          ],
+        ),
+      ];
+      final methods = UseCaseResultBoundary.resultBoundary(
+        outputType: 'Order',
+        intentType: 'LoadOrderIntent',
+        dependencies: const <String>['OrderRepository'],
+        phases: phases,
+        typeImports: const <String, String>{},
+        storeFreshness: null,
+      );
+      final out = emit(
+        Class(
+          (b) => b
+            ..name = 'Probe'
+            ..methods.addAll(methods),
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r"_orderRepository\.readOrder\(\s*intent,\s*'stepInput',\s*"
+            r'_orderRepository\.stepInput,\s*',
+          ),
+        ),
+      );
+      expect(out, isNot(contains('_orderRepository.intent')));
+    });
+
     test(
       'the freshness boundary answers Ok from cache and commits only Ok',
       () {
