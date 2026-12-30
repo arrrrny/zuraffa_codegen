@@ -948,7 +948,9 @@ Future<void> main() async {
   stdout.writeln('ABSENT=$absent');
   final afterErase = await FileWalRows(directoryPath: dir.path).rows('Product');
   stdout.writeln('AFTER=${afterErase.map((row) => row['name']).join(',')}');
-  // A torn tail is REPORTED (issue #418), never silently dropped.
+  // A corrupt final line is REPORTED (issue #418), never silently dropped.
+  // Per #2038 a final line that ends with a newline is corruption, not a
+  // torn tail: tornTail is true only when the segment lacks a final newline.
   final segment = File('${dir.path}/Product.wal');
   await segment.writeAsString('{"key": "p9", "row":\n', mode: FileMode.append);
   var tornReported = 'none';
@@ -1020,8 +1022,10 @@ Future<void> main() async {
   stdout.writeln('CORRUPT=$corruptReported');
   stdout.writeln('CORRUPT_IS_TAIL=$corruptIsTail');
 
-  // A decodable but non-Map record is corruption too, and the torn-tail flag
-  // follows the same rule: the last line is a torn tail, a middle line is not.
+  // A decodable but non-Map record is corruption too. Per #2038 the
+  // torn-tail flag is true only for a final line without a trailing newline:
+  // this last line ends with '\n', so it is corruption (false), while a
+  // middle line is never a tail.
   final nonMapDir = Directory.systemTemp.createTempSync('zcg_rows_nonmap_');
   final nonMapDriver = FileWalRows(directoryPath: nonMapDir.path);
   await nonMapDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
@@ -1176,7 +1180,7 @@ Future<void> main() async {
           'ABSENT=false',
           'AFTER=one-b',
           'TORN=WalCorruption',
-          'TORN_IS_TAIL=true',
+          'TORN_IS_TAIL=false',
           'TORN_TAIL=one,three',
           'TORN_TAIL_LINES=2',
           'TYPED_KEYS=2',
@@ -1187,7 +1191,7 @@ Future<void> main() async {
           'CORRUPT=WalCorruption',
           'CORRUPT_IS_TAIL=false',
           'NON_MAP=WalCorruption',
-          'NON_MAP_IS_TAIL=true',
+          'NON_MAP_IS_TAIL=false',
           'NON_MAP_MID=WalCorruption',
           'NON_MAP_MID_IS_TAIL=false',
           'ERASE_TAIL=true',
@@ -1233,7 +1237,7 @@ Future<void> main() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: zuraffaCoreVersion() ?? '8.0.0-dev.3',
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
@@ -1521,7 +1525,8 @@ import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasour
 import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/probe_support.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 const descriptor = WidgetDescriptor();
 

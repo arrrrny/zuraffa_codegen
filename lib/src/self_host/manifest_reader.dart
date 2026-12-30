@@ -232,7 +232,7 @@ final class ManifestReader {
   /// `package:zuraffa_core/durable.dart`, which first ships on this line. An
   /// older pin resolves to a core without that barrel, and the emitted package
   /// fails to compile against the very kernel it was read from.
-  static const String defaultCoreVersion = '8.0.0-dev.6';
+  static const String defaultCoreVersion = layerLine;
 
   /// The `zorphy_annotation` floor used when the core package cannot be read.
   ///
@@ -363,7 +363,12 @@ final class ManifestReader {
     final root = p.dirname(p.dirname(p.absolute(coreBarrelPath)));
     final pubspec = File(p.join(root, 'pubspec.yaml'));
     if (!pubspec.existsSync()) return fallback;
-    final doc = loadYaml(pubspec.readAsStringSync());
+    YamlNode? doc;
+    try {
+      doc = loadYaml(pubspec.readAsStringSync()) as YamlNode?;
+    } on YamlException {
+      return fallback;
+    }
     if (doc is! YamlMap) return fallback;
     final version = doc['version'];
     final dependencies = doc['dependencies'];
@@ -434,6 +439,7 @@ final class ManifestReader {
         ExtensionDeclaration(:final name) => name?.lexeme,
         FunctionDeclaration(:final name) => name.lexeme,
         TypeAlias(:final name) => name.lexeme,
+        ExtensionTypeDeclaration(:final namePart) => namePart.typeName.lexeme,
         _ => null,
       };
       if (name != null) names.add(name);

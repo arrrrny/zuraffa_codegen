@@ -46,12 +46,18 @@ final class _Directives {
     this.exports = const [],
     this.parts = const [],
     this.partOf,
+    this.declarationCount = 0,
   });
 
   final List<String> imports;
   final List<String> exports;
   final List<String> parts;
   final String? partOf;
+
+  /// Top-level declarations the file owns. A pure re-export barrel has none
+  /// (only export directives), which is what lets `_reach` tell an umbrella
+  /// barrel apart from a facade or a real source file.
+  final int declarationCount;
 }
 
 /// The package's test trees, indexed by the `lib/` libraries each test reaches.
@@ -94,7 +100,7 @@ final class _TestImportGraph {
   late final List<String> testFiles = _listTestFiles();
 
   List<String> _listTestRoots() => [
-    for (final name in const ['test', 'test_flutter'])
+    for (final name in const ['test', 'test_flutter', 'integration_test'])
       if (Directory(p.join(root, packagePrefix, name)).existsSync())
         '$packagePrefix$name/',
   ];
@@ -106,7 +112,11 @@ final class _TestImportGraph {
         Directory(p.join(root, testRoot))
             .listSync(recursive: true)
             .whereType<File>()
-            .map((file) => p.posix.normalize(p.relative(file.path, from: root)))
+            .map(
+              (file) => p.posix.normalize(
+                p.relative(file.path, from: root).replaceAll(r'\', '/'),
+              ),
+            )
             .where((path) => path.endsWith('_test.dart')),
       );
     }
@@ -130,8 +140,20 @@ final class _TestImportGraph {
       final directives = _directivesFor(path);
       if (isLib) {
         reached.add(path);
-        queue.addAll(_resolved(directives.exports, path));
-        queue.addAll(_resolved(directives.parts, path));
+        final d = directives;
+        // An umbrella barrel re-exports the whole package through exports only
+        // (no imports, parts, or declarations of its own) with more than one
+        // target. Following it would grant a test that imports the barrel
+        // blanket TEST_FIRST coverage of every unrelated lib/ file, so its
+        // exports are not traversed. Single-export facades and real sources
+        // still traverse their exports.
+        final umbrellaBarrel =
+            d.imports.isEmpty &&
+            d.parts.isEmpty &&
+            d.declarationCount == 0 &&
+            _resolved(d.exports, path).length > 1;
+        if (!umbrellaBarrel) queue.addAll(_resolved(d.exports, path));
+        queue.addAll(_resolved(d.parts, path));
         continue;
       }
       queue.addAll(_resolved(directives.imports, path));
@@ -192,6 +214,7 @@ final class _TestImportGraph {
       exports: exports.where((uri) => uri.isNotEmpty).toList(),
       parts: parts.where((uri) => uri.isNotEmpty).toList(),
       partOf: partOf,
+      declarationCount: unit.declarations.length,
     );
   });
 

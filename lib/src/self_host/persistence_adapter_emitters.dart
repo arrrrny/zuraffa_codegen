@@ -110,7 +110,11 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       );
     });
     return '${header(coreVersion, coreTarget: coreTarget)}\n\n'
-        '${CodeBuilderFactory.emit(spec)}';
+        '${CodeBuilderFactory.emit(
+          spec,
+          coreVersion: coreVersion,
+          coreBarrelHide: kernelPersistenceHideFor(coreVersion, coreTarget: coreTarget),
+        )}';
   }
 
   /// Emits the one shared durable adapter implementation.
@@ -120,7 +124,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// under one representative mechanism.
   String emitPersistentAdapterBase(String coreVersion) =>
       '${header(coreVersion)}\n\n'
-      '${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion))}';
+      '${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion), coreVersion: coreVersion, coreBarrelHide: kernelPersistenceHideFor(coreVersion))}';
 
   /// The generic entity type parameter every adapter declares.
   ///
@@ -434,7 +438,11 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     bool coreTarget = false,
   }) => {
     persistentAdapterModule:
-        '${header(coreVersion, coreTarget: coreTarget)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion, coreTarget: coreTarget))}',
+        '${header(coreVersion, coreTarget: coreTarget)}\n\n${CodeBuilderFactory.emit(
+          _adapterRootLibrary(coreVersion, coreTarget: coreTarget),
+          coreVersion: coreVersion,
+          coreBarrelHide: kernelPersistenceHideFor(coreVersion, coreTarget: coreTarget),
+        )}',
     'lib/src/persistence/persistent_store_adapter/store_internals.dart':
         '${header(coreVersion, coreTarget: coreTarget)}\n\n${_emitPart(_adapterPartLibrary(coreVersion, coreTarget: coreTarget))}',
   };

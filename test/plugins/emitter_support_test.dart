@@ -99,7 +99,10 @@ void main() {
         name: 'Seeded',
         constructors: [
           Constructor((c) {
-            c.initializers.add(Code('_value = 1;'));
+            // No stray trailing semicolon in the initializer: emit must produce
+            // valid Dart (issue #2055 — a FormatterException is no longer
+            // swallowed, so the fixture must not emit a syntax error).
+            c.initializers.add(Code('_value = 1'));
           }),
         ],
       );

@@ -498,4 +498,64 @@ void main() {
       );
     });
   });
+
+  group('issue #2058 quoted version (ZfaPubspec, not a line scan)', () {
+    test(
+      'a quoted version: "8.0.0-dev.1" is a v8 target, not refused',
+      () async {
+        await seedGoodTree();
+        // Quote the version line the emitter writes unquoted — the shape an
+        // editor or Windows tooling produces. The raw line scanner read `"8` as
+        // the major and refused a valid v8 tree as non-v8 (issue #2058).
+        for (final pubspec in [
+          '${zuraffaDir.path}/pubspec.yaml',
+          '${zuraffaFlutterDir.path}/pubspec.yaml',
+        ]) {
+          File(pubspec).writeAsStringSync(
+            File(pubspec).readAsStringSync().replaceFirst(
+              RegExp(r'^version: .*$', multiLine: true),
+              'version: "8.0.0-dev.1"',
+            ),
+          );
+        }
+
+        final result = await SelfHostVerifier().verify(
+          manifest: manifest,
+          zuraffaDir: zuraffaDir.path,
+          zuraffaFlutterDir: zuraffaFlutterDir.path,
+        );
+
+        // The quoted version must not refuse the tree as non-v8. The expected
+        // drift is the two byte-edited pubspecs themselves; the assertion that
+        // matters is the outcome — drift, not notV8Target.
+        expect(result.outcome, isNot(VerifyOutcome.notV8Target));
+        expect(result.drifted, contains('zuraffa/pubspec.yaml'));
+        expect(result.drifted, contains('zuraffa_flutter/pubspec.yaml'));
+      },
+    );
+  });
+
+  group('issue #2058 POSIX path normalization (Windows separators)', () {
+    test('strict mode reports an extra lib file with POSIX separators, not a backslash', () async {
+      await seedGoodTree();
+      // Simulate the Windows separator on POSIX: a hand-added file whose
+      // name carries a backslash. The strict gate must report it with POSIX
+      // '/'; the raw p.relative kept the separator and flagged a key the
+      // emitter's POSIX keys never match (issue #2058).
+      File('${zuraffaDir.path}/lib/src/hand\\added.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// not emitted\n');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.drifted, contains('zuraffa/lib/src/hand/added.dart'));
+      expect(result.drifted, isNot(contains(contains(r'\'))));
+    });
+  });
 }

@@ -1416,7 +1416,11 @@ import 'dart:io';
 // while `ClockService` — the seam `ClockSchedulerProvider` takes — stays in the
 // runtime barrel. The script straddles both, so it imports both.
 import 'package:zuraffa_core/testing.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+// Core dev.72 exports its own file_wal persistence classes (zuraffa_core#604)
+// while the emitted package defines the same names in persistent_rows.dart;
+// hide the kernel copies so the emitted `FileWalRows` stays unambiguous.
+import 'package:zuraffa_core/zuraffa_core.dart'
+    hide FileWalStoreDataSource, FileWalRows, PersistentStoreDataSource, PersistentStoreRows, WalCorruption;
 
 import 'package:l3_scheduler_proof/src/data/providers/clock_scheduler_provider.dart';
 import 'package:l3_scheduler_proof/src/data/providers/file_key_value_store_provider.dart';

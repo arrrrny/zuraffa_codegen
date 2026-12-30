@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
 
 part 'zfa_e2e_driver.zorphy.dart';
 part 'zfa_e2e_driver_channel.dart';

@@ -239,12 +239,25 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
   pre: 'dev.68',
 );
 
+/// The first kernel release whose umbrella hides `zorphy_annotation.Field`
+/// from the surface it re-exports (zuraffa_core#2618).
+///
+/// The umbrella still re-exports the rest of the annotation surface, but the
+/// emitted descriptor parts name `Field<Entity, Object?>`, so a generated root
+/// that imports only the umbrella can no longer compile: the direct
+/// `package:zorphy_annotation/...` import comes back from this release on.
+final Version kernelZorphyFieldHiddenFrom = Version(8, 0, 0, pre: 'dev.72');
+
 /// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
 /// from its umbrella barrel, making an explicit annotation import redundant.
 ///
 /// An absent (`null`) or unparsable target answers `false`: the import stays,
 /// which is the shape that compiled before the reexport and cannot lose a
 /// symbol. That is the same degradation [proofMachineryLivesInTesting] makes.
+///
+/// From dev.72 the re-export withholds `Field`
+/// ([kernelZorphyAnnotationHidesField]); a root whose generated `.zorphy.dart`
+/// part names `Field` must still import the annotation package directly.
 bool kernelReexportsZorphyAnnotation(String? coreVersion) {
   if (coreVersion == null) return false;
   final Version parsed;
@@ -256,9 +269,65 @@ bool kernelReexportsZorphyAnnotation(String? coreVersion) {
   return parsed >= kernelReexportsZorphyAnnotationFrom;
 }
 
+/// Whether [coreVersion]'s umbrella hides `zorphy_annotation.Field`
+/// (zuraffa_core#2618).
+///
+/// The umbrella still re-exports the rest of the annotation surface, so most
+/// generated files stay on the umbrella; only a root carrying a zorphy-generated
+/// part that names `Field<Entity, Object?>` (the entity source library) needs
+/// the direct `package:zorphy_annotation/...` import back.
+///
+/// An absent (`null`) or unparsable target answers `false`, the same
+/// degradation [kernelReexportsZorphyAnnotation] makes: the umbrella import
+/// keeps the shape that compiled before the hide.
+bool kernelZorphyAnnotationHidesField(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= kernelZorphyFieldHiddenFrom;
+}
+
+/// The first kernel release that ships the Layer-3 file_wal entity-persistence
+/// classes — the rows seam, the shared store adapter and the file_wal adapter —
+/// on its umbrella barrel (zuraffa_core#604).
+///
+/// From this release the kernel exports `FileWalRows`, `FileWalStoreDataSource`,
+/// `PersistentStoreDataSource`, `PersistentStoreRows` and `WalCorruption`, so an
+/// emitted facade that also carries those types must hide the kernel's copies
+/// on its umbrella import or every use is an `ambiguous_import`.
+final Version kernelShipsFileWalPersistenceFrom = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.72',
+);
+
+/// Whether [coreVersion]'s kernel exports the file_wal entity-persistence
+/// classes from its umbrella barrel.
+///
+/// An absent (`null`) or unparsable target answers `false`, the same
+/// degradation [kernelReexportsZorphyAnnotation] makes: the emitter keeps the
+/// pre-dev.72 shape that compiled before the kernel exported them.
+bool kernelShipsFileWalPersistence(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= kernelShipsFileWalPersistenceFrom;
+}
+
 /// The URI the `zorphy_annotation` symbols are imported from and referenced by
 /// for [coreVersion]: the umbrella barrel once it re-exports the zorphy surface
-/// (dev.68+, zuraffa_core#564), else the annotation package itself.
+/// (dev.68+, zuraffa_core#564), else the annotation package itself. A root with
+/// a zorphy-generated part that names `Field` must use the annotation package
+/// directly from dev.72 ([kernelZorphyAnnotationHidesField]).
 ///
 /// Emitters resolve every annotation reference and its import through this so
 /// the redundant `package:zorphy_annotation/...` import cannot come back via
@@ -267,6 +336,19 @@ String zorphyAnnotationSurfaceUri(String? coreVersion) =>
     kernelReexportsZorphyAnnotation(coreVersion)
     ? SpecUrls.zuraffaCore
     : SpecUrls.zorphyAnnotation;
+
+/// The URI a generated root carrying a zorphy-generated `.zorphy.dart` part
+/// imports for the annotation surface.
+///
+/// The part's descriptor names `Field<Entity, Object?>`, so from dev.72, where
+/// the umbrella hides `zorphy_annotation.Field` ([kernelZorphyAnnotationHidesField],
+/// zuraffa_core#2618), the root imports the annotation package directly. Before
+/// that release it follows [zorphyAnnotationSurfaceUri]: the umbrella barrel
+/// once it re-exports the zorphy surface (dev.68+), else the annotation package.
+String zorphyRootAnnotationUri(String? coreVersion) =>
+    kernelZorphyAnnotationHidesField(coreVersion)
+    ? SpecUrls.zorphyAnnotation
+    : zorphyAnnotationSurfaceUri(coreVersion);
 
 /// The barrels a generated file targeting [coreVersion] imports for [proofReference],
 /// in the order an import sorter expects.

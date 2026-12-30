@@ -11,6 +11,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:glob/glob.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -25,6 +26,17 @@ part 'tdd_verify_waiver.dart';
 
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});
+
+/// Test seam: the non-branch touched map, exposing each path's first-touch
+/// status. The evidence path consumes only the key set, so this is the only
+/// way to observe the oldest-first order [ _touchedFiles ] records — a test
+/// drops `--reverse` and this assertion flips, which is what pins the fix.
+@visibleForTesting
+Map<String, String> touchedFilesForTest(
+  String root,
+  bool branch,
+  ZfaProcessManager processes,
+) => _touchedFiles(root, branch, processes);
 
 Modifiers parseModifiers(List<String> args) => (
   quick: args.contains('quick'),

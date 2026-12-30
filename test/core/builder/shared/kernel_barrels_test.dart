@@ -267,11 +267,16 @@ void main() {
       },
     );
 
-    test('is true from dev.68 on', () {
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
-      expect(kernelReexportsZorphyAnnotation('8.0.0-dev.69'), isTrue);
-      expect(kernelReexportsZorphyAnnotation('8.0.0'), isTrue);
-    });
+    test(
+      'is true from dev.68 on (the umbrella still re-exports the surface)',
+      () {
+        expect(kernelReexportsZorphyAnnotation('8.0.0-dev.68'), isTrue);
+        expect(kernelReexportsZorphyAnnotation('8.0.0-dev.69'), isTrue);
+        expect(kernelReexportsZorphyAnnotation('8.0.0-dev.71'), isTrue);
+        expect(kernelReexportsZorphyAnnotation('8.0.0-dev.72'), isTrue);
+        expect(kernelReexportsZorphyAnnotation('8.0.0'), isTrue);
+      },
+    );
 
     test('compares prerelease numbers numerically, not lexically', () {
       // `dev.9` must stay below `dev.68` only if the identifiers compare as
@@ -287,6 +292,83 @@ void main() {
       expect(kernelReexportsZorphyAnnotation(null), isFalse);
       expect(kernelReexportsZorphyAnnotation(''), isFalse);
       expect(kernelReexportsZorphyAnnotation('not-a-version'), isFalse);
+    });
+  });
+
+  group('kernelZorphyAnnotationHidesField', () {
+    test('is false before dev.72', () {
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.70'), isFalse);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.71'), isFalse);
+    });
+
+    test('is true from dev.72 on', () {
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.72'), isTrue);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.73'), isTrue);
+    });
+
+    test('an absent or unparsable target answers false', () {
+      expect(kernelZorphyAnnotationHidesField(null), isFalse);
+      expect(kernelZorphyAnnotationHidesField(''), isFalse);
+      expect(kernelZorphyAnnotationHidesField('not-a-version'), isFalse);
+    });
+  });
+
+  group('kernelShipsFileWalPersistence', () {
+    test('is false before dev.72', () {
+      expect(kernelShipsFileWalPersistence('8.0.0-dev.70'), isFalse);
+      expect(kernelShipsFileWalPersistence('8.0.0-dev.71'), isFalse);
+    });
+
+    test('is true from dev.72 on', () {
+      expect(kernelShipsFileWalPersistence('8.0.0-dev.72'), isTrue);
+      expect(kernelShipsFileWalPersistence('8.0.0-dev.73'), isTrue);
+    });
+
+    test('an absent or unparsable target answers false', () {
+      expect(kernelShipsFileWalPersistence(null), isFalse);
+      expect(kernelShipsFileWalPersistence(''), isFalse);
+      expect(kernelShipsFileWalPersistence('not-a-version'), isFalse);
+    });
+  });
+
+  group('zorphyRootAnnotationUri', () {
+    test('uses the umbrella barrel between dev.68 and dev.71', () {
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.68'),
+        'package:zuraffa_core/zuraffa_core.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.71'),
+        'package:zuraffa_core/zuraffa_core.dart',
+      );
+    });
+
+    test('uses the annotation package before dev.68 and from dev.72 on', () {
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.67'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      // From dev.72 the umbrella hides `Field`, which a generated `.zorphy.dart`
+      // part names, so the root imports the annotation package directly.
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.72'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.73'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+    });
+
+    test('an absent or unparsable target keeps the annotation import', () {
+      expect(
+        zorphyRootAnnotationUri(null),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('not-a-version'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
     });
   });
 }

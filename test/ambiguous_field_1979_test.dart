@@ -1,24 +1,21 @@
 // Regression test for #1979.
 //
-// The ambiguous-`Field` compile error in zuraffa_codegen manifests when the
-// code is compiled against zuraffa_core 8.0.0-dev.68 + zorphy_annotation
+// The ambiguous-`Field` compile error in zuraffa_codegen manifested when the
+// code was compiled against zuraffa_core 8.0.0-dev.68 + zorphy_annotation
 // 3.11.7 (the resolution zuraffa_ocr uses): zuraffa_core's barrel then
-// re-exports `package:zorphy_annotation/src/query/field.dart`'s `Field`,
-// which collides with code_builder's `Field` in
+// re-exported `package:zorphy_annotation/src/query/field.dart`'s `Field`,
+// which collided with code_builder's `Field` in
 //   lib/src/core/builder/factories/di_bootstrap_factory.dart
 //   lib/src/self_host/testing_factory.dart
 //   lib/src/self_host/link_factory.dart
-// (and their parts). The master repo's own dev.67 resolution does not leak
-// zorphine's `Field`, so this test pins the consumer's .68/3.11.7 graph in a
-// throwaway package rather than bumping the repo's own dependencies.
+// (and their parts).
 //
-// The fix hides zorphy's `Field` from the `zuraffa_core` import in each of
-// those three libraries. This test builds a throwaway consumer that imports
-// the three fixed libraries under .68/3.11.7 and asserts they compile with no
-// ambiguous `Field`. On the unfixed tree the build fails with:
-//   'Field' is imported from both
-//   'package:code_builder/src/specs/field.dart' and
-//   'package:zorphy_annotation/src/query/field.dart'.
+// Upstream zuraffa_core#2618 fixed the barrel: from 8.0.0-dev.72 the umbrella
+// hides `Field`, so the interim `hide Field` workaround on those three
+// libraries was retired and this package's kernel floor moved to that release.
+// This test builds a throwaway consumer that imports the three libraries under
+// the supported resolution and asserts they compile with no ambiguous
+// `Field`.
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -44,7 +41,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field libraries compile under zuraffa_core '
-      '8.0.0-dev.68 + zorphy_annotation 3.11.7 (#1979)', () {
+      '8.0.0-dev.72 + zorphy_annotation 3.11.8 (#1979)', () {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue1979_');
 
@@ -57,11 +54,11 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.68
-  zorphy_annotation: 3.11.7
+  zuraffa_core: 8.0.0-dev.72
+  zorphy_annotation: 3.11.8
   code_builder: ^4.12.0
 dependency_overrides:
-  zuraffa_core: 8.0.0-dev.68
+  zuraffa_core: 8.0.0-dev.72
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''
@@ -71,8 +68,8 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
 void main() {
   // Referencing the entry points forces compilation of the three libraries
-  // (and their parts) under the pinned .68/3.11.7 graph. On the unfixed
-  // tree this fails to compile with the ambiguous `Field` error.
+  // (and their parts) under the pinned .72/3.11.8 graph. An ambiguous `Field`
+  // here means the kernel umbrella leaked zorphy's query `Field` again.
   final factories = <Object>[DiBootstrapFactory.new, TestingFactory.new, LinkFactory.new];
   print(factories);
 }
@@ -87,22 +84,23 @@ void main() {
         fail('pub get failed:\n${pubGet.stderr}');
       }
 
-      final compile = Process.runSync('dart', [
-        'compile',
-        'exe',
+      // `dart compile exe` refuses a graph with build hooks (`sqlite3`, pulled
+      // by zuraffa_core dev.72); `dart run` resolves the closure with hooks and
+      // compiles the three libraries, so an ambiguous import fails the run.
+      final run = Process.runSync('dart', [
+        'run',
         'bin/bin.dart',
-        '-o',
-        '${work.path}/out',
       ], workingDirectory: pkg.path);
-      // The fixed libraries must compile under .68/3.11.7 with no ambiguous
-      // `Field`. On the unfixed tree this exits non-zero with the #1979 error.
+      // The three libraries must compile under .72/3.11.8 with no ambiguous
+      // `Field` (kernel #2618 hides it from the umbrella).
       expect(
-        compile.exitCode,
+        run.exitCode,
         0,
         reason:
-            'the three fixed libraries must compile under '
-            'zuraffa_core 8.0.0-dev.68 + zorphy_annotation 3.11.7 '
-            '(#1979); unfixed tree fails with:\n${compile.stderr}',
+            'the three libraries must compile under '
+            'zuraffa_core 8.0.0-dev.72 + zorphy_annotation 3.11.8 '
+            '(#1979); ambiguous `Field` fails with:\n'
+            '${run.stdout}\n${run.stderr}',
       );
     } finally {
       if (work.existsSync()) work.deleteSync(recursive: true);

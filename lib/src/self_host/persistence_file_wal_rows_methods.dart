@@ -138,9 +138,9 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ..docs.add(
           '/// Appends one durable record to the segment.\n'
           '///\n'
-          '/// A crash-torn tail is dropped first: the segment is '
-          'truncated back to its last complete record, so the repaired '
-          'log replays cleanly.',
+          '/// A tail that is a complete record missing only its final newline is '
+          'repaired by appending a newline; a genuinely corrupt or incomplete tail '
+          'is truncated back to the last complete record, so the log replays cleanly.',
         )
         ..requiredParameters.addAll([
           Parameter(
@@ -162,11 +162,33 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  if (length > 0) {\n'
           '    final complete = await _completeLength(segment);\n'
           '    if (complete < length) {\n'
-          '      final repaired = await segment.open(mode: FileMode.append);\n'
+          '      Object? tailRecord;\n'
           '      try {\n'
-          '        await repaired.truncate(complete);\n'
-          '      } finally {\n'
-          '        await repaired.close();\n'
+          '        final reader = await segment.open();\n'
+          '        try {\n'
+          '          await reader.setPosition(complete);\n'
+          '          final tailBytes = await reader.read(length - complete);\n'
+          '          tailRecord = jsonDecode(utf8.decode(tailBytes, allowMalformed: false));\n'
+          '        } finally {\n'
+          '          await reader.close();\n'
+          '        }\n'
+          '      } on FormatException {\n'
+          '        tailRecord = null;\n'
+          '      }\n'
+          '      final tailValid = tailRecord is Map\n'
+          "          && tailRecord.containsKey('key')\n"
+          "          && (tailRecord['row'] is Map\n"
+          "              || (tailRecord['erased'] == true\n"
+          "                  && !tailRecord.containsKey('row')));\n"
+          '      if (tailValid) {\n'
+          "        await segment.writeAsString('\\n', mode: FileMode.append, flush: true);\n"
+          '      } else {\n'
+          '        final repaired = await segment.open(mode: FileMode.append);\n'
+          '        try {\n'
+          '          await repaired.truncate(complete);\n'
+          '        } finally {\n'
+          '          await repaired.close();\n'
+          '        }\n'
           '      }\n'
           '    }\n'
           '  }\n'
@@ -261,12 +283,13 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '/// Folds the collection\'s segment into its live records, '
           'with the number of records read.\n'
           '///\n'
-          '/// The segment is decoded leniently, so bytes that are not '
-          'valid UTF-8 reach the same fold as any other bad line instead '
-          'of throwing a decode error past it. A line that is not a '
-          'decodable record raises [WalCorruption] carrying its line '
-          'number; the segment\'s last line is flagged as a torn tail '
-          'instead of being skipped.',
+          '/// The segment is decoded strictly: bytes that are not valid '
+          'UTF-8 raise [WalCorruption] instead of becoming replacement '
+          'characters. A line that is not a decodable record — or a record '
+          "without a 'key', or one whose 'row' is neither a map nor an "
+          'explicit tombstone — raises [WalCorruption] carrying its line '
+          'number; the final line is flagged as a torn tail only when the '
+          'segment does not end with a newline.',
         )
         ..requiredParameters.add(
           Parameter(
@@ -282,6 +305,20 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'var records = 0;\n'
           'var lineNumber = 0;\n'
           'String? pending;\n'
+          'bool endsWithNewline = false;\n'
+          '{\n'
+          '  final size = await segment.length();\n'
+          '  if (size > 0) {\n'
+          '    final reader = await segment.open();\n'
+          '    try {\n'
+          '      await reader.setPosition(size - 1);\n'
+          '      final last = await reader.read(1);\n'
+          '      endsWithNewline = last.isNotEmpty && last.first == 0x0A;\n'
+          '    } finally {\n'
+          '      await reader.close();\n'
+          '    }\n'
+          '  }\n'
+          '}\n'
           'void fold(String line, int number, bool tornTail) {\n'
           '  if (line.isEmpty) return;\n'
           '  records++;\n'
@@ -304,28 +341,52 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '      tornTail: tornTail,\n'
           '    );\n'
           '  }\n'
-          '  final slot = jsonEncode(record[\'key\']);\n'
-          '  if (record[\'row\'] is Map) {\n'
-          '    latest[slot] = <String, Object?>{\n'
+          "  if (!record.containsKey('key')) {\n"
+          '    throw WalCorruption(\n'
+          '      collection: collection,\n'
+          '      lineNumber: number,\n'
+          '      line: line,\n'
+          '      tornTail: tornTail,\n'
+          '    );\n'
+          '  }\n'
+          "  final row = record['row'];\n"
+          '  if (row is Map) {\n'
+          "    latest[jsonEncode(record['key'])] = <String, Object?>{\n"
           '      for (final entry in record.entries)\n'
-          '        \'\${entry.key}\': entry.value,\n'
+          "        '\${entry.key}': entry.value,\n"
           '    };\n'
+          "  } else if (record['erased'] == true && !record.containsKey('row')) {\n"
+          '    latest.remove(jsonEncode(record[\'key\']));\n'
           '  } else {\n'
-          '    latest.remove(slot);\n'
+          '    throw WalCorruption(\n'
+          '      collection: collection,\n'
+          '      lineNumber: number,\n'
+          '      line: line,\n'
+          '      tornTail: tornTail,\n'
+          '    );\n'
           '  }\n'
           '}\n'
           'final lines = segment\n'
           '    .openRead()\n'
-          '    .transform(const Utf8Decoder(allowMalformed: true))\n'
+          '    .transform(const Utf8Decoder(allowMalformed: false))\n'
           '    .transform(const LineSplitter());\n'
-          'await for (final line in lines) {\n'
-          '  lineNumber++;\n'
-          '  final previous = pending;\n'
-          '  if (previous != null) fold(previous, lineNumber - 1, false);\n'
-          '  pending = line;\n'
+          'try {\n'
+          '  await for (final line in lines) {\n'
+          '    lineNumber++;\n'
+          '    final previous = pending;\n'
+          '    if (previous != null) fold(previous, lineNumber - 1, false);\n'
+          '    pending = line;\n'
+          '  }\n'
+          '} on FormatException {\n'
+          '  throw WalCorruption(\n'
+          '    collection: collection,\n'
+          '    lineNumber: lineNumber + 1,\n'
+          "    line: '',\n"
+          '    tornTail: false,\n'
+          '  );\n'
           '}\n'
           'final tail = pending;\n'
-          'if (tail != null) fold(tail, lineNumber, true);\n'
+          'if (tail != null) fold(tail, lineNumber, !endsWithNewline);\n'
           'return (latest, records);',
         ),
     ),
@@ -396,90 +457,6 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'final random = Random();\n'
           'return random.nextInt(1 << 30) * (1 << 30) +\n'
           '    random.nextInt(1 << 30);',
-        ),
-    ),
-    Method(
-      (m) => m
-        ..name = '_sweepStaleStaging'
-        ..static = true
-        ..modifier = MethodModifier.async
-        ..returns = refer('Future<void>')
-        ..docs.add(
-          '/// Deletes the staging files of [segment] a crashed compaction '
-          'left behind.\n'
-          '///\n'
-          '/// A staging name is unique per compaction, so no later swap '
-          'reuses it\n'
-          '/// and debris would accumulate one file per crash. A staging '
-          'file\n'
-          '/// older than an hour cannot belong to a live compaction, so it '
-          'is\n'
-          '/// removed best-effort; a fresh one is never touched.',
-        )
-        ..requiredParameters.add(
-          Parameter(
-            (p) => p
-              ..name = 'segment'
-              ..type = refer('File'),
-          ),
-        )
-        ..body = Code(
-          'final cutoff = DateTime.now().subtract(const Duration(hours: 1));\n'
-          'try {\n'
-          '  await for (final entity in segment.parent.list()) {\n'
-          '    if (entity is! File) continue;\n'
-          '    if (!entity.path.startsWith(\'\${segment.path}.\') ||\n'
-          '        !entity.path.endsWith(\'.tmp\')) {\n'
-          '      continue;\n'
-          '    }\n'
-          '    try {\n'
-          '      if ((await entity.stat()).modified.isBefore(cutoff)) {\n'
-          '        await entity.delete();\n'
-          '      }\n'
-          '    } on FileSystemException {\n'
-          '      // Best-effort: a staging file that cannot be removed is\n'
-          '      // no worse than the debris it already is.\n'
-          '    }\n'
-          '  }\n'
-          '} on FileSystemException {\n'
-          '  // Best-effort: an unlistable directory keeps its debris.\n'
-          '}',
-        ),
-    ),
-    Method(
-      (m) => m
-        ..name = '_completeLength'
-        ..returns = refer('Future<int>')
-        ..modifier = MethodModifier.async
-        ..docs.add(
-          '/// The byte length of [segment] up to and including its last '
-          'newline: the end of its last complete record, or zero when it '
-          'has no newline at all.',
-        )
-        ..requiredParameters.add(
-          Parameter(
-            (p) => p
-              ..name = 'segment'
-              ..type = refer('File'),
-          ),
-        )
-        ..body = Code(
-          'final reader = await segment.open();\n'
-          'try {\n'
-          '  var end = await reader.length();\n'
-          '  while (end > 0) {\n'
-          '    final start = end > _chunkBytes ? end - _chunkBytes : 0;\n'
-          '    await reader.setPosition(start);\n'
-          '    final chunk = await reader.read(end - start);\n'
-          '    for (var index = chunk.length - 1; index >= 0; index--) {\n'
-          '      if (chunk[index] == 0x0A) return start + index + 1;\n'
-          '    }\n'
-          '    end = start;\n'
-          '  }\n'
-          '  return 0;\n'
-          '} finally {\n'
-          '  await reader.close();\n'
-          '}',
         ),
     ),
   ];

@@ -276,7 +276,11 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     List<String> imports, {
     String? coreVersion,
   }) {
-    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
+    // From dev.72 the kernel umbrella hides `zorphy_annotation.Field`
+    // (zuraffa_core#2618), and the `.zorphy.dart` part generated beside this
+    // library names `Field<Entity, Object?>` for its descriptor: the root
+    // imports the annotation package directly so the part resolves it.
+    final annotationUri = zorphyRootAnnotationUri(coreVersion);
     final classes = <Spec>[
       for (final entity in group) ...[
         _archetypeClass(entity, annotationUri),

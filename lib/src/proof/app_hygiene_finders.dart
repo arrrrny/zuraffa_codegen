@@ -222,7 +222,51 @@ final class PhaseClockFinder extends RecursiveAstVisitor<void> {
         return;
       }
     }
+
+    // An import-prefixed type: `core.DateTime.now()` — the target is the
+    // prefixed type and the method name is the static.
+    if (target is PrefixedIdentifier) {
+      final type = target.identifier.name;
+      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(type) ||
+          (type == 'DateTime' &&
+              IdentityDeterminismRules.bannedDateTimeStatics.contains(name))) {
+        tokens.add(
+          IdentityDeterminismFinding(
+            '${target.prefix.name}.$type.$name()',
+            node.offset,
+          ),
+        );
+        return;
+      }
+    }
     super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final rawType = node.constructorName.type
+        .toSource()
+        .split('<')
+        .first
+        .trim();
+    // The analyzer folds a named constructor into the type source, so
+    // `new DateTime.now()` has type "DateTime.now" and no constructor name.
+    final segments = rawType.split('.');
+    final simpleTypeName = segments.last;
+    if (IdentityDeterminismRules.bannedGeneratorTypes.contains(
+      simpleTypeName,
+    )) {
+      tokens.add(IdentityDeterminismFinding('$rawType()', node.offset));
+    } else if (segments.length > 1 &&
+        segments[segments.length - 2] == 'DateTime' &&
+        IdentityDeterminismRules.bannedDateTimeStatics.contains(
+          simpleTypeName,
+        )) {
+      tokens.add(
+        IdentityDeterminismFinding('DateTime.$simpleTypeName()', node.offset),
+      );
+    }
+    super.visitInstanceCreationExpression(node);
   }
 
   @override

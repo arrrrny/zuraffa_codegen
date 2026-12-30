@@ -75,17 +75,30 @@ CliCommand appCommand() => CliCommand(
     final json = results['json'] as bool;
     final migrate = results['migrate'] as bool;
     final packageMode = results['package'] as bool;
+
+    /// A failed run: the human text goes to stderr and, with `--json`, one JSON
+    /// envelope goes to stdout so stdout stays machine-parseable
+    /// (zuraffa_codegen#2050). Never prose on stdout.
+    void jsonFailure(String error, String fix, int exitCode) {
+      context.stderr
+        ..writeln(error)
+        ..writeln(ExitProtocol.fixLine(fix));
+      if (json) {
+        context.stdout.writeln(
+          jsonEncode({'error': error, 'fix': fix, 'exitCode': exitCode}),
+        );
+      }
+    }
+
     final root = context.cwd ?? CliRunner.defaultCwd();
     final manifestFile = File(p.join(root, appManifestFileName));
     if (!manifestFile.existsSync()) {
-      context.stderr
-        ..writeln('no $appManifestFileName in "$root"')
-        ..writeln(
-          ExitProtocol.fixLine(
-            'write $appManifestFileName with an "app" or "package" object, '
+      jsonFailure(
+        'no $appManifestFileName in "$root"',
+        'write $appManifestFileName with an "app" or "package" object, '
             'or run `zfa init <app>` first',
-          ),
-        );
+        ExitProtocol.usage,
+      );
       return ExitProtocol.usage;
     }
 
@@ -97,38 +110,32 @@ CliCommand appCommand() => CliCommand(
       }
       document = decoded;
     } on FormatException catch (error) {
-      context.stderr
-        ..writeln('$appManifestFileName: ${error.message}')
-        ..writeln(ExitProtocol.fixLine('fix $appManifestFileName and re-run'));
+      jsonFailure(
+        '$appManifestFileName: ${error.message}',
+        'fix $appManifestFileName and re-run',
+        ExitProtocol.usage,
+      );
       return ExitProtocol.usage;
     }
 
     if (!ZfaJsonMigration.isV8(document)) {
       if (!migrate) {
-        context.stderr
-          ..writeln(
-            '$appManifestFileName is a v7 project-defaults document, '
-            'not a v8 manifest',
-          )
-          ..writeln(
-            ExitProtocol.fixLine(
-              're-run with --migrate to upgrade it '
+        jsonFailure(
+          '$appManifestFileName is a v7 project-defaults document, '
+              'not a v8 manifest',
+          're-run with --migrate to upgrade it '
               '(v7 "plugins.defaults" -> v8 "app.plugins"/"package")',
-            ),
-          );
+          ExitProtocol.usage,
+        );
         return ExitProtocol.usage;
       }
       final projectName = _pubspecName(root);
       if (projectName == null) {
-        context.stderr
-          ..writeln(
-            'cannot migrate $appManifestFileName: no "name" in pubspec.yaml',
-          )
-          ..writeln(
-            ExitProtocol.fixLine(
-              'add a "name:" to pubspec.yaml, or write a v8 manifest by hand',
-            ),
-          );
+        jsonFailure(
+          'cannot migrate $appManifestFileName: no "name" in pubspec.yaml',
+          'add a "name:" to pubspec.yaml, or write a v8 manifest by hand',
+          ExitProtocol.usage,
+        );
         return ExitProtocol.usage;
       }
       document = ZfaJsonMigration(
@@ -193,13 +200,84 @@ CliCommand appCommand() => CliCommand(
         packageModeId = null;
       }
     } on FormatException catch (error) {
-      context.stderr
-        ..writeln(error.message)
-        ..writeln(ExitProtocol.fixLine('fix $appManifestFileName and re-run'));
+      jsonFailure(
+        error.message,
+        'fix $appManifestFileName and re-run',
+        ExitProtocol.usage,
+      );
       return ExitProtocol.usage;
     }
 
     final planned = operations.map((operation) => operation.path);
+
+    final existing = [
+      for (final operation in operations)
+        if (File(p.join(root, operation.path)).existsSync()) operation.path,
+    ];
+    final conflict = !dryRun && existing.isNotEmpty && !force;
+
+    if (!json) {
+      // The plan list prints before any diagnostic, exactly as before:
+      // #2050 changes only the --json shape, not this stream.
+      final detail = packageModeId == null
+          ? ' ($persistence)'
+          : ' (package: $packageModeId)';
+      context.stdout.writeln(
+        '${dryRun ? 'would compose' : 'composing'} $displayName$detail:',
+      );
+      for (final path in planned) {
+        context.stdout.writeln('  $path');
+      }
+      if (conflict) {
+        jsonFailure(
+          'refusing to overwrite existing files: ${existing.join(', ')}',
+          're-run with --force to overwrite them',
+          ExitProtocol.conflict,
+        );
+        return ExitProtocol.conflict;
+      }
+    } else if (conflict) {
+      // One JSON envelope replaces the plan on stdout (#2050): a conflict
+      // never prints a plan next to its error.
+      context.stdout.writeln(
+        jsonEncode({
+          'error':
+              'refusing to overwrite existing files: ${existing.join(', ')}',
+          'fix': 're-run with --force to overwrite them',
+          'exitCode': ExitProtocol.conflict,
+        }),
+      );
+      return ExitProtocol.conflict;
+    }
+
+    // Compute every write (the pubspec merge included) before reporting, so a
+    // --json run never prints a plan it may not honour. The merge is pure —
+    // it reads the existing pubspec and composes content, writing nothing —
+    // so a refusal replaces the plan on stdout with one envelope (#2050).
+    // The dry run skips it: it never merges today.
+    final writes = <(String, String)>[];
+    if (!dryRun) {
+      for (final operation in operations) {
+        final target = File(p.join(root, operation.path));
+        var content = operation.content!;
+        if (operation.path == 'pubspec.yaml' && target.existsSync()) {
+          try {
+            content = mergeAppPubspec(
+              existing: target.readAsStringSync(),
+              composed: content,
+            );
+          } on FormatException catch (error) {
+            jsonFailure(
+              error.message,
+              'rewrite the pubspec section as a block mapping and re-run',
+              ExitProtocol.conflict,
+            );
+            return ExitProtocol.conflict;
+          }
+        }
+        writes.add((operation.path, content));
+      }
+    }
 
     if (json) {
       context.stdout.writeln(
@@ -219,70 +297,22 @@ CliCommand appCommand() => CliCommand(
                 },
         ),
       );
-    } else {
-      final detail = packageModeId == null
-          ? ' ($persistence)'
-          : ' (package: $packageModeId)';
-      context.stdout.writeln(
-        '${dryRun ? 'would compose' : 'composing'} $displayName$detail:',
-      );
-      for (final path in planned) {
-        context.stdout.writeln('  $path');
-      }
     }
     if (dryRun) return ExitProtocol.success;
 
-    final existing = [
-      for (final operation in operations)
-        if (File(p.join(root, operation.path)).existsSync()) operation.path,
-    ];
-    if (existing.isNotEmpty && !force) {
-      context.stderr
-        ..writeln(
-          'refusing to overwrite existing files: ${existing.join(', ')}',
-        )
-        ..writeln(
-          ExitProtocol.fixLine('re-run with --force to overwrite them'),
-        );
-      return ExitProtocol.conflict;
-    }
-
-    // Plan every write before writing any: a pubspec the merge cannot edit
-    // leaves the tree untouched instead of half-composed.
-    final writes = <(String, String)>[];
-    for (final operation in operations) {
-      final target = File(p.join(root, operation.path));
-      var content = operation.content!;
-      if (operation.path == 'pubspec.yaml' && target.existsSync()) {
-        try {
-          content = mergeAppPubspec(
-            existing: target.readAsStringSync(),
-            composed: content,
-          );
-        } on FormatException catch (error) {
-          context.stderr
-            ..writeln(error.message)
-            ..writeln(
-              ExitProtocol.fixLine(
-                'rewrite the pubspec section as a block mapping and re-run',
-              ),
-            );
-          return ExitProtocol.conflict;
-        }
-      }
-      writes.add((operation.path, content));
-    }
     for (final (path, content) in writes) {
       final target = File(p.join(root, path));
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(content);
     }
-    context.stdout.writeln(
-      packageModeId == null
-          ? 'wrote ${operations.length} files; next: dart pub get && '
-                'dart test test/app_smoke_test.dart'
-          : 'wrote ${operations.length} files; next: dart pub get',
-    );
+    if (!json) {
+      context.stdout.writeln(
+        packageModeId == null
+            ? 'wrote ${operations.length} files; next: dart pub get && '
+                  'dart test test/app_smoke_test.dart'
+            : 'wrote ${operations.length} files; next: dart pub get',
+      );
+    }
     return ExitProtocol.success;
   },
 );
