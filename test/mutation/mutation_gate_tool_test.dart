@@ -10,11 +10,11 @@ import 'package:test/test.dart';
 /// that is not `--check-tdd-pairing` must exit 2 with the usage line.
 void main() {
   test('exits 2 (ExitProtocol.usage) on a usage error', () async {
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      ['run', 'tool/mutation_gate.dart', '--not-a-real-flag'],
-      workingDirectory: p.current,
-    );
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'tool/mutation_gate.dart',
+      '--not-a-real-flag',
+    ], workingDirectory: p.current);
 
     expect(
       result.exitCode,
