@@ -570,7 +570,9 @@ void main() {
         // of both write paths, before any side effect.
         expect(jsonlSource, contains('void _requireOpen()'));
         expect(jsonlSource, contains('storage.closed'));
-        expectGuardFirst(jsonlSource); // jsonl _append/_rewrite lead with _requireOpen
+        expectGuardFirst(
+          jsonlSource,
+        ); // jsonl _append/_rewrite lead with _requireOpen
 
         // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
         // _closed refusal, and the public write methods enter through it, so a
