@@ -335,6 +335,14 @@ void main() {
     expect(rootSrc, contains('_snapshotTouchedDurable(value)'));
     expect(rootSrc, contains('_restoreDurableSnapshot(snapshot)'));
     expect(rootSrc, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
+    // #1912: re-pinned with the new signature — the batch body still gates the
+    // notify on a successful reconcile, so a failed reconcile never publishes
+    // the un-reconciled mirror as committed.
+    expect(
+      rootSrc,
+      contains('if (await _reconcileMirrorToDurable(touchedTypeNames))'),
+    );
+    expect(rootSrc, contains('_notify();'));
     // the reconcile is a per-type loop over the touched buckets, in the part
     // with the snapshot/undo helpers; not a mixin over the root.
     expect(partSrc, contains('part of'));

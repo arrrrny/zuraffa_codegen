@@ -461,7 +461,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
   );
 
   /// Snapshots the durable rows of every bucket [mutation] touches, keyed by
-  /// principal key, so [ _restoreDurableSnapshot] can put the buckets back to
+  /// principal key, so [_restoreDurableSnapshot] can put the buckets back to
   /// their pre-batch state when the flush fails mid-row (zuraffa_codegen#2279).
   /// The commit is in-memory only, so the durable rows here are the pre-batch
   /// ones. A row that will not strict-decode is skipped in the snapshot; the
