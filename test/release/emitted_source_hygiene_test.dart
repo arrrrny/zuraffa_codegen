@@ -88,13 +88,6 @@ List<_Allowed> _allowedEntries() => <_Allowed>[
     reason: 'the GraphQL reserved-word table itself',
   ),
   _Allowed.dynamic(
-    path: 'lib/src/graphql/types/graphql_type.dart',
-    literal: 'dynamic',
-    reason:
-        'unknown GraphQL scalar fallback type — pre-existing emission, out of '
-        "#1188's named blast radius",
-  ),
-  _Allowed.dynamic(
     path: 'lib/src/dda/compiler/ast_scanner.dart',
     literal: 'dynamic',
     reason:
@@ -260,15 +253,19 @@ void main() {
     );
   });
 
-  test('a literal nested inside an interpolation in an ADJACENT string is scanned', () {
-    // #2200: the joined text placeholder-hides the nested literal, so only
-    // recursing into the interpolation subtree reports it.
-    const source = "final emitted = 'prefix' '\${flag ? 'dynamic' : 'Object?'}';";
-    expect(
-      _scanSource('fixture.dart', source, <_Allowed>[]),
-      contains('fixture.dart:1: dynamic type annotation in emitted source'),
-    );
-  });
+  test(
+    'a literal nested inside an interpolation in an ADJACENT string is scanned',
+    () {
+      // #2200: the joined text placeholder-hides the nested literal, so only
+      // recursing into the interpolation subtree reports it.
+      const source =
+          "final emitted = 'prefix' '\${flag ? 'dynamic' : 'Object?'}';";
+      expect(
+        _scanSource('fixture.dart', source, <_Allowed>[]),
+        contains('fixture.dart:1: dynamic type annotation in emitted source'),
+      );
+    },
+  );
 
   test('an adjacent string with no nested literal is still clean', () {
     const source = "final emitted = 'prefix' 'suffix';";

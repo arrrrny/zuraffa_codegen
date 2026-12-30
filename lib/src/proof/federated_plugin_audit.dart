@@ -384,7 +384,7 @@ final class FederatedPluginAudit {
   /// (`jobs.*.uses` for reusable callers and `jobs.*.steps[].uses` for
   /// actions). Comments are absent from the AST, so a commented-out `uses:`
   /// never counts (#2086).
-  static List<String> _usesRefs(dynamic node) {
+  static List<String> _usesRefs(Object? node) {
     final refs = <String>[];
     if (node is YamlMap) {
       for (final entry in node.entries) {
@@ -405,7 +405,7 @@ final class FederatedPluginAudit {
   /// Whether the parsed workflow [node] sets `mode: diff` anywhere — the
   /// mutation gate's diff-mode switch, read from the AST so a commented-out
   /// `# mode: diff` does not satisfy it (#2086).
-  static bool _hasModeDiff(dynamic node) {
+  static bool _hasModeDiff(Object? node) {
     if (node is YamlMap) {
       for (final entry in node.entries) {
         final value = entry.value;
