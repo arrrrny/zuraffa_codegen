@@ -270,6 +270,38 @@ class Retrying {
       );
     });
 
+    test('a multi-positional retry policy is refused: named arguments only', () {
+      // The scanner keeps the first positional under the canonical `positional`
+      // key and the rest under positional1/2…; the durable policy must still
+      // refuse every positional form instead of rendering them as named
+      // arguments (issue #2288).
+      const source = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(1, 2),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('positional argument'),
+          ),
+        ),
+      );
+    });
+
     test('the golden is byte-deterministic', () {
       final first = emit(
         _refreshListings,
