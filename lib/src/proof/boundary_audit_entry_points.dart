@@ -172,7 +172,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     final flutterPlugin = _isFlutterTree();
     for (final entity
         in libDir.existsSync()
-            ? libDir.listSync(recursive: true)
+            ? libDir.listSync(recursive: true, followLinks: false)
             : const <FileSystemEntity>[]) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||

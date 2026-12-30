@@ -67,7 +67,9 @@ class GenerationTransaction {
   /// Stages [operation] for the next [commit].
   void add(FileOperation operation) => _operations.add(operation);
 
-  /// Formats every `.dart` payload and rejects self-conflicting batches.
+  /// Validates the batch: rejects self-conflicting batches and reports tree
+  /// drift per [ConflictPolicy]. It never formats or writes — [commit]
+  /// formats and writes.
   ///
   /// A conflict here is a *plan* problem (two operations on one path), which
   /// no policy can resolve — `force` covers tree drift, not an incoherent
