@@ -96,14 +96,15 @@ final class _Workspace {
   /// The root of the workspace enclosing [root] when [root] is one of its
   /// members, else `null`.
   ///
-  /// [root] is a member when an ancestor pubspec's `workspace:` lists it, or
-  /// when its own pubspec resolves against a workspace (`resolution:
-  /// workspace`) and an ancestor declares one. A directory that declares
+  /// [root] is a member only when an ancestor pubspec's `workspace:` list
+  /// names it. `resolution: workspace` alone is not membership: a package
+  /// that resolves against a workspace without being listed in its
+  /// `workspace:` is not a member, and auditing it must not inherit the
+  /// unlisted ancestor's findings (ZFA019, #2086). A directory that declares
   /// `workspace:` itself is already a root and is never redirected upward.
   static String? _enclosingWorkspaceRoot(String root) {
     final own = _readPubspec(p.join(root, 'pubspec.yaml'));
     if (own == null || own['workspace'] is YamlList) return null;
-    final resolvesWorkspace = own['resolution'] == 'workspace';
     var directory = Directory(root).absolute;
     while (true) {
       final parent = directory.parent;
@@ -113,8 +114,7 @@ final class _Workspace {
         p.join(directory.path, 'pubspec.yaml'),
       )?['workspace'];
       if (workspace is! YamlList) continue;
-      if (_declaresMember(workspace, directory.path, root) ||
-          resolvesWorkspace) {
+      if (_declaresMember(workspace, directory.path, root)) {
         return directory.path;
       }
     }

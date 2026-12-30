@@ -486,26 +486,29 @@ void main() {
       _expectFinding(root, 'declares no verifyToken');
     });
 
-    test('a ZfaModule that mentions dispose( only in a comment is still reported', () {
-      final root = _materialize();
-      _edit(
-        root,
-        'packages/share/lib/src/share_module.dart',
-        (_) =>
-            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
-            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
-            'final class ShareModule extends ZfaModule {\n'
-            '  const ShareModule();\n\n'
-            "  @override\n  String get id => 'share';\n"
-            '  SharePlatform get platform => SharePlatform.instance;\n\n'
-            '  @override\n  Future<void> stop() async {\n'
-            '    // TODO: dispose( the platform before the module goes away\n'
-            '  }\n'
-            '}\n',
-      );
+    test(
+      'a ZfaModule that mentions dispose( only in a comment is still reported',
+      () {
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share/lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+              "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  SharePlatform get platform => SharePlatform.instance;\n\n'
+              '  @override\n  Future<void> stop() async {\n'
+              '    // TODO: dispose( the platform before the module goes away\n'
+              '  }\n'
+              '}\n',
+        );
 
-      _expectFinding(root, 'does not dispose the platform contract');
-    });
+        _expectFinding(root, 'does not dispose the platform contract');
+      },
+    );
 
     test('a file that mentions extends ZfaModule only in a comment is not a module', () {
       final root = _materialize();
@@ -532,7 +535,9 @@ void main() {
         'packages/share/pubspec.yaml',
         (source) => source.replaceFirst(
           'zuraffa_core: ^8.0.0-dev.38',
-          'zuraffa_core: >=6.0.0 <8.0.0',
+          // Quoted: an unquoted `>=` is a YAML block-scalar indicator, so the
+          // pubspec would not parse and the constraint would go unseen.
+          "zuraffa_core: '>=6.0.0 <8.0.0'",
         ),
       );
 
@@ -547,8 +552,8 @@ void main() {
         (source) => source.replaceFirst(
           'zuraffa_core: ^8.0.0-dev.38',
           'zuraffa_core:\n'
-          '  hosted: https://pub.dev\n'
-          '  version: ^7.1.0\n',
+              '    hosted: https://pub.dev\n'
+              '    version: ^7.1.0\n',
         ),
       );
 
@@ -562,8 +567,7 @@ void main() {
         'pubspec.yaml':
             'name: share_workspace\nversion: 0.1.0\nworkspace:\n'
             '  - packages/share_platform_interface\n',
-        'packages/share_platform_interface/pubspec.yaml':
-            'name: share_platform_interface\nversion: 0.1.0\nresolution: workspace\n',
+        'packages/share_platform_interface/pubspec.yaml': 'name: share_platform_interface\nversion: 0.1.0\nresolution: workspace\n',
         'packages/share_platform_interface/lib/share_platform.dart':
             'abstract class SharePlatform {\n'
             "  static const verifyToken = 'share';\n"
@@ -585,30 +589,42 @@ void main() {
   });
 
   group('ZFA019 launch CI hardening (issue #2086)', () {
-    test('a commented-out permissions block does not satisfy the launch CI', () {
-      final root = _materialize();
-      _edit(
-        root,
-        '.github/workflows/ci.yml',
-        (source) => source.replaceFirst(
-          RegExp(r'^permissions:\n(?:  .*\n)+', multiLine: true),
-          '# permissions:\n  #   contents: read\n',
-        ),
-      );
+    test(
+      'a commented-out permissions block does not satisfy the launch CI',
+      () {
+        final root = _materialize();
+        _edit(
+          root,
+          '.github/workflows/ci.yml',
+          (source) => source.replaceFirst(
+            RegExp(r'^permissions:\n(?:  .*\n)+', multiLine: true),
+            '# permissions:\n  #   contents: read\n',
+          ),
+        );
 
-      _expectFinding(root, 'a least-privilege permissions block');
-    });
+        _expectFinding(root, 'a least-privilege permissions block');
+      },
+    );
 
     test('a hardened launch CI with quoted SHAs and inline comments is not flagged', () {
       final root = _materialize();
-      _edit(
-        root,
-        '.github/workflows/ci.yml',
-        (source) {
-          final sha = RegExp(r'@([0-9a-f]{40})').firstMatch(source)!.group(1)!;
-          return source.replaceAll('@$sha', '@"$sha" # v1');
-        },
-      );
+      _edit(root, '.github/workflows/ci.yml', (source) {
+        final sha = RegExp(r'@([0-9a-f]{40})').firstMatch(source)!.group(1)!;
+        // Quote the whole `uses` value (a bare `@"sha"` leaves the quotes
+        // literal in the scalar) and add a trailing inline comment.
+        return source
+            .split('\n')
+            .map((line) {
+              final trimmed = line.trimLeft();
+              if (trimmed.startsWith('uses: ') && trimmed.contains('@$sha')) {
+                final indent = line.substring(0, line.length - trimmed.length);
+                final value = trimmed.substring('uses: '.length);
+                return '${indent}uses: "$value" # v1';
+              }
+              return line;
+            })
+            .join('\n');
+      });
 
       expect(_findings(root), isEmpty);
     });
