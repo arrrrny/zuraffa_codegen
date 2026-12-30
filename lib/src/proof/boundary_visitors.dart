@@ -417,3 +417,33 @@ String _typeString(TypeAnnotation? type) {
   }
   return type.toSource();
 }
+
+/// Whether [type] is a NON-NULLABLE `ZfaContext`. A `?` question mark makes
+/// the parameter nullable, which ZFA006 rejects: the trusted-boundary context
+/// is required, not optional (#2084). Kept out of [_typeString], whose callers
+/// rely on the bare name (no `?`), so nullability is decided here instead.
+bool _isZfaContextNonNullable(TypeAnnotation? type) =>
+    type is NamedType &&
+    type.name.lexeme == 'ZfaContext' &&
+    type.question == null;
+
+/// Whether [type] answers the trusted-boundary return half: a `Result<...>`
+/// after unwrapping a single async wrapper (`Future`/`Stream`/`FutureOr`).
+/// The root type name must be exactly `Result`, so a lookalike such as
+/// `MyBadResult<T>` does not count — the old `contains('Result<')` substring
+/// accepted it (#2084). Unwrapping the async wrapper keeps the existing
+/// `Future<Result<...>>` contract accepted while still rejecting the lookalike.
+bool _isResultType(TypeAnnotation? type) {
+  var current = type;
+  if (current is NamedType) {
+    final root = current.name.lexeme;
+    if (root == 'Future' || root == 'Stream' || root == 'FutureOr') {
+      final args = current.typeArguments?.arguments;
+      if (args != null && args.length == 1) current = args.first;
+    }
+  }
+  if (current is! NamedType) return false;
+  if (current.name.lexeme != 'Result') return false;
+  final args = current.typeArguments?.arguments;
+  return args != null && args.isNotEmpty;
+}
