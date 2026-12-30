@@ -71,6 +71,7 @@
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>

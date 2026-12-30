@@ -216,14 +216,11 @@ lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 77
 lib/src/proof/proof_diagnostic.dart 7
 lib/src/proof/receipt_verifier.dart 8
-lib/src/self_host/persistence_adapter_crud_emitters.dart 15
 lib/src/self_host/self_host_lockstep.dart 79
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 10
 lib/tdd_verify_models.dart 12
 lib/zuraffa_codegen.dart 0
-lib/src/core/builder/factories/durable_phase_call.dart 1
-lib/src/dda/plugins/durable/durable_dda_plugin_readers_helpers.dart 39
 # mutant-line lib/src/app/app_composition_factory.dart 85 3
 # mutant-line lib/src/app/app_composition_factory.dart 91 3
 # mutant-line lib/src/app/app_composition_factory.dart 92 3
