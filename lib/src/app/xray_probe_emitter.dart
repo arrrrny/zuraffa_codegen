@@ -382,6 +382,7 @@ extension XrayProbeEmitter on XraySeamFactory {
         '  stream.events.clear();\n'
         '  if (stream.done && alreadyDrained) {\n'
         '    state.openStreams.remove(id);\n'
+        '    state._markEvictedDone(id);\n'
         '  }\n'
         '  final failure = stream.failure;\n'
         '  return <String, Object?>{\n'
@@ -405,7 +406,9 @@ extension XrayProbeEmitter on XraySeamFactory {
             ..type = refer('String'),
         ),
       )
-      ..docs.add('/// Cancels an open stream and drops its buffered events.')
+      ..docs.add(
+        '/// Cancels an open stream and drops its buffered events; an\n      /// evicted-done id is a clean no-op instead of notFound.',
+      )
       ..body = Code(
         'return _guard(() {\n'
         '  final request = _decodeRequest(requestJson);\n'
@@ -413,6 +416,9 @@ extension XrayProbeEmitter on XraySeamFactory {
         "  final id = _stringField(request, 'streamId');\n"
         '  final stream = state.openStreams.remove(id);\n'
         '  if (stream == null) {\n'
+        '    if (state._isEvictedDone(id)) {\n'
+        "      return <String, Object?>{'streamId': id, 'cancelled': true, 'evictedDone': true};\n"
+        '    }\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
         "        message: 'No open stream carries id \"\$id\"',\n"
