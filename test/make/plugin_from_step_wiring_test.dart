@@ -84,10 +84,10 @@ void main() {
   // is registered, and every registered id is wired (allowlisting deliberate
   // exceptions only).
   //
-  // `_wiredPluginIds` mirrors the `switch (step.plugin)` in
+  // `wiredPluginIds` mirrors the `switch (step.plugin)` in
   // `plugin_from_step_wiring.dart`; adding a case without registering it here
   // fails test 1, and adding a registry entry without a case fails test 2.
-  const _wiredPluginIds = <String>[
+  const wiredPluginIds = <String>[
     'entity',
     'repository',
     'usecase',
@@ -122,36 +122,38 @@ void main() {
   ];
 
   /// Registered-but-not-wired ids that are deliberate exceptions (none today).
-  const _registeredNotWiredAllowlist = <String>[];
+  const registeredNotWiredAllowlist = <String>[];
 
   group('pluginFromStep / zfaDefaultRegistry parity (issue #2203)', () {
     test('every plugin wired in pluginFromStep is registered', () {
-      final registered =
-          zfaDefaultRegistry().plugins.map((p) => p.id).toSet();
-      final missing = _wiredPluginIds
+      final registered = zfaDefaultRegistry().plugins.map((p) => p.id).toSet();
+      final missing = wiredPluginIds
           .where((id) => !registered.contains(id))
           .toList();
       expect(
         missing,
         isEmpty,
-        reason: 'wired in pluginFromStep but not registered in '
+        reason:
+            'wired in pluginFromStep but not registered in '
             'zfaDefaultRegistry: $missing',
       );
     });
 
     test('every registered plugin is wired in pluginFromStep', () {
-      final wired = _wiredPluginIds.toSet();
-      final unwired = zfaDefaultRegistry()
-          .plugins
+      final wired = wiredPluginIds.toSet();
+      final unwired = zfaDefaultRegistry().plugins
           .map((p) => p.id)
           .where(
-            (id) => !wired.contains(id) && !_registeredNotWiredAllowlist.contains(id),
+            (id) =>
+                !wired.contains(id) &&
+                !registeredNotWiredAllowlist.contains(id),
           )
           .toList();
       expect(
         unwired,
         isEmpty,
-        reason: 'registered in zfaDefaultRegistry but not wired in '
+        reason:
+            'registered in zfaDefaultRegistry but not wired in '
             'pluginFromStep (allowlist deliberate exceptions): $unwired',
       );
     });

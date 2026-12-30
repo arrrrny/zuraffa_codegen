@@ -47,7 +47,8 @@ void main() {
       expect(
         plugin,
         isNotNull,
-        reason: 'dda.durable is wired in pluginFromStep but omitted from '
+        reason:
+            'dda.durable is wired in pluginFromStep but omitted from '
             'zfaDefaultRegistry, hiding it from the catalog and the runner',
       );
       expect(plugin!.id, 'dda.durable');
@@ -80,6 +81,7 @@ void main() {
       const expected = [
         'agent_tools',
         'browser_rpc',
+        'dda.durable',
         'dynamic_ui',
         'entity',
         'cache',
