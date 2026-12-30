@@ -14,11 +14,18 @@ import 'package:path/path.dart' as p;
 /// The SDK, pub-cache and Flutter roots a host exposes.
 final class DartToolchainPaths {
   /// Creates a locator reading [environment], the process environment by
-  /// default.
-  DartToolchainPaths({Map<String, String>? environment})
-    : _environment = environment ?? Platform.environment;
+  /// default, and [executable], the running executable by default.
+  ///
+  /// [executable] exists so a test can drive the discovery the way a compiled
+  /// binary does — a process whose running executable is not named `dart` and
+  /// which resolves its SDK through `PATH`. The default leaves production
+  /// resolution untouched.
+  DartToolchainPaths({Map<String, String>? environment, String? executable})
+    : _environment = environment ?? Platform.environment,
+      _executable = executable ?? Platform.resolvedExecutable;
 
   final Map<String, String> _environment;
+  final String _executable;
 
   /// The pub cache root pub itself would use, or `null` when no home
   /// directory is known.
@@ -59,7 +66,7 @@ final class DartToolchainPaths {
     if (explicit != null && explicit.isNotEmpty) {
       return p.normalize(p.absolute(explicit));
     }
-    final executable = resolvedIfExists(Platform.resolvedExecutable);
+    final executable = resolvedIfExists(_executable);
     if (executable != null &&
         p.basenameWithoutExtension(executable) == 'dart') {
       final candidate = p.dirname(p.dirname(executable));
