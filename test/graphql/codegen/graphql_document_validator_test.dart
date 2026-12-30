@@ -73,7 +73,8 @@ void main() {
     final validator = GraphqlDocumentValidator(schema: _schema());
     // `... on Order` sits on the concrete `Order` returned by
     // UpdateOrderItemsResult.order — the parent and the type condition agree.
-    validator.validate(_doc('''
+    validator.validate(
+      _doc('''
       query GetOrder {
         updateOrderItems {
           order {
@@ -83,7 +84,8 @@ void main() {
           }
         }
       }
-    '''));
+    '''),
+    );
   });
 
   test('unknown inline type fails naming the document and type', () {
@@ -103,7 +105,8 @@ void main() {
   test('unknown fragment-definition type fails', () {
     final validator = GraphqlDocumentValidator(schema: _schema());
     expect(
-      () => validator.validate(_doc('''
+      () => validator.validate(
+        _doc('''
         query KeepAlive {
           feed {
             ... on CurrentUser {
@@ -114,7 +117,8 @@ void main() {
         fragment NoSuchFragment on NoSuchType {
           id
         }
-      ''')),
+      '''),
+      ),
       throwsA(
         isA<ArgumentError>().having(
           (e) => e.message,
@@ -128,7 +132,8 @@ void main() {
   test('impossible union spread fails', () {
     final validator = GraphqlDocumentValidator(schema: _schema());
     expect(
-      () => validator.validate(_doc('''
+      () => validator.validate(
+        _doc('''
         query BadUnion {
           search {
             ... on CurrentUser {
@@ -136,7 +141,8 @@ void main() {
             }
           }
         }
-      ''')),
+      '''),
+      ),
       throwsA(
         isA<ArgumentError>().having(
           (e) => e.message,
@@ -156,7 +162,8 @@ void main() {
     // Both FeedResult members implement ErrorResult, so the interface spread
     // is legal even though ErrorResult is not a union member.
     expect(
-      () => validator.validate(_doc('''
+      () => validator.validate(
+        _doc('''
         query GoodInterface {
           feed {
             ... on ErrorResult {
@@ -164,7 +171,8 @@ void main() {
             }
           }
         }
-      ''')),
+      '''),
+      ),
       returnsNormally,
     );
   });
@@ -181,7 +189,8 @@ void main() {
       }
     ''');
     expect(
-      () => validator.validateAll([_doc(_badVendureDocument), impossibleSpread]),
+      () =>
+          validator.validateAll([_doc(_badVendureDocument), impossibleSpread]),
       throwsA(
         isA<ArgumentError>().having(
           (e) => e.message,
@@ -198,9 +207,8 @@ void main() {
   test('generate() itself fails', () {
     final schema = _schema();
     expect(
-      () => GraphqlSliceGenerator(schema: schema).generate(
-        GraphqlSliceConfig(documents: [_doc(_badVendureDocument)]),
-      ),
+      () => GraphqlSliceGenerator(schema: schema)
+          .generate(GraphqlSliceConfig(documents: [_doc(_badVendureDocument)])),
       throwsA(
         isA<ArgumentError>().having(
           (e) => e.message,
