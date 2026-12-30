@@ -119,8 +119,10 @@ query Q { result { ... on Order { id } ... { __typename } } }
 
   group('directives are printed', () {
     test('prints a directive on the operation', () {
-      expect(print('query Q @cache(ttl: 60) { id }'),
-          'query Q @cache(ttl: 60) {\n  id\n}\n');
+      expect(
+        print('query Q @cache(ttl: 60) { id }'),
+        'query Q @cache(ttl: 60) {\n  id\n}\n',
+      );
     });
 
     test('prints directives on a fragment definition and its spread', () {
@@ -130,7 +132,10 @@ query Q { result { ... on Order { id } ... { __typename } } }
       );
       expect(printed, contains(r'query Q($x: Boolean) @cache(ttl: 60) {'));
       expect(printed, contains(r'...F @include(if: $x)'));
-      expect(printed, contains(r'fragment F on Product @deprecated(reason: "x") {'));
+      expect(
+        printed,
+        contains(r'fragment F on Product @deprecated(reason: "x") {'),
+      );
     });
 
     test('prints directives on typed and typeless inline fragments', () {
@@ -154,8 +159,7 @@ query Q { result { ... on Order { id } ... { __typename } } }
   });
 
   group('block string values in printed output', () {
-    test('escapes a newline from a block string instead of printing it raw',
-        () {
+    test('escapes a newline from a block string instead of printing it raw', () {
       final printed = print('query Q { f(note: """line1\nline2""") }');
       // The value is a quoted string with the newline escaped (backslash + n),
       // never a raw newline inside the quotes.
