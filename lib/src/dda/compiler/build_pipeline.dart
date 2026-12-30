@@ -14,7 +14,9 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/core/transaction/generation_transaction.dart';
@@ -85,23 +87,67 @@ class BuildPipeline {
       outputDir: context.fileSystem.resolve(context.outputDir),
     );
     final outputs = _assemble(dispatch);
-    final operations = <FileOperation>[
-      for (final entry in outputs.entries)
-        FileOperation.create(
-          path: '${context.outputDir}/${entry.key}',
-          content: entry.value,
-          force: context.force,
-        ),
-      // Companion operations (e.g. an annotated-library append a same-library
-      // shim needs) commit with the outputs in the same atomic transaction
-      // (issue #1760).
-      ...dispatch.companionOperations,
-    ];
+    // The session root every operation path is relative to. The scanner's
+    // origins are absolute under a rooted filesystem, so companion operations
+    // that append to the annotated source carry absolute paths; the plan must
+    // not.
+    final sessionRoot = context.fileSystem.resolve('.');
+    final operations =
+        <FileOperation>[
+              for (final entry in outputs.entries)
+                FileOperation.create(
+                  path: '${context.outputDir}/${entry.key}',
+                  content: entry.value,
+                  force: context.force,
+                ),
+              // Companion operations (e.g. an annotated-library append a same-library
+              // shim needs) commit with the outputs in the same atomic transaction
+              // (issue #1760).
+              ...dispatch.companionOperations,
+            ]
+            // A [FileOperation.path] is relative to the session root. The durable
+            // emitter appends to the annotated source using the origin the scanner
+            // reported — an absolute OS path under a rooted filesystem — which
+            // would plan a machine-specific path: `--check` would escape its
+            // sandbox and a commit would rewrite the live user file (issue #2139).
+            // Relativize every operation against the session root here; only the
+            // pipeline knows it.
+            .map((operation) => _sessionRelative(operation, sessionRoot))
+            .toList();
     return BuildPlan(
       scanned: scanned,
       dispatch: dispatch,
       operations: operations,
       outputs: outputs,
+    );
+  }
+
+  /// Relativizes [operation]'s path against [sessionRoot] when it is absolute,
+  /// leaving an already-session-relative operation untouched.
+  ///
+  /// Throws [ZfaMisuseError] when an absolute path escapes the root: writing
+  /// outside the session would silently modify files the run does not own,
+  /// which the filesystem seam itself refuses, so the plan fails closed
+  /// instead.
+  FileOperation _sessionRelative(FileOperation operation, String sessionRoot) {
+    if (!p.isAbsolute(operation.path)) return operation;
+    final relative = p.relative(operation.path, from: sessionRoot);
+    final resolved = p.canonicalize(p.join(sessionRoot, relative));
+    if (!p.isWithin(sessionRoot, resolved)) {
+      throw ZfaMisuseError(
+        'operation path "${operation.path}" escapes the session root '
+        '"$sessionRoot"',
+        fixHint: 'plan operations relative to the session root',
+      );
+    }
+    return FileOperation(
+      type: operation.type,
+      path: p.posix.joinAll(p.split(relative)),
+      content: operation.content,
+      previousContent: operation.previousContent,
+      expectedHash: operation.expectedHash,
+      existedAtPlan: operation.existedAtPlan,
+      force: operation.force,
     );
   }
 
