@@ -1055,6 +1055,135 @@ final class Listing {}
     expect(outcome.operations.single.content, contains('DemoPackage'));
   });
 
+  test('duplicate entity steps with withDeps both emit', () async {
+    // zuraffa_codegen#2030: the capability closure keyed steps by plugin, so a
+    // second `entity:` step overwrote the first and was dropped while the run
+    // still exited 0.
+    final outcome = await runMake(
+      steps: [parseStepToken('entity:Product'), parseStepToken('entity:Order')],
+      root: temp.path,
+    );
+    expect(
+      outcome.exitCode,
+      ExitProtocol.success,
+      reason: outcome.lines.join('\n'),
+    );
+    expect(
+      File('${temp.path}/lib/src/domain/entities/product/product.dart'),
+      isFile,
+      reason: 'the first explicit entity step must not be dropped',
+    );
+    expect(
+      File('${temp.path}/lib/src/domain/entities/order/order.dart'),
+      isFile,
+      reason: 'the second explicit entity step must still emit',
+    );
+  });
+
+  test(
+    'two usecase steps for distinct entities both emit with withDeps',
+    () async {
+      // zuraffa_codegen#2030: two `usecase:` steps share a plugin id, so the
+      // closure overwrote the first and dropped it. The consumer types are
+      // seeded so the usecases plan; the bug is the dropped usecase step.
+      seedConsumerPackage(
+        temp,
+        types: [
+          'CreateOrderIntent',
+          'Order',
+          'CreateOrderRepository',
+          'GetProductIntent',
+          'Product',
+          'GetProductRepository',
+        ],
+      );
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'usecase',
+            target: 'CreateOrder',
+            spec: const {
+              'intentType': 'CreateOrderIntent',
+              'outputType': 'Order',
+            },
+          ),
+          MakeStep(
+            plugin: 'usecase',
+            target: 'GetProduct',
+            spec: const {
+              'intentType': 'GetProductIntent',
+              'outputType': 'Product',
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+      expect(
+        outcome.exitCode,
+        ExitProtocol.success,
+        reason: outcome.lines.join('\n'),
+      );
+      expect(
+        File('${temp.path}/lib/src/domain/usecases/create_order.dart'),
+        isFile,
+        reason: 'the first explicit usecase step must not be dropped',
+      );
+      expect(
+        File('${temp.path}/lib/src/domain/usecases/get_product.dart'),
+        isFile,
+        reason: 'the second explicit usecase step must still emit',
+      );
+    },
+  );
+
+  test('single-step dependency closure is unchanged', () async {
+    // zuraffa_codegen#2030 regression guard: a lone usecase still resolves its
+    // entity through the capability closure and emits exactly once, reusing the
+    // declared entity rather than duplicating it. (A synthesized entity is not
+    // on disk for the usecase planner, so genuine single-step synthesis is
+    // pinned by the existing repository-step test; this pins the usecase path.)
+    seedConsumerPackage(
+      temp,
+      types: ['GetProductIntent', 'Product', 'GetProductRepository'],
+    );
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'usecase',
+          target: 'GetProduct',
+          spec: const {
+            'intentType': 'GetProductIntent',
+            'outputType': 'Product',
+          },
+        ),
+      ],
+      root: temp.path,
+    );
+    expect(
+      outcome.exitCode,
+      ExitProtocol.success,
+      reason: outcome.lines.join('\n'),
+    );
+    expect(
+      File('${temp.path}/lib/src/domain/usecases/get_product.dart'),
+      isFile,
+      reason: 'the lone usecase step still emits',
+    );
+    expect(
+      outcome.diagnostics.join('\n'),
+      contains('reused existing entity:Product'),
+      reason: 'the single-step closure reuses the declared entity',
+    );
+    expect(
+      outcome.operations.where(
+        (operation) =>
+            operation.path == 'lib/src/domain/entities/product/product.dart',
+      ),
+      isEmpty,
+      reason: 'the declared entity is reused, not re-emitted',
+    );
+  });
+
   group('makeOutcomeJson', () {
     test('is machine-readable', () {
       const outcome = MakeOutcome(
