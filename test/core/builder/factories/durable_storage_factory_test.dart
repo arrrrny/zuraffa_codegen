@@ -1161,9 +1161,9 @@ Future<void> main(List<String> args) async {
         // timed run starts warm. The timed run re-enables the leak trigger on
         // a fresh store and is bounded by [budget]: the emitted storage
         // cold-JITs (~6–8s) and an AOT exe is unavailable for SQLite's native
-        // dependency here, so the budget is 20s — far below the indefinite
+        // dependency here, so the budget is 30s — far below the indefinite
         // hang the bug causes, high enough that a correct build is not
-        // false-failed by cold start.
+        // false-failed by cold start or a loaded shared host (zuraffa_codegen#805).
         final (wCode, wOut, wErr) = await runChild(
           ['run', script, warmStore],
           timeout: const Duration(seconds: 90),
@@ -1176,7 +1176,7 @@ Future<void> main(List<String> args) async {
               '$script warmup failed (infra, no leak expected):\n$wOut\n$wErr',
         );
 
-        final budget = const Duration(seconds: 20);
+        final budget = const Duration(seconds: 30);
         final (code, out, err) = await runChild([
           'run',
           script,
