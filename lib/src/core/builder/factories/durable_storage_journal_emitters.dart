@@ -341,8 +341,9 @@ try {
   /// backend that answered `loadCursor()` from a warmed-up field would report a
   /// base a crash had already lost and skip every delta the base hides. It is
   /// therefore persisted as one more engine record — `_append('cursor', …)` —
-  /// replayed by [_applyMethod], re-emitted by [_rewriteMethod], and held in a
-  /// table of its own on the SQLite backend.
+  /// replayed by [_applyMethod] and re-emitted by [_rewriteMethod] on the JSONL
+  /// backend; held in a table of its own on the SQLite backend (the SQLite
+  /// cursor row is never removed by compaction).
   ///
   /// The id is fixed because the interface carries exactly one cursor: the base
   /// the next pull advances from is a property of the outbox, not of an entry.
