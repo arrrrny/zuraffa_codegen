@@ -8,10 +8,10 @@ void main() {
   const codemod = LegacyToCurrentCodemod();
 
   LegacyToCurrentFileResult migrate(
-  String source, {
-  int? zuraffaMajorVersion,
-  String path = 'lib/app/download.dart',
-}) {
+    String source, {
+    int? zuraffaMajorVersion,
+    String path = 'lib/app/download.dart',
+  }) {
     final engine = zuraffaMajorVersion == null
         ? codemod
         : LegacyToCurrentCodemod(zuraffaMajorVersion: zuraffaMajorVersion);
