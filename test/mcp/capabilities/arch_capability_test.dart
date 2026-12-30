@@ -253,6 +253,48 @@ void main() {
       );
     });
 
+    test('zfa_make rejects a non-list fields value', () async {
+      await expectLater(
+        capability.call('zfa_make', {
+          'entity': {'name': 'Product', 'principalKey': 'id', 'fields': 'oops'},
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                '"fields" must be a list',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('"fields": [{"name": "id", "valueType": "String"}]'),
+              ),
+        ),
+      );
+    });
+
+    test('zfa_make rejects an entity with no fields', () async {
+      await expectLater(
+        capability.call('zfa_make', {
+          'entity': {'name': 'Product', 'principalKey': 'id'},
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                '"fields" must be a list',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('"fields": [{"name": "id", "valueType": "String"}]'),
+              ),
+        ),
+      );
+    });
+
     test('zfa_make with no stack is a misuse error naming the fix', () {
       expect(
         capability.call('zfa_make', {}),
