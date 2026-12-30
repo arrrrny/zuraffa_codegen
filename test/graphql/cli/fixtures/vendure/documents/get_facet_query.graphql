@@ -1,0 +1,60 @@
+fragment FacetValue on FacetValue {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  facet{
+    id
+    createdAt
+    updatedAt
+    languageCode
+    code
+    name
+  }
+  facetId
+  name
+  code
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+    fragment Facet on Facet {
+      __typename
+      id
+      createdAt
+      updatedAt
+      languageCode
+      code
+      name
+      values {
+        ...FacetValue
+      }
+      valueList{
+        items{
+        ...FacetValue
+        }
+        totalItems
+      }
+      translations {
+        id
+        languageCode
+        name
+        createdAt
+        updatedAt
+      }
+
+}
+
+  query getFacet($id: ID!) {
+        facet(id: $id) {
+            ...Facet
+        }
+    }
+    

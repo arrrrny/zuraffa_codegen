@@ -1,0 +1,198 @@
+fragment ProductOption on ProductOption {
+  __typename
+  createdAt
+  updatedAt
+  id
+  languageCode
+  code
+  name
+  groupId
+  group {
+    id
+    name
+    code
+  }
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment FacetValue on FacetValue {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  facet{
+    id
+    createdAt
+    updatedAt
+    languageCode
+    code
+    name
+  }
+  facetId
+  name
+  code
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment Asset on Asset {
+  __typename
+  createdAt
+  updatedAt
+  id
+  name
+  type
+  fileSize
+  mimeType
+  width
+  height
+  source
+  preview
+  focalPoint {
+    x
+    y
+  }
+  tags {
+    id
+    value
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment TaxCategory on TaxCategory {
+  __typename
+  id
+  createdAt
+  updatedAt
+  name
+  isDefault
+
+}
+
+fragment ProductVariant on ProductVariant {
+  __typename
+  assets {
+    ...Asset
+  }
+  createdAt
+  currencyCode
+  id
+  product {
+    id
+  }
+  productId
+  updatedAt
+  languageCode
+  sku
+  name
+  featuredAsset {
+    ...Asset
+  }
+  price
+  currencyCode
+  priceWithTax
+  stockLevel
+  taxCategory {
+    ...TaxCategory
+  }
+  options {
+    ...ProductOption
+  }
+  facetValues {
+    ...FacetValue
+  }
+  translations {
+    createdAt
+    id
+    languageCode
+    name
+    updatedAt
+  }
+
+}
+
+fragment ProductOptionGroup on ProductOptionGroup {
+  __typename
+  id
+  createdAt
+  updatedAt
+  options{
+    ...ProductOption
+  }
+  languageCode
+  code
+  name
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment Product on Product {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  name
+  slug
+  description
+  enabled
+  featuredAsset {
+    ...Asset
+  }
+  assets {
+    ...Asset
+  }
+  variants {
+    ...ProductVariant
+  }
+  variantList {
+  totalItems
+    items{
+      ...ProductVariant
+    }
+  }
+  optionGroups {
+    ...ProductOptionGroup
+  }
+  facetValues {
+    ...FacetValue
+  }
+  translations {
+    createdAt
+    updatedAt
+    id
+    languageCode
+    name
+    slug
+    description
+  }
+
+}
+
+query getProductBySlug($slug: String!) {
+  product(slug: $slug) {
+    ...Product
+  }
+}

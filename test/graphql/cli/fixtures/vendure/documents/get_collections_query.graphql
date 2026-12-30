@@ -1,0 +1,77 @@
+fragment Asset on Asset {
+  __typename
+  createdAt
+  updatedAt
+  id
+  name
+  type
+  fileSize
+  mimeType
+  width
+  height
+  source
+  preview
+  focalPoint {
+    x
+    y
+  }
+  tags {
+    id
+    value
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment Collection on Collection {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  name
+  slug
+  breadcrumbs {
+    id
+    name
+    slug
+  }
+  position
+  description
+  featuredAsset {
+    ...Asset
+  }
+  assets {
+    ...Asset
+  }
+  
+  parentId
+  
+  filters {
+    code
+    args{
+      name
+      value
+    }
+  }
+  translations {
+    createdAt
+    updatedAt
+    id
+    languageCode
+    name
+    slug
+    description
+  }
+
+}
+
+    query GetCollections($options: CollectionListOptions) {
+      collections(options:$options) {
+        items{
+            ...Collection
+        }
+        totalItems
+      }
+    }
