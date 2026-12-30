@@ -159,6 +159,9 @@ Verification runAudit({
     _write(p.join(featureDir, 'tdd/verification.md'), _render(result));
   }
   if (writeTasks && !modifiers.noTasks && findings.isNotEmpty) {
+    // Replace any existing remediation section instead of appending a second:
+    // strip it, then let _appendTasks write the fresh block exactly once.
+    _write(tasksPath, _withoutRemediationSection(_read(tasksPath) ?? ''));
     _appendTasks(tasksPath, findings);
   }
   return result;
@@ -248,14 +251,45 @@ Set<String> _criteriaIds(String featureDir) {
 /// Count distinct trace labels that name a real acceptance criterion in
 /// `spec.md`, so a typo or `N/A` label cannot inflate coverage past
 /// `criteria_total` and defeat the fail-closed `cc < ct` check.
+///
+/// A trace cell may name several criteria (`AC-1, AC-2`); each real id in the
+/// cell counts, so a multi-ID cell neither inflates nor deflates coverage.
 int _criteriaCovered(List<Behavior> behaviors, String featureDir) {
   final ids = _criteriaIds(featureDir);
-  final covered = behaviors
-      .where((b) => b.traces.isNotEmpty)
-      .map((b) => b.traces)
-      .where(ids.contains)
-      .toSet();
+  final covered = <String>{};
+  for (final b in behaviors) {
+    if (b.traces.isEmpty) continue;
+    for (final raw in b.traces.split(',')) {
+      final id = raw.trim();
+      if (id.isNotEmpty && ids.contains(id)) covered.add(id);
+    }
+  }
   return covered.length;
+}
+
+// --- remediation tasks -------------------------------------------------------
+
+/// [tasks] with any `## TDD remediation` section removed: every heading
+/// through the next line-start `## ` heading (or EOF), along with the blank
+/// line(s) before it, looping so a pre-duplicated file — left by the old
+/// appending code, the exact bug this PR fixes — loses all of them. Everything
+/// else is preserved byte-for-byte.
+String _withoutRemediationSection(String tasks) {
+  const heading = '## TDD remediation';
+  var out = tasks;
+  while (true) {
+    final start = out.indexOf(heading);
+    if (start < 0) break;
+    var beginning = start;
+    while (beginning > 0 && out[beginning - 1] == '\n') {
+      beginning--;
+    }
+    final next = out.indexOf('\n## ', start + heading.length);
+    final end = next < 0 ? out.length : next;
+    final head = out.substring(0, beginning).replaceAll(RegExp(r'\n+$'), '');
+    out = '$head${out.substring(end)}';
+  }
+  return out;
 }
 
 // --- git ---------------------------------------------------------------------
@@ -272,11 +306,22 @@ Map<String, String> _touchedFiles(
   ZfaProcessManager processes,
 ) {
   final range = branch ? _branchRange(root, processes) : 'HEAD';
-  final r = _git(root, ['log', '--name-status', '--format=', range], processes);
+  // --reverse walks oldest-first so putIfAbsent records the FIRST touch, not
+  // the most recent commit. [AMDRC]\d* matches rename/copy statuses (R100,
+  // C100) and split('\t').last takes the new path of a rename.
+  final r = _git(root, [
+    'log',
+    '--reverse',
+    '--name-status',
+    '--format=',
+    range,
+  ], processes);
   final firstTouch = <String, String>{};
   for (final line in r.split('\n')) {
-    final m = RegExp(r'^([AMDR])\t(.+)$').firstMatch(line.trimRight());
-    if (m != null) firstTouch.putIfAbsent(m.group(2)!, () => m.group(1)!);
+    if (!RegExp(r'^([AMDRC])\d*\t').hasMatch(line)) continue;
+    final parts = line.split('\t');
+    if (parts.length < 2) continue;
+    firstTouch.putIfAbsent(parts.last, () => parts.first.substring(0, 1));
   }
   return firstTouch;
 }
@@ -299,6 +344,9 @@ String _shortSha(String root, ZfaProcessManager processes) {
 String _git(String root, List<String> args, ZfaProcessManager processes) {
   try {
     final r = processes.runSync('git', args, workingDirectory: root);
+    // A non-zero exit means the command failed; feeding its possibly partial
+    // stdout back would corrupt the result, so surface it as no data instead.
+    if (r.exitCode != 0) return '';
     return r.stdout.toString();
   } on ProcessException {
     return '';
