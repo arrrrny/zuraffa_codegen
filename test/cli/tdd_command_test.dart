@@ -412,6 +412,51 @@ void main() {
       expect(row, contains(testSha));
       expect(row.indexOf(libSha), lessThan(row.indexOf(testSha)));
     }, timeout: const Timeout(Duration(minutes: 10)));
+
+    test(
+      'the legacy tdd_verify binary exits 0 on passWithGaps, not 1',
+      () async {
+        // Regression: bin/tdd_verify.dart mapped every non-pass verdict to
+        // failure, so passWithGaps exited 1 while `zfa tdd verify` (same
+        // mapping as the CLI) exited 0. The fixture has no git history, so
+        // every row classifies LIKELY and the audit returns PASS_WITH_GAPS
+        // with no HIGH findings.
+        final ws = Directory.systemTemp.createTempSync(
+          'zfa-legacy-tdd-verify-',
+        );
+        addTearDown(() => ws.deleteSync(recursive: true));
+        _copyTree(
+          Directory(p.join('test', 'fixtures')),
+          p.join(ws.path, 'test', 'fixtures'),
+        );
+        _copyTree(
+          Directory(p.join('test', 'fixtures', '.specify')),
+          p.join(ws.path, '.specify'),
+        );
+        final featureDir = p.join(
+          ws.path,
+          'test',
+          'fixtures',
+          'sample-feature',
+        );
+
+        final entrypoint = await ZfaExecutable.ensureCompiled(
+          p.absolute(p.join(p.current, 'bin', 'tdd_verify.dart')),
+          sourceRoot: p.current,
+          compileTimeout: const Duration(minutes: 8),
+        );
+        final result = await Process.run(
+          entrypoint,
+          [featureDir, 'quick'],
+          workingDirectory: ws.path,
+          environment: {kZfaAllowJitEnv: ''},
+        );
+
+        expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+        expect(result.stdout as String, contains('PASS_WITH_GAPS'));
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
   });
 }
 
@@ -455,3 +500,17 @@ class _QuietStaleness extends BinaryStaleness {
 }
 
 BinaryStaleness quietStaleness() => _QuietStaleness();
+
+void _copyTree(Directory src, String dest) {
+  for (final e in src.listSync(recursive: true)) {
+    final rel = p.relative(e.path, from: src.path);
+    final target = p.join(dest, rel);
+    if (e is Directory) {
+      Directory(target).createSync(recursive: true);
+    } else if (e is File) {
+      File(target)
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(e.readAsStringSync());
+    }
+  }
+}

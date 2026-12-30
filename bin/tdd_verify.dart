@@ -31,8 +31,8 @@ void main(List<String> args) {
   );
   stdout.writeln('${result.verdict.label}: ${result.reason}');
   exit(
-    result.verdict != Verdict.pass
-        ? ExitProtocol.failure
-        : ExitProtocol.success,
+    result.verdict == Verdict.pass || result.verdict == Verdict.passWithGaps
+        ? ExitProtocol.success
+        : ExitProtocol.failure,
   );
 }
