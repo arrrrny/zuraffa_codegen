@@ -464,5 +464,58 @@ final class _ZfaContextScope extends InheritedWidget {
 }
 ''');
     });
+
+    group('zorphy floors derive from lib/src/version.dart (issue #2059)', () {
+      test('the emitted pubspec pins zorphy and zorphy_annotation to the '
+          'version.dart constants', () {
+        final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+        final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+        expect(
+          devDependencies['zorphy'],
+          packageZorphyConstraint,
+          reason:
+              'the facade dev-dependency must derive from '
+              'packageZorphyConstraint, never a frozen literal (issue #2059)',
+        );
+        expect(
+          dependencies['zorphy_annotation'],
+          packageZorphyAnnotationConstraint,
+          reason:
+              'the facade annotation constraint must derive from '
+              'packageZorphyAnnotationConstraint (issue #2059)',
+        );
+      });
+
+      test('a declared annotation constraint below the floor clamps to the '
+          'version.dart floor (issue #2059)', () {
+        const clamped = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '^3.0.0',
+        );
+        final doc = loadYaml(emitMap(clamped)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+        final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          packageZorphyAnnotationConstraint,
+          reason:
+              'a declared constraint below the floor must never emit '
+              'below packageZorphyAnnotationConstraint (issue #2059)',
+        );
+        expect(
+          devDependencies['zorphy'],
+          packageZorphyConstraint,
+          reason:
+              'the dev-dependency floor tracks the same version.dart '
+              'constant (issue #2059)',
+        );
+      });
+    });
   });
 }

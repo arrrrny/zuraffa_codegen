@@ -10,7 +10,8 @@ const String tddWaiverPath = '.zfa/tdd-waiver.txt';
 
 /// One accepted row: a repository-root-relative path or glob and its reason.
 class _TddWaiver {
-  _TddWaiver(String pattern, this.reason) : _glob = Glob(pattern);
+  _TddWaiver(String pattern, this.reason)
+    : _glob = Glob(pattern, context: p.posix);
 
   final String reason;
   final Glob _glob;
@@ -40,6 +41,17 @@ List<_TddWaiver>? _readTddWaivers(String root) {
       );
     }
     final pattern = entry.group(1)!;
+    if (pattern == '*' || pattern == '**') {
+      // A blanket waiver would exempt the whole tree, hiding every untracked
+      // row; name the paths or globs the exemption covers instead.
+      throw ZfaMisuseError(
+        'tdd verify: $tddWaiverPath:${i + 1} is a blanket waiver "$pattern"; '
+        'name the paths or globs it covers',
+        fixHint:
+            'a "*" or "**" waiver exempts every file; list the paths, e.g. '
+            '"lib/src/legacy/*.dart  accepted test-after"',
+      );
+    }
     final _TddWaiver waiver;
     try {
       waiver = _TddWaiver(pattern, entry.group(2)!);

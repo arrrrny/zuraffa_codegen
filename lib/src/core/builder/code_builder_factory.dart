@@ -11,6 +11,7 @@ import 'package:dart_style/dart_style.dart';
 
 import 'shared/kernel_barrels.dart';
 import 'shared/spec_library.dart';
+import '../../version.dart';
 
 /// Builds and emits `code_builder` specs for generated code.
 abstract final class CodeBuilderFactory {
@@ -105,7 +106,7 @@ abstract final class CodeBuilderFactory {
   /// attach are dropped and every emitted app-level file is an uncompilable
   /// fragment.
   ///
-  /// A library that *also* declares an unprefixed `import` for a URI the
+  /// A [Library] that *also* declares an unprefixed `import` for a URI the
   /// allocator already emits — a hand-written directive left over from before
   /// imports were allocated — would emit that URI twice (`duplicate_import`).
   /// A throwaway first pass collects the allocated URIs so the redundant
@@ -116,8 +117,12 @@ abstract final class CodeBuilderFactory {
   /// `generatedByComment`, `ignoreForFile`) is carried onto the rebuilt
   /// library, so deduplication never silently drops metadata a caller attached.
   ///
-  /// Fragments that are still not a complete unit after wrapping are returned
-  /// unformatted, since the formatter only accepts whole libraries.
+  /// The first pass runs on a FRESH probe allocator, never the emitter's, so
+  /// the real allocator starts pristine (issue #2055). A spec whose emitted
+  /// source does not parse is a generator defect: [FormatterException] is
+  /// rethrown rather than returning unformatted/broken Dart, and the output is
+  /// formatted at [sdkLanguageVersion] of [emittedSdkConstraint] — the emitted
+  /// pubspec's own SDK floor — not dart_style's ceiling.
   static String emit(
     Spec spec, {
     String? coreVersion,
@@ -132,7 +137,16 @@ abstract final class CodeBuilderFactory {
             coreImportHide: coreBarrelHide,
           )
         : Allocator();
-    final deduped = _dropRedundantImports(working, allocator: allocator);
+    // The probe allocator must be a FRESH instance with the same allocation
+    // config as the emitter's, so the probe pass cannot leave stale imports
+    // on the real allocator before it runs (issue #2055).
+    final probeAllocator = (remap || coreBarrelHide.isNotEmpty)
+        ? _CoreBarrelAllocator(
+            remapZorphy: remap,
+            coreImportHide: coreBarrelHide,
+          )
+        : Allocator();
+    final deduped = _dropRedundantImports(working, allocator: probeAllocator);
     final emitter = DartEmitter(
       allocator: allocator,
       orderDirectives: true,
@@ -141,10 +155,13 @@ abstract final class CodeBuilderFactory {
     final sink = deduped.accept<StringSink>(emitter);
     final source = sink.toString();
     try {
-      return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
-          .format(source);
+      return DartFormatter(
+        languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+      ).format(source);
     } on FormatterException {
-      return source;
+      // A spec whose emitted source does not parse is a generator defect: fail
+      // loudly instead of returning unformatted/broken Dart (issue #2055).
+      rethrow;
     }
   }
 
@@ -244,13 +261,15 @@ class _CoreBarrelAllocator implements Allocator {
 
   @override
   String allocate(Reference reference) {
+    final symbol = reference.symbol;
+    if (symbol == null) return '';
     final url = reference.url;
     if (remapZorphy && url == SpecUrls.zorphyAnnotation) {
       _imports.add(SpecUrls.zuraffaCore);
-      return reference.symbol!;
+      return symbol;
     }
     if (url != null) _imports.add(url);
-    return reference.symbol!;
+    return symbol;
   }
 
   @override
