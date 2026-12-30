@@ -305,6 +305,42 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
       expect(cancelled['cancelled'], isTrue);
     });
 
+    test('poll until done with an empty final poll, then cancel is a clean no-op', () async {
+      installSeam(
+        streams: <String, ZfaXrayStreamBinding>{
+          'ticks': ZfaXrayStreamBinding(
+            open: (payload) => Stream<Map<String, Object?>>.fromIterable(
+              <Map<String, Object?>>[
+                <String, Object?>{'n': 1},
+                <String, Object?>{'n': 2},
+              ],
+            ),
+          ),
+        },
+      );
+      final opened =
+          jsonDecode(zfaXrayOpenStreamJson('{"stream":"ticks"}'))
+              as Map<String, Object?>;
+      final id = opened['streamId'] as String;
+      await Future<void>.delayed(Duration.zero);
+      final drained =
+          jsonDecode(zfaXrayPollStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(drained['events'], hasLength(2));
+      // The final poll finds the stream done with nothing buffered since the
+      // last poll: the probe evicts it from openStreams, so the following
+      // cancel must be a clean no-op rather than notFound.
+      final finalPoll =
+          jsonDecode(zfaXrayPollStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(finalPoll['done'], isTrue);
+      expect(finalPoll['events'], isEmpty);
+      final cancelled =
+          jsonDecode(zfaXrayCancelStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(cancelled['cancelled'], isTrue);
+    });
+
     test('navigate answers the port verdict and moves the route', () async {
       final navigation = _FakeNavigation();
       installSeam(navigation: navigation);
