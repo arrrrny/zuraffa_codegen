@@ -38,8 +38,8 @@ final class XrayBridgeHandlers {
 
   /// The live widget tree the app's [kXrayTreeProbe] reports.
   ///
-  /// Throws a [ZfaMisuseError] when the answer carries no `root` object or a
-  /// node without a string id/name — never a silently-empty tree.
+  /// Throws a [ZfaMisuseError] when the answer carries no `tree` or `root`
+  /// object or a node without a string id/name — never a silently-empty tree.
   Future<XrayTreeNode> tree() async {
     final answer = await bridge.evaluate(kXrayTreeProbe, const {});
     // The generated zfaXrayTreeJson answers {"tree": <UiNode tree>} with
