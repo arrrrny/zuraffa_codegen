@@ -285,7 +285,7 @@ print("\n".join(lines[:12]))
 owned_issues() {
     gh issue list --repo "$REPO" --label "$LABEL" --state open --limit 100 \
         --json number,body \
-        --jq '.[] | "\(.number)\t\(.body | gsub("\r?\n"; " "))"' 2>/dev/null || true
+        --jq '.[] | "\(.number)\t\(.body | gsub("\r?\n"; " "))"'
 }
 
 record_issue() {

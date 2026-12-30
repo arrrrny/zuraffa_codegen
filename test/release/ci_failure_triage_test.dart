@@ -288,6 +288,13 @@ case "$sub" in
     fi
     ;;
   "issue list")
+    # The fail-closed dedupe test's hook: a `gh issue list` that cannot be read
+    # must abort the run, not read as an empty known set. Opted in by the test
+    # in the 'fail-closed dedupe' group.
+    if [ -n "${TRIAGE_FAIL_ISSUE_LIST:-}" ]; then
+      echo "gh: HTTP 503 from the issues API" >&2
+      exit 1
+    fi
     through_jq "$@" < "$fixture/open-issues.json"
     ;;
   "issue close")
@@ -687,6 +694,42 @@ esac
             'the open ci-failure issues are read once and shared by dedupe and '
             'the close pass, not twice.\n'
             '${callsFile.existsSync() ? callsFile.readAsStringSync() : '<no calls.log>'}',
+      );
+    });
+  });
+
+  group('fail-closed dedupe', () {
+    test('a failed gh issue list aborts the run and files nothing', () {
+      // The dedupe source must fail closed: a `gh issue list` that cannot be
+      // read must abort the run rather than read as "no known issues", which
+      // would re-file every current failure as a duplicate up to --max-issues.
+      // The stub fails only the issue-list call, so the run reaches the dedupe
+      // query and aborts there — no issue filed, none closed, non-zero exit.
+      final bin = install(<(int, String)>[
+        (134, marker(at: '2026-12-08T06:01:03Z')),
+      ]);
+
+      final result = runTriage(
+        bin,
+        extraEnv: const <String, String>{'TRIAGE_FAIL_ISSUE_LIST': '1'},
+      );
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a failed dedupe query must abort the run (fail closed), not read '
+            'as an empty known set:\n${result.stdout}${result.stderr}',
+      );
+      expect(
+        readLines('created.txt'),
+        isEmpty,
+        reason: 'nothing may be filed when the dedupe query failed',
+      );
+      expect(
+        readLines('closed.txt'),
+        isEmpty,
+        reason: 'nothing may be closed when the dedupe query failed',
       );
     });
   });

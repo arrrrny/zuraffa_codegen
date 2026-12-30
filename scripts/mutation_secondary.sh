@@ -41,7 +41,10 @@
 #   --label       Issue label for survivor records (default: mutation-survivor).
 #
 # Exit codes: 0 = sweep ran (survivors filed or none found), 1 = the sweep
-# produced no report, 2 = usage/configuration error.
+# produced no report, 2 = usage/configuration error. The grading gate's exit
+# is propagated verbatim when it is outside {0,1}: 3 = the gate found the sweep
+# incomplete (a shard left no report or the total short of the plan), 4 = a
+# crashed child/worker — both hard failures, never a silent pass.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
