@@ -76,8 +76,8 @@ void main() {
   /// (without dispatching), so `'go'`, `null`, `'go'` dispatches twice while
   /// an unchanged value on a parent rebuild stays suppressed.
   group('reaction listener null reset (issue #1337)', () {
-    test('a null intent resets the last intent so an identical value '
-        'refires', () async {
+    test('a null intent resets the last intent so an identical value refires, '
+        'and a null context falls back to CleanView.of(context)', () async {
       final source = emit('ZfaReactionListener');
       final onIntent = _extractFunction(source, 'void _onIntent()');
       final workspace = await Directory.systemTemp.createTemp('zcg_on_intent_');
@@ -94,23 +94,31 @@ class _Signal {
   Object? value;
 }
 
+class CleanView {
+  static Object? of(Object? context) => context;
+}
+
 class _Widget {
-  _Widget(this.intents);
+  _Widget(this.intents, this.context);
 
   final _Signal intents;
+  Object? context;
 }
 
 class _Harness {
-  _Harness(Object? initial) : widget = _Widget(_Signal(initial));
+  _Harness(Object? initial, {this.context})
+      : widget = _Widget(_Signal(initial), null);
 
   final _Widget widget;
 
+  Object? context;
+
   Object? _lastIntent;
 
-  final List<Object?> dispatched = [];
+  final List<(Object?, Object?)> dispatched = [];
 
-  Future<void> _runIntent(Object? intent) async {
-    dispatched.add(intent);
+  Future<void> _runIntent(Object? intent, Object? runContext) async {
+    dispatched.add((intent, runContext));
   }
 
 $onIntent
@@ -143,6 +151,17 @@ void main() {
     harness.dispatched.length == 2,
     'an unchanged intent stays suppressed',
   );
+
+  // issue #2105: with widget.context null the runner receives the
+  // CleanView.of(context) fallback, captured synchronously before the gap
+  final fallback = _Harness('next', context: 'clean-view-context')
+    ..widget.context = null;
+  fallback._onIntent();
+  check(fallback.dispatched.length == 1, 'the fallback intent dispatches');
+  check(
+    fallback.dispatched.last == ('next', 'clean-view-context'),
+    'the runner receives the CleanView.of(context) fallback',
+  );
   print('ok');
 }
 ''');
@@ -155,6 +174,78 @@ void main() {
             'STDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}',
       );
       expect(run.stdout, contains('ok'));
+    });
+  });
+
+  /// Issue #2105: a bus/intents swap must drop the stale `_lastIntent` so a
+  /// new signal carrying the previous value is not silently discarded, and a
+  /// null `context` must fall back to the enclosing `CleanView` instead of a
+  /// fresh `ZfaContext.root()`.
+  group('reaction listener intent reset (issue #2105)', () {
+    test(
+      'swapping bus or intents clears _lastIntent before the new ZfaEffect',
+      () {
+        final source = emit('ZfaReactionListener');
+        final clear = source.indexOf('_lastIntent = null;');
+        final dispose = source.indexOf('_effect?.dispose();');
+        expect(
+          clear,
+          isNonNegative,
+          reason: 'didUpdateWidget no longer clears _lastIntent on a bus/intents swap',
+        );
+        expect(dispose, isNonNegative);
+        expect(
+          clear,
+          lessThan(dispose),
+          reason:
+              '_lastIntent must clear before the effect is disposed/recreated',
+        );
+        // the clear is conditioned on the bus/intents identity, not on every
+        // update (handler/context-only changes keep the recorded intent)
+        expect(source, contains('!identical(oldWidget.bus, widget.bus)'));
+        expect(
+          source,
+          contains('!identical(oldWidget.intents, widget.intents)'),
+        );
+      },
+    );
+
+    test('a null context falls back to CleanView.of(context), captured before the async gap', () {
+      final source = emit('ZfaReactionListener');
+      final capture = source.indexOf(
+        'final runContext = widget.context ?? CleanView.of(context);',
+      );
+      final runCall = source.indexOf('_runIntent(intent, runContext)');
+      expect(
+        capture,
+        isNonNegative,
+        reason: 'the context is not captured in _onIntent',
+      );
+      expect(
+        runCall,
+        isNonNegative,
+        reason: '_onIntent does not pass the captured context',
+      );
+      expect(
+        capture,
+        lessThan(runCall),
+        reason:
+            'the context must be captured synchronously before the async gap',
+      );
+      // the runner takes the context as a parameter and no longer reads
+      // widget.context / falls back to a fresh root across the gap
+      expect(
+        source,
+        contains(
+          'Future<void> _runIntent(Object? intent, ZfaContext runContext)',
+        ),
+        reason: '_runIntent does not take the run context as a parameter',
+      );
+      expect(
+        source,
+        isNot(contains('widget.context ?? ZfaContext.root()')),
+        reason: '_runIntent still falls back to a fresh ZfaContext.root()',
+      );
     });
   });
 }
