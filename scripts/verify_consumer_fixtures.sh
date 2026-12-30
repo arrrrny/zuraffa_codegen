@@ -219,6 +219,15 @@ EOF
     exit 1
   fi
 
+  # Resolve the consumer lock BEFORE the make: the presentation emitters gate
+  # their imports on the locked core version (from dev.68 the zuraffa_core barrel
+  # re-exports the zorphy surface, so a direct zorphy_annotation import is
+  # redundant under --fatal-infos). Generating while the lock is still absent
+  # passes a null core version and re-emits the redundant import, which then
+  # fails `analyze --fatal-infos` (zuraffa_codegen#2019).
+  step "pub get (before make): $fixture"
+  (cd "$consumer" && bounded dart pub get)
+
   step "make: $fixture (full feature/module/state/UI slices)"
   # --only: the fixture chain declares its whole slice explicitly; capability
   # closure would synthesize a use case from the target alone, which cannot
@@ -241,9 +250,6 @@ EOF
       exit 1
     fi
   done <"$FIXTURE_ROOT/$fixture/expected.txt"
-
-  step "pub get: $fixture"
-  (cd "$consumer" && bounded dart pub get)
 
   step "build_runner: $fixture (zorphy parts)"
   (cd "$consumer" && bounded dart run build_runner build)
