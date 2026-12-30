@@ -14,8 +14,9 @@ bool _isScalarType(String type) {
 }
 
 /// The `fromState` map entries: scalar parameters are decoded through
-/// `_routeArg` (parse-then-boundary-violation); everything else is passed
-/// raw for the schema's own `fromWire` to decode.
+/// `_routeArg` (non-nullables throw on absent/unparseable; a nullable scalar
+/// yields `null` when absent or unparseable, mirroring `_read`); everything
+/// else is passed raw for the schema's own `fromWire` to decode.
 String _argsEntries(RouteSpec route) => [
   for (final entry in route.pathParameters.entries)
     _argsEntry(entry.key, entry.value, 'pathParameters'),
@@ -25,20 +26,19 @@ String _argsEntries(RouteSpec route) => [
 
 String _argsEntry(String key, String type, String source) {
   final raw = "state.$source['$key']";
-  final value = _isScalarType(type)
-      ? "_routeArg($raw, '${_stripNullable(type)}', '$key')"
-      : raw;
+  // Pass the FULL type (nullable suffix intact) so the emitted `_routeArg`
+  // keeps nullability: an absent/unparseable nullable yields null instead of
+  // throwing into a NotFoundRoute redirect (issue #2154 review).
+  final value = _isScalarType(type) ? "_routeArg($raw, '$type', '$key')" : raw;
   return "  '$key': $value,";
 }
 
-/// The `_read` base type with any nullable suffix stripped.
-String _stripNullable(String type) =>
-    type.endsWith('?') ? type.substring(0, type.length - 1) : type;
-
 /// Static decoder helper emitted on the `@ZorphyValue` schema: parses a
-/// scalar string and throws `AppFailure.boundaryViolation` (a
-/// `BoundaryViolationFailure`, which the router turns into the NotFoundRoute
-/// redirect) when the value is not a valid [type].
+/// scalar string. A NON-nullable scalar throws `AppFailure.boundaryViolation`
+/// (a `BoundaryViolationFailure`, which the router turns into the NotFoundRoute
+/// redirect) when absent or unparseable. A nullable scalar yields `null` when
+/// absent or unparseable, mirroring `RouteParams._read` — the schema path must
+/// not 404 on an omitted optional.
 Method _routeArgMethod() => Method(
   (m) => m
     ..name = '_routeArg'
@@ -62,10 +62,13 @@ Method _routeArgMethod() => Method(
       ),
     ])
     ..body = Code(r'''
+          final isNullable = type.endsWith('?');
+          final base = isNullable ? type.substring(0, type.length - 1) : type;
           final value = raw?.toString();
-          if (type == 'int') {
+          if (base == 'int') {
             final parsed = int.tryParse(value ?? '');
             if (parsed == null) {
+              if (isNullable) return null;
               throw AppFailure.boundaryViolation(
                 message: 'invalid $name for int',
                 violations: const <FieldViolation>[],
@@ -73,9 +76,10 @@ Method _routeArgMethod() => Method(
             }
             return parsed;
           }
-          if (type == 'double') {
+          if (base == 'double') {
             final parsed = double.tryParse(value ?? '');
             if (parsed == null) {
+              if (isNullable) return null;
               throw AppFailure.boundaryViolation(
                 message: 'invalid $name for double',
                 violations: const <FieldViolation>[],
@@ -83,15 +87,16 @@ Method _routeArgMethod() => Method(
             }
             return parsed;
           }
-          if (type == 'bool') {
+          if (base == 'bool') {
             if (value == 'true') return true;
             if (value == 'false') return false;
+            if (isNullable) return null;
             throw AppFailure.boundaryViolation(
               message: 'invalid $name for bool',
               violations: const <FieldViolation>[],
             );
           }
-          return raw;
+          return isNullable ? null : raw;
         '''),
 );
 

@@ -67,4 +67,32 @@ void main() {
       );
     });
   });
+
+  group('RoutePluginSpecs — schema fromState keeps nullability (review #2391)', () {
+    test('a nullable scalar reaches _routeArg with its full nullable type and a null-guard', () {
+      const nullableRoute = RouteSpec(
+        className: 'SettingsView',
+        path: '/settings',
+        queryParameters: {'retry': 'int?', 'ratio': 'double?', 'flag': 'bool?'},
+      );
+
+      final emitted = RoutePlugin().emitRouteArgs(nullableRoute);
+
+      // The full type (nullable suffix intact) reaches _routeArg. Stripping it
+      // made an absent nullable throw into a NotFoundRoute redirect.
+      expect(
+        emitted,
+        contains("_routeArg(state.queryParameters['retry'], 'int?', 'retry')"),
+      );
+      expect(
+        emitted,
+        isNot(
+          contains("_routeArg(state.queryParameters['retry'], 'int', 'retry')"),
+        ),
+      );
+      // The emitted helper null-guards the nullable case instead of throwing.
+      expect(emitted, contains("type.endsWith('?')"));
+      expect(emitted, contains('if (isNullable) return null;'));
+    });
+  });
 }
