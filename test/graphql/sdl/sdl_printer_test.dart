@@ -322,10 +322,7 @@ void main() {
       final sdl = SdlPrinter(schema).printSchema();
       // The literal must escape the quote and the newline so it stays one
       // SDL line: "he said \"hi\"\nbye"
-      expect(
-        sdl,
-        contains('  note: String = "he said \\"hi\\"\\nbye"\n'),
-      );
+      expect(sdl, contains('  note: String = "he said \\"hi\\"\\nbye"\n'));
     },
   );
 }
