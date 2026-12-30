@@ -16,6 +16,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../plugins/federated/federated_plugin_spec.dart';
@@ -71,10 +72,12 @@ final class FederatedPluginAudit {
     }
     final directory = workspace.members[expected]!;
     final sources = _dartSources(p.join(directory, 'lib'));
-    final declaresToken = sources.any(
-      (source) =>
-          source.contains('verifyToken') || source.contains('ZfaPlatformPort'),
-    );
+    final declaresToken = sources.any((source) {
+      // Code, not prose: a comment or a message naming verifyToken must
+      // not satisfy the contract check (#2086).
+      final code = _code(source);
+      return code.contains('verifyToken') || code.contains('ZfaPlatformPort');
+    });
     if (!declaresToken) {
       out.add((
         path: _relative(workspace.root, p.join(directory, 'lib')),
@@ -186,7 +189,13 @@ final class FederatedPluginAudit {
         if (dependencies is! YamlMap) continue;
         for (final dependency in dependencies.entries) {
           final name = '${dependency.key}';
-          final constraint = '${dependency.value}';
+          // A hosted dependency is a map whose `version` holds the constraint;
+          // stringifying the map would hide the constraint behind the map
+          // (#2086).
+          final raw = dependency.value;
+          final constraint = raw is YamlMap
+              ? '${raw['version'] ?? ''}'
+              : '$raw';
           final v7 = name.startsWith('zuraffa') && _pinsMajor(constraint, 7);
           final v2 =
               (name == 'zorphy' || name == 'zorphy_annotation') &&
@@ -209,7 +218,7 @@ final class FederatedPluginAudit {
     if (directory == null) return;
     final sources = _dartSources(p.join(directory, 'lib'));
     final modules = sources
-        .where((source) => source.contains('extends ZfaModule'))
+        .where((source) => _code(source).contains('extends ZfaModule'))
         .toList();
     if (modules.isEmpty) {
       out.add((
@@ -226,12 +235,15 @@ final class FederatedPluginAudit {
       // to override or dispose (zuraffa_agent's package module registers
       // descriptors and reactions only, #1267).
       if (!_ownsPlatform(workspace, source)) continue;
-      if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(source)) {
+      // Code, not prose: a comment or a string naming stop()/dispose( must
+      // not satisfy the lifecycle checks (#2086).
+      final code = _code(source);
+      if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(code)) {
         out.add((
           path: _relative(workspace.root, p.join(directory, 'lib')),
           message: 'the ZfaModule does not override stop()',
         ));
-      } else if (!source.contains('dispose(')) {
+      } else if (!code.contains('dispose(')) {
         out.add((
           path: _relative(workspace.root, p.join(directory, 'lib')),
           message:
@@ -259,24 +271,38 @@ final class FederatedPluginAudit {
     final mutation = File(p.join(workflows, 'mutation.yml'));
     final mutationPath = _relative(workspace.root, mutation.path);
     final mutationExists = mutation.existsSync();
-    final mutationText = mutationExists ? mutation.readAsStringSync() : '';
     final mutationMissing = <String>[
       if (!mutationExists) '.github/workflows/mutation.yml',
-      if (mutationExists &&
-          !mutationText.contains(
-            'arrrrny/zuraffa_mutation_gate/.github/workflows/'
-            'reusable-mutation.yml@',
-          ))
-        'the reusable mutation caller',
-      if (mutationExists && !mutationText.contains('mode: diff')) 'mode: diff',
-      if (mutationExists &&
-          !RegExp(
-            r'arrrrny/zuraffa_mutation_gate/\.github/workflows/'
-            r'reusable-mutation\.yml@[0-9a-f]{40}$',
-            multiLine: true,
-          ).hasMatch(mutationText))
-        'a SHA-pinned mutation caller',
     ];
+    if (mutationExists) {
+      // Parsed, not regexed: a commented-out `# mode: diff` or a commented
+      // `# uses:` must not satisfy the mutation gate (#2086).
+      final mutationYaml = _parseYamlMapping(mutation.readAsStringSync());
+      if (mutationYaml == null) {
+        mutationMissing.addAll([
+          'the reusable mutation caller',
+          'mode: diff',
+          'a SHA-pinned mutation caller',
+        ]);
+      } else {
+        final mutationUses = _usesRefs(mutationYaml)
+            .where(
+              (u) => u.contains(
+                'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+                'reusable-mutation.yml@',
+              ),
+            )
+            .toList();
+        if (mutationUses.isEmpty) {
+          mutationMissing.add('the reusable mutation caller');
+        } else if (!mutationUses.every(
+          (u) => RegExp(r'@[0-9a-f]{40}$').hasMatch(u),
+        )) {
+          mutationMissing.add('a SHA-pinned mutation caller');
+        }
+        if (!_hasModeDiff(mutationYaml)) mutationMissing.add('mode: diff');
+      }
+    }
     if (mutationMissing.isNotEmpty) {
       out.add((
         path: mutationPath,
@@ -295,25 +321,42 @@ final class FederatedPluginAudit {
     }
   }
 
-  /// The pin, privilege and caller rules one `ci.yml` must satisfy.
+  /// The pin, privilege and caller rules one `ci.yml` must satisfy, read from
+  /// the parsed YAML so comments and `run:` echo strings cannot satisfy them
+  /// and inline comments after a SHA stay allowed (#2086).
   void _auditCiFile(
     String path,
     String text,
     List<FederatedPluginFinding> out,
   ) {
-    final missing = <String>[
-      if (!text.contains('permissions:')) 'a least-privilege permissions block',
-      if (!text.contains('contents: read')) 'contents: read',
-      if (!text.contains(
+    final ci = _parseYamlMapping(text);
+    if (ci == null) {
+      out.add((
+        path: path,
+        message:
+            'the launch CI is not hardened: '
+            '${p.basename(path)} does not parse as a YAML mapping',
+      ));
+      return;
+    }
+    final missing = <String>[];
+    final permissions = ci['permissions'];
+    if (permissions is! YamlMap) {
+      missing.add('a least-privilege permissions block');
+    } else if (permissions['contents'] != 'read') {
+      missing.add('contents: read');
+    }
+    final uses = _usesRefs(ci);
+    if (!uses.any(
+      (u) => u.contains(
         'arrrrny/zuraffa_ci/.github/workflows/'
         'reusable-federated-plugin.yml@',
-      ))
-        'the zuraffa_ci reusable workflow caller',
-    ];
-    final unpinned = RegExp(r'uses:\s*([^\s#]+)')
-        .allMatches(text)
-        .map((m) => m.group(1)!)
-        .where((action) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(action))
+      ),
+    )) {
+      missing.add('the zuraffa_ci reusable workflow caller');
+    }
+    final unpinned = uses
+        .where((u) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(u))
         .toList();
     if (unpinned.isNotEmpty) {
       missing.add('SHA-pinned Actions (unpinned: ${unpinned.join(', ')})');
@@ -324,6 +367,59 @@ final class FederatedPluginAudit {
         message: 'the launch CI is not hardened: missing ${missing.join('; ')}',
       ));
     }
+  }
+
+  /// Parses [text] as a workflow mapping, or `null` when it is not one or does
+  /// not parse — the caller then fails closed.
+  static YamlMap? _parseYamlMapping(String text) {
+    try {
+      final parsed = loadYaml(text);
+      return parsed is YamlMap ? parsed : null;
+    } on YamlException {
+      return null;
+    }
+  }
+
+  /// Every `uses:` reference under a parsed workflow [node], at any depth
+  /// (`jobs.*.uses` for reusable callers and `jobs.*.steps[].uses` for
+  /// actions). Comments are absent from the AST, so a commented-out `uses:`
+  /// never counts (#2086).
+  static List<String> _usesRefs(dynamic node) {
+    final refs = <String>[];
+    if (node is YamlMap) {
+      for (final entry in node.entries) {
+        if (entry.key == 'uses' && entry.value is String) {
+          refs.add(entry.value as String);
+        } else {
+          refs.addAll(_usesRefs(entry.value));
+        }
+      }
+    } else if (node is YamlList) {
+      for (final item in node) {
+        refs.addAll(_usesRefs(item));
+      }
+    }
+    return refs;
+  }
+
+  /// Whether the parsed workflow [node] sets `mode: diff` anywhere — the
+  /// mutation gate's diff-mode switch, read from the AST so a commented-out
+  /// `# mode: diff` does not satisfy it (#2086).
+  static bool _hasModeDiff(dynamic node) {
+    if (node is YamlMap) {
+      for (final entry in node.entries) {
+        final value = entry.value;
+        if (entry.key == 'mode' && value is String && value == 'diff') {
+          return true;
+        }
+        if (_hasModeDiff(value)) return true;
+      }
+    } else if (node is YamlList) {
+      for (final item in node) {
+        if (_hasModeDiff(item)) return true;
+      }
+    }
+    return false;
   }
 
   /// Whether [source] participates in the workspace's platform contract: it
@@ -422,10 +518,43 @@ final class FederatedPluginAudit {
     return chunks.join();
   }
 
-  /// Whether [constraint] pins major version [major].
+  /// Whether [constraint] allows any version of major [major]: a pin on the
+  /// major line (`^7.1.0`, `7.1.0`, `>=7.0.0`) or a range reaching it
+  /// (`>=6.0.0 <8.0.0`). Open ends and unions recurse on their parts;
+  /// unparseable constraints are not version pins.
   static bool _pinsMajor(String constraint, int major) {
-    final normalized = constraint.trim().replaceAll(RegExp(r'^[\^>=<\s]+'), '');
-    return normalized.startsWith('$major.');
+    final trimmed = constraint.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      return _allowsMajor(VersionConstraint.parse(trimmed), major);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Whether the parsed [constraint] includes a version whose major is
+  /// [major], walking ranges and unions so a caret above the line's first
+  /// version (`^7.1.0`) and a spanning range (`>=6.0.0 <8.0.0`) are both
+  /// caught, while an exclusive bound on the line (`<8.0.0` for v8) is not.
+  static bool _allowsMajor(VersionConstraint constraint, int major) {
+    if (constraint.isAny) return true;
+    if (constraint is VersionUnion) {
+      return constraint.ranges.any((range) => _allowsMajor(range, major));
+    }
+    if (constraint is! VersionRange) return false; // empty: allows nothing
+    final min = constraint.min;
+    final max = constraint.max;
+    if (min != null && min.major == major) return true;
+    if (max != null && max.major == major && constraint.includeMax) return true;
+    if (min != null && min.major > major) return false; // starts above the line
+    if (max != null && max.major < major) return false; // ends below the line
+    if (min == null || max == null) {
+      if (max != null && max.major == major && !constraint.includeMax) {
+        return min != null && (min.major < major || min < max);
+      }
+      return true; // an open end reaches the line
+    }
+    return min.major < major && max.major > major; // bounded span across it
   }
 
   /// The platform token in [member] (`share_android` → `android`), or `null`
