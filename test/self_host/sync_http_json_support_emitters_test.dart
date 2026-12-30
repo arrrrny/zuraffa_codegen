@@ -1,9 +1,328 @@
-import 'package:test/test.dart';
+import 'dart:io';
 
+import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_support_emitters.dart';
+import 'package:zuraffa_codegen/src/version.dart';
+
+import '../support/zuraffa_core_gate.dart';
+
+/// Runs [suite] in a throwaway package holding the CURRENTLY EMITTED
+/// HTTP-JSON transport, so the emitted bytes are executed rather than only
+/// asserted. The package resolves the transport's dependencies
+/// (zuraffa_core, http, zorphy, zorphy_annotation) from this checkout's pub
+/// cache — the versions the repo compiles against — and runs [suite] with
+/// `dart test`. Returns the child process result; the caller fails on a
+/// non-zero exit quoting the child output.
+///
+/// This is the bug-mode reproduction for #2039: a fragment assertion pins the
+/// emitted text, but only this executes the emitted `_statusFailure`/`_send`
+/// against real status codes.
+Future<ProcessResult> _runEmittedSuite(String fileName, String suite) async {
+  final coreRoot = resolvedPackageRoot('zuraffa_core');
+  final httpRoot = resolvedPackageRoot('http');
+  final zorphyRoot = resolvedPackageRoot('zorphy');
+  final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
+  if (coreRoot == null ||
+      httpRoot == null ||
+      zorphyRoot == null ||
+      zorphyAnnotationRoot == null) {
+    fail(
+      'could not resolve zuraffa_core/http/zorphy/zorphy_annotation from '
+      '.dart_tool/package_config.json — the behavioral gate needs all four',
+    );
+  }
+
+  final temp = await Directory.systemTemp.createTemp('zcg_2039_');
+  addTearDown(() => temp.delete(recursive: true));
+
+  // The emitted transport imports the capability axis' clock provider
+  // relatively (#1179), so the throwaway package carries it at that path.
+  final library = CodeBuilderFactory.emit(SyncFactory().httpJsonLibrary());
+  final clockOps = const CapabilityFactory().emit(
+    coreVersion: '8.0.0-dev.70',
+    providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+  );
+  Future<void> write(String relative, String content) async {
+    final file = File('${temp.path}/$relative');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content);
+  }
+
+  await write('pubspec.yaml', '''
+name: l3_sync_behavior
+publish_to: none
+environment:
+  sdk: $emittedSdkConstraint
+dependencies:
+  zuraffa_core: any
+  zorphy_annotation: any
+  http: any
+  test: any
+dependency_overrides:
+  zuraffa_core:
+    path: ${coreRoot.path}
+  http:
+    path: ${httpRoot.path}
+  zorphy:
+    path: ${zorphyRoot.path}
+  zorphy_annotation:
+    path: ${zorphyAnnotationRoot.path}
+''');
+  await write('lib/src/sync/http_json_sync_transport.dart', library);
+  for (final op in clockOps) {
+    await write(op.path, op.content!);
+  }
+  await write('test/$fileName', suite);
+
+  final pubCache = Platform.environment['PUB_CACHE'];
+  final env = <String, String>{
+    if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+  };
+  final get = await Process.run(
+    Platform.resolvedExecutable,
+    const <String>['pub', 'get'],
+    workingDirectory: temp.path,
+    environment: env,
+  );
+  if (get.exitCode != 0) {
+    fail(
+      'dart pub get failed in the throwaway package:\n'
+      '${get.stdout}\n${get.stderr}',
+    );
+  }
+  return Process.run(
+    Platform.resolvedExecutable,
+    <String>['test', 'test/$fileName'],
+    workingDirectory: temp.path,
+    environment: env,
+  );
+}
+
+/// The #2039 redirect reproduction, executed: the emitted transport is pointed
+/// at a client that answers 302/307 without following (the credential-bearing
+/// shape, where the transport sets `followRedirects = false`). Pre-fix both
+/// come back as a retryable `NetworkFailure`; the fix must return
+/// `UnexpectedFailure` with code `sync.transport.redirect`.
+const String _redirectSuite = r'''
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:l3_sync_behavior/src/sync/http_json_sync_transport.dart';
+
+final class Doc implements ZorphyEntityBase<String> {
+  const Doc({required this.id});
+  final String id;
+  @override
+  bool operator ==(Object other) => other is Doc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'Doc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+}
+
+final class DocPatch implements ZorphyPatch<Doc> {
+  const DocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  @override
+  Doc apply(Doc target) => Doc(id: changes['id'] as String? ?? target.id);
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => this;
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+/// Answers the given status without following, so a 3xx the transport chose
+/// not to follow reaches `_statusFailure` as a 3xx.
+final class StaticStatusClient extends http.BaseClient {
+  StaticStatusClient(this.status);
+  final int status;
+  final List<String> authorizations = <String>[];
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    authorizations.add(request.headers['authorization'] ?? '');
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode('{"cursor": null, "entries": []}')),
+      status,
+      headers: const <String, String>{'location': '/elsewhere'},
+      request: request,
+    );
+  }
+  @override
+  void close() {}
+}
+
+HttpJsonSyncTransport<Doc, String> _transport(http.Client client) =>
+    HttpJsonSyncTransport<Doc, String>(
+      Uri.parse('https://example.test'),
+      '/items',
+      client: client,
+      authorize: () async => 'credential',
+      encodeKey: (key) => key,
+      encodePatch: (patch) => patch.toWire(),
+      decodePatch: (json) => DocPatch(Map<String, Object?>.from(json as Map)),
+    );
+
+void _expectRedirect(Result<ZfaSyncPull<Doc, String>, AppFailure> result) {
+  final failure = result.errorOrNull;
+  expect(failure, isNotNull, reason: 'a 3xx must be a typed failure, not a throw');
+  expect(failure!.code, 'sync.transport.redirect');
+  expect(
+    failure,
+    isNot(isA<NetworkFailure>()),
+    reason: 'a redirect is not retryable, so it must not be a NetworkFailure',
+  );
+}
+
+void main() {
+test('a 302 answers sync.transport.redirect, never a network failure',
+    () async {
+  final transport = _transport(StaticStatusClient(302));
+  _expectRedirect(await transport.remotePatches());
+});
+
+test('a 307 answers sync.transport.redirect, never a network failure',
+    () async {
+  final transport = _transport(StaticStatusClient(307));
+  _expectRedirect(await transport.remotePatches());
+});
+}
+''';
+
+/// The #2039 401 reproduction, executed: the first pull is answered 401 with
+/// the expired token, the retry with the refreshed token must succeed, and
+/// `onUnauthorized` must fire exactly once BETWEEN the first 401 and that
+/// retry — the signal a caching token provider needs to drop the expired
+/// token. Pre-fix the transport has no such hook, so this does not compile.
+const String _unauthorizedSuite = r'''
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:l3_sync_behavior/src/sync/http_json_sync_transport.dart';
+
+final class Doc implements ZorphyEntityBase<String> {
+  const Doc({required this.id});
+  final String id;
+  @override
+  bool operator ==(Object other) => other is Doc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'Doc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+}
+
+final class DocPatch implements ZorphyPatch<Doc> {
+  const DocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  @override
+  Doc apply(Doc target) => Doc(id: changes['id'] as String? ?? target.id);
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => this;
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+/// 401 on the first pull, then a clean empty pull; records every
+/// authorization header in call order so the retry's token is visible.
+final class FlakyClient extends http.BaseClient {
+  FlakyClient(this.log);
+  final List<String> log;
+  int _calls = 0;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final auth = request.headers['authorization'] ?? '';
+    log.add('request:${_calls + 1}:$auth');
+    _calls++;
+    if (_calls == 1) {
+      return http.StreamedResponse(
+        Stream<List<int>>.value(utf8.encode('{}')),
+        401,
+        request: request,
+      );
+    }
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode('{"cursor": null, "entries": []}')),
+      200,
+      request: request,
+    );
+  }
+  @override
+  void close() {}
+}
+
+void main() {
+test('onUnauthorized fires once between the 401 and the retry authorize',
+    () async {
+  final log = <String>[];
+  var calls = 0;
+  final transport = HttpJsonSyncTransport<Doc, String>(
+    Uri.parse('https://example.test'),
+    '/items',
+    client: FlakyClient(log),
+    authorize: () async {
+      calls++;
+      final token = calls == 1 ? 'expired' : 'fresh';
+      log.add('authorize:$token');
+      return token;
+    },
+    onUnauthorized: () async => log.add('onUnauthorized'),
+    encodeKey: (key) => key,
+    encodePatch: (patch) => patch.toWire(),
+    decodePatch: (json) => DocPatch(Map<String, Object?>.from(json as Map)),
+  );
+
+  final result = await transport.remotePatches();
+
+  expect(
+    result.isOk,
+    isTrue,
+    reason: 'the retry with the refreshed token succeeds',
+  );
+  expect(
+    log,
+    <String>[
+      'authorize:expired',
+      'request:1:Bearer expired',
+      'onUnauthorized',
+      'authorize:fresh',
+      'request:2:Bearer fresh',
+    ],
+    reason: 'onUnauthorized runs exactly once, between the 401 and the retry',
+  );
+});
+}
+''';
 
 /// Pairing test for [SyncHttpJsonSupportEmitters] (AGENTS.md rule 11): the
 /// extension holds the transport's private helpers, and the module must render
@@ -115,4 +434,88 @@ void main() {
       );
     }
   });
+
+  // #2039: a 3xx must be mapped explicitly, before the final network fallback,
+  // so a redirect is never retried as a transient network error.
+  test('the status mapping turns a redirect into a non-retryable failure', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('if (status >= 300 && status < 400) {'));
+    expect(body, contains('sync endpoint redirected'));
+    expect(body, contains("code: 'sync.transport.redirect',"));
+
+    final redirect = body.indexOf("code: 'sync.transport.redirect',");
+    final network = body.indexOf('return AppFailure.network(');
+    expect(redirect, isNonNegative);
+    expect(
+      redirect,
+      lessThan(network),
+      reason: 'the redirect mapping must precede the final network fallback',
+    );
+  });
+
+  // #2039: the emitted _send must run onUnauthorized between the first 401
+  // response and the retry attempt, so a caching token provider can drop the
+  // expired token before authorize() is called again.
+  test('the 401 retry runs onUnauthorized before re-authorizing', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    final callback = body.indexOf('await _onUnauthorized?.call();');
+    final firstAttempt = body.indexOf('attempt().timeout(_timeout)');
+    final retry = body.indexOf('attempt().timeout(_timeout)', firstAttempt + 1);
+
+    expect(
+      callback,
+      isNonNegative,
+      reason: 'the emitted _send must call onUnauthorized on a 401',
+    );
+    expect(firstAttempt, isNonNegative);
+    expect(retry, greaterThan(firstAttempt));
+    expect(
+      callback,
+      greaterThan(firstAttempt),
+      reason: 'onUnauthorized runs after the first 401 response',
+    );
+    expect(
+      callback,
+      lessThan(retry),
+      reason: 'onUnauthorized runs before the retry authorize()',
+    );
+  });
+
+  // #2039 bug reproduction, executed against the emitted transport: a 302/307
+  // must be a non-retryable sync.transport.redirect, never AppFailure.network.
+  test(
+    'a 302/307 answers sync.transport.redirect, never a network failure',
+    () async {
+      final result = await _runEmittedSuite(
+        'redirect_test.dart',
+        _redirectSuite,
+      );
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'the emitted transport must map 302/307 to '
+            'sync.transport.redirect\n${result.stdout}\n${result.stderr}',
+      );
+    },
+  );
+
+  // #2039 401 reproduction, executed: onUnauthorized fires exactly once
+  // between the first 401 and the retry authorize() call.
+  test(
+    'onUnauthorized fires once between the 401 and the retry authorize',
+    () async {
+      final result = await _runEmittedSuite(
+        'unauthorized_test.dart',
+        _unauthorizedSuite,
+      );
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'onUnauthorized must run once before the retry authorize\n'
+            '${result.stdout}\n${result.stderr}',
+      );
+    },
+  );
 }

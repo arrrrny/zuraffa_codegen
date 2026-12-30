@@ -117,6 +117,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
               Parameter(
                 (p) => p
+                  ..name = 'onUnauthorized'
+                  ..named = true
+                  ..type = refer('Future<void> Function()?'),
+              ),
+              Parameter(
+                (p) => p
                   ..name = 'encodeKey'
                   ..named = true
                   ..required = true
@@ -145,6 +151,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_timeout = timeout'),
               Code('_clock = clock ?? const SystemClockProvider()'),
               Code('_authorize = authorize'),
+              Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
@@ -193,6 +200,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..name = '_authorize'
             ..modifier = FieldModifier.final$
             ..type = refer('Future<String?> Function()?'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_onUnauthorized'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Future<void> Function()?'),
         ),
         Field(
           (f) => f
