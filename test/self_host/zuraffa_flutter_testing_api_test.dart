@@ -44,7 +44,6 @@ void main() {
       expect(api, contains('ZfaE2eNode.fromWire('));
       expect(api, contains('ZorphyWireMode.strict'));
       expect(api, contains('toWire()'));
-      expect(api, isNot(contains('_sameZfaE2eNode')));
       expect(api, isNot(contains('_signature')));
       expect(api, isNot(contains('double _number(')));
     });
@@ -72,10 +71,13 @@ void main() {
       expect(api, contains('encodeNode(child)'));
     });
 
-    test('treeDiffBetween uses generated equality (no _sameZfaE2eNode)', () {
+    test('treeDiffBetween uses structural node equality (issue 2121)', () {
       expect(api, contains('treeDiffBetween'));
-      expect(api, contains('previous != entry.value'));
-      expect(api, isNot(contains('_sameZfaE2eNode')));
+      expect(api, contains('!_sameZfaE2eNode(previous, entry.value)'));
+      // The old bare generated `==` comparison is gone from the computation.
+      expect(api, isNot(contains('previous != entry.value')));
+      expect(api, contains('static bool _sameZfaE2eNode('));
+      expect(api, contains('static bool _sameZfaE2eValue('));
       expect(api, isNot(contains('_signature')));
     });
 
@@ -88,9 +90,9 @@ void main() {
   });
 
   group('ZfaE2eTreeDiff (source)', () {
-    test('classifies added, removed and changed contract ids via generated ==', () {
+    test('classifies added, removed and changed contract ids via structural equality (issue 2121)', () {
       expect(api, contains('treeDiffBetween'));
-      expect(api, contains('if (previous != null && previous != entry.value)'));
+      expect(api, contains('!_sameZfaE2eNode(previous, entry.value)'));
       expect(api, isNot(contains('factory ZfaE2eTreeDiff.between(')));
       // The delimiter-collision case must read as a change via field equality.
       expect(api, isNot(contains("'_signature'")));

@@ -175,7 +175,7 @@ void main() {
   if (!primitivesOk) _fails++;
   print('${primitivesOk ? "SAME" : "DIFF"}  treeDiff equal primitive value -> no changed ${diffPrimitives.changed}');
 
-  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE / TREEDIFF CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
+  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
   if (_fails != 0) exit(1);
 }
 ''';
@@ -379,7 +379,7 @@ void main() {
     );
     expect(
       probe.out,
-      contains('ALL BYTE-COMPAT / LENIENT-DECODE / TREEDIFF CHECKS PASSED'),
+      contains('ALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED'),
     );
     expect(probe.out, isNot(contains('DIFF')));
   }, timeout: const Timeout(Duration(minutes: 10)));
