@@ -548,13 +548,13 @@ class OrderClient { const OrderClient(); }
       // the 7.x zuraffa at the root still trips ZFA017 — the old reader read
       // only the member's own config and found nothing.
       appWith({
-        'pubspec.yaml': 'name: workspace_root\nworkspace:\n  - packages/member\n',
+        'pubspec.yaml':
+            'name: workspace_root\nworkspace:\n  - packages/member\n',
         '.dart_tool/package_config.json': _packageConfig(<String, Object?>{
           'zuraffa': '7.4.0',
         }),
         'packages/zuraffa/pubspec.yaml': 'name: zuraffa\nversion: 7.4.0\n',
-        'packages/member/pubspec.yaml':
-            'name: member\nresolution: workspace\n',
+        'packages/member/pubspec.yaml': 'name: member\nresolution: workspace\n',
         'packages/member/lib/src/data/order_client.dart': '''
 import 'package:zuraffa/zuraffa.dart';
 
