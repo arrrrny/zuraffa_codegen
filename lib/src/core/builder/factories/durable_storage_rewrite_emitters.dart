@@ -44,7 +44,6 @@ try {
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
-_requireOpen();
 _requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
@@ -204,6 +203,7 @@ if (discardedTornTail) await _rewrite();
   /// failure means corruption or wire-schema drift, and opening must surface
   /// it instead of quietly losing the record.
   String _sqliteReplayBody() => r'''
+// _sqliteReplayBody — replay committed rows via _apply with replay ops only.
 final skipped = <String>[];
 for (final row in _db.select(
   'SELECT id, wire FROM durable_tasks ORDER BY rowid',
@@ -361,9 +361,9 @@ try {
   /// rewrite stays correct even when it runs inside a transaction the caller
   /// opened (a plain `BEGIN` there throws `cannot start a transaction within a
   /// transaction`). The caller-transaction precondition itself is enforced by
-  /// [_requireAutocommit] at every mutation.
+  /// [_requireAutocommit] at every mutation. The close-guard is `_serialized`'s
+  /// `_closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
   String _sqliteRewriteBody() => r'''
-_requireOpen();
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
 try {
