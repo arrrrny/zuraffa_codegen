@@ -14,11 +14,7 @@
 /// with a `--> fix:` line.
 library;
 
-import 'dart:io';
-
-import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
-import 'package:yaml/yaml.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package_config_reader.dart';
@@ -263,16 +259,14 @@ final class SkewContract {
   }
 
   /// The declared `surface_floor:` from a package's pubspec, or null.
+  ///
+  /// Reuses the guarded [ZfaPubspec] reader (issue #2040): CRLF-normalized and
+  /// YAML-error-guarded, so an absent or unparseable floor yields null (the
+  /// layer is then checked without a floor) instead of a raw exception.
   Version? _surfaceFloor(String packageName) {
     final entry = _resolvedRoots[packageName];
     if (entry == null) return null;
-    final pubspec = File(p.join(entry, 'pubspec.yaml'));
-    if (!pubspec.existsSync()) return null;
-    final decoded = loadYaml(pubspec.readAsStringSync());
-    if (decoded is! YamlMap) return null;
-    final raw = decoded['surface_floor'];
-    if (raw is! String) return null;
-    return Version.parse(raw);
+    return ZfaPubspec.load(entry).surfaceFloor;
   }
 
   /// The package name -> resolved root, populated by [_resolvePackages].
