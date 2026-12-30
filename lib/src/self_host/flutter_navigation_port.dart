@@ -172,6 +172,17 @@ List<Method> navigationPortMethods() {
       ],
       override: true,
       body: const Code(
+        "if (windowId != 'main' || tabId != null || profileId != null) {\n"
+        '  return Future<Result<void, AppFailure>>.value(\n'
+        '    Result<void, AppFailure>.err(\n'
+        '      AppFailure.policyDenied(\n'
+        '        message:\n'
+        "            'single-window ZfaRouterDelegate cannot scope navigation to '\n"
+        "            'windowId=\$windowId, tabId=\$tabId, profileId=\$profileId',\n"
+        '      ),\n'
+        '    ),\n'
+        '  );\n'
+        '}\n'
         'return goNamed(\n'
         '  name,\n'
         '  pathParameters: pathParameters,\n'
