@@ -333,6 +333,51 @@ void main() {
         reason: 'a mid-batch write failure restores the prior tree',
       );
     });
+
+    test(
+      'a failed rollback restore is named in the commit diagnostics',
+      () async {
+        final fs = _MemoryFileSystem()
+          ..files['lib/a.dart'] = 'void a() {}\n'
+          ..files['lib/b.dart'] = 'void b() {}\n'
+          ..failWriteOn = 'lib/c.dart'
+          ..failRestoreOn = 'lib/a.dart';
+        final pipeline = PreCommitPipeline(
+          archetypeValidator: _AcceptingArchetypeValidator(),
+        );
+        final outcome = await pipeline.run(
+          plan: PlanBatch(
+            pluginLabel: 'entity',
+            operations: [
+              PlannedFile(
+                path: 'lib/a.dart',
+                content: 'void a() { final x = 1; }\n',
+              ),
+              PlannedFile(
+                path: 'lib/b.dart',
+                content: 'void b() { final y = 2; }\n',
+              ),
+              PlannedFile(path: 'lib/c.dart', content: 'void c() {}\n'),
+            ],
+          ),
+          fileSystem: fs,
+        );
+        expect(outcome.success, isFalse);
+        expect(outcome.gate, 'commit');
+        expect(
+          outcome.diagnostics.any(
+            (d) => d.contains('rollback failed for lib/a.dart'),
+          ),
+          isTrue,
+          reason: 'the failed restore is reported, not swallowed',
+        );
+        expect(
+          fs.files['lib/b.dart'],
+          'void b() {}\n',
+          reason: 'the restorable file was rolled back',
+        );
+      },
+    );
   });
 }
 
@@ -343,13 +388,23 @@ class _MemoryFileSystem implements PipelineFileSystem {
   /// When set, [write] throws for this path, simulating a mid-batch I/O error.
   String? failWriteOn;
 
+  /// When set, the rollback write to this path throws after the batch already
+  /// failed, simulating a restore that cannot un-write the file.
+  String? failRestoreOn;
+
+  bool _batchFailed = false;
+
   @override
   Future<String?> read(String path) async => files[path];
 
   @override
   Future<void> write(String path, String content) async {
     if (path == failWriteOn) {
+      _batchFailed = true;
       throw StateError('simulated write failure for $path');
+    }
+    if (_batchFailed && path == failRestoreOn) {
+      throw StateError('simulated rollback failure for $path');
     }
     files[path] = content;
   }

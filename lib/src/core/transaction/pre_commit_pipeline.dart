@@ -248,20 +248,28 @@ class PreCommitPipeline {
         applied.add(file);
       }
     } on Object catch (error) {
+      final rollbackErrors = <String>[];
       for (final file in applied.reversed) {
         final prior = priorContent[file.path];
         if (prior == null) continue;
         try {
           await fileSystem.write(file.path, prior);
-        } on Object {
+        } on Object catch (rollbackError) {
           // A rollback that itself fails cannot un-write the file; the batch
-          // error below is the report the caller acts on.
+          // error below is the report the caller acts on, and the failed
+          // restore is named in the diagnostics so it is not silent.
+          rollbackErrors.add(
+            'rollback failed for ${file.path}: $rollbackError',
+          );
         }
       }
       return PipelineOutcome(
         success: false,
         gate: 'commit',
-        diagnostics: ['commit failed after ${applied.length} file(s): $error'],
+        diagnostics: [
+          'commit failed after ${applied.length} file(s): $error',
+          ...rollbackErrors,
+        ],
       );
     }
 
