@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
@@ -424,6 +425,75 @@ class Codec {
       );
 
       expect(nodes.single.origin, 'lib/tasks/refresh.dart');
+    });
+  });
+
+  group('AstScanner #2288 gaps', () {
+    const scanner = AstScanner();
+
+    test('recognizes a prefixed annotation identically to an unprefixed one',
+        () {
+      const source = '''
+import 'package:zuraffa/zuraffa.dart' as zfa;
+
+@zfa.ZfaRoute(path: '/orders')
+class OrdersController {}
+''';
+
+      final nodes = scanner.scan(source);
+
+      expect(nodes, hasLength(1));
+      expect(nodes.single.hasAnnotation('ZfaRoute'), isTrue);
+      expect(nodes.single.annotation('ZfaRoute')!.arguments['path'], '/orders');
+    });
+
+    test('decodes a negative numeric literal and a prefixed identifier argument',
+        () {
+      const source = '''
+@ZfaRoute(offset: -1, rate: -0.5, lifetime: Duration.zero)
+class B {}
+''';
+
+      final args = scanner.scan(source).single.annotation('ZfaRoute')!
+          .arguments;
+
+      expect(args['offset'], -1);
+      expect(args['rate'], -0.5);
+      expect(args['lifetime'], const DecoratorIdentifier('Duration.zero'));
+    });
+
+    test('keeps multiple positional arguments from overwriting each other', () {
+      const source = '''
+@Repository(1, 2, 3)
+class Repo {}
+''';
+
+      final args = scanner.scan(source).single.annotation('Repository')!
+          .arguments;
+
+      expect(args.values.whereType<int>().toList(), [1, 2, 3]);
+    });
+
+    test('keeps multiple positional arguments of a nested invocation', () {
+      const source = '''
+@ZfaRoute(window: Duration(1, 2))
+class B {}
+''';
+
+      final args = scanner.scan(source).single.annotation('ZfaRoute')!
+          .arguments;
+      final window = args['window']! as DecoratorInvocation;
+
+      expect(window.arguments.values.whereType<int>().toList(), [1, 2]);
+    });
+
+    test('diagnoses a DDA-annotated enum instead of silently skipping it', () {
+      const source = '''
+@ZfaRoute(path: '/x')
+enum E { a }
+''';
+
+      expect(() => scanner.scan(source), throwsA(isA<ZfaMisuseError>()));
     });
   });
 }
