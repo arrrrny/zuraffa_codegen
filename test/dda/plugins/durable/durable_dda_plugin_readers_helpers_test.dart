@@ -324,4 +324,37 @@ class BadChildMap2 {
       );
     });
   });
+
+  group('idempotencyKey whitespace (_validateIdempotencyKey)', () {
+    test('refuses a whitespace-only idempotencyKey', () {
+      // A template that trims to empty is blank, not a valid expression:
+      // it must be refused like the empty string, not silently accepted
+      // (issue #2056).
+      const source = '''
+@ZfaDurableTask(name: 'CommitBatch', identity: [#batchId])
+class CommitBatch {
+  @ZfaPhase(
+    name: 'commit',
+    idempotent: true,
+    idempotencyKey: "   ",
+  )
+  Future<Result<CommitReceipt, AppFailure>> commit(
+    CommitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('idempotencyKey'),
+          ),
+        ),
+        reason: 'a whitespace-only idempotencyKey is blank and must be refused',
+      );
+    });
+  });
 }

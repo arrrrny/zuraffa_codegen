@@ -352,6 +352,15 @@ class DurableDdaPlugin extends DdaPlugin {
             'top-level generic function',
       );
     }
+    if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
+      throw ZfaMisuseError(
+        'durable task "$task" declares phaseWrapper: "$name", which is not a '
+        'valid public function name',
+        fixHint:
+            'name a public generic function in the annotated library, e.g. '
+            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+      );
+    }
     return name;
   }
 
@@ -380,16 +389,67 @@ class DurableDdaPlugin extends DdaPlugin {
   ) {
     final wrapper = _wrapperName(taskName, methodName)!;
     final params = method.parameters;
-    final String signature;
     if (params.isEmpty) {
-      signature = '$taskName instance';
-    } else {
-      final rendered = params.map((p) => '${p.type} ${p.name}').join(', ');
-      signature = '$taskName instance, $rendered';
+      return '${method.returnType} $wrapper($taskName instance) => '
+          'instance.$methodName();';
     }
-    final args = params.map((p) => p.name).join(', ');
-    return '${method.returnType} $wrapper($signature) => '
-        'instance.$methodName($args);';
+    final requiredPositional = <DecoratorParameter>[];
+    final optionalPositional = <DecoratorParameter>[];
+    final requiredNamed = <DecoratorParameter>[];
+    final optionalNamed = <DecoratorParameter>[];
+    for (final p in params) {
+      if (p.isNamed) {
+        (p.isOptional ? optionalNamed : requiredNamed).add(p);
+      } else if (p.isOptional) {
+        optionalPositional.add(p);
+      } else {
+        requiredPositional.add(p);
+      }
+    }
+    // Defaults travel on the scanner's parallel list, index-aligned with
+    // [params]; parameter names are unique within a method, so keying by name
+    // lets the renderer append the default the analyzer read from source.
+    final defaults = <String, String>{};
+    for (var index = 0; index < params.length; index++) {
+      final defaultText = index < method.parameterDefaults.length
+          ? method.parameterDefaults[index]
+          : null;
+      if (defaultText != null && defaultText.isNotEmpty) {
+        defaults[params[index].name] = defaultText;
+      }
+    }
+
+    String render(DecoratorParameter p, {bool required = false}) {
+      final defaultText = defaults[p.name];
+      final suffix = defaultText != null ? ' = $defaultText' : '';
+      return '${required ? 'required ' : ''}${p.type} ${p.name}$suffix';
+    }
+
+    final positional = <String>[
+      ...requiredPositional.map((p) => render(p)),
+      if (optionalPositional.isNotEmpty)
+        '[${optionalPositional.map((p) => render(p)).join(', ')}]',
+    ];
+    // ONE named group: Dart allows a single named parameter list, so required
+    // and optional named params share one brace group, required first then
+    // optional (review #2255, finding 1 — the old emitter emitted two groups
+    // and the output did not parse).
+    final namedParams = <String>[
+      ...requiredNamed.map((p) => render(p, required: true)),
+      ...optionalNamed.map((p) => render(p)),
+    ];
+    final named = <String>[
+      if (namedParams.isNotEmpty) '{${namedParams.join(', ')}}',
+    ];
+    final rendered = [...positional, ...named].join(', ');
+    final forwarded = <String>[
+      ...requiredPositional.map((p) => p.name),
+      ...optionalPositional.map((p) => p.name),
+      ...requiredNamed.map((p) => '${p.name}: ${p.name}'),
+      ...optionalNamed.map((p) => '${p.name}: ${p.name}'),
+    ].join(', ');
+    return '${method.returnType} $wrapper($taskName instance, $rendered) => '
+        'instance.$methodName($forwarded);';
   }
 
   /// Companion operation: append the same-library wrappers for this
@@ -434,8 +494,15 @@ class DurableDdaPlugin extends DdaPlugin {
     }
     if (missing.isEmpty) return const <FileOperation>[];
     final existing = fileSystem!.readSync(origin);
+    // Idempotent by declared name, not substring: a mention of the wrapper
+    // inside `zfaPrivateTask_fetchAll` or a comment must not suppress its
+    // declaration (issue #2056).
+    final declared = <String>{
+      for (final declaration in FileParser.parseString(existing).declarations)
+        if (declaration is FunctionDeclaration) declaration.name.lexeme,
+    };
     final toAppend = missing
-        .where((entry) => !existing.contains(entry.key))
+        .where((entry) => !declared.contains(entry.key))
         .map((entry) => entry.value)
         .join('\n\n');
     if (toAppend.isEmpty) return const <FileOperation>[];

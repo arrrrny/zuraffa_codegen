@@ -15,10 +15,16 @@ const Set<String> _idempotencyKeyScope = <String>{'stepInput', 'runtime'};
 /// fail there as an opaque compile error instead of a [ZfaMisuseError].
 void _validateIdempotencyKey(String template, {required String phase}) {
   final trimmed = template.trim();
-  if (trimmed.isEmpty) return;
   const fixHint =
       'pass one expression over the phase scope, e.g. '
       '"runtime.idempotencyKey(\'commit\')" or "stepInput.<field>"';
+  if (trimmed.isEmpty) {
+    throw ZfaMisuseError(
+      'durable phase "$phase" declares idempotencyKey: "$trimmed", which is '
+      'empty',
+      fixHint: fixHint,
+    );
+  }
   final CompilationUnit unit;
   try {
     unit = FileParser.parseStrict('final _zfaKey = $trimmed;');

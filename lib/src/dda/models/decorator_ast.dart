@@ -179,6 +179,7 @@ class DecoratorMethod {
     required this.name,
     required this.returnType,
     this.parameters = const [],
+    this.parameterDefaults = const <String?>[],
     this.annotations = const [],
     this.isStatic = false,
   });
@@ -192,6 +193,12 @@ class DecoratorMethod {
 
   /// Its parameters, in source order.
   final List<DecoratorParameter> parameters;
+
+  /// Per-parameter default values, index-aligned with [parameters]: the
+  /// analyzer's default expression as source text, or null when the parameter
+  /// has none. The private-method wrapper renders these so a defaulted optional
+  /// is not dropped from the emitted signature (review #2255, finding 2).
+  final List<String?> parameterDefaults;
 
   /// The decorators on this method, in source order.
   final List<DecoratorAnnotation> annotations;

@@ -472,7 +472,7 @@ class TypeImportResolver {
 }
 
 /// The public name a codec string may spell: a simple identifier.
-final RegExp codecFunctionName = RegExp(r'^[A-Za-z$][A-Za-z0-9$]*$');
+final RegExp codecFunctionName = RegExp(r'^[A-Za-z$][A-Za-z0-9_$]*$');
 
 /// The library a named top-level codec function is called from, or null when
 /// the node carries no origin (an in-memory scan) or when [fileSystem] is

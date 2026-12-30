@@ -2451,4 +2451,227 @@ class Bad {
       );
     });
   });
+
+  group('companionOperations declared-name check', () {
+    test('appends the wrapper when a longer name or a comment mentions it', () {
+      // `zfaPrivateTask_fetchAll` and a comment mentioning
+      // `zfaPrivateTask_fetch` must not suppress the `zfaPrivateTask_fetch`
+      // wrapper (issue #2056): the check is a declared-name check, not a
+      // substring match.
+      const source = '''
+String zfaPrivateTask_fetchAll(String input) => input;
+// zfaPrivateTask_fetch is the per-item wrapper
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('zfaPrivateTask_fetch('));
+      expect(ops.single.content, contains('instance._fetch('));
+    });
+
+    test('does not append a wrapper that is already declared', () {
+      // Idempotency: a wrapper genuinely declared as a top-level function is
+      // not appended again (issue #2056 keeps the declared-name check, so
+      // real declarations still suppress duplicates).
+      const source = '''
+String zfaPrivateTask_fetch(String input) => input;
+
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, isEmpty);
+    });
+  });
+
+  group('_wrapperSource parameter fidelity', () {
+    test('wraps private compensate methods with named and optional parameters faithfully', () {
+      // The wrapper mirrors each private method's signature and forwards named
+      // args by name; the old all-positional emitter broke this (issue #2056).
+      // Dart forbids mixing optional positional and named in one parameter
+      // list, so each shape gets its own private compensate method.
+      const source = '''
+@ZfaDurableTask(name: 'NamedTask', identity: [#id])
+class NamedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoNamed)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'done', compensate: #_undoOptional)
+  Future<Result<String, AppFailure>> done(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoNamed(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, int? backoff},
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoOptional(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    [int? attempts],
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('{required String reason'));
+      expect(ops.single.content, contains('int? backoff'));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('backoff: backoff'));
+      expect(ops.single.content, contains('[int? attempts]'));
+      expect(ops.single.content, contains('instance._undoOptional('));
+      expect(ops.single.content, contains('instance._undoNamed('));
+      // ONE named group, required first — not two brace groups. The emitter
+      // used to emit `{required String reason}, {int? backoff}`; Dart allows
+      // a single named group, so that output did not parse (review #2255,
+      // finding 1).
+      expect(
+        ops.single.content,
+        contains('{required String reason, int? backoff}'),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+    });
+
+    test('renders defaulted optionals inside one named group (review #2255 '
+        'finding 2)', () {
+      // A private compensate with a non-nullable optional default and a
+      // nullable optional default: the emitter must render every default and
+      // keep ONE named group (required first). Before the fix it emitted two
+      // brace groups and dropped every default, so the wrapper was invalid
+      // Dart (`missing_default_value_for_parameter` / silently lost default).
+      const source = '''
+@ZfaDurableTask(name: 'DefaultedTask', identity: [#id])
+class DefaultedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoDefaulted)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoDefaulted(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, String mode = 'safe', int? retries = 3},
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(
+        ops.single.content,
+        contains(
+          "{required String reason, String mode = 'safe', int? retries = 3}",
+        ),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('mode: mode'));
+      expect(ops.single.content, contains('retries: retries'));
+    });
+  });
+
+  group('_readPhaseWrapper validation', () {
+    test(
+      'refuses a reserved word and an invalid identifier as phaseWrapper',
+      () {
+        for (final value in <String>["'class'", "'1bad'"]) {
+          final source =
+              '''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: $value)
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+          expect(
+            () => emit(source),
+            throwsA(
+              isA<ZfaMisuseError>().having(
+                (error) => error.message,
+                'message',
+                contains('phaseWrapper'),
+              ),
+            ),
+            reason: '$value must be refused as a phaseWrapper',
+          );
+        }
+      },
+    );
+
+    test('still refuses a private phaseWrapper and accepts a public one', () {
+      expect(
+        () => emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: '_hidden')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: 'trackPhase')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        contains('trackPhase'),
+      );
+    });
+  });
 }
