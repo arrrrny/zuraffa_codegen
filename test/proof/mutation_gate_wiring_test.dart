@@ -241,13 +241,19 @@ jobs:
   });
 
   test('reports mode: diff for a null workflow', () {
-    expect(mutationGateWiringGap(null, root: root.path), contains('mode: diff'));
+    expect(
+      mutationGateWiringGap(null, root: root.path),
+      contains('mode: diff'),
+    );
   });
 
   test('reports mode: diff when the workflow is not a mapping', () {
     final workflow = loadYaml('- just\n- a list\n');
     expect(
-      mutationGateWiringGap(workflow is YamlMap ? workflow : null, root: root.path),
+      mutationGateWiringGap(
+        workflow is YamlMap ? workflow : null,
+        root: root.path,
+      ),
       contains('mode: diff'),
     );
   });

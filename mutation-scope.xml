@@ -211,6 +211,7 @@
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/federated_plugin_audit.dart</file>
     <file>lib/src/proof/federated_plugin_audit_workspace.dart</file>
+    <file>lib/src/proof/mutation_gate_wiring.dart</file>
     <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by
          `test/proof`, which the command below runs. -->
     <file>lib/src/proof/contract_skew_audit.dart</file>

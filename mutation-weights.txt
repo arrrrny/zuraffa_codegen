@@ -23,14 +23,14 @@ lib/src/cli/proof_header_skew.dart 15
 lib/src/cli/zfa_cli.dart 0
 lib/src/cli/zfa_command.dart 27
 lib/src/cli/zfa_runner.dart 22
-lib/src/commands/ci_health.dart 14
+lib/src/commands/ci_health.dart 16
 lib/src/commands/migrate_command.dart 30
 lib/src/commands/test_command.dart 64
 lib/src/core/ast/append_executor.dart 0
 lib/src/core/ast/file_parser.dart 1
 lib/src/core/ast/strategies/append_strategy.dart 0
 lib/src/core/ast/strategies/export_append_strategy.dart 0
-lib/src/core/ast/strategies/method_append_strategy.dart 8
+lib/src/core/ast/strategies/method_append_strategy.dart 2
 lib/src/core/builder/factories/bootstrap_ast_emitter.dart 27
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 12
@@ -52,7 +52,7 @@ lib/src/core/builder/factories/durable_usecase_helpers.dart 32
 lib/src/core/builder/factories/identity_expression_inspector.dart 23
 lib/src/core/builder/factories/repository_factory.dart 4
 lib/src/core/builder/factories/route_deep_link_buffer.dart 0
-lib/src/core/builder/factories/route_factory.dart 12
+lib/src/core/builder/factories/route_factory.dart 20
 lib/src/core/builder/factories/route_navigation_adapter.dart 0
 lib/src/core/builder/factories/service_factory.dart 1
 lib/src/core/builder/factories/store_binding_data_source_emitter.dart 2
@@ -92,14 +92,14 @@ lib/src/core/plugin_system/cycle_exception.dart 2
 lib/src/core/plugin_system/default_registry.dart 0
 lib/src/core/plugin_system/plugin_context.dart 0
 lib/src/core/plugin_system/plugin_interface.dart 0
-lib/src/core/plugin_system/plugin_lifecycle.dart 6
+lib/src/core/plugin_system/plugin_lifecycle.dart 14
 lib/src/core/plugin_system/zfa_plugin_contract.dart 24
 lib/src/core/transaction/conflict_detector.dart 14
 lib/src/core/transaction/file_operation.dart 16
 lib/src/core/transaction/source_formatter.dart 0
 lib/src/core/transaction/transaction_result.dart 0
 lib/src/dda/compiler/ast_scanner.dart 21
-lib/src/dda/compiler/build_pipeline.dart 4
+lib/src/dda/compiler/build_pipeline.dart 5
 lib/src/dda/compiler/decorator_dispatcher.dart 17
 lib/src/dda/compiler/plugin_discovery.dart 1
 lib/src/dda/compiler/zorphy_decorator_plugin.dart 1
@@ -211,8 +211,9 @@ lib/src/proof/app_hygiene_support.dart 13
 lib/src/proof/boundary_hygiene_auditor.dart 0
 lib/src/proof/contract_skew_audit.dart 94
 lib/src/proof/contract_skew_audit_models.dart 21
-lib/src/proof/federated_plugin_audit.dart 77
+lib/src/proof/federated_plugin_audit.dart 72
 lib/src/proof/federated_plugin_audit_workspace.dart 99
+lib/src/proof/mutation_gate_wiring.dart 14
 lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 56
 lib/src/proof/proof_diagnostic.dart 6
@@ -392,18 +393,20 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/cli/zfa_runner.dart 152 2
 # mutant-line lib/src/cli/zfa_runner.dart 155 1
 # mutant-line lib/src/cli/zfa_runner.dart 161 1
-# mutant-line lib/src/commands/ci_health.dart 29 1
-# mutant-line lib/src/commands/ci_health.dart 71 1
-# mutant-line lib/src/commands/ci_health.dart 82 2
-# mutant-line lib/src/commands/ci_health.dart 102 1
-# mutant-line lib/src/commands/ci_health.dart 111 1
-# mutant-line lib/src/commands/ci_health.dart 119 1
-# mutant-line lib/src/commands/ci_health.dart 167 1
-# mutant-line lib/src/commands/ci_health.dart 178 2
-# mutant-line lib/src/commands/ci_health.dart 179 1
-# mutant-line lib/src/commands/ci_health.dart 184 1
-# mutant-line lib/src/commands/ci_health.dart 225 1
-# mutant-line lib/src/commands/ci_health.dart 264 1
+# mutant-line lib/src/commands/ci_health.dart 31 1
+# mutant-line lib/src/commands/ci_health.dart 73 1
+# mutant-line lib/src/commands/ci_health.dart 84 2
+# mutant-line lib/src/commands/ci_health.dart 104 1
+# mutant-line lib/src/commands/ci_health.dart 113 1
+# mutant-line lib/src/commands/ci_health.dart 121 1
+# mutant-line lib/src/commands/ci_health.dart 153 1
+# mutant-line lib/src/commands/ci_health.dart 156 1
+# mutant-line lib/src/commands/ci_health.dart 173 1
+# mutant-line lib/src/commands/ci_health.dart 184 2
+# mutant-line lib/src/commands/ci_health.dart 185 1
+# mutant-line lib/src/commands/ci_health.dart 190 1
+# mutant-line lib/src/commands/ci_health.dart 231 1
+# mutant-line lib/src/commands/ci_health.dart 270 1
 # mutant-line lib/src/commands/migrate_command.dart 37 1
 # mutant-line lib/src/commands/migrate_command.dart 38 1
 # mutant-line lib/src/commands/migrate_command.dart 56 1
@@ -450,8 +453,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/commands/test_command.dart 233 1
 # mutant-line lib/src/commands/test_command.dart 248 1
 # mutant-line lib/src/core/ast/file_parser.dart 14 1
-# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 31 6
-# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 34 2
+# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 32 2
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 1
@@ -589,11 +591,18 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 33 1
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 39 2
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 54 1
-# mutant-line lib/src/core/builder/factories/route_factory.dart 47 1
-# mutant-line lib/src/core/builder/factories/route_factory.dart 51 4
-# mutant-line lib/src/core/builder/factories/route_factory.dart 248 1
-# mutant-line lib/src/core/builder/factories/route_factory.dart 276 1
-# mutant-line lib/src/core/builder/factories/route_factory.dart 315 5
+# mutant-line lib/src/core/builder/factories/route_factory.dart 48 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 50 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 53 4
+# mutant-line lib/src/core/builder/factories/route_factory.dart 250 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 251 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 281 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 320 5
+# mutant-line lib/src/core/builder/factories/route_factory.dart 358 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 359 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 368 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 379 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 393 2
 # mutant-line lib/src/core/builder/factories/service_factory.dart 27 1
 # mutant-line lib/src/core/builder/factories/store_binding_data_source_emitter.dart 73 2
 # mutant-line lib/src/core/builder/factories/store_binding_factory.dart 68 1
@@ -761,7 +770,8 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 12 2
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 16 2
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 33 1
-# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 36 1
+# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 37 8
+# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 40 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 73 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 97 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 106 4
@@ -799,9 +809,10 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 148 1
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 234 1
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 252 7
-# mutant-line lib/src/dda/compiler/build_pipeline.dart 58 1
-# mutant-line lib/src/dda/compiler/build_pipeline.dart 85 1
-# mutant-line lib/src/dda/compiler/build_pipeline.dart 135 2
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 60 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 87 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 133 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 181 2
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 59 1
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 131 1
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 148 1
@@ -1810,47 +1821,45 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/contract_skew_audit_models.dart 83 2
 # mutant-line lib/src/proof/contract_skew_audit_models.dart 89 1
 # mutant-line lib/src/proof/contract_skew_audit_models.dart 93 7
-# mutant-line lib/src/proof/federated_plugin_audit.dart 42 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 43 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 45 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 47 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 49 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 52 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 59 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 79 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 81 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 101 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 112 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 117 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 119 6
-# mutant-line lib/src/proof/federated_plugin_audit.dart 133 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 155 4
-# mutant-line lib/src/proof/federated_plugin_audit.dart 174 6
-# mutant-line lib/src/proof/federated_plugin_audit.dart 199 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 201 5
-# mutant-line lib/src/proof/federated_plugin_audit.dart 203 6
-# mutant-line lib/src/proof/federated_plugin_audit.dart 218 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 260 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 267 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 43 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 44 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 46 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 48 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 50 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 53 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 60 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 80 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 82 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 102 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 113 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 118 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 120 6
+# mutant-line lib/src/proof/federated_plugin_audit.dart 134 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 156 4
+# mutant-line lib/src/proof/federated_plugin_audit.dart 175 6
+# mutant-line lib/src/proof/federated_plugin_audit.dart 200 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 202 5
+# mutant-line lib/src/proof/federated_plugin_audit.dart 204 6
+# mutant-line lib/src/proof/federated_plugin_audit.dart 219 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 261 1
 # mutant-line lib/src/proof/federated_plugin_audit.dart 268 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 281 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 296 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 316 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 333 2
-# mutant-line lib/src/proof/federated_plugin_audit.dart 344 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 346 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 361 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 364 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 389 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 391 4
-# mutant-line lib/src/proof/federated_plugin_audit.dart 393 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 397 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 409 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 412 5
-# mutant-line lib/src/proof/federated_plugin_audit.dart 415 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 431 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 455 1
-# mutant-line lib/src/proof/federated_plugin_audit.dart 459 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 269 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 282 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 297 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 308 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 321 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 338 2
+# mutant-line lib/src/proof/federated_plugin_audit.dart 349 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 351 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 366 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 369 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 394 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 396 4
+# mutant-line lib/src/proof/federated_plugin_audit.dart 398 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 402 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 416 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 440 1
+# mutant-line lib/src/proof/federated_plugin_audit.dart 444 2
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 29 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 30 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 39 1
@@ -1884,6 +1893,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 266 7
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 270 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 279 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 23 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 25 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 30 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 49 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 53 3
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 54 4
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 67 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 83 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 86 1
 # mutant-line lib/src/proof/proof_chain_models.dart 66 1
 # mutant-line lib/src/proof/proof_chain_visitors.dart 30 2
 # mutant-line lib/src/proof/proof_chain_visitors.dart 32 1
@@ -2127,18 +2145,20 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/cli/zfa_runner.dart 152 153
 # mutant-span lib/src/cli/zfa_runner.dart 155 156
 # mutant-span lib/src/cli/zfa_runner.dart 161 161
-# mutant-span lib/src/commands/ci_health.dart 29 29
-# mutant-span lib/src/commands/ci_health.dart 71 71
-# mutant-span lib/src/commands/ci_health.dart 82 82
-# mutant-span lib/src/commands/ci_health.dart 102 102
-# mutant-span lib/src/commands/ci_health.dart 111 112
-# mutant-span lib/src/commands/ci_health.dart 119 119
-# mutant-span lib/src/commands/ci_health.dart 167 167
-# mutant-span lib/src/commands/ci_health.dart 178 182
-# mutant-span lib/src/commands/ci_health.dart 179 180
-# mutant-span lib/src/commands/ci_health.dart 184 184
-# mutant-span lib/src/commands/ci_health.dart 225 225
-# mutant-span lib/src/commands/ci_health.dart 264 264
+# mutant-span lib/src/commands/ci_health.dart 31 31
+# mutant-span lib/src/commands/ci_health.dart 73 73
+# mutant-span lib/src/commands/ci_health.dart 84 84
+# mutant-span lib/src/commands/ci_health.dart 104 104
+# mutant-span lib/src/commands/ci_health.dart 113 114
+# mutant-span lib/src/commands/ci_health.dart 121 121
+# mutant-span lib/src/commands/ci_health.dart 153 153
+# mutant-span lib/src/commands/ci_health.dart 156 156
+# mutant-span lib/src/commands/ci_health.dart 173 173
+# mutant-span lib/src/commands/ci_health.dart 184 188
+# mutant-span lib/src/commands/ci_health.dart 185 186
+# mutant-span lib/src/commands/ci_health.dart 190 190
+# mutant-span lib/src/commands/ci_health.dart 231 231
+# mutant-span lib/src/commands/ci_health.dart 270 270
 # mutant-span lib/src/commands/migrate_command.dart 37 37
 # mutant-span lib/src/commands/migrate_command.dart 38 38
 # mutant-span lib/src/commands/migrate_command.dart 56 56
@@ -2185,8 +2205,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/commands/test_command.dart 233 233
 # mutant-span lib/src/commands/test_command.dart 248 248
 # mutant-span lib/src/core/ast/file_parser.dart 14 15
-# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 31 31
-# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 34 34
+# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 32 32
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 71
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 82
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 86
@@ -2324,11 +2343,18 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 33 40
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 39 41
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 54 54
-# mutant-span lib/src/core/builder/factories/route_factory.dart 47 48
-# mutant-span lib/src/core/builder/factories/route_factory.dart 51 52
-# mutant-span lib/src/core/builder/factories/route_factory.dart 248 248
-# mutant-span lib/src/core/builder/factories/route_factory.dart 276 276
-# mutant-span lib/src/core/builder/factories/route_factory.dart 315 315
+# mutant-span lib/src/core/builder/factories/route_factory.dart 48 49
+# mutant-span lib/src/core/builder/factories/route_factory.dart 50 51
+# mutant-span lib/src/core/builder/factories/route_factory.dart 53 54
+# mutant-span lib/src/core/builder/factories/route_factory.dart 250 250
+# mutant-span lib/src/core/builder/factories/route_factory.dart 251 251
+# mutant-span lib/src/core/builder/factories/route_factory.dart 281 281
+# mutant-span lib/src/core/builder/factories/route_factory.dart 320 320
+# mutant-span lib/src/core/builder/factories/route_factory.dart 358 359
+# mutant-span lib/src/core/builder/factories/route_factory.dart 359 360
+# mutant-span lib/src/core/builder/factories/route_factory.dart 368 368
+# mutant-span lib/src/core/builder/factories/route_factory.dart 379 380
+# mutant-span lib/src/core/builder/factories/route_factory.dart 393 393
 # mutant-span lib/src/core/builder/factories/service_factory.dart 27 28
 # mutant-span lib/src/core/builder/factories/store_binding_data_source_emitter.dart 73 75
 # mutant-span lib/src/core/builder/factories/store_binding_factory.dart 68 68
@@ -2496,7 +2522,8 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 12 12
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 16 16
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 33 33
-# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 36 36
+# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 37 37
+# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 40 40
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 73 73
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 97 97
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 106 106
@@ -2534,9 +2561,10 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 148 148
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 234 234
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 252 253
-# mutant-span lib/src/dda/compiler/build_pipeline.dart 58 64
-# mutant-span lib/src/dda/compiler/build_pipeline.dart 85 86
-# mutant-span lib/src/dda/compiler/build_pipeline.dart 135 135
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 60 66
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 87 88
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 133 136
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 181 181
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 59 59
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 131 132
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 148 149
@@ -3545,47 +3573,45 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/contract_skew_audit_models.dart 83 83
 # mutant-span lib/src/proof/contract_skew_audit_models.dart 89 89
 # mutant-span lib/src/proof/contract_skew_audit_models.dart 93 94
-# mutant-span lib/src/proof/federated_plugin_audit.dart 42 50
-# mutant-span lib/src/proof/federated_plugin_audit.dart 43 44
-# mutant-span lib/src/proof/federated_plugin_audit.dart 45 46
-# mutant-span lib/src/proof/federated_plugin_audit.dart 47 48
-# mutant-span lib/src/proof/federated_plugin_audit.dart 49 51
-# mutant-span lib/src/proof/federated_plugin_audit.dart 52 52
-# mutant-span lib/src/proof/federated_plugin_audit.dart 59 59
-# mutant-span lib/src/proof/federated_plugin_audit.dart 79 79
-# mutant-span lib/src/proof/federated_plugin_audit.dart 81 81
-# mutant-span lib/src/proof/federated_plugin_audit.dart 101 101
-# mutant-span lib/src/proof/federated_plugin_audit.dart 112 112
-# mutant-span lib/src/proof/federated_plugin_audit.dart 117 117
-# mutant-span lib/src/proof/federated_plugin_audit.dart 119 119
-# mutant-span lib/src/proof/federated_plugin_audit.dart 133 133
-# mutant-span lib/src/proof/federated_plugin_audit.dart 155 155
-# mutant-span lib/src/proof/federated_plugin_audit.dart 174 174
-# mutant-span lib/src/proof/federated_plugin_audit.dart 199 199
-# mutant-span lib/src/proof/federated_plugin_audit.dart 201 202
-# mutant-span lib/src/proof/federated_plugin_audit.dart 203 203
-# mutant-span lib/src/proof/federated_plugin_audit.dart 218 218
-# mutant-span lib/src/proof/federated_plugin_audit.dart 260 260
-# mutant-span lib/src/proof/federated_plugin_audit.dart 267 268
-# mutant-span lib/src/proof/federated_plugin_audit.dart 268 268
-# mutant-span lib/src/proof/federated_plugin_audit.dart 281 281
-# mutant-span lib/src/proof/federated_plugin_audit.dart 296 296
-# mutant-span lib/src/proof/federated_plugin_audit.dart 316 316
-# mutant-span lib/src/proof/federated_plugin_audit.dart 333 333
-# mutant-span lib/src/proof/federated_plugin_audit.dart 344 344
-# mutant-span lib/src/proof/federated_plugin_audit.dart 346 346
-# mutant-span lib/src/proof/federated_plugin_audit.dart 361 361
-# mutant-span lib/src/proof/federated_plugin_audit.dart 364 364
-# mutant-span lib/src/proof/federated_plugin_audit.dart 389 389
-# mutant-span lib/src/proof/federated_plugin_audit.dart 391 392
-# mutant-span lib/src/proof/federated_plugin_audit.dart 393 394
-# mutant-span lib/src/proof/federated_plugin_audit.dart 397 397
-# mutant-span lib/src/proof/federated_plugin_audit.dart 409 409
-# mutant-span lib/src/proof/federated_plugin_audit.dart 412 412
-# mutant-span lib/src/proof/federated_plugin_audit.dart 415 417
-# mutant-span lib/src/proof/federated_plugin_audit.dart 431 431
-# mutant-span lib/src/proof/federated_plugin_audit.dart 455 455
-# mutant-span lib/src/proof/federated_plugin_audit.dart 459 460
+# mutant-span lib/src/proof/federated_plugin_audit.dart 43 51
+# mutant-span lib/src/proof/federated_plugin_audit.dart 44 45
+# mutant-span lib/src/proof/federated_plugin_audit.dart 46 47
+# mutant-span lib/src/proof/federated_plugin_audit.dart 48 49
+# mutant-span lib/src/proof/federated_plugin_audit.dart 50 52
+# mutant-span lib/src/proof/federated_plugin_audit.dart 53 53
+# mutant-span lib/src/proof/federated_plugin_audit.dart 60 60
+# mutant-span lib/src/proof/federated_plugin_audit.dart 80 80
+# mutant-span lib/src/proof/federated_plugin_audit.dart 82 82
+# mutant-span lib/src/proof/federated_plugin_audit.dart 102 102
+# mutant-span lib/src/proof/federated_plugin_audit.dart 113 113
+# mutant-span lib/src/proof/federated_plugin_audit.dart 118 118
+# mutant-span lib/src/proof/federated_plugin_audit.dart 120 120
+# mutant-span lib/src/proof/federated_plugin_audit.dart 134 134
+# mutant-span lib/src/proof/federated_plugin_audit.dart 156 156
+# mutant-span lib/src/proof/federated_plugin_audit.dart 175 175
+# mutant-span lib/src/proof/federated_plugin_audit.dart 200 200
+# mutant-span lib/src/proof/federated_plugin_audit.dart 202 203
+# mutant-span lib/src/proof/federated_plugin_audit.dart 204 204
+# mutant-span lib/src/proof/federated_plugin_audit.dart 219 219
+# mutant-span lib/src/proof/federated_plugin_audit.dart 261 261
+# mutant-span lib/src/proof/federated_plugin_audit.dart 268 269
+# mutant-span lib/src/proof/federated_plugin_audit.dart 269 269
+# mutant-span lib/src/proof/federated_plugin_audit.dart 282 282
+# mutant-span lib/src/proof/federated_plugin_audit.dart 297 297
+# mutant-span lib/src/proof/federated_plugin_audit.dart 308 311
+# mutant-span lib/src/proof/federated_plugin_audit.dart 321 321
+# mutant-span lib/src/proof/federated_plugin_audit.dart 338 338
+# mutant-span lib/src/proof/federated_plugin_audit.dart 349 349
+# mutant-span lib/src/proof/federated_plugin_audit.dart 351 351
+# mutant-span lib/src/proof/federated_plugin_audit.dart 366 366
+# mutant-span lib/src/proof/federated_plugin_audit.dart 369 369
+# mutant-span lib/src/proof/federated_plugin_audit.dart 394 394
+# mutant-span lib/src/proof/federated_plugin_audit.dart 396 397
+# mutant-span lib/src/proof/federated_plugin_audit.dart 398 399
+# mutant-span lib/src/proof/federated_plugin_audit.dart 402 402
+# mutant-span lib/src/proof/federated_plugin_audit.dart 416 416
+# mutant-span lib/src/proof/federated_plugin_audit.dart 440 440
+# mutant-span lib/src/proof/federated_plugin_audit.dart 444 445
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 29 29
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 30 30
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 39 39
@@ -3619,6 +3645,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 266 266
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 270 270
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 279 279
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 23 23
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 25 26
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 30 32
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 49 49
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 53 53
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 54 55
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 67 67
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 83 83
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 86 86
 # mutant-span lib/src/proof/proof_chain_models.dart 66 66
 # mutant-span lib/src/proof/proof_chain_visitors.dart 30 31
 # mutant-span lib/src/proof/proof_chain_visitors.dart 32 33
