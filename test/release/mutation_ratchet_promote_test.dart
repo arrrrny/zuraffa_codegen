@@ -70,6 +70,16 @@ flags_for() {
     "issue close")
       echo "--comment -c --duplicate-of --reason -r --repo -R"
       ;;
+    "issue view")
+      echo "--assignee -a --author -A --comments -c --label -l --limit -L"
+      echo "--milestone -m --jq -q --json --template -t --state -s --web -w --repo -R"
+      ;;
+    "issue edit")
+      echo "--add-assignee -a --add-label -l --add-project -p --add-reviewer"
+      echo "--body -b --body-file -F --milestone -m --remove-assignee"
+      echo "--remove-label --remove-project --remove-reviewer --repo -R"
+      echo "--title"
+      ;;
     "issue comment")
       echo "--body -b --body-file -F --create-if-none --delete-last"
       echo "--edit-last --editor -e --web -w --yes --repo -R"
@@ -258,6 +268,58 @@ case "$sub" in
     done
     [ -n "$number" ] || { echo "gh: issue close needs a number" >&2; exit 1; }
     printf '%s\n' "$number" >> "$fixture/closed.txt"
+    ;;
+  "issue view")
+    # `gh issue view <n> --json body --jq .body` — the record body the script
+    # reads before refreshing the marker. Prints the stored body verbatim.
+    number=""
+    for token in "$@"; do
+      case "$token" in
+        -*) continue ;;
+        *) number="$token"; break ;;
+      esac
+    done
+    python3 - "$fixture/issues.json" "$number" <<'PY'
+import json, sys
+issues = json.load(open(sys.argv[1]))
+want = sys.argv[2]
+for issue in issues:
+    if str(issue["number"]) == want:
+        sys.stdout.write(issue["body"])
+        sys.exit(0)
+sys.stderr.write("gh: issue not found: %s\n" % want)
+sys.exit(1)
+PY
+    ;;
+  "issue edit")
+    # `gh issue edit <n> --body-file <file>` — records the edited body so a
+    # test can assert what the record's body became.
+    number=""
+    body_file=""
+    prev=""
+    for token in "$@"; do
+      case "$token" in
+        --body-file) prev="body_file" ;;
+        --body-file=*) body_file="${token#*=}" ;;
+        --repo|-R) prev="repo" ;;
+        -*) continue ;;
+        *)
+          if [ "$prev" = "body_file" ]; then
+            body_file="$token"
+            prev=""
+          elif [ -z "$number" ]; then
+            number="$token"
+          fi
+          prev=""
+          ;;
+      esac
+    done
+    if [ -z "$body_file" ] || [ ! -f "$body_file" ]; then
+      echo "gh: issue edit needs --body-file <file>" >&2
+      exit 1
+    fi
+    printf '%s\n' "$number" >> "$fixture/edited.txt"
+    cp "$body_file" "$fixture/edited-body.txt"
     ;;
   "issue comment")
     number=""
@@ -719,6 +781,47 @@ esac
       expect(readLines('commented.txt'), <String>['302']);
     });
 
+    test("an existing record's body marker is refreshed to the current batch", () {
+      // The stall: `gate` reconciles on the marker in the record's BODY, so a
+      // record that is only commented on still names the previous batch and
+      // the new promotion never matches it. Refresh the marker in place.
+      final bin = install(
+        issues: <Map<String, Object>>[
+          <String, Object>{'number': 302, 'body': recordBody('aaaa1111')},
+        ],
+      );
+      final dir = promoteCheckout();
+
+      final result = run(
+        bin,
+        <String>['promote'],
+        workingDirectory: dir,
+        extraEnv: <String, String>{'PROMOTE_DENY_PR_CREATE': '1'},
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        readLines('created.txt'),
+        isEmpty,
+        reason: 'refreshing the record must not file a second stand-down',
+      );
+      expect(readLines('edited.txt'), <String>['302'],
+          reason: 'the existing record is edited, not only commented on');
+
+      // The batch is the commit the script just pushed; the edited body must
+      // name it in the marker the gate reads and must not keep the stale one.
+      final batch = Process.runSync(
+        'git',
+        ['rev-parse', 'HEAD'],
+        workingDirectory: dir.path,
+      ).stdout.toString().trim();
+      final editedBody = File(path('edited-body.txt')).readAsStringSync();
+      expect(editedBody, contains('mutation-ratchet batch=$batch'),
+          reason: 'the record body must carry the current batch marker');
+      expect(editedBody, isNot(contains('mutation-ratchet batch=aaaa1111')),
+          reason: 'the stale marker must be replaced, not duplicated');
+    });
+
     test('an allowed create opens the PR and files nothing', () {
       final bin = install();
       final dir = promoteCheckout();
@@ -762,6 +865,97 @@ esac
       );
       expect(rejection.exitCode, isNot(0));
       expect(rejection.stderr.toString(), contains('unknown flag: --arg'));
+    });
+  });
+
+  group('deps_autoupdate', () {
+    test('rejects 0.18.1 -> 0.20.1 as breaking and never bumps onto a prerelease', () {
+      // The script computes its plan in python and queries pub.dev through
+      // urllib.request.urlopen; a PYTHON shim pins the two answers so the plan
+      // is deterministic. On the unfixed script this is red: 0.18.1 -> 0.20.1
+      // prints BUMP (same-major check ignores the 0.x minor) and the -dev.1
+      // latest prints BUMP too (the suffix is dropped, so the prerelease is
+      // treated as the stable 2.1.0).
+      final scratch = Directory.systemTemp.createTempSync('depsupd_2089_');
+      addTearDown(() => scratch.deleteSync(recursive: true));
+      final scripts = Directory('${scratch.path}/scripts')..createSync();
+      final copied = File('${scripts.path}/deps_autoupdate.sh')
+        ..writeAsStringSync(
+          File('scripts/deps_autoupdate.sh').readAsStringSync(),
+        );
+      expect(Process.runSync('chmod', ['+x', copied.path]).exitCode, 0);
+
+      File('${scratch.path}/pubspec.yaml').writeAsStringSync('''
+name: fixture
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  demo_zero_x: ^0.18.1
+  demo_pre: ^2.0.0
+''');
+
+      // PYTHON shim: serve canned pub.dev answers, then run the script's own
+      // python program with urllib.request.urlopen patched.
+      final py = File('${scratch.path}/python')..writeAsStringSync(r'''#!/usr/bin/env bash
+set -uo pipefail
+prog_spec="${2:-}"
+tmp="$(mktemp)"
+cat > "$tmp"
+FAKE_PROG="$tmp" FAKE_PUBSPEC="$prog_spec" FAKE_VERSIONS="${FAKE_VERSIONS:-}" \
+  python3 -c '
+import os, sys, json, io, urllib.request
+real = urllib.request.urlopen
+def fake(url, *a, **k):
+    for item in os.environ.get("FAKE_VERSIONS", "").split(";"):
+        pkg, _, ver = item.partition("=")
+        if pkg and pkg in url:
+            return io.BytesIO(json.dumps({"latest": {"version": ver}}).encode())
+    return real(url, *a, **k)
+urllib.request.urlopen = fake
+src = open(os.environ["FAKE_PROG"]).read()
+sys.argv = ["python", os.environ["FAKE_PUBSPEC"]]
+exec(compile(src, "<plan>", "exec"), {"__name__": "__main__"})
+'
+status=$?
+rm -f "$tmp"
+exit $status
+''');
+      expect(Process.runSync('chmod', ['+x', py.path]).exitCode, 0);
+
+      final result = Process.runSync(
+        'bash',
+        [copied.path, '--dry-run', '--no-issue'],
+        environment: <String, String>{
+          'PATH': Platform.environment['PATH'] ?? '',
+          'PYTHON': py.path,
+          'FAKE_VERSIONS': 'demo_zero_x=0.20.1;demo_pre=2.1.0-dev.1',
+        },
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        result.stdout,
+        contains('HOLD  demo_zero_x'),
+        reason: '0.x minor bumps are breaking, not non-breaking:\n'
+            '${result.stdout}',
+      );
+      expect(
+        result.stdout,
+        isNot(contains('BUMP  demo_zero_x')),
+        reason: '0.18.1 -> 0.20.1 must not bump the floor',
+      );
+      expect(
+        result.stdout,
+        isNot(contains('BUMP  demo_pre')),
+        reason: 'a prerelease latest must not be auto-bumped onto:\n'
+            '${result.stdout}',
+      );
+      expect(
+        result.stdout,
+        isNot(contains('HOLD  demo_pre')),
+        reason: 'a prerelease latest is not a breaking stable change:\n'
+            '${result.stdout}',
+      );
     });
   });
 }
