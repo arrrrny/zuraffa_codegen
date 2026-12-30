@@ -19,9 +19,11 @@ import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 /// temp trees.
 void main() {
   late Directory root;
+  final packages = <dynamic>[];
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('zfa_proof_cmd_test_');
+    packages.clear();
   });
 
   tearDown(() {
@@ -47,6 +49,31 @@ void main() {
     File('${root.path}/.zfa/receipts/$name.json')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync(jsonEncode({'artifact': relPath, 'sha256': digest}));
+  }
+
+  /// Writes a package at [name] with [version] and a package_config that
+  /// resolves it from a `file://` root under the temp tree. Mirrors the
+  /// `zfa doctor` fixture so `proof skew` can be exercised against the same
+  /// layer resolution the doctor uses.
+  void writePackage(String name, String version) {
+    final pkgDir = Directory('${root.path}/packages/$name')
+      ..createSync(recursive: true);
+    File('${pkgDir.path}/pubspec.yaml')
+        .writeAsStringSync('name: $name\nversion: $version\n');
+    File('${pkgDir.path}/lib/$name.dart').parent.createSync(recursive: true);
+    File('${pkgDir.path}/lib/$name.dart').writeAsStringSync('library;\n');
+
+    packages.add({
+      'name': name,
+      'rootUri': 'file://${pkgDir.path}',
+      'packageUri': 'lib/',
+      'languageVersion': '3.11',
+    });
+    final config = <String, dynamic>{'configVersion': 2, 'packages': packages};
+    File('${root.path}/.dart_tool/package_config.json').parent
+        .createSync(recursive: true);
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync(jsonEncode(config));
   }
 
   group('proof command', () {
@@ -325,6 +352,124 @@ void registerOrder(Object container) {}
       final runner = CliRunner(staleness: _QuietStaleness())
         ..add(proofCommand());
       expect(runner.commandNames, contains('proof'));
+    });
+  });
+
+  group('proof skew strict escalation (issue #2051)', () {
+    /// Resolves the required layers but leaves the optional Layer 3
+    /// `zuraffa_flutter` unresolvable — the strict/escalation fixture.
+    void resolveCoreWithoutFlutter() {
+      writePackage('zorphy', '3.9.1');
+      writePackage('zorphy_annotation', '3.9.1');
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+    }
+
+    test('--strict fails when the optional Layer 3 package is missing', () async {
+      resolveCoreWithoutFlutter();
+
+      // Non-strict: the optional layer is skipped and the contract passes.
+      expect(await runProof(['skew']), ExitProtocol.success);
+
+      // Strict: the skip escalates to a hard unavailability and drifts.
+      expect(await runProof(['skew', '--strict']), ExitProtocol.drift);
+    });
+  });
+
+  group('proof skew --json (issue #2051)', () {
+    test('emits valid JSON with ok/outcome/report on a clean tree', () async {
+      writePackage('zorphy', '3.9.1');
+      writePackage('zorphy_annotation', '3.9.1');
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run(
+        ['skew', '--json'],
+        CliRunContext(stdout: out, stderr: err, cwd: root.path),
+      );
+      expect(code, ExitProtocol.success);
+      expect(err.toString(), isEmpty);
+
+      final report = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(report['ok'], isTrue);
+      expect(report['outcome'], 'clean');
+      expect(report['report'], isA<String>());
+      expect(report.keys, containsAll(['ok', 'outcome', 'report']));
+    });
+  });
+
+  group('proof boundary --json (issue #2051)', () {
+    /// A `ZfaTask` whose `extractIdentity` reads the wall clock (ZFA009):
+    /// a warning by default, a violation under `--strict`.
+    void nondeterministicTask() {
+      File('${root.path}/lib/order_task.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('''
+ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
+      name: 'Order',
+      version: 1,
+      input: input,
+      extractIdentity: (item) => <String, Object?>{'ts': DateTime.now()},
+      phases: const <ZfaTaskPhase<Object?, Object?>>[],
+    );
+''');
+    }
+
+    test('a clean tree emits a PASS ProofReport with no diagnostics',
+        () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run(
+        ['boundary', '--json'],
+        CliRunContext(stdout: out, stderr: err, cwd: root.path),
+      );
+      expect(code, ExitProtocol.success);
+      expect(err.toString(), isEmpty);
+
+      final report = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(report['status'], 'PASS');
+      expect(report['strict'], isFalse);
+      expect(report['exitCode'], ProofChainRunner.exitClean);
+      expect(report['diagnostics'], isEmpty);
+      expect(out.toString(), isNot(contains('proof boundary:')));
+    });
+
+    test('ZFA009 stays a warning non-strict and a violation strict',
+        () async {
+      nondeterministicTask();
+
+      // Non-strict: the JSON carries the warning and the run still passes.
+      final loose = StringBuffer();
+      final looseCode = await proofCommand().run(
+        ['boundary', '--json'],
+        CliRunContext(stdout: loose, stderr: StringBuffer(), cwd: root.path),
+      );
+      expect(looseCode, ExitProtocol.success);
+      final looseReport = jsonDecode(loose.toString()) as Map<String, Object?>;
+      expect(looseReport['status'], 'PASS');
+      final looseDiag =
+          (looseReport['diagnostics'] as List).single as Map<String, Object?>;
+      expect(looseDiag['code'], 'ZFA009');
+      expect(looseDiag['severity'], 'warning');
+
+      // Strict: the same finding is an error, the report FAILs and the
+      // process exits non-zero.
+      final strict = StringBuffer();
+      final strictCode = await proofCommand().run(
+        ['boundary', '--json', '--strict'],
+        CliRunContext(stdout: strict, stderr: StringBuffer(), cwd: root.path),
+      );
+      expect(strictCode, ExitProtocol.failure);
+      final strictReport = jsonDecode(strict.toString()) as Map<String, Object?>;
+      expect(strictReport['status'], 'FAIL');
+      expect(strictReport['exitCode'], ProofChainRunner.exitBoundary);
+      final strictDiag =
+          (strictReport['diagnostics'] as List).single as Map<String, Object?>;
+      expect(strictDiag['code'], 'ZFA009');
+      expect(strictDiag['severity'], 'error');
     });
   });
 }

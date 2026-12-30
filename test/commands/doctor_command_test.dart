@@ -409,6 +409,54 @@ void main() {
       expect(code, ExitProtocol.drift);
     });
   });
+
+  group('proof-chain --strict grading (issue #2051)', () {
+    /// Doctor's own capture helper: the PATH-shadow probe isolated so the
+    /// skew outcome alone decides the exit code (issue #130).
+    Future<(int, String)> runCaptured(List<String> args) async {
+      final out = StringBuffer();
+      final code = await doctorCommand(
+        shadow: PathShadow(environment: const {'PATH': ''}),
+      ).run(
+        args,
+        CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path),
+      );
+      return (code, out.toString());
+    }
+
+    test('--strict fails on a ZFA009 warning in the proof chain', () async {
+      // All layers resolve and the tree is otherwise clean, so the ONLY
+      // verdict-changing input is the ZFA009 warning the strict flag must
+      // forward to ProofChainRunner (issue #2051).
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      File('${root.path}/lib/order_task.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('''
+ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
+      name: 'Order',
+      version: 1,
+      input: input,
+      extractIdentity: (item) => <String, Object?>{'ts': DateTime.now()},
+      phases: const <ZfaTaskPhase<Object?, Object?>>[],
+    );
+''');
+
+      // Non-strict: ZFA009 is a warning, doctor still passes.
+      final (loose, looseOut) = await runCaptured([]);
+      expect(loose, ExitProtocol.success);
+      expect(looseOut, contains('doctor: OK'));
+
+      // Strict: the same warning must be escalated by the proof chain and
+      // reported by name. On the unfixed tree doctor --strict does not forward
+      // `strict` to ProofChainRunner, so the output never names ZFA009 and the
+      // test fails — the red that proves this test discriminates the fix.
+      final (strict, strictOut) = await runCaptured(['--strict']);
+      expect(strict, isNot(ExitProtocol.success));
+      expect(strictOut, contains('ZFA009'));
+    });
+  });
 }
 
 class _QuietStaleness extends BinaryStaleness {
