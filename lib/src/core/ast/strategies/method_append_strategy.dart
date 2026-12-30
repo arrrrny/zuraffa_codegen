@@ -2,8 +2,6 @@
 library;
 
 import '../ast_modifier.dart';
-import '../file_parser.dart';
-import '../node_finder.dart';
 import 'append_strategy.dart';
 
 /// Inserts [methodSource] into class [className] unless a method named
@@ -27,10 +25,10 @@ class MethodAppendStrategy implements AppendStrategy {
 
   @override
   String apply(String source) {
-    final cls = NodeFinder.findClass(FileParser.parseString(source), className);
-    if (cls != null && NodeFinder.findMethod(cls, methodName) != null) {
-      return source;
-    }
+    // Delegate to AstModifier.addMethod so the idempotency check keys members
+    // by their real identity — a getter, setter, method and constructor of the
+    // same name are distinct — instead of a flat name lookup that matched
+    // getters and silently skipped a same-named setter.
     return AstModifier.addMethod(source, className, methodSource);
   }
 }
