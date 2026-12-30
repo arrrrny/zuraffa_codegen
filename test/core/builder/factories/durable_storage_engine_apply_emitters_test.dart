@@ -96,26 +96,25 @@ void main() {
       expect(jsonl, contains('_requireOpen'));
     });
 
-    test(
-      'SQLite _replay carries the _sqliteReplayBody marker and replays with replay ops only (#2119 AC2/AC4)',
-      () {
-        final wal = const DurableStorageFactory().emitSqliteDurableStorageFiles();
-        // AC2: the fixed emitter's replay body is emitted under its marker.
-        expect(wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
-            contains('_sqliteReplayBody'));
-        final replay = _extractMethodBody(
-          wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
-          'Future<void> _replay()',
-        );
-        // The replay body re-applies committed rows with replay ops only —
-        // no dead branches and no close-guard.
-        expect(replay, isNot(contains("op == 'evict'")));
-        expect(replay, isNot(contains("op == 'status'")));
-        expect(replay, isNot(contains('previousEntry')));
-        expect(replay, isNot(contains('_requireOpen')));
-        expect(replay, contains("_apply("));
-        expect(replay, contains("'upsert'"));
-      },
-    );
+    test('SQLite _replay carries the _sqliteReplayBody marker and replays with replay ops only (#2119 AC2/AC4)', () {
+      final wal = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      // AC2: the fixed emitter's replay body is emitted under its marker.
+      expect(
+        wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
+        contains('_sqliteReplayBody'),
+      );
+      final replay = _extractMethodBody(
+        wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
+        'Future<void> _replay()',
+      );
+      // The replay body re-applies committed rows with replay ops only —
+      // no dead branches and no close-guard.
+      expect(replay, isNot(contains("op == 'evict'")));
+      expect(replay, isNot(contains("op == 'status'")));
+      expect(replay, isNot(contains('previousEntry')));
+      expect(replay, isNot(contains('_requireOpen')));
+      expect(replay, contains('_apply('));
+      expect(replay, contains("'upsert'"));
+    });
   });
 }
