@@ -483,57 +483,67 @@ type Product implements Node { id: ID!, title: String! }
   // schema declares non-null must still emit a nullable getter.
 
   test('a non-null field behind @include emits a nullable getter', () {
-    final code = emitForSchema(r'''
+    final code = emitForSchema(
+      r'''
 type Query { product: Product }
 type Product { id: ID!, title: String! }
-''', r'''
+''',
+      r'''
 query Q($show: Boolean!) {
   product(id: "1") {
     id
     title @include(if: $show)
   }
 }
-''');
+''',
+    );
 
     expect(code, contains('String get id;'));
     expect(code, contains('String? get title;'));
   });
 
   test('a non-null field behind @skip emits a nullable getter', () {
-    final code = emitForSchema(r'''
+    final code = emitForSchema(
+      r'''
 type Query { product: Product }
 type Product { id: ID!, title: String! }
-''', r'''
+''',
+      r'''
 query Q($hide: Boolean!) {
   product(id: "1") {
     id
     title @skip(if: $hide)
   }
 }
-''');
+''',
+    );
 
     expect(code, contains('String? get title;'));
   });
 
-  test('a named fragment on a narrower type inside an interface is conditional',
-      () {
-    final code = emitForSchema(r'''
+  test(
+    'a named fragment on a narrower type inside an interface is conditional',
+    () {
+      final code = emitForSchema(
+        r'''
 type Query { node: Node }
 interface Node { id: ID! }
 type Product implements Node { id: ID!, title: String! }
 type Order implements Node { id: ID!, code: String! }
-''', r'''
+''',
+        r'''
 query Q { node { id ...ProductFields } }
 fragment ProductFields on Product { title }
-''');
+''',
+      );
 
-    expect(code, contains('String get id;'));
-    // `title` only exists on Product, so it is absent for an Order runtime.
-    expect(code, contains('String? get title;'));
-  });
+      expect(code, contains('String get id;'));
+      // `title` only exists on Product, so it is absent for an Order runtime.
+      expect(code, contains('String? get title;'));
+    },
+  );
 
-  test('an aliased __typename synthesizes a String getter instead of crashing',
-      () {
+  test('an aliased __typename synthesizes a String getter instead of crashing', () {
     final code = emitForSchema(r'''
 type Query { node: Node }
 interface Node { id: ID! }
@@ -546,8 +556,7 @@ type Product implements Node { id: ID!, title: String! }
     expect(code, contains('String get id;'));
   });
 
-  test('an unconditional non-null field stays non-null (negative control)',
-      () {
+  test('an unconditional non-null field stays non-null (negative control)', () {
     final code = emitForSchema(r'''
 type Query { product: Product }
 type Product { id: ID!, title: String! }
@@ -557,17 +566,19 @@ type Product { id: ID!, title: String! }
     expect(code, isNot(contains('String? get title;')));
   });
 
-  test('a fragment on the selection type itself stays non-null (negative control)',
-      () {
-    final code = emitForSchema(r'''
+  test(
+    'a fragment on the selection type itself stays non-null (negative control)',
+    () {
+      final code = emitForSchema(r'''
 type Query { product: Product }
 type Product { id: ID!, title: String! }
 ''', r'query Q { product(id: "1") { id ... on Product { title } } }');
 
-    // The selection type is Product, so `... on Product` is unconditional.
-    expect(code, contains('String get title;'));
-    expect(code, isNot(contains('String? get title;')));
-  });
+      // The selection type is Product, so `... on Product` is unconditional.
+      expect(code, contains('String get title;'));
+      expect(code, isNot(contains('String? get title;')));
+    },
+  );
 
   test('a cyclic fragment spread fails with a FormatException, not a stack overflow', () {
     expect(

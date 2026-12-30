@@ -56,8 +56,7 @@ void main() {
     expect(code, contains('GraphQL response carried no data'));
   });
 
-  test('a partial response with envelope.errors maps them via GraphqlFailureMapper',
-      () {
+  test('a partial response with envelope.errors maps them via GraphqlFailureMapper', () {
     final code = emit();
 
     // #2193: server-side errors beside (or instead of) data must surface as a
