@@ -138,9 +138,9 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ..docs.add(
           '/// Appends one durable record to the segment.\n'
           '///\n'
-          '/// A crash-torn tail is dropped first: the segment is '
-          'truncated back to its last complete record, so the repaired '
-          'log replays cleanly.',
+          '/// A tail that is a complete record missing only its final newline is '
+          'repaired by appending a newline; a genuinely corrupt or incomplete tail '
+          'is truncated back to the last complete record, so the log replays cleanly.',
         )
         ..requiredParameters.addAll([
           Parameter(
