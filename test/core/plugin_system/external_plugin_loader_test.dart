@@ -227,7 +227,8 @@ plugins:
 plugins:
   - id: zfa.forms
     command: zfa-forms
-    released: 2020-01-01
+    ? [a, b]
+    : c
 '''),
         throwsA(isA<ZfaMisuseError>()),
       );
@@ -340,7 +341,14 @@ plugins:
       manager.onWrite = (request) async {
         manager.completeExit(0); // the process exits first...
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        manager.stdoutLine(_validContractJson()); // ...its buffered reply lands
+        final decoded = jsonDecode(request) as Map<String, Object?>;
+        manager.stdoutLine(
+          jsonEncode(<String, Object?>{
+            'jsonrpc': '2.0',
+            'id': decoded['id'],
+            'result': jsonDecode(_validContractJson()),
+          }),
+        ); // ...its buffered reply lands after
       };
       final contract = await loadExternalPlugin(
         ExternalPluginConfig(id: 'zfa.forms', command: 'zfa-forms'),
@@ -368,7 +376,14 @@ plugins:
       final manager = _FakeProcessManager(ignoreSigterm: true);
       addTearDown(manager.dispose);
       manager.onWrite = (request) async {
-        manager.stdoutLine(_validContractJson());
+        final decoded = jsonDecode(request) as Map<String, Object?>;
+        manager.stdoutLine(
+          jsonEncode(<String, Object?>{
+            'jsonrpc': '2.0',
+            'id': decoded['id'],
+            'result': jsonDecode(_validContractJson()),
+          }),
+        );
       };
       final stopwatch = Stopwatch()..start();
       final contract = await loadExternalPlugin(
