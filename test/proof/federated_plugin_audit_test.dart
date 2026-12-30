@@ -68,6 +68,18 @@ void _edit(Directory root, String relativePath, String Function(String) edit) {
   file.writeAsStringSync(edit(file.readAsStringSync()));
 }
 
+/// Writes a minimal tree from [files] (relative path → content).
+Directory _tree(Map<String, String> files) {
+  final root = Directory.systemTemp.createTempSync('zfa019_tree_');
+  addTearDown(() => root.deleteSync(recursive: true));
+  for (final entry in files.entries) {
+    final file = File(p.join(root.path, entry.key));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(entry.value);
+  }
+  return root;
+}
+
 void main() {
   group('FederatedPluginAudit (ZFA019)', () {
     test('the generator output is clean', () {
@@ -457,6 +469,159 @@ void main() {
           .toList();
 
       expect(violations, isEmpty);
+    });
+  });
+
+  group('ZFA019 false passes from comments and strings (issue #2086)', () {
+    test('a platform interface that mentions verifyToken only in a comment is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_platform_interface/lib/src/share_platform.dart',
+        (_) =>
+            '// verifyToken is the token every implementation proves it extends.\n'
+            'abstract class SharePlatform {}\n',
+      );
+
+      _expectFinding(root, 'declares no verifyToken');
+    });
+
+    test('a ZfaModule that mentions dispose( only in a comment is still reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void> stop() async {\n'
+            '    // TODO: dispose( the platform before the module goes away\n'
+            '  }\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not dispose the platform contract');
+    });
+
+    test('a file that mentions extends ZfaModule only in a comment is not a module', () {
+      final root = _materialize();
+      File(p.join(root.path, 'packages', 'share', 'lib', 'zz_helper.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+          '// Not a module: the mention below is prose.\n'
+          '// extends ZfaModule\n'
+          'final class ShareHelper {\n'
+          '  SharePlatform get platform => SharePlatform.instance;\n'
+          '}\n',
+        );
+
+      expect(_findings(root), isEmpty);
+    });
+  });
+
+  group('ZFA019 constraint ranges and hosted maps (issue #2086)', () {
+    test('a range constraint spanning v7 is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/pubspec.yaml',
+        (source) => source.replaceFirst(
+          'zuraffa_core: ^8.0.0-dev.38',
+          'zuraffa_core: >=6.0.0 <8.0.0',
+        ),
+      );
+
+      _expectFinding(root, 'a v7/v2 constraint on the v8 line');
+    });
+
+    test('a hosted map constraint on v7 is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/pubspec.yaml',
+        (source) => source.replaceFirst(
+          'zuraffa_core: ^8.0.0-dev.38',
+          'zuraffa_core:\n'
+          '  hosted: https://pub.dev\n'
+          '  version: ^7.1.0\n',
+        ),
+      );
+
+      _expectFinding(root, 'a v7/v2 constraint on the v8 line');
+    });
+  });
+
+  group('ZFA019 enclosing workspace membership (issue #2086)', () {
+    test('an ancestor workspace that does not list the member is ignored', () {
+      final root = _tree({
+        'pubspec.yaml':
+            'name: share_workspace\nversion: 0.1.0\nworkspace:\n'
+            '  - packages/share_platform_interface\n',
+        'packages/share_platform_interface/pubspec.yaml':
+            'name: share_platform_interface\nversion: 0.1.0\nresolution: workspace\n',
+        'packages/share_platform_interface/lib/share_platform.dart':
+            'abstract class SharePlatform {\n'
+            "  static const verifyToken = 'share';\n"
+            '}\n',
+        'packages/member_b/pubspec.yaml':
+            'name: member_b\nversion: 0.1.0\nresolution: workspace\n',
+        'packages/member_b/lib/thing.dart': 'final class Thing {}\n',
+      });
+
+      // member_b declares `resolution: workspace` but the ancestor's
+      // `workspace:` list does not name it, so the ancestor is not its
+      // workspace: auditing member_b must be silent, not inherit the
+      // ancestor's findings.
+      expect(
+        _findings(Directory(p.join(root.path, 'packages', 'member_b'))),
+        isEmpty,
+      );
+    });
+  });
+
+  group('ZFA019 launch CI hardening (issue #2086)', () {
+    test('a commented-out permissions block does not satisfy the launch CI', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/ci.yml',
+        (source) => source.replaceFirst(
+          RegExp(r'^permissions:\n(?:  .*\n)+', multiLine: true),
+          '# permissions:\n  #   contents: read\n',
+        ),
+      );
+
+      _expectFinding(root, 'a least-privilege permissions block');
+    });
+
+    test('a hardened launch CI with quoted SHAs and inline comments is not flagged', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/ci.yml',
+        (source) {
+          final sha = RegExp(r'@([0-9a-f]{40})').firstMatch(source)!.group(1)!;
+          return source.replaceAll('@$sha', '@"$sha" # v1');
+        },
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a commented-out mode: diff does not satisfy the mutation gate', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst('mode: diff', '# mode: diff'),
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
     });
   });
 }
