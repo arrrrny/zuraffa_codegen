@@ -58,6 +58,14 @@ Library _appVersionGateLibrary() => _library(
             ..static = true
             ..assignment = Code('0'),
         ),
+        Field(
+          (f) => f
+            ..name = '_isolateTag'
+            ..modifier = FieldModifier.final$
+            ..static = true
+            ..type = refer('int')
+            ..assignment = Code('identityHashCode(Object())'),
+        ),
       ],
       methods: [
         _method(
@@ -93,7 +101,7 @@ return null;
           required: [_param('policy', _zfa('ZfaAppVersionPolicy'))],
           body: Code(r'''
 file.parent.createSync(recursive: true);
-final temp = File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp');
 try {
 temp.writeAsStringSync(jsonEncode(policy.toWire()));
 temp.renameSync(file.path);
@@ -156,6 +164,14 @@ Library _flightRecorderLibrary() => _library(
             ..static = true
             ..assignment = Code('0'),
         ),
+        Field(
+          (f) => f
+            ..name = '_isolateTag'
+            ..modifier = FieldModifier.final$
+            ..static = true
+            ..type = refer('int')
+            ..assignment = Code('identityHashCode(Object())'),
+        ),
       ],
       methods: [
         _method(
@@ -164,6 +180,7 @@ Library _flightRecorderLibrary() => _library(
           override: true,
           body: Code(r'''
 if (!file.existsSync()) return const <ZfaFlightRecord>[];
+try {
 final records = <ZfaFlightRecord>[];
 for (final line in file.readAsLinesSync()) {
 if (line.trim().isEmpty) continue;
@@ -176,7 +193,10 @@ try {
   continue;
 }
 }
-return records;'''),
+return records;
+} on FileSystemException {
+return const <ZfaFlightRecord>[];
+}'''),
         ),
         _method(
           'write',
@@ -197,7 +217,7 @@ total += bytes;
 }
 final content = kept.reversed.join('\n');
 file.parent.createSync(recursive: true);
-final temp = File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp');
 try {
 temp.writeAsStringSync(content.isEmpty ? '' : '$content\n');
 temp.renameSync(file.path);
@@ -281,9 +301,14 @@ directory.createSync(recursive: true);
 final stamp = bundle.createdAt.millisecondsSinceEpoch;
 var file = File('${directory.path}/zfa-$stamp.zfa.trace.json');
 var suffix = 1;
-while (file.existsSync()) {
+while (true) {
+try {
+file.createSync(exclusive: true);
+break;
+} on PathExistsException {
 file = File('${directory.path}/zfa-$stamp-$suffix.zfa.trace.json');
 suffix++;
+}
 }
 file.writeAsStringSync(bundle.toTraceJson());
 return file;'''),

@@ -45,7 +45,18 @@ void main() {
 
     test('two flight-recorder exports never overwrite each other', () {
       final source = emitted()[RuntimeFactory.flightRecorderPath]!;
-      expect(source, contains('while (file.existsSync())'));
+      expect(
+        source,
+        contains('file.createSync(exclusive: true);'),
+        reason: 'the bundle name must be claimed exclusively, not probed',
+      );
+      expect(
+        source,
+        isNot(contains('while (file.existsSync())')),
+        reason:
+            'the check-then-write probe is the TOCTOU window; the claim '
+            'must close it so concurrent exports cannot pick one path',
+      );
       expect(source, contains('zfa-\$stamp-\$suffix.zfa.trace.json'));
     });
 
@@ -130,6 +141,16 @@ void main() {
       expect(source, contains('file.writeAsStringSync(bundle.toTraceJson());'));
       expect(
         source,
+        contains('file.createSync(exclusive: true);'),
+        reason: 'the bundle name must be claimed exclusively, not probed',
+      );
+      expect(
+        source,
+        contains('on PathExistsException'),
+        reason: 'a claimed path gains the numeric suffix on collision',
+      );
+      expect(
+        source,
         contains('/// Freezes the ring into a bundle and writes it beside the'),
       );
     });
@@ -167,8 +188,15 @@ void main() {
         );
         expect(
           source,
-          contains(r"File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp')"),
-          reason: '$path must make every temp name short and unique',
+          contains(r'.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp'),
+          reason: '$path must make every temp name short and isolate-unique',
+        );
+        expect(
+          source,
+          contains(
+            'static final int _isolateTag = identityHashCode(Object());',
+          ),
+          reason: '$path must declare the per-isolate tag',
         );
         expect(
           source,
@@ -176,6 +204,24 @@ void main() {
           reason: '$path must keep the per-write counter',
         );
       }
+    });
+
+    test('the flight recorder archive read guards a FileSystemException', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+      expect(
+        source,
+        contains(
+          RegExp(
+            r'try\s*\{\s*final records = <ZfaFlightRecord>\[\];\s*'
+            r'for \(final line in file\.readAsLinesSync\(\)\)[\s\S]*?'
+            r'\}\s*on FileSystemException\s*\{\s*'
+            r'return const <ZfaFlightRecord>\[\];\s*\}',
+          ),
+        ),
+        reason:
+            'read must wrap the JSONL read in a FileSystemException guard '
+            'that answers an empty list, like AppVersionGateProvider.read',
+      );
     });
 
     test('the market provider applies every update to its dependents', () {
