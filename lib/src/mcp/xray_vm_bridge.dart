@@ -130,6 +130,7 @@ class $XrayIntentOutcome {
     required this.accepted,
     this.data,
     this.rejection,
+    this.pending,
   });
 
   /// The intent the app dispatched.
@@ -143,6 +144,11 @@ class $XrayIntentOutcome {
 
   /// Why the app rejected the payload, when [accepted] is `false`.
   final String? rejection;
+
+  /// Whether the app dispatched the intent asynchronously — the use case
+  /// returned a `Future`, which a VM-service evaluate cannot await, so the
+  /// probe answers `pending: true` and the result is not in this answer.
+  final bool? pending;
 }
 
 /// The tool JSON spelling of [XrayIntentOutcome].

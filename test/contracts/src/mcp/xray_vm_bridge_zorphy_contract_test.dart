@@ -169,6 +169,7 @@ void main() {
       expect(rendered, contains('accepted'));
       expect(rendered, contains('data'));
       expect(rendered, contains('rejection'));
+      expect(rendered, contains('pending'));
     });
     test('resolves every declared JSON pointer', () {
       final lensIntent = XrayIntentOutcome.resolvePath('/intent');
@@ -183,6 +184,9 @@ void main() {
       final lensRejection = XrayIntentOutcome.resolvePath('/rejection');
       expect(lensRejection, isNotNull);
       expect(lensRejection!.path, equals('/rejection'));
+      final lensPending = XrayIntentOutcome.resolvePath('/pending');
+      expect(lensPending, isNotNull);
+      expect(lensPending!.path, equals('/pending'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = XrayIntentOutcome.fromTrusted(
@@ -230,6 +234,17 @@ void main() {
       expect(cleared3.rejection, isNull);
       expect(cleared3 != updated3, isTrue);
       expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(pending: false);
+      expect(updated4.pending, equals(false));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(pending: null);
+      expect(cleared4.pending, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = XrayIntentOutcome.fromTrusted(
@@ -319,6 +334,33 @@ void main() {
       final nullNullable_3 = XrayIntentOutcome.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.rejection, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['pending'] = Object();
+      final bad4 = XrayIntentOutcome.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<XrayIntentOutcome>>());
+      expect(
+        (bad4 as BoundaryErr<XrayIntentOutcome>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/pending' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('pending');
+      final omittedNullable_4 = XrayIntentOutcome.fromWire(
+        omittedNullable_4Wire,
+      );
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.pending, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['pending'] = null;
+      final nullNullable_4 = XrayIntentOutcome.fromWire(nullNullable_4Wire);
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.pending, isNull);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(XrayIntentOutcomeFields.intent.name, equals('intent'));
@@ -333,11 +375,14 @@ void main() {
       expect(XrayIntentOutcomeFields.rejection.name, equals('rejection'));
       expect(XrayIntentOutcomeFields.rejection.jsonKey, equals('rejection'));
       expect(XrayIntentOutcomeFields.rejection.pointer, equals('/rejection'));
-      expect(XrayIntentOutcomeFields.all.length, 4);
+      expect(XrayIntentOutcomeFields.pending.name, equals('pending'));
+      expect(XrayIntentOutcomeFields.pending.jsonKey, equals('pending'));
+      expect(XrayIntentOutcomeFields.pending.pointer, equals('/pending'));
+      expect(XrayIntentOutcomeFields.all.length, 5);
       expect(XrayIntentOutcomeFields.all.first.name, equals('intent'));
       expect(
         XrayIntentOutcomeFields.all.map((f) => f.name).toSet(),
-        equals(<String>{'intent', 'accepted', 'data', 'rejection'}),
+        equals(<String>{'intent', 'accepted', 'data', 'rejection', 'pending'}),
       );
     });
     test('seeds deterministic, list-agreeing mock fixtures', () {
