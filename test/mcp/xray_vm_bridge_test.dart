@@ -855,6 +855,46 @@ void main() {
     });
   });
 
+  group('XrayVmBridge.dispatchIntent pending (#2144)', () {
+    test('propagates the pending marker of an asynchronous dispatch', () async {
+      // The emitted seam answers {"accepted":true,"pending":true} for an
+      // asynchronous use case; the bridge must carry it through to the tool
+      // JSON instead of dropping it.
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'intent': 'SyncCart',
+          'accepted': true,
+          'pending': true,
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      final outcome = await bridge.dispatchIntent(intent: 'SyncCart');
+
+      expect(outcome.accepted, isTrue);
+      expect(outcome.pending, isTrue);
+      expect(outcome.toToolJson()['pending'], isTrue);
+    });
+
+    test('omits pending for a synchronous dispatch', () async {
+      // Negative control: a synchronous answer carries no "pending" key, so
+      // the tool JSON must not invent one.
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'intent': 'AddToCart',
+          'accepted': true,
+          'data': {'cartId': 'c-1'},
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      final outcome = await bridge.dispatchIntent(intent: 'AddToCart');
+
+      expect(outcome.pending, isNull);
+      expect(outcome.toToolJson().containsKey('pending'), isFalse);
+    });
+  });
+
   // The sweep grades this file operator by operator (`mutation-scope-catalog.xml`),
   // so each of these surfaces is pinned whole: a `contains` fragment leaves every
   // character outside it free for a mutant to change, and a diagnostic that
