@@ -8,11 +8,11 @@
 /// the kernel base's `call`, so the emitter never hand-rolls the guard.
 library;
 
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:code_builder/code_builder.dart';
 
+import '../../ast/file_parser.dart';
 import '../../errors/zfa_misuse_error.dart';
 import '../code_builder_factory.dart';
 import '../shared/spec_library.dart';
@@ -141,7 +141,7 @@ abstract final class UseCasePatterns {
         fixHint: 'write a type, e.g. "Cart" or "void Function(Event event)"',
       );
     }
-    final unit = parseString(content: 'typedef _T = $normalized;').unit;
+    final unit = FileParser.parseString('typedef _T = $normalized;');
     final aliases = unit.declarations.whereType<GenericTypeAlias>().toList();
     final annotation = aliases.isEmpty ? null : aliases.first.type;
     if (annotation == null) {

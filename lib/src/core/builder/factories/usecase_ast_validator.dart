@@ -6,9 +6,9 @@
 /// delegates both entry points here unchanged.
 library;
 
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart' as ast;
 
+import '../../ast/file_parser.dart';
 import '../../../proof/identity_determinism.dart';
 import '../../../proof/proof_diagnostic.dart';
 import 'identity_expression_inspector.dart';
@@ -246,25 +246,28 @@ final class UseCaseAstValidator {
     required String expressionSource,
   }) {
     // Parsed as a function body so both a bare map expression and a full
-    // closure are syntactically valid in the same probe.
-    final parsed = parseString(
-      content:
-          'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
-          '    $expressionSource;',
-      throwIfDiagnostics: false,
-    );
-    if (parsed.errors.isNotEmpty) {
+    // closure are syntactically valid in the same probe. Routed through
+    // FileParser (the kernel's single parse entry point) and fail-closed: a
+    // syntax error is caught here and reported as the ZFA009 diagnostic
+    // below, never as an exception — the validator still never throws.
+    ast.CompilationUnit unit;
+    try {
+      unit = FileParser.parseStrict(
+        'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
+        '    $expressionSource;',
+      );
+    } on FileParserException catch (error) {
       return <ProofDiagnostic>[
         _zfa009(
           'Durable task `$taskName` has a syntactically invalid '
-              '`identityExpression`: ${parsed.errors.first.message}.',
+              '`identityExpression`: ${error.errors.first.message}.',
           '--> fix: supply a valid Dart `Map<String, Object?>` expression '
               'referencing `input`.',
         ),
       ];
     }
 
-    final body = parsed.unit.declarations
+    final body = unit.declarations
         .whereType<ast.FunctionDeclaration>()
         .first
         .functionExpression
