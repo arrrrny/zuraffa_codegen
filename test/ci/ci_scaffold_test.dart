@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
 
 /// Unit tests for the Day-1 CI scaffold (zuraffa_codegen#760).
 ///
@@ -286,6 +288,69 @@ void main() {
         zuraffaMutationGateWorkflowRef,
         '4a706ea5560237f435ab0aa340100c9084992635',
       );
+    });
+  });
+
+  group('pubspec parity', () {
+    /// The constraint pubspec.yaml declares for [key], or a test failure.
+    String pubspecConstraint(String key) {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final pattern =
+          r'^\s*' + RegExp.escape(key) + r':\s*(\S+)\s*$';
+      final match = RegExp(pattern, multiLine: true).firstMatch(pubspec);
+      expect(match, isNotNull, reason: 'pubspec.yaml declares no $key');
+      return match!.group(1)!;
+    }
+
+    test('the three scaffold constraints match pubspec.yaml', () {
+      expect(zuraffaCiConstraint, pubspecConstraint('zuraffa_ci'));
+      expect(
+        zuraffaMutationGateConstraint,
+        pubspecConstraint('zuraffa_mutation_gate'),
+      );
+      expect(
+        mutationTestConstraint,
+        pubspecConstraint('zuraffa_mutation_test'),
+      );
+    });
+
+    test('the four scripts default zuraffa_ci to the pubspec floor', () {
+      final floor = pubspecConstraint('zuraffa_ci');
+      for (final script in <String>[
+        'scripts/check_coverage.sh',
+        'scripts/local_ci.sh',
+        'scripts/ci_queue_janitor.sh',
+        'scripts/zci_engine.sh',
+      ]) {
+        final text = File(script).readAsStringSync();
+        final match = RegExp(r'\$\{ZURAFFA_CI_VERSION:[-=](\^[^\}]*)\}')
+            .firstMatch(text);
+        expect(
+          match,
+          isNotNull,
+          reason: '$script does not default ZURAFFA_CI_VERSION',
+        );
+        expect(
+          match!.group(1),
+          floor,
+          reason: '$script defaults ${match.group(1)}, pubspec floor is $floor',
+        );
+      }
+    });
+
+    test('the federated workspace interpolates the constraints, not literals',
+        () {
+      final root = FederatedWorkspaceEmitter(
+        spec: const FederatedPluginSpec(name: 'share'),
+      ).rootPubspec().content!;
+      expect(root, contains('zuraffa_mutation_test: $mutationTestConstraint'));
+      expect(root, contains('zuraffa_ci: $zuraffaCiConstraint'));
+      expect(
+        root,
+        contains('zuraffa_mutation_gate: $zuraffaMutationGateConstraint'),
+      );
+      expect(root, isNot(contains('zuraffa_mutation_test: ^2.0.1')));
+      expect(root, isNot(contains('zuraffa_ci: ^1.5.1')));
     });
   });
 }
