@@ -60,12 +60,17 @@ Set<String> _singlePublicApi(CompilationUnit u) {
   return out;
 }
 
-/// The public API of the same three types in the #1866 root+part emission:
-/// the root facade's declared members plus `ZfaModule`/`ZfaStartupReport`
-/// (top-level in the root) compose `ZuraffaBootstrap`; the part holds only
-/// the private top-level `_runBootstrap`. (#1866)
-Set<String> _splitPublicApi(CompilationUnit root, CompilationUnit part) {
-  final rootClass = bootstrapClassNamed(root, 'ZuraffaBootstrap')!;
+/// The public API of the same three types in the #1866 root+facade+part
+/// emission (#2020 adds the facade part): the facade part's `ZuraffaBootstrap`
+/// members plus `ZfaModule`/`ZfaStartupReport` (top-level in the root) compose
+/// `ZuraffaBootstrap`; the lifecycle part holds only the private top-level
+/// `_runBootstrap`. (#1866/#2020)
+Set<String> _splitPublicApi(
+  CompilationUnit root,
+  CompilationUnit facade,
+  CompilationUnit part,
+) {
+  final rootClass = bootstrapClassNamed(facade, 'ZuraffaBootstrap')!;
   final out = <String>{...bootstrapMembersOfClass(rootClass)};
   for (final name in ['ZfaModule', 'ZfaStartupReport']) {
     final c = bootstrapClassNamed(root, name);
@@ -969,15 +974,21 @@ void main() {
         coreVersion: coreVersion,
       );
       final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final facade = split['lib/src/di/zuraffa_bootstrap/facade.dart']!;
       final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
       final single = const DiBootstrapFactory().emitBootstrap(
         spec,
         coreVersion: coreVersion,
       );
 
-      // Structure: the package path emits a root + a part, not one file, and
+      // Structure: the package path emits a root + facade + lifecycle parts,
+      // not one file; the root no longer declares the facade class (#2020) and
       // every file is under the 600-LOC ceiling.
       expect(root, contains("part 'zuraffa_bootstrap/lifecycle.dart';"));
+      expect(root, contains("part 'zuraffa_bootstrap/facade.dart';"));
+      expect(facade, contains("part of '../zuraffa_bootstrap.dart';"));
+      expect(facade, contains('class ZuraffaBootstrap'));
+      expect(root, isNot(contains('class ZuraffaBootstrap')));
       expect(part, contains("part of '../zuraffa_bootstrap.dart';"));
       expect(
         _lineCount(root),
@@ -987,17 +998,19 @@ void main() {
       expect(
         _lineCount(part),
         lessThanOrEqualTo(600),
-        reason: 'part is ${_lineCount(part)} LOC',
+        reason: 'lifecycle part is ${_lineCount(part)} LOC',
       );
 
       // Pure move: the public API of the three public types is identical
-      // between the single emission and the #1866 root+part split. The root
-      // facade carries the members; the part holds only the private
-      // top-level `_runBootstrap`; no public type or member is added, dropped
-      // or renamed.
+      // between the single emission and the #1866/#2020 root+facade+part
+      // split. The facade part carries the ZuraffaBootstrap members; the root
+      // carries ZfaModule/ZfaStartupReport; the lifecycle part holds only the
+      // private top-level `_runBootstrap`; no public type or member is added,
+      // dropped or renamed.
       expect(
         _splitPublicApi(
           parseString(content: root).unit,
+          parseString(content: facade).unit,
           parseString(content: part).unit,
         ).difference(_singlePublicApi(parseString(content: single).unit)),
         isEmpty,
@@ -1007,6 +1020,7 @@ void main() {
         _singlePublicApi(parseString(content: single).unit).difference(
           _splitPublicApi(
             parseString(content: root).unit,
+            parseString(content: facade).unit,
             parseString(content: part).unit,
           ),
         ),
@@ -1024,18 +1038,21 @@ void main() {
         coreVersion: coreVersion,
       );
       final root = split['lib/src/di/zuraffa_bootstrap.dart']!;
+      final facade = split['lib/src/di/zuraffa_bootstrap/facade.dart']!;
       final part = split['lib/src/di/zuraffa_bootstrap/lifecycle.dart']!;
       final single = const DiBootstrapFactory().emitBootstrap(
         spec,
         coreVersion: coreVersion,
       );
-      // Use cases add fields/params to the bootstrap; the #1866 split must
-      // keep the public API identical (the use-case fields are on the root
-      // facade, the run registrations are root methods; the part holds only
-      // the private top-level `_runBootstrap`).
+      // Use cases add fields/params to the bootstrap; the #1866/#2020 split
+      // must keep the public API identical (the use-case fields are on the
+      // facade part's ZuraffaBootstrap, the run registrations are root
+      // methods; the lifecycle part holds only the private top-level
+      // `_runBootstrap`).
       expect(
         _splitPublicApi(
           parseString(content: root).unit,
+          parseString(content: facade).unit,
           parseString(content: part).unit,
         ),
         _singlePublicApi(parseString(content: single).unit),

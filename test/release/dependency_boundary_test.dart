@@ -50,10 +50,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.69',
+        '^8.0.0-dev.70',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.69 hosted release',
+            '8.0.0-dev.70 hosted release',
       );
     },
   );
@@ -73,9 +73,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.69',
+      '8.0.0-dev.70',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.69 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.70 '
           'hosted release',
     );
   });

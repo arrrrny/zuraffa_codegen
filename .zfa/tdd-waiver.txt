@@ -10,3 +10,18 @@
 # test/self_host/flutter_bridges_compiles_clean_test.dart (compiles-clean gate).
 lib/src/self_host/flutter_navigation_shell.dart accepted test-after: #1994 ctor-body epochSource assignment (public epochSource preserved); goldens refreshed; green slices verify
 lib/src/self_host/flutter_navigation_test_suite.dart accepted test-after: rename _zfaPumpSettleHost to zfaPumpSettleHost for the compiles-clean gate; golden regenerated; green slices verify
+lib/src/core/builder/factories/di_bootstrap_container_emitters.dart accepted test-after: #2019 test and behaviour landed together in 6e74dc3d (no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green (11/11)
+lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #2019 behaviour changed in 0f54d09e (emitted workspace pubspec + mutation-gate/ci deps); paired test test/self_host/zuraffa_flutter_package_emitter_test.dart green (14/14)
+
+# Test-after waivers for `zfa tdd verify --branch` (issue #2004).
+#
+# The #2004 emitter change landed in one commit (3ad27303) with its regression
+# test paired in the same commit rather than a separate red commit. The
+# red->green evidence is recorded in PR #2006: the new test fails on unfixed
+# master for dev.69 and passes with the fix, while the dev.67 guard keeps the
+# direct import. The emitter behaviour is verified green by
+# test/plugins/repository/repository_no_redundant_zorro_import_test.dart (3/3)
+# and the paired code_builder/emitter_support suites.
+lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render-chokepoint zorphy annotation remap for dev.68+ kernels; regression test 3/3 green
+lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
+lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green

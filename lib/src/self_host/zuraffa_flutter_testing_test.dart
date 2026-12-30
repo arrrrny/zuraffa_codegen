@@ -5,10 +5,9 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
     coreVersion,
     Library((lib) {
       lib
-        ..ignoreForFile.add('deprecated_member_use')
         ..directives.addAll([
           Directive.import('dart:convert'),
-          Directive.import('package:flutter/material.dart'),
+          Directive.import('package:material_ui/material_ui.dart'),
           Directive.import('package:flutter_test/flutter_test.dart'),
           Directive.import(
             'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
@@ -233,7 +232,7 @@ extension ZuraffaFlutterTestingXrayTest on ZuraffaFlutterTestingEmitter {
     coreVersion,
     _library(
       [
-        Directive.import('package:flutter/material.dart'),
+        Directive.import('package:material_ui/material_ui.dart'),
         Directive.import('package:flutter_test/flutter_test.dart'),
         Directive.import(
           'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
@@ -245,7 +244,6 @@ extension ZuraffaFlutterTestingXrayTest on ZuraffaFlutterTestingEmitter {
             ..name = 'main'
             ..returns = refer('void');
           m.body = Code(r'''
-  // ignore_for_file: deprecated_member_use
   final tapCount = ValueNotifier<int>(0);
   final fieldController = TextEditingController();
   final scrollController = ScrollController();

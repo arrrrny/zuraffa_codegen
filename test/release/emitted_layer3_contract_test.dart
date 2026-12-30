@@ -51,13 +51,25 @@ void main() {
     });
 
     test('the emitted ZuraffaBootstrap.run takes no bool parameter', () {
-      final source = emitted['lib/src/di/zuraffa_bootstrap.dart'];
-      expect(source, isNotNull, reason: 'the DI bootstrap artifact is missing');
-      final unit = parseString(
-        content: source!,
-        throwIfDiagnostics: false,
-      ).unit;
-      final bootstrap = unit.declarations
+      // #2020 moved the facade class into its own `facade.dart` part, so the
+      // class is not in the root artifact — search every emitted artifact for
+      // it and keep pinning the shape of its `run` (policy values, not bool).
+      final bootstrapUnit = <CompilationUnit>[
+        for (final entry in emitted.entries)
+          if (entry.key.endsWith('.dart'))
+            parseString(
+              content: entry.value,
+              throwIfDiagnostics: false,
+            ).unit,
+      ].firstWhere(
+        (unit) => unit.declarations.any(
+          (d) =>
+              d is ClassDeclaration &&
+              d.namePart.typeName.lexeme == 'ZuraffaBootstrap',
+        ),
+        orElse: () => fail('no emitted artifact declares ZuraffaBootstrap'),
+      );
+      final bootstrap = bootstrapUnit.declarations
           .whereType<ClassDeclaration>()
           .firstWhere((c) => c.namePart.typeName.lexeme == 'ZuraffaBootstrap');
       final run = bootstrap.body.members

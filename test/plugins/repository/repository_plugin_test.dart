@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/zfa_command.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
@@ -344,6 +345,276 @@ void main() {
         ),
       );
     });
+  });
+
+  group('principal key type identifier filter', () {
+    late Directory app;
+    late Directory commerce;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('zfa_repo_keyid_');
+      commerce = Directory.systemTemp.createTempSync(
+        'zfa_repo_keyid_commerce_',
+      );
+      _write(app, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        app,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+            {
+              'name': 'commerce',
+              'rootUri': p.toUri(commerce.path).toString(),
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      );
+      _write(
+        commerce,
+        'lib/src/domain/entities/store_product/store_product.dart',
+        'final class StoreProduct {}\n'
+            'final class StoreProductPatch {}\n',
+      );
+      _write(commerce, 'lib/src/models/animal.dart', 'final class Animal {}\n');
+      _write(commerce, 'lib/src/models/zebra.dart', 'final class Zebra {}\n');
+      _write(
+        commerce,
+        'lib/src/models/legacy_id.dart',
+        'final class legacyId {}\n',
+      );
+    });
+
+    tearDown(() {
+      if (app.existsSync()) app.deleteSync(recursive: true);
+      if (commerce.existsSync()) commerce.deleteSync(recursive: true);
+    });
+
+    test(
+      'resolves A- and Z-initial key types at the guard boundaries',
+      () async {
+        final step = MakeStep(
+          plugin: 'repository',
+          target: 'StoreProduct',
+          spec: const <String, Object?>{
+            'fields': <String, Object?>{'id': 'Map<Animal, Zebra>'},
+            'store': true,
+          },
+        );
+        final plan = await pluginFromStep(
+          step,
+          root: app.path,
+        ).plan(GenerationContext.create(root: app.path));
+        final contract = plan.operations
+            .firstWhere((op) => op.path.contains('repositories'))
+            .content!;
+        // `Animal` starts at the guard's lowercase bound and `Zebra` at its
+        // uppercase one: flipping either comparison drops one import.
+        expect(
+          contract,
+          contains("import 'package:commerce/src/models/animal.dart';"),
+        );
+        expect(
+          contract,
+          contains("import 'package:commerce/src/models/zebra.dart';"),
+        );
+      },
+    );
+
+    test('does not resolve a lowercase identifier in the key type', () async {
+      final step = MakeStep(
+        plugin: 'repository',
+        target: 'StoreProduct',
+        spec: const <String, Object?>{
+          'fields': <String, Object?>{'id': 'legacyId'},
+          'store': true,
+        },
+      );
+      final plan = await pluginFromStep(
+        step,
+        root: app.path,
+      ).plan(GenerationContext.create(root: app.path));
+      final contract = plan.operations
+          .firstWhere((op) => op.path.contains('repositories'))
+          .content!;
+      // `legacyId` starts lowercase, so the identifier guard keeps it out of
+      // the resolution request: commerce declares it but the contract never
+      // imports it. An `&&`-to-`||` flip would resolve and import it.
+      expect(
+        contract,
+        isNot(contains("import 'package:commerce/src/models/legacy_id")),
+      );
+      expect(
+        contract,
+        contains(
+          "import 'package:commerce/src/domain/entities/store_product/store_product.dart';",
+        ),
+      );
+    });
+  });
+
+  group('ambiguous key type fails loudly with the joined library list', () {
+    late Directory app;
+    late Directory commerce;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('zfa_repo_amb_');
+      commerce = Directory.systemTemp.createTempSync('zfa_repo_amb_commerce_');
+      _write(app, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        app,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+            {
+              'name': 'commerce',
+              'rootUri': p.toUri(commerce.path).toString(),
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      );
+      _write(
+        commerce,
+        'lib/src/domain/entities/store_product/store_product.dart',
+        'final class StoreProduct {}\n'
+            'final class StoreProductPatch {}\n',
+      );
+      _write(commerce, 'lib/src/a/state.dart', 'final class NavState {}\n');
+      _write(commerce, 'lib/src/b/state.dart', 'final class NavState {}\n');
+    });
+
+    tearDown(() {
+      if (app.existsSync()) app.deleteSync(recursive: true);
+      if (commerce.existsSync()) commerce.deleteSync(recursive: true);
+    });
+
+    test('lists every declaring library joined by a comma-space', () async {
+      final step = MakeStep(
+        plugin: 'repository',
+        target: 'StoreProduct',
+        spec: const <String, Object?>{
+          'fields': <String, Object?>{'id': 'NavState'},
+          'store': true,
+        },
+      );
+      await expectLater(
+        pluginFromStep(
+          step,
+          root: app.path,
+        ).plan(GenerationContext.create(root: app.path)),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              contains('package:commerce/src/a/state.dart'),
+              contains('package:commerce/src/b/state.dart'),
+              // pins the `join(', ')`: a removed call drops both paths and a
+              // bare `join(',')` drops the space before the second URI
+              contains(', package:commerce'),
+            ),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('app-owned entity imports the local path', () {
+    late Directory app;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('zfa_repo_local_');
+      _write(app, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        app,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          ],
+        }),
+      );
+      _write(
+        app,
+        'lib/src/domain/entities/store_product/store_product.dart',
+        'final class StoreProduct {}\n'
+            'final class StoreProductPatch {}\n',
+      );
+    });
+
+    tearDown(() => app.deleteSync(recursive: true));
+
+    test(
+      'imports the app-owned entity relatively, not by package URI',
+      () async {
+        final step = MakeStep(
+          plugin: 'repository',
+          target: 'StoreProduct',
+          spec: const <String, Object?>{
+            'fields': <String, Object?>{'id': 'String'},
+            'store': true,
+          },
+        );
+        final plan = await pluginFromStep(
+          step,
+          root: app.path,
+        ).plan(GenerationContext.create(root: app.path));
+        final contract = plan.operations
+            .firstWhere((op) => op.path.contains('repositories'))
+            .content!;
+        // The resolved URI is the app's own package, so `entityDirective`
+        // returns the local relative path instead of a `package:` URI.
+        expect(
+          contract,
+          contains("import '../entities/store_product/store_product.dart';"),
+        );
+        expect(
+          contract,
+          isNot(contains("import 'package:shop_app/src/domain/entities/")),
+        );
+      },
+    );
+  });
+
+  group('sync library relative paths', () {
+    test(
+      'the outbox codec and registration import the entity and codec exactly',
+      () async {
+        final plan = await RepositoryPlugin(
+          entities: ['User'],
+          store: true,
+          persistence: StorePersistence.inMemory,
+          sync: true,
+        ).plan(context());
+        final outboxCodec = plan.operations
+            .firstWhere((op) => op.path.contains('sync/'))
+            .content!;
+        final registration = plan.operations
+            .firstWhere((op) => op.path.contains('di/'))
+            .content!;
+        // The mutation engine's regex flips the `/` inside these path
+        // literals (builtin.arith.div), corrupting the generated import; the
+        // exact relative paths pin them and kill that mutant.
+        expect(
+          outboxCodec,
+          contains("import '../domain/entities/user/user.dart';"),
+        );
+        expect(
+          registration,
+          contains("import '../domain/entities/user/user.dart';"),
+        );
+        expect(
+          registration,
+          contains("import '../sync/user_outbox_codec.dart';"),
+        );
+      },
+    );
   });
 }
 

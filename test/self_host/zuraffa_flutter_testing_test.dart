@@ -345,5 +345,36 @@ void main() {
         );
       });
     });
+
+    test('issue #1940: no emitted suite carries a lint-suppression ignore '
+        'and both import the current Material API', () {
+      // The emitted suites used `package:flutter/material.dart`, deprecated by
+      // Flutter 3.50 in favor of `package:material_ui/material_ui.dart`; the
+      // workaround ignore is gone, so the emitter must import material_ui.
+      final emitted = emitMap(manifest);
+      emitted.forEach((path, content) {
+        expect(
+          content,
+          isNot(contains('// ignore')),
+          reason: '$path emits a lint-suppression ignore (ZFA014)',
+        );
+      });
+      for (final suite in const <String>[
+        'test/testing/zfa_e2e_driver_test.dart',
+        'test/testing/zfa_flutter_xray_driver_test.dart',
+      ]) {
+        final content = emitted[suite]!;
+        expect(
+          content,
+          contains("import 'package:material_ui/material_ui.dart';"),
+          reason: '$suite must import the current Material UI library',
+        );
+        expect(
+          content,
+          isNot(contains("import 'package:flutter/material.dart';")),
+          reason: '$suite must not import the deprecated flutter/material.dart',
+        );
+      }
+    });
   });
 }

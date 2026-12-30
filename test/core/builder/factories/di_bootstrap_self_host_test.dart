@@ -39,8 +39,10 @@ void main() {
       expect(paths, <String>[
         'lib/src/di/zfa_container.dart',
         'lib/src/di/zuraffa_bootstrap.dart',
-        // The bootstrap splits into a root plus part file (#1878); the part
-        // sorts after the root ('.' < '/') and before the infra tree.
+        // The bootstrap splits into a root + facade + lifecycle parts
+        // (#1878 root/part, #2020 facade part); they sort between the root
+        // and the infra tree ('.' < 'f' < 'l').
+        'lib/src/di/zuraffa_bootstrap/facade.dart',
         'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
         // The jsonl backend emits as a root + part files (#1871); the parts
         // sit in their own subdirectory and sort between the root and sqlite.
@@ -484,11 +486,11 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// `ZfaContainer` DI & bootstrap artifact (ZCG-011).
 final class ZfaContainer {
   ZfaContainer({
-    required ZfaTypeRegistry this.registry,
+    required this.registry,
     required ZfaStore? store,
-    required ZfaOutboxStorage this.outboxStorage,
-    required ZfaReactionBus this.reactionBus,
-    ZfaContainer? this.parent,
+    required this.outboxStorage,
+    required this.reactionBus,
+    this.parent,
   }) {
     _store = store;
   }
@@ -739,30 +741,45 @@ final class ZfaContainer {
         bootstrapOps.map((o) => o.path).toList(),
         <String>[
           'lib/src/di/zuraffa_bootstrap.dart',
+          'lib/src/di/zuraffa_bootstrap/facade.dart',
           'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
         ],
         reason:
-            'the bootstrap artifact emits exactly a root and one part '
-            '(actual: ${bootstrapOps.map((o) => o.path).toList()})',
+            'the bootstrap artifact emits a root, a facade part and a '
+            'lifecycle part (actual: ${bootstrapOps.map((o) => o.path).toList()})',
       );
 
       final root = bootstrapOps.firstWhere(
         (o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart',
       );
+      final facade = bootstrapOps.firstWhere(
+        (o) => o.path == 'lib/src/di/zuraffa_bootstrap/facade.dart',
+      );
       final part = bootstrapOps.firstWhere(
         (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
       );
       final rootUnit = parseString(content: root.content!).unit;
+      final facadeUnit = parseString(content: facade.content!).unit;
       final partUnit = parseString(content: part.content!).unit;
 
-      final rootClass = bootstrapClassNamed(rootUnit, 'ZuraffaBootstrap');
+      // #2020: the ZuraffaBootstrap facade moved to its own part; the root
+      // no longer declares it (the root stays under the 450-LOC cap).
+      final facadeClass = bootstrapClassNamed(facadeUnit, 'ZuraffaBootstrap');
       expect(
-        rootClass,
+        facadeClass,
         isNotNull,
-        reason: 'root must declare ZuraffaBootstrap',
+        reason: 'facade part must declare ZuraffaBootstrap',
       );
-      // #1866: the part holds the top-level `_runBootstrap` (private); the
-      // public API is the root facade + ZfaModule/ZfaStartupReport in the root.
+      expect(
+        bootstrapClassNamed(rootUnit, 'ZuraffaBootstrap'),
+        isNull,
+        reason:
+            'root must not declare ZuraffaBootstrap after the #2020 '
+            'facade split',
+      );
+      // #1866: the lifecycle part holds the top-level `_runBootstrap`
+      // (private); the public API is the facade part's ZuraffaBootstrap +
+      // ZfaModule/ZfaStartupReport in the root.
       final partHasRunBootstrap = bootstrapHasTopLevelFunction(
         partUnit,
         '_runBootstrap',
@@ -773,7 +790,7 @@ final class ZfaContainer {
         reason: 'part must declare the top-level _runBootstrap',
       );
 
-      final splitApi = <String>{...bootstrapMembersOfClass(rootClass!)};
+      final splitApi = <String>{...bootstrapMembersOfClass(facadeClass!)};
       for (final name in ['ZfaModule', 'ZfaStartupReport']) {
         final c = bootstrapClassNamed(rootUnit, name);
         if (c != null) splitApi.addAll(bootstrapMembersOfClass(c));
@@ -2175,24 +2192,62 @@ Future<void> main() async {
 /// The emitted bootstrap source for [spec] as one library: the root with the
 /// part inlined where its `part` directive lives (#1878). Callers assert on
 /// the full bootstrap surface; this reconstructs exactly that surface from the
-/// root+part emission instead of returning the root alone.
+/// root+parts emission inlined into one library, carrying the full bootstrap
+/// surface (#2020: root + facade + lifecycle — the facade part holds the
+/// ZuraffaBootstrap class, the lifecycle part the run body).
 String _bootstrap(ZfaLayerSpec spec) {
   final ops = const DiBootstrapFactory().emit(
     spec: spec,
     coreVersion: '8.0.0-dev.6',
   );
-  final root = ops
-      .firstWhere((o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart')
-      .content;
-  final part = ops
-      .firstWhere(
-        (o) => o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
-      )
-      .content;
-  if (root == null || part == null) {
-    throw StateError('bootstrap emission is missing root or part');
+  final parts = <String, String>{};
+  String? root;
+  for (final o in ops) {
+    if (o.path == 'lib/src/di/zuraffa_bootstrap.dart') {
+      root = o.content;
+    } else if (o.path == 'lib/src/di/zuraffa_bootstrap/facade.dart') {
+      parts['zuraffa_bootstrap/facade.dart'] = o.content!;
+    } else if (o.path == 'lib/src/di/zuraffa_bootstrap/lifecycle.dart') {
+      parts['zuraffa_bootstrap/lifecycle.dart'] = o.content!;
+    }
   }
-  return _inlinePart(root, part);
+  if (root == null) {
+    throw StateError('bootstrap emission is missing the root');
+  }
+  return _inlineBootstrapParts(root, parts);
+}
+
+/// Inlines every entry of [parts] into [root], replacing each `part '<uri>';`
+/// directive with that part's declarations (generated header and `part of`
+/// stripped). The result is one library carrying the full bootstrap surface.
+String _inlineBootstrapParts(String root, Map<String, String> parts) {
+  final out = <String>[];
+  for (final line in root.split('\n')) {
+    final m = RegExp(r"^part '([^']*)';$").firstMatch(line.trim());
+    if (m == null) {
+      out.add(line);
+    } else {
+      final uri = m.group(1)!;
+      out.add(_partBody(parts[uri]!));
+    }
+  }
+  return out.join('\n');
+}
+
+/// The declarations of [part]: its generated header and `part of` line stripped.
+String _partBody(String part) {
+  final lines = part.split('\n');
+  var start = 0;
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].trimLeft().startsWith('part of ')) {
+      start = i + 1;
+      break;
+    }
+  }
+  while (start < lines.length && lines[start].trim().isEmpty) {
+    start++;
+  }
+  return lines.skip(start).join('\n');
 }
 
 /// The `lifecycle.dart` part of [spec]'s root+part emission (zuraffa_codegen#1866):
@@ -2212,33 +2267,6 @@ String _bootstrapPart(ZfaLayerSpec spec) {
     throw StateError('bootstrap emission is missing the part');
   }
   return part.content!;
-}
-
-/// Inlines [part] into [root], replacing the root's `part '...'` directive with
-/// the part's declarations (its generated header and `part of` line stripped).
-/// The result is one library carrying the full bootstrap surface.
-String _inlinePart(String root, String part) {
-  final partLines = part.split('\n');
-  var start = 0;
-  for (var i = 0; i < partLines.length; i++) {
-    if (partLines[i].trimLeft().startsWith('part of ')) {
-      start = i + 1;
-      break;
-    }
-  }
-  while (start < partLines.length && partLines[start].trim().isEmpty) {
-    start++;
-  }
-  final partBody = partLines.skip(start).join('\n');
-  final out = <String>[];
-  for (final line in root.split('\n')) {
-    if (RegExp(r"^part '[^']*';$").hasMatch(line.trim())) {
-      out.add(partBody);
-    } else {
-      out.add(line);
-    }
-  }
-  return out.join('\n');
 }
 
 /// The self-host spec the factory consumes: only [ZfaLayerSpec.diContract]
