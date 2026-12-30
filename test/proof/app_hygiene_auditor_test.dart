@@ -993,13 +993,13 @@ void leak() {
       expect(finding.filePath, seamPath);
       expect(
         finding.message,
-        'registers "ext.zuraffa.query" without a debug/profile guard — a '
+        'registers "ext.zuraffa.query" without a debug-only guard — a '
         'release build would expose the X-Ray API',
       );
       expect(
         finding.fixHint,
         '--> fix: keep every ext.zuraffa.* registration and every diagnostic '
-        'field inside the assert / kDebugMode guard of the generated '
+        'field inside the debug-only assert / kDebugMode guard of the generated '
         'zfa_xray.dart, and reach the seam only through its generated probes',
       );
     });
@@ -1017,7 +1017,7 @@ void reset() {
       final finding = only(BoundaryRule.xrayReleaseGuard.code);
       expect(
         finding.message,
-        'writes X-Ray diagnostic state outside a debug/profile guard — a '
+        'writes X-Ray diagnostic state outside a debug-only guard — a '
         'release build would retain it',
       );
     });
@@ -1094,7 +1094,7 @@ void leak() {
 ''',
       });
       final finding = only(BoundaryRule.xrayReleaseGuard.code);
-      expect(finding.message, contains('without a debug/profile guard'));
+      expect(finding.message, contains('without a debug-only guard'));
     });
 
     test('a non-literal registration outside the seam is a bypass', () {
@@ -1275,6 +1275,21 @@ int _counter = 0;
 void bump() {
   if (kDebugMode) {
     ++_counter;
+  }
+}
+''',
+      });
+      expect(audit(), isEmpty);
+    });
+
+    test('a logical not on a top-level mutable is a read, not a write', () {
+      appWith({
+        seamPath: '''
+bool _flag = true;
+
+void peek() {
+  if (!_flag) {
+    return;
   }
 }
 ''',

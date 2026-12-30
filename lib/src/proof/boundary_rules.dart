@@ -141,8 +141,8 @@ enum BoundaryRule {
           'ZfaModule.stop(), and commit hardened launch CI',
     xrayReleaseGuard =>
       'keep every ext.zuraffa.* registration and every diagnostic field inside '
-          'the assert / kDebugMode guard of the generated zfa_xray.dart, and '
-          'reach the seam only through its generated probes',
+          'the debug-only assert / kDebugMode guard of the generated '
+          'zfa_xray.dart, and reach the seam only through its generated probes',
   };
 }
 

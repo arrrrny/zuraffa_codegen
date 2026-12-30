@@ -258,7 +258,8 @@ final class AppHygieneAuditor {
       );
     }
 
-    // ZFA020 — the X-Ray seam stays debug/profile-only and centralized.
+    // ZFA020 — the X-Ray seam stays debug-only (assert / kDebugMode)
+    // and centralized.
     final isXraySeam = _isXraySeamFile(relPath, unit);
     final mutableTopLevel = <String>{
       for (final declaration
@@ -290,7 +291,7 @@ final class AppHygieneAuditor {
         report(
           BoundaryRule.xrayReleaseGuard,
           registration.offset,
-          'registers $named without a debug/profile guard — a release '
+          'registers $named without a debug-only guard — a release '
           'build would expose the X-Ray API',
         );
       }
@@ -300,7 +301,7 @@ final class AppHygieneAuditor {
         report(
           BoundaryRule.xrayReleaseGuard,
           offset,
-          'writes X-Ray diagnostic state outside a debug/profile guard — a '
+          'writes X-Ray diagnostic state outside a debug-only guard — a '
           'release build would retain it',
         );
       }
@@ -389,24 +390,26 @@ final class AppHygieneAuditor {
     return null;
   }
 
-  /// Whether [relPath] is the generated X-Ray seam or a file that `part`s into
-  /// it.
+  /// Whether [relPath] is the generated X-Ray seam — `lib/src/xray/zfa_xray.dart`
+  /// — or a file that `part`s into it.
   ///
   /// #1869 split the single-file seam into a root plus part files
   /// (`lib/src/xray/zfa_xray/registrar.dart` holds the extension
   /// registrations), so ZFA020 grades the whole seam library: a part file is
-  /// inside the seam exactly as the root is. A file that registers an
-  /// `ext.zuraffa.*` extension but is neither the root nor its part is still a
-  /// bypass and still reports.
+  /// inside the seam exactly as the root is. The seam is its repo-relative
+  /// path, not its basename, so a same-named file elsewhere
+  /// (`lib/src/other/zfa_xray.dart`) is a bypass and still reports.
   static bool _isXraySeamFile(String relPath, CompilationUnit unit) {
-    if (p.basename(relPath) == 'zfa_xray.dart') return true;
+    const seamPath = 'lib/src/xray/zfa_xray.dart';
+    final normalized = p.posix.normalize(relPath.replaceAll(r'\', '/'));
+    if (normalized == seamPath) return true;
     for (final directive in unit.directives.whereType<PartOfDirective>()) {
       final uri = directive.uri?.stringValue;
       if (uri == null) continue;
-      if (p.basename(p.normalize(p.join(p.dirname(relPath), uri))) ==
-          'zfa_xray.dart') {
-        return true;
-      }
+      final target = p.posix.normalize(
+        p.posix.join(p.posix.dirname(normalized), uri.replaceAll(r'\', '/')),
+      );
+      if (target == seamPath) return true;
     }
     return false;
   }
