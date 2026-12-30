@@ -35,5 +35,30 @@ void main() {
         ),
       );
     });
+
+    group('issue #2106: autofocus default and dispatch error reporting', () {
+      test('ZfaIntentShortcuts exposes autofocus defaulting to false and passes it to Focus', () {
+        final source = CodeBuilderFactory.emit(
+          flutterBridgeLibrary(
+            const WidgetBridgeDescriptor(widgetClass: 'ZfaIntentShortcuts'),
+          ),
+        );
+
+        expect(source, contains('final bool autofocus;'));
+        expect(source, contains('this.autofocus = false'));
+        expect(source, contains('Focus(autofocus: autofocus, child: child)'));
+      });
+
+      test('shortcut dispatch failures are reported via FlutterError.reportError', () {
+        final source = CodeBuilderFactory.emit(
+          flutterBridgeLibrary(
+            const WidgetBridgeDescriptor(widgetClass: 'ZfaIntentShortcuts'),
+          ),
+        );
+
+        expect(source, contains('FlutterError.reportError'));
+        expect(source, contains('while dispatching a ZfaIntentShortcuts intent'));
+      });
+    });
   });
 }
