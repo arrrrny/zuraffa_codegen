@@ -279,5 +279,60 @@ void main() {
       expect(TypeMapper.enumValue('SHIPPING_DELAY'), 'shippingDelay');
       expect(TypeMapper.enumValue('PENDING'), 'pending');
     });
+
+    test(
+      'enumValue escapes a Dart-reserved name with the documented suffix',
+      () {
+        expect(TypeMapper.enumValue('class'), r'class$');
+        expect(TypeMapper.enumValue('default'), r'default$');
+      },
+    );
+
+    test('enumValue escapes a leading underscore instead of stripping it', () {
+      expect(TypeMapper.enumValue('_private'), r'private$');
+    });
   });
+
+  group(
+    'mapType composites use the escaped class name and never double the ?',
+    () {
+      test('a composite needing an escaped class name maps through it', () {
+        final mapper = TypeMapper();
+        expect(
+          mapper.mapType(const GraphQLObjectType(name: 'string', fields: [])),
+          'String\$?',
+        );
+        expect(
+          mapper.mapType(
+            const GraphQLListType(
+              ofType: GraphQLObjectType(name: 'string', fields: []),
+            ),
+          ),
+          'List<String\$?>?',
+        );
+      });
+
+      test('mapType never emits a doubled nullable marker', () {
+        final mapper = TypeMapper();
+        const cases = <GraphQLType>[
+          GraphQLScalarType(name: 'String'),
+          GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
+          GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
+          GraphQLNonNullType(
+            ofType: GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
+          ),
+          GraphQLObjectType(name: 'string', fields: []),
+          GraphQLListType(
+            ofType: GraphQLObjectType(name: 'string', fields: []),
+          ),
+          GraphQLNonNullType(
+            ofType: GraphQLObjectType(name: 'string', fields: []),
+          ),
+        ];
+        for (final type in cases) {
+          expect(mapper.mapType(type), isNot(contains('??')), reason: '$type');
+        }
+      });
+    },
+  );
 }
