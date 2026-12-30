@@ -32,9 +32,11 @@ void main() {
         RegExp(RegExp.escape(needle)).allMatches(source).length;
 
     expect(source, contains('(a read-only directory, a failed swap)'));
-    // Two folds emit these lines; each occurrence must stay intact.
-    expect(occurrences('lineNumber: number,'), 2);
-    expect(occurrences('tornTail: tornTail,'), 2);
+    // Each WalCorruption throw site carries its lineNumber/tornTail; the
+    // two decode failures plus the two schema-validation failures from
+    // issue #2038 = four sites, each occurrence must stay intact.
+    expect(occurrences('lineNumber: number,'), 4);
+    expect(occurrences('tornTail: tornTail,'), 4);
   });
 
   /// Issue #1455 (`builtin.and_0` on the serialized-chain cleanup): a turn
@@ -107,19 +109,22 @@ void main() {
     );
   });
 
-  test('the fold documents its lenient decode of malformed UTF-8', () {
-    final fold = factory.fileWalRows().methods.singleWhere(
-      (method) => method.name == '_fold',
-    );
+  test(
+    'the fold documents its strict decode of malformed UTF-8 (issue #2038)',
+    () {
+      final fold = factory.fileWalRows().methods.singleWhere(
+        (method) => method.name == '_fold',
+      );
 
-    expect(
-      fold.docs.join('\n'),
-      contains(
-        'bytes that are not valid UTF-8 reach the same fold as any other '
-        'bad line instead of throwing a decode error past it.',
-      ),
-    );
-  });
+      expect(
+        fold.docs.join('\n'),
+        contains(
+          'bytes that are not valid UTF-8 raise [WalCorruption] instead of '
+          'becoming replacement characters.',
+        ),
+      );
+    },
+  );
 
   group('the emitted driver hardens its file access (issue #2513)', () {
     /// Emits the real rows module into a throwaway package, resolves it, and
@@ -436,8 +441,7 @@ Future<void> main() async {
         .emit(coreVersion: '8.0.0-dev.3')
         .firstWhere((op) => op.path.endsWith('persistent_rows.dart'));
     final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
-    File('${lib.path}/persistent_rows.dart')
-        .writeAsStringSync(rowsOp.content!);
+    File('${lib.path}/persistent_rows.dart').writeAsStringSync(rowsOp.content!);
     File('${temp.path}/pubspec.yaml').writeAsStringSync(
       'name: l3_wal_proof\n'
       'environment:\n'
@@ -503,22 +507,20 @@ Future<void> main() async {
   root.deleteSync(recursive: true);
 }
 ''');
-        expect(
-          walLinesOf(run),
-          <String>[
-            'empty-object=WAL_CORRUPTION',
-            'missing-key=WAL_CORRUPTION',
-            'row-number=WAL_CORRUPTION',
-            'row-string=WAL_CORRUPTION',
-            'erased-false-row-number=WAL_CORRUPTION',
-          ],
-          reason: run.stdout,
-        );
+        expect(walLinesOf(run), <String>[
+          'empty-object=WAL_CORRUPTION',
+          'missing-key=WAL_CORRUPTION',
+          'row-number=WAL_CORRUPTION',
+          'row-string=WAL_CORRUPTION',
+          'erased-false-row-number=WAL_CORRUPTION',
+        ], reason: '${run.stdout}');
       },
     );
 
-    test('an explicit tombstone still erases and a live row still reads', () async {
-      final run = await runWalDriverScript(r'''
+    test(
+      'an explicit tombstone still erases and a live row still reads',
+      () async {
+        final run = await runWalDriverScript(r'''
 import 'dart:io';
 
 import 'package:l3_wal_proof/persistent_rows.dart';
@@ -539,13 +541,12 @@ Future<void> main() async {
   dir.deleteSync(recursive: true);
 }
 ''');
-      expect(walLinesOf(run), <String>['COUNT=1', 'HAS_K1=false']);
-    });
+        expect(walLinesOf(run), <String>['COUNT=1', 'HAS_K1=false']);
+      },
+    );
 
-    test(
-      'invalid UTF-8 in a segment raises WalCorruption, not a replacement character',
-      () async {
-        final run = await runWalDriverScript(r'''
+    test('invalid UTF-8 in a segment raises WalCorruption, not a replacement character', () async {
+      final run = await runWalDriverScript(r'''
 import 'dart:convert';
 import 'dart:io';
 
@@ -572,14 +573,11 @@ Future<void> main() async {
   dir.deleteSync(recursive: true);
 }
 ''');
-        expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
-      },
-    );
+      expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
+    });
 
-    test(
-      'a newline-terminated corrupt final line reports tornTail false, a torn one true',
-      () async {
-        final run = await runWalDriverScript(r'''
+    test('a newline-terminated corrupt final line reports tornTail false, a torn one true', () async {
+      final run = await runWalDriverScript(r'''
 import 'dart:io';
 
 import 'package:l3_wal_proof/persistent_rows.dart';
@@ -613,22 +611,17 @@ Future<void> main() async {
   );
 }
 ''');
-        expect(
-          walLinesOf(run),
-          <String>[
-            'TERMINATED=WAL_CORRUPTION/line2/tornfalse',
-            'TORNONLY=WAL_CORRUPTION/line2/torntrue',
-          ],
-          reason: run.stdout,
-        );
-      },
-    );
+      expect(walLinesOf(run), <String>[
+        'TERMINATED=WAL_CORRUPTION/line2/tornfalse',
+        'TORNONLY=WAL_CORRUPTION/line2/torntrue',
+      ], reason: '${run.stdout}');
+    });
   });
 
-  group('the emitted append repairs a valid newline-less tail (issue #2038)', () {
-    test(
-      'a valid newline-less JSON tail survives the next append as a repaired line',
-      () async {
+  group(
+    'the emitted append repairs a valid newline-less tail (issue #2038)',
+    () {
+      test('a valid newline-less JSON tail survives the next append as a repaired line', () async {
         final run = await runWalDriverScript(r'''
 import 'dart:io';
 
@@ -653,18 +646,17 @@ Future<void> main() async {
   dir.deleteSync(recursive: true);
 }
 ''');
-        expect(
-          walLinesOf(run),
-          <String>['COUNT=3', 'HAS_B=true', 'ENDS_WITH_NEWLINE=true'],
-          reason: run.stdout,
-        );
-      },
-    );
+        expect(walLinesOf(run), <String>[
+          'COUNT=3',
+          'HAS_B=true',
+          'ENDS_WITH_NEWLINE=true',
+        ], reason: '${run.stdout}');
+      });
 
-    test(
-      'a genuinely corrupt tail is still truncated and the append succeeds',
-      () async {
-        final run = await runWalDriverScript(r'''
+      test(
+        'a genuinely corrupt tail is still truncated and the append succeeds',
+        () async {
+          final run = await runWalDriverScript(r'''
 import 'dart:io';
 
 import 'package:l3_wal_proof/persistent_rows.dart';
@@ -682,12 +674,12 @@ Future<void> main() async {
   dir.deleteSync(recursive: true);
 }
 ''');
-        expect(
-          walLinesOf(run),
-          <String>['COUNT=2', 'HAS_A=true'],
-          reason: run.stdout,
-        );
-      },
-    );
-  });
+          expect(walLinesOf(run), <String>[
+            'COUNT=2',
+            'HAS_A=true',
+          ], reason: '${run.stdout}');
+        },
+      );
+    },
+  );
 }
