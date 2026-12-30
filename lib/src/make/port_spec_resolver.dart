@@ -205,9 +205,17 @@ final class _PortScope {
 
   final PackageConfigLookup _packages;
   final Map<String, List<CompilationUnit>> _units = {};
+  final Map<String, String> _sources = {};
 
   /// The units of the library at [path] (the library plus its parts).
   List<CompilationUnit> unitsAt(String path) => _units[path] ??= _unitsOf(path);
+
+  /// The raw source of the library at [path], read once.
+  ///
+  /// A prefixed export's prefix is not in the analyzer 14 AST (see
+  /// [_hasExportPrefix]), so the walk reads the raw statement to detect it.
+  String sourceAt(String path) =>
+      _sources.putIfAbsent(path, () => File(path).readAsStringSync());
 
   /// Resolves [name], written with the optional [prefix], as seen from the
   /// library at [from].
@@ -251,7 +259,7 @@ final class _PortScope {
         if (uri == null) continue;
         final target = _pathOf(uri, path);
         if (target == null || !File(target).existsSync()) continue;
-        if (!_isExported(directive, name)) continue;
+        if (!_isExported(directive, name, sourceAt(path))) continue;
         if (!visited.add(target)) continue; // cycle guard
         final shape = _resolveVisible(name, target, visited);
         if (shape != null) return shape;
@@ -262,9 +270,10 @@ final class _PortScope {
 
   /// Whether the export at [directive] re-exposes [name] unqualified, honoring
   /// its `show`/`hide` combinators. A prefixed export (`export 'x.dart' as p;`)
-  /// exposes the name only as `p.<name>` and is left to the import path, which
-  /// resolves prefixed references directly.
-  bool _isExported(ExportDirective directive, String name) {
+  /// exposes the name only as `p.<name>` and never unqualified, so it is not
+  /// followed — the import path resolves prefixed references directly.
+  bool _isExported(ExportDirective directive, String name, String raw) {
+    if (_hasExportPrefix(directive, raw)) return false;
     for (final combinator in directive.combinators) {
       switch (combinator) {
         case ShowCombinator():
@@ -279,6 +288,49 @@ final class _PortScope {
     }
     return true;
   }
+
+  /// Whether [directive] carries the `as` prefix (`export 'x.dart' as p;`).
+  ///
+  /// analyzer 14 detaches a prefixed export's prefix from the
+  /// [ExportDirective] — its span ends before `as p` and its `toSource` omits
+  /// it — so the prefix is read from the raw statement: after `export` and the
+  /// URI string literal, a prefixed export's next keyword is `as`.
+  bool _hasExportPrefix(ExportDirective directive, String raw) {
+    // Skip `export` and whitespace, then the URI string literal.
+    var i = directive.offset + 'export'.length;
+    i = _skipRawSpace(raw, i);
+    if (i >= raw.length) return false;
+    final quote = raw[i];
+    if (quote != '\'' && quote != '"') return false;
+    i++;
+    while (i < raw.length) {
+      if (raw[i] == '\\') {
+        i += 2;
+      } else if (raw[i] == quote) {
+        i++;
+        break;
+      } else {
+        i++;
+      }
+    }
+    i = _skipRawSpace(raw, i);
+    final start = i;
+    while (i < raw.length && _isRawIdentifierChar(raw[i])) {
+      i++;
+    }
+    return raw.substring(start, i) == 'as';
+  }
+
+  int _skipRawSpace(String raw, int i) {
+    while (i < raw.length &&
+        (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r')) {
+      i++;
+    }
+    return i;
+  }
+
+  bool _isRawIdentifierChar(String char) =>
+      char == '_' || char == '\$' || RegExp(r'[A-Za-z0-9]').hasMatch(char);
 
   String? _pathOf(String uri, String from) {
     final parsed = Uri.tryParse(uri);
@@ -525,21 +577,50 @@ bool _hasTrailingParamList(FormalParameter parameter) {
 
 /// Rebuilds the function type of a declaration-style parameter
 /// (`void onProgress(int count)` → `void Function(int)`) by parsing the
-/// source as a function declaration and reading its return type and parameter
-/// types.
+/// source as a function declaration and rendering its parameter list with
+/// the grouping (`[...]`, `{...}`) and `required` markers intact, while
+/// dropping the names a function type cannot carry on positional parameters.
 String _functionTypeFromDeclaration(FormalParameter parameter) {
   final unit = FileParser.parseString('${parameter.toSource()} {}');
   for (final declaration in unit.declarations) {
     if (declaration is FunctionDeclaration) {
       final returnType = declaration.returnType?.toSource() ?? 'void';
-      final parameters = [
-        for (final parameter
-            in declaration.functionExpression.parameters?.parameters ??
-                const <FormalParameter>[])
-          parameter.type?.toSource() ?? 'dynamic',
-      ];
-      return '$returnType Function(${parameters.join(', ')})';
+      final parameters = declaration.functionExpression.parameters;
+      if (parameters != null) {
+        return '$returnType Function${_renderFunctionTypeParameters(parameters)}';
+      }
     }
   }
   return parameter.type?.toSource() ?? 'void';
+}
+
+/// Renders a rebuilt function type's parameter list, preserving the named
+/// (`{...}`), optional (`[...]`) and required-positional grouping and the
+/// `required` markers. Positional parameters are rendered unnamed (a function
+/// type's positional parameters carry no name) and without defaults, which a
+/// function type cannot declare; named parameters keep their names, which a
+/// named group requires.
+String _renderFunctionTypeParameters(FormalParameterList parameters) {
+  final requiredPositional = <String>[];
+  final optionalPositional = <String>[];
+  final named = <String>[];
+  for (final parameter in parameters.parameters) {
+    final type = parameter.type?.toSource() ?? 'dynamic';
+    if (parameter.isNamed) {
+      final name = parameter.name;
+      named.add(
+        '${parameter.isRequired ? 'required ' : ''}$type ${name?.lexeme ?? ''}',
+      );
+    } else if (parameter.isOptional) {
+      optionalPositional.add(type);
+    } else {
+      requiredPositional.add(type);
+    }
+  }
+  final parts = <String>[
+    ...requiredPositional,
+    if (optionalPositional.isNotEmpty) '[${optionalPositional.join(', ')}]',
+    if (named.isNotEmpty) '{${named.join(', ')}}',
+  ];
+  return '(${parts.join(', ')})';
 }

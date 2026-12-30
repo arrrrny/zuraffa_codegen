@@ -493,6 +493,56 @@ abstract interface class IndexedStore {
       'method:lookup',
     ]);
   });
+
+  test('does not follow a prefixed export as an unqualified export', () async {
+    _write(consumer, 'lib/src/ports/impl.dart', '''
+abstract interface class BaseTransport {
+  Future<Result<int, AppFailure>> send();
+}
+''');
+    _write(
+      consumer,
+      'lib/src/ports/prefixed_barrel.dart',
+      "export 'impl.dart' as shadow;\n",
+    );
+    _write(consumer, 'lib/src/ports/http_transport.dart', '''
+import 'prefixed_barrel.dart';
+
+abstract interface class HttpTransport implements BaseTransport {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+
+    // A prefixed export exposes BaseTransport only as `shadow.BaseTransport`,
+    // never unqualified, so the supertype is not visible and the port stays on
+    // the entity path.
+    expect(await resolve(['HttpTransport']), isEmpty);
+  });
+
+  test(
+    'rebuilds a declaration-style function type keeping named parameters',
+    () async {
+      _write(consumer, 'lib/src/ports/probe.dart', '''
+abstract interface class Probe {
+  Future<Result<int, AppFailure>> a(
+    void onProgress({required int count}),
+    void onProgressOptional({int count}),
+  );
+}
+''');
+
+      final port = (await resolve(['Probe']))['Probe']!;
+      final types = {
+        for (final parameter in port.members.single.parameters)
+          parameter.name: parameter.type,
+      };
+
+      // The rebuild keeps the named grouping and required-ness instead of
+      // collapsing to positional types.
+      expect(types['onProgress'], 'void Function({required int count})');
+      expect(types['onProgressOptional'], 'void Function({int count})');
+    },
+  );
 }
 
 void _write(Directory root, String path, String content) {
