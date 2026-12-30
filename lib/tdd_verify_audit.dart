@@ -353,6 +353,101 @@ String _git(String root, List<String> args, ZfaProcessManager processes) {
   }
 }
 
+// --- production-file scan (issue #2317) ------------------------------------
+
+/// The three suffixes the builders emit in place (`build_to: source`): emitted
+/// output is never a pairing unit, exactly as `mutation_gate.dart` treats it.
+final RegExp _generatedDartPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+/// The mirror test path for a repo-relative [source] under `lib/`, or `null`
+/// when it is not a pairing unit.
+///
+/// `lib/src/<path>.dart` -> `test/<path>_test.dart` and top-level
+/// `lib/<file>.dart` -> `test/<file>_test.dart` (the `lib/src/` prefix drops;
+/// top-level `lib/*.dart` is a unit like `lib/src/**`, #2047). Any other
+/// `lib/<subdir>/` that is not `lib/src/` is not a pairing unit.
+String? _pairedTestFor(String source) {
+  if (!source.startsWith('lib/')) return null;
+  final afterLib = source.substring('lib/'.length);
+  final String rel;
+  if (afterLib.startsWith('src/')) {
+    rel = afterLib.substring('src/'.length);
+  } else if (!afterLib.contains('/')) {
+    rel = afterLib;
+  } else {
+    return null;
+  }
+  if (!rel.endsWith('.dart')) return null;
+  final stem = rel.substring(0, rel.length - '.dart'.length);
+  return 'test/${stem}_test.dart';
+}
+
+/// Reads one library file's directives and top-level declaration count, so the
+/// scan can classify it. Reuses the library's `_Directives` shape.
+_Directives _readDirectives(String path) {
+  final unit = parseString(
+    content: File(path).readAsStringSync(),
+    throwIfDiagnostics: false,
+  ).unit;
+  final imports = <String>[];
+  final exports = <String>[];
+  final parts = <String>[];
+  String? partOf;
+  for (final directive in unit.directives) {
+    if (directive is ImportDirective) {
+      imports.add(directive.uri.stringValue ?? '');
+    } else if (directive is ExportDirective) {
+      exports.add(directive.uri.stringValue ?? '');
+    } else if (directive is PartDirective) {
+      parts.add(directive.uri.stringValue ?? '');
+    } else if (directive is PartOfDirective) {
+      partOf = directive.uri?.stringValue;
+    }
+  }
+  return _Directives(
+    imports: imports.where((uri) => uri.isNotEmpty).toList(),
+    exports: exports.where((uri) => uri.isNotEmpty).toList(),
+    parts: parts.where((uri) => uri.isNotEmpty).toList(),
+    partOf: partOf,
+    declarationCount: unit.declarations.length,
+  );
+}
+
+/// The pairing scan for the TDD audit: every hand-written production source
+/// under `lib/` that has no paired `test/**_test.dart`, sorted for a
+/// deterministic report.
+///
+/// Top-level `lib/*.dart` is a pairing unit like `lib/src/**` (#2317; the
+/// mutation gate has held them to pairing since #2047), so a non-`lib/src/`
+/// file can no longer escape the audit. Excluded, never silently: generated
+/// parts, `part of` files (the `lib/tdd_verify_*.dart` parts resolve to the
+/// `tdd_verify.dart` test), and pure export barrels — a file with no imports,
+/// no parts and no top-level declarations that only re-exports. The barrel
+/// rule is content-based, so a barrel is excluded wherever it lives.
+List<String> scanProductionFiles(String repoRoot) {
+  final unpaired = <String>[];
+  final libDir = Directory(p.join(repoRoot, 'lib'));
+  if (!libDir.existsSync()) return unpaired;
+  for (final entity in libDir.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    final rel = p.relative(entity.path, from: repoRoot).replaceAll('\\', '/');
+    if (_generatedDartPart.hasMatch(rel)) continue;
+    final shape = _readDirectives(entity.path);
+    if (shape.partOf != null) continue; // a part, not a standalone library
+    if (shape.imports.isEmpty &&
+        shape.parts.isEmpty &&
+        shape.declarationCount == 0 &&
+        shape.exports.isNotEmpty) {
+      continue; // a pure re-export barrel
+    }
+    final test = _pairedTestFor(rel);
+    if (test == null) continue; // not a pairing unit
+    if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
+  }
+  unpaired.sort();
+  return unpaired;
+}
+
 /// Walk upward from [start] to the nearest ancestor holding a `.specify/`
 /// directory, so a feature audit works from any subdirectory. Falls back to
 /// [start] when none is found (the audit then reports its usual BLOCKED
