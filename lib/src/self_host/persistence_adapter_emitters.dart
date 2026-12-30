@@ -21,6 +21,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
+export 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
 
 /// The shared durable adapter class every mechanism wrapper extends.
@@ -45,13 +46,27 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// mechanism is a thin wrapper over [persistentAdapterClass] in
   /// `persistent_store_adapter.dart`: sqlite and file_wal differ only by the
   /// class name, so their shared body is emitted once (issue #1197).
-  String emitAdapter(String coreVersion, PersistenceMechanism mechanism) {
+  String emitAdapter(
+    String coreVersion,
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     final spec = Library((lib) {
       lib.directives.addAll([
+        // Imports: zuraffa_core re-exports the zorphy_annotation types the
+        // in-memory adapter uses, so the CORE in-memory target needs no direct
+        // zorphy_annotation import (keeps the core output --fatal-infos clean).
+        // The persistent wrapper imports no zuraffa_core, so it needs
+        // zorphy_annotation for ZorphyEntityBase on BOTH targets. The non-core
+        // target keeps the historical zorphy_annotation import (merge-base
+        // bytes). The proof.v2 header carries the layer. (The old core branch
+        // dropped `dart:async` and the sibling — review F1 — and this target
+        // split of zorphy_annotation keeps core clean without touching
+        // non-core bytes — review F2.)
         if (!persistent) Directive.import('dart:async'),
         if (!persistent) Directive.import(zuraffaCoreUrl),
-        if (zorphyImportRequired(coreVersion))
+        if (persistent || zorphyImportRequired(coreVersion))
           Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
@@ -72,20 +87,29 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..constructors.add(
               persistent
                   ? wrapperConstructor()
-                  : adapterConstructor(mechanism, coreVersion),
+                  : adapterConstructor(
+                      mechanism,
+                      coreVersion,
+                      coreTarget: coreTarget,
+                    ),
             );
           if (persistent) {
             b.extend = refer('$persistentAdapterClass<T>');
           } else {
             b
               ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
-              ..fields.addAll(_adapterFields(mechanism, coreVersion))
-              ..methods.addAll(adapterMethods(mechanism, coreVersion));
+              ..fields.addAll(
+                _adapterFields(mechanism, coreVersion, coreTarget: coreTarget),
+              )
+              ..methods.addAll(
+                adapterMethods(mechanism, coreVersion, coreTarget: coreTarget),
+              );
           }
         }),
       );
     });
-    return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
+    return '${header(coreVersion, coreTarget: coreTarget)}\n\n'
+        '${CodeBuilderFactory.emit(spec)}';
   }
 
   /// Emits the one shared durable adapter implementation.
@@ -116,19 +140,22 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// always, the durable chain only for a mechanism-backed adapter.
   List<Field> _adapterFields(
     PersistenceMechanism mechanism,
-    String coreVersion,
-  ) {
+    String coreVersion, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
       Field(
         (f) => f
           ..name = '_store'
+          ..late = coreTarget
           ..modifier = FieldModifier.final$
           ..type = refer('ZfaStore', zuraffaCoreUrl),
       ),
       Field(
         (f) => f
           ..name = '_descriptor'
+          ..late = coreTarget
           ..modifier = FieldModifier.final$
           ..type = refer(
             'ZorphyEntityDescriptor<T>',
@@ -139,6 +166,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         Field(
           (f) => f
             ..name = '_rows'
+            ..late = coreTarget
             ..modifier = FieldModifier.final$
             ..type = refer('PersistentStoreRows', rowsImport),
         ),
@@ -185,6 +213,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         Field(
           (f) => f
             ..name = '_disposeTimeout'
+            ..late = coreTarget
             ..modifier = FieldModifier.final$
             ..type = refer('Duration'),
         ),
@@ -195,8 +224,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// the persistence-only read/write members.
   List<Method> adapterMethods(
     PersistenceMechanism mechanism,
-    String coreVersion,
-  ) {
+    String coreVersion, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
       descriptorGetter(coreVersion),
@@ -208,18 +238,18 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       compareAndSetMethod(mechanism),
       deleteMethod(mechanism),
       batchMethod(mechanism),
-      queryMethod(coreVersion),
+      queryMethod(coreVersion, coreTarget: coreTarget),
       snapshotMethod(coreVersion),
-      watchMethod(coreVersion),
+      watchMethod(coreVersion, coreTarget: coreTarget),
       watchQueryMethod(mechanism),
-      disposeMethod(mechanism),
+      disposeMethod(mechanism, coreTarget: coreTarget),
       notifyMethod(),
       if (persistent) serializedMethod(),
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
-      loadMethod(mechanism),
+      loadMethod(mechanism, coreTarget: coreTarget),
       if (persistent) ...[
-        decodeAllMethod(),
+        decodeAllMethod(coreTarget: coreTarget),
         persistMethod(mechanism),
         flushMethod(),
       ],
@@ -230,8 +260,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// (zuraffa_codegen#1866).
   List<Method> _adapterPublicMethods(
     PersistenceMechanism mechanism,
-    String coreVersion,
-  ) => [
+    String coreVersion, {
+    bool coreTarget = false,
+  }) => [
     descriptorGetter(coreVersion),
     readMethod(),
     readAllMethod(),
@@ -241,26 +272,29 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     compareAndSetMethod(mechanism),
     deleteMethod(mechanism),
     batchMethod(mechanism),
-    watchMethod(coreVersion),
+    watchMethod(coreVersion, coreTarget: coreTarget),
     watchQueryMethod(mechanism),
-    disposeMethod(mechanism),
-    loadMethod(mechanism),
+    disposeMethod(mechanism, coreTarget: coreTarget),
+    loadMethod(mechanism, coreTarget: coreTarget),
   ];
 
   /// The private query/index/serialization helpers that move to the
   /// `store_internals.dart` part base (zuraffa_codegen#2598). The durable root
   /// extends that base; the helpers are methods on it beside the adapter
   /// fields, so they read the state directly (single-public-root shape).
-  List<Method> _adapterPrivateHelpers(PersistenceMechanism mechanism) {
+  List<Method> _adapterPrivateHelpers(
+    PersistenceMechanism mechanism, {
+    bool coreTarget = false,
+  }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
     return [
       notifyMethod(),
       if (persistent) serializedMethod(),
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
-      if (persistent) reconcileMirrorToDurableMethod(),
+      if (persistent) reconcileMirrorToDurableMethod(coreTarget: coreTarget),
       if (persistent) ...[
-        decodeAllMethod(),
+        decodeAllMethod(coreTarget: coreTarget),
         persistMethod(mechanism),
         flushMethod(),
       ],
@@ -276,7 +310,17 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// root can `extend` it instead of mixing it in — a mixin would need
   /// `on PersistentStoreDataSource<T>`, which is the class itself and
   /// therefore recursive.
-  Library _adapterRootLibrary(String coreVersion) => Library((lib) {
+  Library _adapterRootLibrary(
+    String coreVersion, {
+    bool coreTarget = false,
+  }) => Library((lib) {
+    // The root needs the rows seam for the store_internals part's
+    // `PersistentStoreRows` on BOTH targets — dropping it on the core branch
+    // left the part with an unresolved `PersistentStoreRows` (review F1).
+    // zuraffa_core re-exports the zorphy_annotation types the root/part use,
+    // so the CORE root needs no direct zorphy_annotation import (keeps core
+    // --fatal-infos clean); the non-core root keeps the historical import
+    // (merge-base bytes, review F2).
     lib.directives.addAll([
       Directive.import('dart:async'),
       Directive.import(rowsImport),
@@ -309,9 +353,13 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           ..methods.addAll([
             // `_snapshot` stays on the root, not the part base: it composes
             // the root's public `query`, which the base must not depend on.
-            queryMethod(coreVersion),
+            queryMethod(coreVersion, coreTarget: coreTarget),
             snapshotMethod(coreVersion),
-            ..._adapterPublicMethods(_durableShape, coreVersion),
+            ..._adapterPublicMethods(
+              _durableShape,
+              coreVersion,
+              coreTarget: coreTarget,
+            ),
           ])
           ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl));
         b.extend = refer('_PersistentStoreState<T>');
@@ -326,7 +374,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// the single-file adapter. The root `extends` this base rather than mixing
   /// in a mixin: a mixin over the root would need `on PersistentStoreDataSource<T>`,
   /// i.e. the class itself, which is recursive.
-  Library _adapterPartLibrary(String coreVersion) => Library((lib) {
+  Library _adapterPartLibrary(
+    String coreVersion, {
+    bool coreTarget = false,
+  }) => Library((lib) {
     lib.directives.add(Directive.partOf('../persistent_store_adapter.dart'));
     lib.body.add(
       Class((b) {
@@ -340,9 +391,19 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             '/// `PersistentStoreDataSource` extends this; every member\n'
             '/// here is private, so the emitted public API is unchanged.',
           )
-          ..constructors.add(adapterConstructor(_durableShape, coreVersion))
-          ..fields.addAll(_adapterFields(_durableShape, coreVersion))
-          ..methods.addAll(_adapterPrivateHelpers(_durableShape));
+          ..constructors.add(
+            adapterConstructor(
+              _durableShape,
+              coreVersion,
+              coreTarget: coreTarget,
+            ),
+          )
+          ..fields.addAll(
+            _adapterFields(_durableShape, coreVersion, coreTarget: coreTarget),
+          )
+          ..methods.addAll(
+            _adapterPrivateHelpers(_durableShape, coreTarget: coreTarget),
+          );
       }),
     );
   });
@@ -366,10 +427,13 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The split adapter as root + part files, keyed by path
   /// (zuraffa_codegen#2598): the root `persistent_store_adapter.dart` and the
   /// `persistent_store_adapter/store_internals.dart` part of private helpers.
-  Map<String, String> emitPersistentAdapterFiles(String coreVersion) => {
+  Map<String, String> emitPersistentAdapterFiles(
+    String coreVersion, {
+    bool coreTarget = false,
+  }) => {
     persistentAdapterModule:
-        '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion))}',
+        '${header(coreVersion, coreTarget: coreTarget)}\n\n${CodeBuilderFactory.emit(_adapterRootLibrary(coreVersion, coreTarget: coreTarget))}',
     'lib/src/persistence/persistent_store_adapter/store_internals.dart':
-        '${header(coreVersion)}\n\n${_emitPart(_adapterPartLibrary(coreVersion))}',
+        '${header(coreVersion, coreTarget: coreTarget)}\n\n${_emitPart(_adapterPartLibrary(coreVersion, coreTarget: coreTarget))}',
   };
 }

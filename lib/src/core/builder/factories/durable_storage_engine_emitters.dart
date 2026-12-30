@@ -14,7 +14,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
-    _applyMethod(),
+    _applyMethod(backend),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
@@ -293,71 +293,6 @@ _db.execute(
 if (!await _file.exists()) return const <String>[];
 final content = await _file.readAsString();
 return content.split('\n');
-'''),
-  );
-
-  Method _applyMethod() => Method(
-    (m) => m
-      ..name = '_apply'
-      ..returns = refer('void')
-      ..requiredParameters.addAll([
-        _param('kind', 'String'),
-        _param('op', 'String'),
-        _param('id', 'String'),
-        _param('wire', 'Map<String, Object?>'),
-      ])
-      ..body = Code('''
-switch (kind) {
-  case 'task':
-    if (op == 'evict') {
-      _tasks.remove(id);
-      _terminalOrder.remove(id);
-      _checkpoints.removeWhere((key, _) => key.startsWith('\$id|'));
-      return;
-    }
-    if (op == 'status') {
-      final existing = _tasks[id];
-      if (existing != null) {
-        final status = ZfaTaskStatus.values.byName(wire['status']! as String);
-        final updated = existing.copyWith(status: status);
-        _tasks[id] = updated;
-        _noteTerminal(updated);
-      }
-      return;
-    }
-    final task = zfaDecodeTaskRecord(wire).getOrThrow();
-    _tasks[id] = task;
-    _noteTerminal(task);
-  case 'cp':
-    _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
-  case 'idem':
-    if (op == 'delete') {
-      _idempotency.remove(id);
-      return;
-    }
-    _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
-  case 'wal':
-    _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
-  case 'out':
-    if (op == 'deliver') {
-      _delivered.add(id);
-      final deliveredEntry = _outbox[id];
-      if (deliveredEntry != null) {
-        _dropOutboxKey(deliveredEntry);
-      }
-      return;
-    }
-    final previousEntry = _outbox[id];
-    if (previousEntry != null) {
-      _dropOutboxKey(previousEntry);
-    }
-    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
-    _outbox[id] = appliedEntry;
-    _delivered.remove(id);
-    _indexOutboxEntry(appliedEntry);
-  case 'cursor':
-    _cursor = op == 'clear' ? null : wire['cursor']! as String;
-}
 '''),
   );
 

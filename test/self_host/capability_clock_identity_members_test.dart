@@ -115,6 +115,9 @@ void main() {
       expect(source, contains('await Future.any<void>(<Future<void>>['));
       expect(source, contains('_clock.sleep(delay)'));
       expect(source, contains('cancellation.onCancel'));
+      // #1940: `addCancelListener` is public in zuraffa_core 8.0.0-dev.69, so
+      // the emitted docs must not repeat the stale `@internal` claim.
+      expect(source, isNot(contains('is `@internal`')));
     });
 
     test('every family member adds at least one member', () {

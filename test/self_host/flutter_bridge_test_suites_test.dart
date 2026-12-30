@@ -183,6 +183,27 @@ void main() {
       );
     });
 
+    test(
+      'the error-bridge suites analyze clean under the consumer lint set',
+      () {
+        final recorder = emit('ZfaFlightRecorderTrigger');
+        expect(recorder, contains('clock: const ZfaSystemClock()'));
+        expect(recorder, isNot(contains('clock: clock')));
+
+        final uncaught = emit('FlutterUncaughtErrorBridge');
+        expect(
+          uncaught,
+          contains(
+            'bool platformSentinel(Object error, StackTrace stack) => true;',
+          ),
+        );
+        expect(
+          uncaught,
+          isNot(contains('final platformSentinel = (Object error')),
+        );
+      },
+    );
+
     test('the app runner suite covers X-Ray attach and detach', () {
       final runner = emit('ZuraffaAppRunner');
       expect(

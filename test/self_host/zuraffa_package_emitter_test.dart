@@ -24,11 +24,13 @@ import '../support/file_matchers.dart';
 /// the package passes its own `dart test`. Every Dart file carries the
 /// `proof.v2` provenance header, and the whole emission is byte-deterministic
 /// (issue #128).
-/// The full bootstrap emission (root + `lifecycle.dart` part,
-/// zuraffa_codegen#1866): the run body and the storage switch live in the
-/// part, so content spanning the split is asserted on the combined source.
+/// The full bootstrap emission (root + facade + lifecycle parts,
+/// zuraffa_codegen#1866/#2020): the facade class and the run body / storage
+/// switch live in the parts, so content spanning the split is asserted on the
+/// combined source.
 String combinedBootstrap(Map<String, String> files) =>
     '${files['lib/src/di/zuraffa_bootstrap.dart']}\n'
+    '${files['lib/src/di/zuraffa_bootstrap/facade.dart'] ?? ''}\n'
     '${files['lib/src/di/zuraffa_bootstrap/lifecycle.dart'] ?? ''}';
 
 void main() {
