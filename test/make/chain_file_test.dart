@@ -151,5 +151,35 @@ void main() {
       final reparsed = parseChainYaml(chainToYaml(steps));
       expect(reparsed.single.target, 'A: B');
     });
+
+    test('quotes YAML-coercible scalars so targets round-trip', () {
+      // A bare `null`/`123`/`true` re-parses as a non-string scalar — the
+      // string is silently lost or the step throws (📐🟡⚡ round-trip
+      // finding). The emitted form must re-parse to the identical step.
+      for (final target in [
+        'null',
+        '~',
+        'Null',
+        '123',
+        '0x1F',
+        '1e3',
+        'true',
+        'false',
+      ]) {
+        final steps = [MakeStep(plugin: 'entity', target: target)];
+        final emitted = chainToYaml(steps);
+        expect(
+          parseChainYaml(emitted).single.target,
+          target,
+          reason: 'target "$target" re-parsed from: $emitted',
+        );
+      }
+    });
+
+    test('quotes a YAML-coercible plugin so it round-trips', () {
+      const steps = [MakeStep(plugin: '123')];
+      final emitted = chainToYaml(steps);
+      expect(parseChainYaml(emitted).single.plugin, '123');
+    });
   });
 }

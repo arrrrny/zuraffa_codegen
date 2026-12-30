@@ -91,7 +91,9 @@ String _yamlScalar(String value) =>
     _isPlainSafe(value) ? value : jsonEncode(value);
 
 /// A plain-safe YAML scalar: a non-empty run of identifier characters with no
-/// whitespace or YAML indicators, so it parses back to the same string bare.
+/// whitespace or YAML indicators, and one YAML does not coerce to a non-string
+/// scalar (number/bool/null forms such as `123`, `true`, `null`), so it parses
+/// back to the same string bare.
 bool _isPlainSafe(String value) {
   if (value.isEmpty) return false;
   for (final code in value.codeUnits) {
@@ -102,7 +104,21 @@ bool _isPlainSafe(String value) {
         isAlpha || isDigit || code == 0x5F /* _ */ || code == 0x2D /* - */;
     if (!isPlain) return false;
   }
-  return true;
+  // A plain-looking string `dart:yaml` would coerce to a non-string scalar
+  // when written bare (e.g. `123` → int, `true` → bool, `null` → null) must
+  // be quoted, or the emitted form does not re-parse to the same string.
+  return !_yamlCoercesToNonString(value);
+}
+
+/// Whether the bare scalar [value] re-parses to a non-`String` under
+/// `dart:yaml` — the coercion that would silently change or lose the value.
+bool _yamlCoercesToNonString(String value) {
+  try {
+    return loadYaml(value) is! String;
+  } on YamlException {
+    // Not a plain scalar after all — quoting is the safe form either way.
+    return true;
+  }
 }
 
 MakeStep _stepFromEntry(Object? entry) {
