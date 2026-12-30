@@ -7,6 +7,7 @@
 library;
 
 import 'package:dart_style/dart_style.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// Formats Dart [source]. Throws when the source cannot be parsed.
 abstract class SourceFormatter {
@@ -19,7 +20,8 @@ class DartFormatterSeam implements SourceFormatter {
 
   @override
   String formatDart(String source, {String? path}) {
-    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
-        .format(source, uri: path);
+    return DartFormatter(
+      languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+    ).format(source, uri: path);
   }
 }

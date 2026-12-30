@@ -14,6 +14,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 
@@ -424,8 +425,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       useNullSafetySyntax: true,
     );
     final sink = library.accept<StringSink>(emitter);
-    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
-        .format(sink.toString());
+    return DartFormatter(
+      languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+    ).format(sink.toString());
   }
 
   /// The split adapter as root + part files, keyed by path

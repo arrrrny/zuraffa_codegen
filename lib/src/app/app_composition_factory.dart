@@ -364,7 +364,7 @@ final class AppCompositionFactory {
   /// [source] under the same formatter every emitted Dart file is written
   /// through, so a composition is idiomatic before it reaches a consumer.
   static String _format(String source) =>
-      DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+      DartFormatter(languageVersion: sdkLanguageVersion(emittedSdkConstraint))
           .format(source);
 
   /// The route literals, escaped so a path with `$` or a quote cannot change

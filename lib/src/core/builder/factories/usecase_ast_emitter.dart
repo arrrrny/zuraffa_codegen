@@ -3,6 +3,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import '../../../proof/proof_diagnostic.dart';
 import '../shared/kernel_barrels.dart';
@@ -46,7 +47,9 @@ final class UseCaseAstEmitter {
   UseCaseAstEmitter({DartFormatter? formatter})
     : _formatter =
           formatter ??
-          DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
+          DartFormatter(
+            languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+          );
 
   /// Emits formatted Dart source for [spec].
   ///

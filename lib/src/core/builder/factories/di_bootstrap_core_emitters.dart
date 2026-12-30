@@ -176,7 +176,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   String _format(String source) =>
       (formatter ??
               DartFormatter(
-                languageVersion: DartFormatter.latestLanguageVersion,
+                languageVersion: sdkLanguageVersion(emittedSdkConstraint),
               ))
           .format(source);
 
