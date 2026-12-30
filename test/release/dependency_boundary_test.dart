@@ -86,10 +86,10 @@ void main() {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
       // 3.11.8, the newest 3.x stable this release emits against. The lock
-      // also stays resolvable by the held facade runtime half: zuraffa
-      // 8.0.0-dev.70 declares `zorphy_annotation ^3.11.4`, which 3.11.8
-      // satisfies — the facade itself stays on 8.0.0-dev.70 because .72 is
-      // not published yet (see facade_lock_line_test's hold).
+      // also stays resolvable by the facade runtime half: zuraffa
+      // 8.0.0-dev.72 declares `zorphy_annotation ^3.11.4`, which 3.11.8
+      // satisfies — the facade moved onto the .72 line once zuraffa .72
+      // published (facade_lock_line_test holds no exception any more).
       const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       final doc = _pubspec(File('pubspec.yaml'));

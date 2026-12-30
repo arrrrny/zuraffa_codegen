@@ -317,6 +317,19 @@ extension XrayStateEmitter on XraySeamFactory {
         ),
         Field(
           (f) => f
+            ..name = 'evictedDoneStreams'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<String>')
+            ..assignment = Code('<String>[]')
+            ..docs.add(
+              '/// Ids evicted from [openStreams] after a stream finished and\n'
+              '/// drained, so cancelling one is a clean no-op instead of\n'
+              '/// notFound. Bounded like every other seam structure: the\n'
+              '/// oldest id drops out once the tombstone holds its cap.',
+            ),
+        ),
+        Field(
+          (f) => f
             ..name = 'ui'
             ..type = refer('ZfaXrayUiHook?'),
         ),
@@ -385,6 +398,48 @@ extension XrayStateEmitter on XraySeamFactory {
               ),
             ]);
         }),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_markEvictedDone'
+            ..returns = refer('void')
+            ..docs.add(
+              '/// Records [id] as evicted-done so a later cancel is a clean\n'
+              '/// no-op. Bounded: the oldest id drops out at\n'
+              '/// [maxEvictedDoneStreams] entries.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'id'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code(
+              'const int maxEvictedDoneStreams = 64;\n'
+              '  evictedDoneStreams.remove(id);\n'
+              '  if (evictedDoneStreams.length >= maxEvictedDoneStreams) {\n'
+              '    evictedDoneStreams.removeAt(0);\n'
+              '  }\n'
+              '  evictedDoneStreams.add(id);',
+            ),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_isEvictedDone'
+            ..returns = refer('bool')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'id'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code('return evictedDoneStreams.contains(id);'),
+        ),
       );
   });
 

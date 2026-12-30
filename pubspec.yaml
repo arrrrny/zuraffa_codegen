@@ -37,9 +37,9 @@ dependencies:
   # dev.52 introduced `ZfaBackgroundSchedulerPort` (zuraffa_core#412), the port
   # the emitted `ZuraffaBootstrap.run` takes (#1166/#1175); dev.53 carries the
   # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
-  # publishes on the same line once zuraffa .72 ships; until then the facade
-  # is held at .70 (see the `zuraffa` dev-dependency comment below and
-  # `_heldFacadeVersions` in test/release/facade_lock_line_test.dart).
+  # now publishes on the same line (zuraffa .72 shipped); the .70 facade hold
+  # is dropped and `_heldFacadeVersions` in
+  # test/release/facade_lock_line_test.dart is empty.
   # The floor is dev.68: it adds the concrete-aware `ZfaStore.seedFromWire`
   # (zuraffa_core#558, PR #559) that the generated xray seed seam
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
@@ -90,7 +90,7 @@ dev_dependencies:
   # reusable workflow's contract) and the version is pinned here, never a
   # sibling `path:` override. Hosted on pub.dev — a git source cannot be
   # published.
-  zuraffa_ci: ^1.5.13
+  zuraffa_ci: ^1.5.14
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
@@ -100,14 +100,12 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # Held at .70: the facade publishes after this generator in the train, so
-  # .70 is the highest facade line on pub.dev while the kernel is at .72.
-  # The lock pins .70 and `facade_lock_line_test` records the hold; drop the
-  # hold in the release that publishes zuraffa .72.
-  zuraffa: ^8.0.0-dev.70
+  # zuraffa .72 is published, so the facade hold is dropped and the facade
+  # line matches the kernel's .72 line (no entry in `_heldFacadeVersions`).
+  zuraffa: ^8.0.0-dev.72
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
-  zuraffa_graphql: ^8.0.0-dev.63
+  zuraffa_graphql: ^8.0.0-dev.72
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
