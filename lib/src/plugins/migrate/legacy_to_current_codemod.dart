@@ -117,9 +117,11 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     }
     // An aliased provider import is flagged through its prefix, not just the
     // known symbol list: an API the list does not name (`p.ProviderScope`)
-    // would otherwise lose the import silently. Every `<prefix>.<name>` use is
-    // provider API the codemod cannot rewrite, so the import is kept and
-    // reported whatever the name.
+    // would otherwise lose the import silently. A `<prefix>.<name>` use the
+    // codemod cannot rewrite keeps the import and is reported — unless a
+    // scope encloses a local or parameter that shadows the prefix, in which
+    // case it is not provider API; a library-scope name equal to the prefix
+    // is ambiguous, so every use is retained and reported (fail-closed).
     final residualPrefixedUses =
         providerImport != null && _providerPrefix != null
         ? _residualPrefixedUses(_providerPrefix!)
@@ -186,23 +188,18 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   /// Collects the identifiers reached through an aliased provider import
   /// [prefix], by re-parsing the migrated source.
   ///
-  /// The codemod rewrites bare provider API names only, so every
-  /// `<prefix>.<name>` use is a residual the aliased `package:provider`
-  /// import has to keep — whatever the name, the prefix binds to that
-  /// library.
+  /// A `<prefix>.<name>` use is provider API only when no scope enclosing it
+  /// declares [prefix]: a local or parameter that shadows the prefix inside
+  /// one function is not a provider use, and the aliased import stays out of
+  /// the residual for it. A library-scope declaration equal to [prefix] makes
+  /// every use ambiguous, so all of them are retained and reported — the
+  /// aliased import is never dropped on a bare-only fallback (the
+  /// alias-ambiguity finding on this file).
   List<String> _residualPrefixedUses(String prefix) {
     final migrated = LegacyToCurrentCodemod._apply(source, _edits);
     final parsed = parseString(content: migrated, throwIfDiagnostics: false);
     if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
-    final declared = <String>{};
-    parsed.unit.accept(_DeclaredNamesCollector(declared));
-    if (declared.contains(prefix)) {
-      // A local/type named like the prefix binds that name in some positions,
-      // so a `<prefix>.` reference is not provably the import; the known
-      // symbol residual check above still covers such files.
-      return const <String>[];
-    }
-    final collector = _PrefixedUseCollector(prefix, migrated);
+    final collector = _PrefixedUseCollector(prefix, parsed.unit, migrated);
     parsed.unit.accept(collector);
     return collector.names.toList()..sort();
   }
@@ -450,36 +447,136 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   }
 }
 
+/// A scope from which a name is visible, tracked so a `<prefix>.<name>`
+/// reference is only provider API when no enclosing scope shadows [prefix].
+class _PrefixScope {
+  _PrefixScope(this.start, this.end);
+
+  final int start;
+  final int end;
+
+  /// Whether a binding equal to the import prefix is declared inside.
+  bool declaresPrefix = false;
+
+  bool contains(int offset) => offset >= start && offset < end;
+}
+
 /// Collects the identifiers reached through an aliased import [prefix].
 ///
 /// The codemod rewrites bare provider API names only, so every
-/// `<prefix>.<name>` use is a residual the aliased `package:provider`
-/// import has to keep — whatever the name, the prefix binds to that
-/// library. Both expression prefixes (`p.Provider.of`) and prefixed type
-/// references (`p.ProviderScope`) are caught, by matching the source text
-/// rather than one AST node shape, so an API the codemod does not know
-/// cannot slip through.
+/// `<prefix>.<name>` use the prefix still binds to that library is a residual
+/// the import has to keep. Whether a use binds to the import is decided by
+/// the scope stack, not by a flat name set: a local or parameter that shadows
+/// the prefix inside one function is not a provider use (reporting it produced
+/// a false `ZFA016` and left an unused import), while a library-scope
+/// declaration equal to the prefix makes every use ambiguous, so all are
+/// retained and reported rather than deleting the import silently.
+///
+/// Class members are deliberately not modeled as prefix-shadowing scopes: a
+/// class field or method named like the prefix would risk treating a real
+/// prefixed use as shadowed and dropping a needed import. Under-modeling a
+/// scope fails toward retaining and flagging — the fail-closed direction —
+/// where over-modeling would fail toward a silent deletion.
 final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
-  _PrefixedUseCollector(this.prefix, this.source);
+  _PrefixedUseCollector(this.prefix, this.unit, this.source)
+    : _libraryShadows = _declaresAtLibraryLevel(unit, prefix);
 
   final String prefix;
+  final CompilationUnit unit;
   final String source;
   final Set<String> names = <String>{};
 
+  final List<_PrefixScope> _scopes = <_PrefixScope>[];
+
+  /// A library-scope declaration equal to the prefix shadows it for the whole
+  /// library, so every reference is ambiguous: retain and report them all.
+  final bool _libraryShadows;
+
+  @override
+  void visitBlock(Block node) {
+    _scopes.add(_PrefixScope(node.offset, node.end));
+    super.visitBlock(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    _scopes.add(_PrefixScope(node.offset, node.end));
+    super.visitFunctionDeclaration(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    _scopes.add(_PrefixScope(node.offset, node.end));
+    super.visitFunctionExpression(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    _scopes.add(_PrefixScope(node.offset, node.end));
+    super.visitMethodDeclaration(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitConstructorDeclaration(ConstructorDeclaration node) {
+    _scopes.add(_PrefixScope(node.offset, node.end));
+    super.visitConstructorDeclaration(node);
+    _scopes.removeLast();
+  }
+
+  /// Marks the innermost scope as shadowing [prefix] — a local, parameter or
+  /// other binding named like the alias hides it within that scope.
+  void _shadowCurrentScope() {
+    if (_scopes.isNotEmpty) _scopes.last.declaresPrefix = true;
+  }
+
+  @override
+  void visitVariableDeclaration(VariableDeclaration node) {
+    if (node.name.lexeme == prefix) _shadowCurrentScope();
+    super.visitVariableDeclaration(node);
+  }
+
+  @override
+  void visitRegularFormalParameter(RegularFormalParameter node) {
+    if (node.name?.lexeme == prefix) _shadowCurrentScope();
+    super.visitRegularFormalParameter(node);
+  }
+
+  @override
+  void visitFieldFormalParameter(FieldFormalParameter node) {
+    if (node.name.lexeme == prefix) _shadowCurrentScope();
+    super.visitFieldFormalParameter(node);
+  }
+
+  bool _isShadowed(int offset) =>
+      !_libraryShadows &&
+      _scopes.any((scope) => scope.declaresPrefix && scope.contains(offset));
+
+  bool _reportsUse(int offset) => _libraryShadows || !_isShadowed(offset);
+
   @override
   void visitPrefixedIdentifier(PrefixedIdentifier node) {
-    if (node.prefix.name == prefix) names.add(node.identifier.name);
+    if (node.prefix.name == prefix && _reportsUse(node.offset)) {
+      names.add(node.identifier.name);
+    }
     super.visitPrefixedIdentifier(node);
   }
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final target = node.target;
-    if (target is SimpleIdentifier && target.name == prefix) {
+    if (target is SimpleIdentifier &&
+        target.name == prefix &&
+        _reportsUse(node.offset)) {
       // `p.ProviderScope(...)` — the prefix is the receiver, the callee is the
       // provider API (analyzer 14 models a prefixed constructor call this way).
       names.add(node.methodName.name);
-    } else if (target is PrefixedIdentifier && target.prefix.name == prefix) {
+    } else if (target is PrefixedIdentifier &&
+        target.prefix.name == prefix &&
+        _reportsUse(node.offset)) {
       // `p.Provider.of(...)` — the prefixed type is the receiver.
       names.add(target.identifier.name);
     }
@@ -488,7 +585,9 @@ final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
 
   @override
   void visitNamedType(NamedType node) {
-    if (_isPrefixed(node)) names.add(node.name.lexeme);
+    if (_isPrefixed(node) && _reportsUse(node.offset)) {
+      names.add(node.name.lexeme);
+    }
     super.visitNamedType(node);
   }
 
@@ -501,27 +600,33 @@ final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
   }
 }
 
-/// Collects every name declared in [targets] — local variables, functions
-/// and classes — so a caller can tell whether an import prefix is shadowed
-/// by a same-named local declaration.
-final class _DeclaredNamesCollector extends RecursiveAstVisitor<void> {
-  _DeclaredNamesCollector(this.names);
-
-  final Set<String> names;
-
-  void _add(String? name) {
-    if (name != null) names.add(name);
+/// The top-level names declared in [unit] — every name of a multi-variable
+/// declaration (`final a = 1, b = 2;`) included.
+Set<String> _topLevelNames(CompilationUnit unit) {
+  final names = <String>{};
+  for (final declaration in unit.declarations) {
+    if (declaration is ClassDeclaration) {
+      names.add(declaration.namePart.typeName.lexeme);
+    } else if (declaration is FunctionDeclaration) {
+      names.add(declaration.name.lexeme);
+    } else if (declaration is EnumDeclaration) {
+      names.add(declaration.namePart.typeName.lexeme);
+    } else if (declaration is TypeAlias) {
+      names.add(declaration.name.lexeme);
+    } else if (declaration is TopLevelVariableDeclaration) {
+      for (final variable in declaration.variables.variables) {
+        names.add(variable.name.lexeme);
+      }
+    }
   }
-
-  @override
-  void visitVariableDeclaration(VariableDeclaration node) =>
-      _add(node.name.lexeme);
-
-  @override
-  void visitFunctionDeclaration(FunctionDeclaration node) =>
-      _add(node.name.lexeme);
-
-  @override
-  void visitClassDeclaration(ClassDeclaration node) =>
-      _add(node.namePart.typeName.lexeme);
+  return names;
 }
+
+/// Whether [unit] declares [name] at library scope, which shadows an import
+/// prefix with that name everywhere.
+///
+/// Extensions are excluded on purpose: an extension name is not a prefix and
+/// does not participate in `<prefix>.<name>` resolution, so it never shadows
+/// an aliased import that way.
+bool _declaresAtLibraryLevel(CompilationUnit unit, String name) =>
+    _topLevelNames(unit).contains(name);

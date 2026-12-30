@@ -433,5 +433,95 @@ Widget build(BuildContext context) => p.Provider.of<ClockService>(context);
       );
       expect(codes(result), contains('ZFA016'));
     });
+
+    test('a library-scope name equal to the alias prefix keeps the aliased import and flags it (fail-closed)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class p {}
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('ProviderScope'),
+      );
+    });
+
+    test('a local shadowing the alias prefix does not false-positive ZFA016 (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run() {
+  final p = Client();
+  return p.fetch();
+}
+''';
+      final result = migrate(source);
+
+      expect(codes(result), isNot(contains('ZFA016')));
+      expect(
+        result.output,
+        isNot(contains("import 'package:provider/provider.dart' as p;")),
+      );
+    });
+
+    test('a parameter shadowing the alias prefix does not false-positive ZFA016 (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run(Client p) => p.fetch();
+''';
+      final result = migrate(source);
+
+      expect(codes(result), isNot(contains('ZFA016')));
+      expect(
+        result.output,
+        isNot(contains("import 'package:provider/provider.dart' as p;")),
+      );
+    });
+
+    test('a real prefixed use outside a shadowed function is still flagged and retained (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run() {
+  final p = Client();
+  return p.fetch();
+}
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('ProviderScope'),
+      );
+    });
   });
 }
