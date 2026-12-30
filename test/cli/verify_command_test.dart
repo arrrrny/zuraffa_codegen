@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 
+import 'package:path/path.dart' as p;
+
 import '../support/fake_zfa_process_manager.dart';
 
 /// `zfa verify` — the generated app's gate (issue #62).
@@ -250,6 +252,43 @@ void main() {
     test('is false for a malformed pubspec instead of throwing', () {
       File('${root.path}/pubspec.yaml').writeAsStringSync('name: [unclosed\n');
       expect(isFlutterProject(root.path), isFalse);
+    });
+  });
+
+  group('resolveDartExecutable', () {
+    test('accepts the Dart VM and its Windows spellings', () {
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart'),
+        '/opt/dart/bin/dart',
+      );
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart.exe'),
+        '/opt/dart/bin/dart.exe',
+      );
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart.bat'),
+        '/opt/dart/bin/dart.bat',
+      );
+    });
+
+    test('rejects the flutter_tester harness as the Dart VM', () {
+      final resolved = resolveDartExecutable(
+        resolvedExecutable: '/opt/flutter/bin/flutter_tester',
+      );
+      expect(p.basename(resolved), isNot('flutter_tester'));
+      expect(resolved, isNot('/opt/flutter/bin/flutter_tester'));
+    });
+
+    test('does not pick the flutter tool as the Dart VM', () {
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/flutter/bin/flutter'),
+        isNot('/opt/flutter/bin/flutter'),
+      );
+    });
+
+    test('the default resolution still returns the running VM', () {
+      // The suite runs under a Dart VM; the default seam must not change that.
+      expect(p.basename(resolveDartExecutable()), 'dart');
     });
   });
 }
