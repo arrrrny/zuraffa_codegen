@@ -107,18 +107,38 @@ String? xrayDartUriFromArgs(
   return fromEnv == null || fromEnv.isEmpty ? null : fromEnv;
 }
 
+/// The loopback hosts a VM service URI may name without
+/// [VmServiceXrayConnection] opting in with `allowRemote` (#2063).
+const _loopbackHosts = {'127.0.0.1', '::1', 'localhost'};
+
 /// The `package:vm_service` transport behind [XrayVmBridge].
 final class VmServiceXrayConnection implements XrayVmConnection {
   /// A connection to the live app whose VM service is at [dartUri].
   ///
   /// [service] seeds an already-open [vm.VmService] and is a test seam only:
   /// production always connects lazily from [dartUri].
+  ///
+  /// [allowRemote] must be set explicitly to reach a non-loopback VM service
+  /// host; by default a URI whose host is not loopback is a
+  /// [ZfaMisuseError] so the transport cannot be pointed at an arbitrary
+  /// host (#2063).
   VmServiceXrayConnection({
     required String dartUri,
     this.connectTimeout = const Duration(seconds: 10),
     this.rpcTimeout = const Duration(seconds: 15),
+    this.allowRemote = false,
     @visibleForTesting vm.VmService? service,
   }) : dartUri = dartUri.trim() {
+    final host = Uri.parse(dartUri).host;
+    if (!allowRemote && !_loopbackHosts.contains(host)) {
+      throw ZfaMisuseError(
+        'the VM service URI "$dartUri" is not loopback (host "$host"); '
+        'only 127.0.0.1, ::1 and localhost are allowed by default',
+        fixHint:
+            'pass allowRemote: true only when the VM service is intentionally '
+            'remote',
+      );
+    }
     final seeded = service;
     if (seeded != null) {
       _service = seeded;
@@ -128,6 +148,9 @@ final class VmServiceXrayConnection implements XrayVmConnection {
 
   /// The VM service URI as the app printed it.
   final String dartUri;
+
+  /// Whether a non-loopback VM service host is allowed (default: no, #2063).
+  final bool allowRemote;
 
   /// How long the first RPC may take to open the connection.
   final Duration connectTimeout;
@@ -142,6 +165,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   List<XrayVmLibrary>? _libraries;
   vm.VmService? _inspectedFrom;
   Future<vm.VmService>? _connecting;
+  bool _closed = false;
 
   @override
   Future<List<XrayVmLibrary>> libraries() async => (await _inspect()).libraries;
@@ -237,10 +261,18 @@ final class VmServiceXrayConnection implements XrayVmConnection {
       final vm.Isolate isolate;
       try {
         isolate = await service.getIsolate(isolateId).timeout(rpcTimeout);
-      } on TimeoutException {
-        throw _rpcTimedOut('getIsolate');
       } on vm.RPCError {
         // Service/system isolates refuse getIsolate — not the app isolate.
+        continue;
+      } on TimeoutException {
+        // One paused isolate must not abort scanning the remaining isolates
+        // (#2063).
+        continue;
+      } on Object {
+        // A non-RPCError (e.g. the socket died mid-loop) must neither escape
+        // raw — that would crash serve() — nor abort discovery: skip this
+        // isolate and keep scanning; the loop fails only when no isolate
+        // yields a candidate (#2063).
         continue;
       }
       final candidates = xrayLibraryCandidates(
@@ -330,8 +362,13 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   bool get isAttached => _service != null;
 
   /// Releases the VM service connection, if one was opened.
+  ///
+  /// Marks the connection closed: a connect still in flight when this runs
+  /// disposes the socket it eventually opens instead of leaking it
+  /// (the close() vs _connect() race, #2063).
   @override
   Future<void> close() async {
+    _closed = true;
     final service = _service;
     _service = null;
     _invalidate();
@@ -388,8 +425,20 @@ final class VmServiceXrayConnection implements XrayVmConnection {
       final service = await vm_io
           .vmServiceConnectUri(wsUri.toString())
           .timeout(connectTimeout);
+      // close() may have run while the connect was in flight: the socket is
+      // already being torn down, so dispose it instead of orphaning it in
+      // _service (the close() vs _connect() leak, #2063).
+      if (_closed) {
+        await service.dispose();
+        throw ZfaMisuseError(
+          'connection closed during connect',
+          fixHint: 'create a new connection instead of reusing a closed one',
+        );
+      }
       _watch(service);
       return _service = service;
+    } on ZfaMisuseError {
+      rethrow;
     } on TimeoutException {
       throw ZfaMisuseError(
         'timed out after ${connectTimeout.inSeconds}s connecting to the VM '
