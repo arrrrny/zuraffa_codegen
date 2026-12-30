@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
+import 'package:zuraffa_codegen/src/proof/receipt_verifier.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// `ProofChainRunner` — the unified proof.v2 receipt verifier
 /// (ZCG-013 / issue #47).
@@ -97,6 +99,52 @@ void main() {
     expect(result.exitCode, ProofChainRunner.exitVersionSkew);
     expect(result.report, contains('--> fix:'));
   });
+
+  test('a receipt pinned to another prerelease of the same major exits 4', () {
+    // The runner pins the exact generator build: a same-major older prerelease
+    // is skew, not clean. Before the fix the major-only check called it clean.
+    final stalePrerelease = packageVersion.replaceFirst(
+      RegExp(r'dev\.\d+$'),
+      'dev.0',
+    );
+    receiptFor('lib/generated/product.zfa.dart', version: stalePrerelease);
+
+    final result = run();
+
+    expect(result.exitCode, ProofChainRunner.exitVersionSkew);
+    expect(result.report, contains('--> fix:'));
+  });
+
+  test('an unparseable receipt version exits 4 instead of clean', () {
+    // '8.0' is not a valid semver, but its major line is '8', so the old
+    // major-only check called it clean. Version.parse must reject it as skew.
+    receiptFor('lib/generated/product.zfa.dart', version: '8.0');
+
+    final result = run();
+
+    expect(result.exitCode, ProofChainRunner.exitVersionSkew);
+    expect(result.report, contains('--> fix:'));
+  });
+
+  test(
+    'a malformed receipt for a generated artifact is drift, not missing',
+    () {
+      final artifact = 'lib/generated/product.zfa.dart';
+      File('${root.path}/$artifact')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('generated: product\n');
+      // The receipt file exists but is corrupt, at the digest-named path the
+      // writer uses. It must be DRIFT (exit 1), not MISSING (exit 3): the
+      // artifact is pinned by something on disk, it is just unreadable.
+      File('${root.path}/${ReceiptWriter.receiptPathFor(artifact)}')
+          .writeAsStringSync('{ not json');
+
+      final result = run();
+
+      expect(result.exitCode, ProofChainRunner.exitDrift);
+      expect(result.exitCode, isNot(ProofChainRunner.exitMissingReceipt));
+    },
+  );
 
   test('the report lists every drift, sorted', () {
     receiptFor('lib/generated/a.zfa.dart');

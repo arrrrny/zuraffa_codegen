@@ -56,7 +56,9 @@ final class ReceiptVerifier {
   /// Reads the receipt at [receiptPath] and checks its artifact.
   ///
   /// Returns a [ReceiptCheck] with [ReceiptCheck.ok] false and a [reason] when
-  /// the receipt is unreadable, names no artifact, or the digest drifts.
+  /// the receipt is unreadable, names no artifact, names an artifact that
+  /// escapes [root] (an absolute or `../` path), or the digest drifts. The
+  /// artifact is resolved inside [root] and never read outside it.
   ReceiptCheck check(String receiptPath) {
     final file = File(
       p.isAbsolute(receiptPath) ? receiptPath : p.join(root, receiptPath),
@@ -101,7 +103,21 @@ final class ReceiptVerifier {
         reason: 'receipt has no sha256 digest',
       );
     }
-    final target = File(p.join(root, artifact));
+    // Resolve the artifact inside [root] and refuse it before any disk access
+    // when it escapes: an absolute path or a `../` traversal would otherwise
+    // read arbitrary files outside the tree the receipts belong to.
+    final rootDir = p.canonicalize(root);
+    final targetPath = p.canonicalize(
+      p.isAbsolute(artifact) ? artifact : p.join(rootDir, artifact),
+    );
+    if (!p.isWithin(rootDir, targetPath)) {
+      return ReceiptCheck.fromTrusted(
+        artifact: artifact,
+        ok: false,
+        reason: 'artifact escapes project root',
+      );
+    }
+    final target = File(targetPath);
     if (!target.existsSync()) {
       return ReceiptCheck.fromTrusted(
         artifact: artifact,

@@ -9,7 +9,8 @@
 ///  * `1` drift (a receipt digest no longer matches its artifact),
 ///  * `2` boundary / axis violation,
 ///  * `3` missing receipt (a generated artifact with no receipt),
-///  * `4` version skew (a receipt pinned to a different generator major).
+///  * `4` version skew (a receipt pinned to a different generator version,
+///  major or prerelease).
 ///
 /// The precedence is boundary > missing > skew > drift > clean, so the most
 /// actionable structural failure wins. Every non-clean report ends with a
@@ -30,12 +31,14 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'boundary_hygiene_auditor.dart';
 import 'proof_diagnostic.dart';
 import 'proof_chain_visitors.dart';
 import 'receipt_verifier.dart';
+import '../version.dart';
 
 part 'proof_chain_runner.zorphy.dart';
 part 'proof_chain_models.dart';
@@ -46,14 +49,26 @@ final class ProofChainRunner {
   const ProofChainRunner({
     required this.root,
     this.expectedMajor = '8',
+    this.expectedVersion,
     this.strict = false,
   });
 
   /// The source tree to verify.
   final String root;
 
-  /// The generator major every receipt must match, e.g. `'8'`.
+  /// The generator major line named in the skew fix hint, e.g. `'8'`.
+  ///
+  /// The version a receipt is graded against is the full [expectedVersion] or
+  /// [packageVersion]; this major labels the line a regeneration must land on.
   final String expectedMajor;
+
+  /// The full generator version every receipt must pin exactly.
+  ///
+  /// Defaults to [packageVersion]: a receipt is pinned to the exact generator
+  /// build that wrote the artifact, so a same-major different prerelease
+  /// (`8.0.0-dev.1` under `8.0.0-dev.71`) is skew too, not only a different
+  /// major. Pass [expectedVersion] to grade against a different full version.
+  final String? expectedVersion;
 
   /// Whether `ZFA009` findings fail the run instead of being warned about.
   final bool strict;
@@ -237,7 +252,13 @@ final class ProofChainRunner {
 
     final missing = <String>[];
     for (final artifact in generated) {
-      if (!receipts.containsKey(artifact)) missing.add(artifact);
+      if (receipts.containsKey(artifact)) continue;
+      // A receipt file that exists but did not parse or shape is drift, not
+      // a missing receipt (#2036): the artifact is pinned by something on
+      // disk, it is just unreadable. Only an absent receipt file is missing.
+      final receiptPath = ReceiptWriter.receiptPathFor(artifact);
+      if (File(p.join(root, receiptPath)).existsSync()) continue;
+      missing.add(artifact);
     }
     if (missing.isNotEmpty) {
       missing.sort();
@@ -263,33 +284,42 @@ final class ProofChainRunner {
       );
     }
 
-    final skew = <String>[];
+    final expected = Version.parse(expectedVersion ?? packageVersion);
+    final skewed = <ProofDiagnostic>[];
     for (final receipt in receipts.values) {
       final version = receipt.version;
-      if (version != null && !_majorMatches(version)) {
-        skew.add(receipt.artifact);
-      }
+      // A receipt with no pinned version carries no skew to grade.
+      if (version == null) continue;
+      final parsed = _tryParseVersion(version);
+      // An unparseable version is skew, not clean: it cannot be proven to
+      // match the generator that is checking. A same-major different
+      // prerelease is skew too — the comparison is the full version, not
+      // the major line (#2036).
+      if (parsed != null && parsed == expected) continue;
+      skewed.add(
+        ProofDiagnostic.fromTrusted(
+          code: receiptSkewCode,
+          severity: ProofSeverity.error,
+          filePath: receipt.artifact,
+          line: 0,
+          column: 0,
+          message: parsed == null
+              ? 'receipt version "$version" is not a valid semver'
+              : 'receipt version $version does not match the generator version '
+                    '$expected',
+          fixHint:
+              '--> fix: regenerate with the matching zuraffa_codegen '
+              '$expectedMajor.x line',
+        ),
+      );
     }
-    if (skew.isNotEmpty) {
-      skew.sort();
+    if (skewed.isNotEmpty) {
+      skewed.sort((a, b) => a.filePath.compareTo(b.filePath));
       return _ChainOutcome(
         exitCode: exitVersionSkew,
         boundary: const <BoundaryViolation>[],
         warnings: warnings,
-        receiptDiagnostics: <ProofDiagnostic>[
-          for (final artifact in skew)
-            ProofDiagnostic.fromTrusted(
-              code: receiptSkewCode,
-              severity: ProofSeverity.error,
-              filePath: artifact,
-              line: 0,
-              column: 0,
-              message: 'receipt is pinned to a different generator major',
-              fixHint:
-                  '--> fix: regenerate with the matching zuraffa_codegen '
-                  '$expectedMajor.x line',
-            ),
-        ],
+        receiptDiagnostics: List<ProofDiagnostic>.unmodifiable(skewed),
       );
     }
 
@@ -306,7 +336,9 @@ final class ProofChainRunner {
       drifted.add(
         artifact != null && artifact.isNotEmpty
             ? artifact
-            : p.relative(receiptFile.path, from: root),
+            : ReceiptWriter.normalizeArtifact(
+                p.relative(receiptFile.path, from: root),
+              ),
       );
     }
     if (drifted.isNotEmpty) {
@@ -408,7 +440,7 @@ final class ProofChainRunner {
       if (_isLegacyJson(decoded)) continue;
       final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
-        p.relative(file.path, from: root),
+        ReceiptWriter.normalizeArtifact(p.relative(file.path, from: root)),
       );
       if (receipt.artifact.isNotEmpty) receipts[receipt.artifact] = receipt;
     }
@@ -425,15 +457,21 @@ final class ProofChainRunner {
           !entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix)) {
         continue;
       }
-      artifacts.add(p.relative(entity.path, from: root));
+      artifacts.add(
+        ReceiptWriter.normalizeArtifact(p.relative(entity.path, from: root)),
+      );
     }
     artifacts.sort();
     return artifacts;
   }
 
-  bool _majorMatches(String version) {
-    final major = version.split('.').first;
-    return major == expectedMajor;
+  /// Parses [version] as a [Version], or null when it is not valid semver.
+  Version? _tryParseVersion(String version) {
+    try {
+      return Version.parse(version);
+    } on FormatException {
+      return null;
+    }
   }
 }
 
@@ -451,9 +489,4 @@ final class _ChainOutcome {
   final List<BoundaryViolation> boundary;
   final List<BoundaryViolation> warnings;
   final List<ProofDiagnostic> receiptDiagnostics;
-
-  /// The receipt-phase artifacts in walk order, for the text renderer.
-  List<String> get receiptArtifacts => [
-    for (final d in receiptDiagnostics) d.filePath,
-  ];
 }
