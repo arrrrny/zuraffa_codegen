@@ -1095,6 +1095,257 @@ void main() {
       );
     });
   });
+
+  group('VmServiceXrayConnection loopback guard (#2063)', () {
+    test('rejects a non-loopback http VM service URI by default', () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'http://10.0.0.5:8181/abc=/'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('rejects a non-loopback https VM service URI by default', () {
+      expect(
+        () =>
+            VmServiceXrayConnection(dartUri: 'https://example.com:8181/abc=/'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('rejects a non-loopback ws VM service URI by default', () {
+      expect(
+        () => VmServiceXrayConnection(dartUri: 'ws://10.0.0.5:8181/abc=/ws'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test(
+      'allows loopback hosts by default (construction is not a connection)',
+      () {
+        expect(
+          () => VmServiceXrayConnection(dartUri: 'http://127.0.0.1:8181/abc=/'),
+          returnsNormally,
+        );
+        expect(
+          () => VmServiceXrayConnection(dartUri: 'http://localhost:8181/abc=/'),
+          returnsNormally,
+        );
+        expect(
+          () => VmServiceXrayConnection(dartUri: 'http://[::1]:8181/abc=/'),
+          returnsNormally,
+        );
+      },
+    );
+
+    test('allows a remote URI only with allowRemote: true', () async {
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://10.0.0.5:8181/abc=/',
+        allowRemote: true,
+        service: vm,
+      );
+
+      final libraries = await connection.libraries();
+
+      expect(libraries.single.id, 'libs/2');
+      await connection.close();
+    });
+  });
+
+  group('VmServiceXrayConnection close vs _connect (#2063)', () {
+    test('close() while _connect() is pending disposes the late socket, '
+        'not leak it', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final release = Completer<void>();
+      final lateSocketClosed = Completer<void>();
+      WebSocket? serverSocket;
+      addTearDown(() => serverSocket?.close());
+      server.listen((request) async {
+        // Hold the WebSocket handshake open until the test closes the
+        // connection, so the client's _connect() is pending when close()
+        // runs and lands after it. Once released, answer like a minimal VM
+        // service so an unfixed build would select an isolate (leaking the
+        // late socket) instead of stalling on an unanswered RPC.
+        await release.future;
+        serverSocket = await WebSocketTransformer.upgrade(request);
+        serverSocket!.listen(
+          (message) {
+            final call = jsonDecode(message as String) as Map<String, Object?>;
+            final result = switch (call['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [
+                  {'type': '@Isolate', 'id': 'iso-1'},
+                ],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-1',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/1',
+                    'uri': 'package:app/main.dart',
+                    'name': 'main',
+                  },
+                ],
+              },
+              _ => <String, Object?>{},
+            };
+            serverSocket!.add(
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': call['id'],
+                'result': result,
+              }),
+            );
+          },
+          onDone: () {
+            if (!lateSocketClosed.isCompleted) lateSocketClosed.complete();
+          },
+          onError: (_) {
+            if (!lateSocketClosed.isCompleted) lateSocketClosed.complete();
+          },
+        );
+      });
+
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+      );
+      // _connect() is pending: the server has not completed the handshake.
+      final pending = connection.libraries();
+      await connection.close(); // the closed guard; nothing is attached yet
+      release.complete(); // the handshake lands; _connect() must discard it
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'connection closed during connect',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'create a new connection instead of reusing a closed one',
+              ),
+        ),
+      );
+      expect(connection.isAttached, isFalse);
+      // The late socket was disposed, not left open: the server sees it close.
+      await lateSocketClosed.future.timeout(const Duration(seconds: 5));
+    });
+  });
+
+  group('VmServiceXrayConnection isolate discovery (#2063)', () {
+    test(
+      'a timed-out isolate does not stop inspecting the later isolates',
+      () async {
+        final service = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-slow'},
+                {'type': '@Isolate', 'id': 'iso-fast'},
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-fast',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/fast',
+                  'uri': 'package:app/fast.dart',
+                  'name': 'fast',
+                },
+              ],
+            }),
+          ],
+          silentGetIsolateCount: 1, // iso-slow never answers: it is paused
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: service,
+          rpcTimeout: const Duration(milliseconds: 200),
+        );
+
+        final libraries = await connection.libraries();
+
+        expect(libraries.single.id, 'libs/fast');
+        await connection.close();
+      },
+    );
+
+    test(
+      'a non-RPCError from one getIsolate does not abort the scan',
+      () async {
+        final service = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-boom'},
+                {'type': '@Isolate', 'id': 'iso-fast'},
+              ],
+            }),
+          ],
+          // iso-boom answers an invalid empty result (a non-RPCError on the
+          // client, like a dead socket); iso-fast answers a real isolate so
+          // the scan can continue past it (#2063). Answered in call order.
+          getIsolateAnswers: [
+            const <String, Object?>{},
+            {
+              'type': 'Isolate',
+              'id': 'iso-fast',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/fast',
+                  'uri': 'package:app/fast.dart',
+                  'name': 'fast',
+                },
+              ],
+            },
+          ],
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: service,
+        );
+
+        final libraries = await connection.libraries();
+
+        expect(libraries.single.id, 'libs/fast');
+        await connection.close();
+      },
+    );
+  });
 }
 
 /// A [vm.VmService] whose `evaluate` fails the way a dead socket does: a
@@ -1166,6 +1417,15 @@ vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
   List<Map<String, Object?>>? requests,
   Map<String, Map<String, Object?>> errors = const {},
+
+  /// When non-zero, the first N getIsolate requests are never answered, so
+  /// the client times out on them exactly like a paused isolate (#2063).
+  int silentGetIsolateCount = 0,
+
+  /// When non-empty, getIsolate is answered in call order from this list; an
+  /// index past the end answers an invalid empty result the client sees as a
+  /// non-RPCError (#2063). Empty keeps the scripted queue behavior.
+  List<Map<String, Object?>> getIsolateAnswers = const [],
   void Function(Map<String, Object?> request)? onRequest,
 }) {
   final responses = StreamController<dynamic>();
@@ -1173,6 +1433,8 @@ vm.VmService _scriptedVmService({
   for (final entry in results) {
     byMethod.putIfAbsent(entry.method, () => []).add(entry.result);
   }
+  var silentServed = 0;
+  var answersServed = 0;
   return vm.VmService(responses.stream, (String message) {
     final request = jsonDecode(message) as Map<String, Object?>;
     requests?.add(request);
@@ -1183,6 +1445,22 @@ vm.VmService _scriptedVmService({
     if (error != null) {
       responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': error}));
       return;
+    }
+    if (method == 'getIsolate') {
+      if (silentGetIsolateCount > silentServed) {
+        silentServed++;
+        return; // never answers: the client times out, like a paused isolate
+      }
+      if (getIsolateAnswers.isNotEmpty) {
+        final answer = answersServed < getIsolateAnswers.length
+            ? getIsolateAnswers[answersServed]
+            : const <String, Object?>{};
+        answersServed++;
+        responses.add(
+          jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': answer}),
+        );
+        return;
+      }
     }
     final queue = byMethod[method];
     final result = (queue != null && queue.isNotEmpty)
