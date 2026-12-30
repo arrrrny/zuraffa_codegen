@@ -41,33 +41,29 @@ void main() {
     );
   });
 
-  test(
-    'push snapshots the batch: mutating the caller map after push does not '
-    'change pushed.single',
-    () async {
-      final result = await _runInMemorySuite(_snapshotSuite);
-      expect(
-        result.exitCode,
-        0,
-        reason: 'emitted in-memory module must reject post-push caller mutation:\n'
-            '${result.stdout}\n${result.stderr}',
-      );
-    },
-  );
+  test('push snapshots the batch: mutating the caller map after push does not '
+      'change pushed.single', () async {
+    final result = await _runInMemorySuite(_snapshotSuite);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'emitted in-memory module must reject post-push caller mutation:\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
 
-  test(
-    'a cursor from before a seed is rejected with SyncCursorRejectedFailure '
-    'instead of a divergent delta',
-    () async {
-      final result = await _runInMemorySuite(_preSeedCursorSuite);
-      expect(
-        result.exitCode,
-        0,
-        reason: 'emitted in-memory module must reject pre-seed cursors:\n'
-            '${result.stdout}\n${result.stderr}',
-      );
-    },
-  );
+  test('a cursor from before a seed is rejected with SyncCursorRejectedFailure '
+      'instead of a divergent delta', () async {
+    final result = await _runInMemorySuite(_preSeedCursorSuite);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'emitted in-memory module must reject pre-seed cursors:\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
 
   test(
     'full and post-seed pulls still succeed and answer the post-seed remote',
@@ -76,7 +72,8 @@ void main() {
       expect(
         result.exitCode,
         0,
-        reason: 'emitted in-memory module must still serve full and post-seed '
+        reason:
+            'emitted in-memory module must still serve full and post-seed '
             'pulls after a seed:\n'
             '${result.stdout}\n${result.stderr}',
       );
