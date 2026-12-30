@@ -36,21 +36,19 @@ EntityDescriptor _product() => EntityDescriptor.fromIntrospection(
 /// Builds a descriptor directly from `[name, valueType]` field rows, the way
 /// the plugins consume them — no archetype source needed for an edge-case
 /// field name or value type.
-EntityDescriptor _descriptor(
-  String name,
-  List<Map<String, String>> fields,
-) => EntityDescriptor(
-  name: name,
-  principalKey: 'id',
-  fields: [
-    for (final f in fields)
-      ResolvedField(
-        name: f['name']!,
-        valueType: f['type']!,
-        pointer: '/${f['name']}',
-      ),
-  ],
-);
+EntityDescriptor _descriptor(String name, List<Map<String, String>> fields) =>
+    EntityDescriptor(
+      name: name,
+      principalKey: 'id',
+      fields: [
+        for (final f in fields)
+          ResolvedField(
+            name: f['name']!,
+            valueType: f['type']!,
+            pointer: '/${f['name']}',
+          ),
+      ],
+    );
 
 /// Writes [relative] under [dir], creating parents.
 void _write(Directory dir, String relative, String content) {
@@ -151,21 +149,21 @@ void main() {
     });
   });
 
-  group('member collisions, casts, dollar escaping and non-core imports (issue #2165)',
-      () {
-    GenerationContext _memory() =>
+  group('member collisions, casts, dollar escaping and non-core imports (issue #2165)', () {
+    GenerationContext memory() =>
         GenerationContext.create(fileSystem: InMemoryFileSystem());
 
-    test('renames accessors that collide with row/get/upsert, keys intact',
-        () async {
-      final plan = await SqlitePlugin(entities: [
-        _descriptor('Product', [
-          {'name': 'id', 'type': 'int'},
-          {'name': 'row', 'type': 'String'},
-          {'name': 'get', 'type': 'int'},
-          {'name': 'upsert', 'type': 'String'},
-        ]),
-      ]).plan(_memory());
+    test('renames accessors that collide with row/get/upsert, keys intact', () async {
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'int'},
+            {'name': 'row', 'type': 'String'},
+            {'name': 'get', 'type': 'int'},
+            {'name': 'upsert', 'type': 'String'},
+          ]),
+        ],
+      ).plan(memory());
       final content = plan.operations.single.content!;
 
       // A field named `row`/`get`/`upsert` used to emit an accessor with that
@@ -181,18 +179,26 @@ void main() {
       expect(content, contains(r"row['upsert']"));
       // The non-colliding accessor and the generated methods keep their names.
       expect(content, contains(r"row['id']"));
-      expect(content, contains('_store.upsert<Product>(Product.descriptor, value);'));
-      expect(content, contains('_store.read<Product>(Product.descriptor, key);'));
+      expect(
+        content,
+        contains('_store.upsert<Product>(Product.descriptor, value);'),
+      );
+      expect(
+        content,
+        contains('_store.read<Product>(Product.descriptor, key);'),
+      );
       expect(content, contains('final Map<String, Object?> row;'));
     });
 
     test('omits the unnecessary cast on Object? fields', () async {
-      final plan = await SqlitePlugin(entities: [
-        _descriptor('Product', [
-          {'name': 'id', 'type': 'String'},
-          {'name': 'meta', 'type': 'Object?'},
-        ]),
-      ]).plan(_memory());
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'String'},
+            {'name': 'meta', 'type': 'Object?'},
+          ]),
+        ],
+      ).plan(memory());
       final content = plan.operations.single.content!;
 
       // `row['meta']` is already `Object?`; the `as Object?` cast is
@@ -202,14 +208,15 @@ void main() {
       expect(content, contains(r"row['id'] as String"));
     });
 
-    test('escapes a dollar in a column name so the literal stays a plain string',
-        () async {
-      final plan = await SqlitePlugin(entities: [
-        _descriptor('Product', [
-          {'name': 'id', 'type': 'int'},
-          {'name': r'price$cents', 'type': 'int'},
-        ]),
-      ]).plan(_memory());
+    test('escapes a dollar in a column name so the literal stays a plain string', () async {
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'int'},
+            {'name': r'price$cents', 'type': 'int'},
+          ]),
+        ],
+      ).plan(memory());
       final content = plan.operations.single.content!;
 
       // The column name `price$cents` must reach the emitted string literal as
@@ -224,12 +231,14 @@ void main() {
         'lib/models/money.dart': 'class Money {}\n',
       });
       addTearDown(() => app.deleteSync(recursive: true));
-      final plan = await SqlitePlugin(entities: [
-        _descriptor('Product', [
-          {'name': 'id', 'type': 'String'},
-          {'name': 'amount', 'type': 'Money'},
-        ]),
-      ]).plan(GenerationContext.create(root: app.path));
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'String'},
+            {'name': 'amount', 'type': 'Money'},
+          ]),
+        ],
+      ).plan(GenerationContext.create(root: app.path));
       final content = plan.operations.single.content!;
 
       // The non-core field type `Money` lives outside the entity library; the

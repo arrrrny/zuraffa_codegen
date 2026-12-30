@@ -36,6 +36,7 @@ Directory _fixtureApp(String name, Map<String, String> libFiles) {
   libFiles.forEach((relative, content) => _write(dir, relative, content));
   return dir;
 }
+
 void main() {
   group('ModulePlugin', () {
     test('emits a deterministic micro-frontend module facade', () {
@@ -121,28 +122,27 @@ void main() {
       if (app.existsSync()) app.deleteSync(recursive: true);
     });
 
-    test('emits an import for a descriptor receiver resolved from the root',
-        () async {
-      // The old emitter wrote `registry.register(Product.descriptor);` with
-      // no import for `Product`, so the facade did not compile
-      // (`undefined_identifier`). The receiver must be resolved against the
-      // session root and imported before the register line is emitted.
-      final plan = await ModulePlugin(
-        module: const ModuleSpec(
-          name: 'Catalog',
-          descriptors: ['Product.descriptor'],
-          lifecycle: true,
-        ),
-      ).plan(GenerationContext.create(root: app.path));
-      final content = plan.operations.single.content!;
+    test(
+      'emits an import for a descriptor receiver resolved from the root',
+      () async {
+        // The old emitter wrote `registry.register(Product.descriptor);` with
+        // no import for `Product`, so the facade did not compile
+        // (`undefined_identifier`). The receiver must be resolved against the
+        // session root and imported before the register line is emitted.
+        final plan = await ModulePlugin(
+          module: const ModuleSpec(
+            name: 'Catalog',
+            descriptors: ['Product.descriptor'],
+            lifecycle: true,
+          ),
+        ).plan(GenerationContext.create(root: app.path));
+        final content = plan.operations.single.content!;
 
-      expect(content, contains('registry.register(Product.descriptor);'));
-      expect(
-        content,
-        contains("import 'package:mod_app/product.dart';"),
-      );
-      expect(parseString(content: content).errors, isEmpty);
-    });
+        expect(content, contains('registry.register(Product.descriptor);'));
+        expect(content, contains("import 'package:mod_app/product.dart';"));
+        expect(parseString(content: content).errors, isEmpty);
+      },
+    );
 
     test('emits an import for every descriptor receiver', () async {
       final plan = await ModulePlugin(
@@ -156,14 +156,23 @@ void main() {
 
       expect(content, contains("import 'package:mod_app/product.dart';"));
       expect(content, contains("import 'package:mod_app/counter.dart';"));
-      expect(
-        content,
-        contains('registry.register(Product.descriptor);'),
-      );
-      expect(
-        content,
-        contains('registry.register(Counter.descriptor);'),
-      );
+      expect(content, contains('registry.register(Product.descriptor);'));
+      expect(content, contains('registry.register(Counter.descriptor);'));
+    });
+
+    test('emit carries explicit ModuleSpec.imports for the receivers', () {
+      // Synchronous `emit` has no root to resolve against, so a caller passes
+      // the receiver imports explicitly via ModuleSpec.imports.
+      final source = ModulePlugin(
+        module: const ModuleSpec(
+          name: 'Catalog',
+          descriptors: ['Product.descriptor'],
+          imports: ['package:mod_app/product.dart'],
+          lifecycle: true,
+        ),
+      ).emit();
+      expect(source, contains("import 'package:mod_app/product.dart';"));
+      expect(source, contains('registry.register(Product.descriptor);'));
     });
   });
 }

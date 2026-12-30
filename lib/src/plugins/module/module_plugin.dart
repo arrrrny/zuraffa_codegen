@@ -15,10 +15,13 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/context/file_system.dart';
+import '../../core/errors/zfa_misuse_error.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
+import '../../make/type_library_resolver.dart';
 
 /// One micro-frontend module the plugin emits.
 class ModuleSpec {
@@ -30,6 +33,7 @@ class ModuleSpec {
     this.dependsOn = const [],
     this.descriptors = const [],
     this.lifecycle = false,
+    this.imports = const [],
   });
 
   /// The module name, e.g. `'Catalog'`; the class is `<name>Module`.
@@ -48,6 +52,12 @@ class ModuleSpec {
   /// `'Product.descriptor'`.
   final List<String> descriptors;
 
+  /// Import URIs emitted alongside the facade, e.g. the library of a descriptor
+  /// receiver (`'package:app/product.dart'` for `Product.descriptor`). Direct
+  /// callers of [ModulePlugin.emit] supply these; [ModulePlugin.plan] also
+  /// resolves the receivers from its root when it is set.
+  final List<String> imports;
+
   /// Whether the emitted facade is a v8 [ZfaModule] lifecycle unit.
   final bool lifecycle;
 
@@ -58,10 +68,16 @@ class ModuleSpec {
 /// Emits a micro-frontend module facade for one [ModuleSpec].
 class ModulePlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [module].
-  ModulePlugin({required this.module});
+  ModulePlugin({required this.module, this.root});
 
   /// The module to emit.
   final ModuleSpec module;
+
+  /// The package root descriptor receivers are resolved against, or null to
+  /// rely on [ModuleSpec.imports] alone. [ModulePlugin.plan] falls back to the
+  /// root of the session [GenerationContext] when this is null, which is how
+  /// the CLI resolves a descriptor's receiver import.
+  final String? root;
 
   @override
   String get id => 'module';
@@ -78,10 +94,80 @@ class ModulePlugin extends ZuraffaCodegenPlugin {
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
     final path = 'lib/src/modules/${snakeCase(module.name)}_module.dart';
+    final directives = <Directive>[
+      for (final uri in module.imports) Directive.import(uri),
+    ];
+    final root = this.root ?? _rootFrom(context);
+    if (root != null) {
+      directives.addAll(await _resolveDescriptorDirectives(root));
+    }
     return GenerationPlan(
-      operations: [FileOperation.create(path: path, content: emit())],
+      operations: [
+        FileOperation.create(
+          path: path,
+          content: CodeBuilderFactory.emit(_library(directives)),
+        ),
+      ],
     );
   }
+
+  /// The session root when the context's filesystem is a rooted disk
+  /// filesystem, else null. The CLI builds a rooted context, so the plugin
+  /// resolves descriptor receivers there without any wiring change; an
+  /// in-memory context carries no root and relies on [ModuleSpec.imports].
+  String? _rootFrom(GenerationContext context) {
+    final fs = context.fileSystem;
+    return fs is DefaultFileSystem ? fs.root : null;
+  }
+
+  /// Splits a descriptor expression into its optional import prefix and type:
+  /// `'Product.descriptor'` → `(null, 'Product')`,
+  /// `'z.Product.descriptor'` → `('z', 'Product')`.
+  ({String? prefix, String type}) _splitDescriptor(String descriptor) {
+    final match = RegExp(r'^(?:([\w$]+)\.)?([\w$]+)\.descriptor$')
+        .firstMatch(descriptor.trim());
+    if (match == null) return (prefix: null, type: descriptor.trim());
+    return (prefix: match.group(1), type: match.group(2)!);
+  }
+
+  /// Resolves the import directive for every distinct descriptor receiver
+  /// against [root], keeping each receiver's prefix as an import alias. A
+  /// receiver no library declares is skipped rather than emitted broken; an
+  /// ambiguous one is a hard error (which library to import is not guessable).
+  Future<List<Directive>> _resolveDescriptorDirectives(String root) async {
+    final receivers = <({String? prefix, String type})>{
+      for (final descriptor in module.descriptors) _splitDescriptor(descriptor),
+    };
+    if (receivers.isEmpty) return const [];
+    final types = receivers.map((r) => r.type).toSet().toList()..sort();
+    final resolution = await TypeLibraryResolver(root: root).resolve(types);
+    if (resolution.ambiguous.isNotEmpty) {
+      throw ZfaMisuseError(
+        'descriptor receiver(s) declared by multiple libraries: '
+        '${resolution.ambiguous.entries.map((e) => '${e.key} (${e.value.join(', ')})').join(', ')}',
+        fixHint:
+            'keep one declaration of the receiver reachable from the app, '
+            'or alias the import you mean',
+      );
+    }
+    final directives = <Directive>[];
+    for (final receiver in receivers) {
+      final uri = resolution.imports[receiver.type];
+      if (uri == null) continue;
+      directives.add(
+        receiver.prefix == null
+            ? Directive.import(uri)
+            : Directive.import(uri, as: receiver.prefix),
+      );
+    }
+    return directives;
+  }
+
+  /// The module class inside a library carrying [directives].
+  Library _library(List<Directive> directives) => Library((b) {
+    b.directives.addAll(directives);
+    b.body.add(moduleClass());
+  });
 
   /// The `const features` list the module composes.
   Method featuresMethod() => Method(
@@ -228,7 +314,11 @@ class ModulePlugin extends ZuraffaCodegenPlugin {
     }
   });
 
-  /// Emits the module as a standalone compilation unit.
-  String emit() =>
-      CodeBuilderFactory.emit(Library((b) => b..body.add(moduleClass())));
+  /// Emits the module as a standalone compilation unit carrying
+  /// [ModuleSpec.imports]. Receiver resolution is asynchronous and lives in
+  /// [plan]; a synchronous caller that needs receiver imports supplies them
+  /// via [ModuleSpec.imports].
+  String emit() => CodeBuilderFactory.emit(
+    _library([for (final uri in module.imports) Directive.import(uri)]),
+  );
 }
