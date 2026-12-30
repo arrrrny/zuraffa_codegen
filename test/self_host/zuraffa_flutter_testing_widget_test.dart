@@ -17,7 +17,11 @@ String _methodBody(String source, String name) {
       break;
     }
   }
-  expect(start, greaterThanOrEqualTo(0), reason: 'declaration of $name not found');
+  expect(
+    start,
+    greaterThanOrEqualTo(0),
+    reason: 'declaration of $name not found',
+  );
   final text = lines.sublist(start).join('\n');
   final open = text.indexOf('{');
   var depth = 0;
@@ -225,16 +229,11 @@ void main() {
       final select = _methodBody(widget, 'select');
       expect(select, contains('final count = candidates.evaluate().length;'));
       expect(select, contains('if (count == 0) {'));
-      expect(select, contains("throw ZfaE2eProtocolError("));
+      expect(select, contains('throw ZfaE2eProtocolError('));
       expect(select, contains("'ui.select'"));
-      expect(
-        select,
-        contains(r"'target': contractId, 'option': option"),
-      );
-      expect(
-        select,
-        contains(r'no option "$option" found for "$contractId"'),
-      );
+      expect(select, contains("'target': contractId"));
+      expect(select, contains("'option': option"));
+      expect(select, contains(r'no option "$option" found for "$contractId"'));
       // the empty-match branch fires before the ambiguous-guess refusal
       expect(
         select.indexOf('if (count == 0)'),
@@ -247,7 +246,8 @@ void main() {
     // `attached`.
     test('_nodeFor requires an attached, sized render box', () {
       final nodeFor = _methodBody(widget, '_nodeFor');
-      expect(nodeFor, contains('renderObject.attached && renderObject.hasSize'));
+      expect(nodeFor, contains('renderObject.attached'));
+      expect(nodeFor, contains('renderObject.hasSize'));
       expect(
         nodeFor,
         isNot(contains('renderObject is RenderBox && renderObject.hasSize')),
@@ -270,7 +270,10 @@ void main() {
     test('_textUnder stops at nested contract keys instead of re-walking', () {
       final textUnder = _methodBody(widget, '_textUnder');
       expect(textUnder, contains('hasContractKey'));
-      expect(textUnder, contains(r'if (!isRoot && hasContractKey(node)) return;'));
+      expect(
+        textUnder,
+        contains(r'if (!isRoot && hasContractKey(node)) return;'),
+      );
     });
   });
 }
