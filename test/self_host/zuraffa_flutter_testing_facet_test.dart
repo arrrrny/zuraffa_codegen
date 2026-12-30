@@ -110,6 +110,12 @@ void main() {
   );
   check(
     throwsFormatException(
+      {'facetId': 'price', 'configVersion': 1, 'refreshKey': 123},
+    ),
+    'AC2 decodeInput rejects non-String refreshKey with FormatException',
+  );
+  check(
+    throwsFormatException(
       {'facetId': 'price', 'refreshedCount': '1', 'elapsedMillis': 0, 'ok': true},
     ),
     'AC2 decodeOutput rejects wrong-typed refreshedCount with FormatException',

@@ -138,6 +138,14 @@ void main() {
         throwsFormatException,
       );
       expect(
+        () => phase.decodeInput({
+          'facetId': 'price',
+          'configVersion': 1,
+          'refreshKey': 123,
+        }),
+        throwsFormatException,
+      );
+      expect(
         () => phase.decodeOutput({
           'facetId': 'price',
           'refreshedCount': '1',

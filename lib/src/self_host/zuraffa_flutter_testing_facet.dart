@@ -5,8 +5,9 @@ part of 'zuraffa_flutter_testing.dart';
 ///
 /// `HydrateFacet` is the durable orchestration half of a facet refresh: the
 /// app supplies a [HydrateFacetRefresher] for one facet and the task gives it a
-/// durable identity (`facetId` + `configVersion`), persisted input/output and a
-/// retry policy, so an E2E can dispatch the refresh and await it with
+/// durable identity (`facetId` + `configVersion` + optional `refreshKey`),
+/// persisted input/output and a retry policy, so an E2E can dispatch the
+/// refresh and await it with
 /// `ZfaE2eDriver.waitForTaskIdle(taskName: 'HydrateFacet')`. The
 /// family-specific projection stays in the app's refresher — the same seam
 /// `dart_web_scraper`'s hydration engine uses.
@@ -134,8 +135,9 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
         '/// The durable hydration-facet refresh task (zuraffa_flutter#1709).',
         '///',
         '/// Builds a `ZfaTask` named `HydrateFacet` whose identity is the',
-        '/// facet and config version, so a refresh is persisted, retried and',
-        '/// resumed by the task runner and awaitable via',
+        '/// facet, config version, and the optional refresh key, so a refresh',
+        '/// is persisted, retried and resumed by the task runner and',
+        '/// awaitable via',
         '/// `ZfaE2eDriver.waitForTaskIdle(taskName: \'HydrateFacet\')`.',
       ]);
     c.constructors.add(
@@ -399,6 +401,12 @@ extension ZuraffaFlutterTestingFacet on ZuraffaFlutterTestingEmitter {
       );
       expect(
         () => phase.decodeInput({'facetId': 'price', 'configVersion': '1'}),
+        throwsFormatException,
+      );
+      expect(
+        () => phase.decodeInput(
+          {'facetId': 'price', 'configVersion': 1, 'refreshKey': 123},
+        ),
         throwsFormatException,
       );
       expect(

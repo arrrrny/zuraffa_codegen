@@ -60,8 +60,9 @@ final class HydrateFacetSummary {
 /// The durable hydration-facet refresh task (zuraffa_flutter#1709).
 ///
 /// Builds a `ZfaTask` named `HydrateFacet` whose identity is the
-/// facet and config version, so a refresh is persisted, retried and
-/// resumed by the task runner and awaitable via
+/// facet, config version, and the optional refresh key, so a refresh
+/// is persisted, retried and resumed by the task runner and
+/// awaitable via
 /// `ZfaE2eDriver.waitForTaskIdle(taskName: 'HydrateFacet')`.
 @ZfaDurableTask(name: 'HydrateFacet', version: 1)
 final class HydrateFacet {
