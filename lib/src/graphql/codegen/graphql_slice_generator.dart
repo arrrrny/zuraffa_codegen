@@ -212,6 +212,16 @@ final class GraphqlSliceGenerator {
       }
       return included;
     }
+    // A type name the schema does not declare is a hard error, not a silent
+    // no-op: dropping it hides a config typo in a generated slice.
+    for (final name in config.typeNames ?? const <String>[]) {
+      if (!schema.types.containsKey(name)) {
+        throw ArgumentError(
+          'GraphqlSliceConfig.typeNames contains "$name", which the schema '
+          'does not declare.',
+        );
+      }
+    }
     final queue = <String>[
       ...?config.typeNames,
       ...config.customFields.keys,
@@ -220,7 +230,12 @@ final class GraphqlSliceGenerator {
     while (queue.isNotEmpty) {
       final name = queue.removeLast();
       final type = schema.getType(name);
-      if (type == null || !included.add(name)) continue;
+      // Only generated types are emitted: the query/mutation/subscription
+      // roots and scalars are not generated types and must not enter the
+      // closure (a root emitted as an entity is wrong, a scalar never makes a
+      // file anyway).
+      if (type == null || !_isGenerated(name)) continue;
+      if (!included.add(name)) continue;
       queue.addAll(_referencedNames(type));
     }
     return {
@@ -233,6 +248,10 @@ final class GraphqlSliceGenerator {
   Iterable<String> _referencedNames(GraphQLType type) sync* {
     Iterable<String> ofFields(Iterable<GraphQLField> fields) sync* {
       for (final field in fields) {
+        // A deprecated field is omitted from the emitted contract, so the
+        // types only it references are not needed and must not be pulled into
+        // the slice. (Args/input fields carry no deprecation in this model.)
+        if (field.isDeprecated) continue;
         yield field.type.innerType.name;
         for (final arg in field.args) {
           yield arg.type.innerType.name;

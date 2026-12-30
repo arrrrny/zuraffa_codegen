@@ -75,7 +75,10 @@ class TypeMapper {
     final override = typeOverrides[type.name];
     if (override != null) return override;
     if (type is GraphQLScalarType) return _mapScalarName(type.name);
-    return type.name;
+    // Named composites map to their escaped Dart class name, not the raw
+    // GraphQL name, so a type like `string` emits `String$` and never an
+    // identifier that collides with a built-in.
+    return DartTypeNamer.className(type.name);
   }
 
   String _mapScalarName(String name) {
@@ -153,16 +156,30 @@ class TypeMapper {
   static String className(String graphQLName) =>
       DartTypeNamer.className(graphQLName);
 
-  /// Maps a GraphQL enum value to a Dart enum member (camelCase).
+  /// Maps a GraphQL enum value to a Dart enum member (camelCase), escaping a
+  /// Dart-reserved result and a leading underscore so the value is always a
+  /// usable, public, non-reserved identifier.
   static String enumValue(String graphQLValue) {
     final parts = graphQLValue
         .toLowerCase()
         .split('_')
         .where((p) => p.isNotEmpty)
         .toList();
-    if (parts.isEmpty) return graphQLValue.toLowerCase();
-    if (parts.length == 1) return parts.first;
-    return parts.first +
-        parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
+    final String dartName;
+    if (parts.isEmpty) {
+      dartName = graphQLValue.toLowerCase();
+    } else if (parts.length == 1) {
+      dartName = parts.first;
+    } else {
+      dartName =
+          parts.first +
+          parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
+    }
+    // Escape a leading underscore rather than silently stripping it, and a
+    // Dart-reserved result, with the documented `$` suffix.
+    if (graphQLValue.startsWith('_') || DartTypeNamer.isReserved(dartName)) {
+      return '$dartName\$';
+    }
+    return dartName;
   }
 }
