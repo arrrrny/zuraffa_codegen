@@ -483,4 +483,145 @@ void main() {
     expect(outcome.ok, isTrue);
     expect(outcome.report, 'check: analyze clean');
   }, skip: Platform.isWindows ? 'POSIX directory permissions' : null);
+
+  test(
+    'append preserves the seeded content before the appended fragment',
+    () async {
+      Directory('${root.path}/lib').createSync();
+      File('${root.path}/lib/seeded.dart').writeAsStringSync('// seeded\n');
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.append(
+            path: 'lib/seeded.dart',
+            previousContent: '// seeded\n',
+            content: '// appended\n',
+          ),
+        ],
+        keepSandbox: true,
+        processManager: FakeZfaProcessManager.succeeding(),
+      );
+      expect(outcome.ok, isTrue);
+      // The append must concatenate onto the seeded copy, not wipe it.
+      expect(
+        File('${outcome.sandboxPath}/lib/seeded.dart').readAsStringSync(),
+        '// seeded\n// appended\n',
+      );
+    },
+  );
+
+  test(
+    'delete removes the seeded file and keeps it out of the analyze args',
+    () async {
+      Directory('${root.path}/lib').createSync();
+      File('${root.path}/lib/seeded.dart').writeAsStringSync('// seeded\n');
+      final manager = FakeZfaProcessManager.succeeding();
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.delete(
+            path: 'lib/seeded.dart',
+            previousContent: '// seeded\n',
+          ),
+          FileOperation.create(path: 'lib/keep.dart', content: 'void k() {}'),
+        ],
+        keepSandbox: true,
+        processManager: manager,
+      );
+      expect(outcome.ok, isTrue);
+      // The deleted file is gone from the sandbox; a sibling survives.
+      expect(
+        File('${outcome.sandboxPath}/lib/seeded.dart').existsSync(),
+        isFalse,
+      );
+      expect(File('${outcome.sandboxPath}/lib/keep.dart').existsSync(), isTrue);
+      // ...and the deleted path never reaches `dart analyze` (a missing path
+      // would make analyze fail on a file the plan removed on purpose).
+      final analyze = manager.invocations.firstWhere(
+        (call) => call.arguments.contains('analyze'),
+      );
+      expect(
+        analyze.arguments.where((a) => a.endsWith('lib/seeded.dart')),
+        isEmpty,
+        reason: 'a deleted path must not be passed to `dart analyze`',
+      );
+      expect(
+        analyze.arguments.where((a) => a.endsWith('lib/keep.dart')),
+        isNotEmpty,
+        reason: 'a surviving planned file is still analyzed',
+      );
+    },
+  );
+
+  test(
+    'a path traversal fails closed without writing outside the sandbox',
+    () async {
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: '../escape.dart', content: 'evil'),
+        ],
+        processManager: FakeZfaProcessManager.succeeding(),
+      );
+      expect(outcome.ok, isFalse);
+      expect(outcome.report, contains('escapes sandbox'));
+      // Nothing was written past the sandbox boundary: the traversal target is
+      // a sibling of the run directory, and no such stray file may exist.
+      final sandboxRoot = Directory(
+        '${root.path}/.dart_tool/zfa_check_sandbox',
+      );
+      final strays = sandboxRoot.existsSync()
+          ? sandboxRoot
+                .listSync()
+                .whereType<File>()
+                .where((f) => p.basename(f.path) == 'escape.dart')
+                .toList()
+          : const <File>[];
+      expect(
+        strays,
+        isEmpty,
+        reason: 'the escape must not be written anywhere',
+      );
+    },
+  );
+
+  test(
+    'analysis_options.yaml is seeded into the sandbox when present',
+    () async {
+      File('${root.path}/analysis_options.yaml')
+          .writeAsStringSync('analyzer:\n  language:\n    strict: true\n');
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+        ],
+        keepSandbox: true,
+        processManager: FakeZfaProcessManager.succeeding(),
+      );
+      expect(outcome.ok, isTrue);
+      expect(
+        File('${outcome.sandboxPath}/analysis_options.yaml').readAsStringSync(),
+        'analyzer:\n  language:\n    strict: true\n',
+      );
+    },
+  );
+
+  test(
+    'empty analyze output with a non-zero exit reports the exit code',
+    () async {
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+        ],
+        processManager: FakeZfaProcessManager(
+          onRun: (_, _, _) async => const ZfaProcessResult(exitCode: 137),
+        ),
+      );
+      expect(outcome.ok, isFalse);
+      // Never masked as a clean check; the exit code is reported instead.
+      expect(outcome.report, isNot('check: analyze clean'));
+      expect(outcome.report, contains('137'));
+    },
+  );
 }
