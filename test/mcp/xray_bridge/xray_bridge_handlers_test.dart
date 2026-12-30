@@ -25,7 +25,7 @@ void main() {
       expect(node.name, 'Scaffold');
     });
 
-    test('tree without a root is a misuse error naming the answer', () async {
+    test('tree without a tree envelope or root is a misuse error naming the answer', () async {
       final handlers = XrayBridgeHandlers(
         bridge: XrayVmBridge(connection: _FakeVm(() => '{}')),
       );
@@ -36,7 +36,7 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            'the X-Ray tree answer carries no "root" object: {}',
+            'the X-Ray tree answer carries no "tree" or "root" object: {}',
           ),
         ),
       );
@@ -58,7 +58,7 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            'the X-Ray tree answer carries no "root" object: '
+            'the X-Ray tree answer carries no "tree" or "root" object: '
                 '${oneLine.substring(0, 200)}…',
           ),
         ),
@@ -119,7 +119,7 @@ void main() {
         fail('expected a ZfaMisuseError');
       }
 
-      const lead = 'the X-Ray tree answer carries no "root" object: ';
+      const lead = 'the X-Ray tree answer carries no "tree" or "root" object: ';
       // `{x: <195 a's>}` is exactly 200 characters.
       final atLimit = await messageFor(195);
       expect(atLimit.length, lead.length + 200);
@@ -422,6 +422,151 @@ void main() {
         (await errorFor('{"before": {"id": "r", "name": "Old"}}')).message,
         'the X-Ray diff answer carries no "after" object: '
         '{before: {id: r, name: Old}}',
+      );
+    });
+  });
+
+  group('XrayBridgeHandlers.tree wire envelope (#2144)', () {
+    test('tree unwraps the zuraffa_ui tree envelope', () async {
+      // The generated zfaXrayTreeJson answers {"tree": <UiNode tree>} with
+      // zuraffa_ui keys (contractId/nodeType), not the legacy {"root":…}.
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(
+            () => jsonEncode({
+              'tree': {
+                'contractId': 'root',
+                'nodeType': 'Scaffold',
+                'children': [
+                  {
+                    'contractId': 'n1',
+                    'nodeType': 'Text',
+                    'children': <Object?>[],
+                  },
+                ],
+              },
+            }),
+          ),
+        ),
+      );
+
+      final node = await handlers.tree();
+
+      expect(node.id, 'root');
+      expect(node.name, 'Scaffold');
+      expect(node.children.single.id, 'n1');
+      expect(node.children.single.name, 'Text');
+    });
+
+    test('tree unwraps a tree carried as a JSON string', () async {
+      // A hook forwarding zuraffa_ui's own treeJson() puts a JSON string
+      // under "tree", exactly like it does for "diff".
+      final tree = jsonEncode({
+        'contractId': 'root',
+        'nodeType': 'Scaffold',
+        'children': [
+          {'contractId': 'n1', 'nodeType': 'Text'},
+        ],
+      });
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(() => jsonEncode({'tree': tree})),
+        ),
+      );
+
+      final node = await handlers.tree();
+
+      expect(node.id, 'root');
+      expect(node.name, 'Scaffold');
+      expect(node.children.single.id, 'n1');
+    });
+
+    test('tree prefers the zuraffa_ui node keys over legacy id/name', () async {
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(
+            () => jsonEncode({
+              'tree': {
+                'id': 'legacy-id',
+                'name': 'Legacy',
+                'contractId': 'contract-id',
+                'nodeType': 'ContractType',
+              },
+            }),
+          ),
+        ),
+      );
+
+      final node = await handlers.tree();
+
+      expect(node.id, 'contract-id');
+      expect(node.name, 'ContractType');
+    });
+
+    test('tree accepts the type alias when nodeType is absent', () async {
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(
+            () => jsonEncode({
+              'tree': {
+                'contractId': 'root',
+                'type': 'Scaffold',
+                'children': <Object?>[],
+              },
+            }),
+          ),
+        ),
+      );
+
+      final node = await handlers.tree();
+
+      expect(node.id, 'root');
+      expect(node.name, 'Scaffold');
+    });
+
+    test('tree still validates the unwrapped nodes', () async {
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(
+            () => jsonEncode({
+              'tree': {
+                'contractId': 'root',
+                'nodeType': 'Scaffold',
+                'children': [
+                  {'contractId': '', 'nodeType': 'Text'},
+                ],
+              },
+            }),
+          ),
+        ),
+      );
+
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray tree answer is malformed: '
+                'X-Ray node needs a non-empty string "id"',
+          ),
+        ),
+      );
+    });
+
+    test('tree rejects a tree string that is not JSON', () async {
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(
+          connection: _FakeVm(() => jsonEncode({'tree': 'not json'})),
+        ),
+      );
+
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((error) => error.message, 'message', contains('not JSON')),
+        ),
       );
     });
   });
