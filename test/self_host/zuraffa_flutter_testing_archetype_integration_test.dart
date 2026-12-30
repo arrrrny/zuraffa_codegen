@@ -122,7 +122,60 @@ void main() {
   final rt = decode({'contractId': 'r', 'text': 't', 'enabled': true, 'visible': true, 'children': {'c1': {'text': 'x'}}});
   check('round-trip encode(decode(map-children))', sameMap(oldNodeToJson(rt), ZfaE2eWireCodec.encodeNode(rt)));
 
-  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
+  // Issue 2121: equal collection-valued node state must not false-change.
+  // The generated ZfaE2eNode.== compares `value` with `==`, which is identity
+  // for a Map/List, so two decodes of equal collection-valued state report a
+  // false "changed". treeDiffBetween must use a structural node equality.
+  // Two separate literals keep the decoded Map/List instances distinct (the
+  // bug needs distinct-but-equal collections, not one shared instance).
+  ZfaE2eNode freshCollectionsTree() => ZfaE2eWireCodec.decodeNode(<String, Object?>{
+    'contractId': 'r',
+    'text': 't',
+    'value': {'selected': ['a']},
+    'enabled': true,
+    'visible': true,
+    'children': [
+      {'contractId': 'c1', 'value': [1, 2], 'enabled': true, 'visible': true},
+    ],
+  });
+  ZfaE2eNode freshChangedTree() => ZfaE2eWireCodec.decodeNode(<String, Object?>{
+    'contractId': 'r',
+    'text': 't',
+    'value': {'selected': ['b']}, // differs from freshCollectionsTree's ['a']
+    'enabled': true,
+    'visible': true,
+    'children': [
+      {'contractId': 'c1', 'value': [1, 2], 'enabled': true, 'visible': true},
+    ],
+  });
+  final diffEqualCollections = ZfaE2eWireCodec.treeDiffBetween(
+    freshCollectionsTree(),
+    freshCollectionsTree(),
+  );
+  final collectionsOk = !diffEqualCollections.changed.contains('r') &&
+      !diffEqualCollections.changed.contains('c1');
+  if (!collectionsOk) _fails++;
+  print('${collectionsOk ? "SAME" : "DIFF"}  treeDiff equal collection-valued state -> no changed ${diffEqualCollections.changed}');
+  // anti-mask: a genuinely different collection still changes, and its equal
+  // sibling does not false-change (no masking, no blanket no-op).
+  final diffChanged = ZfaE2eWireCodec.treeDiffBetween(
+    freshCollectionsTree(),
+    freshChangedTree(),
+  );
+  final changedOk = diffChanged.changed.contains('r') &&
+      !diffChanged.changed.contains('c1');
+  if (!changedOk) _fails++;
+  print('${changedOk ? "SAME" : "DIFF"}  treeDiff different collection value -> changed ${diffChanged.changed}');
+  // equal primitives still not changed (the fix is not a blanket no-op).
+  final diffPrimitives = ZfaE2eWireCodec.treeDiffBetween(
+    ZfaE2eWireCodec.decodeNode({'contractId': 'p', 'value': 7, 'enabled': true, 'visible': true}),
+    ZfaE2eWireCodec.decodeNode({'contractId': 'p', 'value': 7, 'enabled': true, 'visible': true}),
+  );
+  final primitivesOk = !diffPrimitives.changed.contains('p');
+  if (!primitivesOk) _fails++;
+  print('${primitivesOk ? "SAME" : "DIFF"}  treeDiff equal primitive value -> no changed ${diffPrimitives.changed}');
+
+  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE / TREEDIFF CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
   if (_fails != 0) exit(1);
 }
 ''';
@@ -326,7 +379,7 @@ void main() {
     );
     expect(
       probe.out,
-      contains('ALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED'),
+      contains('ALL BYTE-COMPAT / LENIENT-DECODE / TREEDIFF CHECKS PASSED'),
     );
     expect(probe.out, isNot(contains('DIFF')));
   }, timeout: const Timeout(Duration(minutes: 10)));
