@@ -11,9 +11,9 @@
 #
 # What a release does, in order:
 #   1. (production only) assert three-Layer version parity via
-#      scripts/check_three_layer_version_sync.sh, when the sibling zuraffa/
-#      monorepo is present — the carrier is version-locked with zuraffa_core
-#      and zuraffa (arrrrny/zuraffa#2257).
+#      scripts/check_three_layer_version_sync.sh, when the sibling
+#      zuraffa_core package is checked out beside this one — the carrier is
+#      version-locked with zuraffa_core and zuraffa (arrrrny/zuraffa#2257).
 #   2. Run the release gate — the SAME steps .github/workflows/release.yml
 #      runs on a clean checkout (the fleet release-gate rule): resolve against
 #      the committed lock, format, analyze --fatal-infos, test.
