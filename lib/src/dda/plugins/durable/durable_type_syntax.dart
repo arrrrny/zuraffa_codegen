@@ -485,30 +485,3 @@ class TypeImportResolver {
     return names;
   }
 }
-
-/// The public name a codec string may spell: a simple identifier.
-final RegExp codecFunctionName = RegExp(r'^[A-Za-z$][A-Za-z0-9_$]*$');
-
-/// The library a named top-level codec function is called from, or null when
-/// the node carries no origin (an in-memory scan) or when [fileSystem] is
-/// given and no unprefixed library declares [name].
-///
-/// The annotated library's own declaration wins; otherwise the one import that
-/// declares [name] is imported into the generated file exactly as a type from
-/// that import would be. Under a [fileSystem] a name nothing declares resolves
-/// to null so the caller can refuse it; without one (an in-memory scan) it
-/// falls back to the annotated library, like an unresolved type does.
-String? codecFunctionUri(
-  DecoratorAST node,
-  String name,
-  FileSystem? fileSystem,
-) {
-  final origin = node.origin;
-  if (origin == null) return null;
-  if (fileSystem == null) return p.basename(origin);
-  return TypeImportResolver(
-    fileSystem: fileSystem,
-    origin: origin,
-    imports: node.imports,
-  ).functionUriFor(name);
-}
