@@ -452,12 +452,15 @@ void main() {
         String name,
         String useCase, {
         String? fieldName,
-      }) => {
-            'name': name,
-            'useCase': useCase,
-            'importUri': 'package:demo/$name.dart',
-            if (fieldName != null) 'fieldName': fieldName,
-          };
+      }) {
+        final spec = <String, Object?>{
+          'name': name,
+          'useCase': useCase,
+          'importUri': 'package:demo/$name.dart',
+        };
+        if (fieldName != null) spec['fieldName'] = fieldName;
+        return spec;
+      }
 
       test('a useCase that strips to an empty stem is refused', () {
         expect(
@@ -522,38 +525,41 @@ void main() {
         );
       });
 
-      test('a valid manifest with explicit, derived and argument fields parses', () {
-        final manifest = parse({
-          'app': {
-            'name': 'demo',
-            'persistence': 'sqlite',
-            'tasks': [
-              task('First', 'AlphaUseCase', fieldName: 'custom'),
-              task('Second', 'BetaUseCase'),
-            ],
-            'reactions': [
-              {
-                'on': 'A',
-                'run': {
-                  'id': 'r',
-                  'intent': 'B',
-                  'arguments': {'k': 'event.k', 'n': 'outcome.x'},
+      test(
+        'a valid manifest with explicit, derived and argument fields parses',
+        () {
+          final manifest = parse({
+            'app': {
+              'name': 'demo',
+              'persistence': 'sqlite',
+              'tasks': [
+                task('First', 'AlphaUseCase', fieldName: 'custom'),
+                task('Second', 'BetaUseCase'),
+              ],
+              'reactions': [
+                {
+                  'on': 'A',
+                  'run': {
+                    'id': 'r',
+                    'intent': 'B',
+                    'arguments': {'k': 'event.k', 'n': 'outcome.x'},
+                  },
+                  'importUri': 'package:demo/r.dart',
                 },
-                'importUri': 'package:demo/r.dart',
-              },
-            ],
-          },
-        });
+              ],
+            },
+          });
 
-        expect(
-          manifest.tasks.map((t) => t.resolvedFieldName).toList(),
-          ['custom', 'beta'],
-        );
-        expect(
-          manifest.reactions.single.arguments,
-          {'k': 'event.k', 'n': 'outcome.x'},
-        );
-      });
+          expect(manifest.tasks.map((t) => t.resolvedFieldName).toList(), [
+            'custom',
+            'beta',
+          ]);
+          expect(manifest.reactions.single.arguments, {
+            'k': 'event.k',
+            'n': 'outcome.x',
+          });
+        },
+      );
     });
   });
 }

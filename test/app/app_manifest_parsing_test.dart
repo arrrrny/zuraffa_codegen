@@ -57,17 +57,17 @@ void main() {
 
   group('rejects blank field names and argument expressions', () {
     Map<String, Object?> task(Map<String, Object?> extra) => {
-          'name': 'A',
-          'useCase': 'AUseCase',
-          'importUri': 'package:demo/a.dart',
-          ...extra,
-        };
+      'name': 'A',
+      'useCase': 'AUseCase',
+      'importUri': 'package:demo/a.dart',
+      ...extra,
+    };
 
     Map<String, Object?> reaction(Map<String, Object?> extra) => {
-          'on': 'A',
-          'run': {'id': 'r', 'intent': 'B', ...extra},
-          'importUri': 'package:demo/r.dart',
-        };
+      'on': 'A',
+      'run': {'id': 'r', 'intent': 'B', ...extra},
+      'importUri': 'package:demo/r.dart',
+    };
 
     test('a blank fieldName is refused by name', () {
       expect(
@@ -75,7 +75,9 @@ void main() {
           'app': {
             'name': 'demo',
             'persistence': 'sqlite',
-            'tasks': [task({'fieldName': '   '})],
+            'tasks': [
+              task({'fieldName': '   '}),
+            ],
           },
         }),
         throwsA(
@@ -94,7 +96,9 @@ void main() {
           'app': {
             'name': 'demo',
             'persistence': 'sqlite',
-            'tasks': [task({'fieldName': 'not valid'})],
+            'tasks': [
+              task({'fieldName': 'not valid'}),
+            ],
           },
         }),
         throwsA(
@@ -113,7 +117,11 @@ void main() {
           'app': {
             'name': 'demo',
             'persistence': 'sqlite',
-            'tasks': [task({'constructorArgs': {'repo': '   '}})],
+            'tasks': [
+              task({
+                'constructorArgs': {'repo': '   '},
+              }),
+            ],
           },
         }),
         throwsA(
@@ -132,7 +140,11 @@ void main() {
           'app': {
             'name': 'demo',
             'persistence': 'sqlite',
-            'tasks': [task({'constructorArgs': {'': 'repository'}})],
+            'tasks': [
+              task({
+                'constructorArgs': {'': 'repository'},
+              }),
+            ],
           },
         }),
         throwsA(
@@ -152,7 +164,9 @@ void main() {
             'name': 'demo',
             'persistence': 'sqlite',
             'reactions': [
-              reaction({'arguments': {'k': '  '}}),
+              reaction({
+                'arguments': {'k': '  '},
+              }),
             ],
           },
         }),
@@ -173,7 +187,9 @@ void main() {
             'name': 'demo',
             'persistence': 'sqlite',
             'reactions': [
-              reaction({'arguments': {'': 'event.id'}}),
+              reaction({
+                'arguments': {'': 'event.id'},
+              }),
             ],
           },
         }),
