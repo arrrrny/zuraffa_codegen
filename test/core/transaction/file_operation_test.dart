@@ -177,6 +177,27 @@ void main() {
         expect(fs.files, isEmpty);
       },
     );
+
+    test(
+      'a create carrying plan evidence restores the prior content instead of deleting',
+      () async {
+        // A forced create that clobbered an existing file carries the prior
+        // bytes as rollback evidence (existedAtPlan + previousContent);
+        // rollback must restore them rather than delete the user's file.
+        final fs = InMemoryFileSystem()..seed('a.dart', 'original');
+        final op = FileOperation(
+          type: FileOperationType.create,
+          path: 'a.dart',
+          content: 'forced-new',
+          previousContent: 'original',
+          existedAtPlan: true,
+        );
+        await op.apply(fs);
+        expect(fs.files['a.dart'], 'forced-new');
+        await op.rollback(fs);
+        expect(fs.files['a.dart'], 'original', reason: 'restored, not deleted');
+      },
+    );
   });
 
   test('detectConflict delegates to the shared detector', () async {

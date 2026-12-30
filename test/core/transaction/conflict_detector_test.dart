@@ -143,5 +143,45 @@ void main() {
       );
       expect(conflict, 'File modified since planning');
     });
+
+    test(
+      'detects a move the 31-bit hash collides but SHA-256 separates',
+      () async {
+        // 'nqc' and 'p3c' fold to the same 31-bit hash (109312) but differ
+        // under SHA-256; the detector must not call this clean.
+        expect(
+          ConflictDetector.hashContent('nqc'),
+          ConflictDetector.hashContent('p3c'),
+        );
+        final fs = InMemoryFileSystem()..seed('a.dart', 'p3c');
+        final conflict = await ConflictDetector.detectConflict(
+          FileOperation.update(
+            path: 'a.dart',
+            content: 'x',
+            previousContent: 'nqc',
+          ),
+          fs,
+        );
+        expect(conflict, 'File modified since planning');
+      },
+    );
+
+    test(
+      'detects a move when previousContent is present but expectedHash is null',
+      () async {
+        final fs = InMemoryFileSystem()..seed('a.dart', 'changed');
+        final op = FileOperation(
+          type: FileOperationType.update,
+          path: 'a.dart',
+          content: 'new',
+          previousContent: 'old',
+          // expectedHash intentionally null: the plan still pins the old content.
+        );
+        expect(
+          await ConflictDetector.detectConflict(op, fs),
+          'File modified since planning',
+        );
+      },
+    );
   });
 }

@@ -28,6 +28,20 @@ class FakeFormatter implements SourceFormatter {
   }
 }
 
+/// An in-memory FS where applying 'bad.txt' fails and rolling 'keep.txt' back
+/// to its original fails — to prove a rollback error is reported, not
+/// swallowed. The apply of keep.txt to 'new' succeeds.
+class _RollbackThrowingFileSystem extends InMemoryFileSystem {
+  @override
+  Future<void> write(String path, String content) async {
+    if (path == 'bad.txt') throw StateError('simulated apply failure');
+    if (path == 'keep.txt' && content == 'original') {
+      throw StateError('simulated rollback failure');
+    }
+    await super.write(path, content);
+  }
+}
+
 void main() {
   group('GenerationTransaction.validate', () {
     test('reports every conflict with its path', () async {
@@ -275,6 +289,114 @@ void main() {
         expect(fs.files['a.dart'], 'class A {}\n');
       },
     );
+
+    test(
+      'a forced create rollback restores the pre-existing file instead of deleting it',
+      () async {
+        final inner = InMemoryFileSystem()..seed('a.dart', 'original');
+        final fs = ThrowingFileSystem(inner, throwOnWrite: 'b.dart');
+        final transaction = GenerationTransaction(formatter: FakeFormatter())
+          ..add(
+            FileOperation.create(
+              path: 'a.dart',
+              content: 'forced-new',
+              force: true,
+            ),
+          )
+          ..add(FileOperation.create(path: 'b.dart', content: 'B'));
+
+        final result = await transaction.commit(fs);
+
+        expect(result.success, isFalse);
+        expect(
+          fs.files['a.dart'],
+          'original',
+          reason: 'the forced create was rolled back by restoring prior bytes',
+        );
+      },
+    );
+
+    test('a dry run surfaces a conflict and writes nothing', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'original');
+      final transaction = GenerationTransaction(
+        dryRun: true,
+        formatter: FakeFormatter(),
+      )
+        ..add(FileOperation.create(path: 'a.dart', content: 'new'))
+        ..add(FileOperation.create(path: 'b.dart', content: 'B'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(result.dryRun, isTrue);
+      expect(result.conflicts, isNotEmpty);
+      expect(
+        fs.files['a.dart'],
+        'original',
+        reason: 'the conflicting file is untouched',
+      );
+      expect(fs.files.containsKey('b.dart'), isFalse);
+    });
+
+    test('a dry run still formats payloads without writing them', () async {
+      final formatter = FakeFormatter();
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(
+        dryRun: true,
+        formatter: formatter,
+      )
+        ..add(FileOperation.create(path: 'a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isTrue);
+      expect(formatter.formatted, contains('a.dart'), reason: 'dry run formats');
+      expect(fs.files, isEmpty, reason: 'but writes nothing');
+    });
+
+    test('rejects unnormalized duplicate paths in one batch', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(formatter: FakeFormatter())
+        ..add(FileOperation.create(path: 'lib/a.dart', content: 'x'))
+        ..add(FileOperation.create(path: './lib/a.dart', content: 'y'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'lib/a.dart and ./lib/a.dart are the same path',
+      );
+      expect(fs.files, isEmpty, reason: 'nothing was written');
+    });
+
+    test('a rollback failure is reported in TransactionResult.errors', () async {
+      final fs = _RollbackThrowingFileSystem()..seed('keep.txt', 'original');
+      final transaction = GenerationTransaction(formatter: FakeFormatter())
+        ..add(
+          FileOperation.update(
+            path: 'keep.txt',
+            content: 'new',
+            previousContent: 'original',
+          ),
+        )
+        ..add(FileOperation.create(path: 'bad.txt', content: 'B'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.errors.any((e) => e.contains('rollback failed for keep.txt')),
+        isTrue,
+        reason: 'the failed rollback is reported, not swallowed',
+      );
+      expect(
+        fs.files['keep.txt'],
+        'new',
+        reason: 'the restore failed, so the new content stands',
+      );
+    });
   });
 
   group('GenerationTransaction receipts', () {
