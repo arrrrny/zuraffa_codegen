@@ -16,6 +16,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/errors/zfa_misuse_error.dart';
 import '../../core/builder/shared/naming.dart';
 
 /// Builds the upcaster-chain library for one entity over `[fromVersion,
@@ -23,11 +24,29 @@ import '../../core/builder/shared/naming.dart';
 ///
 /// [entity] is the clean PascalCase entity name (e.g. `'Product'`); the runner
 /// is named `migrate<Entity>` and each step `_<snake>V<n>ToV<n+1>`.
+///
+/// Throws [ZfaMisuseError] — never emits — when [entity] is not a valid Dart
+/// identifier, or when [fromVersion] is below 1 or not below [toVersion]:
+/// an inverted range would silently emit zero steps and stamp the payload
+/// backwards, and an invalid name would emit code that does not compile.
 Library buildUpcasterLibrary({
   required String entity,
   required int fromVersion,
   required int toVersion,
 }) {
+  if (!RegExp(r'^[A-Za-z$][A-Za-z0-9_$]*$').hasMatch(entity)) {
+    throw ZfaMisuseError(
+      'entity must be a valid Dart identifier, got "$entity"',
+      fixHint: 'pass a PascalCase entity name such as "Product"',
+    );
+  }
+  if (fromVersion < 1 || fromVersion >= toVersion) {
+    throw ZfaMisuseError(
+      'invalid migration range: fromVersion ($fromVersion) must be >= 1 and '
+      'less than toVersion ($toVersion)',
+      fixHint: 'pass --from >= 1 and --to above --from',
+    );
+  }
   final snake = snakeCase(entity);
   final steps = <Method>[
     for (var version = fromVersion; version < toVersion; version++)

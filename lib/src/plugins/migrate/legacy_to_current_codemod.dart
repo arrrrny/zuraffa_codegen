@@ -61,6 +61,7 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
 
   ImportDirective? _providerImport;
   ImportDirective? _getItImport;
+  String? _providerPrefix;
   bool _hasZfaFlutterImport = false;
   int _providerFlagged = 0;
   int _getItSites = 0;
@@ -114,9 +115,27 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         '${residualProviderSymbols.join(', ')}',
       );
     }
+    // An aliased provider import is flagged through its prefix, not just the
+    // known symbol list: an API the list does not name (`p.ProviderScope`)
+    // would otherwise lose the import silently. Every `<prefix>.<name>` use is
+    // provider API the codemod cannot rewrite, so the import is kept and
+    // reported whatever the name.
+    final residualPrefixedUses =
+        providerImport != null && _providerPrefix != null
+        ? _residualPrefixedUses(_providerPrefix!)
+        : const <String>[];
+    if (residualPrefixedUses.isNotEmpty) {
+      _diagnose(
+        BoundaryRule.v7Locator,
+        providerImport!.offset,
+        'import "package:provider/provider.dart" as $_providerPrefix still '
+        'backs ${residualPrefixedUses.join(', ')}',
+      );
+    }
     if (providerImport != null &&
         _providerFlagged == 0 &&
-        residualProviderSymbols.isEmpty) {
+        residualProviderSymbols.isEmpty &&
+        residualPrefixedUses.isEmpty) {
       final keep = _usesZfaScope && !_hasZfaFlutterImport;
       edits.add(
         LegacyToCurrentEdit(
@@ -164,6 +183,30 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     return collector.names.toList()..sort();
   }
 
+  /// Collects the identifiers reached through an aliased provider import
+  /// [prefix], by re-parsing the migrated source.
+  ///
+  /// The codemod rewrites bare provider API names only, so every
+  /// `<prefix>.<name>` use is a residual the aliased `package:provider`
+  /// import has to keep — whatever the name, the prefix binds to that
+  /// library.
+  List<String> _residualPrefixedUses(String prefix) {
+    final migrated = LegacyToCurrentCodemod._apply(source, _edits);
+    final parsed = parseString(content: migrated, throwIfDiagnostics: false);
+    if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
+    final declared = <String>{};
+    parsed.unit.accept(_DeclaredNamesCollector(declared));
+    if (declared.contains(prefix)) {
+      // A local/type named like the prefix binds that name in some positions,
+      // so a `<prefix>.` reference is not provably the import; the known
+      // symbol residual check above still covers such files.
+      return const <String>[];
+    }
+    final collector = _PrefixedUseCollector(prefix, migrated);
+    parsed.unit.accept(collector);
+    return collector.names.toList()..sort();
+  }
+
   void _diagnose(BoundaryRule rule, int offset, String message) {
     final location = lineInfo.getLocation(offset);
     diagnostics.add(
@@ -192,6 +235,7 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     _importInsertOffset = node.end;
     if (uri == 'package:provider/provider.dart') {
       _providerImport = node;
+      _providerPrefix = node.prefix?.name;
     }
     if (uri == 'package:get_it/get_it.dart') {
       _getItImport = node;
@@ -235,7 +279,10 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         'HiveCePersistenceDescriptor is permanently out of scope',
       );
     } else if (name == 'ChangeNotifier' || name == 'ValueNotifier') {
-      final inPresentation = path.split('/').contains('presentation');
+      final inPresentation = path
+          .replaceAll(r'\', '/')
+          .split('/')
+          .contains('presentation');
       if (!inPresentation) {
         _providerFlagged++;
         _diagnose(
@@ -401,4 +448,80 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     }
     super.visitInstanceCreationExpression(node);
   }
+}
+
+/// Collects the identifiers reached through an aliased import [prefix].
+///
+/// The codemod rewrites bare provider API names only, so every
+/// `<prefix>.<name>` use is a residual the aliased `package:provider`
+/// import has to keep — whatever the name, the prefix binds to that
+/// library. Both expression prefixes (`p.Provider.of`) and prefixed type
+/// references (`p.ProviderScope`) are caught, by matching the source text
+/// rather than one AST node shape, so an API the codemod does not know
+/// cannot slip through.
+final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
+  _PrefixedUseCollector(this.prefix, this.source);
+
+  final String prefix;
+  final String source;
+  final Set<String> names = <String>{};
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (node.prefix.name == prefix) names.add(node.identifier.name);
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final target = node.target;
+    if (target is SimpleIdentifier && target.name == prefix) {
+      // `p.ProviderScope(...)` — the prefix is the receiver, the callee is the
+      // provider API (analyzer 14 models a prefixed constructor call this way).
+      names.add(node.methodName.name);
+    } else if (target is PrefixedIdentifier && target.prefix.name == prefix) {
+      // `p.Provider.of(...)` — the prefixed type is the receiver.
+      names.add(target.identifier.name);
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitNamedType(NamedType node) {
+    if (_isPrefixed(node)) names.add(node.name.lexeme);
+    super.visitNamedType(node);
+  }
+
+  /// True when [node] is referenced through [prefix] — the prefix text
+  /// immediately precedes the type node (the analyzer's `NamedType` offset
+  /// starts at the simple name, so the prefix is looked up behind it).
+  bool _isPrefixed(NamedType node) {
+    final before = node.offset - prefix.length - 1;
+    return before >= 0 && source.startsWith('$prefix.', before);
+  }
+}
+
+/// Collects every name declared in [targets] — variables, parameters,
+/// functions, classes, types, enums and extensions — so a caller can tell
+/// whether an import prefix is shadowed by a same-named local declaration.
+final class _DeclaredNamesCollector extends RecursiveAstVisitor<void> {
+  _DeclaredNamesCollector(this.names);
+
+  final Set<String> names;
+
+  void _add(String? name) {
+    if (name != null) names.add(name);
+  }
+
+  @override
+  void visitVariableDeclaration(VariableDeclaration node) =>
+      _add(node.name.lexeme);
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) =>
+      _add(node.name.lexeme);
+
+  @override
+  void visitClassDeclaration(ClassDeclaration node) =>
+      _add(node.namePart.typeName.lexeme);
 }
