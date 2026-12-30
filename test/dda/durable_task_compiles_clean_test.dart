@@ -1286,6 +1286,104 @@ class CompTask {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  /// Review finding on #2255 (durable_dda_plugin.dart:409-419): a private
+  /// compensate with required+optional named params and defaulted optionals
+  /// made the emitter append TWO brace groups (syntax error) and drop every
+  /// default (`missing_default_value_for_parameter` for a non-nullable
+  /// optional, silently lost for a nullable one). The compiled artifact here
+  /// is the ANNOTATED library — original task source plus the appended
+  /// wrapper — compiled with `dart analyze --fatal-infos`. (The full
+  /// `BuildPipeline` does not generate a private compensate with named params
+  /// at all — a separate pre-existing limitation, verified on the untouched
+  /// base — and the generated call site omits the private method's named
+  /// params, another pre-existing issue the reviewer excluded. Neither is
+  /// this finding; the appended wrapper is.) It fails before the fix and
+  /// analyzes clean after.
+  const defaultedNamedCompensateTask = r'''
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+@ZfaDurableTask(name: 'DefaultedTask', version: 1, identity: [#id])
+class DefaultedTask {
+  @ZfaPhase(name: 'd', compensate: #_undoDefaulted)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoDefaulted(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, String mode = 'safe', int? retries = 3}
+  ) async => throw UnimplementedError();
+}
+''';
+
+  test('a private compensate with required+optional named params and defaulted '
+      'optionals emits a compiling wrapper (review #2255)', () async {
+    // The appended wrapper is what this finding is about, so compile the
+    // annotated library the companion operation produces — original task
+    // source plus the appended wrapper — against the real kernel. The
+    // generated use case is not exercised here (its call site omits the
+    // private method's named params: pre-existing, see the doc above).
+    final fs = InMemoryFileSystem()
+      ..seed('lib/defaulted_task.dart', defaultedNamedCompensateTask);
+    final node = const AstScanner()
+        .scan(defaultedNamedCompensateTask, origin: 'lib/defaulted_task.dart')
+        .single;
+    final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+    expect(ops, hasLength(1));
+    final content = ops.single.content;
+    expect(content, isNotNull);
+    final composed = defaultedNamedCompensateTask + content!;
+    // ONE named group with the defaults rendered, required first — not two
+    // brace groups and not a dropped default.
+    expect(
+      composed,
+      contains(
+        "{required String reason, String mode = 'safe', int? retries = 3}",
+      ),
+    );
+    expect(composed, isNot(contains('}, {')));
+
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_def_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: zcg_dda_def_fixture\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      'dev_dependencies:\n'
+      '  test: ^1.34.0\n',
+    );
+    Directory(p.join(temp.path, 'lib')).createSync(recursive: true);
+    File(p.join(temp.path, 'lib/defaulted_task.dart'))
+        .writeAsStringSync(composed);
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted wrapper does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '${analyze.stderr}\n'
+          '--- annotated library (original + appended wrapper) ---\n$composed',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   /// Review finding on #1763 (decorator_dispatcher.dart:155): two tasks in one
   /// annotated file each needing a same-library companion emitted one append
   /// op per declaration on the same path, and the transaction rejected the

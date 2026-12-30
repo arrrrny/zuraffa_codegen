@@ -260,10 +260,20 @@ class AstScanner {
     for (final member in declaration.body.members) {
       if (member is! MethodDeclaration) continue;
       final parameters = <DecoratorParameter>[];
+      // Per-parameter default values, index-aligned with [parameters]. The
+      // default clause hangs off each parameter (analyzer 14:
+      // FormalParameter.defaultClause), so its source text is captured here
+      // and rendered by the wrapper — without this every default is dropped
+      // (review #2255, finding 2).
+      final parameterDefaults = <String?>[];
       final parameterList =
           member.parameters?.parameters ?? const <FormalParameter>[];
       for (var index = 0; index < parameterList.length; index++) {
         final parameter = parameterList[index];
+        // analyzer 14: the default clause hangs off the parameter itself
+        // (`FormalParameter.defaultClause`), so its source text is captured
+        // here and rendered by the wrapper (review #2255, finding 2).
+        final defaultText = parameter.defaultClause?.value.toSource();
         parameters.add(
           DecoratorParameter(
             name: parameter.name?.lexeme ?? '',
@@ -273,12 +283,14 @@ class AstScanner {
             isOptional: parameter.isOptional,
           ),
         );
+        parameterDefaults.add(defaultText);
       }
       methods.add(
         DecoratorMethod(
           name: member.name.lexeme,
           returnType: member.returnType?.toSource() ?? '',
           parameters: parameters,
+          parameterDefaults: parameterDefaults,
           annotations: _decoratorsOf(member.metadata),
           isStatic: member.isStatic,
         ),

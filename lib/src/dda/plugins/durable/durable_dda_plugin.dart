@@ -406,16 +406,40 @@ class DurableDdaPlugin extends DdaPlugin {
         requiredPositional.add(p);
       }
     }
+    // Defaults travel on the scanner's parallel list, index-aligned with
+    // [params]; parameter names are unique within a method, so keying by name
+    // lets the renderer append the default the analyzer read from source.
+    final defaults = <String, String>{};
+    for (var index = 0; index < params.length; index++) {
+      final defaultText = index < method.parameterDefaults.length
+          ? method.parameterDefaults[index]
+          : null;
+      if (defaultText != null && defaultText.isNotEmpty) {
+        defaults[params[index].name] = defaultText;
+      }
+    }
+
+    String render(DecoratorParameter p, {bool required = false}) {
+      final defaultText = defaults[p.name];
+      final suffix = defaultText != null ? ' = $defaultText' : '';
+      return '${required ? 'required ' : ''}${p.type} ${p.name}$suffix';
+    }
+
     final positional = <String>[
-      ...requiredPositional.map((p) => '${p.type} ${p.name}'),
+      ...requiredPositional.map((p) => render(p)),
       if (optionalPositional.isNotEmpty)
-        '[${optionalPositional.map((p) => '${p.type} ${p.name}').join(', ')}]',
+        '[${optionalPositional.map((p) => render(p)).join(', ')}]',
+    ];
+    // ONE named group: Dart allows a single named parameter list, so required
+    // and optional named params share one brace group, required first then
+    // optional (review #2255, finding 1 — the old emitter emitted two groups
+    // and the output did not parse).
+    final namedParams = <String>[
+      ...requiredNamed.map((p) => render(p, required: true)),
+      ...optionalNamed.map((p) => render(p)),
     ];
     final named = <String>[
-      if (requiredNamed.isNotEmpty)
-        '{required ${requiredNamed.map((p) => '${p.type} ${p.name}').join(', ')}}',
-      if (optionalNamed.isNotEmpty)
-        '{${optionalNamed.map((p) => '${p.type} ${p.name}').join(', ')}}',
+      if (namedParams.isNotEmpty) '{${namedParams.join(', ')}}',
     ];
     final rendered = [...positional, ...named].join(', ');
     final forwarded = <String>[

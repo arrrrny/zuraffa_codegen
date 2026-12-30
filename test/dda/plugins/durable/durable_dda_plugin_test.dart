@@ -2552,6 +2552,56 @@ class NamedTask {
       expect(ops.single.content, contains('[int? attempts]'));
       expect(ops.single.content, contains('instance._undoOptional('));
       expect(ops.single.content, contains('instance._undoNamed('));
+      // ONE named group, required first — not two brace groups. The emitter
+      // used to emit `{required String reason}, {int? backoff}`; Dart allows
+      // a single named group, so that output did not parse (review #2255,
+      // finding 1).
+      expect(
+        ops.single.content,
+        contains('{required String reason, int? backoff}'),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+    });
+
+    test('renders defaulted optionals inside one named group (review #2255 '
+        'finding 2)', () {
+      // A private compensate with a non-nullable optional default and a
+      // nullable optional default: the emitter must render every default and
+      // keep ONE named group (required first). Before the fix it emitted two
+      // brace groups and dropped every default, so the wrapper was invalid
+      // Dart (`missing_default_value_for_parameter` / silently lost default).
+      const source = '''
+@ZfaDurableTask(name: 'DefaultedTask', identity: [#id])
+class DefaultedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoDefaulted)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoDefaulted(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, String mode = 'safe', int? retries = 3},
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(
+        ops.single.content,
+        contains(
+          "{required String reason, String mode = 'safe', int? retries = 3}",
+        ),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('mode: mode'));
+      expect(ops.single.content, contains('retries: retries'));
     });
   });
 
