@@ -40,7 +40,9 @@ String _stripComments(String source) {
   var i = 0;
   while (i < len) {
     if (source[i] == '/' && i + 1 < len && source[i + 1] == '/') {
-      while (i < len && source[i] != '\n') i++;
+      while (i < len && source[i] != '\n') {
+        i++;
+      }
       continue;
     }
     if (source[i] == '/' && i + 1 < len && source[i + 1] == '*') {

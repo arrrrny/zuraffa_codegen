@@ -6,6 +6,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import 'bootstrap_specs.dart';
 import 'durable_storage_factory.dart';
@@ -40,7 +41,9 @@ final class BootstrapAstEmitter {
       useNullSafetySyntax: true,
     );
     return (formatter ??
-            DartFormatter(languageVersion: DartFormatter.latestLanguageVersion))
+            DartFormatter(
+              languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+            ))
         .format('${library.accept(emitter)}');
   }
 
