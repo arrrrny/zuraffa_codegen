@@ -7,11 +7,15 @@ import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.da
 void main() {
   const codemod = LegacyToCurrentCodemod();
 
-  LegacyToCurrentFileResult migrate(String source, {int? zuraffaMajorVersion}) {
+  LegacyToCurrentFileResult migrate(
+  String source, {
+  int? zuraffaMajorVersion,
+  String path = 'lib/app/download.dart',
+}) {
     final engine = zuraffaMajorVersion == null
         ? codemod
         : LegacyToCurrentCodemod(zuraffaMajorVersion: zuraffaMajorVersion);
-    return engine.migrate(path: 'lib/app/download.dart', source: source);
+    return engine.migrate(path: path, source: source);
   }
 
   List<String> codes(LegacyToCurrentFileResult result) => [
@@ -382,6 +386,52 @@ void main(CancelToken token) {
         result.reportLines,
         contains(contains('lib/app/download.dart:1:')),
       );
+    });
+
+    test('a Windows presentation path is not flagged outside presentation/ (#2067)', () {
+      const source = '''
+class Counter extends ChangeNotifier {
+  int value = 0;
+}
+''';
+      final result = migrate(
+        source,
+        path: r'lib\features\presentation\widget.dart',
+      );
+
+      expect(result.output, source);
+      expect(result.diagnostics, isEmpty);
+      expect(codes(result), isNot(contains('ZFA016')));
+    });
+
+    test('an aliased package:provider import is flagged instead of silently deleted (#2067)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+    });
+
+    test('an aliased Provider.of lookup keeps its aliased import and is flagged (#2067)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+Widget build(BuildContext context) => p.Provider.of<ClockService>(context);
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
     });
   });
 }
