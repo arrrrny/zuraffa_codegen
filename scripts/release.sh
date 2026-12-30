@@ -11,9 +11,9 @@
 #
 # What a release does, in order:
 #   1. (production only) assert three-Layer version parity via
-#      scripts/check_three_layer_version_sync.sh, when the sibling zuraffa/
-#      monorepo is present — the carrier is version-locked with zuraffa_core
-#      and zuraffa (arrrrny/zuraffa#2257).
+#      scripts/check_three_layer_version_sync.sh, when the sibling
+#      zuraffa_core package is checked out beside this one — the carrier is
+#      version-locked with zuraffa_core and zuraffa (arrrrny/zuraffa#2257).
 #   2. Run the release gate — the SAME steps .github/workflows/release.yml
 #      runs on a clean checkout (the fleet release-gate rule): resolve against
 #      the committed lock, format, analyze --fatal-infos, test.
@@ -178,7 +178,7 @@ fi
 #    clone (the publish task's /tmp clone) does not carry it, so it is skipped
 #    there rather than failing the carrier publish for a missing sibling.
 SYNC_SCRIPT="$ROOT/scripts/check_three_layer_version_sync.sh"
-CORE_PUBSPEC="$ROOT/../zuraffa/zuraffa_core/pubspec.yaml"
+CORE_PUBSPEC="$ROOT/../zuraffa_core/pubspec.yaml"
 if [ "$ENVIRONMENT" = production ] && [ -f "$CORE_PUBSPEC" ]; then
   echo "three-layer version parity:"
   run bash "$SYNC_SCRIPT" "$RELEASE_VERSION" --root "$ROOT"
@@ -211,6 +211,7 @@ if [ "$DRY_RUN" = true ]; then
   echo "  [dry-run] ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
   echo "  [dry-run] ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
   echo "  [dry-run] ( cd $ROOT && dart test -j 2 )"
+  echo "  [dry-run] ( cd $ROOT && bash $ROOT/scripts/verify_consumer_fixtures.sh )"
 else
   ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
   if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
@@ -221,11 +222,13 @@ else
     echo "  SKIPPED (--skip): ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
     echo "  SKIPPED (--skip): ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
     echo "  SKIPPED (--skip): ( cd $ROOT && dart test -j 2 )"
+    echo "  SKIPPED (--skip): ( cd $ROOT && bash $ROOT/scripts/verify_consumer_fixtures.sh )"
     echo "  WARNING (--skip): the local checks did not run; CI still grades every commit"
   else
     ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
     ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
     ( cd "$ROOT" && run dart test -j 2 )
+    ( cd "$ROOT" && run bash "$ROOT/scripts/verify_consumer_fixtures.sh" )
   fi
 fi
 

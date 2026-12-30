@@ -632,4 +632,208 @@ void main() {
       });
     },
   );
+
+  group('issue #2053 — the release gate carries the compiled-consumer gate', () {
+    /// A hermetic production-release fixture rooted at `<sandbox>/root` with
+    /// the release's external steps stubbed to append their name to [log] in
+    /// execution order: the parity sync script, the compiled-consumer verify
+    /// script, and a `dart` stub. The sibling `zuraffa_core` checkout is
+    /// placed per [siblingLayout]: 'new' (the current `../zuraffa_core` path)
+    /// or 'old' (the retired monorepo path). The release script under test is
+    /// the real `script` field; only the steps it CALLS are stubbed.
+    ProcessResult runProductionRelease({
+      required Directory sandbox,
+      required String siblingLayout,
+    }) {
+      final root = Directory('${sandbox.path}/root')..createSync();
+      final log = File('${sandbox.path}/order.log')..createSync();
+      final stubBin = Directory('${sandbox.path}/bin')..createSync();
+
+      void write(String rel, String content, {bool exec = false}) {
+        final f = File('${root.path}/$rel')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(content);
+        if (exec) Process.runSync('chmod', ['+x', f.path]);
+      }
+
+      // The package sources a production release commits, tags and publishes.
+      write(
+        'pubspec.yaml',
+        'name: zuraffa_codegen\nversion: 8.0.0-dev.2\n'
+            'environment:\n  sdk: $emittedSdkConstraint\n',
+      );
+      write(
+        'lib/src/version.dart',
+        "const String packageVersion = '8.0.0-dev.2';\n"
+            'const String zfaToolVersion = packageVersion;\n',
+      );
+      write('example/pubspec.yaml', 'name: example\nversion: 1.0.0\n');
+      write('example/pubspec.lock', '# example lock\n');
+      write('CHANGELOG.md', '## Unreleased\n');
+
+      // Stubbed steps the release calls via $ROOT/scripts — committed so the
+      // release's dirty-tree guard sees a clean tree.
+      write(
+        'scripts/check_three_layer_version_sync.sh',
+        '#!/bin/sh\necho parity "\$@" >> "${log.path}"\nexit 0\n',
+      );
+      write(
+        'scripts/verify_consumer_fixtures.sh',
+        '#!/bin/sh\necho verify >> "${log.path}"\nexit 0\n',
+      );
+      // The `dart` stub for the gate and the publish — on PATH, not in the
+      // fixture tree (the release resolves it from PATH).
+      final dartStub = File('${stubBin.path}/dart')
+        ..writeAsStringSync(
+          '#!/bin/sh\necho "dart \$*" >> "${log.path}"\nexit 0\n',
+        );
+      Process.runSync('chmod', ['+x', dartStub.path]);
+
+      // git checkout + bare origin, so the production commit/tag/push path runs.
+      Process.runSync('git', ['init', '--quiet'], workingDirectory: root.path);
+      Process.runSync('git', [
+        'config',
+        'user.email',
+        'release-test@example.invalid',
+      ], workingDirectory: root.path);
+      Process.runSync('git', [
+        'config',
+        'user.name',
+        'release test',
+      ], workingDirectory: root.path);
+      Process.runSync('git', ['add', '-A'], workingDirectory: root.path);
+      Process.runSync('git', [
+        'commit',
+        '--quiet',
+        '-m',
+        'initial',
+      ], workingDirectory: root.path);
+      final remote = Directory('${sandbox.path}/remote.git');
+      Process.runSync('git', ['init', '--bare', '--quiet', remote.path]);
+      Process.runSync('git', [
+        'remote',
+        'add',
+        'origin',
+        remote.path,
+      ], workingDirectory: root.path);
+
+      // The sibling zuraffa_core checkout — the single input deciding whether
+      // the parity step fires at all.
+      final sibling = switch (siblingLayout) {
+        'new' => Directory('${sandbox.path}/zuraffa_core'),
+        _ => Directory('${sandbox.path}/zuraffa/zuraffa_core'),
+      };
+      File('${sibling.path}/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: zuraffa_core\nversion: 8.0.0-dev.2\n');
+
+      return Process.runSync(
+        'bash',
+        [script.path, 'production', '--root', root.path],
+        workingDirectory: root.path,
+        environment: {
+          'PATH': '${stubBin.path}:${Platform.environment['PATH'] ?? ''}',
+        },
+      );
+    }
+
+    test('production parity runs through ../zuraffa_core, then the '
+        'compiled-consumer gate, then the publish (issue #2053)', () {
+      final sandbox = Directory.systemTemp.createTempSync('zcg2053_order');
+      addTearDown(() {
+        if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+      });
+      final r = runProductionRelease(sandbox: sandbox, siblingLayout: 'new');
+      expect(
+        r.exitCode,
+        0,
+        reason: 'release must succeed:\n${r.stdout}\n${r.stderr}',
+      );
+      final log = File('${sandbox.path}/order.log').readAsStringSync();
+      final lines = log.split('\n').where((l) => l.isNotEmpty).toList();
+      final parity = lines.indexWhere((l) => l.startsWith('parity '));
+      final verify = lines.indexWhere((l) => l == 'verify');
+      final publish = lines.indexWhere(
+        (l) => l.contains('pub publish --force'),
+      );
+      expect(
+        parity,
+        isNonNegative,
+        reason:
+            'parity must run through the NEW ../zuraffa_core sibling:\n$log',
+      );
+      expect(
+        verify,
+        isNonNegative,
+        reason: 'the gate must run verify_consumer_fixtures.sh:\n$log',
+      );
+      expect(publish, isNonNegative, reason: 'the release must publish:\n$log');
+      expect(
+        parity,
+        lessThan(verify),
+        reason: 'three-layer parity precedes the compiled-consumer gate:\n$log',
+      );
+      expect(
+        verify,
+        lessThan(publish),
+        reason: 'verify_consumer_fixtures.sh runs before the publish:\n$log',
+      );
+    });
+
+    test('parity does not fall back to the retired monorepo path (issue '
+        '#2053)', () {
+      final sandbox = Directory.systemTemp.createTempSync('zcg2053_old');
+      addTearDown(() {
+        if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+      });
+      final r = runProductionRelease(sandbox: sandbox, siblingLayout: 'old');
+      expect(
+        r.exitCode,
+        0,
+        reason: 'release must still succeed:\n${r.stdout}\n${r.stderr}',
+      );
+      final log = File('${sandbox.path}/order.log').readAsStringSync();
+      expect(
+        log,
+        isNot(contains('parity ')),
+        reason:
+            'the release must not run parity against the retired '
+            'monorepo path — only ../zuraffa_core is current:\n$log',
+      );
+      expect(
+        log,
+        contains('verify'),
+        reason:
+            'the compiled-consumer gate still runs without the sibling:\n$log',
+      );
+    });
+
+    test('the gate plan announces verify_consumer_fixtures.sh before the '
+        'publish dry-run (issue #2053)', () {
+      seedPkg('8.0.0-dev.2');
+      final r = runScript(['staging', '--dry-run', '--root', root.path]);
+      expect(r.exitCode, 0, reason: 'dry-run succeeds:\n${out(r)}');
+      final plan = out(r);
+      final verify = plan.indexOf('verify_consumer_fixtures.sh');
+      final publish = plan.indexOf('dart pub publish --dry-run');
+      expect(
+        verify,
+        isNonNegative,
+        reason:
+            'the gate plan must announce the compiled-consumer gate:\n$plan',
+      );
+      expect(
+        publish,
+        isNonNegative,
+        reason: 'the plan must contain the publish dry-run:\n$plan',
+      );
+      expect(
+        verify,
+        lessThan(publish),
+        reason:
+            'verify_consumer_fixtures.sh must be announced before the '
+            'publish dry-run:\n$plan',
+      );
+    });
+  });
 }
