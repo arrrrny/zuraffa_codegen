@@ -255,9 +255,17 @@ void main() {
       final extZuraffa = vm.indexOf("name.startsWith('ext.zuraffa.')");
       final main = vm.indexOf("if (isolate.name == 'main') return isolate.id;");
       final extFlutter = vm.indexOf("name.startsWith('ext.flutter.')");
-      expect(extZuraffa, greaterThan(-1), reason: 'the ext.zuraffa pass exists');
+      expect(
+        extZuraffa,
+        greaterThan(-1),
+        reason: 'the ext.zuraffa pass exists',
+      );
       expect(main, greaterThan(-1), reason: 'the main-name pass exists');
-      expect(extFlutter, greaterThan(-1), reason: 'the ext.flutter pass exists');
+      expect(
+        extFlutter,
+        greaterThan(-1),
+        reason: 'the ext.flutter pass exists',
+      );
       expect(
         extZuraffa,
         lessThan(main),
@@ -640,8 +648,7 @@ void main() async {
   // replayed store.seed/dispatch/ui.act/navigate would double-apply state.
   // Only the idempotent read-only extensions may replay on the same isolate.
   group('issue 2112 mutating RPCs are never replayed after RPCError', () {
-    test('a mutating extension throws ZfaE2eUnavailable without replaying',
-        () async {
+    test('a mutating extension throws ZfaE2eUnavailable without replaying', () async {
       // Issue 2112: pin the exact allowlist and the rethrow so the guard
       // cannot be emptied or reworded into a replay while the probe stays green.
       expect(
@@ -654,7 +661,8 @@ void main() async {
           "        'ui.query',\n"
           '      }.contains(extension)) {',
         ),
-        reason: 'the read-only allowlist is exactly the four idempotent '
+        reason:
+            'the read-only allowlist is exactly the four idempotent '
             'names (issue 2112)',
       );
       expect(
@@ -668,7 +676,8 @@ void main() async {
           errorsFixture: _errorsFixtureSource(),
           scenario: _mutatingRpcScenario,
         ),
-        reason: 'a mutating extension must throw ZfaE2eUnavailable and not replay',
+        reason:
+            'a mutating extension must throw ZfaE2eUnavailable and not replay',
       );
     });
   });
@@ -678,34 +687,39 @@ void main() async {
   // them. (This scenario passes on the unfixed tree too: it pins the
   // allowlist, not the bug.)
   group('issue 2112 read-only RPCs still replay once', () {
-    test('describe/tree/query/ui.query replay once and keep the cache',
-        () async {
-      await _expectProbeOk(
-        _buildDriverProbe(
-          vm: vm,
-          errorsFixture: _errorsFixtureSource(),
-          scenario: _readOnlyRpcScenario,
-        ),
-        reason: 'read-only extensions must still replay once and keep the cache',
-      );
-    });
+    test(
+      'describe/tree/query/ui.query replay once and keep the cache',
+      () async {
+        await _expectProbeOk(
+          _buildDriverProbe(
+            vm: vm,
+            errorsFixture: _errorsFixtureSource(),
+            scenario: _readOnlyRpcScenario,
+          ),
+          reason:
+              'read-only extensions must still replay once and keep the cache',
+        );
+      },
+    );
   });
 
   // Issue 2112: selectMainFlutterIsolate prefers ext.zuraffa.* over a
   // main-named isolate lacking it, then main over ext.flutter, then the
   // first non-service isolate.
   group('issue 2112 selectMainFlutterIsolate prefers ext.zuraffa', () {
-    test('an ext.zuraffa isolate beats a main-named isolate lacking it',
-        () async {
-      await _expectProbeOk(
-        _buildDriverProbe(
-          vm: vm,
-          errorsFixture: _errorsFixtureSource(),
-          scenario: _selectOrderScenario,
-        ),
-        reason: 'selectMainFlutterIsolate must prefer ext.zuraffa over main',
-      );
-    });
+    test(
+      'an ext.zuraffa isolate beats a main-named isolate lacking it',
+      () async {
+        await _expectProbeOk(
+          _buildDriverProbe(
+            vm: vm,
+            errorsFixture: _errorsFixtureSource(),
+            scenario: _selectOrderScenario,
+          ),
+          reason: 'selectMainFlutterIsolate must prefer ext.zuraffa over main',
+        );
+      },
+    );
   });
 
   group('LiveVmServiceClient cast guard issue 1925', () {
