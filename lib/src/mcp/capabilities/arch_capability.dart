@@ -12,10 +12,16 @@
 /// the no_string_buffer conformance gate scans all of `lib/`.
 library;
 
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/skin/vocabulary/ui_node_registry.dart';
 
 /// One cohesive group of MCP tools the codegen server exposes.
@@ -95,14 +101,41 @@ final class ArchCapability implements McpCapability {
     }
   }
 
-  Map<String, Object?> _make(Map<String, Object?> arguments) {
+  Future<Map<String, Object?>> _make(Map<String, Object?> arguments) async {
     final planned = <String>[];
     final entity = arguments['entity'];
-    if (entity is Map<String, Object?>) planned.add('entity');
+    if (entity != null) {
+      final plugin = _entityPlugin(
+        _objectPayload(
+          entity,
+          'entity',
+          '{"name": "Product", "principalKey": "id", '
+              '"fields": [{"name": "id", "valueType": "String"}]}',
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create());
+      planned.addAll(_paths(plan));
+    }
     final service = arguments['service'];
-    if (service is Map<String, Object?>) planned.add('service');
+    if (service != null) {
+      final plugin = _servicePlugin(
+        _objectPayload(service, 'service', '{"capability": "Product"}'),
+      );
+      final plan = await plugin.plan(GenerationContext.create());
+      planned.addAll(_paths(plan));
+    }
     final provider = arguments['provider'];
-    if (provider is Map<String, Object?>) planned.add('provider');
+    if (provider != null) {
+      final plugin = _providerPlugin(
+        _objectPayload(
+          provider,
+          'provider',
+          '{"driver": "rest", "capability": "Product"}',
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create());
+      planned.addAll(_paths(plan));
+    }
     if (planned.isEmpty) {
       throw const ZfaMisuseError(
         'zfa_make needs at least one of "entity", "service" or "provider"',
@@ -113,6 +146,94 @@ final class ArchCapability implements McpCapability {
     }
     return {'capability': 'make', 'operations': planned};
   }
+
+  List<String> _paths(GenerationPlan plan) =>
+      plan.operations.map((operation) => operation.path).toList();
+
+  Map<String, Object?> _objectPayload(
+    Object? value,
+    String key,
+    String example,
+  ) {
+    if (value is! Map<String, Object?>) {
+      throw ZfaMisuseError(
+        '"$key" must be an object',
+        fixHint: 'pass "$key" as an object, e.g. "$key": $example',
+      );
+    }
+    return value;
+  }
+
+  EntityPlugin _entityPlugin(Map<String, Object?> entity) {
+    final name = _requiredString(entity, 'name');
+    final principalKey = _requiredString(entity, 'principalKey');
+    final fields = <PatternField>[
+      for (final entry in _fields(entity['fields']))
+        PatternField(
+          name: _requiredString(_map(entry), 'name'),
+          type: _requiredString(_map(entry), 'valueType'),
+        ),
+    ];
+    return EntityPlugin(
+      entities: [
+        EntitySpec(name: name, principalKey: [principalKey], fields: fields),
+      ],
+    );
+  }
+
+  ServicePlugin _servicePlugin(Map<String, Object?> service) {
+    final capability = _requiredString(service, 'capability');
+    return ServicePlugin(
+      services: [ServiceSpec(capability: capability, methods: const [])],
+    );
+  }
+
+  ProviderPlugin _providerPlugin(Map<String, Object?> provider) {
+    final driver = _requiredString(provider, 'driver');
+    final capability = _requiredString(provider, 'capability');
+    return ProviderPlugin(
+      providers: [
+        ProviderSpec(driver: driver, capability: capability, methods: const []),
+      ],
+    );
+  }
+
+  String _requiredString(Map<String, Object?> map, String key) {
+    final value = map[key];
+    if (value is! String || value.trim().isEmpty) {
+      throw ZfaMisuseError(
+        '"$key" is required and must be a non-empty string',
+        fixHint:
+            'pass "$key" as a non-empty string, '
+            'e.g. "$key": "${_exampleValue(key)}"',
+      );
+    }
+    return value.trim();
+  }
+
+  String _exampleValue(String key) => switch (key) {
+    'name' => 'Product',
+    'principalKey' => 'id',
+    'valueType' => 'String',
+    'capability' => 'ProductService',
+    'driver' => 'rest',
+    _ => 'value',
+  };
+
+  List<Object?> _fields(Object? value) {
+    if (value is! List) {
+      throw ZfaMisuseError(
+        '"fields" must be a list',
+        fixHint:
+            'pass "fields" as a list of {name, valueType} objects, '
+            'e.g. "fields": [{"name": "id", "valueType": "String"}]',
+      );
+    }
+    return value.cast<Object?>();
+  }
+
+  Map<String, Object?> _map(Object? value) =>
+      value is Map<String, Object?> ? value : const {};
 
   Map<String, Object?> _build() {
     final catalog = ZfaCatalog.fromRegistry(_registry);
