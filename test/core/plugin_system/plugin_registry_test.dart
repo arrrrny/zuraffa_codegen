@@ -206,27 +206,30 @@ void main() {
         throwsA(
           isA<PluginCycleException>()
               .having((e) => e.pluginIds.toSet(), 'pluginIds', {'b', 'c'})
-              .having((e) => e.pluginIds, 'length', 2),
+              .having((e) => e.pluginIds.length, 'length', 2),
         ),
       );
     });
 
-    test('a consumer of two capabilities from one provider is ordered after it', () {
-      // The provider supplies two capabilities and the consumer needs both,
-      // so one provider would otherwise be pushed into the dependent's edge
-      // list twice. The order must still be provider-then-consumer, once.
-      final provider = FakePlugin(
-        'provider',
-        providesCapabilities: {Capability.entity, Capability.route},
-      );
-      final consumer = FakePlugin(
-        'consumer',
-        dependsOnCapabilities: {Capability.entity, Capability.route},
-      );
-      final registry = PluginRegistry()..registerAll([consumer, provider]);
+    test(
+      'a consumer of two capabilities from one provider is ordered after it',
+      () {
+        // The provider supplies two capabilities and the consumer needs both,
+        // so one provider would otherwise be pushed into the dependent's edge
+        // list twice. The order must still be provider-then-consumer, once.
+        final provider = FakePlugin(
+          'provider',
+          providesCapabilities: {Capability.entity, Capability.route},
+        );
+        final consumer = FakePlugin(
+          'consumer',
+          dependsOnCapabilities: {Capability.entity, Capability.route},
+        );
+        final registry = PluginRegistry()..registerAll([consumer, provider]);
 
-      expect(registry.ordered().map((p) => p.id), ['provider', 'consumer']);
-    });
+        expect(registry.ordered().map((p) => p.id), ['provider', 'consumer']);
+      },
+    );
 
     test('reports a dependency no plugin provides', () {
       final plugin = FakePlugin(
@@ -361,7 +364,9 @@ void main() {
 
     test('rolls back when a later entry conflicts with an earlier one', () {
       final registry = PluginRegistry()
-        ..register(FakePlugin('first', providesCapabilities: {Capability.entity}));
+        ..register(
+          FakePlugin('first', providesCapabilities: {Capability.entity}),
+        );
       expect(
         () => registry.registerAll([
           FakePlugin('second', providesCapabilities: {Capability.ui}),
