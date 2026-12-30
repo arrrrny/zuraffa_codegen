@@ -251,6 +251,45 @@ void main() {
     );
   });
 
+  test('resolves a backslashy entity path to the POSIX package URI '
+      '(zuraffa_codegen#2068)', () async {
+    const backslashPath =
+        r'lib\src\domain\entities\import_probe\import_probe.dart';
+    final fileSystem = InMemoryFileSystem()
+      ..seed('pubspec.yaml', 'name: demo_app\n');
+    final plugin = EntityPlugin(
+      entities: const [
+        EntitySpec(
+          name: 'ImportProbe',
+          archetype: ZorphyArchetype.intent,
+          path: backslashPath,
+          discriminator: 'kind',
+          intentName: 'importProbe',
+        ),
+      ],
+    );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final codec = plan.operations.singleWhere(
+      (operation) =>
+          operation.path ==
+          'lib/src/data/reaction/'
+              'import_probe_reaction_intent_codec.dart',
+    );
+    // The codec imports the intent library by its POSIX package URI even
+    // though the entity path carries Windows separators: the old code took
+    // the relative-import branch (p.isWithin on a POSIX host does not split
+    // '\') and emitted a backslash-laden relative path.
+    expect(
+      codec.content,
+      contains(
+        "import 'package:demo_app/src/domain/entities/import_probe/"
+        'import_probe.dart\';',
+      ),
+    );
+  });
+
   test('an empty entity list plans no operations', () async {
     final plan = await EntityPlugin(entities: const []).plan(context());
     expect(plan.operations, isEmpty);
