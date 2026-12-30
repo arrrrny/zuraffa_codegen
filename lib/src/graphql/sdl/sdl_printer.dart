@@ -51,8 +51,14 @@ class SdlPrinter {
             ..add('}')
             ..add('');
         case GraphQLUnionType _:
+          // An empty union has no members to list; emitting `= ` would print
+          // invalid SDL.
           lines
-            ..add('union ${type.name} = ${type.possibleTypes.join(' | ')}')
+            ..add(
+              type.possibleTypes.isEmpty
+                  ? 'union ${type.name}'
+                  : 'union ${type.name} = ${type.possibleTypes.join(' | ')}',
+            )
             ..add('');
         case GraphQLEnumType _:
           lines.add('enum ${type.name} {');
@@ -93,11 +99,43 @@ class SdlPrinter {
     final args = field.args.isEmpty
         ? ''
         : '(${field.args.map((a) => '${a.name}: ${renderType(a.type)}').join(', ')})';
-    return '${field.name}$args: ${renderType(field.type)}';
+    return '${field.name}$args: ${renderType(field.type)}'
+        '${_deprecationClause(field)}';
   }
 
-  static String _memberOfInput(GraphQLInputField field) =>
-      '${field.name}: ${renderType(field.type)}';
+  static String _memberOfInput(GraphQLInputField field) {
+    final defaultClause = field.defaultValue == null
+        ? ''
+        : ' = ${_printValue(field.defaultValue!)}';
+    return '${field.name}: ${renderType(field.type)}$defaultClause';
+  }
+
+  /// Renders ` @deprecated` / ` @deprecated(reason: "...")` for a field, or
+  /// the empty string when the field is not deprecated.
+  static String _deprecationClause(GraphQLField field) {
+    if (!field.isDeprecated) return '';
+    final reason = field.deprecationReason;
+    return reason == null
+        ? ' @deprecated'
+        : ' @deprecated(reason: ${_printString(reason)})';
+  }
+
+  /// Renders a GraphQL value literal, e.g. `10`, `true`, `["a", "b"]`,
+  /// `{k: 1}` or `"he said \"hi\"\nbye"`.
+  static String _printValue(Object? value) => switch (value) {
+    null => 'null',
+    bool v => v ? 'true' : 'false',
+    num v => v.toString(),
+    String v => _printString(v),
+    List<Object?> v => '[${v.map(_printValue).join(', ')}]',
+    Map<String, Object?> v =>
+      '{${v.entries.map((e) => '${e.key}: ${_printValue(e.value)}').join(', ')}}',
+    _ => throw StateError('Cannot render SDL value: $value'),
+  };
+
+  /// Renders a quoted string literal with the escapes SDL needs.
+  static String _printString(String value) =>
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"').replaceAll('\n', r'\n')}"';
 
   /// Appends `  <member>` lines for each member.
   static void _printMembers(List<String> lines, List<String> members) {
