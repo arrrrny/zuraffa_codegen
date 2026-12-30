@@ -521,19 +521,23 @@ void main() {
       server = ZfaMcpServer();
     });
 
-    test('a missing method returns -32600 Invalid Request, not -32602',
-        () async {
-      final response = (await server.handle({
-        'jsonrpc': '2.0',
-        'id': 10,
-      }))!;
-      final error = response['error'] as Map<String, Object?>;
-      expect(error['code'], -32600);
-      expect(error['message'], contains('method must be a string'));
-    });
+    test(
+      'a missing method returns -32600 Invalid Request, not -32602',
+      () async {
+        final response = (await server.handle({'jsonrpc': '2.0', 'id': 10}))!;
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32600);
+        expect(error['message'], contains('method must be a string'));
+      },
+    );
 
     test('a non-string method returns -32600 Invalid Request', () async {
-      for (final method in <Object?>[42, 1.5, {'name': 'ping'}, ['ping']]) {
+      for (final method in <Object?>[
+        42,
+        1.5,
+        {'name': 'ping'},
+        ['ping'],
+      ]) {
         final response = (await server.handle({
           'jsonrpc': '2.0',
           'id': 11,
@@ -545,34 +549,33 @@ void main() {
       }
     });
 
-    test(
-      'an id-less message with a missing method is answered with a null id '
-      'instead of being silently dropped',
-      () async {
-        final response = await server.handle({'jsonrpc': '2.0'});
-        expect(response, isNotNull);
-        final error = response!['error'] as Map<String, Object?>;
-        expect(response['id'], isNull);
-        expect(error['code'], -32600);
-      },
-    );
+    test('an id-less message with a missing method is answered with a null id '
+        'instead of being silently dropped', () async {
+      final response = await server.handle({'jsonrpc': '2.0'});
+      expect(response, isNotNull);
+      final error = response!['error'] as Map<String, Object?>;
+      expect(response['id'], isNull);
+      expect(error['code'], -32600);
+    });
 
-    test(
-      'a bool, object or array id returns -32600 with a null id '
-      '(JSON-RPC 2.0 forbids those id types)',
-      () async {
-        for (final id in <Object?>[true, false, {'a': 1}, [1, 2]]) {
-          final response = (await server.handle({
-            'jsonrpc': '2.0',
-            'id': id,
-            'method': 'ping',
-          }))!;
-          expect(response['id'], isNull, reason: 'id=$id');
-          final error = response['error'] as Map<String, Object?>;
-          expect(error['code'], -32600, reason: 'id=$id');
-        }
-      },
-    );
+    test('a bool, object or array id returns -32600 with a null id '
+        '(JSON-RPC 2.0 forbids those id types)', () async {
+      for (final id in <Object?>[
+        true,
+        false,
+        {'a': 1},
+        [1, 2],
+      ]) {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': id,
+          'method': 'ping',
+        }))!;
+        expect(response['id'], isNull, reason: 'id=$id');
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32600, reason: 'id=$id');
+      }
+    });
 
     test('ping returns an empty object result', () async {
       final response = (await server.handle({
@@ -602,20 +605,22 @@ void main() {
       expect(withNullId['result'], isEmpty);
     });
 
-    test('initialize reports serverInfo zuraffa_codegen/packageVersion',
-        () async {
-      final response = (await server.handle({
-        'jsonrpc': '2.0',
-        'id': 13,
-        'method': 'initialize',
-        'params': <String, Object?>{},
-      }))!;
-      final result = response['result'] as Map<String, Object?>;
-      expect(
-        result['serverInfo'],
-        {'name': 'zuraffa_codegen', 'version': packageVersion},
-      );
-    });
+    test(
+      'initialize reports serverInfo zuraffa_codegen/packageVersion',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 13,
+          'method': 'initialize',
+          'params': <String, Object?>{},
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['serverInfo'], {
+          'name': 'zuraffa_codegen',
+          'version': packageVersion,
+        });
+      },
+    );
   });
 }
 
