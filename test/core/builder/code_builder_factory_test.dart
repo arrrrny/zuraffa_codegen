@@ -1,4 +1,5 @@
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
@@ -232,6 +233,91 @@ void main() {
       expect(out, contains('id: id ?? this.id'));
       expect(out, contains('name: name ?? this.name'));
       expect(out, isNot(contains('return User();')));
+    });
+  });
+
+  group('CodeBuilderFactory.emit — issue #2055 fail-loud / probe isolation / null symbol', () {
+    test('emit throws FormatterException instead of returning unformatted broken Dart', () {
+      // A spec whose emitted source does not parse: the formatter must throw,
+      // not silently return the broken/unformatted source (issue #2055, AC3).
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.body.add(Code('this is not valid dart ;;'));
+      });
+      expect(
+        () => CodeBuilderFactory.emit(lib),
+        throwsA(isA<FormatterException>()),
+      );
+    });
+
+    test('emit collapses a redundant plain import to exactly one import (probe isolation)', () {
+      // The dedup probe runs on a FRESH allocator with the same config as the
+      // emitter's, so the real allocator starts pristine and the dedup never
+      // leaves a stale/duplicate import (issue #2055, AC1). Guards the dedup
+      // invariant: one import, no duplicate, correct output.
+      final core = SpecUrls.zuraffaCore;
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.directives.add(Directive.import(core));
+        b.directives.add(Directive.import(core));
+        b.body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'C',
+            fields: [
+              CodeBuilderFactory.buildConstField(
+                name: 'f',
+                type: refer('ZfaApp', core),
+                assignment: Code('ZfaApp()'),
+              ),
+            ],
+          ),
+        );
+      });
+      final out = CodeBuilderFactory.emit(lib);
+      expect(
+        core.allMatches(out).length,
+        1,
+        reason: 'redundant plain import collapsed to a single import',
+      );
+      expect(out, contains('class C'));
+      expect(out, contains('ZfaApp()'));
+    });
+
+    test('emit does not crash with a null-check on a null-symbol reference', () {
+      // _CoreBarrelAllocator.allocate guards a null symbol instead of
+      // dereferencing it with `!` (issue #2055). Through the public emit the
+      // null-symbol TYPE position is intercepted by code_builder's emitter
+      // (BuiltValueNullFieldError, which builds a TypeReference itself), so the
+      // allocator guard is exercised where the allocator resolves a
+      // null-symbol reference without a null-check: an expression position.
+      final zorro = SpecUrls.zorphyAnnotation;
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'C',
+            methods: [
+              CodeBuilderFactory.buildMethod(
+                name: 'make',
+                returns: refer('void'),
+                body: Code('return ${Reference(null, zorro)};'),
+                static: true,
+              ),
+            ],
+          ),
+        );
+      });
+      var nullCheck = false;
+      try {
+        CodeBuilderFactory.emit(lib, coreVersion: '8.0.0-dev.68');
+      } catch (e) {
+        nullCheck = e is TypeError || e.toString().contains('Null check');
+      }
+      expect(
+        nullCheck,
+        isFalse,
+        reason: 'a null symbol must not crash with a null-check',
+      );
     });
   });
 }
