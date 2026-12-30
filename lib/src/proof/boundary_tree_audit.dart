@@ -1,5 +1,37 @@
 part of 'boundary_hygiene_auditor.dart';
 
+/// Whether [uri] names the Flutter SDK itself — `package:flutter` or
+/// `package:flutter_test`, matched by prefix or exact — so an unrelated
+/// package whose name merely contains `package:flutter` (`package:flutter_lints`)
+/// is not a flutter import (#2085). The old `uri.contains('package:flutter')`
+/// substring did false-positive on those.
+bool _isFlutterUri(String uri) =>
+    uri == 'package:flutter' ||
+    uri.startsWith('package:flutter/') ||
+    uri == 'package:flutter_test' ||
+    uri.startsWith('package:flutter_test/');
+
+/// Whether [uri] or its resolution against [sourcePath] names the data layer:
+/// a `/data/datasources/` or `/data/providers/` path segment. Relative URIs
+/// are resolved against the file's own directory first, so a relative
+/// `../datasources/x.dart` inside `lib/src/data/domain/` is caught by the
+/// path it resolves to, not the path it spells (#2085).
+bool _namesDataLayer(String uri, String sourcePath) {
+  if (uri.contains('/data/datasources/') || uri.contains('/data/providers/')) {
+    return true;
+  }
+  final resolved = _resolveRelativeUri(sourcePath, uri);
+  return resolved.contains('/data/datasources/') ||
+      resolved.contains('/data/providers/');
+}
+
+/// Resolves a relative import/export URI against [sourcePath] (POSIX) and
+/// normalizes it; a `package:` URI is returned unchanged.
+String _resolveRelativeUri(String sourcePath, String uri) =>
+    uri.startsWith('package:')
+    ? uri
+    : p.posix.normalize(p.posix.join(p.posix.dirname(sourcePath), uri));
+
 extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
   void _auditFile(
     String relPath,
@@ -58,36 +90,53 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
       );
     }
 
-    // ZFA004 — imports.
+    // ZFA004 — imports AND exports. A re-export (`export
+    // 'package:flutter/material.dart'`, `export '../data/datasources/x.dart'`)
+    // pulls the same dependency into the pure layer, so ExportDirective is
+    // graded like ImportDirective (#2085).
     //
     // A Flutter plugin's presentation layer is Flutter widget code by design
     // (#756): on a tree whose pubspec pins `sdk: flutter` the flutter import
     // is sanctioned there. The Flutter *test* SDK is test-only, so it stays
     // graded even there (#759 review). Domain stays pure on every tree, and
-    // the data-layer import rule is unchanged.
+    // the data-layer rule is unchanged.
     final flutterUiLayer = inPresentation && !inDomain && flutterPlugin;
     for (final directive in unit.directives) {
-      if (directive is! ImportDirective) continue;
-      final uri = directive.uri.stringValue ?? '';
+      final String uri;
+      final bool isExport;
+      if (directive is ImportDirective) {
+        uri = directive.uri.stringValue ?? '';
+        isExport = false;
+      } else if (directive is ExportDirective) {
+        uri = directive.uri.stringValue ?? '';
+        isExport = true;
+      } else {
+        continue;
+      }
       if (inDomain || inPresentation) {
+        final verb = isExport ? 'exports' : 'imports';
         final exemptFlutterImport =
             flutterUiLayer && !_isFlutterTestImport(uri);
-        if (uri.contains('package:flutter') && !exemptFlutterImport) {
+        if (_isFlutterUri(uri) && !exemptFlutterImport) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
               path: relPath,
-              message: 'imports "$uri" (flutter) in a pure layer',
+              message: '$verb "$uri" (flutter) in a pure layer',
             ),
           );
         }
-        if (uri.contains('/data/datasources/') ||
-            uri.contains('/data/providers/')) {
+        // A relative URI is resolved against the file's own path before the
+        // data-layer check: '../datasources/x.dart' inside a `data/domain/`
+        // segment resolves to lib/src/data/datasources/x.dart, a path the raw
+        // URI never spelled (#2085). The raw spelling is still checked so a
+        // package: URI and an already-absolute relative path behave as before.
+        if (_namesDataLayer(uri, posixPath)) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
               path: relPath,
-              message: 'imports "$uri" (data layer) in a pure layer',
+              message: '$verb "$uri" (data layer) in a pure layer',
             ),
           );
         }
@@ -164,7 +213,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
           BoundaryViolation(
             rule: BoundaryRule.purity,
             path: relPath,
-            message: 'calls .$name(...) in a pure layer',
+            message: 'uses .$name in a pure layer',
           ),
         );
       }
@@ -299,8 +348,8 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
         }
         final visitor = _WireCodecVisitor();
         member.body.accept(visitor);
-        for (final invocation in visitor.invocations) {
-          final location = unit.lineInfo.getLocation(invocation.offset);
+        for (final use in visitor.uses) {
+          final location = unit.lineInfo.getLocation(use.offset);
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
@@ -308,7 +357,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
               line: location.lineNumber,
               column: location.columnNumber,
               message:
-                  'calls .${invocation.methodName.name}(...) inside '
+                  'uses .${use.name} inside '
                   '${declaration.namePart.typeName.lexeme}.buildTask; durable '
                   'wire plumbing is generated, never hand-written',
             ),
