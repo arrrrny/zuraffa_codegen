@@ -159,7 +159,7 @@ return 'other';''',
           'close',
           'return _overlayUpdates.close();',
           returnType: 'Future<void>',
-          docs: ['Closes the [overlayUpdates] broadcast stream.'],
+          docs: ['/// Closes the [overlayUpdates] broadcast stream.'],
           override: false,
         ),
       ]);

@@ -58,6 +58,10 @@ void main() {
       expect(source, contains('Future<void> close()'));
       expect(source, contains('_overlayUpdates.close()'));
       expect(source, contains('!_overlayUpdates.isClosed'));
+      expect(
+        source,
+        contains('/// Closes the [overlayUpdates] broadcast stream.'),
+      );
     });
   });
 }
