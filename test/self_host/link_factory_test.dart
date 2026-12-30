@@ -135,6 +135,46 @@ void main() {
       );
     });
 
+    test('issue #2133: all three link transports emit the cancellable patches '
+        'bridge over _context (in_process used to return the delegate raw)',
+        () {
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final byPath = {for (final op in ops) op.path: op.content!};
+      for (final transport in <String>['in_process', 'isolate', 'socket']) {
+        final content = byPath['lib/src/link/${transport}_zfa_link.dart']!;
+        expect(
+          content,
+          contains("import 'dart:async';"),
+          reason: '$transport must import dart:async for the bridge',
+        );
+        expect(
+          content,
+          contains('if (_context.abortFailure != null) {'),
+          reason: '$transport patches must check the context abort',
+        );
+        expect(
+          content,
+          contains('_context.cancellation.addCancelListener('),
+          reason: '$transport patches must attach the cancel listener',
+        );
+        expect(
+          content,
+          contains('detach?.call();'),
+          reason: '$transport patches must detach the cancel listener',
+        );
+        expect(
+          content,
+          contains('onDone: finish,'),
+          reason: '$transport patches must finish on onDone',
+        );
+        expect(
+          content,
+          contains('onCancel: finish,'),
+          reason: '$transport patches must finish cleanly on onCancel',
+        );
+      }
+    });
+
     test('issue #1940: emitted transports carry no stale workaround or '
         'lint-suppression ignore', () {
       // zuraffa_core#577/#584 made `addCancelListener` public, so the emitted
@@ -440,8 +480,118 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
         'BOUNDARY_OK',
       );
     });
+
+    test('issue #2133: the emitted in_process link ends patches on context '
+        'cancel (runtime reproduction of the reported symptom)', () async {
+      final temp = await _emitLinkPackage();
+      if (temp == null) return;
+      await _runScript(
+        temp,
+        'bin/cancel_stream.dart',
+        _cancelStreamScript,
+        'CANCEL_STREAM_OK',
+      );
+    });
   });
 }
+
+/// A `dart run` script that proves the emitted in-process link ENDS its
+/// `patches` stream when the context cancels, after having delivered a real
+/// frame. The reported bug: the old in_process adapter returned the delegate
+/// stream raw, so cancelling `_context` stopped `send()` yet `patches` kept
+/// the stream open. With the shared bridge the cancel finishes the controller
+/// and the consumer sees `onDone`.
+const String _cancelStreamScript = r'''
+import 'dart:async';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:l3_link_compiles/src/link/in_process_zfa_link.dart';
+
+/// A test-only patch carrying the wire map it was decoded from.
+final class _WirePatch implements ZorphyPatch<List<int>> {
+  _WirePatch(this.wire);
+
+  final Map<String, Object?> wire;
+
+  @override
+  bool get isEmpty => wire.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  List<int> apply(List<int> target) => target;
+
+  @override
+  ZorphyPatch<List<int>> compose(covariant ZorphyPatch<List<int>> next) => this;
+
+  @override
+  ZorphyPatch<List<int>> invert(List<int> before) => this;
+
+  @override
+  Map<String, Object?> toWire() => wire;
+
+  @override
+  Set<String> get changedPaths => wire.keys.map((key) => '/$key').toSet();
+}
+
+Never _fail(String message) => throw StateError('CANCEL_STREAM_FAILED: $message');
+
+void _check(bool condition, String message) {
+  if (!condition) _fail(message);
+}
+
+Future<void> _until(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) _fail('timed out waiting for the frame');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+/// A frame crosses the in-process link, then cancelling the context ends the
+/// patches stream — the reported bug.
+Future<void> main() async {
+  final cancellation = CancellationToken();
+  final context = ZfaContext(
+    traceId: 't',
+    spanId: 's',
+    deadline: null,
+    cancellation: cancellation,
+    budget: const CostBudget.unlimited(),
+  );
+  final link = InProcessZfaLink<List<int>>(
+    (wire) => _WirePatch(wire),
+    context: context,
+  );
+
+  final received = <ZorphyPatch<List<int>>>[];
+  final done = Completer<void>();
+  link.patches.listen(
+    received.add,
+    onDone: () {
+      if (!done.isCompleted) done.complete();
+    },
+  );
+
+  // Live first: a sent frame is delivered before the cancel.
+  final sent = ListPatchDelta<int>(<ListPatchOp<int>>[
+    ListPatchOp<int>.append(1),
+  ]);
+  await link.send(sent);
+  await _until(() => received.length == 1);
+
+  // Then the reported symptom: cancelling the context must END the stream.
+  cancellation.cancel();
+  await done.future.timeout(const Duration(seconds: 5));
+  await Future<void>.delayed(const Duration(milliseconds: 100));
+  _check(received.length == 1, 'a frame arrived after the cancel');
+
+  await link.close();
+  print('CANCEL_STREAM_OK');
+}
+''';
 
 /// A `dart run` script that exercises the emitted `InProcessZfaLink`: one sent
 /// patch must come back on `patches`, and a cancelled context must reject the
