@@ -15,14 +15,14 @@ void main() {
         reason: 'custom scalars map to Object?, never dynamic?',
       );
       expect(
-        GraphQLListType(ofType: const GraphQLScalarType(name: 'Money')).dartType,
+        GraphQLListType(ofType: const GraphQLScalarType(name: 'Money'))
+            .dartType,
         'List<Object?>?',
         reason: 'a list of custom scalars maps to List<Object?>?',
       );
       expect(
-        GraphQLNonNullType(
-          ofType: const GraphQLScalarType(name: 'Money'),
-        ).dartType,
+        GraphQLNonNullType(ofType: const GraphQLScalarType(name: 'Money'))
+            .dartType,
         'Object',
         reason: 'a non-null custom scalar maps to Object',
       );

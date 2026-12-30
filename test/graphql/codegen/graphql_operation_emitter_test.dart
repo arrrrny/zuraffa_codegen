@@ -476,9 +476,7 @@ type Product implements Node { id: ID!, title: String! }
 
   test('a cyclic fragment spread fails with a FormatException, not a stack overflow', () {
     expect(
-      () => emitForSchema(
-        _sdl,
-        r'''
+      () => emitForSchema(_sdl, r'''
 query Q {
   product(id: "1") {
     ...A
@@ -492,8 +490,7 @@ fragment B on Product {
   id
   ...A
 }
-''',
-      ),
+'''),
       throwsFormatException,
     );
   });

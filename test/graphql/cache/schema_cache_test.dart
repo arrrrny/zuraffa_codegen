@@ -313,16 +313,51 @@ void main() {
     });
 
     test('read rejects ../evil with ZfaMisuseError', () async {
-      await expectLater(
-        cache.read('../evil'),
-        throwsA(isA<ZfaMisuseError>()),
-      );
+      await expectLater(cache.read('../evil'), throwsA(isA<ZfaMisuseError>()));
     });
 
     test('read rejects a/b with ZfaMisuseError', () async {
+      await expectLater(cache.read('a/b'), throwsA(isA<ZfaMisuseError>()));
+    });
+  });
+
+  group('default transport timeout', () {
+    test('a wedged endpoint fails fast instead of hanging', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        await request.drain<void>();
+        // Deliberately slow: longer than the client's short requestTimeout,
+        // so only a wired-up client timeout can fail this fast. Without the
+        // timeout the pull would succeed after the delay and fail here.
+        await Future<void>.delayed(const Duration(seconds: 2));
+        try {
+          request.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode(fixtureEnvelope()));
+          await request.response.close();
+        } catch (_) {
+          // The client already gave up; the late write is moot.
+        }
+      });
+      addTearDown(() => server.close(force: true));
+
+      final fastCache = SchemaCache(
+        cacheDir: '${tempDir.path}/.zfa/graphql-fast',
+        requestTimeout: const Duration(milliseconds: 300),
+      );
+      final endpoint = Uri(
+        scheme: 'http',
+        host: server.address.host,
+        port: server.port,
+        path: '/graphql',
+      );
+
       await expectLater(
-        cache.read('a/b'),
-        throwsA(isA<ZfaMisuseError>()),
+        fastCache.pull('shop', endpoint: endpoint),
+        throwsA(anything),
+        reason:
+            'the default transport must bound the request at requestTimeout',
       );
     });
   });

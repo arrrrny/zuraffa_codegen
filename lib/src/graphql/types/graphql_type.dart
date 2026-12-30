@@ -58,14 +58,19 @@ class GraphQLScalarType extends GraphQLType {
 
   @override
   String get dartType {
+    // Custom scalars have no fixed Dart mapping; `Object?` replaces the old
+    // `dynamic` fallback (strict lints reject bare `dynamic`, and the old
+    // `'$mapped?'` emitted an invalid `dynamic?` / `List<dynamic?>?`). The
+    // nullability marker is carried per branch, so a custom scalar can never
+    // yield a double `??`.
     final mapped = switch (name) {
-      'String' || 'ID' => 'String',
-      'Int' => 'int',
-      'Float' => 'double',
-      'Boolean' => 'bool',
-      _ => 'dynamic',
+      'String' || 'ID' => 'String?',
+      'Int' => 'int?',
+      'Float' => 'double?',
+      'Boolean' => 'bool?',
+      _ => 'Object?',
     };
-    return '$mapped?';
+    return mapped;
   }
 }
 
