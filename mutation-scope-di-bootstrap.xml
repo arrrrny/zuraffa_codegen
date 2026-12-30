@@ -94,6 +94,7 @@
     <file>lib/src/self_host/sync_http_json_emitters.dart</file>
     <file>lib/src/self_host/sync_http_json_support_emitters.dart</file>
     <file>lib/src/self_host/sync_in_memory_emitters.dart</file>
+    <file>lib/src/self_host/sync_pull_envelope.dart</file>
     <file>lib/src/self_host/sync_report_emitters.dart</file>
     <file>lib/src/self_host/sync_factory.dart</file>
     <file>lib/src/self_host/testing_factory.dart</file>
