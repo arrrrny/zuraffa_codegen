@@ -77,6 +77,38 @@ void main() {
     });
   });
 
+  group('.. segments resolve before matching', () {
+    test('test/../lib/src/prod.dart is not exempt (the traversal bypass)', () {
+      expect(policy.exemptionFor('test/../lib/src/prod.dart'), isNull);
+      expect(policy.isCovered('test/../lib/src/prod.dart'), isTrue);
+    });
+
+    test('integration_test\\..\\lib\\src\\prod.dart is not exempt', () {
+      expect(
+        policy.exemptionFor(r'integration_test\..\lib\src\prod.dart'),
+        isNull,
+      );
+    });
+
+    test('test\\..\\lib\\src\\prod.dart (Windows separator) is not exempt', () {
+      expect(policy.exemptionFor(r'test\..\lib\src\prod.dart'), isNull);
+    });
+
+    test('a legitimate test/ subtree stays exempt after resolution', () {
+      expect(
+        policy.exemptionFor('packages/app/test/foo.dart'),
+        CodegenMandateExemption.testFile,
+      );
+    });
+
+    test('a legitimate *_test.dart basename stays exempt after resolution', () {
+      expect(
+        policy.exemptionFor('lib/src/foo_test.dart'),
+        CodegenMandateExemption.testFile,
+      );
+    });
+  });
+
   group('shipped code stays covered', () {
     test('lib, bin, tool, docs and example sources are covered', () {
       for (final path in <String>[
