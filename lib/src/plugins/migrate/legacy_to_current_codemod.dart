@@ -501,9 +501,9 @@ final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
   }
 }
 
-/// Collects every name declared in [targets] — variables, parameters,
-/// functions, classes, types, enums and extensions — so a caller can tell
-/// whether an import prefix is shadowed by a same-named local declaration.
+/// Collects every name declared in [targets] — local variables, functions
+/// and classes — so a caller can tell whether an import prefix is shadowed
+/// by a same-named local declaration.
 final class _DeclaredNamesCollector extends RecursiveAstVisitor<void> {
   _DeclaredNamesCollector(this.names);
 
