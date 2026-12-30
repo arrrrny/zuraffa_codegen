@@ -54,8 +54,14 @@ void main() {
     );
 
     final plugin = FormPlugin(spec: const FormSpec(entity: 'Product'));
-    File('${lib.path}/zfa_form_slice.dart')
-        .writeAsStringSync(plugin.emitFormSlice() + _entityStub);
+    // Pass the locked target kernel so the emitted imports match it: on a
+    // dev.68+ kernel the runtime barrel re-exports the zorphy surface, and the
+    // direct zorphy import must be omitted (else --fatal-infos flags it as an
+    // unnecessary_import). Mirrors the controller gate, which passes
+    // coreVersion: zuraffaCoreVersion() (issue #2162).
+    File('${lib.path}/zfa_form_slice.dart').writeAsStringSync(
+      plugin.emitFormSlice(coreVersion: zuraffaCoreVersion()) + _entityStub,
+    );
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(
