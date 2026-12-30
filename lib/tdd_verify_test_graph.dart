@@ -67,8 +67,9 @@ final class _Directives {
 /// suite imports `<package>.dart`, which exports it. Reachability follows
 /// imports between test files (a shared harness is a real seam) but, from a
 /// `lib/` library, only its exports and parts: a library's private imports are
-/// not visible to the test that imports it. Both the canonical `test/` root
-/// and the Flutter-bound `test_flutter/` root are indexed.
+/// not visible to the test that imports it. The canonical `test/` root, the
+/// Flutter-bound `test_flutter/` root and the `integration_test/` root are
+/// indexed.
 final class _TestImportGraph {
   _TestImportGraph({
     required this.root,
@@ -92,8 +93,8 @@ final class _TestImportGraph {
   ///
   /// `test/` is the canonical suite, `test_flutter/` the Flutter-bound one:
   /// widget tests need `flutter_test`, which `dart test` cannot load, so a
-  /// package that runs both keeps them apart. A source covered from either
-  /// root is covered.
+  /// package that runs both keeps them apart. `integration_test/` holds the
+  /// Flutter E2E suites. A source covered from any root is covered.
   late final List<String> testRoots = _listTestRoots();
 
   /// Every `test*/**/*_test.dart` entry point, repo-relative and sorted.
