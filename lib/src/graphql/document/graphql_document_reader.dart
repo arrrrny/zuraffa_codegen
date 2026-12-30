@@ -310,6 +310,30 @@ final class _DocumentReader {
   }
 }
 
+/// True when [code] is an ASCII digit (`0`-`9`).
+bool _isDigit(int code) => code >= 0x30 && code <= 0x39;
+
+/// True when [code] can start a number token: a digit or a leading `-`.
+bool _isNumberStart(int code) => _isDigit(code) || code == 0x2D; // '-'
+
+/// True when [code] can continue a number token: digit, `.`, `e`, `E`, `+`, `-`.
+bool _isNumberPart(int code) =>
+    _isDigit(code) ||
+    code == 0x2E || // .
+    code == 0x65 || // e
+    code == 0x45 || // E
+    code == 0x2B || // +
+    code == 0x2D; // -
+
+/// True when [code] can start an identifier: `A`-`Z`, `a`-`z` or `_`.
+bool _isIdentStart(int code) =>
+    (code >= 0x41 && code <= 0x5A) || // A-Z
+    (code >= 0x61 && code <= 0x7A) || // a-z
+    code == 0x5F; // _
+
+/// True when [code] can continue an identifier: an ident start or a digit.
+bool _isIdentPart(int code) => _isIdentStart(code) || _isDigit(code);
+
 /// Splits [source] into tokens, dropping whitespace, commas and comments.
 List<_Token> _tokenize(String source) {
   final tokens = <_Token>[];
@@ -366,20 +390,20 @@ List<_Token> _tokenize(String source) {
       index = cursor + 1;
       continue;
     }
-    if (RegExp(r'[0-9-]').hasMatch(char)) {
+    if (_isNumberStart(source.codeUnitAt(index))) {
       var cursor = index + 1;
       while (cursor < source.length &&
-          RegExp(r'[0-9.eE+-]').hasMatch(source[cursor])) {
+          _isNumberPart(source.codeUnitAt(cursor))) {
         cursor += 1;
       }
       add(_TokenKind.number, source.substring(index, cursor), line);
       index = cursor;
       continue;
     }
-    if (RegExp(r'[_A-Za-z]').hasMatch(char)) {
+    if (_isIdentStart(source.codeUnitAt(index))) {
       var cursor = index + 1;
       while (cursor < source.length &&
-          RegExp(r'[_0-9A-Za-z]').hasMatch(source[cursor])) {
+          _isIdentPart(source.codeUnitAt(cursor))) {
         cursor += 1;
       }
       add(_TokenKind.name, source.substring(index, cursor), line);
