@@ -136,7 +136,8 @@ final class VirtualClockProvider implements ClockService {
 
   int _nowMs;
 
-  final Map<int, Completer<void>> _sleepers = <int, Completer<void>>{};
+  final Map<int, List<Completer<void>>> _sleepers =
+      <int, List<Completer<void>>>{};
 
   @override
   DateTime now() {
@@ -150,7 +151,7 @@ final class VirtualClockProvider implements ClockService {
     }
     final targetMs = _nowMs + duration.inMilliseconds;
     final completer = Completer<void>();
-    _sleepers[targetMs] = completer;
+    _sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);
     return completer.future;
   }
 
@@ -159,8 +160,10 @@ final class VirtualClockProvider implements ClockService {
     final due = _sleepers.keys.where((target) => target <= _nowMs).toList()
       ..sort();
     for (final target in due) {
-      final completer = _sleepers.remove(target);
-      completer?.complete();
+      final completers = _sleepers.remove(target) ?? const <Completer<void>>[];
+      for (final completer in completers) {
+        completer.complete();
+      }
     }
   }
 }
@@ -1301,6 +1304,62 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
       );
       expect(run.stdout, contains('VCLOCK_PROOF_OK'));
     });
+
+    // Regression for the review finding on #2406: a duplicate-target sleeper
+    // orphaned the first completer (the single-key `_sleepers[targetMs]`
+    // map drops the first completer, and advance() completes only the last),
+    // so the FIRST sleep never completed — a hang. Both sleeps to the same
+    // instant must complete. Fails on the pre-fix emitter (timeout → the
+    // proof throws, exit non-zero) and passes after the list-per-target fix.
+    test('virtualClock runtime: duplicate-target sleepers both complete (no orphaned first sleeper)', () async {
+      final temp = await Directory.systemTemp.createTemp('zcg_vclock_dup_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final op = const CapabilityFactory()
+          .emit(coreVersion: '8.0.0-dev.5')
+          .firstWhere((o) => o.path.endsWith('virtual_clock_provider.dart'));
+      final file = File('${temp.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_vclock_dup_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_vclockDuplicateSleeperScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'duplicate-target sleeper proof failed (first sleeper orphaned → '
+            'hang):\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('VCLOCK_DUP_OK'));
+    });
   });
 
   group('CapabilityFactory capability axis', () {
@@ -2044,5 +2103,45 @@ Future<void> main() async {
   }
 
   stdout.writeln('VCLOCK_PROOF_OK');
+}
+''';
+
+// Regression for the review finding on #2406: two sleeps to the SAME target
+// instant must both complete. The single-key sleeper map
+// (`_sleepers[targetMs] = completer`) overwrites the first completer and
+// advance() completes only the last, orphaning the first sleep (hang).
+const String _vclockDuplicateSleeperScript = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:l3_vclock_dup_proof/src/data/providers/virtual_clock_provider.dart';
+
+Future<void> _turn() => Future<void>.delayed(Duration.zero);
+
+Future<void> main() async {
+  final clock = VirtualClockProvider(0);
+
+  // 1. two sleeps to the SAME target instant (both land at 1000ms).
+  final first = Completer<void>();
+  final second = Completer<void>();
+  clock.sleep(const Duration(seconds: 1)).then((_) => first.complete());
+  clock.sleep(const Duration(seconds: 1)).then((_) => second.complete());
+  clock.advance(const Duration(seconds: 1));
+  await _turn();
+  await _turn();
+
+  // 2. both must complete. On the single-key map the first completer is
+  // overwritten and never completed → this times out and throws (a hang).
+  try {
+    await first.future.timeout(const Duration(seconds: 10));
+    await second.future.timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    throw StateError(
+      'duplicate-target sleeper orphaned: one of the two 1s sleeps never '
+      'completed after advance (single-key sleeper map drops the first)',
+    );
+  }
+
+  stdout.writeln('VCLOCK_DUP_OK');
 }
 ''';

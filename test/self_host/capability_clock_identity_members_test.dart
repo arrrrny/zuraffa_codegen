@@ -54,7 +54,9 @@ void main() {
       // #2184: sleep must SUSPEND until advance(), not return Future.value()
       // at once; only duration <= zero completes immediately (the carve-out).
       expect(source, contains('Completer<void>'));
-      expect(source, contains('_sleepers[targetMs] = completer'));
+      // #2406 review fix: a duplicate target must not drop the first completer,
+      // so sleep appends per target instead of assigning the map slot.
+      expect(source, contains('_sleepers.putIfAbsent(targetMs'));
       expect(source, contains('if (duration <= Duration.zero)'));
       expect(source, contains('return completer.future'));
     });
@@ -67,7 +69,10 @@ void main() {
       expect(source, contains('_nowMs += delta.inMilliseconds'));
       expect(source, contains('_sleepers.remove(target)'));
       expect(source, contains('.sort()'));
-      expect(source, contains('Map<int, Completer<void>> _sleepers'));
+      // #2406 review fix: advance completes EVERY completer for a due target
+      // (a list per target), so a duplicate target cannot orphan the first.
+      expect(source, contains('Map<int, List<Completer<void>>> _sleepers'));
+      expect(source, contains('for (final completer in completers)'));
     });
 
     test('uuidRandomId and seededRandomId differ in their id source', () {

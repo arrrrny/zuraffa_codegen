@@ -48,8 +48,8 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
           (f) => f
             ..name = '_sleepers'
             ..modifier = FieldModifier.final$
-            ..type = refer('Map<int, Completer<void>>')
-            ..assignment = Code('<int, Completer<void>>{}'),
+            ..type = refer('Map<int, List<Completer<void>>>')
+            ..assignment = Code('<int, List<Completer<void>>>{}'),
         ),
       )
       ..constructors.add(
@@ -78,7 +78,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
               '}\n'
               'final targetMs = _nowMs + duration.inMilliseconds;\n'
               'final completer = Completer<void>();\n'
-              '_sleepers[targetMs] = completer;\n'
+              '_sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);\n'
               'return completer.future;',
           returnType: 'Future<void>',
           params: [(name: 'duration', type: 'Duration')],
@@ -88,8 +88,10 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
           '_nowMs += delta.inMilliseconds;\n'
               'final due = _sleepers.keys.where((target) => target <= _nowMs).toList()..sort();\n'
               'for (final target in due) {\n'
-              '  final completer = _sleepers.remove(target);\n'
-              '  completer?.complete();\n'
+              '  final completers = _sleepers.remove(target) ?? const <Completer<void>>[];\n'
+              '  for (final completer in completers) {\n'
+              '    completer.complete();\n'
+              '  }\n'
               '}',
           returnType: 'void',
           params: [(name: 'delta', type: 'Duration')],
