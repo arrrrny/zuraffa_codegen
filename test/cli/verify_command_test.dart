@@ -216,6 +216,41 @@ void main() {
     test('is false without a pubspec', () {
       expect(isFlutterProject(root.path), isFalse);
     });
+
+    test('is true when sdk: flutter carries a trailing comment', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  flutter:\n'
+        '    sdk: flutter # pinned\n',
+      );
+      expect(isFlutterProject(root.path), isTrue);
+    });
+
+    test('is true when flutter is a dev-only dependency', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dev_dependencies:\n'
+        '  flutter_test:\n'
+        '    sdk: flutter\n',
+      );
+      expect(isFlutterProject(root.path), isTrue);
+    });
+
+    test('is false for a pure-Dart pubspec with a trailing comment', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  some_package:\n'
+        '    sdk: dart # pinned\n',
+      );
+      expect(isFlutterProject(root.path), isFalse);
+    });
+
+    test('is false for a malformed pubspec instead of throwing', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: [unclosed\n');
+      expect(isFlutterProject(root.path), isFalse);
+    });
   });
 }
 
