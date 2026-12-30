@@ -953,4 +953,137 @@ void main() {
       expect(audit().map((v) => v.code), contains('ZFA000'));
     });
   });
+
+  // issue #2084 — the three rule bugs, failing-first on the unfixed tree.
+  group('issue #2084 — ZFA001/ZFA002 abstract false positive, ZFA006 nullable ZfaContext? / lookalike Result, ZFA007 multi-var + lifecycle getter', () {
+    // ZFA001/ZFA002: an ABSTRACT class under data/datasources or
+    // data/providers implementing a *Repository/*Service is an interface,
+    // not a concrete placement — it must not be flagged as concrete.
+    test('ZFA001: abstract class under data/datasources implementing *Repository is not flagged', () {
+      write(
+        'lib/src/data/datasources/product_repository_base.dart',
+        'abstract class ProductRepositoryBase implements ProductRepository {}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA001'), isEmpty);
+    });
+
+    test('ZFA002: abstract class under data/providers implementing *Service is not flagged', () {
+      write(
+        'lib/src/data/providers/service_base.dart',
+        'abstract class ServiceBase implements AnalyticsService {}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA002'), isEmpty);
+    });
+
+    // Negative control: the fix must not suppress CONCRETE placements.
+    test('ZFA001: still flags a CONCRETE datasource that does not end with DataSource', () {
+      write(
+        'lib/src/data/datasources/product_base.dart',
+        'class ProductBase implements ProductRepository {}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA001'), hasLength(1));
+    });
+
+    // extends/with inspection: a concrete class extending or mixing in a
+    // *Repository/*Service outside data/datasources or data/providers is
+    // still a misplaced implementation.
+    test('ZFA001: flags a concrete class that EXTENDS a *Repository outside data/datasources', () {
+      write(
+        'lib/src/data/repositories/extended_repo.dart',
+        'class ExtendedRepo extends ProductRepository {}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA001'), hasLength(1));
+    });
+
+    test('ZFA002: flags a concrete class that WITHes a *Service outside data/providers', () {
+      write(
+        'lib/src/data/services/mixed_service.dart',
+        'class MixedService with AnalyticsService {}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA002'), hasLength(1));
+    });
+
+    // ZFA006: a nullable ZfaContext? is not a trusted-boundary context — the
+    // `_typeString` '?' strip used to accept it.
+    test('ZFA006: flags a Repository method with a nullable ZfaContext? last parameter', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract class ProductRepository {\n'
+            '  Future<Result<Product, AppFailure>> get(\n'
+            '    String id,\n'
+            '    ZfaContext? ctx,\n'
+            '  );\n'
+            '}\n',
+      );
+      final violations = audit().where((v) => v.code == 'ZFA006');
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('ZfaContext'));
+    });
+
+    // ZFA006: a lookalike return type is not Result<...>. The substring
+    // match used to accept MyBadResult<T> and Future<MyBadResult<T>>.
+    test(
+      'ZFA006: flags a Repository method returning MyBadResult<T>, not Result',
+      () {
+        write(
+          'lib/src/domain/repositories/product_repository.dart',
+          'abstract class ProductRepository {\n'
+              '  MyBadResult<Product> fetch(String id, ZfaContext ctx);\n'
+              '}\n',
+        );
+        expect(audit().where((v) => v.code == 'ZFA006'), hasLength(1));
+      },
+    );
+
+    test('ZFA006: flags Future<MyBadResult<T>> — unwrapping async does not accept a lookalike', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract class ProductRepository {\n'
+            '  Future<MyBadResult<Product>> fetch(String id, ZfaContext ctx);\n'
+            '}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA006'), hasLength(1));
+    });
+
+    // ZFA007: a multi-variable declaration hides the lifecycle boolean
+    // behind the first name; a lifecycle getter is still banned; and a
+    // non-lifecycle getter must not false-positive.
+    test('ZFA007: flags the second variable of final bool ok = false, isLoading = false;', () {
+      write(
+        'lib/src/presentation/state/product_state.dart',
+        '@ZorphyState()\n'
+            'class ProductState {\n'
+            '  final bool ok = false, isLoading = false;\n'
+            '}\n',
+      );
+      final violations = audit().where((v) => v.code == 'ZFA007');
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('isLoading'));
+    });
+
+    test('ZFA007: flags a bool get isLoading lifecycle getter with the lifecycle message', () {
+      write(
+        'lib/src/presentation/state/product_state.dart',
+        '@ZorphyState()\n'
+            'class ProductState {\n'
+            '  bool get isLoading => true;\n'
+            '}\n',
+      );
+      final violations = audit().where((v) => v.code == 'ZFA007');
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('is a lifecycle boolean'));
+    });
+
+    test('ZFA007: does not false-positive on non-lifecycle state getters', () {
+      write(
+        'lib/src/presentation/state/product_state.dart',
+        '@ZorphyState()\n'
+            'class ProductState {\n'
+            '  int get count => 0;\n'
+            '  String get label => "";\n'
+            '}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA007'), isEmpty);
+    });
+  });
 }
