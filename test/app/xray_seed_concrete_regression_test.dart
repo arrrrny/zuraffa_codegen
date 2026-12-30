@@ -31,18 +31,22 @@ import '../support/zuraffa_core_gate.dart';
 /// zuraffa_core's key/polymorphic mixins live in its test support, not its
 /// public API.
 void main() {
-  test('generated xray seed path seeds a concrete entity with no base collapse', () async {
-    await _runGeneratedApp(
-      _concreteSeedTestSource,
-      why: 'the generated xray seed path did not seed a concrete entity concretely',
-    );
-  });
+  test(
+    'generated xray seed path seeds a concrete entity with no base collapse',
+    () async {
+      await _runGeneratedApp(
+        _concreteSeedTestSource,
+        why: 'the generated xray seed path did not seed a concrete entity concretely',
+      );
+    },
+  );
 
   test('generated xray query store orders a concrete descriptor by wire and '
       'rejects malformed filters/unknown pointers (#2142)', () async {
     await _runGeneratedApp(
       _concreteQueryTestSource,
-      why: 'the generated xray query store did not order by wire or reject '
+      why:
+          'the generated xray query store did not order by wire or reject '
           'malformed filters/unknown pointers on a concrete descriptor',
     );
   });
@@ -57,7 +61,9 @@ Future<void> _runGeneratedApp(String testSource, {required String why}) async {
     'zcg_xray_facade_',
   );
   addTearDown(() {
-    if (facadeWorkspace.existsSync()) facadeWorkspace.deleteSync(recursive: true);
+    if (facadeWorkspace.existsSync()) {
+      facadeWorkspace.deleteSync(recursive: true);
+    }
   });
 
   // 1. Generate a minimal app (which carries the xray seam) into the
@@ -116,14 +122,22 @@ Future<void> _runGeneratedApp(String testSource, {required String why}) async {
   if (pubCache != null && pubCache.isNotEmpty) {
     environment['PUB_CACHE'] = pubCache;
   }
-  _runStep(project, environment, ['pub', 'get'], why: 'the emitted app does not resolve');
+  _runStep(project, environment, [
+    'pub',
+    'get',
+  ], why: 'the emitted app does not resolve');
   _runStep(
     project,
     environment,
     ['analyze', '--fatal-infos'],
     why: 'the generated seam + fixture do not analyze against the resolved kernel',
   );
-  _runStep(project, environment, ['test', '-j', '2', 'test/generated_test.dart'], why: why);
+  _runStep(project, environment, [
+    'test',
+    '-j',
+    '2',
+    'test/generated_test.dart',
+  ], why: why);
 }
 
 void _runStep(
@@ -808,7 +822,7 @@ void main() {
 }
 ''';
 
-final String _concreteSeedTestSource = '${_generatedHeader}\n${_seedMain}';
+final String _concreteSeedTestSource = '$_generatedHeader\n$_seedMain';
 
 final String _concreteQueryTestSource =
-    '${_generatedHeader}\n${_enumDoubles}\n${_queryMain}';
+    '$_generatedHeader\n$_enumDoubles\n$_queryMain';

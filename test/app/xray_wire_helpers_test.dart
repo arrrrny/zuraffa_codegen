@@ -62,22 +62,25 @@ void main() {
     // `Field.getValue` (the concrete value), which throws the covariant-return
     // TypeError on a concrete descriptor and leaves enums unorderable. It must
     // order through the descriptor's WIRE values instead.
-    test('the emitted comparator orders by wire values, not the runtime getter', () {
-      final source = seam();
+    test(
+      'the emitted comparator orders by wire values, not the runtime getter',
+      () {
+        final source = seam();
 
-      expect(
-        source,
-        isNot(contains('field.getValue?.call')),
-        reason: '_compareRecords must not call the runtime Field.getValue',
-      );
-      expect(source, contains('descriptor.toWire(a)[field.name]'));
-      expect(source, contains('descriptor.toWire(b)[field.name]'));
-      expect(
-        source,
-        contains("code: 'xray.request.orderBy'"),
-        reason: 'an invalid orderBy must be a loud boundary failure',
-      );
-    });
+        expect(
+          source,
+          isNot(contains('field.getValue?.call')),
+          reason: '_compareRecords must not call the runtime Field.getValue',
+        );
+        expect(source, contains('descriptor.toWire(a)[field.name]'));
+        expect(source, contains('descriptor.toWire(b)[field.name]'));
+        expect(
+          source,
+          contains("code: 'xray.request.orderBy'"),
+          reason: 'an invalid orderBy must be a loud boundary failure',
+        );
+      },
+    );
 
     // Issue #2142: `filters.whereType<Map<String, Object?>>()` silently dropped
     // non-map entries, so `{"op":"and","filters":["bad"]}` vacuously matched
@@ -88,7 +91,8 @@ void main() {
       expect(
         source,
         isNot(contains('whereType<Map<String, Object?>>()')),
-        reason: '_matches must validate each and/or filter element, not drop it',
+        reason:
+            '_matches must validate each and/or filter element, not drop it',
       );
       expect(
         source,
