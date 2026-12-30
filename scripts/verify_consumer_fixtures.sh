@@ -219,6 +219,14 @@ EOF
     exit 1
   fi
 
+  step "pub get: $fixture"
+  # Before make: the emitter drops the redundant `zorphy_annotation` import
+  # only when the consumer's locked zuraffa_core version is readable
+  # (kernelReexportsZorphyAnnotation), which needs pubspec.lock — so the lock
+  # must exist before the first make or every generated file carries the
+  # redundant import and analyze --fatal-infos fails on it (#2021).
+  (cd "$consumer" && bounded dart pub get)
+
   step "make: $fixture (full feature/module/state/UI slices)"
   # --only: the fixture chain declares its whole slice explicitly; capability
   # closure would synthesize a use case from the target alone, which cannot
@@ -241,9 +249,6 @@ EOF
       exit 1
     fi
   done <"$FIXTURE_ROOT/$fixture/expected.txt"
-
-  step "pub get: $fixture"
-  (cd "$consumer" && bounded dart pub get)
 
   step "build_runner: $fixture (zorphy parts)"
   (cd "$consumer" && bounded dart run build_runner build)
