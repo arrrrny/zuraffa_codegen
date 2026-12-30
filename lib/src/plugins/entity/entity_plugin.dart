@@ -303,7 +303,9 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           ],
         )
         ..directives.add(
-          Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
+          Directive.part(
+            '${p.posix.basenameWithoutExtension(path.replaceAll(r'\', '/'))}.zorphy.dart',
+          ),
         )
         ..body.addAll(classes),
     );
@@ -348,7 +350,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     final target = p.posix.normalize(
       p.posix.join(p.posix.dirname(libraryPath), uri),
     );
-    if (!p.isWithin('lib', target)) return forms;
+    if (!p.posix.isWithin('lib', target.replaceAll(r'\', '/'))) return forms;
     forms.add(_packageUriOf(target, packageName));
     return forms;
   }
@@ -358,7 +360,8 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// A consumer package is imported by its package URI; without one (a bare
   /// plugin test, no pubspec) the relative path keeps the output analyzable.
   static String _importUri(String target, String from, String? packageName) =>
-      packageName != null && p.isWithin('lib', target)
+      packageName != null &&
+          p.posix.isWithin('lib', target.replaceAll(r'\', '/'))
       ? _packageUriOf(target, packageName)
       : p.posix.relative(target, from: p.posix.dirname(from));
 
@@ -366,7 +369,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// `package:shop_app/src/domain/entities/navigation_state/...`.
   static String _packageUriOf(String path, String packageName) =>
       'package:$packageName/'
-      '${p.posix.joinAll(p.split(p.relative(path, from: 'lib')))}';
+      '${p.posix.relative(path.replaceAll(r'\', '/'), from: 'lib')}';
 
   /// Every type name the fields of [group] reference.
   ///
