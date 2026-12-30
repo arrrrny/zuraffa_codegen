@@ -89,7 +89,7 @@ void main() {
     });
 
     test('both consumer shapes are fixtures of the gate', () {
-      for (final name in ['ui', 'agent']) {
+      for (final name in ['ui', 'agent', 'durable_sqlite']) {
         expect(
           file('scripts/consumer_fixtures/$name/chain.yaml'),
           isFile,
@@ -103,6 +103,43 @@ void main() {
           reason: 'the $name chain needs its artifact guard',
         );
       }
+    });
+
+    test('the durable fixture pins the durable use case and sqlite persistence', () {
+      final chain = file('scripts/consumer_fixtures/durable_sqlite/chain.yaml');
+      expect(
+        chain,
+        isFile,
+        reason:
+            'the durable_sqlite consumer shape is part of the mandatory gate',
+      );
+      final steps = _steps(chain);
+      final tokens = steps.map(_token).toList();
+
+      // The durable use case is a @ZfaDurableTask declaration in the fixture's
+      // minimal lib/src, emitted by the tree-scanning dda.durable step.
+      expect(
+        tokens.any((token) => token == 'dda.durable'),
+        isTrue,
+        reason: 'durable_sqlite chain must emit the durable use case via dda.durable',
+      );
+
+      // The sqlite persistence half: a typed sqlite data source per entity.
+      expect(
+        tokens.any((token) => token.startsWith('sqlite:')),
+        isTrue,
+        reason: 'durable_sqlite chain must pin sqlite persistence via a sqlite: step',
+      );
+
+      // dda.durable scans the source tree and takes no --spec/target, so the
+      // step must carry neither: its token is exactly `dda.durable` (no target)
+      // and its spec is empty.
+      final durableEntry = _stepEntry(steps, 'dda.durable');
+      expect(
+        durableEntry.containsKey('spec'),
+        isFalse,
+        reason: 'dda.durable takes no --spec',
+      );
     });
 
     test('each chain exercises the slice its consumer shape declares', () {
@@ -228,6 +265,16 @@ Map<String, Object?> _specOf(List<Object?> steps, String prefix) {
     }
   }
   fail('no step starting with `$prefix`');
+}
+
+/// The raw step entry whose token is exactly [token], or fails.
+Map<String, Object?> _stepEntry(List<Object?> steps, String token) {
+  for (final step in steps) {
+    if (_token(step) == token) {
+      return Map<String, Object?>.from(step as Map);
+    }
+  }
+  fail('no step named `$token`');
 }
 
 /// Every `run:` command in a workflow file.
