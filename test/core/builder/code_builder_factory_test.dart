@@ -361,10 +361,14 @@ void main() {
             'prefix, otherwise the emitted library is ambiguous_import',
       );
       // Exactly one Foo stays bare; the colliding copy is aliased.
+      // Negative lookbehind: a bare occurrence must not be preceded by a word
+      // char or a dot, so an aliased copy (`_i1.Foo`) does not satisfy it.
+      // Without the anchor a total over-prefix (every URI aliased) still
+      // passes: `\bFoo\b` matches the `Foo` inside `_i1.Foo`.
       expect(
-        out,
-        matches(RegExp(r'\bFoo\b')),
-        reason: 'one Foo stays unprefixed',
+        RegExp(r'(?<![\w.])Foo\b').allMatches(out),
+        hasLength(1),
+        reason: 'exactly one Foo stays unprefixed',
       );
     });
 
