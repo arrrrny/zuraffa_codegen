@@ -384,7 +384,7 @@ final class FederatedPluginAudit {
   /// (`jobs.*.uses` for reusable callers and `jobs.*.steps[].uses` for
   /// actions). Comments are absent from the AST, so a commented-out `uses:`
   /// never counts (#2086).
-  static List<String> _usesRefs(dynamic node) {
+  static List<String> _usesRefs(Object? node) {
     final refs = <String>[];
     if (node is YamlMap) {
       for (final entry in node.entries) {
@@ -405,7 +405,7 @@ final class FederatedPluginAudit {
   /// Whether the parsed workflow [node] sets `mode: diff` anywhere — the
   /// mutation gate's diff-mode switch, read from the AST so a commented-out
   /// `# mode: diff` does not satisfy it (#2086).
-  static bool _hasModeDiff(dynamic node) {
+  static bool _hasModeDiff(Object? node) {
     if (node is YamlMap) {
       for (final entry in node.entries) {
         final value = entry.value;
@@ -470,121 +470,4 @@ final class FederatedPluginAudit {
   /// A platform contract port (`ZfaPlatformPort`, `ZuraffaAgentPlatformPort`):
   /// the v8 kernel shape no unrelated SDK type uses.
   static final RegExp _platformPort = RegExp(r'\b[A-Z]\w*PlatformPort\b');
-
-  /// [source] with comments removed, and string literals blanked unless
-  /// [keepStrings] is set. Contract checks read code, never prose: a comment
-  /// or a message naming `PlatformException` must not count as naming the
-  /// platform contract.
-  static String _code(String source, {bool keepStrings = false}) {
-    final chunks = <String>[];
-    var index = 0;
-    while (index < source.length) {
-      final char = source[index];
-      if (char == '/' && source.startsWith('//', index)) {
-        final end = source.indexOf('\n', index);
-        index = end < 0 ? source.length : end;
-        continue;
-      }
-      if (char == '/' && source.startsWith('/*', index)) {
-        final end = source.indexOf('*/', index + 2);
-        index = end < 0 ? source.length : end + 2;
-        chunks.add(' ');
-        continue;
-      }
-      if (char == "'" || char == '"') {
-        final start = index;
-        final raw = index > 0 && source[index - 1] == 'r';
-        final triple = source.startsWith(char + char + char, index);
-        final delimiter = triple ? char + char + char : char;
-        var cursor = index + delimiter.length;
-        while (cursor < source.length) {
-          if (!raw && source[cursor] == r'\') {
-            cursor += 2;
-            continue;
-          }
-          if (source.startsWith(delimiter, cursor)) {
-            cursor += delimiter.length;
-            break;
-          }
-          cursor++;
-        }
-        index = cursor > source.length ? source.length : cursor;
-        chunks.add(keepStrings ? source.substring(start, index) : ' ');
-        continue;
-      }
-      chunks.add(char);
-      index++;
-    }
-    return chunks.join();
-  }
-
-  /// Whether [constraint] allows any version of major [major]: a pin on the
-  /// major line (`^7.1.0`, `7.1.0`, `>=7.0.0`) or a range reaching it
-  /// (`>=6.0.0 <8.0.0`). Open ends and unions recurse on their parts;
-  /// unparseable constraints are not version pins.
-  static bool _pinsMajor(String constraint, int major) {
-    final trimmed = constraint.trim();
-    if (trimmed.isEmpty) return false;
-    try {
-      return _allowsMajor(VersionConstraint.parse(trimmed), major);
-    } on FormatException {
-      return false;
-    }
-  }
-
-  /// Whether the parsed [constraint] includes a version whose major is
-  /// [major], walking ranges and unions so a caret above the line's first
-  /// version (`^7.1.0`) and a spanning range (`>=6.0.0 <8.0.0`) are both
-  /// caught, while an exclusive bound on the line (`<8.0.0` for v8) is not.
-  static bool _allowsMajor(VersionConstraint constraint, int major) {
-    if (constraint.isAny) return true;
-    if (constraint is VersionUnion) {
-      return constraint.ranges.any((range) => _allowsMajor(range, major));
-    }
-    if (constraint is! VersionRange) return false; // empty: allows nothing
-    final min = constraint.min;
-    final max = constraint.max;
-    if (min != null && min.major == major) return true;
-    if (max != null && max.major == major && constraint.includeMax) return true;
-    if (min != null && min.major > major) return false; // starts above the line
-    if (max != null && max.major < major) return false; // ends below the line
-    if (min == null || max == null) {
-      if (max != null && max.major == major && !constraint.includeMax) {
-        return min != null && (min.major < major || min < max);
-      }
-      return true; // an open end reaches the line
-    }
-    return min.major < major && max.major > major; // bounded span across it
-  }
-
-  /// The platform token in [member] (`share_android` → `android`), or `null`
-  /// when [member] is not an implementation of [plugin].
-  static String? _platformOf(String plugin, String member) {
-    final prefix = '${plugin}_';
-    if (!member.startsWith(prefix)) return null;
-    final suffix = member.substring(prefix.length);
-    return FederatedPlatform.values.any(
-          (platform) => platform.wireName == suffix,
-        )
-        ? suffix
-        : null;
-  }
-
-  /// Every Dart source under [directory], sorted, as raw text. Bounded to the
-  /// package's own `lib/` tree.
-  static List<String> _dartSources(String directory) {
-    final dir = Directory(directory);
-    if (!dir.existsSync()) return const [];
-    final files =
-        dir
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where((file) => file.path.endsWith('.dart'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
-    return [for (final file in files) file.readAsStringSync()];
-  }
-
-  static String _relative(String root, String path) =>
-      p.relative(path, from: root).replaceAll(r'\', '/');
 }
