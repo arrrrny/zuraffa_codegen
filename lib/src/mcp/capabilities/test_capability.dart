@@ -18,8 +18,10 @@ library;
 import 'package:meta/meta.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_output_writer.dart';
 import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
@@ -121,7 +123,22 @@ final class TestCapability implements McpCapability {
     final resolved = root is String && root.trim().isNotEmpty
         ? root.trim()
         : repoRoot;
-    final unpaired = findUnpairedSources(resolved, const ['lib/src']);
+    // Confine the effective root to the configured repoRoot: an argument that
+    // escapes it is refused with a structured error, so the pairing walk never
+    // leaves the configured root.
+    final String confinedRoot;
+    try {
+      confinedRoot = resolveConfinedDirectory(resolved, baseDir: repoRoot);
+    } on ZfaMisuseError catch (error) {
+      return {
+        'capability': 'mutation',
+        'isError': true,
+        'code': 'path_outside_repo_root',
+        'message': error.message,
+        'fixHint': error.fixHint,
+      };
+    }
+    final unpaired = findUnpairedSources(confinedRoot, const ['lib/src']);
     return {
       'capability': 'mutation',
       'pairingOk': unpaired.isEmpty,

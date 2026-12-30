@@ -56,6 +56,7 @@ import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/test_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/xray_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_durable_tools.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_output_writer.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_spec_parsers.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_tool_descriptors.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_tool_support.dart';

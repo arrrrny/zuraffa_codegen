@@ -37,25 +37,37 @@ extension _ZfaMcpServerCatalog on ZfaMcpServer {
           McpSpecParsers.makeStep(McpToolArguments.mapOf(raw)),
       ];
       final root = arguments['root'];
+      final rawRoot = root is String && root.isNotEmpty ? root : '.';
+      // Confine the make root to the server's working directory: a `root`
+      // that escapes it is refused instead of running the chain outside it.
+      final confinedRoot = resolveConfinedDirectory(
+        rawRoot,
+        baseDir: _workingDirectory.path,
+      );
       outcome = await runMake(
         steps: steps,
-        root: root is String && root.isNotEmpty ? root : '.',
+        root: confinedRoot,
         withDeps: arguments['withDeps'] != false,
         check: arguments['check'] == true,
         dryRun: arguments['dryRun'] == true,
       );
+    } on ZfaMisuseError catch (error) {
+      return JsonRpcEnvelope.result(id, McpToolResult.error(error.toString()));
     } on Object catch (error) {
       return JsonRpcEnvelope.result(
         id,
         McpToolResult.error('invalid arguments: $error'),
       );
     }
-    return JsonRpcEnvelope.result(
-      id,
-      McpToolResult.json(
-        makeOutcomeJson(outcome, check: arguments['check'] == true),
-      ),
-    );
+    // A make that exits non-zero is an error result, but the JSON payload is
+    // kept so the agent still reads the steps/findings and the --> fix: hint.
+    final payload = makeOutcomeJson(outcome, check: arguments['check'] == true);
+    return JsonRpcEnvelope.result(id, {
+      'content': [
+        {'type': 'text', 'text': payload},
+      ],
+      'isError': outcome.exitCode != 0,
+    });
   }
 
   /// Answers `xray_query_store`: the live records the app's store returns.
