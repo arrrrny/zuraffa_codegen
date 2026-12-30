@@ -279,14 +279,14 @@ void main() {
     });
 
     test('the published Zuraffa mutation stack is emitted together', () {
-      expect(zuraffaCiConstraint, '^1.5.1');
-      expect(zuraffaMutationGateConstraint, '^0.18.1');
-      expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.1');
+      expect(zuraffaCiConstraint, '^1.5.14');
+      expect(zuraffaMutationGateConstraint, '^0.20.2');
+      expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.11');
       expect(ciDevDependencies, isNot(contains('mutation_test')));
-      expect(zuraffaCiWorkflowRef, '87cb3550371cf4a9d024547ab0758878c99d04cd');
+      expect(zuraffaCiWorkflowRef, '63a86d3882e3a3d6309dbdf4a6b19d2bb4d176fa');
       expect(
         zuraffaMutationGateWorkflowRef,
-        '4a706ea5560237f435ab0aa340100c9084992635',
+        'ec1004c49b22f56a1a3a81a3f8cc1f3e53e8e005',
       );
     });
   });
@@ -295,8 +295,7 @@ void main() {
     /// The constraint pubspec.yaml declares for [key], or a test failure.
     String pubspecConstraint(String key) {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      final pattern =
-          r'^\s*' + RegExp.escape(key) + r':\s*(\S+)\s*$';
+      final pattern = r'^\s*' + RegExp.escape(key) + r':\s*(\S+)\s*$';
       final match = RegExp(pattern, multiLine: true).firstMatch(pubspec);
       expect(match, isNotNull, reason: 'pubspec.yaml declares no $key');
       return match!.group(1)!;
@@ -338,19 +337,29 @@ void main() {
       }
     });
 
-    test('the federated workspace interpolates the constraints, not literals',
-        () {
-      final root = FederatedWorkspaceEmitter(
-        spec: const FederatedPluginSpec(name: 'share'),
-      ).rootPubspec().content!;
-      expect(root, contains('zuraffa_mutation_test: $mutationTestConstraint'));
-      expect(root, contains('zuraffa_ci: $zuraffaCiConstraint'));
-      expect(
-        root,
-        contains('zuraffa_mutation_gate: $zuraffaMutationGateConstraint'),
-      );
-      expect(root, isNot(contains('zuraffa_mutation_test: ^2.0.1')));
-      expect(root, isNot(contains('zuraffa_ci: ^1.5.1')));
-    });
+    test(
+      'the federated workspace interpolates the constraints, not literals',
+      () {
+        final root = FederatedWorkspaceEmitter(
+          spec: const FederatedPluginSpec(name: 'share'),
+        ).rootPubspec().content!;
+        final deps = (loadYaml(root) as Map)['dev_dependencies'] as Map;
+        expect(
+          deps['zuraffa_mutation_test'],
+          mutationTestConstraint,
+          reason: 'root pubspec must interpolate mutationTestConstraint',
+        );
+        expect(
+          deps['zuraffa_ci'],
+          zuraffaCiConstraint,
+          reason: 'root pubspec must interpolate zuraffaCiConstraint',
+        );
+        expect(
+          deps['zuraffa_mutation_gate'],
+          zuraffaMutationGateConstraint,
+          reason: 'root pubspec must interpolate zuraffaMutationGateConstraint',
+        );
+      },
+    );
   });
 }
