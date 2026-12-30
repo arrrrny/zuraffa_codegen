@@ -291,7 +291,14 @@ final class User implements ZorphyEntityBase<String> {
 
   final String id;
 
-  static User fromWire(Object? raw) => User((raw as Map)['id'] as String);
+  // Real Zorphy v3 signature: `fromWire` answers a `ZorphyBoundaryResult`, not
+  // the entity. The pre-fix emitter returned that result raw and did not
+  // compile against this fake (issue #2152); the fake mirrors the generated
+  // signature so the compile gate sees the real boundary shape.
+  static ZorphyBoundaryResult<User> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => BoundaryOk(User(raw['id']! as String));
 
   // `zorphy_annotation` 3.7.0 narrowed `ZorphyPolymorphicBase.toWire` to carry
   // the recursion policy across a generic hop, and made it return the wire map
@@ -302,21 +309,25 @@ final class User implements ZorphyEntityBase<String> {
 }
 
 final class RemoteBackend {
-  Future<Object?> read(String path) async => null;
+  Future<Map<String, Object?>> read(String path) async => {'id': 'u1'};
 
-  Future<List<Object?>> query(ZfaQuery<User> query) async => const [];
+  Future<List<Map<String, Object?>>> query(ZfaQuery<User> query) async =>
+      const [];
 
-  Stream<List<Object?>> watch(ZfaQuery<User> query) => const Stream.empty();
+  Stream<List<Map<String, Object?>>> watch(ZfaQuery<User> query) =>
+      const Stream.empty();
 
-  Future<Object?> write(Object? wire) async => wire;
+  Future<Map<String, Object?>> write(Object? wire) async => {'id': 'u1'};
 
-  Future<Object?> patch(String id, ZorphyPatch<User> delta) async => null;
+  Future<Map<String, Object?>> patch(String id, ZorphyPatch<User> delta) async =>
+      {'id': id};
 
-  Future<Object?> compareAndSet(
+  Future<Map<String, Object?>> compareAndSet(
     String id,
     bool Function(User? current) predicate,
     User Function(User? current) next,
-  ) async => null;
+  ) async =>
+      {'id': id};
 
   Future<void> delete(String id) async {}
 
@@ -326,6 +337,7 @@ final class RemoteBackend {
       File('${temp.path}/lib/user_repository.dart')
           .writeAsStringSync("import 'support.dart';\n\n$contract");
       File('${temp.path}/lib/remote_user_data_source.dart').writeAsStringSync(
+        "import 'package:zuraffa_core/zuraffa_core.dart';\n"
         "import 'support.dart';\nimport 'user_repository.dart';\n\n"
         '$dataSource',
       );
