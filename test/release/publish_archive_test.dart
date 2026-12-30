@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 /// `.pubignore` exists (dart.dev/tools/pub/publishing). Until dev.16 this repo
 /// committed `pubspec_overrides.yaml` (a git pin for the mutation gate) and the
 /// rules existed to keep it out of the archive; the gate now comes from pub.dev,
-/// so the file is gone and the rules only have to exclude scratch output.
+/// so the file is gone and the rules exclude scratch output plus the internal
+/// dev/CI artifacts that must not ship (issue #2196).
 ///
 /// Git is the semantics engine here: `.pubignore` uses exactly the
 /// `.gitignore` format, so the rules are evaluated by `git check-ignore` in a
@@ -81,19 +82,21 @@ void main() {
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty && !line.startsWith('#'))
         .toSet();
-    // Exact equality, not containsAll: an EXTRA rule in .pubignore silently
-    // drops files from the published archive while a one-way check stays
-    // green. Compare the effective rules (comments and blanks stripped).
+    // .pubignore may carry EXTRA rules that .gitignore does not: the internal
+    // dev/CI artifacts issue #2196 excludes from the archive are git-tracked
+    // (so .gitignore must NOT ignore them) but must not ship. What must hold
+    // is one-way — .pubignore contains every .gitignore rule. Compare the
+    // effective rules (comments and blanks stripped).
     final pubRules = rules
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty && !line.startsWith('#'))
         .toSet();
     expect(
-      pubRules,
-      gitRules,
+      pubRules.containsAll(gitRules),
+      isTrue,
       reason:
-          'keep .pubignore in sync with .gitignore (minus the override '
-          'negation): an extra exclusion would strip files from the archive',
+          'keep every .gitignore rule in .pubignore: taking over the selection '
+          'must not re-include something git ignores',
     );
     // Scratch and build output stay out of the archive…
     for (final path in [
@@ -104,6 +107,22 @@ void main() {
       'mutation-out/lib/x.dart',
       'mutation-ratchet-survivors.md',
       'stray.lock',
+      // Internal dev/CI artifacts (issue #2196): git-tracked, so .gitignore
+      // must not ignore them — only .pubignore excludes them from the archive.
+      'test/release/publish_archive_test.dart',
+      'testing_emit_fixtures/generated_suite.dart',
+      'scripts/build.sh',
+      'specs/001-forklift/spec.md',
+      'tool/gen_core_di.dart',
+      'mutation-weights.txt',
+      'mutation-scope.xml',
+      'mutation-scope-exempt.txt',
+      'AGENTS.md',
+      'EXAMPLE_PLAN.md',
+      'PUBLISH.md',
+      'api.txt',
+      'coverage-floor.txt',
+      'dart_test.yaml',
     ]) {
       expect(
         ignoredBy(rules, path),
@@ -111,13 +130,21 @@ void main() {
         reason: '$path must stay excluded from the archive',
       );
     }
-    // …while the re-inclusions the repo relies on survive.
+    // …while the re-inclusions the repo relies on survive: the release
+    // manifest, published entrypoints and docs.
     for (final path in [
       'pubspec.lock',
       'example/pubspec.lock',
       'mutation-out/shard-scope.xml',
       'lib/src/version.dart',
       'pubspec.yaml',
+      'bin/zfa.dart',
+      'build.yaml',
+      'README.md',
+      'CHANGELOG.md',
+      'LICENSE',
+      'LICENSES/file_testing.txt',
+      'example/pubspec.yaml',
     ]) {
       expect(
         ignoredBy(rules, path),
