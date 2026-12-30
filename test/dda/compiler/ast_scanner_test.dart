@@ -372,7 +372,10 @@ class X {}
           .annotation('ZfaDurableTask')!
           .arguments;
 
-      expect(arguments['phaseWrapper'], const DecoratorIdentifier('trackPhase'));
+      expect(
+        arguments['phaseWrapper'],
+        const DecoratorIdentifier('trackPhase'),
+      );
     });
 
     test('decodes a unary negative numeric literal', () {
@@ -405,15 +408,17 @@ class X {}
       expect(arguments['concurrency'], 2);
     });
 
-    test('refuses two positional arguments instead of letting the last win',
-        () {
-      const source = '''
+    test(
+      'refuses two positional arguments instead of letting the last win',
+      () {
+        const source = '''
 @ZfaDurableTask('first', 'second')
 class X {}
 ''';
 
-      expect(() => scanner.scan(source), throwsA(isA<ZfaMisuseError>()));
-    });
+        expect(() => scanner.scan(source), throwsA(isA<ZfaMisuseError>()));
+      },
+    );
 
     test('keeps a single positional argument (negative control)', () {
       const source = '''

@@ -141,11 +141,43 @@ bool _partialFailures(Object? value, String phase) {
   return value;
 }
 
-DecoratorSymbol? _symbol(Object? value) =>
-    value is DecoratorSymbol ? value : null;
+/// The single method a `compensate` / `compensatePending` argument names,
+/// or null when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a [DecoratorSymbol] is a
+/// declared compensation the generator cannot honour, so it throws rather
+/// than being dropped silently (which would emit the phase without its
+/// compensation).
+DecoratorSymbol? _symbol(Object? value) {
+  if (value == null) return null;
+  if (value is DecoratorSymbol) return value;
+  throw _notASymbol(value, 'compensate or compensatePending');
+}
 
-List<DecoratorSymbol> _symbols(Object? value) => <DecoratorSymbol>[
-  if (value is List)
-    for (final element in value)
-      if (element is DecoratorSymbol) element,
-];
+/// The child-map method symbols a `children` argument lists, or an empty
+/// list when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a list of [DecoratorSymbol]
+/// (a bare value, or a list holding a non-symbol element) would otherwise be
+/// filtered out silently and the phase treated as a non-fan-out.
+List<DecoratorSymbol> _symbols(Object? value) {
+  if (value == null) return const <DecoratorSymbol>[];
+  if (value is! List) throw _notASymbol(value, 'children');
+  final symbols = <DecoratorSymbol>[];
+  for (final element in value) {
+    if (element is DecoratorSymbol) {
+      symbols.add(element);
+    } else {
+      throw _notASymbol(element, 'children');
+    }
+  }
+  return symbols;
+}
+
+ZfaMisuseError _notASymbol(Object? value, String argument) => ZfaMisuseError(
+  'a durable phase declares $argument: $value, which is not a method '
+  'symbol (pass `#methodName`)',
+  fixHint:
+      'pass `#methodName` naming a method on the annotated class, or '
+      'drop the argument',
+);

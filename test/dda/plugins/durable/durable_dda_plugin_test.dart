@@ -448,9 +448,10 @@ class StrUndo {
       expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
     });
 
-    test('rejects a children list with a non-symbol element (silent filter today)',
-        () {
-      const source = '''
+    test(
+      'rejects a children list with a non-symbol element (silent filter today)',
+      () {
+        const source = '''
 @ZfaDurableTask(name: 'BadFan', identity: [#id])
 class BadFan {
   @ZfaPhase(name: 'fanOut', children: [#childTasks, 'oops'])
@@ -466,8 +467,9 @@ class BadFan {
 }
 ''';
 
-      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
-    });
+        expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+      },
+    );
 
     test('rejects a negative concurrency instead of bypassing the guard', () {
       const source = '''

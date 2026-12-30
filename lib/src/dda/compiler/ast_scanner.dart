@@ -8,8 +8,10 @@
 library;
 
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
 /// Scans Dart source for the DDA decorators.
@@ -128,7 +130,7 @@ class AstScanner {
   List<DecoratorAnnotation> _decoratorsOf(List<Annotation> metadata) {
     final result = <DecoratorAnnotation>[];
     for (final annotation in metadata) {
-      final name = annotation.name.name;
+      final name = _annotationName(annotation);
       if (!annotations.contains(name)) continue;
       result.add(
         DecoratorAnnotation(name: name, arguments: _argumentsOf(annotation)),
@@ -137,17 +139,35 @@ class AstScanner {
     return result;
   }
 
+  /// The annotation's simple name with any import prefix stripped, so
+  /// `@zfa.ZfaDurableTask` is recognised as `ZfaDurableTask`. A prefixed
+  /// annotation's `name` reads back as the full `zfa.ZfaDurableTask`, which
+  /// would never match the bare annotation set and silently drops the class.
+  String _annotationName(Annotation annotation) {
+    final name = annotation.name;
+    return name is PrefixedIdentifier ? name.identifier.name : name.name;
+  }
+
   Map<String, Object?> _argumentsOf(Annotation annotation) =>
       _argumentsFrom(annotation.arguments?.arguments);
 
   Map<String, Object?> _argumentsFrom(List<Argument>? arguments) {
     if (arguments == null) return const <String, Object?>{};
     final result = <String, Object?>{};
+    var hasPositional = false;
     for (final argument in arguments) {
-      final value = _literalValue(argument.argumentExpression);
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
+        if (hasPositional) {
+          throw ZfaMisuseError(
+            'a decorator carries two positional arguments; pass every '
+            'argument by name instead',
+            fixHint: 'write the second argument as `name: value`',
+          );
+        }
+        hasPositional = true;
         result[DecoratorAnnotation.positionalKey] = value;
       }
     }
@@ -222,15 +242,47 @@ class AstScanner {
     _ => null,
   };
 
+  /// The value of a top-level argument expression: a plain literal, a bare
+  /// identifier ([DecoratorIdentifier]) or a unary-signed numeric literal
+  /// (`-1`, `+2`), in addition to the invocation shapes [_literalValue]
+  /// already decodes.
+  ///
+  /// A list element is never decoded here — [_listValue] stays all-or-nothing
+  /// strict, so `[#kept, someConst]` is still null, not a partial list.
+  Object? _argumentValue(Expression expression) => switch (expression) {
+    SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
+    PrefixExpression(operator: final operator, operand: final operand) =>
+      _signedNumeric(operator, operand),
+    _ => _literalValue(expression),
+  };
+
+  /// The magnitude of a unary-signed numeric literal, negated for `-` and
+  /// kept for `+`; null for any other operand or operator, so the caller
+  /// fails closed to "not a literal" instead of guessing.
+  Object? _signedNumeric(Token operator, Expression operand) {
+    final inner = switch (operand) {
+      ParenthesizedExpression(expression: final parenthesized) => parenthesized,
+      final expression => expression,
+    };
+    final num? magnitude = switch (inner) {
+      IntegerLiteral(value: final value) => value,
+      DoubleLiteral(value: final value) => value,
+      _ => null,
+    };
+    if (magnitude == null) return null;
+    return switch (operator.type) {
+      TokenType.MINUS => -magnitude,
+      TokenType.PLUS => magnitude,
+      _ => null,
+    };
+  }
+
   /// The arguments of a constructor invocation, decoded like an annotation's
   /// plus the bare identifier a policy references (`backoff: retryBackoff`).
   Map<String, Object?> _invocationArguments(List<Argument> arguments) {
     final result = <String, Object?>{};
     for (final argument in arguments) {
-      final value = switch (argument.argumentExpression) {
-        SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
-        final expression => _literalValue(expression),
-      };
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
@@ -303,7 +355,7 @@ class AstScanner {
     final fields = <DecoratorField>[];
     for (final member in declaration.body.members) {
       if (member is! FieldDeclaration) continue;
-      final type = member.fields.type?.toSource() ?? 'dynamic';
+      final type = member.fields.type?.toSource() ?? '';
       for (final variable in member.fields.variables) {
         fields.add(DecoratorField(name: variable.name.lexeme, type: type));
       }
