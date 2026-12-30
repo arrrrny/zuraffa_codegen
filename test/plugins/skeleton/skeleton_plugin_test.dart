@@ -71,5 +71,16 @@ void main() {
       expect(classNameOf('api-feature'), 'ApiFeatureSkeleton');
       expect(classNameOf('feature'), 'FeatureSkeleton');
     });
+
+    test('escapes a dollar sign and a backslash in a bone entry (issue #2149)', () {
+      // literalString(raw: false) left `$` and `\` unescaped in the bones
+      // list, so a bone path carrying either interpolated or mis-escaped.
+      const tricky = 'b' + r'$one\two'; // b$one\two
+      final source = SkeletonPlugin(
+        skeleton: const SkeletonSpec(name: 'feature', bones: [tricky]),
+      ).emit();
+      expect(source, contains(r"'b\$one\\two'"));
+      expect(parseString(content: source).errors, isEmpty);
+    });
   });
 }

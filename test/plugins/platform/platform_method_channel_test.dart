@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/emitter_support.dart';
 import 'package:zuraffa_codegen/src/plugins/platform/platform_method_channel.dart';
@@ -150,5 +151,25 @@ void main() {
     );
     expect(operation.content, _expectedMethodChannel);
     expectNoUntypedCatch(operation.content!, subject: operation.path);
+  });
+
+  test('escapes a dollar sign and a backslash in the channel name (issue #2149)', () {
+    // literalString(raw: false) left `$` and `\` unescaped in the emitted
+    // `const MethodChannel(...)`, so a channel carrying either interpolated or
+    // mis-escaped. The golden above stays byte-identical for a safe channel;
+    // this pins the escaping for a dynamic one.
+    final operation = generatedFile(
+      path: 'lib/src/platform/tricky_platform.dart',
+      spec: methodChannelPlatformLibrary(
+        pascal: 'Tricky',
+        stem: 'tricky',
+        lifecycleType: 'TrickyLifecycleState',
+        desktopLifecycle: 'TrickyDesktopLifecycle',
+        desktopBridge: 'TrickyDesktopBridge',
+        channel: 'ch' + r'$nel\x', // ch$nel\x
+      ),
+    );
+    expect(operation.content, contains(r"'ch\$nel\\x'"));
+    expect(parseString(content: operation.content!).errors, isEmpty);
   });
 }

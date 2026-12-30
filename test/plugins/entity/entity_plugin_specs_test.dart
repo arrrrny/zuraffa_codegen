@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
@@ -75,6 +76,25 @@ void main() {
       expect(content, contains('@Zorphy'));
       expect(content, contains('String get id;'));
       expect(content, contains('int get total;'));
+    });
+
+    test('escapes a dollar sign and a backslash in a mock preset (issue #2149)', () async {
+      // literalString(raw: false) on the preset (line 111) left `$` and `\`
+      // unescaped in the emitted @ZorphyMock(preset: ...). The preset is a seed
+      // NAME string, not a symbol, so it must be escaped.
+      const preset = 'pr' + r'$ef\x'; // pr$ef\x
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Profile',
+            fields: const [PatternField(name: 'handle', type: 'String')],
+            mockSeeds: const {'handle': MockSeed(preset: preset)},
+          ),
+        ],
+      );
+      final content = (await plugin.plan(_context())).operations.first.content!;
+      expect(content, contains(r"'pr\$ef\\x'"));
+      expect(parseString(content: content).errors, isEmpty);
     });
   });
 }

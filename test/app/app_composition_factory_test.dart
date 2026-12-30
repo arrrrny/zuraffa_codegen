@@ -665,5 +665,43 @@ void main() {
         isEmpty,
       );
     });
+
+    test('escapes a carriage return in a route (issue #2149)', () {
+      // The private _dartString (ground truth 414-421) was missing `\r`, so a
+      // route path carrying CR emitted a bare CR. The shared helper must
+      // escape it; the existing `$`/`\`/`\n` route tests stay as negative
+      // controls for the safe subset.
+      final barrel = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.inMemory,
+          capabilities: const [],
+          syncTransport: 'none',
+          cachePolicy: 'none',
+          tasks: const [],
+          routes: const [AppRouteSpec(name: 'Cr', path: '/a\rb')],
+          plugins: const [],
+        ),
+      )['lib/src/app/demo_app.dart']!;
+      expect(barrel, contains(r"ZfaRoute(path: '/a\rb', name: 'Cr')"));
+    });
+
+    test('escapes a dollar sign in the sync transport (issue #2149)', () {
+      // literalString(raw: false) on the transport (line 225) left `$`
+      // unescaped in the emitted `const String appSyncTransport`.
+      final barrel = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.inMemory,
+          capabilities: const [],
+          syncTransport: 'http' + r'$x', // http$x
+          cachePolicy: 'none',
+          tasks: const [],
+          routes: const [],
+          plugins: const [],
+        ),
+      )['lib/src/app/demo_app.dart']!;
+      expect(barrel, contains(r"const String appSyncTransport = 'http\$x';"));
+    });
   });
 }
