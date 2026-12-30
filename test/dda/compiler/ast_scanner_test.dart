@@ -520,8 +520,10 @@ enum E { a }
 class Repo {}
 ''';
 
-        final annotation =
-            scanner.scan(source).single.annotation('Repository')!;
+        final annotation = scanner
+            .scan(source)
+            .single
+            .annotation('Repository')!;
         final args = annotation.arguments;
 
         // The durable policy guard refuses a nested positional by the
@@ -532,5 +534,24 @@ class Repo {}
         expect(annotation.positionals, [42]);
       },
     );
+
+    test('keeps a non-minus or non-numeric prefix null (fail-closed)', () {
+      const source = '''
+@ZfaRoute(bit: ~5, negated: -someConst)
+class B {}
+''';
+
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaRoute')!
+          .arguments;
+
+      // Only a unary MINUS over a numeric literal decodes; `~5` (bitwise not)
+      // and `-someConst` (non-numeric operand) stay null so the fail-closed
+      // rule holds (issue #2288).
+      expect(args['bit'], isNull);
+      expect(args['negated'], isNull);
+    });
   });
 }

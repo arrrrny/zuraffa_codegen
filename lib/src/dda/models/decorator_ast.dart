@@ -15,17 +15,20 @@ enum DecoratorKind { classDeclaration, function, method }
 /// One decorator (`@Repository`, `@ZfaRoute(path: …)`, …) on a declaration.
 ///
 /// [arguments] holds the annotation's named arguments by source name and the
-/// positional arguments under `positional0`, `positional1`, … (see
-/// [positionalKeyFor]), so several positionals never overwrite each other.
+/// positional arguments under `positional` (the first) and `positional1`,
+/// `positional2`, … (see [positionalKeyFor]), so several positionals never
+/// overwrite each other.
 class DecoratorAnnotation {
   const DecoratorAnnotation({required this.name, this.arguments = const {}});
 
   /// The base of the keys positional arguments are stored under: the i-th
-  /// positional argument lives at [positionalKeyFor](i), `positional0` being
-  /// the first. Giving each positional its own key — instead of one shared
-  /// [positionalKey] — stops later positionals from overwriting earlier ones,
-  /// and a NAMED argument called `positional` no longer collides with the
-  /// positional slot.
+  /// positional argument lives at [positionalKeyFor](i) — `positional` for
+  /// the first, then `positional1`, `positional2`, … Giving each positional
+  /// its own key — instead of one shared [positionalKey] — stops later
+  /// positionals from overwriting earlier ones, and a NAMED argument called
+  /// `positional` no longer collides with the positional slot. The first
+  /// keeps the bare `positional` key so the durable policy guard (which reads
+  /// that key) keeps working unchanged.
   static const String positionalKey = 'positional';
 
   /// The key of the [index]-th positional argument.
