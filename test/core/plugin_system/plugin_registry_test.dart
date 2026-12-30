@@ -181,6 +181,53 @@ void main() {
       );
     });
 
+    test('a cycle with an external lead-in reports only the cycle members', () {
+      // a -> b -> c -> b: the cycle is b <-> c and 'a' only leads into it.
+      // PluginCycleException must not carry 'a'.
+      final a = FakePlugin(
+        'a',
+        providesCapabilities: {Capability.entity},
+        dependsOnCapabilities: {Capability.ui},
+      );
+      final b = FakePlugin(
+        'b',
+        providesCapabilities: {Capability.ui},
+        dependsOnCapabilities: {Capability.route},
+      );
+      final c = FakePlugin(
+        'c',
+        providesCapabilities: {Capability.route},
+        dependsOnCapabilities: {Capability.ui},
+      );
+      final registry = PluginRegistry()..registerAll([a, b, c]);
+
+      expect(
+        () => registry.ordered(),
+        throwsA(
+          isA<PluginCycleException>()
+              .having((e) => e.pluginIds.toSet(), 'pluginIds', {'b', 'c'})
+              .having((e) => e.pluginIds, 'length', 2),
+        ),
+      );
+    });
+
+    test('a consumer of two capabilities from one provider is ordered after it', () {
+      // The provider supplies two capabilities and the consumer needs both,
+      // so one provider would otherwise be pushed into the dependent's edge
+      // list twice. The order must still be provider-then-consumer, once.
+      final provider = FakePlugin(
+        'provider',
+        providesCapabilities: {Capability.entity, Capability.route},
+      );
+      final consumer = FakePlugin(
+        'consumer',
+        dependsOnCapabilities: {Capability.entity, Capability.route},
+      );
+      final registry = PluginRegistry()..registerAll([consumer, provider]);
+
+      expect(registry.ordered().map((p) => p.id), ['provider', 'consumer']);
+    });
+
     test('reports a dependency no plugin provides', () {
       final plugin = FakePlugin(
         'di',
@@ -206,6 +253,28 @@ void main() {
       expect(
         () => registry.register(FakePlugin('a')),
         throwsA(isA<DuplicatePluginException>()),
+      );
+    });
+
+    test('rejects an empty plugin id', () {
+      final registry = PluginRegistry();
+      expect(
+        () => registry.register(FakePlugin('')),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('plugin id must not be empty'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a whitespace-only plugin id', () {
+      final registry = PluginRegistry();
+      expect(
+        () => registry.register(FakePlugin('   ')),
+        throwsA(isA<ArgumentError>()),
       );
     });
 
@@ -253,6 +322,55 @@ void main() {
       expect(registry.getById('entity'), entity);
       expect(registry.getById('missing'), isNull);
       expect(registry.capabilities, {Capability.entity});
+    });
+  });
+
+  group('PluginRegistry.registerAll atomicity', () {
+    test('rolls back when the batch repeats an id', () {
+      final registry = PluginRegistry();
+      expect(
+        () => registry.registerAll([FakePlugin('a'), FakePlugin('a')]),
+        throwsA(isA<DuplicatePluginException>()),
+      );
+      expect(registry.plugins, isEmpty);
+      expect(registry.getById('a'), isNull);
+    });
+
+    test('rolls back when the batch conflicts on an exclusive capability', () {
+      final registry = PluginRegistry();
+      expect(
+        () => registry.registerAll([
+          FakePlugin('a', providesCapabilities: {Capability.entity}),
+          FakePlugin('b', providesCapabilities: {Capability.entity}),
+        ]),
+        throwsA(isA<CapabilityConflictException>()),
+      );
+      expect(registry.plugins, isEmpty);
+      expect(registry.getById('a'), isNull);
+    });
+
+    test('rolls back when the batch carries an empty id', () {
+      final registry = PluginRegistry();
+      expect(
+        () => registry.registerAll([FakePlugin('a'), FakePlugin('')]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(registry.plugins, isEmpty);
+      expect(registry.getById('a'), isNull);
+    });
+
+    test('rolls back when a later entry conflicts with an earlier one', () {
+      final registry = PluginRegistry()
+        ..register(FakePlugin('first', providesCapabilities: {Capability.entity}));
+      expect(
+        () => registry.registerAll([
+          FakePlugin('second', providesCapabilities: {Capability.ui}),
+          FakePlugin('third', providesCapabilities: {Capability.entity}),
+        ]),
+        throwsA(isA<CapabilityConflictException>()),
+      );
+      // only the pre-existing plugin survives; nothing from the batch committed
+      expect(registry.plugins.map((p) => p.id), ['first']);
     });
   });
 

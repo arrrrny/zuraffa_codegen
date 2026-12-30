@@ -67,4 +67,29 @@ void main() {
       throwsA(isA<CycleException<int>>()),
     );
   });
+
+  test('CycleException reports only the cycle slice, not the full DFS stack', () {
+    // a -> b -> c -> b: the cycle is b <-> c and 'a' only leads into it.
+    // The DFS visits the last node first, so passing the nodes with 'a' last
+    // puts 'a' on the ancestor stack when the b<->c cycle closes. Before the
+    // fix the exception carries the whole [a, b, c] stack; after the fix it
+    // carries just the cycle [b, c].
+    expect(
+      () => topologicalSort<String>(
+        ['b', 'c', 'a'],
+        (node) => <String, List<String>>{
+          'a': ['b'],
+          'b': ['c'],
+          'c': ['b'],
+        }[node]!,
+      ),
+      throwsA(
+        isA<CycleException<String>>().having(
+          (e) => e.cycle,
+          'cycle',
+          ['b', 'c'],
+        ),
+      ),
+    );
+  });
 }
