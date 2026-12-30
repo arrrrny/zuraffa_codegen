@@ -10,8 +10,25 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 
 import '../../../support/zuraffa_core_gate.dart';
+
+/// Generation context the datasource plugin plans against (in-memory fs),
+/// seeded with the consumer's `pubspec.lock` so `lockedCoreVersion` is set and
+/// the allocator remaps the zorphy annotation surface to the core barrel.
+/// Production generation always locks the core; an unlocked context would
+/// emit a redundant direct `zorphy_annotation` import and fail the clean gate.
+GenerationContext _datasourceContext() {
+  final fs = InMemoryFileSystem()
+    ..seed(
+      'pubspec.lock',
+      'packages:\n  zuraffa_core:\n    version: ${zuraffaCoreVersion()}\n',
+    );
+  return GenerationContext.create(fileSystem: fs);
+}
 
 /// Golden pins for the use-case and service emitters (review finding on #55).
 ///
@@ -266,12 +283,30 @@ abstract interface class CameraBackend {
           coreVersion: zuraffaCoreVersion(),
         ),
       );
-      final dataSource = emit(
-        RepositoryFactory.dataSource(
-          'User',
-          'Remote',
-          coreVersion: zuraffaCoreVersion(),
-        ),
+      // Regression (review of #2380): compile DataSourcePlugin's ACTUAL emitted
+      // library, not the bare Class with a colocated support.dart that defined
+      // the backend. The real library names `<Mechanism>Backend` with no URI,
+      // so it must import the backend to compile standalone.
+      final plugin = DataSourcePlugin(
+        dataSources: [
+          const DataSourceSpec(entityType: 'User', mechanism: 'Remote'),
+        ],
+      );
+      final ops = (await plugin.plan(_datasourceContext())).operations;
+      final emitted = ops
+          .firstWhere((o) => o.path.endsWith('remote_user_data_source.dart'))
+          .content;
+      expect(
+        emitted,
+        isNotNull,
+        reason: 'the plugin must emit the remote data source',
+      );
+      expect(
+        emitted,
+        contains("import '../backends/remote_backend.dart';"),
+        reason:
+            'the emitted data-source library must import the consumer '
+            'backend so it compiles standalone',
       );
 
       File('${temp.path}/pubspec.yaml').writeAsStringSync(
@@ -282,8 +317,18 @@ abstract interface class CameraBackend {
         '  zuraffa_core:\n'
         '    path: ${coreRoot.path}\n',
       );
-      Directory('${temp.path}/lib').createSync();
-      File('${temp.path}/lib/support.dart').writeAsStringSync(r'''
+      Directory('${temp.path}/lib/src/domain/entities/user')
+          .createSync(recursive: true);
+      Directory('${temp.path}/lib/src/domain/repositories')
+          .createSync(recursive: true);
+      Directory('${temp.path}/lib/src/data/backends')
+          .createSync(recursive: true);
+      Directory('${temp.path}/lib/src/data/datasources')
+          .createSync(recursive: true);
+
+      // The consumer's entity (real Zorphy v3 boundary shape).
+      File('${temp.path}/lib/src/domain/entities/user/user.dart')
+          .writeAsStringSync(r'''
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 final class User implements ZorphyEntityBase<String> {
@@ -307,6 +352,15 @@ final class User implements ZorphyEntityBase<String> {
     'id': id,
   };
 }
+''');
+
+      // The consumer's app-authored backend, at the convention path the
+      // generated data source imports (`lib/src/data/backends/remote_backend.dart`).
+      File('${temp.path}/lib/src/data/backends/remote_backend.dart')
+          .writeAsStringSync(r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../domain/entities/user/user.dart';
 
 final class RemoteBackend {
   Future<Map<String, Object?>> read(String path) async => {'id': 'u1'};
@@ -334,12 +388,17 @@ final class RemoteBackend {
   Future<void> dispose() async {}
 }
 ''');
-      File('${temp.path}/lib/user_repository.dart')
-          .writeAsStringSync("import 'support.dart';\n\n$contract");
-      File('${temp.path}/lib/remote_user_data_source.dart').writeAsStringSync(
-        "import 'support.dart';\nimport 'user_repository.dart';\n\n"
-        '$dataSource',
-      );
+
+      // The consumer's repository contract (emitted; it carries the kernel
+      // import and references `User`, so the entity import is prepended).
+      File(
+        '${temp.path}/lib/src/domain/repositories/user_repository.dart',
+      ).writeAsStringSync("import '../entities/user/user.dart';\n\n$contract");
+
+      // The REAL emitted DataSourcePlugin library, verbatim — the emitter's
+      // imports must make it compile standalone (backend import included).
+      File('${temp.path}/lib/src/data/datasources/remote_user_data_source.dart')
+          .writeAsStringSync(emitted!);
 
       final get = await Process.run(Platform.resolvedExecutable, <String>[
         'pub',

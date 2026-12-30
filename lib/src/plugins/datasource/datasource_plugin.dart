@@ -62,11 +62,15 @@ class DataSourcePlugin extends ZuraffaCodegenPlugin {
   }
 
   /// The emitted file as a whole library: the data source class plus the
-  /// imports its bodies reference — the generated entity and repository
-  /// siblings (reached relatively, as the sqlite emitter does) and the kernel
-  /// barrel that owns `Result`/`AppFailure`/the context and query types and
-  /// the zorphy boundary surface. Emitting a bare `Class` left the file with
-  /// no imports, so it did not compile on its own and failed ZFA015 (#2152).
+  /// imports its bodies reference — the consumer's entity and repository
+  /// siblings (reached relatively, as the sqlite emitter does), the consumer's
+  /// `<Mechanism>Backend` (`lib/src/data/backends/<mechanism>_backend.dart`,
+  /// reached relatively as `../backends/…`), and the kernel barrel that owns
+  /// `Result`/`AppFailure`/the context and query types and the zorphy boundary
+  /// surface. Emitting a bare `Class` left the file with no imports, so it did
+  /// not compile on its own and failed ZFA015 (#2152); omitting the backend
+  /// left the generated file naming `<Mechanism>Backend` with no import, so it
+  /// still did not compile standalone (review of #2380).
   Library _dataSourceLibrary(DataSourceSpec spec) {
     final entity = snakeCase(spec.entityType);
     return Library(
@@ -75,6 +79,13 @@ class DataSourcePlugin extends ZuraffaCodegenPlugin {
           Directive.import('../../domain/entities/$entity/$entity.dart'),
           Directive.import(
             '../../domain/repositories/${entity}_repository.dart',
+          ),
+          // The app-authored backend seam (`<Mechanism>Backend`) is imported by
+          // its conventional relative location so the emitted file compiles
+          // standalone (review of #2380). The factory's bare reference carries
+          // no URI, so the allocator cannot infer this import.
+          Directive.import(
+            '../backends/${snakeCase('${spec.mechanism}Backend')}.dart',
           ),
           Directive.import(SpecUrls.zuraffaCore),
         ])
