@@ -17,7 +17,7 @@ Directory fakeFlutterWithBundledSdk() {
   final flutter = Directory.systemTemp.createTempSync('zfa_flutter_wrapper_');
   Directory(p.join(flutter.path, 'bin')).createSync(recursive: true);
   File(p.join(flutter.path, 'bin', flutterWrapperName()))
-    ..writeAsStringSync('#!/bin/sh\nexec true\n');
+      .writeAsStringSync('#!/bin/sh\nexec true\n');
   Directory(p.join(flutter.path, 'bin', 'cache', 'dart-sdk', 'lib'))
       .createSync(recursive: true);
   File(

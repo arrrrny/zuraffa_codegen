@@ -80,12 +80,20 @@ final class DartToolchainPaths {
     final pathVariable = _environment['PATH'] ?? '';
     for (final dir in pathVariable.split(Platform.isWindows ? ';' : ':')) {
       if (dir.isEmpty) continue;
-      final dart = resolvedIfExists(
-        p.join(dir, Platform.isWindows ? 'dart.exe' : 'dart'),
-      );
+      final dart =
+          resolvedIfExists(
+            p.join(dir, Platform.isWindows ? 'dart.exe' : 'dart'),
+          ) ??
+          (Platform.isWindows
+              ? resolvedIfExists(p.join(dir, 'dart.bat'))
+              : null);
       if (dart == null) continue;
       final candidate = p.dirname(p.dirname(dart));
       if (isDartSdk(candidate)) return candidate;
+      // `<flutter>/bin/dart` (or `dart.bat`) is a shell wrapper, not an SDK
+      // root: the SDK it launches lives one level down.
+      final bundled = p.join(candidate, 'bin', 'cache', 'dart-sdk');
+      if (isDartSdk(bundled)) return bundled;
     }
     return null;
   }
