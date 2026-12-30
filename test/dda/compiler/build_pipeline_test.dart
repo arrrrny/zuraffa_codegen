@@ -192,14 +192,12 @@ class PrivateTask {
     /// [DefaultFileSystem] resolves them inside the root.
     Future<Directory> project() async {
       final root = await Directory.systemTemp.createTemp('issue2139_');
-      // Note: the repo's analysis_options.yaml is deliberately NOT copied into
-      // the fixture root. The durable emitter emits a redundant
-      // `zorphy_annotation` import (zuraffa_core re-exports it) that the
-      // recommended lints flag under --fatal-infos — a pre-existing emitter
-      // characteristic (the repo's own golden emits it too), not part of
-      // #2139. Default lints still prove the planned files compile and the
-      // check does not write the live file; the path fix is what this test
-      // isolates.
+      // Note: the repo's analysis_options.yaml is copied into the fixture root
+      // when present. The pinned kernel version drops the redundant
+      // `zorphy_annotation` import (zuraffa_core re-exports it), so the copy
+      // stays clean under --fatal-infos. Default lints still prove the planned
+      // files compile and the check does not write the live file; the path
+      // fix is what this test isolates.
       final options = File('analysis_options.yaml');
       if (options.existsSync()) {
         File(p.join(root.path, 'analysis_options.yaml'))
