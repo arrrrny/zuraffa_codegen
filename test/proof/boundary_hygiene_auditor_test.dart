@@ -1291,6 +1291,35 @@ void main() {
       expect(violations.single.message, contains('buildTask'));
       expect(violations.single.message, contains('fromWire'));
     });
+
+    test('ZFA004: a domain-path durable buildTask fromWire tear-off yields exactly one violation (dedupe)', () {
+      // The general _FromWireVisitor and the durable _auditDurableBuildTaskWire
+      // both see a fromWire in a domain-path buildTask. After the dedupe the
+      // general check reports it once and the durable half skips the duplicate:
+      // one defect -> one ZFA004, not two.
+      write(
+        'lib/src/domain/usecases/checkout_order_usecase.dart',
+        durable("{'orderId': Order.fromWire}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromWire'));
+    });
+
+    test('ZFA004: a domain-path durable buildTask toWire is still reported (general does not cover toWire)', () {
+      // The dedupe must not swallow toWire: the general _FromWireVisitor's set
+      // is fromWire/fromTrusted only, so the durable half still grades toWire.
+      write(
+        'lib/src/domain/usecases/checkout_order_usecase.dart',
+        durable("{'orderId': Order.toWire}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('toWire'));
+      expect(violations.single.message, contains('buildTask'));
+    });
   });
 
   group('issue #2085 — ZFA012/ZFA013 tear-off bypasses', () {

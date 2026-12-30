@@ -220,7 +220,16 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     }
 
     // ZFA004 (durable half) — no hand-written wire plumbing in buildTask.
-    _auditDurableBuildTaskWire(unit, relPath, out);
+    // The general check above already reports fromWire/fromTrusted in a
+    // domain/presentation file, so the durable half must not double-report
+    // those (one defect -> one violation); toWire is not in the general
+    // visitor's set and is still reported here. (#2085 follow-up — dedupe)
+    _auditDurableBuildTaskWire(
+      unit,
+      relPath,
+      out,
+      generalCheckActive: inDomain || inPresentation,
+    );
 
     // ZFA009 — deterministic durable task identity.
     _auditDurableTaskIdentity(unit, relPath, out);
@@ -335,11 +344,22 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
   /// file whose leading comments carry the generator's `GENERATED` provenance
   /// header is exempt by definition: [_auditFile] returns before reaching here,
   /// so this helper is only ever reached for hand-written sources.
+  ///
+  /// [generalCheckActive] is the domain/presentation flag [_auditFile] already
+  /// computed for the general `_FromWireVisitor`. That visitor reports
+  /// `fromWire`/`fromTrusted` for the whole file, so in a domain/presentation
+  /// path the durable half would double-report a `fromWire` in `buildTask`
+  /// (one defect, two violations). The durable half therefore skips `fromWire`
+  /// when the general check is active but still reports `toWire` — the general
+  /// visitor's set does not include `toWire`, so it must keep grading it.
+  /// Outside domain/presentation the general check is inactive and the durable
+  /// half reports `fromWire` as before. (#2085 follow-up — dedupe)
   void _auditDurableBuildTaskWire(
     CompilationUnit unit,
     String filePath,
-    List<BoundaryViolation> out,
-  ) {
+    List<BoundaryViolation> out, {
+    bool generalCheckActive = false,
+  }) {
     for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
       if (!_extendsDurableUseCase(declaration)) continue;
       for (final member in declaration.body.members) {
@@ -349,6 +369,11 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
         final visitor = _WireCodecVisitor();
         member.body.accept(visitor);
         for (final use in visitor.uses) {
+          // Dedupe: the general check already reports `fromWire` in a
+          // domain/presentation file, so the durable half must not report it
+          // again. `toWire` is not in the general visitor's set, so it is
+          // always reported here.
+          if (generalCheckActive && use.name == 'fromWire') continue;
           final location = unit.lineInfo.getLocation(use.offset);
           out.add(
             BoundaryViolation(
