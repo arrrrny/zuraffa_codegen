@@ -15,6 +15,8 @@
 /// this library is its machine-checkable half.
 library;
 
+import 'package:path/path.dart' as p;
+
 /// Why a delivered path is exempt from the codegen mandate.
 enum CodegenMandateExemption {
   /// A test file: verification evidence, not shipped runtime surface.
@@ -42,14 +44,15 @@ final class CodegenMandatePolicy {
   /// The exemption for [path], or `null` when the mandate covers it.
   ///
   /// [path] may be relative or absolute, use `/` or `\` separators, and carry
-  /// a `./` prefix: it is normalized before matching. A path is test evidence
-  /// when any directory segment is in [testDirectoryNames] or its basename
-  /// ends `_test.dart`.
+  /// a `./` prefix: it is normalized before matching, and `..` segments
+  /// resolve as they do on disk, so a path that traverses out of a test
+  /// directory is judged on the path it lands on.
   CodegenMandateExemption? exemptionFor(String path) {
-    final segments = path
-        .replaceAll(r'\', '/')
+    final normalized = p.posix.normalize(path.replaceAll(r'\', '/'));
+    if (normalized.isEmpty || normalized == '.') return null;
+    final segments = normalized
         .split('/')
-        .where((segment) => segment.isNotEmpty && segment != '.')
+        .where((segment) => segment.isNotEmpty)
         .toList();
     if (segments.isEmpty) return null;
     final basename = segments.last;
