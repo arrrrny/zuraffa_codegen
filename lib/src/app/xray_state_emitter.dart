@@ -210,6 +210,16 @@ extension XrayStateEmitter on XraySeamFactory {
             ..type = refer('bool')
             ..assignment = literalFalse.code,
         ),
+        Field(
+          (f) => f
+            ..name = 'droppedEvents'
+            ..type = refer('int')
+            ..assignment = literalNum(0).code
+            ..docs.add(
+              '/// Events dropped from the front of [events] once the buffer\n'
+              '/// reached its cap, so a runaway stream stays bounded.',
+            ),
+        ),
       ])
       ..constructors.add(
         Constructor((ctor) {
@@ -223,7 +233,7 @@ extension XrayStateEmitter on XraySeamFactory {
             )
             ..body = Code(
               'subscription = source.listen(\n'
-              '  events.add,\n'
+              '  _bufferEvent,\n'
               '  onError: (Object error) {\n'
               '    failure = error is AppFailure\n'
               '        ? error\n'
@@ -236,6 +246,33 @@ extension XrayStateEmitter on XraySeamFactory {
               ');',
             );
         }),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_bufferEvent'
+            ..returns = refer('void')
+            ..docs.add(
+              '/// Buffers one event, dropping the oldest once the buffer holds\n'
+              '/// [maxBufferedEvents] entries so a runaway stream cannot grow\n'
+              '/// unbounded.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'event'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..body = Code(
+              'const int maxBufferedEvents = 1000;\n'
+              '  if (events.length >= maxBufferedEvents) {\n'
+              '    events.removeAt(0);\n'
+              '    droppedEvents += 1;\n'
+              '  }\n'
+              '  events.add(event);',
+            ),
+        ),
       );
   });
 

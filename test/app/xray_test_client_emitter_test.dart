@@ -60,5 +60,33 @@ void main() {
       expect(source, contains("{'store': store, 'records': records}"));
       expect(source, contains("'timeoutMs': ?timeoutMs,"));
     });
+
+    // zuraffa_codegen#2071 — the client must mirror the probe contracts:
+    // openStream forwards `payload`, diff forwards `before`/`after`, and
+    // uiAct omits `target` for waitIdle instead of requiring it.
+    test('openStream forwards an optional payload', () {
+      final source = client();
+
+      expect(source, contains('Map<String, Object?>? payload'));
+      expect(source, contains("'payload': ?payload"));
+    });
+
+    test('diff forwards optional before/after trees', () {
+      final source = client();
+
+      expect(source, contains('Map<String, Object?>? before'));
+      expect(source, contains('Map<String, Object?>? after'));
+      expect(source, contains("'before': ?before"));
+      expect(source, contains("'after': ?after"));
+    });
+
+    test('uiAct makes target optional and omits it for waitIdle', () {
+      final source = client();
+
+      expect(source, contains('String? target'));
+      expect(source, contains("'target': ?target"));
+      expect(source, contains("if (action != 'waitIdle' && target == null)"));
+      expect(source, contains('ArgumentError'));
+    });
   });
 }
