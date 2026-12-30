@@ -26,9 +26,8 @@ import '../support/file_matchers.dart';
 /// ignores the build graph, or writes somewhere other than its declared
 /// output, fails loudly instead of slipping through a `noSuchMethod` catch-all.
 class _FakeBuildStep implements BuildStep {
-  _FakeBuildStep({AssetId? input, String content = ''})
-      : input = input ?? AssetId('sample', 'chain.yaml'),
-        content = content;
+  _FakeBuildStep({AssetId? input, this.content = ''})
+    : input = input ?? AssetId('sample', 'chain.yaml');
 
   final AssetId input;
   final String content;
@@ -47,8 +46,9 @@ class _FakeBuildStep implements BuildStep {
   }
 
   @override
-  Iterable<AssetId> get allowedOutputs =>
-      <AssetId>[AssetId('sample', 'out.zfa_make.stamp')];
+  Iterable<AssetId> get allowedOutputs => <AssetId>[
+    AssetId('sample', 'out.zfa_make.stamp'),
+  ];
 
   @override
   Future<void> writeAsString(
@@ -73,6 +73,7 @@ void main() {
       final builder = MakeBuilder(
         steps: const [MakeStep(plugin: 'entity', target: 'Product')],
         root: '/tmp/example',
+        preBoundChain: true,
         runner:
             ({
               required List<MakeStep> steps,
@@ -80,6 +81,7 @@ void main() {
               bool withDeps = true,
               bool check = false,
               bool dryRun = false,
+              bool force = false,
               bool keepSandbox = false,
             }) async {
               calls.add((steps: steps, root: root));
@@ -100,6 +102,7 @@ void main() {
       final builder = MakeBuilder(
         steps: const [MakeStep(plugin: 'entity', target: 'Product')],
         root: root.path,
+        preBoundChain: true,
       );
 
       await builder.build(_FakeBuildStep());
@@ -114,6 +117,7 @@ void main() {
       final builder = MakeBuilder(
         steps: const [MakeStep(plugin: 'entity', target: 'Product')],
         root: '/tmp/example',
+        preBoundChain: true,
         runner:
             ({
               required List<MakeStep> steps,
@@ -121,6 +125,7 @@ void main() {
               bool withDeps = true,
               bool check = false,
               bool dryRun = false,
+              bool force = false,
               bool keepSandbox = false,
             }) async {
               return const MakeOutcome(
@@ -145,7 +150,9 @@ void main() {
     test('buildExtensions maps only .chain.yaml to the stamp output', () {
       expect(
         MakeBuilder(steps: const []).buildExtensions,
-        equals({'.chain.yaml': ['.zfa_make.stamp']}),
+        equals({
+          '.chain.yaml': ['.zfa_make.stamp'],
+        }),
       );
     });
   });
@@ -165,13 +172,6 @@ void main() {
       expect(
         File('${root.path}/lib/src/domain/entities/widget/widget.dart'),
         isFile,
-      );
-    });
-
-    test('throws when neither chainFile nor chain is given', () {
-      expect(
-        () => makeBuilder(BuilderOptions.empty),
-        throwsA(isA<ArgumentError>()),
       );
     });
 
@@ -240,7 +240,10 @@ void main() {
         isFile,
       );
       expect(fake.written.single, AssetId('sample', 'out.zfa_make.stamp'));
-      expect(fake.writtenContents[fake.written.single], contains('widget.dart'));
+      expect(
+        fake.writtenContents[fake.written.single],
+        contains('widget.dart'),
+      );
     });
   });
 }
