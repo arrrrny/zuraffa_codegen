@@ -486,11 +486,11 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// `ZfaContainer` DI & bootstrap artifact (ZCG-011).
 final class ZfaContainer {
   ZfaContainer({
-    required ZfaTypeRegistry this.registry,
+    required this.registry,
     required ZfaStore? store,
-    required ZfaOutboxStorage this.outboxStorage,
-    required ZfaReactionBus this.reactionBus,
-    ZfaContainer? this.parent,
+    required this.outboxStorage,
+    required this.reactionBus,
+    this.parent,
   }) {
     _store = store;
   }

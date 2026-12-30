@@ -249,16 +249,15 @@ void main() {
       final owner =
           files['lib/src/di/process_idempotency_owner_provider.dart']!;
 
-      // Acceptance: initializing formals for the public fields, the plain
+      // Acceptance: initializing formals for the public fields (types omitted —
+      // the fields are typed finals, so the formal types would be redundant and
+      // trip type_init_formals under zuraffa's --fatal-infos gate), the plain
       // `store` param for the private _store, and _store = store in the body.
-      expect(container, contains('required ZfaTypeRegistry this.registry,'));
+      expect(container, contains('required this.registry,'));
       expect(container, contains('required ZfaStore? store,'));
-      expect(
-        container,
-        contains('required ZfaOutboxStorage this.outboxStorage,'),
-      );
-      expect(container, contains('required ZfaReactionBus this.reactionBus,'));
-      expect(container, contains('ZfaContainer? this.parent,'));
+      expect(container, contains('required this.outboxStorage,'));
+      expect(container, contains('required this.reactionBus,'));
+      expect(container, contains('this.parent,'));
       expect(container, contains('}) {\n    _store = store;\n  }'));
 
       // The lint-prone forms are gone.
