@@ -712,39 +712,42 @@ void main() {
   });
 
   group('XrayVmBridge._decode failure envelope (#2144)', () {
-    test('surfaces the structured failure payload with its code and message', () async {
-      // The emitted seam answers every escape as {"failure": <toWire>} with a
-      // code and a message; the bridge must render that, not demand "error".
-      final vm = _FakeXrayVm(
-        answer: (_, _) => jsonEncode({
-          'failure': {
-            'code': 'xray.ui.unavailable',
-            'message': 'No zuraffa_ui tree/diff hook is attached',
-            'fixHint': 'attach the zuraffa_ui tree/diff hook',
-          },
-        }),
-      );
-      final bridge = XrayVmBridge(connection: vm);
+    test(
+      'surfaces the structured failure payload with its code and message',
+      () async {
+        // The emitted seam answers every escape as {"failure": <toWire>} with a
+        // code and a message; the bridge must render that, not demand "error".
+        final vm = _FakeXrayVm(
+          answer: (_, _) => jsonEncode({
+            'failure': {
+              'code': 'xray.ui.unavailable',
+              'message': 'No zuraffa_ui tree/diff hook is attached',
+              'fixHint': 'attach the zuraffa_ui tree/diff hook',
+            },
+          }),
+        );
+        final bridge = XrayVmBridge(connection: vm);
 
-      await expectLater(
-        bridge.queryStore(XrayStoreQuery(store: 'Product')),
-        throwsA(
-          isA<ZfaMisuseError>()
-              .having(
-                (error) => error.message,
-                'message',
-                'zfaXrayQueryStoreJson in package:app/src/zfa_xray.dart '
-                'refused: No zuraffa_ui tree/diff hook is attached '
-                '[xray.ui.unavailable]',
-              )
-              .having(
-                (error) => error.fixHint,
-                'fixHint',
-                'attach the zuraffa_ui tree/diff hook',
-              ),
-        ),
-      );
-    });
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'zfaXrayQueryStoreJson in package:app/src/zfa_xray.dart '
+                      'refused: No zuraffa_ui tree/diff hook is attached '
+                      '[xray.ui.unavailable]',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'attach the zuraffa_ui tree/diff hook',
+                ),
+          ),
+        );
+      },
+    );
 
     test('falls back to the generic hint when the structured failure carries none', () async {
       final vm = _FakeXrayVm(
@@ -762,7 +765,7 @@ void main() {
                 (error) => error.message,
                 'message',
                 'zfaXrayQueryStoreJson in package:app/src/zfa_xray.dart '
-                'refused: boom [xray.internal]',
+                    'refused: boom [xray.internal]',
               )
               .having(
                 (error) => error.fixHint,

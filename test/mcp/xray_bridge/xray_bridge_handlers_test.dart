@@ -564,8 +564,11 @@ void main() {
       expect(
         handlers.tree(),
         throwsA(
-          isA<ZfaMisuseError>()
-              .having((error) => error.message, 'message', contains('not JSON')),
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('not JSON'),
+          ),
         ),
       );
     });
