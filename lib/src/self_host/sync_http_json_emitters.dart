@@ -396,7 +396,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '  final K? decodedKey;\n'
               '  try {\n'
               '    decodedKey = _keyFromWire(key);\n'
-              '  } on Object catch (error) {\n'
+              '  } on Object {\n'
               '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      _keyFailure(key),\n'
               '    );\n'

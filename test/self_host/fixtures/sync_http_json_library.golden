@@ -206,7 +206,7 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
       final K? decodedKey;
       try {
         decodedKey = _keyFromWire(key);
-      } on Object catch (error) {
+      } on Object {
         return Err<ZfaSyncPull<T, K>, AppFailure>(_keyFailure(key));
       }
       if (decodedKey == null) {

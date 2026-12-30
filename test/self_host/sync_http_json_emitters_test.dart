@@ -214,7 +214,7 @@ void main() {
     );
     expect(
       body,
-      contains('} on Object catch (error) {'),
+      contains('} on Object {'),
       reason: 'the pull loop must catch a throwing _keyFromWire',
     );
     expect(
