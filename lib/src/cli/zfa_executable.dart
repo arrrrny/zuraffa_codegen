@@ -89,9 +89,17 @@ class ZfaCompilationException implements Exception {
 /// Resolution and AOT compilation of the zfa entrypoint.
 ///
 /// The surface is static and side-effect free apart from the cache it
-/// writes: no process-global mutable state, so parallel test files and
-/// nested CLI runs contend only through the on-disk build lock.
+/// writes: the one static counter below is per-isolate (Dart statics are not
+/// shared across isolates) and only uniquifies temp-directory names, so
+/// parallel test files and nested CLI runs contend only through the on-disk
+/// build lock.
 abstract final class ZfaExecutable {
+  /// Monotonic counter folded into [attemptId] alongside the PID and the
+  /// microsecond timestamp. Isolates share a PID, so two attempts can stamp
+  /// the same microsecond and previously collided on the temp directory name
+  /// (issue #2088).
+  static int _attemptCounter = 0;
+
   /// Whether [path] names a Dart SOURCE entrypoint. Anything else — a
   /// compiled executable, a snapshot, a scripted fake bin — spawns directly.
   static bool isDartScript(String path) => path.endsWith('.dart');
@@ -231,8 +239,10 @@ abstract final class ZfaExecutable {
         ? kZfaBinaryName
         : '${kZfaBinaryName}_${_shortDigest(p.normalize(candidate))}';
     final artifactStem = p.basenameWithoutExtension(p.normalize(candidate));
+    // Windows appends .exe to the AOT binary name (issue #2088).
+    final binaryName = Platform.isWindows ? '$artifactStem.exe' : artifactStem;
     final slotDir = Directory(p.join(cacheDir.path, slotName));
-    final exePath = p.join(slotDir.path, 'bin', artifactStem);
+    final exePath = p.join(slotDir.path, 'bin', binaryName);
     final exeFile = File(exePath);
 
     if (exeFile.existsSync() && !_isStale(exeFile, candidate, sourceRoot)) {
@@ -255,7 +265,8 @@ abstract final class ZfaExecutable {
       // the PID, so the advisory file lock does not serialize them, and a
       // shared output directory would let one attempt delete the other's
       // in-progress bundle. The leaf keeps the `$slotName.tmp` name.
-      final attemptId = '${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      final attemptId =
+          '${pid}_${DateTime.now().microsecondsSinceEpoch}_${_attemptCounter++}';
       final attemptDir = Directory(
         p.join(cacheDir.path, '$slotName.attempt_$attemptId'),
       );
@@ -325,7 +336,7 @@ abstract final class ZfaExecutable {
         );
       }
       final builtDir = Directory(p.join(tmpDir.path, 'bundle'));
-      final builtExe = File(p.join(builtDir.path, 'bin', artifactStem));
+      final builtExe = File(p.join(builtDir.path, 'bin', binaryName));
       if (!builtExe.existsSync()) {
         _deleteQuietly(attemptDir);
         throw ZfaCompilationException(
@@ -358,7 +369,15 @@ abstract final class ZfaExecutable {
       }
       try {
         builtDir.renameSync(slotDir.path);
-      } on FileSystemException {
+      } on Object {
+        if (oldDir.existsSync() && !slotDir.existsSync()) {
+          // The swap failed after the previous bundle was moved aside. Put it
+          // back so a failed swap never leaves the cache without a bundle at
+          // the slot path (issue #2088); the new compile did not land, so the
+          // failure still surfaces.
+          oldDir.renameSync(slotDir.path);
+          rethrow;
+        }
         if (!exeFile.existsSync()) rethrow;
         // A concurrent writer won the slot; keep its bundle and drop ours.
         _deleteQuietly(builtDir);
@@ -372,8 +391,8 @@ abstract final class ZfaExecutable {
   }
 
   /// True when the cached binary is older than the entrypoint, the source
-  /// root's `pubspec.yaml`/`pubspec.lock`, or any file under its `lib/` —
-  /// i.e. the binary no longer reflects this tree.
+  /// root's `pubspec.yaml`/`pubspec.lock`, or any file under its `lib/`,
+  /// `bin/` or `hook/` — i.e. the binary no longer reflects this tree.
   static bool _isStale(File exeFile, String candidate, String sourceRoot) {
     final builtAt = exeFile.lastModifiedSync();
     for (final path in [
@@ -386,9 +405,10 @@ abstract final class ZfaExecutable {
         return true;
       }
     }
-    final libDir = Directory(p.join(sourceRoot, 'lib'));
-    if (libDir.existsSync()) {
-      for (final entity in libDir.listSync(recursive: true)) {
+    for (final dir in ['lib', 'bin', 'hook']) {
+      final dirPath = p.join(sourceRoot, dir);
+      if (!Directory(dirPath).existsSync()) continue;
+      for (final entity in Directory(dirPath).listSync(recursive: true)) {
         if (entity is File && entity.lastModifiedSync().isAfter(builtAt)) {
           return true;
         }
