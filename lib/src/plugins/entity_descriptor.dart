@@ -17,6 +17,7 @@ class EntityDescriptor {
     required this.name,
     required this.principalKey,
     required this.fields,
+    this.principalKeyComponents = const [],
   });
 
   /// Rebuilds a descriptor from the analyzer's [EntityIntrospection].
@@ -28,6 +29,12 @@ class EntityDescriptor {
     return EntityDescriptor(
       name: info.entityName,
       principalKey: info.principalKey ?? 'id',
+      // The full component list, not just the first: a composite key is
+      // preserved here so downstream plugins (SyncPlugin) can reject it
+      // instead of collapsing it to a single key type (zuraffa_codegen#2164).
+      principalKeyComponents: List<String>.unmodifiable(
+        info.principalKeyComponents,
+      ),
       fields: List<ResolvedField>.unmodifiable(info.fields),
     );
   }
@@ -37,6 +44,14 @@ class EntityDescriptor {
 
   /// The principal-key field name, e.g. `'id'`.
   final String principalKey;
+
+  /// The principal-key field names in declaration order.
+  ///
+  /// One name is a scalar identity; several are the composite key zorphy
+  /// describes as a record typedef. Preserved on the descriptor so downstream
+  /// plugins can reject a composite instead of collapsing it to its first
+  /// component (zuraffa_codegen#2164).
+  final List<String> principalKeyComponents;
 
   /// The fields recovered from `<Entity>Fields`, in declaration order.
   final List<ResolvedField> fields;

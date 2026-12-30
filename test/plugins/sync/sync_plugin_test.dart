@@ -155,18 +155,77 @@ void main() {
       expect(ca, equals(cb));
     });
 
-    test('rejects a composite principal key with ZfaMisuseError (issue #2164)',
-        () async {
-      final listing = EntityDescriptor.fromIntrospection(
-        EntityFieldResolver.resolve(
-          _listingSource,
-          generatedSource: _listingFields,
-        )!,
-      )!;
-      await expectLater(
-        SyncPlugin(entities: [listing]).plan(generation),
-        throwsA(isA<ZfaMisuseError>()),
+    test(
+      'rejects a composite principal key with ZfaMisuseError (issue #2164)',
+      () async {
+        final listing = EntityDescriptor.fromIntrospection(
+          EntityFieldResolver.resolve(
+            _listingSource,
+            generatedSource: _listingFields,
+          )!,
+        )!;
+        await expectLater(
+          SyncPlugin(entities: [listing]).plan(generation),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      },
+    );
+  });
+
+  group('coreVersion threading (issue #2164)', () {
+    late GenerationContext generation;
+    setUp(
+      () => generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      ),
+    );
+
+    test('a pinned dev.68+ core routes the adapter to the umbrella barrel', () async {
+      final fs = InMemoryFileSystem();
+      fs.seed(
+        'pubspec.lock',
+        'packages:\n'
+            '  zuraffa_core:\n'
+            '    dependency: "direct main"\n'
+            '    version: "8.0.0-dev.72"\n'
+            'version: 1\n',
+      );
+      final pinned = GenerationContext.create(fileSystem: fs);
+      final plan = await SyncPlugin(entities: [_product()]).plan(pinned);
+      final content = plan.operations
+          .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
+          .content!;
+      // The umbrella re-exports the zorphy surface from dev.68, so the adapter
+      // must import it and drop the redundant direct annotation import — the
+      // `unnecessary_import` the omitted coreVersion produced.
+      expect(
+        content,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(
+        content,
+        isNot(
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        ),
       );
     });
+
+    test(
+      'without a pinned core the historical direct annotation import stays',
+      () async {
+        final plan = await SyncPlugin(entities: [_product()]).plan(generation);
+        final content = plan.operations
+            .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
+            .content!;
+        expect(
+          content,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
   });
 }

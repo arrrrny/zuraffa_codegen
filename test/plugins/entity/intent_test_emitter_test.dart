@@ -278,8 +278,7 @@ void main() {
     expect(emit([root, started, ended]), emit([root, started, ended]));
   });
 
-  test('a root with no local leaf still gets a non-empty codec test (issue #2164)',
-      () {
+  test('a root with no local leaf still gets a non-empty codec test (issue #2164)', () {
     const dispatchRoot = IntentTestTarget(
       name: 'AgentSessionIntent',
       root: 'AgentSessionIntent',

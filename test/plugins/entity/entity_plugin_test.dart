@@ -1078,10 +1078,7 @@ void main() {
           ),
         ],
       );
-      await expectLater(
-        plugin.plan(context()),
-        throwsA(isA<ZfaMisuseError>()),
-      );
+      await expectLater(plugin.plan(context()), throwsA(isA<ZfaMisuseError>()));
     });
   });
 }
