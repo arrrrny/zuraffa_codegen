@@ -80,24 +80,21 @@ void main() {
       },
     );
 
-    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
+    test('the SQLite close-guard _requireOpen is JSONL-only (dead on SQLite, #2119/#2282)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
-      final sqliteTaskRecords =
-          sqliteFiles['sqlite_durable_storage/task_records.dart']!;
-      // d596ae04 restored the close-guard to SQLite: it is the reachable
-      // close-before-write guard (#825), not the unreachable _apply guard the
-      // #2010 split wrongly removed (that split was an over-reach). The #2010
-      // _apply op-split (SQLite _apply carries only replayable ops) is enforced
-      // by the dedicated lean-ops test above.
-      expect(sqliteTaskRecords, contains('_requireOpen'));
+      for (final path in sqliteFiles.keys) {
+        expect(
+          sqliteFiles[path],
+          isNot(contains('_requireOpen')),
+          reason: '$path must not carry the dead SQLite _requireOpen',
+        );
+      }
 
       final jsonlFiles = const DurableStorageFactory()
           .emitJsonlDurableStorageFiles();
-      final jsonlTaskRecords =
-          jsonlFiles['jsonl_durable_storage/task_records.dart']!;
-      // JSONL keeps the guard as well.
-      expect(jsonlTaskRecords, contains('_requireOpen'));
+      // JSONL keeps the guard (definition plus the append/rewrite call sites).
+      expect(jsonlFiles.values.join(), contains('_requireOpen'));
     });
   });
 }

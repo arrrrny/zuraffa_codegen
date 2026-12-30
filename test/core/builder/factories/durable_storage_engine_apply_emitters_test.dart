@@ -71,20 +71,20 @@ void main() {
       },
     );
 
-    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
+    test('the SQLite close-guard _requireOpen is JSONL-only, not emitted for '
+        'SQLite (#2119/#2282)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
-      expect(
-        sqliteFiles['sqlite_durable_storage/task_records.dart']!,
-        contains('_requireOpen'),
-      );
-
+      for (final path in sqliteFiles.keys) {
+        expect(
+          sqliteFiles[path],
+          isNot(contains('_requireOpen')),
+          reason: '$path must not carry the dead SQLite _requireOpen',
+        );
+      }
       final jsonlFiles = const DurableStorageFactory()
           .emitJsonlDurableStorageFiles();
-      expect(
-        jsonlFiles['jsonl_durable_storage/task_records.dart']!,
-        contains('_requireOpen'),
-      );
+      expect(jsonlFiles.values.join(), contains('_requireOpen'));
     });
   });
 }

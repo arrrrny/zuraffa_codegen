@@ -75,14 +75,14 @@ void main() {
       // re-encoded copies drift the moment the kernel adds a terminal status.
       for (final source in <String>[jsonlSource, sqliteSource]) {
         expect(
-          RegExp(r'bool _isTerminal\(ZfaTaskStatus status\)')
+          RegExp(r'bool isTerminal\(ZfaTaskStatus status\)')
               .allMatches(source)
               .length,
           1,
         );
-        expect(source, contains('_isTerminal(existing.status)'));
-        expect(source, contains('!_isTerminal(t.status)'));
-        expect(source, contains('_isTerminal(record.status)'));
+        expect(source, contains('isTerminal(existing.status)'));
+        expect(source, contains('!isTerminal(t.status)'));
+        expect(source, contains('isTerminal(record.status)'));
       }
 
       final auditor = BoundaryHygieneAuditor();
@@ -123,13 +123,13 @@ void main() {
         // and _noteTerminal. A second copy of the set is how a future
         // terminal status silently renews a dead task's lease.
         expect(
-          RegExp(r'bool _isTerminal\(').allMatches(source).length,
+          RegExp(r'bool isTerminal\(').allMatches(source).length,
           1,
           reason: 'the terminal-status set must be defined exactly once',
         );
-        expect(source, contains('_isTerminal(existing.status)'));
-        expect(source, contains('!_isTerminal(t.status)'));
-        expect(source, contains('_isTerminal(record.status)'));
+        expect(source, contains('isTerminal(existing.status)'));
+        expect(source, contains('!isTerminal(t.status)'));
+        expect(source, contains('isTerminal(record.status)'));
         expect(source, isNot(contains('t.status != ZfaTaskStatus.completed')));
         expect(
           source,
@@ -363,7 +363,7 @@ void main() {
         // claimant, and a live rival is resolved by claim age (oldest wins);
         // an equal timestamp is retried with jitter, never decided in one
         // pass, so a returned owner and a mid-scan rival cannot both win.
-        expect(source, contains('await _ownerAnswers(port, lockPath)'));
+        expect(source, contains('await ownerAnswers(port, lockPath)'));
         expect(source, contains('rivalStat = await entity.stat();'));
         expect(source, contains('claimStat = await token.stat();'));
         expect(
@@ -408,7 +408,7 @@ void main() {
         // handle in this process could close and drop the owner's fcntl lock.
         expect(
           source,
-          contains('final ownerSocket = await _acquireOwner(file);'),
+          contains('final ownerSocket = await acquireOwner(file,'),
         );
         expect(source, contains('await lockHandle.lock();'));
         // No pid probe: liveness is the socket, never `kill -0`.
@@ -421,10 +421,10 @@ void main() {
         expect(source, isNot(contains('lockHandle.setPosition')));
         expect(source, isNot(contains('lockHandle.truncate')));
         // Every refusal and close path releases the arbiter.
-        expect(source, contains('await _releaseOwner(lockFile, ownerSocket);'));
+        expect(source, contains('await releaseOwner(lockFile, ownerSocket);'));
         expect(
           source,
-          contains('await _releaseOwner(_lockFile, _ownerSocket);'),
+          contains('await releaseOwner(_lockFile, _ownerSocket);'),
         );
       }
 
@@ -433,7 +433,7 @@ void main() {
       // able to claim while a stale handle of ours could still be closed.
       final closeHandle = jsonl.indexOf('await _lockHandle.close();');
       final releaseOwner = jsonl.indexOf(
-        'await _releaseOwner(_lockFile, _ownerSocket);',
+        'await releaseOwner(_lockFile, _ownerSocket);',
       );
       expect(closeHandle, isNonNegative);
       expect(releaseOwner, greaterThan(closeHandle));
@@ -520,69 +520,49 @@ void main() {
     });
   });
   group('#825 a closed wrapper refuses writes', () {
-    // The invariant is "the guard is the first thing each write path does",
-    // not "the guard appears exactly twice in the text": a future third
-    // guarded entry point is strictly safer, and indexOf cannot prove the
-    // guard precedes the first side effect. Assert on the parsed AST.
-    void expectGuardFirst(String source) {
-      final unit = parseString(content: source).unit;
-      final storage = unit.declarations.whereType<ClassDeclaration>().single;
-      for (final name in <String>['_append', '_rewrite']) {
-        final method = storage.body.members
-            .whereType<MethodDeclaration>()
-            .singleWhere((member) => member.name.lexeme == name);
-        final body = method.body;
-        expect(
-          body,
-          isA<BlockFunctionBody>(),
-          reason: '$name has a block body',
-        );
-        final first = (body as BlockFunctionBody).block.statements.first;
-        expect(
-          first,
-          isA<ExpressionStatement>(),
-          reason: '$name must start with the guard statement',
-        );
-        final expression = (first as ExpressionStatement).expression;
-        expect(
-          expression,
-          isA<MethodInvocation>(),
-          reason: '$name must start with a call',
-        );
-        final invocation = expression as MethodInvocation;
-        expect(
-          invocation.methodName.name,
-          '_requireOpen',
-          reason: '$name must guard on close before any side effect',
-        );
-        expect(invocation.argumentList.arguments, isEmpty);
-      }
-    }
-
-    test('both write paths guard on close before their first side effect', () {
+    test('JSONL write paths guard on close first; SQLite guards via _serialized '
+        '(#2119/#2282)', () {
       const factory = DurableStorageFactory();
       final jsonlSource = factory.emitJsonlDurableStorage();
       final sqliteSource = factory.emitSqliteDurableStorage();
-      for (final source in <String>[jsonlSource, sqliteSource]) {
-        expect(source, contains('void _requireOpen()'));
-        expect(source, contains('storage.closed'));
-        expectGuardFirst(source);
-      }
 
-      // A closed database is reported as closed, never as a host
-      // transaction: the autocommit probe on a closed handle is not a
-      // verdict about the caller's transaction.
-      final sqlite = sqliteSource;
-      final append = sqlite.indexOf('Future<void> _append(');
-      final rewrite = sqlite.indexOf('Future<void> _rewrite(');
+      // JSONL keeps the explicit close-guard as the first statement of both
+      // write paths, ahead of the in-flight counter; the autocommit probe is
+      // sqlite-only, so jsonl carries no _requireAutocommit at all (#2119).
+      final jsonlAppend = jsonlSource.indexOf('Future<void> _append(');
+      final jsonlRewrite = jsonlSource.indexOf('Future<void> _rewrite(');
+      expect(jsonlAppend, isNonNegative);
+      expect(jsonlRewrite, isNonNegative);
+      final jsonlAppendBody = jsonlSource.substring(jsonlAppend);
+      final jsonlRewriteBody = jsonlSource.substring(jsonlRewrite);
+      expect(jsonlAppendBody, isNot(contains('_requireAutocommit')));
+      expect(jsonlRewriteBody, isNot(contains('_requireAutocommit')));
       expect(
-        sqlite.indexOf('_requireOpen();', append),
-        lessThan(sqlite.indexOf('_requireAutocommit();', append)),
+        jsonlAppendBody.indexOf('_requireOpen();'),
+        lessThan(jsonlAppendBody.indexOf('_inFlight++;')),
       );
       expect(
-        sqlite.indexOf('_requireOpen();', rewrite),
-        lessThan(sqlite.indexOf('_requireAutocommit();', rewrite)),
+        jsonlRewriteBody.indexOf('_requireOpen();'),
+        lessThan(jsonlRewriteBody.indexOf('_inFlight++;')),
       );
+
+      // SQLite does NOT carry the dead _requireOpen close-guard (#2119/#2282):
+      // every mutation runs inside _serialized, whose _closed refusal is the
+      // #825 close-guard, so _append/_rewrite must not call _requireOpen.
+      final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+      final sqliteRewrite = sqliteSource.indexOf('Future<void> _rewrite(');
+      expect(sqliteSource, isNot(contains('void _requireOpen()')));
+      expect(
+        sqliteSource.substring(sqliteAppend),
+        isNot(contains('_requireOpen();')),
+      );
+      expect(
+        sqliteSource.substring(sqliteRewrite),
+        isNot(contains('_requireOpen();')),
+      );
+      // The SQLite write paths still guard on close through the public
+      // _serialized wrapper (projection, now public), not a per-append check.
+      expect(sqliteSource, contains('serialized<'));
     });
 
     test('an in-flight JSONL mutation drains before close() releases the '
@@ -665,12 +645,13 @@ void main() {
       }
     });
 
-    test('emits a root + 3 part files, each <=600 LOC, with the split '
-        'structure (root parts/base/facade, parts mixins on the base, no '
-        'statics in a part, correct part-of)', () {
+    test('emits a root + 3 part files + durable_shared.dart, each <=600 LOC, '
+        'with the split structure (root parts/base/facade, parts mixins on '
+        'the base, no statics in a part, correct part-of)', () {
       expect(
         split.keys,
         orderedEquals(<String>[
+          'durable_shared.dart',
           'jsonl_durable_storage.dart',
           'jsonl_durable_storage/task_records.dart',
           'jsonl_durable_storage/wal_and_idempotency.dart',
@@ -771,11 +752,11 @@ void main() {
         split['jsonl_durable_storage/sync_outbox.dart'],
         contains('Future<String?> loadCursor()'),
       );
-      // The arbiter/envelope statics are top-level functions in sync_outbox,
-      // not static methods and not in a part.
+      // The arbiter statics are top-level functions in durable_shared.dart
+      // (shared by both facades), not static methods and not in a part.
       expect(
-        split['jsonl_durable_storage/sync_outbox.dart'],
-        contains('Future<ServerSocket> _acquireOwner('),
+        split['durable_shared.dart'],
+        contains('Future<ServerSocket> acquireOwner('),
       );
       expect(
         split['jsonl_durable_storage/sync_outbox.dart'],
@@ -783,7 +764,7 @@ void main() {
       );
       expect(
         split['jsonl_durable_storage/sync_outbox.dart'],
-        isNot(contains('static Future<ServerSocket> _acquireOwner')),
+        isNot(contains('static Future<ServerSocket> acquireOwner')),
       );
     });
 
@@ -800,10 +781,14 @@ void main() {
             'only-in-split: ${splitApi.difference(singleApi)}\n'
             'only-in-single: ${singleApi.difference(splitApi)}',
       );
-      // No import-path change: the root still imports the same URIs as the
-      // single file.
+      // No import-path change beyond the one new shared import: the split root
+      // imports the same URIs as the single file plus durable_shared.dart
+      // (the shared projection core, #2282), in the same relative order.
+      const sharedImport = 'durable_shared.dart';
+      final splitImports = _importUris(split['jsonl_durable_storage.dart']!);
+      expect(splitImports, contains(sharedImport));
       expect(
-        _importUris(split['jsonl_durable_storage.dart']!),
+        splitImports.where((uri) => uri != sharedImport).toList(),
         orderedEquals(_importUris(single)),
       );
     });
@@ -873,12 +858,13 @@ void main() {
       }
     });
 
-    test('emits a root + 3 part files, each <=600 LOC, with the split '
-        'structure (root parts/base/facade, parts mixins on the base, no '
-        'statics in a part, correct part-of)', () {
+    test('emits a root + 3 part files + durable_shared.dart, each <=600 LOC, '
+        'with the split structure (root parts/base/facade, parts mixins on '
+        'the base, no statics in a part, correct part-of)', () {
       expect(
         split.keys,
         orderedEquals(<String>[
+          'durable_shared.dart',
           'sqlite_durable_storage.dart',
           'sqlite_durable_storage/task_records.dart',
           'sqlite_durable_storage/wal_and_idempotency.dart',
@@ -922,8 +908,11 @@ void main() {
       );
       expect(
         split['sqlite_durable_storage/task_records.dart'],
-        contains('_serialized<'),
+        contains('serialized('),
       );
+      // The shared projection primitive is DEFINED in durable_shared.dart,
+      // not per-backend (zuraffa_codegen#2282).
+      expect(split['durable_shared.dart'], contains('Future<T> serialized<T>'));
 
       for (final path in <String>[
         'sqlite_durable_storage/task_records.dart',
@@ -960,11 +949,11 @@ void main() {
         split['sqlite_durable_storage/sync_outbox.dart'],
         contains('mixin _OutboxPart on _JournalWalPart'),
       );
-      // The arbiter statics are top-level functions (not static methods) in
-      // sync_outbox.dart.
+      // The arbiter statics are top-level functions in durable_shared.dart
+      // (shared by both facades), not static methods in sync_outbox.dart.
       expect(
-        split['sqlite_durable_storage/sync_outbox.dart'],
-        contains('Future<ServerSocket> _acquireOwner('),
+        split['durable_shared.dart'],
+        contains('Future<ServerSocket> acquireOwner('),
       );
       // The constants are instance finals on the base (in the root), not
       // top-level consts and not statics.
@@ -990,11 +979,17 @@ void main() {
             'only-in-split: ${splitApi.difference(singleApi)}\n'
             'only-in-single: ${singleApi.difference(splitApi)}',
       );
-      // No import-path change: the root still imports the same URIs as the
-      // single file.
+      // No import-path change beyond the one new shared import: the split root
+      // imports the same URIs as the single file plus durable_shared.dart
+      // (the shared projection core, #2282), in the same relative order.
+      const sharedImport = 'durable_shared.dart';
       final singleImports = _importUris(single);
       final splitImports = _importUris(split['sqlite_durable_storage.dart']!);
-      expect(splitImports, orderedEquals(singleImports));
+      expect(splitImports, contains(sharedImport));
+      expect(
+        splitImports.where((uri) => uri != sharedImport).toList(),
+        orderedEquals(singleImports),
+      );
     });
 
     test(
@@ -3661,6 +3656,25 @@ Set<String> _splitPublicMemberNames(
     final unit = parseString(content: files[path]!, path: path).unit;
     for (final decl in unit.declarations.whereType<MixinDeclaration>()) {
       names.addAll(_memberPublicNames(decl.body.members));
+    }
+  }
+  // The shared projection core + arbiter live in durable_shared.dart and are
+  // mixed/imported by the facades, so they are part of the facade's public
+  // surface too (zuraffa_codegen#2282): include their public members so the
+  // split API matches the single-file emission.
+  final shared = files['durable_shared.dart'];
+  if (shared != null) {
+    final sharedUnit = parseString(
+      content: shared,
+      path: 'durable_shared.dart',
+    ).unit;
+    for (final decl in sharedUnit.declarations) {
+      if (decl is MixinDeclaration) {
+        names.addAll(_memberPublicNames(decl.body.members));
+      } else if (decl is FunctionDeclaration &&
+          !decl.name.lexeme.startsWith('_')) {
+        names.add(decl.name.lexeme);
+      }
     }
   }
   return names;
