@@ -138,7 +138,8 @@ void main() {
           '      return;\n'
           '    }',
         ),
-        reason: 'a disabled seam detaches the tracked registrar before returning',
+        reason:
+            'a disabled seam detaches the tracked registrar before returning',
       );
     });
 
@@ -171,19 +172,16 @@ void main() {
     // #2101: a bootstrap that resolves after the widget was superseded or
     // unmounted must be disposed through _disposeBootstrap, so a throwing
     // dispose is reported instead of escaping as an unhandled async error.
-    test(
-      'the app runner routes a stale bootstrap disposal through _disposeBootstrap',
-      () {
-        final source = emit('ZuraffaAppRunner');
-        expect(source, contains('final stale = result.valueOrNull;'));
-        expect(source, contains('await _disposeBootstrap(stale);'));
-        expect(
-          source,
-          isNot(contains('await result.valueOrNull?.dispose();')),
-          reason: 'the unguarded stale dispose must be gone',
-        );
-      },
-    );
+    test('the app runner routes a stale bootstrap disposal through _disposeBootstrap', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('final stale = result.valueOrNull;'));
+      expect(source, contains('await _disposeBootstrap(stale);'));
+      expect(
+        source,
+        isNot(contains('await result.valueOrNull?.dispose();')),
+        reason: 'the unguarded stale dispose must be gone',
+      );
+    });
 
     // Issue #1464 mutation survivor: builtin.function.arg4_1 swaps the
     // indentation of the two closing-paren lines after the ErrorDescription
