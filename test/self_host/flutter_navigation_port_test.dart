@@ -122,19 +122,22 @@ void main() {
       expect(source.substring(guard, delegate), isNot(contains('_stack')));
     });
 
-    test('goNamedScoped keeps its single-window signature and default delegation', () {
-      final source = emit();
-      expect(source, contains("String windowId = 'main'"));
-      expect(source, contains('String? tabId'));
-      expect(source, contains('String? profileId'));
-      expect(source, contains('required ZfaContext context'));
-      final delegate = source.indexOf('return goNamed(');
-      expect(delegate, isNonNegative);
-      final body = source.substring(delegate);
-      expect(body, contains('pathParameters: pathParameters,'));
-      expect(body, contains('queryParameters: queryParameters,'));
-      expect(body, contains('context: context,'));
-    });
+    test(
+      'goNamedScoped keeps its single-window signature and default delegation',
+      () {
+        final source = emit();
+        expect(source, contains("String windowId = 'main'"));
+        expect(source, contains('String? tabId'));
+        expect(source, contains('String? profileId'));
+        expect(source, contains('required ZfaContext context'));
+        final delegate = source.indexOf('return goNamed(');
+        expect(delegate, isNonNegative);
+        final body = source.substring(delegate);
+        expect(body, contains('pathParameters: pathParameters,'));
+        expect(body, contains('queryParameters: queryParameters,'));
+        expect(body, contains('context: context,'));
+      },
+    );
 
     test('selecting a tab defers to the guarded switch', () {
       final source = emit();
