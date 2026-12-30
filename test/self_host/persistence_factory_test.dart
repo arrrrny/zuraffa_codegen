@@ -1233,7 +1233,7 @@ Future<void> main() async {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: zuraffaCoreVersion() ?? '8.0.0-dev.3',
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
@@ -1521,7 +1521,8 @@ import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasour
 import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/probe_support.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 const descriptor = WidgetDescriptor();
 

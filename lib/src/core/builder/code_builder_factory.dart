@@ -118,11 +118,20 @@ abstract final class CodeBuilderFactory {
   ///
   /// Fragments that are still not a complete unit after wrapping are returned
   /// unformatted, since the formatter only accepts whole libraries.
-  static String emit(Spec spec, {String? coreVersion}) {
+  static String emit(
+    Spec spec, {
+    String? coreVersion,
+    List<String> coreBarrelHide = const <String>[],
+  }) {
     final unit = spec is Library ? spec : Library((b) => b..body.add(spec));
     final remap = kernelReexportsZorphyAnnotation(coreVersion);
     final working = remap ? _stripDirectZorroImports(unit) : unit;
-    final allocator = remap ? _CoreBarrelAllocator() : Allocator();
+    final allocator = remap || coreBarrelHide.isNotEmpty
+        ? _CoreBarrelAllocator(
+            remapZorphy: remap,
+            coreImportHide: coreBarrelHide,
+          )
+        : Allocator();
     final deduped = _dropRedundantImports(working, allocator: allocator);
     final emitter = DartEmitter(
       allocator: allocator,
@@ -224,12 +233,19 @@ abstract final class CodeBuilderFactory {
 /// default allocator does (unqualified symbol, bare `package:`/`dart:` URI, no
 /// prefixing).
 class _CoreBarrelAllocator implements Allocator {
+  _CoreBarrelAllocator({
+    this.remapZorphy = true,
+    this._coreImportHide = const <String>[],
+  });
+
+  final bool remapZorphy;
+  final List<String> _coreImportHide;
   final _imports = <String>{};
 
   @override
   String allocate(Reference reference) {
     final url = reference.url;
-    if (url == SpecUrls.zorphyAnnotation) {
+    if (remapZorphy && url == SpecUrls.zorphyAnnotation) {
       _imports.add(SpecUrls.zuraffaCore);
       return reference.symbol!;
     }
@@ -238,5 +254,9 @@ class _CoreBarrelAllocator implements Allocator {
   }
 
   @override
-  Iterable<Directive> get imports => _imports.map(Directive.import);
+  Iterable<Directive> get imports => _imports.map(
+    (url) => url == SpecUrls.zuraffaCore && _coreImportHide.isNotEmpty
+        ? Directive.import(url, hide: _coreImportHide)
+        : Directive.import(url),
+  );
 }

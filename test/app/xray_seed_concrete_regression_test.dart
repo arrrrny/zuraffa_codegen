@@ -155,6 +155,7 @@ const String _concreteSeedTestSource = r'''
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zcg_xray_seed_concrete/src/xray/zfa_xray.dart';
