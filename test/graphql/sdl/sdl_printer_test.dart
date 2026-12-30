@@ -324,7 +324,7 @@ void main() {
       // SDL line: "he said \"hi\"\nbye"
       expect(
         sdl,
-        contains(r'  note: String = "he said \"hi\"' + r'\nbye"' + '\n'),
+        contains('  note: String = "he said \\"hi\\"\\nbye"\n'),
       );
     },
   );
