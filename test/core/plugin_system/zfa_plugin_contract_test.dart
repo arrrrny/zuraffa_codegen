@@ -103,18 +103,18 @@ void main() {
 
     test('rejects an absolute path', () {
       expect(
-        () => generatedFileSpecFromJson(
-          {'path': '/etc/passwd', 'contents': 'x'},
-        ),
+        () =>
+            generatedFileSpecFromJson({'path': '/etc/passwd', 'contents': 'x'}),
         throwsA(isA<ZfaMisuseError>()),
       );
     });
 
     test('rejects traversal with ../', () {
       expect(
-        () => generatedFileSpecFromJson(
-          {'path': '../escape.dart', 'contents': 'x'},
-        ),
+        () => generatedFileSpecFromJson({
+          'path': '../escape.dart',
+          'contents': 'x',
+        }),
         throwsA(isA<ZfaMisuseError>()),
       );
     });
@@ -131,36 +131,38 @@ void main() {
 
     test('rejects a backslash', () {
       expect(
-        () => generatedFileSpecFromJson(
-          {'path': '..\\escape.dart', 'contents': 'x'},
-        ),
+        () => generatedFileSpecFromJson({
+          'path': '..\\escape.dart',
+          'contents': 'x',
+        }),
         throwsA(isA<ZfaMisuseError>()),
       );
     });
 
     test('rejects a Windows drive prefix', () {
       expect(
-        () => generatedFileSpecFromJson(
-          {'path': 'C:/Windows/system32/x.dart', 'contents': 'x'},
-        ),
+        () => generatedFileSpecFromJson({
+          'path': 'C:/Windows/system32/x.dart',
+          'contents': 'x',
+        }),
         throwsA(isA<ZfaMisuseError>()),
       );
     });
 
     test('accepts a normal relative POSIX path', () {
       expect(
-        generatedFileSpecFromJson(
-          {'path': 'lib/src/a/b.dart', 'contents': 'x'},
-        ).path,
+        generatedFileSpecFromJson({'path': 'lib/src/a/b.dart', 'contents': 'x'})
+            .path,
         'lib/src/a/b.dart',
       );
     });
 
     test('accepts a relative path that normalizes inside the package', () {
       expect(
-        generatedFileSpecFromJson(
-          {'path': 'lib/../lib/x.dart', 'contents': 'x'},
-        ).path,
+        generatedFileSpecFromJson({
+          'path': 'lib/../lib/x.dart',
+          'contents': 'x',
+        }).path,
         'lib/../lib/x.dart',
       );
     });
