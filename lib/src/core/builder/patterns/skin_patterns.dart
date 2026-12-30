@@ -21,7 +21,7 @@ part 'skin_patterns.zorphy.dart';
 /// One widget kind a [UiNode] can describe.
 ///
 /// The interactive kinds are exactly the three the issue's acceptance criterion
-/// names; [isInteractive] is the single source of truth the ZFA008 audit reads.
+/// names; [isInteractive] is the single source of truth the ZFA_A11Y_LABEL audit reads.
 enum UiNodeKind {
   /// A labelled push button.
   button,
@@ -45,7 +45,7 @@ enum UiNodeKind {
   ///
   /// The generator cannot see inside a custom widget, so it is opaque and
   /// non-interactive: it is never one of the a11y-bearing kinds and never fails
-  /// ZFA008 on its own. A custom node carries the [UiNode.contractId] it was
+  /// ZFA_A11Y_LABEL on its own. A custom node carries the [UiNode.contractId] it was
   /// registered under (issue #70).
   custom;
 
@@ -143,7 +143,7 @@ extension UiNodeSemantics on UiNode {
   /// Whether this node is interactive, and therefore a11y-bearing.
   bool get isInteractive => kind.isInteractive;
 
-  /// Whether this node must carry a [semanticsLabel] to pass ZFA008.
+  /// Whether this node must carry a [semanticsLabel] to pass ZFA_A11Y_LABEL.
   ///
   /// A node needs a label exactly when it is interactive and kept in the a11y
   /// tree: an excluded node is out of the tree by construction, and a
