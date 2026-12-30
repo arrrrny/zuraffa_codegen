@@ -84,6 +84,36 @@ fragment ProductFields on Product {
       expect(value, isNot(contains('\n')));
       expect(value, isNot(contains('\t')));
     });
+
+    test(
+      'parses a block string whose content ends in an even backslash run',
+      () {
+        // GraphQL spec §2.9.4: only an ODD run of backslashes before the
+        // closing delimiter escapes it; an even run is content and the
+        // delimiter still terminates. On the unfixed tree this throws
+        // "Unterminated block string" (a regression vs base 6866ae55).
+        const source = r'query Q { f(a: """x\\""") }';
+        final document = GraphqlDocumentParser.parse(source);
+        final field =
+            document.operation().selection.selections.single
+                as GraphqlFieldNode;
+        // The content survived: the backslash pair is not swallowed past the
+        // terminator.
+        expect(field.arguments['a'], contains(r'\\'));
+        final printed = GraphqlDocumentPrinter.print(
+          document.operation(),
+          document.fragments,
+        );
+        expect(() => GraphqlDocumentParser.parse(printed), returnsNormally);
+        expect(
+          GraphqlDocumentPrinter.print(
+            document.operation(),
+            document.fragments,
+          ),
+          printed,
+        );
+      },
+    );
   });
 
   group('issue 2292 — number lexing', () {
@@ -150,6 +180,59 @@ fragment ProductFields on Product {
       expect(
         () => GraphqlDocumentParser.parse(nestedListValue(30)),
         returnsNormally,
+      );
+    });
+
+    test('parses 64-deep selections and list types at the boundary', () {
+      final dollar = r'$';
+      expect(
+        () => GraphqlDocumentParser.parse(
+          'query Q { ${'a{' * 64} id ${'}' * 64} }',
+        ),
+        returnsNormally,
+        reason: '64 nested selections are within the depth limit',
+      );
+      expect(
+        () => GraphqlDocumentParser.parse(
+          "query Q(${dollar}x: ${'[' * 64}String${']' * 64}) { id }",
+        ),
+        returnsNormally,
+        reason: '64-deep list types are within the depth limit',
+      );
+    });
+
+    test(
+      'throws FormatException at 65-deep selections / list types (boundary)',
+      () {
+        final dollar = r'$';
+        expect(
+          () => GraphqlDocumentParser.parse(
+            'query Q { ${'a{' * 65} id ${'}' * 65} }',
+          ),
+          throwsA(isA<FormatException>()),
+          reason: '65 nested selections exceed the depth limit',
+        );
+        expect(
+          () => GraphqlDocumentParser.parse(
+            "query Q(${dollar}x: ${'[' * 65}String${']' * 65}) { id }",
+          ),
+          throwsA(isA<FormatException>()),
+          reason: '65-deep list types exceed the depth limit',
+        );
+      },
+    );
+
+    test('parses 64-deep and throws at 65-deep list values (boundary)', () {
+      // The depth limit is uniform across all three nesting shapes: 64 is
+      // within the limit, 65 throws (pinned here for list values, matching
+      // the selection-set and list-type boundaries above).
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(64)),
+        returnsNormally,
+      );
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(65)),
+        throwsA(isA<FormatException>()),
       );
     });
   });

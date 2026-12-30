@@ -342,6 +342,17 @@ final _graphQLNumber = RegExp(
   r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$',
 );
 
+/// Whether the `\"\"\"` starting at [delimiterIndex] is escaped: per GraphQL
+/// spec §2.9.4 only an ODD run of backslashes immediately before it escapes
+/// the delimiter; an even run is content and the delimiter terminates.
+bool _isEscapedDelimiter(String source, int delimiterIndex) {
+  var backslashes = 0;
+  for (var i = delimiterIndex - 1; i >= 0 && source[i] == r'\'; i--) {
+    backslashes += 1;
+  }
+  return backslashes.isOdd;
+}
+
 List<_Token> _tokenize(String source) {
   final tokens = <_Token>[];
   var index = 0;
@@ -368,12 +379,13 @@ List<_Token> _tokenize(String source) {
       continue;
     }
     if (source.startsWith('"""', index)) {
-      // Scan for the closing delimiter without stopping at a `\"""`: a
-      // triple quote preceded by a backslash is content, not the terminator
-      // (GraphQL spec §2.9.4).
+      // Scan for the closing delimiter: a `\"\"\"` preceded by an ODD run of
+      // backslashes is escaped content; an even run (or none) still
+      // terminates the block string (GraphQL spec §2.9.4).
       var end = index + 3;
       while (end < source.length) {
-        if (source.startsWith('"""', end) && source[end - 1] != r'\') {
+        if (source.startsWith('"""', end) &&
+            !_isEscapedDelimiter(source, end)) {
           break;
         }
         end += 1;
