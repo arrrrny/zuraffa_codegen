@@ -102,11 +102,22 @@ void main() {
       );
     });
 
+    test('setNewRoutePath redirects with a cancellation-free context', () {
+      final source = emit();
+      expect(source, contains('final callContext = context.withoutCancellation();'));
+      expect(source, contains('_redirect(configuration, callContext)'));
+      expect(
+        source,
+        isNot(contains('_redirect(configuration, context);')),
+        reason: 'the boot-time context must not be reused after it can abort (#2108)',
+      );
+    });
+
     test('re-checks disposal and generation after every awaited redirect', () {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration, context);'),
+        contains('final redirected = await _redirect(configuration, callContext);'),
       );
       expect(
         source,
