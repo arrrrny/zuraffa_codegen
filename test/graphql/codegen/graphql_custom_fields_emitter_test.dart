@@ -109,4 +109,46 @@ void main() {
   test('output is deterministic', () {
     expect(emit(product), emit(product));
   });
+
+  test('declares the wire name when the Dart name differs from the GraphQL '
+      'name', () {
+    final code = emit(product, fields: const {'gift_wrapping': 'bool'});
+    expect(
+      code,
+      contains("@ZorphyField(wireName: 'gift_wrapping')"),
+      reason: 'zorphy derives the wire key from the getter name, so a rewritten '
+          'name must be declared or the custom field silently renames on the wire',
+    );
+    expect(code, contains('bool? get giftWrapping;'));
+  });
+
+  test('omits the wire name when the Dart name already matches', () {
+    final code = emit(product, fields: const {'giftWrapping': 'bool'});
+    expect(
+      code,
+      isNot(contains('wireName')),
+      reason: 'a name that already matches needs no override',
+    );
+    expect(code, contains('bool? get giftWrapping;'));
+  });
+
+  test('a nullable declared type is emitted with a single question mark', () {
+    final code = emit(product, fields: const {'engraving': 'String?'});
+    expect(code, contains('String? get engraving;'));
+    expect(
+      code,
+      isNot(contains('String??')),
+      reason: 'a declaration that is already nullable must not gain a second ?',
+    );
+  });
+
+  test('a dynamic declared type is emitted as Object?, not dynamic?', () {
+    final code = emit(product, fields: const {'data': 'dynamic'});
+    expect(code, contains('Object? get data;'));
+    expect(
+      code,
+      isNot(contains('dynamic?')),
+      reason: 'dynamic is not a usable wire type on the generated surface',
+    );
+  });
 }
