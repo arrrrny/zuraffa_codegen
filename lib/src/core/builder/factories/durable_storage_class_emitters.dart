@@ -23,7 +23,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             ..._taskMethods(),
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
-            ..._journalMethods(),
+            ..._journalMethods(backend),
             ..._outboxMethods(),
             ..._engineMethods(backend),
           ]);
@@ -118,6 +118,12 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      // commitId -> commitMetadata, restored from a `commit` envelope and
+      // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
+      // The SQLite row store has no log envelope; its metadata persistence is
+      // a separate schema change, so the field is JSONL-only.
+      _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(

@@ -76,7 +76,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
             _journalWalPartMixin(
               walEngine,
               idempotencyMethods: _idempotencyMethods(),
-              journalMethods: _journalMethods(),
+              journalMethods: _journalMethods(DurableStorageBackend.sqlite),
             ),
           ]),
         ),
