@@ -82,12 +82,15 @@ class FileOperation {
   factory FileOperation.delete({
     required String path,
     required String previousContent,
+    bool force = false,
   }) => FileOperation(
     type: FileOperationType.delete,
     path: path,
+    content: null,
     previousContent: previousContent,
     expectedHash: ConflictDetector.hashContent(previousContent),
     existedAtPlan: true,
+    force: force,
   );
 
   final FileOperationType type;
@@ -157,7 +160,14 @@ class FileOperation {
   Future<void> rollback(FileSystem fileSystem) async {
     switch (type) {
       case FileOperationType.create:
-        if (await fileSystem.exists(path)) await fileSystem.delete(path);
+        if (existedAtPlan && previousContent != null) {
+          // The file existed when planned and its prior bytes were captured
+          // (e.g. a forced create over a user file): restore them rather than
+          // deleting the user's file.
+          await fileSystem.write(path, previousContent!);
+        } else if (await fileSystem.exists(path)) {
+          await fileSystem.delete(path);
+        }
       case FileOperationType.update:
       case FileOperationType.append:
       case FileOperationType.delete:
