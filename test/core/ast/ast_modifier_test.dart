@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/ast_modifier.dart';
+import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 
 void main() {
   group('AstModifier.addImport', () {
@@ -238,6 +239,32 @@ class User {
         AstModifier.addExport(source, "export 'b.dart';"),
         "export 'a.dart';\r\nexport 'b.dart';\r\n",
       );
+    });
+  });
+
+  group('AstModifier.parseStrict and multi-line members', () {
+    test('addMethod refuses syntactically invalid source via parseStrict', () {
+      expect(
+        () => AstModifier.addMethod('class A { void ( ', 'A', 'int x() {}'),
+        throwsA(isA<FileParserException>()),
+      );
+    });
+
+    test('addMethod refuses syntactically invalid methodSource via parseStrict', () {
+      expect(
+        () => AstModifier.addMethod('class A {}', 'A', 'void ( ) {}'),
+        throwsA(isA<FileParserException>()),
+      );
+    });
+
+    test('indents every non-empty line of a multi-line member, blank lines stay blank', () {
+      const source = 'class A {\n  void a() {}\n}\n';
+      final out = AstModifier.addMethod(
+        source,
+        'A',
+        'int value() {\n\nreturn 1;\n}',
+      );
+      expect(out, contains('  int value() {\n\n  return 1;\n  }'));
     });
   });
 }
