@@ -351,12 +351,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  }\n'
           "  final row = record['row'];\n"
           '  if (row is Map) {\n'
-          "    latest[jsonEncode(record['key'])] = <String, Object?>{\n"
+          "    latest[_canonicalKeySlot(record['key'])] = <String, Object?>{\n"
           '      for (final entry in record.entries)\n'
           "        '\${entry.key}': entry.value,\n"
           '    };\n'
           "  } else if (record['erased'] == true && !record.containsKey('row')) {\n"
-          '    latest.remove(jsonEncode(record[\'key\']));\n'
+          '    latest.remove(_canonicalKeySlot(record[\'key\']));\n'
           '  } else {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
@@ -437,6 +437,51 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  }\n'
           '  rethrow;\n'
           '}',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_canonicalKeySlot'
+        ..returns = refer('String')
+        ..docs.add(
+          '/// The canonical slot [key] is bucketed under.\n'
+          '///\n'
+          '/// Maps are sorted by their encoded key and composite values are\n'
+          '/// encoded recursively, so a reordered composite Map addresses the\n'
+          '/// same slot as the same Map in another insertion order; an Enum\n'
+          '/// and a DateTime keep their canonical form. Everything else keeps\n'
+          '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
+          '/// are still found.\n',
+        )
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'key'
+              ..type = refer('Object?'),
+          ),
+        )
+        ..body = Code(
+          'if (key is Map) {\n'
+          '  final entries = <MapEntry<String, String>>[\n'
+          '    for (final entry in key.entries)\n'
+          '      MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n'
+          '  ]..sort((a, b) => a.key.compareTo(b.key));\n'
+          '  final parts = <String>[];\n'
+          '  for (final entry in entries) {\n'
+          "    parts.add(entry.key + ':' + entry.value);\n"
+          '  }\n'
+          "  return '{' + parts.join(',') + '}';\n"
+          '}\n'
+          'if (key is List) {\n'
+          "  return '[' + key.map(_canonicalKeySlot).join(',') + ']';\n"
+          '}\n'
+          'if (key is Enum) {\n'
+          '  return jsonEncode(key.name);\n'
+          '}\n'
+          'if (key is DateTime) {\n'
+          '  return jsonEncode(key.toIso8601String());\n'
+          '}\n'
+          'return jsonEncode(key);',
         ),
     ),
     Method(
