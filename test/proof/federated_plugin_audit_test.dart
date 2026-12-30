@@ -668,22 +668,25 @@ void main() {
       _expectFinding(root, 'does not dispose the platform contract');
     });
 
-    test('an interface token merely named like verifyToken is not accepted', () {
-      // The old text scan matched the substring `verifyToken` inside
-      // `myverifyToken`; the AST scan matches the identifier exactly, so the
-      // interface is correctly reported for lacking a verifyToken.
-      final root = _materialize();
-      _edit(
-        root,
-        'packages/share_platform_interface/lib/src/share_platform.dart',
-        (_) =>
-            'abstract class SharePlatform {\n'
-            "  static const myverifyToken = 'share';\n"
-            '}\n',
-      );
+    test(
+      'an interface token merely named like verifyToken is not accepted',
+      () {
+        // The old text scan matched the substring `verifyToken` inside
+        // `myverifyToken`; the AST scan matches the identifier exactly, so the
+        // interface is correctly reported for lacking a verifyToken.
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          (_) =>
+              'abstract class SharePlatform {\n'
+              "  static const myverifyToken = 'share';\n"
+              '}\n',
+        );
 
-      _expectFinding(root, 'declares no verifyToken');
-    });
+        _expectFinding(root, 'declares no verifyToken');
+      },
+    );
 
     test('a stop() that is not exactly Future<void> is not an override', () {
       // Pins the return-type precision of the stop() scan: a nullable
@@ -705,6 +708,56 @@ void main() {
       );
 
       _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a Future<void> helper that is not stop() is not the override', () {
+      // Kills a mutant that drops the method-name check from the stop() scan:
+      // only a method NAMED stop returning Future<void> is the override, so a
+      // module with an unrelated Future<void> helper and no stop() is still
+      // reported.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  Future<void> helper() async {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a declared dispose() counts as disposing the platform (parity)', () {
+      // The old text scan matched the `dispose(` inside a declaration; the AST
+      // scan counts a declaration OR an invocation, so a module that declares
+      // dispose is not flagged even when stop() does not call it — parity with
+      // the old scan, and it kills a mutant that kept invocations only.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void> stop() async {}\n\n'
+            '  void dispose() {}\n'
+            '}\n',
+      );
+
+      expect(
+        _findings(root),
+        isNot(contains('does not dispose the platform contract')),
+      );
     });
   });
 }
