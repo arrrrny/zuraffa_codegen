@@ -431,36 +431,46 @@ class Codec {
   group('AstScanner #2288 gaps', () {
     const scanner = AstScanner();
 
-    test('recognizes a prefixed annotation identically to an unprefixed one',
-        () {
-      const source = '''
+    test(
+      'recognizes a prefixed annotation identically to an unprefixed one',
+      () {
+        const source = '''
 import 'package:zuraffa/zuraffa.dart' as zfa;
 
 @zfa.ZfaRoute(path: '/orders')
 class OrdersController {}
 ''';
 
-      final nodes = scanner.scan(source);
+        final nodes = scanner.scan(source);
 
-      expect(nodes, hasLength(1));
-      expect(nodes.single.hasAnnotation('ZfaRoute'), isTrue);
-      expect(nodes.single.annotation('ZfaRoute')!.arguments['path'], '/orders');
-    });
+        expect(nodes, hasLength(1));
+        expect(nodes.single.hasAnnotation('ZfaRoute'), isTrue);
+        expect(
+          nodes.single.annotation('ZfaRoute')!.arguments['path'],
+          '/orders',
+        );
+      },
+    );
 
-    test('decodes a negative numeric literal and a prefixed identifier argument',
-        () {
-      const source = '''
+    test(
+      'decodes a negative numeric literal and a prefixed identifier argument',
+      () {
+        const source = '''
 @ZfaRoute(offset: -1, rate: -0.5, lifetime: Duration.zero)
 class B {}
 ''';
 
-      final args = scanner.scan(source).single.annotation('ZfaRoute')!
-          .arguments;
+        final args = scanner
+            .scan(source)
+            .single
+            .annotation('ZfaRoute')!
+            .arguments;
 
-      expect(args['offset'], -1);
-      expect(args['rate'], -0.5);
-      expect(args['lifetime'], const DecoratorIdentifier('Duration.zero'));
-    });
+        expect(args['offset'], -1);
+        expect(args['rate'], -0.5);
+        expect(args['lifetime'], const DecoratorIdentifier('Duration.zero'));
+      },
+    );
 
     test('keeps multiple positional arguments from overwriting each other', () {
       const source = '''
@@ -468,7 +478,10 @@ class B {}
 class Repo {}
 ''';
 
-      final args = scanner.scan(source).single.annotation('Repository')!
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('Repository')!
           .arguments;
 
       expect(args.values.whereType<int>().toList(), [1, 2, 3]);
@@ -480,7 +493,10 @@ class Repo {}
 class B {}
 ''';
 
-      final args = scanner.scan(source).single.annotation('ZfaRoute')!
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaRoute')!
           .arguments;
       final window = args['window']! as DecoratorInvocation;
 
@@ -495,5 +511,26 @@ enum E { a }
 
       expect(() => scanner.scan(source), throwsA(isA<ZfaMisuseError>()));
     });
+
+    test(
+      'a single positional keeps the canonical key the durable guard reads',
+      () {
+        const source = '''
+@Repository(42)
+class Repo {}
+''';
+
+        final annotation =
+            scanner.scan(source).single.annotation('Repository')!;
+        final args = annotation.arguments;
+
+        // The durable policy guard refuses a nested positional by the
+        // `positional` key, so a single positional must stay under it (and the
+        // new accessors must agree with it).
+        expect(args[DecoratorAnnotation.positionalKey], 42);
+        expect(annotation.positional, 42);
+        expect(annotation.positionals, [42]);
+      },
+    );
   });
 }
