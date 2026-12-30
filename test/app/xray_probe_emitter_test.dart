@@ -100,5 +100,25 @@ void main() {
       expect(source, contains('final binding = state.intents[name];'));
       expect(source, contains('binding.dispatch(intent)'));
     });
+
+    // zuraffa_codegen#2071 — the stream buffer is capped and finished
+    // streams are evicted once drained.
+    test('the stream buffer is capped at 1000 with a dropped counter', () {
+      final source = seam();
+
+      expect(source, contains(RegExp(r'maxBufferedEvents\s*=\s*1000')));
+      expect(source, contains('droppedEvents'));
+      expect(source, contains('removeAt(0)'));
+    });
+
+    test('the poll probe evicts a drained finished stream', () {
+      final source = seam();
+
+      expect(
+        source,
+        contains(RegExp(r'if \(stream\.done && alreadyDrained\)')),
+      );
+      expect(source, contains('state.openStreams.remove(id)'));
+    });
   });
 }

@@ -378,7 +378,11 @@ extension XrayProbeEmitter on XraySeamFactory {
         '    );\n'
         '  }\n'
         '  final events = List<Map<String, Object?>>.of(stream.events);\n'
+        '  final alreadyDrained = stream.events.isEmpty;\n'
         '  stream.events.clear();\n'
+        '  if (stream.done && alreadyDrained) {\n'
+        '    state.openStreams.remove(id);\n'
+        '  }\n'
         '  final failure = stream.failure;\n'
         '  return <String, Object?>{\n'
         "    'streamId': id,\n"
