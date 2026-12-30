@@ -15,7 +15,7 @@ return records;
 
   Method _checkpointKeyMethod() => Method(
     (m) => m
-      ..name = '_checkpointKey'
+      ..name = 'checkpointKey'
       ..returns = refer('String')
       ..static = true
       ..requiredParameters.addAll([
@@ -43,13 +43,16 @@ return records;
   /// contend on the same inode. A token whose port no longer answers is a
   /// crashed holder's and is reclaimed by the exact name that was probed, so
   /// a live claimant can never be mistaken for a dead one.
-  Method _acquireOwnerMethod(String className) => Method(
+  Method _acquireOwnerMethod() => Method(
     (m) => m
-      ..name = '_acquireOwner'
+      ..name = 'acquireOwner'
       ..static = true
       ..returns = refer('Future<ServerSocket>')
       ..modifier = MethodModifier.async
-      ..requiredParameters.add(_param('file', 'File'))
+      ..requiredParameters.addAll([
+        _param('file', 'File'),
+        _param('ownerName', 'String'),
+      ])
       ..docs.addAll([
         '/// Claims the process-wide single-owner fence for [file] and',
         '/// returns the socket that holds it.',
@@ -111,7 +114,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
       if (!path.startsWith(tokenPrefix)) continue;
       final port = int.tryParse(path.substring(tokenPrefix.length));
       if (port == null || port == socket.port) continue;
-      if (!await _ownerAnswers(port, lockPath)) {
+      if (!await ownerAnswers(port, lockPath)) {
         try {
           await entity.delete();
         } on FileSystemException {
@@ -193,7 +196,9 @@ for (var attempt = 0; attempt < 8; attempt++) {
   break;
 }
 throw AppFailure.storage(
-  message: ${_lockMessage(className)},
+  message: '\$ownerName.open refused: the single-owner lock is already held for '
+      '\$file --> fix: close the current handle before '
+      'opening another.',
   code: 'storage.lock_held',
 );
 '''),
@@ -210,7 +215,7 @@ throw AppFailure.storage(
   /// nothing about the claimant and must never make a live token reclaimable.
   Method _ownerAnswersMethod() => Method(
     (m) => m
-      ..name = '_ownerAnswers'
+      ..name = 'ownerAnswers'
       ..static = true
       ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
@@ -247,7 +252,7 @@ try {
   /// Releases the arbiter [socket] and its token.
   Method _releaseOwnerMethod() => Method(
     (m) => m
-      ..name = '_releaseOwner'
+      ..name = 'releaseOwner'
       ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async

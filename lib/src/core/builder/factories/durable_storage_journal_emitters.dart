@@ -122,11 +122,11 @@ try {
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
-  _dropOutboxKey(previous);
+  dropOutboxKey(previous);
 }
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
-_indexOutboxEntry(entry);
+indexOutboxEntry(entry);
 '''),
     ),
     Method(
@@ -141,7 +141,7 @@ _indexOutboxEntry(entry);
         ])
         ..body = Code('''
 final entryId =
-    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
 if (entryId == null) return null;
 return _outbox[entryId];
 '''),
@@ -206,7 +206,7 @@ final entry = _outbox[entryId];
 if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
-_dropOutboxKey(entry);
+dropOutboxKey(entry);
 '''),
     ),
     Method(

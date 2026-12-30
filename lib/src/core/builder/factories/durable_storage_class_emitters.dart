@@ -85,15 +85,16 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
           ..type = refer('int')
           ..assignment = literalNum(1).code,
       ),
-    _mutableField('_closed', 'bool', 'false'),
+    _mutableField('closed', 'bool', 'false'),
     // Set by [close] once the write queue and the in-flight writes have
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
-    _mutableField('_lockReleased', 'bool', 'false'),
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
-    _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
+    _mutableField('writeTail', 'Future<void>', 'Future<void>.value()'),
     // The process-wide owner arbiter (#823): the bound loopback socket that
     // outlives the OS record lock, which POSIX scopes per process.
     _lateFinalField('_ownerSocket', 'ServerSocket'),
@@ -117,7 +118,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
-      '_entryIdByKey',
+      'entryIdByKey',
       'Map<String, Map<String, String>>',
       '<String, Map<String, String>>{}',
     ),
@@ -132,7 +133,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     ),
 
     _mutableField('_walMaxSequence', 'int', '0'),
-    _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+    _finalField('terminalOrder', 'List<String>', '<String>[]'),
   ];
 
   Constructor _privateConstructor() => Constructor((c) => c..name = '_');
@@ -188,12 +189,12 @@ final lockFile = File('\${file.path}.lock');
 // closing ANY handle to the file drops it for the whole process. The
 // process-wide arbiter is acquired first, and it is the only thing that may
 // open a lock handle:
-final ownerSocket = await _acquireOwner(file);
+final ownerSocket = await acquireOwner(file, '$className');
 final RandomAccessFile lockHandle;
 try {
   lockHandle = await lockFile.open(mode: FileMode.writeOnly);
 } on Object {
-  await _releaseOwner(lockFile, ownerSocket);
+  await releaseOwner(lockFile, ownerSocket);
   rethrow;
 }
 try {
@@ -207,7 +208,7 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await releaseOwner(lockFile, ownerSocket);
   }
   throw AppFailure.storage(
     message: $lockMessage,
@@ -242,7 +243,7 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await releaseOwner(lockFile, ownerSocket);
   }
   rethrow;
 }
@@ -315,7 +316,7 @@ try {
     try {
       await lockHandle.close();
     } finally {
-      await _releaseOwner(lockFile, ownerSocket);
+      await releaseOwner(lockFile, ownerSocket);
     }
   }
   rethrow;
@@ -373,8 +374,8 @@ if (drained != null && !drained.isCompleted) drained.complete();
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
-if (_closed) return;
-_closed = true;
+if (closed) return;
+closed = true;
 ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
 '''),
   );
@@ -387,9 +388,9 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody
   /// process's fcntl lock).
   String _jsonlCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 // An in-flight write or rewrite drains BEFORE the lock is released: its
 // awaited file I/O must never land behind the replay of the next owner, and a
 // late rename must never clobber records that owner already wrote (#825).
@@ -404,14 +405,14 @@ try {
 } on FileSystemException {
   // Closing the handle releases the lock even when unlock fails.
 } finally {
-  // The arbiter is released even when a close throws: _closed is already
+  // The arbiter is released even when a close throws: closed is already
   // true, so an orphaned socket would answer storage.lock_held to every
   // later open of this store for the rest of the process.
   try {
     await _lockHandle.close();
   } finally {
     _lockReleased = true;
-    await _releaseOwner(_lockFile, _ownerSocket);
+    await releaseOwner(_lockFile, _ownerSocket);
   }
 }
 ''';
@@ -419,9 +420,9 @@ try {
   /// The SQLite close, under the same ordering: database, handle, arbiter.
   String _sqliteCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 try {
   // A connection the host injected outlives this storage: the host
   // opened it for its rows store too (zuraffa_codegen#782).
@@ -439,8 +440,7 @@ try {
     try {
       await _lockHandle.close();
     } finally {
-      _lockReleased = true;
-      await _releaseOwner(_lockFile, _ownerSocket);
+      await releaseOwner(_lockFile, _ownerSocket);
     }
   }
 }
@@ -474,8 +474,154 @@ const Set<String> _jsonlWalEngineMethodNames = <String>{
 /// to library level).
 const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
   '_encodeEnvelope',
-  '_checkpointKey',
-  '_acquireOwner',
-  '_ownerAnswers',
-  '_releaseOwner',
+  'checkpointKey',
+  'acquireOwner',
+  'ownerAnswers',
+  'releaseOwner',
 };
+
+// ---------------------------------------------------------------------------
+// Shared owner-lock + projection core (zuraffa_codegen#2282)
+// ---------------------------------------------------------------------------
+
+/// Engine methods that are byte-identical across backends: they live in the
+/// shared projection core instead of each facade's `_Helpers` mixin.
+const Set<String> _sharedProjectionMethodNames = <String>{
+  'serialized',
+  'indexOutboxEntry',
+  'dropOutboxKey',
+  'isTerminal',
+  'noteTerminal',
+};
+
+/// Engine statics emitted once in the shared library (the single-owner
+/// arbiter + the checkpoint key) instead of per facade. `_encodeEnvelope` is
+/// jsonl-only and stays per-backend.
+const Set<String> _sharedTopLevelStaticNames = <String>{
+  'acquireOwner',
+  'ownerAnswers',
+  'releaseOwner',
+  'checkpointKey',
+};
+
+/// State fields that live in the shared projection core (mixed into each
+/// backend's state base) rather than duplicated in the per-backend base.
+const Set<String> _sharedProjectionFields = <String>{
+  'closed',
+  'writeTail',
+  'entryIdByKey',
+  'terminalOrder',
+};
+
+/// Emits `durable_shared.dart`: the projection mixin and the process-wide
+/// arbiter, emitted once and shared by both durable facades so the verbatim
+/// duplication collapses to one copy (zuraffa_codegen#2282).
+///
+/// The mixin carries the four shared state fields and the five backend-
+/// agnostic projection primitives; the top-levels carry the single-owner
+/// arbiter and the checkpoint key. Both backends import this one library
+/// instead of each emitting their own copies.
+extension _DurableStorageSharedEmitters on DurableStorageFactory {
+  /// Emits `durable_shared.dart`: the projection mixin and the process-wide
+  /// arbiter, emitted once and shared by both durable facades so the verbatim
+  /// duplication collapses to one copy (zuraffa_codegen#2282).
+  ///
+  /// The mixin carries the four shared state fields and the five backend-
+  /// agnostic projection primitives; the top-levels carry the single-owner
+  /// arbiter and the checkpoint key. Both backends import this one library
+  /// instead of each emitting their own copies.
+  Library emitDurableSharedLibrary() => Library(
+    (lib) => lib
+      ..directives.addAll([
+        Directive.import('dart:async'),
+        Directive.import('dart:convert'),
+        Directive.import('dart:io'),
+        Directive.import('package:zuraffa_core/durable.dart'),
+        Directive.import('package:zuraffa_core/runtime.dart'),
+      ])
+      ..body.addAll([
+        _sharedProjectionMixin(),
+        // The process-wide single-owner arbiter + checkpoint key, shared by
+        // both backends (identical bodies; the acquire takes the owner name
+        // for the refusal message).
+        _sharedAsTopLevel(_acquireOwnerMethod()),
+        _sharedAsTopLevel(_ownerAnswersMethod()),
+        _sharedAsTopLevel(_releaseOwnerMethod()),
+        _sharedAsTopLevel(_checkpointKeyMethod()),
+      ]),
+  );
+
+  /// The shared projection mixin: the four shared state fields and the five
+  /// backend-agnostic projection primitives, emitted ONCE in
+  /// `durable_shared.dart` and mixed into each backend's state base
+  /// (zuraffa_codegen#2282).
+  Mixin _sharedProjectionMixin() => Mixin(
+    (m) => m
+      ..name = 'DurableProjectionCore'
+      ..docs.add(
+        '/// The projection state and primitives every durable facade runs: '
+        'the write queue, the keyed-read index and the terminal-order '
+        'bookkeeping. Emitted once and mixed into each backend\'s state '
+        'base, so the SQLite and JSONL facades share it instead of '
+        'duplicating it (#2282).',
+      )
+      ..fields.addAll([
+        _mutableField('closed', 'bool', 'false'),
+        _mutableField('writeTail', 'Future<void>', 'Future<void>.value()'),
+        _finalField(
+          'entryIdByKey',
+          'Map<String, Map<String, String>>',
+          '<String, Map<String, String>>{}',
+        ),
+        _finalField('terminalOrder', 'List<String>', '<String>[]'),
+      ])
+      ..methods.addAll(
+        <Method>[
+          _serializedMethod(),
+          _indexOutboxEntryMethod(),
+          _dropOutboxKeyMethod(),
+          _isTerminalMethod(),
+          _noteTerminalMethod(),
+        ].map(_sharedWithoutOverride),
+      ),
+  );
+}
+
+/// A method copy without the `override` annotation (a mixin cannot override
+/// the interfaces it only helps the facade implement).
+Method _sharedWithoutOverride(Method m) => Method(
+  (m2) => m2
+    ..name = m.name
+    ..returns = m.returns
+    ..requiredParameters.addAll(m.requiredParameters)
+    ..optionalParameters.addAll(m.optionalParameters)
+    ..modifier = m.modifier
+    ..docs.addAll(m.docs)
+    ..annotations.addAll(
+      m.annotations.where((a) => !(a is Reference && a.symbol == 'override')),
+    )
+    ..types.addAll(m.types)
+    ..body = m.body,
+);
+
+/// A static method as a library-level function (a mixin cannot hold `static`,
+/// so the shared arbiter moves to top level with the body unchanged).
+Method _sharedAsTopLevel(Method m) => Method(
+  (m2) => m2
+    ..name = m.name
+    ..returns = m.returns
+    ..requiredParameters.addAll(m.requiredParameters)
+    ..optionalParameters.addAll(m.optionalParameters)
+    ..modifier = m.modifier
+    ..docs.addAll(m.docs)
+    ..annotations.addAll(m.annotations)
+    ..types.addAll(m.types)
+    ..body = m.body,
+);
+
+/// The header for the shared durable core library (backend-neutral: it is
+/// emitted once and imported by both facades, #2282).
+String _sharedLibraryHeader() =>
+    '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+    '// proof.v2 | shared durable projection + single-owner arbiter core\n'
+    '// (zuraffa_codegen#2282: emitted once, imported by both facades)';

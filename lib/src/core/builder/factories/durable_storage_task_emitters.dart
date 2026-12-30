@@ -11,7 +11,7 @@ extension _DurableStorageTaskEmitters on DurableStorageFactory {
         ..body = _serializedBody('''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
-_noteTerminal(record);
+noteTerminal(record);
 '''),
     ),
     Method(
@@ -39,7 +39,7 @@ if (existing == null || existing.ownerId != ownerId) return false;
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
-_noteTerminal(updated);
+noteTerminal(updated);
 return true;
 '''),
     ),
@@ -56,7 +56,7 @@ return true;
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -88,7 +88,7 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
         ..annotations.add(refer('override'))
         ..body = Code('''
 final pending = _tasks.values
-    .where((t) => !_isTerminal(t.status))
+    .where((t) => !isTerminal(t.status))
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
 return List<ZfaTaskRecord>.unmodifiable(pending);
@@ -156,7 +156,7 @@ return true;
         ..body = _serializedBody('''
 final task = _tasks[checkpoint.taskId];
 if (task == null || task.ownerId != ownerId) return false;
-final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
 return true;
@@ -170,15 +170,15 @@ return true;
         ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
         ..body = _serializedBody('''
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-if (_terminalOrder.length <= keepCount) return;
-final evictCount = _terminalOrder.length - keepCount;
-final toEvict = _terminalOrder.sublist(0, evictCount);
+if (terminalOrder.length <= keepCount) return;
+final evictCount = terminalOrder.length - keepCount;
+final toEvict = terminalOrder.sublist(0, evictCount);
 for (final taskId in toEvict) {
   await _append('task', 'evict', taskId, const <String, Object?>{});
   _tasks.remove(taskId);
   _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
 }
-_terminalOrder.removeRange(0, evictCount);
+terminalOrder.removeRange(0, evictCount);
 '''),
     ),
   ];
@@ -207,7 +207,7 @@ if (record is ZfaTaskRecord) {
   if (existing == null) {
     await _append('task', 'upsert', record.taskId, record.toWire());
     _tasks[record.taskId] = record;
-    _noteTerminal(record);
+    noteTerminal(record);
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
@@ -232,7 +232,7 @@ if (record is ZfaTaskRecord) {
   );
   await _append('task', 'upsert', record.taskId, acquired.toWire());
   _tasks[record.taskId] = acquired;
-  _noteTerminal(acquired);
+  noteTerminal(acquired);
   return true;
 }
 if (record is ZfaIdempotencyRecord) {
