@@ -28,6 +28,11 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
   }
 
   /// Configures the members of CapabilityProvider.virtualClock.
+  ///
+  /// The virtual clock ADVANCES only through [advance] and SUSPENDS [sleep]
+  /// until its target instant is reached, so a `ClockSchedulerProvider` over
+  /// it fires exactly when time is moved instead of spinning on an unchanged
+  /// clock. [now] is UTC so the emitted timestamps do not drift per timezone.
   void configureVirtualClock() {
     final b = this;
     b
@@ -35,14 +40,21 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
         Field(
           (f) => f
             ..name = '_nowMs'
-            ..modifier = FieldModifier.final$
             ..type = refer('int'),
+        ),
+      )
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = '_sleepers'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<int, Completer<void>>')
+            ..assignment = Code('<int, Completer<void>>{}'),
         ),
       )
       ..constructors.add(
         Constructor(
           (c) => c
-            ..constant = true
             ..requiredParameters.add(
               Parameter(
                 (p) => p
@@ -56,14 +68,32 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
       ..methods.addAll([
         capabilityMethod(
           'now',
-          'return DateTime.fromMillisecondsSinceEpoch(_nowMs);',
+          'return DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true);',
           returnType: 'DateTime',
         ),
         capabilityMethod(
           'sleep',
-          'return Future<void>.value();',
+          'if (duration <= Duration.zero) {\n'
+              '  return Future<void>.value();\n'
+              '}\n'
+              'final targetMs = _nowMs + duration.inMilliseconds;\n'
+              'final completer = Completer<void>();\n'
+              '_sleepers[targetMs] = completer;\n'
+              'return completer.future;',
           returnType: 'Future<void>',
           params: [(name: 'duration', type: 'Duration')],
+        ),
+        capabilityMethod(
+          'advance',
+          '_nowMs += delta.inMilliseconds;\n'
+              'final due = _sleepers.keys.where((target) => target <= _nowMs).toList()..sort();\n'
+              'for (final target in due) {\n'
+              '  final completer = _sleepers.remove(target);\n'
+              '  completer?.complete();\n'
+              '}',
+          returnType: 'void',
+          params: [(name: 'delta', type: 'Duration')],
+          override: false,
         ),
       ]);
   }
