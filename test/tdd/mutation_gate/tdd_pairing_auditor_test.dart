@@ -120,7 +120,7 @@ void main() {
     write(
       'test/empty_test.dart',
       "import 'package:test/test.dart';\n"
-      "void main() { test('does nothing', () {}); }\n",
+          "void main() { test('does nothing', () {}); }\n",
     );
 
     final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
@@ -135,7 +135,7 @@ void main() {
     write(
       'test/emptyw_test.dart',
       "import 'package:test/test.dart';\n"
-      "void main() { testWidgets('does nothing', (t) async {}); }\n",
+          "void main() { testWidgets('does nothing', (t) async {}); }\n",
     );
 
     final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
@@ -144,8 +144,7 @@ void main() {
     expect(r.findings.single.source, 'lib/src/emptyw.dart');
   });
 
-  test('expectLater / fail / verify / verifyNever / throwsA credit an assertion',
-      () {
+  test('expectLater / fail / verify / verifyNever / throwsA credit an assertion', () {
     // Each fixture carries one of the calls the OLD _asserts did not count, and
     // nothing the old code treated as an assertion (a bare test()/group() or a
     // bare expect()), so it is a clean discriminator.
@@ -166,7 +165,8 @@ void main() {
     expect(
       r.ok,
       isTrue,
-      reason: 'each fixture must credit an assertion: '
+      reason:
+          'each fixture must credit an assertion: '
           '${r.findings.map((f) => f.message).join(' | ')}',
     );
     expect(r.checked, bodies.length);
@@ -177,11 +177,14 @@ void main() {
     write(
       'test/broken_test.dart',
       "import 'package:test/test.dart';\n"
-      "void main() { test('x', () { expect(1, 1); }\n", // unbalanced brace
+          "void main() { test('x', () { expect(1, 1); }\n", // unbalanced brace
     );
 
     // Must return a finding and must NOT throw out of the audit.
-    expect(() => TddPairingAuditor(repoRoot: ws.path).auditAll(), returnsNormally);
+    expect(
+      () => TddPairingAuditor(repoRoot: ws.path).auditAll(),
+      returnsNormally,
+    );
 
     final r = TddPairingAuditor(repoRoot: ws.path).auditAll();
     expect(r.ok, isFalse);

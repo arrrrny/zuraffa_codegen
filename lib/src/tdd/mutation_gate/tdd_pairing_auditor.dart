@@ -124,33 +124,47 @@ class TddPairingAuditor {
     return PairingResult(findings, present.length);
   }
 
-  /// `lib/src/foo.dart` -> `test/foo_test.dart`.
+  /// `lib/src/foo.dart` -> `test/foo_test.dart`. Separators are normalized so
+  /// a Windows-style path maps the same as a POSIX one (issue #2047).
   static String pairedTestPath(String source) {
-    final rel = p.relative(source, from: p.join('lib', 'src'));
+    final norm = source.replaceAll(r'\', '/');
+    final rel = p.relative(norm, from: p.join('lib', 'src'));
     final withoutExt = rel.replaceFirst(RegExp(r'\.dart$'), '');
     return p.join('test', '${withoutExt}_test.dart');
   }
 
-  static bool _isAuditable(String path) =>
-      path.startsWith('lib/src/') &&
-      path.endsWith('.dart') &&
-      !_isGenerated(path);
+  static bool _isAuditable(String path) {
+    final norm = path.replaceAll(r'\', '/');
+    return norm.startsWith('lib/src/') &&
+        norm.endsWith('.dart') &&
+        !_isGenerated(norm);
+  }
 
   static bool _isGenerated(String path) => isGeneratedPart(path);
 
-  /// AST-based: true when at least one `test`/`group`/`testWidgets` invocation
-  /// or `expect`/`assert` is present (never a regex over the source text).
+  /// AST-based: true when at least one real assertion call (`expect`,
+  /// `expectLater`, `fail`, `verify`, `verifyNever`, `throwsA`) or `assert`
+  /// statement is present. A bare `test`/`group`/`testWidgets` is a scaffold,
+  /// never an assertion, and a file that does not parse cleanly returns false
+  /// (fail closed) — matching `dartTestAsserts` in `lib/tdd_verify.dart` plus
+  /// `throwsA` (issue #2047).
   static bool _asserts(String source) {
-    final unit = parseString(content: source).unit;
+    final result = parseString(content: source, throwIfDiagnostics: false);
+    // Fail closed: an unparseable file proves no assertion, so it must not
+    // satisfy a pairing.
+    if (result.errors.isNotEmpty) return false;
+    const assertionCalls = {
+      'expect',
+      'expectLater',
+      'fail',
+      'verify',
+      'verifyNever',
+      'throwsA',
+    };
     var found = false;
     void walk(AstNode node) {
       if (node is MethodInvocation &&
-          [
-            'test',
-            'group',
-            'testWidgets',
-            'expect',
-          ].contains(node.methodName.name)) {
+          assertionCalls.contains(node.methodName.name)) {
         found = true;
       }
       if (node is AssertStatement) found = true;
@@ -159,7 +173,7 @@ class TddPairingAuditor {
       }
     }
 
-    walk(unit);
+    walk(result.unit);
     return found;
   }
 }
