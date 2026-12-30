@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:build/build.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/make/make_builder.dart';
 
 import '../support/consumer_package.dart';
@@ -16,7 +19,47 @@ import '../support/file_matchers.dart';
 /// runner is invoked with the chain, and a real builder writes the files —
 /// without standing up a full `build_runner` process (the merge gate owns that
 /// whole-suite run).
+///
+/// The fake models the [BuildStep] members the builder must use —
+/// [BuildStep.inputId], [BuildStep.readAsString], [BuildStep.allowedOutputs]
+/// and [BuildStep.writeAsString] (zuraffa_codegen#2044) — so a builder that
+/// ignores the build graph, or writes somewhere other than its declared
+/// output, fails loudly instead of slipping through a `noSuchMethod` catch-all.
 class _FakeBuildStep implements BuildStep {
+  _FakeBuildStep({AssetId? input, this.content = ''})
+    : input = input ?? AssetId('sample', 'chain.yaml');
+
+  final AssetId input;
+  final String content;
+  final List<AssetId> written = <AssetId>[];
+  final Map<AssetId, String> writtenContents = <AssetId, String>{};
+
+  @override
+  AssetId get inputId => input;
+
+  @override
+  Future<String> readAsString(AssetId id, {Encoding encoding = utf8}) async {
+    if (id != input) {
+      throw StateError('readAsString on an unexpected asset: $id');
+    }
+    return content;
+  }
+
+  @override
+  Iterable<AssetId> get allowedOutputs => <AssetId>[
+    AssetId('sample', 'out.zfa_make.stamp'),
+  ];
+
+  @override
+  Future<void> writeAsString(
+    AssetId id,
+    FutureOr<String> contents, {
+    Encoding encoding = utf8,
+  }) async {
+    written.add(id);
+    writtenContents[id] = await contents;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw StateError(
     'build() touched an unexpected BuildStep member: ${invocation.memberName}',
@@ -30,6 +73,7 @@ void main() {
       final builder = MakeBuilder(
         steps: const [MakeStep(plugin: 'entity', target: 'Product')],
         root: '/tmp/example',
+        preBoundChain: true,
         runner:
             ({
               required List<MakeStep> steps,
@@ -37,6 +81,7 @@ void main() {
               bool withDeps = true,
               bool check = false,
               bool dryRun = false,
+              bool force = false,
               bool keepSandbox = false,
             }) async {
               calls.add((steps: steps, root: root));
@@ -57,6 +102,7 @@ void main() {
       final builder = MakeBuilder(
         steps: const [MakeStep(plugin: 'entity', target: 'Product')],
         root: root.path,
+        preBoundChain: true,
       );
 
       await builder.build(_FakeBuildStep());
@@ -64,6 +110,49 @@ void main() {
       expect(
         File('${root.path}/lib/src/domain/entities/product/product.dart'),
         isFile,
+      );
+    });
+
+    test('fails the build with a ZfaMisuseError when the make outcome exits non-zero', () async {
+      final builder = MakeBuilder(
+        steps: const [MakeStep(plugin: 'entity', target: 'Product')],
+        root: '/tmp/example',
+        preBoundChain: true,
+        runner:
+            ({
+              required List<MakeStep> steps,
+              required String root,
+              bool withDeps = true,
+              bool check = false,
+              bool dryRun = false,
+              bool force = false,
+              bool keepSandbox = false,
+            }) async {
+              return const MakeOutcome(
+                exitCode: 1,
+                lines: ['error: the emitter blew up'],
+              );
+            },
+      );
+
+      await expectLater(
+        builder.build(_FakeBuildStep()),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('make failed (exit 1)'),
+          ),
+        ),
+      );
+    });
+
+    test('buildExtensions maps only .chain.yaml to the stamp output', () {
+      expect(
+        MakeBuilder(steps: const []).buildExtensions,
+        equals({
+          '.chain.yaml': ['.zfa_make.stamp'],
+        }),
       );
     });
   });
@@ -83,13 +172,6 @@ void main() {
       expect(
         File('${root.path}/lib/src/domain/entities/widget/widget.dart'),
         isFile,
-      );
-    });
-
-    test('throws when neither chainFile nor chain is given', () {
-      expect(
-        () => makeBuilder(BuilderOptions.empty),
-        throwsA(isA<ArgumentError>()),
       );
     });
 
@@ -139,6 +221,28 @@ void main() {
       expect(
         File('${root.path}/lib/src/domain/usecases/update_product.dart'),
         isFile,
+      );
+    });
+
+    test('reads the chain from the BuildStep input when no chainFile/chain is given', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_builder_input_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final fake = _FakeBuildStep(
+        input: AssetId('sample', 'product.chain.yaml'),
+        content: 'steps:\n  - plugin: entity\n    target: Widget\n',
+      );
+
+      final builder = makeBuilder(BuilderOptions({'root': root.path}));
+      await builder.build(fake);
+
+      expect(
+        File('${root.path}/lib/src/domain/entities/widget/widget.dart'),
+        isFile,
+      );
+      expect(fake.written.single, AssetId('sample', 'out.zfa_make.stamp'));
+      expect(
+        fake.writtenContents[fake.written.single],
+        contains('widget.dart'),
       );
     });
   });

@@ -4,11 +4,19 @@
 # and the `zuraffa_make` MCP tool — this file only wires the factory in
 # `lib/builder.dart` to a `*.chain.yaml` input. A consumer points the
 # `chainFile` option at its saved chain (see example/build.yaml).
+#
+# `build_extensions` is scoped to `*.chain.yaml` inputs only (zuraffa_codegen
+# #2044): the builder never processes `pubspec.yaml`, `build.yaml` or any other
+# `.yaml`, and the `.zfa_make.stamp` output is the build-graph edge. The stamp
+# lands in the cache (`build_to: cache`) on purpose: `runMake` performs the
+# transactional colocated `build_to: source` writes with receipts, so keeping
+# the stamp out of the consumer's `lib/` pollutes nothing while the generated
+# files still land exactly as `zfa make --all --from` writes them.
 builders:
   zfa_make:
     import: "package:zuraffa_codegen/builder.dart"
     builder_factories: ["makeBuilder"]
-    build_extensions: {".yaml": [".dart"]}
+    build_extensions: {".chain.yaml": [".zfa_make.stamp"]}
     build_to: cache
     auto_apply: none
 
