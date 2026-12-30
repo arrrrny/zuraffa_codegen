@@ -1,3 +1,21 @@
+## [8.0.0-dev.72] - 2026-12-30
+
+### Changed
+
+- Release-prep: zuraffa_core ^8.0.0-dev.72, zuraffa_ci ^1.5.13, zuraffa_mutation_gate ^0.20.2, zuraffa_mutation_test ^2.0.11, zorphy/zorphy_annotation ^3.11.8.
+
+### Added
+
+- Emit the `zuraffa_flutter` workspace pubspec and pin `zuraffa_core` to 8.0.0-dev.70 (#1982, #2019).
+- CI cancels PR runs on close with a daily full mutation sweep and aggregate reports; closed-PR cancellation and queue janitor across codegen workflows (#2092).
+
+### Fixed
+
+- Emit the `zuraffa_bootstrap` facade in its own part so the root stays ≤450 LOC (#2020, #2021).
+- Drop emitted ignore suppressions and use `material_ui` in emitted Flutter suites (#1940, #2022).
+- Commit the 74 generated `zorphy` parts under the Vendure golden fixtures so the zorphy-parts gate is green (#2224).
+- Drop the redundant `hide Field` combinator from generator imports now that the `zuraffa_core` umbrella hides `zorphy_annotation.Field` (#2618).
+
 ## [8.0.0-dev.71] - 2026-12-29
 
 ### Added
