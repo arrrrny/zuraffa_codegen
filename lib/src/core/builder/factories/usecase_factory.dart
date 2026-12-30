@@ -401,18 +401,16 @@ abstract final class UseCaseFactory {
     final body = <String>[];
     for (var index = 0; index < phases.length; index++) {
       final phase = phases[index];
-      final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
       // The first phase consumes the intent; every later phase consumes the
-      // previous phase's unwrapped value.
+      // previous phase's unwrapped value. The shared helper resolves the call
+      // and rewrites each leading argument's unqualified `stepInput` to
+      // `scopeInput` with the analyzer (zuraffa_codegen#2285).
       final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
-      final leading = [
-        for (final argument in resolved.arguments)
-          argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
-      ];
+      final resolved = resolveEphemeralPhaseCall(phase, injected, scopeInput);
       final tail = UseCaseResultBoundary.ephemeralTail(resolved.call, phase);
       final call =
           '${phase.serviceField}.${phase.executeMethod}('
-          '${[...leading, ...tail].join(', ')})';
+          '${[...resolved.leading, ...tail].join(', ')})';
       final awaited = kind == UseCaseKind.use ? 'await ' : '';
       body.add('  final outcome$index = $awaited$call;');
       final fold =

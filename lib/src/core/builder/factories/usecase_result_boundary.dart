@@ -137,15 +137,14 @@ abstract final class UseCaseResultBoundary {
     ];
     for (var index = 0; index < phases.length; index++) {
       final phase = phases[index];
-      final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
+      // Shared with the throwing wired body: resolves the call and rewrites
+      // each leading argument's unqualified `stepInput` to `scopeInput` with
+      // the analyzer (zuraffa_codegen#2285).
       final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
-      final leading = [
-        for (final argument in resolved.arguments)
-          argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
-      ];
+      final resolved = resolveEphemeralPhaseCall(phase, injected, scopeInput);
       final call =
           '${phase.serviceField}.${phase.executeMethod}('
-          '${[...leading, ...ephemeralTail(resolved.call, phase)].join(', ')})';
+          '${[...resolved.leading, ...ephemeralTail(resolved.call, phase)].join(', ')})';
       body.add('  final outcome$index = await $call;');
       if (index == phases.length - 1) {
         body.add('  return outcome$index;');
