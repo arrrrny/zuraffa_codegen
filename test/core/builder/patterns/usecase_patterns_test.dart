@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 String emit(Method method) => CodeBuilderFactory.emit(
   Class(
@@ -215,6 +216,85 @@ void main() {
         {'Future', 'Result', 'VerifiedReceipt', 'AppFailure'},
       );
       expect(UseCasePatterns.namedTypesIn('int'), {'int'});
+    });
+  });
+
+  group('UseCasePatterns.typeReference — Dart 3 records, generic function types and prefixes', () {
+    test('a named record type emits and imports its field types', () {
+      final ref = UseCasePatterns.typeReference('({String a, Foo b})', const {
+        'Foo': 'package:app/foo.dart',
+      });
+      expect(ref, isA<RecordType>());
+      final named = (ref as RecordType).namedFieldTypes['b'];
+      expect(named, isNotNull);
+      expect(named!.url, 'package:app/foo.dart');
+      final out = StringBuffer();
+      ref.accept(DartEmitter(), out);
+      expect(out.toString(), contains('Foo'));
+    });
+
+    test('a positional record type emits its field types', () {
+      final ref = UseCasePatterns.typeReference('(int?, String)', const {});
+      expect(ref, isA<RecordType>());
+      final record = ref as RecordType;
+      expect(record.positionalFieldTypes, hasLength(2));
+      expect(record.positionalFieldTypes[0].symbol, 'int');
+      expect(
+        (record.positionalFieldTypes[0] as TypeReference).isNullable,
+        isTrue,
+      );
+      expect(record.positionalFieldTypes[1].symbol, 'String');
+      final out = StringBuffer();
+      // The repo's real emitter is null-safe (code_builder_factory.dart);
+      // a bare DartEmitter drops `?` and would hide a real regression.
+      ref.accept(DartEmitter(useNullSafetySyntax: true), out);
+      expect(out.toString(), contains('int?'));
+      expect(out.toString(), contains('String'));
+    });
+
+    test('a generic function type keeps its type parameters', () {
+      final ref = UseCasePatterns.typeReference(
+        'T Function<T>(T value)',
+        const {},
+      );
+      expect(ref, isA<FunctionType>());
+      final fn = ref as FunctionType;
+      expect(fn.types.map((t) => t.symbol), ['T']);
+      final out = StringBuffer();
+      ref.accept(DartEmitter(), out);
+      expect(out.toString(), 'T Function<T>(T)');
+    });
+
+    test('a generic function type bound is preserved and imported', () {
+      final ref = UseCasePatterns.typeReference(
+        'T Function<T extends Comparable<T>>(T value)',
+        const {'Comparable': 'dart:collection'},
+      );
+      final fn = ref as FunctionType;
+      expect(fn.types.single.symbol, 'T');
+      expect((fn.types.single as TypeReference).bound?.url, 'dart:collection');
+      final out = StringBuffer();
+      ref.accept(DartEmitter(), out);
+      expect(out.toString(), contains('extends Comparable'));
+    });
+
+    test('an import prefix is preserved on a named type', () {
+      final ref = UseCasePatterns.typeReference('pkg.Foo', const {});
+      expect((ref as TypeReference).symbol, 'pkg.Foo');
+    });
+
+    test('malformed type syntax throws ZfaMisuseError instead of a silent wrong type', () {
+      expect(
+        () => UseCasePatterns.typeReference('Foo Bar', const {}),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('namedTypesIn reads a record field type', () {
+      expect(
+        UseCasePatterns.namedTypesIn('({String a, Foo b})'),
+        contains('Foo'),
+      );
     });
   });
 }
