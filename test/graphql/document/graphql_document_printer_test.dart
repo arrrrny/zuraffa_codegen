@@ -116,4 +116,68 @@ query Q { result { ... on Order { id } ... { __typename } } }
     expect(printed, contains(r'"x\ny"'));
     expect(printed, contains(r'"say \"hi\""'));
   });
+
+  group('directives are printed', () {
+    test('prints a directive on the operation', () {
+      expect(print('query Q @cache(ttl: 60) { id }'),
+          'query Q @cache(ttl: 60) {\n  id\n}\n');
+    });
+
+    test('prints directives on a fragment definition and its spread', () {
+      final printed = print(
+        'query Q(\$x: Boolean) @cache(ttl: 60) { product { ...F @include(if: \$x) } }\n'
+        'fragment F on Product @deprecated(reason: "x") { id }',
+      );
+      expect(printed, contains(r'query Q($x: Boolean) @cache(ttl: 60) {'));
+      expect(printed, contains(r'...F @include(if: $x)'));
+      expect(printed, contains(r'fragment F on Product @deprecated(reason: "x") {'));
+    });
+
+    test('prints directives on typed and typeless inline fragments', () {
+      final printed = print(
+        'query Q(\$x: Boolean) { ... on Product @include(if: \$x) { id } '
+        '... @skip(if: \$x) { name } }',
+      );
+      expect(printed, contains(r'... on Product @include(if: $x) {'));
+      expect(printed, contains(r'... @skip(if: $x) {'));
+    });
+
+    test('directives change the printed document and its APQ hash', () {
+      final withDirective = print('query Q @include(if: true) { id }');
+      final withoutDirective = print('query Q { id }');
+      expect(withDirective, isNot(withoutDirective));
+      expect(
+        GraphqlDocumentPrinter.apqHash(withDirective),
+        isNot(GraphqlDocumentPrinter.apqHash(withoutDirective)),
+      );
+    });
+  });
+
+  group('block string values in printed output', () {
+    test('escapes a newline from a block string instead of printing it raw',
+        () {
+      final printed = print('query Q { f(note: """line1\nline2""") }');
+      // The value is a quoted string with the newline escaped (backslash + n),
+      // never a raw newline inside the quotes.
+      expect(printed, contains(r'"line1\nline2"'));
+      expect(printed, isNot(contains('line1\nline2')));
+    });
+
+    test('round-trips a block string containing \\"""', () {
+      final source = r'query Q { f(a: """x\"""y""") }';
+      final document = GraphqlDocumentParser.parse(source);
+      final printed = GraphqlDocumentPrinter.print(
+        document.operation(),
+        document.fragments,
+      );
+      // The printed document is valid and stable, and the triple-quote
+      // content survived (escaped), not truncated.
+      expect(() => GraphqlDocumentParser.parse(printed), returnsNormally);
+      expect(printed, contains(r'\"'));
+      expect(
+        GraphqlDocumentPrinter.print(document.operation(), document.fragments),
+        printed,
+      );
+    });
+  });
 }
