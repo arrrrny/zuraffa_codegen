@@ -77,7 +77,8 @@ void main() {
       expect(
         err.toString(),
         isNot(contains('run `zfa help` to list commands')),
-        reason: 'the ZfaMisuseError hint must survive, not be replaced by the '
+        reason:
+            'the ZfaMisuseError hint must survive, not be replaced by the '
             'generic CliUsageException line',
       );
     });

@@ -84,14 +84,21 @@ Future<int> _runVerify(
 ) async {
   const modifierNames = {'quick', 'deep', 'branch'};
   final rest = results.rest;
-  final positional = rest.where((a) => !modifierNames.contains(a)).toList();
-  if (positional.length > 1) {
+  // The first positional is the feature directory; modifiers are only the
+  // args after it, so a feature directory named quick/deep/branch is not
+  // swallowed as a modifier (issue #2049).
+  final featureDir = rest.isEmpty ? null : rest.first;
+  final modifierArgs = featureDir == null ? rest : rest.skip(1);
+  final unexpected = modifierArgs
+      .where((a) => !modifierNames.contains(a))
+      .toList();
+  if (unexpected.isNotEmpty) {
     throw CliUsageException(
-      'tdd verify: unexpected argument "${positional[1]}"',
+      'tdd verify: unexpected argument "${unexpected[0]}"',
     );
   }
-  final featureDir = positional.isEmpty ? null : positional.first;
-  final branchMode = results['branch'] == true || rest.contains('branch');
+  final branchMode =
+      results['branch'] == true || modifierArgs.contains('branch');
   final base = results['base'] as String?;
   final cwd = context.cwd ?? CliRunner.defaultCwd();
 
@@ -109,7 +116,10 @@ Future<int> _runVerify(
         processManager: processes,
       );
     } on ZfaMisuseError catch (error) {
-      throw CliUsageException(error.message);
+      context.stderr
+        ..writeln(error.message)
+        ..writeln(ExitProtocol.fixLine(error.fixHint));
+      return ExitProtocol.usage;
     }
     _writeBranchAudit(audit, context);
     return audit.passed ? ExitProtocol.success : ExitProtocol.failure;
@@ -135,8 +145,8 @@ Future<int> _runVerify(
     repoRoot: findRepoRoot(Directory(cwd)),
     featureDir: resolvedFeatureDir,
     modifiers: (
-      quick: rest.contains('quick'),
-      deep: rest.contains('deep'),
+      quick: modifierArgs.contains('quick'),
+      deep: modifierArgs.contains('deep'),
       branch: branchMode,
       noTasks: results['no-tasks'] == true,
     ),
