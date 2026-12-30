@@ -112,8 +112,8 @@ environment:
     );
     check(builder is MakeBuilder, 'makeBuilder returns MakeBuilder');
     check(
-      builder.buildExtensions.containsKey('.yaml'),
-      'MakeBuilder declares .yaml extension',
+      builder.buildExtensions.containsKey('.chain.yaml'),
+      'MakeBuilder declares .chain.yaml extension',
     );
     // Keep MakeRunnerCall typedef referenced cleanly.
     const MakeRunnerCall runnerCall = runMake;
