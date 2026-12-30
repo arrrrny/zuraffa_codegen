@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
 import 'package:zuraffa_codegen/src/plugins/sync/sync_plugin.dart';
@@ -22,6 +23,26 @@ abstract final class ProductFields {
       ZorphyField<Product, String>(name: 'name', pointer: '/name');
   static const ZorphyField<Product, int> price =
       ZorphyField<Product, int>(name: 'price', pointer: '/price');
+}
+''';
+
+const _listingSource = '''
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+class \$Listing {
+  final String sellerId;
+  final String sku;
+  final int qty;
+}
+''';
+
+const _listingFields = '''
+abstract final class ListingFields {
+  static const ZorphyField<Listing, String> sellerId =
+      ZorphyField<Listing, String>(name: 'sellerId', pointer: '/sellerId');
+  static const ZorphyField<Listing, String> sku =
+      ZorphyField<Listing, String>(name: 'sku', pointer: '/sku');
+  static const ZorphyField<Listing, int> qty =
+      ZorphyField<Listing, int>(name: 'qty', pointer: '/qty');
 }
 ''';
 
@@ -132,6 +153,20 @@ void main() {
       final ca = a.operations.map((o) => '${o.path}:${o.content}').join('\n');
       final cb = b.operations.map((o) => '${o.path}:${o.content}').join('\n');
       expect(ca, equals(cb));
+    });
+
+    test('rejects a composite principal key with ZfaMisuseError (issue #2164)',
+        () async {
+      final listing = EntityDescriptor.fromIntrospection(
+        EntityFieldResolver.resolve(
+          _listingSource,
+          generatedSource: _listingFields,
+        )!,
+      )!;
+      await expectLater(
+        SyncPlugin(entities: [listing]).plan(generation),
+        throwsA(isA<ZfaMisuseError>()),
+      );
     });
   });
 }
