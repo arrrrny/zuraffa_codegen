@@ -1,12 +1,20 @@
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/theme_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_specs.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
+import 'package:zuraffa_codegen/src/graphql/codegen/graphql_operation_emitter.dart';
+import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
+import 'package:zuraffa_codegen/src/graphql/mapping/type_mapper.dart';
+import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
@@ -41,6 +49,7 @@ packages:
 
 const _directZorro =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';";
+const _coreBarrel = 'package:zuraffa_core/zuraffa_core.dart';
 
 GenerationContext _contextFor(String coreVersion) => GenerationContext.create(
   fileSystem: InMemoryFileSystem()
@@ -122,6 +131,73 @@ Future<Map<String, String>> _emit(
   return {for (final op in plan.operations) op.path: op.content ?? ''};
 }
 
+// --- factory emitters (graphql / durable_usecase): they pick the zorro URI
+/// from [coreVersion] via the same version-aware helpers the chokepoint uses,
+/// so they are gated by construction; these cases pin that.
+
+const _graphqlOperation = r'''
+query GetProduct($id: ID!) {
+  product(id: $id) {
+    id
+    title
+  }
+}
+''';
+
+String _emitGraphql(String coreVersion) {
+  final schema = SdlParser.parse(_graphqlSdl);
+  final document = GraphqlDocumentParser.parse(_graphqlOperation);
+  final operation = document.operation();
+  return GraphqlOperationEmitter(
+        schema: schema,
+        typeMapper: TypeMapper(),
+        coreVersion: coreVersion,
+      )
+      .emit(
+        operation,
+        fragments: document.fragments,
+        partName: 'operation.zorphy.dart',
+      )
+      .accept(DartEmitter())
+      .toString();
+}
+
+const _graphqlSdl = r'''
+schema {
+  query: Query
+}
+
+type Query {
+  product(id: ID!): Product
+}
+
+type Product {
+  id: ID!
+  title: String!
+}
+''';
+
+String _emitDurable(String coreVersion) => CodeBuilderFactory.emit(
+  DurableUseCaseFactory.durableUseCase(
+    name: 'UpdateProduct',
+    inputType: 'UpdateProductInput',
+    outputType: 'Product',
+    version: 2,
+    identityFields: const ['id'],
+    dependencies: const ['ProductRepository'],
+    phases: const [
+      DurablePhase(
+        name: 'execute',
+        inputType: 'UpdateProductInput',
+        outputType: 'Product',
+        serviceField: '_productRepository',
+        executeMethod: 'update',
+      ),
+    ],
+    coreVersion: coreVersion,
+  ),
+);
+
 void main() {
   group('sibling emitters drop the redundant zorphy_annotation import on dev.68+ kernels (#2008 sweep)', () {
     final siblings = <String, ZuraffaCodegenPlugin Function()>{
@@ -170,4 +246,71 @@ void main() {
       );
     });
   });
+
+  group(
+    'graphql operation emitter gates the zorro import on the core version',
+    () {
+      test('a dev.69 kernel routes the zorro archetype import through the core barrel', () async {
+        final code = _emitGraphql('8.0.0-dev.69');
+        expect(code, isNotEmpty);
+        expect(
+          code,
+          isNot(contains(_directZorro)),
+          reason:
+              'the dev.69 graphql operation still imports the direct '
+              'package:zorphy_annotation',
+        );
+        expect(code, contains(_coreBarrel));
+      });
+
+      test(
+        'a dev.67 kernel keeps the direct zorro annotation import',
+        () async {
+          final code = _emitGraphql('8.0.0-dev.67');
+          expect(
+            code,
+            contains(_directZorro),
+            reason:
+                'a dev.67 kernel needs the direct zorro import; the gate '
+                'must not strip it',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'durable use case factory gates the zorro import on the core version',
+    () {
+      test(
+        'a dev.69 kernel routes the zorro import through the core barrel',
+        () async {
+          final out = _emitDurable('8.0.0-dev.69');
+          expect(out, isNotEmpty);
+          expect(
+            out,
+            isNot(contains(_directZorro)),
+            reason:
+                'the dev.69 durable use case still imports the direct '
+                'package:zorphy_annotation',
+          );
+          expect(out, contains(_coreBarrel));
+        },
+      );
+
+      test(
+        'a dev.67 kernel keeps the direct zorro annotation import',
+        () async {
+          final out = _emitDurable('8.0.0-dev.67');
+          expect(
+            out,
+            contains(_directZorro),
+            reason:
+                'a dev.67 kernel needs the direct zorro import; the gate '
+                'must not strip it',
+          );
+        },
+      );
+    },
+  );
 }
