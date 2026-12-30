@@ -150,6 +150,13 @@ for (var index = 0; index < lines.length; index++) {
     );
   }
   if (decoded is! Map<String, Object?>) {
+    // A crash-truncated trailing line that parses as valid JSON (e.g. "123")
+    // is a torn tail, not corruption: discard it and continue. A non-Map
+    // before the last content line is still corruption and throws below.
+    if (index == lastContentIndex) {
+      discardedTornTail = true;
+      continue;
+    }
     throw AppFailure.storage(
       message: 'Corrupt durable record at line \${index + 1} of '
           '\${_file.path}: not an envelope object',
