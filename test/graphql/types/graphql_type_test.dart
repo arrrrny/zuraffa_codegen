@@ -11,8 +11,20 @@ void main() {
       expect(const GraphQLScalarType(name: 'Boolean').dartType, 'bool?');
       expect(
         const GraphQLScalarType(name: 'Money').dartType,
-        'dynamic?',
-        reason: 'custom scalars fall back to dynamic',
+        'Object?',
+        reason: 'custom scalars map to Object?, never dynamic?',
+      );
+      expect(
+        GraphQLListType(ofType: const GraphQLScalarType(name: 'Money')).dartType,
+        'List<Object?>?',
+        reason: 'a list of custom scalars maps to List<Object?>?',
+      );
+      expect(
+        GraphQLNonNullType(
+          ofType: const GraphQLScalarType(name: 'Money'),
+        ).dartType,
+        'Object',
+        reason: 'a non-null custom scalar maps to Object',
       );
     });
 

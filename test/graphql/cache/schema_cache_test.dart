@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/graphql/cache/schema_cache.dart';
 import 'package:zuraffa_codegen/src/graphql/introspection/introspection_client.dart';
 import 'package:zuraffa_codegen/src/graphql/types/graphql_type.dart';
@@ -288,5 +289,41 @@ void main() {
 
   test('hasSchema is false for unknown names', () async {
     expect(await cache.hasSchema('nope'), isFalse);
+  });
+
+  group('rejects unsafe schema names (path traversal)', () {
+    test('write rejects ../evil with ZfaMisuseError before writing', () async {
+      await expectLater(
+        cache.write('../evil', fixtureEnvelope()),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      // Nothing may be written outside the per-name directory.
+      expect(
+        File('${tempDir.path}/evil/evil.schema.json'),
+        isNot(isFile),
+        reason: 'a traversal name must not create artifacts outside the cache',
+      );
+    });
+
+    test('write rejects a/b with ZfaMisuseError before writing', () async {
+      await expectLater(
+        cache.write('a/b', fixtureEnvelope()),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('read rejects ../evil with ZfaMisuseError', () async {
+      await expectLater(
+        cache.read('../evil'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('read rejects a/b with ZfaMisuseError', () async {
+      await expectLater(
+        cache.read('a/b'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
   });
 }
