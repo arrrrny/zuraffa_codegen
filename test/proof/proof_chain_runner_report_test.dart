@@ -360,8 +360,7 @@ void main() {
   });
 
   group('backslash receipt artifacts', () {
-    test('a receipt naming its artifact with backslashes still pairs clean',
-        () async {
+    test('a receipt naming its artifact with backslashes still pairs clean', () async {
       // The generated artifact on disk is POSIX; the receipt JSON names it
       // with Windows separators (a cross-platform copy / hand edit). The proof
       // chain must fold the receipt artifact to POSIX before pairing, or it

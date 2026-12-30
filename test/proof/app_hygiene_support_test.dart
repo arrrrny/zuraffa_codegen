@@ -48,39 +48,43 @@ class OrderDataSource implements OrderRepository {
       expect(AppHygieneAuditor(root: app.path).audit(), isEmpty);
     });
 
-    test('an allowlist entry keyed with backslashes still exempts a POSIX path',
-        () {
-      const datasource = 'lib/src/data/datasources/order_data_source.dart';
-      void write(String path, String source) {
-        File(p.join(app.path, path))
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync(source);
-      }
+    test(
+      'an allowlist entry keyed with backslashes still exempts a POSIX path',
+      () {
+        const datasource = 'lib/src/data/datasources/order_data_source.dart';
+        void write(String path, String source) {
+          File(p.join(app.path, path))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(source);
+        }
 
-      write(datasource, '''
+        write(datasource, '''
 import 'package:zik_zak/domain/repositories/order_repository.dart';
 
 class OrderDataSource implements OrderRepository {
   const OrderDataSource();
 }
 ''');
-      // The allowlist key is stored with Windows separators; the lookup path
-      // the auditor builds is POSIX. Both must fold to the same key
-      // (zuraffa_codegen#2293).
-      write(
-        AppHygieneAuditor.allowlistPath,
-        jsonEncode(<String, Object?>{
-          'entries': <String, Object?>{
-            r'lib\src\data\datasources\order_data_source.dart': <String, Object?>{
-              'reason': 'v7 datasource still shipping in the 8.0 migration',
-              'issue': 'arrrrny/zuraffa_codegen#230',
-              'expires': '2026-06-30',
+        // The allowlist key is stored with Windows separators; the lookup path
+        // the auditor builds is POSIX. Both must fold to the same key
+        // (zuraffa_codegen#2293).
+        write(
+          AppHygieneAuditor.allowlistPath,
+          jsonEncode(<String, Object?>{
+            'entries': <String, Object?>{
+              r'lib\src\data\datasources\order_data_source.dart':
+                  <String, Object?>{
+                    'reason':
+                        'v7 datasource still shipping in the 8.0 migration',
+                    'issue': 'arrrrny/zuraffa_codegen#230',
+                    'expires': '2026-06-30',
+                  },
             },
-          },
-        }),
-      );
+          }),
+        );
 
-      expect(AppHygieneAuditor(root: app.path).audit(), isEmpty);
-    });
+        expect(AppHygieneAuditor(root: app.path).audit(), isEmpty);
+      },
+    );
   });
 }
