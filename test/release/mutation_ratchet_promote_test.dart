@@ -781,46 +781,55 @@ esac
       expect(readLines('commented.txt'), <String>['302']);
     });
 
-    test("an existing record's body marker is refreshed to the current batch", () {
-      // The stall: `gate` reconciles on the marker in the record's BODY, so a
-      // record that is only commented on still names the previous batch and
-      // the new promotion never matches it. Refresh the marker in place.
-      final bin = install(
-        issues: <Map<String, Object>>[
-          <String, Object>{'number': 302, 'body': recordBody('aaaa1111')},
-        ],
-      );
-      final dir = promoteCheckout();
+    test(
+      "an existing record's body marker is refreshed to the current batch",
+      () {
+        // The stall: `gate` reconciles on the marker in the record's BODY, so a
+        // record that is only commented on still names the previous batch and
+        // the new promotion never matches it. Refresh the marker in place.
+        final bin = install(
+          issues: <Map<String, Object>>[
+            <String, Object>{'number': 302, 'body': recordBody('aaaa1111')},
+          ],
+        );
+        final dir = promoteCheckout();
 
-      final result = run(
-        bin,
-        <String>['promote'],
-        workingDirectory: dir,
-        extraEnv: <String, String>{'PROMOTE_DENY_PR_CREATE': '1'},
-      );
+        final result = run(
+          bin,
+          <String>['promote'],
+          workingDirectory: dir,
+          extraEnv: <String, String>{'PROMOTE_DENY_PR_CREATE': '1'},
+        );
 
-      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
-      expect(
-        readLines('created.txt'),
-        isEmpty,
-        reason: 'refreshing the record must not file a second stand-down',
-      );
-      expect(readLines('edited.txt'), <String>['302'],
-          reason: 'the existing record is edited, not only commented on');
+        expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+        expect(
+          readLines('created.txt'),
+          isEmpty,
+          reason: 'refreshing the record must not file a second stand-down',
+        );
+        expect(readLines('edited.txt'), <String>[
+          '302',
+        ], reason: 'the existing record is edited, not only commented on');
 
-      // The batch is the commit the script just pushed; the edited body must
-      // name it in the marker the gate reads and must not keep the stale one.
-      final batch = Process.runSync(
-        'git',
-        ['rev-parse', 'HEAD'],
-        workingDirectory: dir.path,
-      ).stdout.toString().trim();
-      final editedBody = File(path('edited-body.txt')).readAsStringSync();
-      expect(editedBody, contains('mutation-ratchet batch=$batch'),
-          reason: 'the record body must carry the current batch marker');
-      expect(editedBody, isNot(contains('mutation-ratchet batch=aaaa1111')),
-          reason: 'the stale marker must be replaced, not duplicated');
-    });
+        // The batch is the commit the script just pushed; the edited body must
+        // name it in the marker the gate reads and must not keep the stale one.
+        final batch = Process.runSync('git', [
+          'rev-parse',
+          'HEAD',
+        ], workingDirectory: dir.path).stdout.toString().trim();
+        final editedBody = File(path('edited-body.txt')).readAsStringSync();
+        expect(
+          editedBody,
+          contains('mutation-ratchet batch=$batch'),
+          reason: 'the record body must carry the current batch marker',
+        );
+        expect(
+          editedBody,
+          isNot(contains('mutation-ratchet batch=aaaa1111')),
+          reason: 'the stale marker must be replaced, not duplicated',
+        );
+      },
+    );
 
     test('an allowed create opens the PR and files nothing', () {
       final bin = install();
@@ -896,7 +905,8 @@ dependencies:
 
       // PYTHON shim: serve canned pub.dev answers, then run the script's own
       // python program with urllib.request.urlopen patched.
-      final py = File('${scratch.path}/python')..writeAsStringSync(r'''#!/usr/bin/env bash
+      final py = File('${scratch.path}/python')
+        ..writeAsStringSync(r'''#!/usr/bin/env bash
 set -uo pipefail
 prog_spec="${2:-}"
 tmp="$(mktemp)"
@@ -936,7 +946,8 @@ exit $status
       expect(
         result.stdout,
         contains('HOLD  demo_zero_x'),
-        reason: '0.x minor bumps are breaking, not non-breaking:\n'
+        reason:
+            '0.x minor bumps are breaking, not non-breaking:\n'
             '${result.stdout}',
       );
       expect(
@@ -947,13 +958,15 @@ exit $status
       expect(
         result.stdout,
         isNot(contains('BUMP  demo_pre')),
-        reason: 'a prerelease latest must not be auto-bumped onto:\n'
+        reason:
+            'a prerelease latest must not be auto-bumped onto:\n'
             '${result.stdout}',
       );
       expect(
         result.stdout,
         isNot(contains('HOLD  demo_pre')),
-        reason: 'a prerelease latest is not a breaking stable change:\n'
+        reason:
+            'a prerelease latest is not a breaking stable change:\n'
             '${result.stdout}',
       );
     });
