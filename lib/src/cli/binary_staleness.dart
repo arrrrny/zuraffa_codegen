@@ -16,6 +16,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'process_manager.dart';
@@ -123,19 +124,22 @@ class BinaryStaleness {
     }
   }
 
-  /// Nearest enclosing directory whose `pubspec.yaml` declares
-  /// `name: zuraffa`, or null when there is none.
+  /// Nearest enclosing directory whose `pubspec.yaml` declares this tool's
+  /// package name — `zuraffa` (the v7 lineage) or `zuraffa_codegen` (this
+  /// package) — or null when there is none.
   static String? findCheckout(String startDir) {
     var dir = Directory(startDir);
     while (true) {
       final pubspec = File(p.join(dir.path, 'pubspec.yaml'));
       if (pubspec.existsSync()) {
         try {
-          if (_zuraffaName.hasMatch(pubspec.readAsStringSync())) {
+          if (_isZfaPackageName(pubspec.readAsStringSync())) {
             return dir.path;
           }
         } on IOException {
           // Unreadable pubspec — keep walking up.
+        } on YamlException {
+          // Malformed pubspec — keep walking up.
         }
       }
       final parentPath = dir.parent.path;
@@ -144,10 +148,15 @@ class BinaryStaleness {
     }
   }
 
-  static final RegExp _zuraffaName = RegExp(
-    r'^name:\s*zuraffa\s*$',
-    multiLine: true,
-  );
+  /// Whether [pubspecYaml] declares `zuraffa` or `zuraffa_codegen` as the
+  /// package name, parsed with [loadYaml] so quotes, comments and block
+  /// scalars do not change the answer.
+  static bool _isZfaPackageName(String pubspecYaml) {
+    final decoded = loadYaml(pubspecYaml);
+    if (decoded is! YamlMap) return false;
+    final name = decoded['name'];
+    return name is String && (name == 'zuraffa' || name == 'zuraffa_codegen');
+  }
 
   /// `git rev-parse HEAD` in [checkoutDir], or null when unresolvable.
   ///
