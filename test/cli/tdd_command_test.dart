@@ -60,6 +60,47 @@ void main() {
       expect(err.toString(), contains('no such feature directory'));
     });
 
+    test('verify --branch prints the ZfaMisuseError fixHint, not a generic '
+        'one', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'no-such-ref', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('does not resolve'));
+      expect(err.toString(), contains('pass a ref that exists'));
+      expect(
+        err.toString(),
+        isNot(contains('run `zfa help` to list commands')),
+        reason: 'the ZfaMisuseError hint must survive, not be replaced by the '
+            'generic CliUsageException line',
+      );
+    });
+
+    test('verify treats a feature directory named "branch" as the feature, '
+        'not branch mode', () async {
+      final ws = Directory.systemTemp.createTempSync('zfa-branch-named-');
+      addTearDown(() => ws.deleteSync(recursive: true));
+      Directory(p.join(ws.path, 'branch')).createSync(recursive: true);
+      Directory(p.join(ws.path, '.specify/memory')).createSync(recursive: true);
+
+      final code = await runner.run(
+        ['tdd', 'verify', 'branch', '-C', ws.path],
+        out: out,
+        err: err,
+      );
+
+      expect(err.toString(), isNot(contains('not inside a git repository')));
+      expect(out.toString(), isNot(contains('zfa tdd verify --branch')));
+      expect(code, ExitProtocol.failure);
+      expect(out.toString(), contains('BLOCKED'));
+    });
+
     test('an unknown tdd subcommand is a grammar error', () async {
       final code = await runner.run(['tdd', 'nope'], out: out, err: err);
 
