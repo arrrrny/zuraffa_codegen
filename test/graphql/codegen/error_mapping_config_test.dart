@@ -47,6 +47,7 @@ Future<void> analyzeEmitted(String source) async {
     '  zuraffa_core:\n'
     '    path: ${coreRoot.path}\n',
   );
+  Directory(p.join(temp.path, 'lib')).createSync(recursive: true);
   File(p.join(temp.path, 'lib', 'fixture.dart')).writeAsStringSync(source);
   final get = await Process.run(Platform.resolvedExecutable, <String>[
     'pub',
@@ -93,7 +94,9 @@ void main() {
     expect(
       () => ErrorMappingConfig.fromZfaConfig({
         'graphql': {
-          'errorMapping': {'global': {'InsufficientStockError': 42}},
+          'errorMapping': {
+            'global': {'InsufficientStockError': 42},
+          },
         },
       }),
       throwsFormatException,
@@ -190,12 +193,16 @@ void main() {
   test('boundaryViolation carries an empty violations list', () {
     final config = ErrorMappingConfig.fromZfaConfig(configJson());
     final text = render(
-      config.toFailureCode('InsufficientStockError', message: 'not enough stock'),
+      config.toFailureCode(
+        'InsufficientStockError',
+        message: 'not enough stock',
+      ),
     );
     expect(
       text,
       contains('violations: const <FieldViolation>[]'),
-      reason: 'AppFailure.boundaryViolation requires the violations list; '
+      reason:
+          'AppFailure.boundaryViolation requires the violations list; '
           'omitting it made the emitted call uncompilable',
     );
   });
@@ -244,25 +251,22 @@ void main() {
     );
   });
 
-  test(
-    'the emitted boundaryViolation call compiles clean against the resolved '
-    'kernel',
-    () async {
-      final config = ErrorMappingConfig.fromZfaConfig(configJson());
-      final rendered = render(
-        config.toFailureCode(
-          'InsufficientStockError',
-          message: 'not enough stock',
-        ),
-      );
-      await analyzeEmitted(
-        "import 'package:zuraffa_core/runtime.dart';\n"
-        '\n'
-        'void main() {\n'
-        '  final failure = $rendered;\n'
-        '  print(failure.code);\n'
-        '}\n',
-      );
-    },
-  );
+  test('the emitted boundaryViolation call compiles clean against the resolved '
+      'kernel', () async {
+    final config = ErrorMappingConfig.fromZfaConfig(configJson());
+    final rendered = render(
+      config.toFailureCode(
+        'InsufficientStockError',
+        message: 'not enough stock',
+      ),
+    );
+    await analyzeEmitted(
+      "import 'package:zuraffa_core/runtime.dart';\n"
+      '\n'
+      'void main() {\n'
+      '  final failure = $rendered;\n'
+      '  print(failure.code);\n'
+      '}\n',
+    );
+  });
 }

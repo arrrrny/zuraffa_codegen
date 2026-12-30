@@ -35,6 +35,36 @@ class GraphqlCustomFieldsEmitter {
   /// The consumer's pinned `zuraffa_core` version, when known.
   final String? coreVersion;
 
+  /// The annotations a custom-field getter carries: the zorphy wire-name
+  /// override when the Dart name differs from the GraphQL name, so zorphy
+  /// derives the wire key from the original name instead of the rewritten one
+  /// (`TypeMapper.wireName` is null exactly when they already match).
+  static List<Expression> _fieldAnnotations(
+    String graphQLName,
+    String annotationUri,
+  ) {
+    final wireName = TypeMapper.wireName(graphQLName);
+    if (wireName == null) return const [];
+    return [
+      refer(
+        'ZorphyField',
+        annotationUri,
+      ).call([], {'wireName': literalString(wireName)}),
+    ];
+  }
+
+  /// The getter's return type for a declared field type: nullable exactly
+  /// once. An already-nullable declaration (`String?`) is not given a second
+  /// `?` (`String??` does not parse), and `dynamic` is not a usable wire
+  /// type, so it renders as `Object?`.
+  static String _nullableGetterType(String declared) {
+    if (declared == 'dynamic') return 'Object?';
+    final base = declared.endsWith('?')
+        ? declared.substring(0, declared.length - 1)
+        : declared;
+    return '$base?';
+  }
+
   /// Emits the custom-fields library for [type].
   ///
   /// [fields] maps each custom field's GraphQL-side name to its Dart type
@@ -91,7 +121,10 @@ class GraphqlCustomFieldsEmitter {
                     (m) => m
                       ..name = TypeMapper.fieldName(entry.key)
                       ..type = MethodType.getter
-                      ..returns = refer('${entry.value}?'),
+                      ..annotations.addAll(
+                        _fieldAnnotations(entry.key, annotationUri),
+                      )
+                      ..returns = refer(_nullableGetterType(entry.value)),
                   ),
               ]),
           ),

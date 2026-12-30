@@ -116,7 +116,8 @@ void main() {
     expect(
       code,
       contains("@ZorphyField(wireName: 'gift_wrapping')"),
-      reason: 'zorphy derives the wire key from the getter name, so a rewritten '
+      reason:
+          'zorphy derives the wire key from the getter name, so a rewritten '
           'name must be declared or the custom field silently renames on the wire',
     );
     expect(code, contains('bool? get giftWrapping;'));

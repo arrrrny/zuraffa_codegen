@@ -45,7 +45,12 @@ class ErrorMappingConfig {
   final Map<String, Map<String, String>> perOperationMappings;
 
   /// Parses `.zfa.json` (any JSON with a `graphql.errorMapping` section).
-  factory ErrorMappingConfig.fromJson(Map<String, Object?> json) {
+  ///
+  /// Throws [FormatException] on a malformed section — a non-object
+  /// `graphql`/`errorMapping` node, a per-operation entry that is not an
+  /// object, or a category that is not a string — instead of a raw
+  /// [TypeError], so a bad config names the offending path.
+  factory ErrorMappingConfig.fromZfaConfig(Map<String, Object?> json) {
     final graphql = json['graphql'];
     if (graphql != null && graphql is! Map) {
       throw const FormatException(
@@ -62,15 +67,23 @@ class ErrorMappingConfig {
 
     final globalRaw = errorMappingMap['global'];
     final global = globalRaw is Map
-        ? Map<String, String>.from(globalRaw)
+        ? _stringMap(globalRaw, 'graphql.errorMapping.global')
         : <String, String>{};
 
     final perOp = <String, Map<String, String>>{};
     final perOpRaw = errorMappingMap['perOperation'];
     if (perOpRaw is Map) {
       for (final entry in perOpRaw.entries) {
-        perOp[entry.key.toString()] = Map<String, String>.from(
-          entry.value as Map,
+        final raw = entry.value;
+        if (raw is! Map) {
+          throw FormatException(
+            'graphql.errorMapping.perOperation["${entry.key}"] must be a '
+            'JSON object mapping error type names to categories.',
+          );
+        }
+        perOp[entry.key.toString()] = _stringMap(
+          raw,
+          'graphql.errorMapping.perOperation["${entry.key}"]',
         );
       }
     }
@@ -79,6 +92,26 @@ class ErrorMappingConfig {
       globalMappings: global,
       perOperationMappings: perOp,
     );
+  }
+
+  /// Reads [raw] as a GraphQL-name → category map, throwing [FormatException]
+  /// naming [path] when a value is not a string category, instead of a raw
+  /// [TypeError] from an unchecked cast.
+  static Map<String, String> _stringMap(
+    Map<Object?, Object?> raw,
+    String path,
+  ) {
+    final result = <String, String>{};
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is! String) {
+        throw FormatException(
+          '$path["${entry.key}"] must be a string category, got: $value.',
+        );
+      }
+      result[entry.key.toString()] = value;
+    }
+    return result;
   }
 
   /// The failure category for [errorTypeName] in [operationName].
@@ -131,12 +164,21 @@ class ErrorMappingConfig {
       'network' => 'network',
       _ => 'unexpected',
     };
-    return refer('AppFailure', SpecUrls.zuraffaCore).property(factory).call(
-      [],
-      {
-        'message': literalString(resolvedMessage),
-        'code': literalString(errorTypeName),
-      },
-    );
+    final args = <String, Expression>{
+      'message': literalString(resolvedMessage),
+      'code': literalString(errorTypeName),
+      // `boundaryViolation` requires the violations list (zuraffa_core
+      // 8.0.0-dev.72); omitting it made the emitted call uncompilable. The
+      // other categories have no such parameter, so it is passed only here.
+      if (factory == 'boundaryViolation')
+        'violations': literalConstList(
+          [],
+          refer('FieldViolation', SpecUrls.zuraffaCore),
+        ),
+    };
+    return refer(
+      'AppFailure',
+      SpecUrls.zuraffaCore,
+    ).property(factory).call([], args);
   }
 }
