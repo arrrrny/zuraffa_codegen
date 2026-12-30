@@ -43,7 +43,11 @@ void main() {
       final source = FormPlugin(spec: spec).emitFormSlice();
 
       expect(source, contains('final class ProductFormSlice<T>'));
-      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(source, isNot(contains("import 'package:zuraffa/zuraffa.dart'")));
     });
 
     test('tracks state 1 — the value signal', () {
@@ -204,6 +208,67 @@ void main() {
         expect(
           order.operations.single.content,
           contains('final class OrderFormSlice<T>'),
+        );
+      },
+    );
+  });
+
+  group('FormPlugin — Layer-1 import + kernel gate (issue #2162)', () {
+    test('emitFormSlice imports zuraffa_core, never the Layer-3 umbrella', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(source, isNot(contains("import 'package:zuraffa/zuraffa.dart';")));
+    });
+
+    GenerationContext contextLockedTo(String coreVersion) {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'pubspec.lock',
+          'packages:\n'
+              '  zuraffa_core:\n'
+              '    dependency: "direct main"\n'
+              '    description:\n'
+              '      name: zuraffa_core\n'
+              '    source: hosted\n'
+              '    version: "$coreVersion"\n',
+        );
+      return GenerationContext.create(fileSystem: fs);
+    }
+
+    test(
+      'plans the direct zorphy import when the target kernel predates dev.68',
+      () async {
+        final plan = await FormPlugin(spec: spec)
+            .plan(contextLockedTo('8.0.0-dev.67'));
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
+
+    test(
+      'drops the redundant zorphy import when the target kernel is dev.68+',
+      () async {
+        final plan = await FormPlugin(spec: spec)
+            .plan(contextLockedTo('8.0.0-dev.68'));
+        expect(
+          plan.operations.single.content,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+          reason: 'zuraffa_core dev.68+ re-exports the zorphy surface (zuraffa_core#564)',
+        );
+        expect(
+          plan.operations.single.content,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
         );
       },
     );
