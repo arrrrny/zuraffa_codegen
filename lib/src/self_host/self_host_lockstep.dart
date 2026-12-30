@@ -13,6 +13,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'package:zuraffa_codegen/src/cli/proof_header_skew.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
@@ -93,86 +94,102 @@ final class SelfHostLockstep {
     final findings = <LockstepFinding>[];
     final coreVersion = manifest.coreVersion;
 
-    final zuraffaPubspec = _readFile(p.join(zuraffaDir, 'pubspec.yaml'));
-    final flutterPubspec = _readFile(p.join(zuraffaFlutterDir, 'pubspec.yaml'));
+    final zuraffaSource = _readFile(p.join(zuraffaDir, 'pubspec.yaml'));
+    final flutterSource = _readFile(p.join(zuraffaFlutterDir, 'pubspec.yaml'));
 
-    String? zuraffaVersion;
-    if (zuraffaPubspec == null) {
+    if (zuraffaSource == null) {
       findings.add(_missingPubspec('zuraffa'));
     } else {
-      zuraffaVersion = _field(zuraffaPubspec, 'version');
-      if (zuraffaVersion != coreVersion) {
-        findings.add(
-          LockstepFinding(
-            path: 'zuraffa/pubspec.yaml',
-            problem:
-                'version ${zuraffaVersion ?? '<none>'} does not match the '
-                'pinned zuraffa_core $coreVersion',
-            fix: 're-run `zfa self-host emit` against the pinned kernel',
-          ),
-        );
-      }
-      final core = _dependency(zuraffaPubspec, 'zuraffa_core');
-      final lowerBound = core == null
-          ? null
-          : RegExp(r'>=\s*([^\s<]+)').firstMatch(core)?.group(1);
-      if (lowerBound != coreVersion) {
-        findings.add(
-          LockstepFinding(
-            path: 'zuraffa/pubspec.yaml',
-            problem:
-                'zuraffa_core lower bound ${lowerBound ?? '<none>'} does not '
-                'match the pinned $coreVersion',
-            fix: 're-run `zfa self-host emit` against the pinned kernel',
-          ),
-        );
+      // Issue #2058: parse each pubspec once with `loadYaml`; a YAML error is
+      // a fail-closed finding, never a line-scan misread.
+      final zuraffaDoc = _parsePubspec(
+        zuraffaSource,
+        'zuraffa/pubspec.yaml',
+        findings,
+      );
+      if (zuraffaDoc != null) {
+        final zuraffaVersion = _field(zuraffaDoc, 'version');
+        if (zuraffaVersion != coreVersion) {
+          findings.add(
+            LockstepFinding(
+              path: 'zuraffa/pubspec.yaml',
+              problem:
+                  'version ${zuraffaVersion ?? '<none>'} does not match the '
+                  'pinned zuraffa_core $coreVersion',
+              fix: 're-run `zfa self-host emit` against the pinned kernel',
+            ),
+          );
+        }
+        final core = _dependency(zuraffaDoc, 'zuraffa_core');
+        final lowerBound = core == null
+            ? null
+            : RegExp(r'>=\s*([^\s<]+)').firstMatch(core)?.group(1);
+        if (lowerBound != coreVersion) {
+          findings.add(
+            LockstepFinding(
+              path: 'zuraffa/pubspec.yaml',
+              problem:
+                  'zuraffa_core lower bound ${lowerBound ?? '<none>'} does not '
+                  'match the pinned $coreVersion',
+              fix: 're-run `zfa self-host emit` against the pinned kernel',
+            ),
+          );
+        }
       }
     }
 
-    if (flutterPubspec == null) {
+    if (flutterSource == null) {
       findings.add(_missingPubspec('zuraffa_flutter'));
     } else {
-      final flutterVersion = _field(flutterPubspec, 'version');
-      if (flutterVersion != coreVersion) {
-        findings.add(
-          LockstepFinding(
-            path: 'zuraffa_flutter/pubspec.yaml',
-            problem:
-                'version ${flutterVersion ?? '<none>'} does not match the '
-                'pinned zuraffa_core $coreVersion',
-            fix: 're-run `zfa self-host emit` against the pinned kernel',
-          ),
-        );
-      }
-      // The facade depends on zuraffa_core, never on the umbrella `zuraffa`:
-      // the layer-2 DI and the zorphy re-export live in zuraffa_core's barrel
-      // (zuraffa_core#562/#564), so the umbrella is not a runtime dependency
-      // (issue #1959).
-      if (_dependency(flutterPubspec, 'zuraffa') != null) {
-        findings.add(
-          LockstepFinding(
-            path: 'zuraffa_flutter/pubspec.yaml',
-            problem:
-                'depends on the umbrella zuraffa; the facade must depend on '
-                'zuraffa_core (issue #1959)',
-            fix: 're-run `zfa self-host emit` against zuraffa_core',
-          ),
-        );
-      }
-      final core = _dependency(flutterPubspec, 'zuraffa_core');
-      final lowerBound = core == null
-          ? null
-          : RegExp(r'>=\s*([^\s<]+)').firstMatch(core)?.group(1) ?? core;
-      if (lowerBound != coreVersion) {
-        findings.add(
-          LockstepFinding(
-            path: 'zuraffa_flutter/pubspec.yaml',
-            problem:
-                'zuraffa_core lower bound ${lowerBound ?? '<none>'} does not '
-                'match the pinned $coreVersion',
-            fix: 're-run `zfa self-host emit` against the pinned kernel',
-          ),
-        );
+      final flutterDoc = _parsePubspec(
+        flutterSource,
+        'zuraffa_flutter/pubspec.yaml',
+        findings,
+      );
+      if (flutterDoc != null) {
+        final flutterVersion = _field(flutterDoc, 'version');
+        if (flutterVersion != coreVersion) {
+          findings.add(
+            LockstepFinding(
+              path: 'zuraffa_flutter/pubspec.yaml',
+              problem:
+                  'version ${flutterVersion ?? '<none>'} does not match the '
+                  'pinned zuraffa_core $coreVersion',
+              fix: 're-run `zfa self-host emit` against the pinned kernel',
+            ),
+          );
+        }
+        // The facade depends on zuraffa_core, never on the umbrella `zuraffa`:
+        // the layer-2 DI and the zorphy re-export live in zuraffa_core's barrel
+        // (zuraffa_core#562/#564), so the umbrella is not a runtime dependency
+        // (issue #1959). Only `dependencies:` is read — never
+        // `dev_dependencies:`/`dependency_overrides:` (issue #2058).
+        if (_dependency(flutterDoc, 'zuraffa') != null) {
+          findings.add(
+            LockstepFinding(
+              path: 'zuraffa_flutter/pubspec.yaml',
+              problem:
+                  'depends on the umbrella zuraffa; the facade must depend on '
+                  'zuraffa_core (issue #1959)',
+              fix: 're-run `zfa self-host emit` against zuraffa_core',
+            ),
+          );
+        }
+        final core = _dependency(flutterDoc, 'zuraffa_core');
+        final lowerBound = core == null
+            ? null
+            : RegExp(r'>=\s*([^\s<]+)').firstMatch(core)?.group(1) ?? core;
+        if (lowerBound != coreVersion) {
+          findings.add(
+            LockstepFinding(
+              path: 'zuraffa_flutter/pubspec.yaml',
+              problem:
+                  'zuraffa_core lower bound ${lowerBound ?? '<none>'} does not '
+                  'match the pinned $coreVersion',
+              fix: 're-run `zfa self-host emit` against the pinned kernel',
+            ),
+          );
+        }
       }
     }
 
@@ -234,7 +251,8 @@ final class SelfHostLockstep {
         if (!line.startsWith(proofHeaderMarker)) continue;
         final declared = RegExp(r'package:(\S+) ').firstMatch(line)?.group(1);
         if (declared != 'zuraffa' && declared != 'zuraffa_flutter') continue;
-        final rel = '${p.join(package, p.relative(path, from: dir))}:${i + 1}';
+        final rel =
+            '${p.posix.join(package, p.relative(path, from: dir).replaceAll(r'\', '/'))}:${i + 1}';
         if (declared != package) {
           yield LockstepFinding(
             path: rel,
@@ -269,27 +287,55 @@ final class SelfHostLockstep {
     return file.readAsStringSync();
   }
 
-  /// The top-level [key] value of a simple pubspec [source], e.g. `version`.
-  String? _field(String source, String key) {
-    for (final line in source.split('\n')) {
-      if (line.startsWith('$key:')) {
-        final value = line.substring(key.length + 1).trim();
-        return value.isEmpty ? null : value;
+  /// Parses a pubspec [source] once with `loadYaml` (issue #2058: no line
+  /// scanning). A YAML error or a non-mapping document is a fail-closed
+  /// [LockstepFinding]; the tree is reported, never silently read.
+  YamlMap? _parsePubspec(
+    String source,
+    String path,
+    List<LockstepFinding> findings,
+  ) {
+    try {
+      final decoded = loadYaml(source);
+      if (decoded is! YamlMap) {
+        findings.add(
+          LockstepFinding(
+            path: path,
+            problem: 'pubspec.yaml is not a YAML mapping',
+            fix: 'fix the pubspec.yaml structure',
+          ),
+        );
+        return null;
       }
+      return decoded;
+    } on YamlException catch (e) {
+      findings.add(
+        LockstepFinding(
+          path: path,
+          problem: 'invalid pubspec YAML: ${e.message}',
+          fix: 'fix the pubspec.yaml syntax',
+        ),
+      );
+      return null;
     }
-    return null;
   }
 
-  /// The dependency [name] declared in a simple pubspec [source], as written
-  /// (a constraint, a quoted range or an exact pin).
-  String? _dependency(String source, String name) {
-    for (final line in source.split('\n')) {
-      final trimmed = line.trimRight();
-      if (trimmed.startsWith('  $name:')) {
-        final value = trimmed.substring(name.length + 3).trim();
-        return value.isEmpty ? null : value;
-      }
-    }
-    return null;
+  /// The top-level [key] scalar of a parsed pubspec [doc], e.g. `version`, or
+  /// null when absent or not a string (issue #2058).
+  String? _field(YamlMap doc, String key) {
+    final value = doc[key];
+    return value is String ? value : null;
+  }
+
+  /// The dependency [name] declared under a pubspec's `dependencies:` block,
+  /// as written (a constraint, a quoted range or an exact pin). Only
+  /// `dependencies:` is read — never `dev_dependencies:` or
+  /// `dependency_overrides:` (issue #2058). A non-string entry (a `path` /
+  /// `git` / `hosted` map) is not a constraint and reads as absent.
+  String? _dependency(YamlMap doc, String name) {
+    final dependencies = doc['dependencies'];
+    if (dependencies is! YamlMap) return null;
+    final constraint = dependencies[name];
+    return constraint is String ? constraint : null;
   }
 }
