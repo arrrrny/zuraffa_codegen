@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/durable_usecase_facto
 
 import '../../../support/zuraffa_core_gate.dart';
 import 'locked_zorphy_annotation.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Runtime gate for the fan-out modes (#1400).
 ///
@@ -17,18 +18,11 @@ import 'locked_zorphy_annotation.dart';
 /// child-order determinism and the partial-failure maps are observed, not
 /// string-matched.
 void main() {
-  final coreRoot = zuraffaCorePackageRoot();
-  final zorphyRoot = resolvedPackageRoot('zorphy_annotation');
-
   test('fan-out modes behave as emitted', () async {
-    if (coreRoot == null || zorphyRoot == null) {
-      markTestSkipped(
-        'zuraffa_core / zorphy_annotation package roots not resolvable from '
-        'package_config.json — the runtime gate needs the resolved '
-        'dependencies',
-      );
-      return;
-    }
+    final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+    if (coreRoot == null) return;
+    final zorphyRoot = requireSiblingPackageOrFailInCi('zorphy_annotation');
+    if (zorphyRoot == null) return;
 
     const package = 'zcg_fan_out_runtime';
     const shipUri = 'package:$package/ship.dart';

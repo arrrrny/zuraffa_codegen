@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -9,6 +8,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_facto
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 import 'locked_zorphy_annotation.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Behavioral regression tests for issue #1902 (arrrrny/zuraffa_codegen#1902):
 /// the emitted `ZfaContainer` must
@@ -28,14 +28,8 @@ import 'locked_zorphy_annotation.dart';
 /// it, runs `dart analyze --fatal-infos` and executes a driver that asserts
 /// the behavior, exiting non-zero with the reason on failure.
 void main() {
-  final coreRoot = _packageRoot('zuraffa_core');
-  if (coreRoot == null) {
-    markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the behavioral gate needs the resolved runtime dependency',
-    );
-    return;
-  }
+  final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+  if (coreRoot == null) return;
 
   test(
     'ZfaContainer.child(parent) follows the parent\'s store, not a stale copy '
@@ -619,26 +613,4 @@ String _packageVersion(Directory root) {
     File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
   ) as YamlMap;
   return doc['version'] as String;
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-Directory? _packageRoot(String name) {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == name) {
-      final uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
-      return dir.existsSync() ? dir : null;
-    }
-  }
-  return null;
 }

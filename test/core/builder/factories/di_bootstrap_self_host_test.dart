@@ -1,5 +1,5 @@
 // zci-manifest-check: ignore-file — command test — names banned symbols / proof.v2 headers as data
-import 'dart:convert';
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -15,6 +15,7 @@ import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 
 import 'di_bootstrap_api_helpers.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
@@ -1576,16 +1577,10 @@ final class ZfaStartupReport {
       'the emitted DI & bootstrap files analyze clean against the resolved '
       'zuraffa_core and run the durable composition root end to end',
       () async {
-        final coreRoot = _packageRoot('zuraffa_core');
-        final zuraffaRoot = _packageRoot('zuraffa');
-        if (coreRoot == null || zuraffaRoot == null) {
-          markTestSkipped(
-            'zuraffa_core/zuraffa package root not resolvable from '
-            'package_config.json — the compiles-clean gate needs the '
-            'resolved runtime dependencies',
-          );
-          return;
-        }
+        final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+        if (coreRoot == null) return;
+        final zuraffaRoot = requireSiblingPackageOrFailInCi('zuraffa');
+        if (zuraffaRoot == null) return;
         final temp = await Directory.systemTemp.createTemp(
           'zcg_di_bootstrap_compiles_',
         );
@@ -1703,16 +1698,10 @@ final class ZfaStartupReport {
       'an emitted ZuraffaBootstrap wired with reactionIntentCodec journals a '
       'dead letter that the next boot replays and removes (issue #1935)',
       () async {
-        final coreRoot = _packageRoot('zuraffa_core');
-        final zuraffaRoot = _packageRoot('zuraffa');
-        if (coreRoot == null || zuraffaRoot == null) {
-          markTestSkipped(
-            'zuraffa_core/zuraffa package root not resolvable from '
-            'package_config.json — the compiles-clean gate needs the '
-            'resolved runtime dependencies',
-          );
-          return;
-        }
+        final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+        if (coreRoot == null) return;
+        final zuraffaRoot = requireSiblingPackageOrFailInCi('zuraffa');
+        if (zuraffaRoot == null) return;
         final temp = await Directory.systemTemp.createTemp(
           'zcg_di_bootstrap_dead_letter_',
         );
@@ -2295,23 +2284,3 @@ ZfaLayerSpec _spec({ZfaDiBootstrapDescriptor? diContract}) =>
         hotReload: true,
       ),
     );
-
-Directory? _packageRoot(String name) {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map<String, Object?>) return null;
-  final packages = decoded['packages'];
-  if (packages is! List<Object?>) return null;
-  for (final entry in packages) {
-    if (entry is Map<String, Object?> && entry['name'] == name) {
-      final uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
-      return dir.existsSync() ? dir : null;
-    }
-  }
-  return null;
-}
