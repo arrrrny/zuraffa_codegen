@@ -289,7 +289,14 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           "without a 'key', or one whose 'row' is neither a map nor an "
           'explicit tombstone — raises [WalCorruption] carrying its line '
           'number; the final line is flagged as a torn tail only when the '
-          'segment does not end with a newline.',
+          'segment does not end with a newline.\n'
+          '///\n'
+          '/// A crash-torn final line — a final line the segment does not '
+          'end with a newline that raises [WalCorruption] — is truncated '
+          'back to the last complete record and the fold re-runs, so a '
+          'torn tail recovers instead of bricking a load; non-final corrupt '
+          "lines and complete final lines missing a 'key' still raise "
+          '[WalCorruption].',
         )
         ..requiredParameters.add(
           Parameter(
