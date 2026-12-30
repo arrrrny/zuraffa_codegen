@@ -415,12 +415,13 @@ void main() {
     /// skew outcome alone decides the exit code (issue #130).
     Future<(int, String)> runCaptured(List<String> args) async {
       final out = StringBuffer();
-      final code = await doctorCommand(
-        shadow: PathShadow(environment: const {'PATH': ''}),
-      ).run(
-        args,
-        CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path),
-      );
+      final code =
+          await doctorCommand(
+            shadow: PathShadow(environment: const {'PATH': ''}),
+          ).run(
+            args,
+            CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path),
+          );
       return (code, out.toString());
     }
 

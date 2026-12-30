@@ -365,15 +365,18 @@ void registerOrder(Object container) {}
       writePackage('zuraffa', '8.0.0-dev.1');
     }
 
-    test('--strict fails when the optional Layer 3 package is missing', () async {
-      resolveCoreWithoutFlutter();
+    test(
+      '--strict fails when the optional Layer 3 package is missing',
+      () async {
+        resolveCoreWithoutFlutter();
 
-      // Non-strict: the optional layer is skipped and the contract passes.
-      expect(await runProof(['skew']), ExitProtocol.success);
+        // Non-strict: the optional layer is skipped and the contract passes.
+        expect(await runProof(['skew']), ExitProtocol.success);
 
-      // Strict: the skip escalates to a hard unavailability and drifts.
-      expect(await runProof(['skew', '--strict']), ExitProtocol.drift);
-    });
+        // Strict: the skip escalates to a hard unavailability and drifts.
+        expect(await runProof(['skew', '--strict']), ExitProtocol.drift);
+      },
+    );
   });
 
   group('proof skew --json (issue #2051)', () {
@@ -386,10 +389,10 @@ void registerOrder(Object container) {}
 
       final out = StringBuffer();
       final err = StringBuffer();
-      final code = await proofCommand().run(
-        ['skew', '--json'],
-        CliRunContext(stdout: out, stderr: err, cwd: root.path),
-      );
+      final code = await proofCommand().run([
+        'skew',
+        '--json',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
       expect(code, ExitProtocol.success);
       expect(err.toString(), isEmpty);
 
@@ -418,14 +421,13 @@ ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
 ''');
     }
 
-    test('a clean tree emits a PASS ProofReport with no diagnostics',
-        () async {
+    test('a clean tree emits a PASS ProofReport with no diagnostics', () async {
       final out = StringBuffer();
       final err = StringBuffer();
-      final code = await proofCommand().run(
-        ['boundary', '--json'],
-        CliRunContext(stdout: out, stderr: err, cwd: root.path),
-      );
+      final code = await proofCommand().run([
+        'boundary',
+        '--json',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
       expect(code, ExitProtocol.success);
       expect(err.toString(), isEmpty);
 
@@ -437,16 +439,15 @@ ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
       expect(out.toString(), isNot(contains('proof boundary:')));
     });
 
-    test('ZFA009 stays a warning non-strict and a violation strict',
-        () async {
+    test('ZFA009 stays a warning non-strict and a violation strict', () async {
       nondeterministicTask();
 
       // Non-strict: the JSON carries the warning and the run still passes.
       final loose = StringBuffer();
-      final looseCode = await proofCommand().run(
-        ['boundary', '--json'],
-        CliRunContext(stdout: loose, stderr: StringBuffer(), cwd: root.path),
-      );
+      final looseCode = await proofCommand().run([
+        'boundary',
+        '--json',
+      ], CliRunContext(stdout: loose, stderr: StringBuffer(), cwd: root.path));
       expect(looseCode, ExitProtocol.success);
       final looseReport = jsonDecode(loose.toString()) as Map<String, Object?>;
       expect(looseReport['status'], 'PASS');
@@ -458,12 +459,14 @@ ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
       // Strict: the same finding is an error, the report FAILs and the
       // process exits non-zero.
       final strict = StringBuffer();
-      final strictCode = await proofCommand().run(
-        ['boundary', '--json', '--strict'],
-        CliRunContext(stdout: strict, stderr: StringBuffer(), cwd: root.path),
-      );
+      final strictCode = await proofCommand().run([
+        'boundary',
+        '--json',
+        '--strict',
+      ], CliRunContext(stdout: strict, stderr: StringBuffer(), cwd: root.path));
       expect(strictCode, ExitProtocol.failure);
-      final strictReport = jsonDecode(strict.toString()) as Map<String, Object?>;
+      final strictReport =
+          jsonDecode(strict.toString()) as Map<String, Object?>;
       expect(strictReport['status'], 'FAIL');
       expect(strictReport['exitCode'], ProofChainRunner.exitBoundary);
       final strictDiag =
