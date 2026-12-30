@@ -68,7 +68,7 @@ Future<int> runDoctorChecks(
     context.stdout.writeln(PathShadow.fixLine(shadowFinding));
   }
 
-  final proof = ProofChainRunner(root: base).run();
+  final proof = ProofChainRunner(root: base, strict: strict).run();
   context.stdout.writeln(proof.report);
 
   final skew = SkewContract(root: base, strict: strict).run();
