@@ -264,16 +264,46 @@ void main() {
       );
     });
 
-    /// arrrrny/zuraffa_flutter#77: `Timer.periodic` accepts a zero or negative
-    /// duration, so the widget rejects one up front. The check sits in the
-    /// lifecycle assert, not the constructor: a const constructor cannot
-    /// const-evaluate a `Duration` comparison, and dropping `const` would
-    /// violate `prefer_const_constructors_in_immutables`.
-    test('the task progress rejects a non-positive interval', () {
-      final source = emit('ZfaTaskProgressBuilder');
-      expect(source, contains('widget.interval > Duration.zero'));
-      expect(source, contains("'interval must be greater than zero'"));
+    /// Issue #2103: `_subscribe` called `setState` straight from the stream
+    /// callbacks — a synchronous broadcast stream, or an immediate replay
+    /// inside `didUpdateWidget`, throws "setState() called during build" — and
+    /// had no `onDone`, so a stream that closed while still loading left the
+    /// slice `AsyncSliceLoading` forever. The emitted state routes every slice
+    /// write through `_setSlice`, which defers to a post-frame callback during
+    /// the build phase, and the stream's `onDone` closes a loading-only slice
+    /// to `AsyncSliceIdle` so `CleanView` renders its empty slot.
+    test('the store query defers build-phase setState and closes loading streams to idle', () {
+      final source = emit('ZfaStoreQueryBuilder');
+      expect(source, contains('SchedulerPhase.persistentCallbacks'));
+      expect(source, contains('addPostFrameCallback'));
+      expect(source, contains('_setSlice('));
+      expect(source, contains('onDone:'));
+      expect(source, contains('_slice is! AsyncSliceLoading<List<T>>'));
+      expect(source, contains('AsyncSliceIdle'));
     });
+
+    /// arrrrny/zuraffa_flutter#77: `Timer.periodic` accepts a zero or negative
+    /// duration, so the widget rejects one up front. Issue #2103: the check is
+    /// a runtime `ArgumentError`, not a debug `assert` — an assert is stripped
+    /// in release builds, where a zero-duration `Timer.periodic` would spin.
+    /// The check sits in the lifecycle, not the constructor: a const constructor
+    /// cannot const-evaluate a `Duration` comparison, and dropping `const`
+    /// would violate `prefer_const_constructors_in_immutables`.
+    test(
+      'the task progress rejects a non-positive interval with ArgumentError',
+      () {
+        final source = emit('ZfaTaskProgressBuilder');
+        expect(source, contains('if (widget.interval <= Duration.zero)'));
+        expect(source, contains('ArgumentError.value('));
+        expect(source, contains("'must be greater than zero'"));
+        expect(
+          source,
+          isNot(contains('assert(widget.interval > Duration.zero')),
+          reason:
+              'the debug-only assert must be gone — it is stripped in release',
+        );
+      },
+    );
   });
 }
 
