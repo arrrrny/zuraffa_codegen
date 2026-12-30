@@ -362,16 +362,16 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   /// plan's stem when no feature overrides it.
   String emitRouteArgs(RouteSpec route, {String? stem, String? coreVersion}) {
     final file = stem ?? snakeCase(route.className);
-    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
+    final annotationUri = zorphyRootAnnotationUri(coreVersion);
     return CodeBuilderFactory.emit(
       Library(
         (b) => b
           ..directives.addAll([
+            // `fromState` reads the kernel's `ZfaRouteState`, so the umbrella
+            // stays; the root's generated part also names `Field`, so from
+            // dev.72 (where the umbrella hides it) the annotation package is
+            // imported directly as well.
             Directive.import(SpecUrls.zuraffaCore),
-            // Below the reexport the annotation package is the surface; from
-            // dev.68 the umbrella barrel is, and the redundant annotation
-            // import is omitted (the body references via the core barrel, so
-            // the allocator has nothing to re-add).
             if (annotationUri == SpecUrls.zorphyAnnotation)
               Directive.import(SpecUrls.zorphyAnnotation),
             // The schema is a `@ZorphyValue` root: its concrete class is

@@ -44,7 +44,7 @@ class GraphqlEntityEmitter {
       ),
     };
     final hasId = fields.any((field) => field.name == 'id');
-    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
+    final annotationUri = zorphyRootAnnotationUri(coreVersion);
     return _library(
       typeName: type.name,
       partName: partName,
@@ -77,10 +77,10 @@ class GraphqlEntityEmitter {
     typeName: type.name,
     partName: partName,
     imports: imports,
-    annotationUri: zorphyAnnotationSurfaceUri(coreVersion),
+    annotationUri: zorphyRootAnnotationUri(coreVersion),
     annotation: refer(
       'ZorphyValue',
-      zorphyAnnotationSurfaceUri(coreVersion),
+      zorphyRootAnnotationUri(coreVersion),
     ).call([]),
     members: [
       for (final field in type.inputFields)

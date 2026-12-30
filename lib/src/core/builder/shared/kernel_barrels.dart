@@ -337,6 +337,19 @@ String zorphyAnnotationSurfaceUri(String? coreVersion) =>
     ? SpecUrls.zuraffaCore
     : SpecUrls.zorphyAnnotation;
 
+/// The URI a generated root carrying a zorphy-generated `.zorphy.dart` part
+/// imports for the annotation surface.
+///
+/// The part's descriptor names `Field<Entity, Object?>`, so from dev.72, where
+/// the umbrella hides `zorphy_annotation.Field` ([kernelZorphyAnnotationHidesField],
+/// zuraffa_core#2618), the root imports the annotation package directly. Before
+/// that release it follows [zorphyAnnotationSurfaceUri]: the umbrella barrel
+/// once it re-exports the zorphy surface (dev.68+), else the annotation package.
+String zorphyRootAnnotationUri(String? coreVersion) =>
+    kernelZorphyAnnotationHidesField(coreVersion)
+    ? SpecUrls.zorphyAnnotation
+    : zorphyAnnotationSurfaceUri(coreVersion);
+
 /// The barrels a generated file targeting [coreVersion] imports for [proofReference],
 /// in the order an import sorter expects.
 ///

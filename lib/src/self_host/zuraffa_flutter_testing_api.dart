@@ -56,9 +56,11 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
   String apiSingleSource(String coreVersion) {
     final imports = <Directive>[
       Directive.import('dart:async'),
-      Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-      // The archetypes carry the @ZorphyValue annotation (issue #1998);
-      // imported directly so it resolves in the archetype library.
+      // The library names only zorphy surfaces (`@ZorphyValue`, and `Field`
+      // in the generated part, issue #1998): nothing here uses a kernel type,
+      // so the annotation package alone supplies every symbol. The core
+      // umbrella would be an `unnecessary_import` (and hides `Field` from
+      // dev.72, zuraffa_core#2618).
       Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
     ];
     final bodies = <Spec>[
@@ -77,9 +79,11 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     const parent = 'lib/src/testing/zfa_e2e_driver.dart';
     final imports = <Directive>[
       Directive.import('dart:async'),
-      Directive.import('package:zuraffa_core/zuraffa_core.dart'),
-      // The archetypes carry the @ZorphyValue annotation (issue #1998);
-      // imported directly so it resolves in the archetype library.
+      // The library names only zorphy surfaces (`@ZorphyValue`, and `Field`
+      // in the generated part, issue #1998): nothing here uses a kernel type,
+      // so the annotation package alone supplies every symbol. The core
+      // umbrella would be an `unnecessary_import` (and hides `Field` from
+      // dev.72, zuraffa_core#2618).
       Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
     ];
     final groups = <String, List<Spec>>{

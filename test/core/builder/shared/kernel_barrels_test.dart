@@ -330,4 +330,45 @@ void main() {
       expect(kernelShipsFileWalPersistence('not-a-version'), isFalse);
     });
   });
+
+  group('zorphyRootAnnotationUri', () {
+    test('uses the umbrella barrel between dev.68 and dev.71', () {
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.68'),
+        'package:zuraffa_core/zuraffa_core.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.71'),
+        'package:zuraffa_core/zuraffa_core.dart',
+      );
+    });
+
+    test('uses the annotation package before dev.68 and from dev.72 on', () {
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.67'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      // From dev.72 the umbrella hides `Field`, which a generated `.zorphy.dart`
+      // part names, so the root imports the annotation package directly.
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.72'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.73'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+    });
+
+    test('an absent or unparsable target keeps the annotation import', () {
+      expect(
+        zorphyRootAnnotationUri(null),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('not-a-version'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+    });
+  });
 }
