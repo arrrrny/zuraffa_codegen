@@ -2031,6 +2031,94 @@ void main() {
         },
       );
 
+      // 2e2. The eviction match is the exact task id, not a `$taskId|` key
+      //     prefix: a task id legitimately embeds `|` (the canonical JSON
+      //     embeds it), so evicting 'a' must not wipe the checkpoints of
+      //     'a|b'. The checkpoint key is `$taskId|$phaseIndex`, so a prefix
+      //     match on the key collides: 'a|b|0' starts with 'a|'.
+      test(
+        "compactCompletedBefore evicts only the exact task id, leaving a "
+        "'-prefixed sibling task's checkpoints intact in memory and after a "
+        'reopen',
+        () async {
+          final dir = await _freshDir('zfa_evict_prefix_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final first = await backend.openStorage(backingFile);
+          final tasks = first as ZfaTaskStorage;
+          const owner = 'owner-1';
+
+          Future<void> completeWithCheckpoints(String taskId) async {
+            await tasks.upsertTask(
+              ZfaTaskRecord(
+                taskId: taskId,
+                taskName: 'CheckoutOrder',
+                taskVersion: 1,
+                status: ZfaTaskStatus.completed,
+                initialWireInput: <String, Object?>{},
+                ownerId: owner,
+                leaseExpiresAtMillis: 0,
+              ),
+            );
+            for (final phaseIndex in <int>[0, 1]) {
+              expect(
+                await tasks.saveCheckpoint(
+                  ZfaTaskCheckpoint(
+                    taskId: taskId,
+                    taskName: 'CheckoutOrder',
+                    taskVersion: 1,
+                    phaseName: 'phase_$phaseIndex',
+                    phaseIndex: phaseIndex,
+                    status: ZfaCheckpointStatus.committed,
+                    wireInput: <String, Object?>{},
+                  ),
+                  ownerId: owner,
+                ),
+                isTrue,
+              );
+            }
+          }
+
+          // 'a' is the compacted-away task; 'a|b' is the sibling whose
+          // checkpoints a key-prefix eviction would silently drop.
+          await completeWithCheckpoints('a');
+          await completeWithCheckpoints('a|b');
+
+          await tasks.compactCompletedBefore(1);
+
+          expect(await tasks.loadTask('a'), isNull);
+          expect(await tasks.loadCheckpoints('a'), isEmpty);
+          expect(await tasks.loadTask('a|b'), isNotNull);
+          expect(
+            (await tasks.loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "evicting 'a' must leave 'a|b' checkpoints intact in memory",
+          );
+
+          await backend.closeStorage(first);
+
+          final second = await backend.openStorage(backingFile);
+          expect(await (second as ZfaTaskStorage).loadTask('a'), isNull);
+          expect(
+            await (second as ZfaTaskStorage).loadCheckpoints('a'),
+            isEmpty,
+          );
+          expect(await (second as ZfaTaskStorage).loadTask('a|b'), isNotNull);
+          expect(
+            (await (second as ZfaTaskStorage).loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "after a reopen, evicting 'a' must still leave 'a|b' "
+                'checkpoints intact',
+          );
+          await backend.closeStorage(second);
+        },
+      );
+
       // 2f. A committed row that cannot decode is corruption or wire-schema
       //     drift, never a normal state: skipping it silently loses a record.
       //     Only the SQLite backend can hold such a row (the JSONL path
