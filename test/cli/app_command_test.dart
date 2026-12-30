@@ -279,6 +279,74 @@ dev_dependencies:
       expect(plan['files'], contains('pubspec.yaml'));
     });
 
+    // #2050: `zfa app --json` must emit one JSON document on stdout for a
+    // real write, and a JSON error envelope (never a plan or prose) on every
+    // failure path.
+    test(
+      '--json writes the composition and stdout is one JSON document',
+      () async {
+        writeManifest();
+
+        expect(await run(['--json']), ExitProtocol.success);
+        final plan = jsonDecode(out.toString()) as Map<String, Object?>;
+        expect(plan['app'], 'demo_app');
+        expect(plan['dryRun'], isFalse);
+        expect(plan['files'], contains('pubspec.yaml'));
+        // No trailing 'wrote N files; next: ...' summary on the JSON path (#2050).
+        expect(out.toString(), isNot(contains('wrote ')));
+      },
+    );
+
+    test('--json conflict exits 4 with one JSON envelope on stdout', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('name: mine\n');
+
+      expect(await run(['--json']), ExitProtocol.conflict);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.conflict);
+      expect(envelope['error'], contains('refusing to overwrite'));
+      expect(envelope['fix'], contains('--force'));
+    });
+
+    test(
+      '--json malformed manifest exits 2 with one JSON envelope on stdout',
+      () async {
+        File(p.join(temp.path, appManifestFileName)).writeAsStringSync('{');
+
+        expect(await run(['--json']), ExitProtocol.usage);
+        final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+        expect(envelope['exitCode'], ExitProtocol.usage);
+        expect(envelope['error'], contains('.zfa.json'));
+      },
+    );
+
+    test('--json manifest declaring both app and package exits 2 with an '
+        'envelope', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'app': {'name': 'demo', 'persistence': 'inMemory'},
+          'package': {'name': 'ledger'},
+        }),
+      );
+
+      expect(await run(['--json']), ExitProtocol.usage);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.usage);
+      expect(envelope['error'], contains('both "app" and "package"'));
+    });
+
+    test('--json pubspec merge refusal exits 4 with one JSON envelope on '
+        'stdout', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: mine\ndependencies: {http: ^1.0.0}\n');
+
+      expect(await run(['--force', '--json']), ExitProtocol.conflict);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.conflict);
+      expect(envelope['fix'], contains('block mapping'));
+    });
+
     test('--help prints the usage and writes nothing', () async {
       expect(await run(['--help']), ExitProtocol.success);
       expect(out.toString(), contains('zfa app'));
