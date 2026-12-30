@@ -143,60 +143,66 @@ void main() {
       // the old `${path}\0${content}` key collapsed them and dropped the
       // update. Both must survive, and neither may be merged into the other.
       expect(result.companionOperations, hasLength(2));
-      expect(
-        result.companionOperations.map((c) => c.type),
-        [FileOperationType.append, FileOperationType.update],
-      );
-    });
-
-    test('companions of the same type, path and content are still deduplicated', () {
-      final dispatcher = DecoratorDispatcher([
-        _CompanionPlugin([
-          FileOperation.append(
-            path: 'lib/a.dart',
-            previousContent: 'OLD',
-            content: 'NEW',
-          ),
-        ]),
-        _CompanionPlugin([
-          FileOperation.append(
-            path: 'lib/a.dart',
-            previousContent: 'OLD',
-            content: 'NEW',
-          ),
-        ]),
+      expect(result.companionOperations.map((c) => c.type), [
+        FileOperationType.append,
+        FileOperationType.update,
       ]);
-
-      final result = dispatcher.dispatch([node]);
-
-      expect(result.companionOperations, hasLength(1));
     });
 
-    test('same-path appends with different content still merge into one append', () {
-      final dispatcher = DecoratorDispatcher([
-        _CompanionPlugin([
-          FileOperation.append(
-            path: 'lib/a.dart',
-            previousContent: 'OLD',
-            content: 'ONE',
-          ),
-        ]),
-        _CompanionPlugin([
-          FileOperation.append(
-            path: 'lib/a.dart',
-            previousContent: 'OLD',
-            content: 'TWO',
-          ),
-        ]),
-      ]);
+    test(
+      'companions of the same type, path and content are still deduplicated',
+      () {
+        final dispatcher = DecoratorDispatcher([
+          _CompanionPlugin([
+            FileOperation.append(
+              path: 'lib/a.dart',
+              previousContent: 'OLD',
+              content: 'NEW',
+            ),
+          ]),
+          _CompanionPlugin([
+            FileOperation.append(
+              path: 'lib/a.dart',
+              previousContent: 'OLD',
+              content: 'NEW',
+            ),
+          ]),
+        ]);
 
-      final result = dispatcher.dispatch([node]);
+        final result = dispatcher.dispatch([node]);
 
-      expect(result.companionOperations, hasLength(1));
-      final merged = result.companionOperations.single;
-      expect(merged.type, FileOperationType.append);
-      expect(merged.content, 'ONETWO');
-      expect(merged.previousContent, 'OLD');
-    });
+        expect(result.companionOperations, hasLength(1));
+      },
+    );
+
+    test(
+      'same-path appends with different content still merge into one append',
+      () {
+        final dispatcher = DecoratorDispatcher([
+          _CompanionPlugin([
+            FileOperation.append(
+              path: 'lib/a.dart',
+              previousContent: 'OLD',
+              content: 'ONE',
+            ),
+          ]),
+          _CompanionPlugin([
+            FileOperation.append(
+              path: 'lib/a.dart',
+              previousContent: 'OLD',
+              content: 'TWO',
+            ),
+          ]),
+        ]);
+
+        final result = dispatcher.dispatch([node]);
+
+        expect(result.companionOperations, hasLength(1));
+        final merged = result.companionOperations.single;
+        expect(merged.type, FileOperationType.append);
+        expect(merged.content, 'ONETWO');
+        expect(merged.previousContent, 'OLD');
+      },
+    );
   });
 }
