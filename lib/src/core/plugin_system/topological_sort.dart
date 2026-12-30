@@ -84,7 +84,16 @@ List<T> topologicalSort<T>(
       // Revisit this node once we've visited all its children.
       stack.add(node);
       for (var child in edges(node)) {
-        if (temporaryMark.contains(child)) throw CycleException(temporaryMark);
+        if (temporaryMark.contains(child)) {
+          // Report just the cycle: the ancestor stack sliced from the first
+          // occurrence of the closing node, not the whole DFS stack (which
+          // may include nodes that merely lead into the cycle).
+          final markList = temporaryMark.toList();
+          final start = equals == null
+              ? markList.indexOf(child)
+              : markList.indexWhere((item) => equals(item, child));
+          throw CycleException(start >= 0 ? markList.sublist(start) : markList);
+        }
         stack.add(child);
       }
     }
