@@ -56,6 +56,24 @@ void main() {
     expect(code, contains('GraphQL response carried no data'));
   });
 
+  test('a partial response with envelope.errors maps them via GraphqlFailureMapper',
+      () {
+    final code = emit();
+
+    // #2193: server-side errors beside (or instead of) data must surface as a
+    // mapped AppFailure, not be silently dropped; the happy path still returns
+    // Ok(data) when there are no errors.
+    expect(code, contains('envelope.errors.isNotEmpty'));
+    expect(
+      code,
+      contains(
+        'GraphqlFailureMapper.fromGraphqlErrors(envelope.errors, '
+        'statusCode: envelope.statusCode)',
+      ),
+    );
+    expect(code, contains('return Ok(data);'));
+  });
+
   test('emits a canned-result fake and the repository factory', () {
     final code = emit();
 
