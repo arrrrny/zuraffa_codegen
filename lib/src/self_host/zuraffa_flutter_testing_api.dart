@@ -417,10 +417,16 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
     }
     final rawChildren = raw['children'];
     if (rawChildren is Map) {
-      normalized['children'] = [
-        for (final entry in rawChildren.entries)
-          _normalizeNodeWire(_asMap(entry.value), entry.key as String),
-      ];
+      final children = <Map<String, Object?>>[];
+      for (final entry in rawChildren.entries) {
+        final key = entry.key;
+        if (key is! String) {
+          throw ZfaE2eProtocolError('ZfaE2eNode', raw,
+              detail: 'children map key must be a String, got ${key.runtimeType}');
+        }
+        children.add(_normalizeNodeWire(_asMap(entry.value), key));
+      }
+      normalized['children'] = children;
     } else if (rawChildren is List) {
       normalized['children'] = [
         for (final child in rawChildren) _normalizeNodeWire(_asMap(child), ''),

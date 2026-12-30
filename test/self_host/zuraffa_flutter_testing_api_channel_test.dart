@@ -376,11 +376,18 @@ void main() {
       // survived (issue #1603).
       expect(
         api,
-        contains('''
+        contains(r'''
   Map<String, Object?> _success(String operation, Map<String, Object?> answer) {
     final failure = answer['failure'];
     if (failure is Map<String, Object?>) {
       throw ZfaE2eFailure(operation, failure);
+    }
+    if (answer.isEmpty) {
+      throw ZfaE2eUnavailable(
+        operation,
+        'the adapter returned no acknowledgment (empty answer) for $operation; '
+        'the operation outcome is unknown and must be revalidated',
+      );
     }
     return answer;
   }'''),

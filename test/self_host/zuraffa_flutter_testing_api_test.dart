@@ -58,7 +58,14 @@ void main() {
       expect(api, contains('_normalizeRectWire'));
       expect(api, contains('_e2eDouble'));
       // map-key children fallbackId, list-or-map bounds, resolvedText, non-map default
-      expect(api, contains('entry.key as String'));
+      // Issue #2113: a non-string children map key throws ZfaE2eProtocolError
+      // (never a TypeError), so the unchecked `entry.key as String` cast is
+      // gone from the emitted codec.
+      expect(
+        api,
+        contains(r'children map key must be a String, got ${key.runtimeType}'),
+      );
+      expect(api, isNot(contains('entry.key as String')));
       expect(api, contains('raw is List && raw.length >= 4'));
       expect(api, contains('_textOf(raw)'));
       expect(api, contains('ZfaE2eNode(contractId: fallbackId)'));
