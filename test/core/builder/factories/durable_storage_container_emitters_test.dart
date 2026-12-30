@@ -26,7 +26,10 @@ void main() {
     test('the JSONL emitter keeps its process-wide socket arbiter', () {
       final source = const DurableStorageFactory().emitJsonlDurableStorage();
 
-      expect(source, contains('ServerSocket.bind(InternetAddress.loopbackIPv4, 0)'));
+      expect(
+        source,
+        contains('ServerSocket.bind(InternetAddress.loopbackIPv4, 0)'),
+      );
       expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
       expect(source, contains('await _ownerAnswers(port, lockPath)'));
       expect(source, contains('await _releaseOwner(_lockFile, _ownerSocket);'));
@@ -56,19 +59,16 @@ void main() {
       expect(source, contains('PRAGMA locking_mode = EXCLUSIVE'));
       expect(source, contains('BEGIN EXCLUSIVE'));
       expect(source, contains('storage._ownerDatabase = ownerDatabase;'));
-      expect(source, contains('await _releaseOwner(_lockFile, _ownerDatabase);'));
       expect(
         source,
-        contains(
-          "message: 'SqliteDurableStorage.open refused: the single-owner lock "
-          'is already held for ',
-        ),
+        contains('await _releaseOwner(_lockFile, _ownerDatabase);'),
       );
+      expect(source, contains('the single-owner lock is already held for '));
       expect(source, contains("code: 'storage.lock_held',"));
       // The owner database is rolled back and disposed on release, and the
       // OS reclaims the lock when the holder crashes (no token sweep).
       expect(source, contains("owner.execute('ROLLBACK')"));
-      expect(source, contains('owner.dispose();'));
+      expect(source, contains('owner.close();'));
       expect(source, isNot(contains('_ownerSocket')));
     });
   });

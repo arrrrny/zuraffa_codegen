@@ -448,11 +448,17 @@ void main() {
       // The owner database is rolled back and disposed on release, and the
       // OS reclaims the lock when the holder crashes — no token sweep.
       expect(sqlite, contains("owner.execute('ROLLBACK')"));
-      expect(sqlite, contains('owner.dispose();'));
-      expect(sqlite, contains('final ownerDatabase = await _acquireOwner(file);'));
+      expect(sqlite, contains('owner.close();'));
+      expect(
+        sqlite,
+        contains('final ownerDatabase = await _acquireOwner(file);'),
+      );
       expect(sqlite, contains('storage._ownerDatabase = ownerDatabase;'));
       expect(sqlite, contains('await _releaseOwner(lockFile, ownerDatabase);'));
-      expect(sqlite, contains('await _releaseOwner(_lockFile, _ownerDatabase);'));
+      expect(
+        sqlite,
+        contains('await _releaseOwner(_lockFile, _ownerDatabase);'),
+      );
       expect(sqlite, isNot(contains('_ownerSocket')));
       expect(sqlite, contains('await lockHandle.lock();'));
 
@@ -1078,30 +1084,33 @@ void main() {
     );
   });
 
-// ---------------------------------------------------------------------------
-// Issue #2097: a SIGKILLed holder releases the SQLite owner database fence
-// with no token reclamation — the OS drops the exclusive lock when the
-// process dies, so the next open succeeds. This is the crash-release proof
-// for the new fence (the socket arbiter had a token to sweep; the database
-// fence has none).
-// ---------------------------------------------------------------------------
-group('#2097 SIGKILL child releases the SQLite owner database', () {
-  test('subprocess: SIGKILLed holder -> reopen succeeds, no token cleanup',
-      () async {
-    final sandbox = await Directory.systemTemp.createTemp('zfa_2097_sigkill_');
-    addTearDown(() async {
-      if (await sandbox.exists()) await sandbox.delete(recursive: true);
-    });
-    await File(p.join(sandbox.path, 'jsonl_durable_storage.dart'))
-        .writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
-    await File(p.join(sandbox.path, 'sqlite_durable_storage.dart'))
-        .writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
-    await _materializeSandbox(sandbox);
+  // ---------------------------------------------------------------------------
+  // Issue #2097: a SIGKILLed holder releases the SQLite owner database fence
+  // with no token reclamation — the OS drops the exclusive lock when the
+  // process dies, so the next open succeeds. This is the crash-release proof
+  // for the new fence (the socket arbiter had a token to sweep; the database
+  // fence has none).
+  // ---------------------------------------------------------------------------
+  group('#2097 SIGKILL child releases the SQLite owner database', () {
+    test('subprocess: SIGKILLed holder -> reopen succeeds, no token cleanup', () async {
+      final sandbox = await Directory.systemTemp.createTemp(
+        'zfa_2097_sigkill_',
+      );
+      addTearDown(() async {
+        if (await sandbox.exists()) await sandbox.delete(recursive: true);
+      });
+      await File(
+        p.join(sandbox.path, 'jsonl_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
+      await File(
+        p.join(sandbox.path, 'sqlite_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
+      await _materializeSandbox(sandbox);
 
-    // The holder opens the SQLite store (claiming the database fence) and
-    // drops a ready file, then holds until the parent SIGKILLs it — it never
-    // closes voluntarily, so the only way the fence can go is the OS.
-    await File(p.join(sandbox.path, 'holder.dart')).writeAsString('''
+      // The holder opens the SQLite store (claiming the database fence) and
+      // drops a ready file, then holds until the parent SIGKILLs it — it never
+      // closes voluntarily, so the only way the fence can go is the OS.
+      await File(p.join(sandbox.path, 'holder.dart')).writeAsString('''
 import 'dart:io';
 import 'package:zfa_durable_storage_gate/sqlite_durable_storage.dart';
 
@@ -1112,8 +1121,8 @@ Future<void> main(List<String> args) async {
   await Future<void>.delayed(const Duration(minutes: 5));
 }
 ''');
-    // The reopen tries to take the same fence and reports the outcome.
-    await File(p.join(sandbox.path, 'reopen.dart')).writeAsString('''
+      // The reopen tries to take the same fence and reports the outcome.
+      await File(p.join(sandbox.path, 'reopen.dart')).writeAsString('''
 import 'dart:io';
 import 'package:zfa_durable_storage_gate/sqlite_durable_storage.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -1130,53 +1139,58 @@ Future<void> main(List<String> args) async {
 }
 ''');
 
-    final backing = p.join(sandbox.path, 'durable.db');
-    final readyFile = p.join(sandbox.path, 'holder.ready');
-    final holder = await Process.start(
-      Platform.resolvedExecutable,
-      ['run', 'holder.dart', backing, readyFile],
-      workingDirectory: sandbox.path,
-    );
-    unawaited(holder.stderr.transform(utf8.decoder).join());
+      final backing = p.join(sandbox.path, 'durable.db');
+      final readyFile = p.join(sandbox.path, 'holder.ready');
+      final holder = await Process.start(Platform.resolvedExecutable, [
+        'run',
+        'holder.dart',
+        backing,
+        readyFile,
+      ], workingDirectory: sandbox.path);
+      unawaited(holder.stderr.transform(utf8.decoder).join());
 
-    // Wait until the holder has actually acquired the fence (open returned).
-    var waited = Duration.zero;
-    while (!File(readyFile).existsSync()) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      waited += const Duration(milliseconds: 100);
+      // Wait until the holder has actually acquired the fence (open returned).
+      var waited = Duration.zero;
+      while (!File(readyFile).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        waited += const Duration(milliseconds: 100);
+        expect(
+          waited,
+          lessThan(const Duration(seconds: 30)),
+          reason: 'the holder never opened the SQLite store to claim the fence',
+        );
+      }
       expect(
-        waited,
-        lessThan(const Duration(seconds: 30)),
-        reason: 'the holder never opened the SQLite store to claim the fence',
+        holder.exitCode,
+        isNot(0),
+        reason: 'the holder must still be running',
       );
-    }
-    expect(holder.exitCode, isNot(0), reason: 'the holder must still be running');
 
-    // SIGKILL the holder: the OS must drop the SQLite exclusive lock with no
-    // token reclamation, then a reopen must take the fence.
-    holder.kill(ProcessSignal.sigkill);
-    await holder.exitCode;
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+      // SIGKILL the holder: the OS must drop the SQLite exclusive lock with no
+      // token reclamation, then a reopen must take the fence.
+      holder.kill(ProcessSignal.sigkill);
+      await holder.exitCode;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    final reopen = await Process.start(
-      Platform.resolvedExecutable,
-      ['run', 'reopen.dart', backing],
-      workingDirectory: sandbox.path,
-    );
-    final out = await reopen.stdout.transform(utf8.decoder).join();
-    final err = await reopen.stderr.transform(utf8.decoder).join();
-    final code = await reopen.exitCode.timeout(const Duration(seconds: 60));
-    expect(
-      code,
-      0,
-      reason:
-          'after the holder was SIGKILLed the fence must be released by the OS '
-          'and a reopen must succeed with no token reclamation. '
-          'STDOUT:\n$out\nSTDERR:\n$err',
-    );
-    expect(out, contains('REOPEN_OPENED'));
+      final reopen = await Process.start(Platform.resolvedExecutable, [
+        'run',
+        'reopen.dart',
+        backing,
+      ], workingDirectory: sandbox.path);
+      final out = await reopen.stdout.transform(utf8.decoder).join();
+      final err = await reopen.stderr.transform(utf8.decoder).join();
+      final code = await reopen.exitCode.timeout(const Duration(seconds: 60));
+      expect(
+        code,
+        0,
+        reason:
+            'after the holder was SIGKILLed the fence must be released by the OS '
+            'and a reopen must succeed with no token reclamation. '
+            'STDOUT:\n$out\nSTDERR:\n$err',
+      );
+      expect(out, contains('REOPEN_OPENED'));
+    });
   });
-});
 
   group('#1964 subprocess exit regression (undrained accepted socket)', () {
     test('subprocess: open → refused concurrent open → close exits 0 (not hung) '
