@@ -225,6 +225,11 @@
     <file>lib/src/cli/zfa_runner.dart</file>
     <file>lib/src/core/ast/append_executor.dart</file>
     <file>lib/src/core/ast/file_parser.dart</file>
+    <!-- The #2295 shared NamedType extractor (fix/issue-2295 @ 066322f9).
+         Graded by `test/core/ast/type_reference_names_test.dart`, which the
+         manifest's `test/core` command runs — its paired suite is what kills
+         its mutants, so it sweeps rather than exempts (exempt is shrink-only). -->
+    <file>lib/src/core/ast/type_reference_names.dart</file>
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
     <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
     <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
