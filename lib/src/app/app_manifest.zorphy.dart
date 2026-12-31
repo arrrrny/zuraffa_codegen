@@ -297,7 +297,7 @@ abstract interface class AppTaskSpecCopyWith {
     String? name,
     String? useCase,
     String? importUri,
-    String? fieldName,
+    Object? fieldName = _sentinel,
     Map<String, String>? constructorArgs,
   });
 }
@@ -729,7 +729,7 @@ abstract interface class AppReactionSpecCopyWith {
     String? intent,
     String? importUri,
     Map<String, String>? arguments,
-    int? maxDepth,
+    Object? maxDepth = _sentinel,
     List<String>? retryKey,
   });
 }

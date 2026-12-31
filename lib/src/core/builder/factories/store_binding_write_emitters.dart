@@ -18,6 +18,29 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
               '    return Result<$entityType, AppFailure>.err(failure);\n'
               '}\n'
         : '';
+    // The key computation can fail — a null principal-key component raises
+    // `key.absent` — so it is wrapped: a bad key is an `Err`, never a throw
+    // (the boundary the sibling contracts answer). Non-sync saves never
+    // compute a key.
+    final keyPrelude = sync
+        ? 'final Object key;\n'
+              'try {\n'
+              '  key = $entityType.descriptor.zfaPrincipalKeyOf(entity);\n'
+              '} on AppFailure catch (error, stackTrace) {\n'
+              '  return Result<$entityType, AppFailure>.err(\n'
+              '    AppFailure.from(error, stackTrace),\n'
+              '  );\n'
+              '}\n'
+        : '';
+    // The outbox is generic over the typed key. The descriptor answers the
+    // principal key as `Object`: the scalar value for a single-key entity, but
+    // the components Map for a composite one — which is not the record the
+    // outbox is generic over, so casting it would throw a TypeError at runtime.
+    // For a composite key build the typed record from the entity's components
+    // here; the Map stays what the adapter addresses the row with.
+    final enqueueKeyArg = key.composite
+        ? '(${key.components.map((c) => '$c: entity.$c').join(', ')})'
+        : 'key as ${key.type}';
     final enqueue = sync
         ? 'final outbox = this.outbox;\n'
               'if (outbox != null) {\n'
@@ -27,10 +50,7 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
               '        : $patchType.diff(prior, value);\n'
               '    if (patch.isNotEmpty) {\n'
               '      await outbox.enqueue(\n'
-              // The descriptor answers the principal key as `Object`; the
-              // entity's own key type is the one the outbox is generic over,
-              // so this is the one narrowing.
-              '        key as ${key.type},\n'
+              '        $enqueueKeyArg,\n'
               '        patch,\n'
               '        requestId: ctx.traceId,\n'
               '        context: ctx,\n'
@@ -78,7 +98,9 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
           ),
         ])
         ..body = Code(
-          '${sync ? 'final key = $entityType.descriptor.zfaPrincipalKeyOf(entity);\n' : ''}'
+          'final abort = ctx.abortFailure;\n'
+          'if (abort != null) return Result.err(abort);\n'
+          '$keyPrelude'
           '$previous'
           'final saved = await adapter.upsert(entity);\n'
           'switch (saved) {\n'
@@ -125,13 +147,21 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
               '    return Result<$entityType, AppFailure>.err(failure);\n'
               '}\n'
         : '';
+    // The outbox is generic over the typed key. For a composite key the
+    // descriptor answers the components Map, not the record the outbox is
+    // generic over; build the record from the patched entity here. The adapter
+    // above already addresses the row with the components Map (`storeKey`).
+    final enqueueKeyDecl = key.composite
+        ? '    final key = '
+              '(${key.components.map((c) => '$c: (prior ?? value).$c').join(', ')});\n'
+        : '    final key = '
+              '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
+              'as ${key.type};\n';
     final enqueue = sync
         ? 'final outbox = this.outbox;\n'
               'if (outbox != null && delta.isNotEmpty) {\n'
               '  try {\n'
-              '    final key = '
-              '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
-              'as ${key.type};\n'
+              '$enqueueKeyDecl'
               '    await outbox.enqueue(\n'
               '      key,\n'
               '      delta,\n'
@@ -192,6 +222,8 @@ extension StoreBindingWriteEmitters on StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          'final abort = ctx.abortFailure;\n'
+          'if (abort != null) return Result.err(abort);\n'
           '$normalize'
           '$prior'
           'final result = await adapter.patch($keyVar, delta);\n'

@@ -812,4 +812,40 @@ Future<void> main() async {
       });
     },
   );
+
+  group(
+    'the emitted fold buckets a reordered composite Map key by canonical slot',
+    () {
+      test(
+        'writing a reordered composite Map overwrites the same row',
+        () async {
+          final run = await runWalDriverScript(r'''
+import 'dart:io';
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_reordered_map_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  // Same composite key, two insertion orders: the fold must bucket both to
+  // one row, the last write winning — not two rows under order-sensitive
+  // jsonEncode slots (issue #2186).
+  await driver.put('C', {'a': 1, 'b': 2}, <String, Object?>{'v': 1});
+  await driver.put('C', {'b': 2, 'a': 1}, <String, Object?>{'v': 2});
+  final rows = await driver.rows('C');
+  stdout.writeln('ROWS=${rows.length}');
+  stdout.writeln('V=${rows.first['v']}');
+  dir.deleteSync(recursive: true);
+}
+''');
+          expect(
+            walLinesOf(run),
+            <String>['ROWS=1', 'V=2'],
+            reason:
+                'a reordered composite Map key must fold to the same row: '
+                '${run.stdout}',
+          );
+        },
+      );
+    },
+  );
 }

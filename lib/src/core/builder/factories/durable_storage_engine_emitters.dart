@@ -25,9 +25,21 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
-    _acquireOwnerMethod(className(backend)),
-    _ownerAnswersMethod(),
-    _releaseOwnerMethod(),
+    // The single-owner fence is backend-specific (#2097): SQLite claims it with
+    // a side-owner database exclusive lock (no socket/probe/token), JSONL
+    // keeps the loopback socket + `<lock>.owner.<port>` token arbiter (a
+    // JSON-lines file has no database). Routing here keeps the JSONL emission
+    // byte-identical while the SQLite emission carries the database arbiter.
+    ...(backend == DurableStorageBackend.sqlite
+        ? [
+            _acquireOwnerDatabaseMethod(className(backend)),
+            _releaseOwnerDatabaseMethod(),
+          ]
+        : [
+            _acquireOwnerMethod(className(backend)),
+            _ownerAnswersMethod(),
+            _releaseOwnerMethod(),
+          ]),
   ];
 
   /// Refuses a mutation while the shared connection carries an open
@@ -117,9 +129,17 @@ _db.execute(
 final stamp = _db.select(
   "SELECT value FROM durable_meta WHERE key = 'schema_version'",
 );
-final current = stamp.isEmpty
-    ? 0
-    : int.parse(stamp.first.columnAt(0) as String);
+final rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;
+final current = rawStamp == null ? 0 : int.tryParse(rawStamp);
+if (current == null) {
+  throw AppFailure.storage(
+    message:
+        'SqliteDurableStorage.open refused: the durable schema stamp in '
+        'durable_meta.schema_version is not an integer (${rawStamp}) --> fix: '
+        'restore a valid schema_version.',
+    code: 'storage.corrupt_record',
+  );
+}
 if (current > _schemaVersion) {
   throw AppFailure.storage(
     message:
@@ -291,15 +311,18 @@ _db.execute(
       ),
   );
 
+  /// Streams the JSONL file one line at a time instead of loading the whole
+  /// file plus a split list into RAM at once (issue #2126). Invalid UTF-8
+  /// throws a `FormatException` from the strict decoder, which `_replay` maps
+  /// to `storage.corrupt_record`; an absent file is an empty stream.
   Method _readLinesMethod() => Method(
     (m) => m
       ..name = '_readLines'
-      ..returns = refer('Future<List<String>>')
+      ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
       ..body = Code(r'''
-if (!await _file.exists()) return const <String>[];
-final content = await _file.readAsString();
-return content.split('\n');
+if (!await _file.exists()) return Stream<String>.empty();
+return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
 '''),
   );
 

@@ -136,11 +136,30 @@ class IntentTestEmitter {
     required List<IntentTestTarget> nodes,
     bool flutter = false,
   }) {
+    final leaves = _leavesOf(nodes);
+    // With no concrete leaf in the request there is no round-trip row to emit.
+    // The family still gets one non-empty constructibility row, and the unused
+    // family import is dropped — emitting an empty group plus two unused
+    // imports left the generated test uncompilable-by-lint (zuraffa_codegen#2164).
+    final List<Code> rows = leaves.isEmpty
+        ? [
+            _test('the reaction codec for ${root.name} is constructible', [
+              _declare(
+                'codec',
+                refer('${root.name}ReactionIntentCodec').call([]),
+              ),
+              _expect(
+                refer('codec'),
+                refer('isA<${root.name}ReactionIntentCodec>').call([]),
+              ),
+            ]),
+          ]
+        : _codecTests(root, leaves);
     return Library(
       (b) => b
         ..directives.addAll([
           Directive.import(codecImport),
-          Directive.import(intentImport),
+          if (leaves.isNotEmpty) Directive.import(intentImport),
           Directive.import(
             flutter
                 ? 'package:flutter_test/flutter_test.dart'
@@ -157,7 +176,7 @@ class IntentTestEmitter {
                   ..statements.add(
                     _ref('group').call([
                       SpecLibrary.dartStringLiteral(root.name),
-                      _closure(_codecTests(root, _leavesOf(nodes))),
+                      _closure(rows),
                     ]).statement,
                   ),
               ),

@@ -138,6 +138,27 @@ fi
 
 RELEASE_VERSION="${VERSION:-$CURRENT_VERSION}"
 
+# Rollback for a version bump: the two version sources are rewritten before
+# the release gates run, so a failed pre-publish gate must not leave the tree
+# carrying a bumped, uncommitted version. Snapshot them before the rewrite and
+# restore them when the script exits non-zero with the bump applied but the
+# release commit not yet made. On success, or once the release commit exists,
+# the bump stays (it is committed or intentionally left for the operator).
+VERSION_BACKUP_DIR=""
+BUMP_APPLIED=false
+RELEASE_COMMITTED=false
+rollback_versions() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ "$BUMP_APPLIED" = true ] && [ "$RELEASE_COMMITTED" = false ]; then
+    echo "release: rolling back the version bump after a failed pre-publish step (exit $status)" >&2
+    [ -n "$VERSION_BACKUP_DIR" ] && cp -p "$VERSION_BACKUP_DIR/pubspec.yaml" "$PUBSPEC"
+    [ -n "$VERSION_BACKUP_DIR" ] && cp -p "$VERSION_BACKUP_DIR/version.dart" "$VERSION_DART"
+  fi
+  [ -n "$VERSION_BACKUP_DIR" ] && rm -rf "$VERSION_BACKUP_DIR"
+  return 0
+}
+trap rollback_versions EXIT
+
 # run <cmd...> — execute, or in dry-run just print the command.
 run() {
   if [ "$DRY_RUN" = true ]; then
@@ -162,6 +183,12 @@ if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
     echo "  [dry-run] rewrite version: in $PUBSPEC"
     echo "  [dry-run] rewrite packageVersion in $VERSION_DART"
   else
+    # Snapshot the version sources so a failed pre-publish gate can roll the
+    # bump back (see the EXIT trap above).
+    VERSION_BACKUP_DIR="$(mktemp -d)"
+    cp -p "$PUBSPEC" "$VERSION_BACKUP_DIR/pubspec.yaml"
+    cp -p "$VERSION_DART" "$VERSION_BACKUP_DIR/version.dart"
+    BUMP_APPLIED=true
     # Rewrite only the top-level version: line, leaving the rest byte-identical.
     tmp="$(mktemp)"
     sed "s/^version:[[:space:]]*.*/version: $RELEASE_VERSION/" "$PUBSPEC" > "$tmp"
@@ -264,6 +291,10 @@ if [ "$ENVIRONMENT" = production ]; then
     else
       git -C "$ROOT" commit -m "chore(release): $RELEASE_VERSION" -- "${RELEASE_PATHS[@]}"
     fi
+
+    # The bump is committed from here on: a later guard/publish failure must
+    # not roll back files that are already in the release commit.
+    RELEASE_COMMITTED=true
 
     HEAD_VERSION="$(git -C "$ROOT" show HEAD:pubspec.yaml 2>/dev/null \
       | sed -n 's/^version:[[:space:]]*//p' | head -n1 | sed 's/[[:space:]]*$//' || true)"

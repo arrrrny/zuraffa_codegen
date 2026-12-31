@@ -812,6 +812,14 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   }
 
   Future<Result<void, AppFailure>> _write(String key, Object? value) async {
+    if (_disposed) {
+      return Result<void, AppFailure>.err(
+        AppFailure.storage(
+          message: 'FileKeyValueStoreProvider has been disposed',
+          code: 'key_value_store.disposed',
+        ),
+      );
+    }
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
       _writes[key] = (_writes[key] ?? 0) + 1;
@@ -849,12 +857,15 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   @override
   ZfaSignal<Object?> watch(String key) {
     if (_disposed) {
-      throw StateError('FileKeyValueStoreProvider has been disposed');
+      throw const ZfaMisuseError(
+        'FileKeyValueStoreProvider has been disposed',
+        fixHint: 'Stop watching after dispose or open a new provider',
+      );
     }
     final existing = _watchers.remove(key);
     final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);
     while (_watchers.length >= _maxWatchers) {
-      _watchers.remove(_watchers.keys.first);
+      _watchers.remove(_watchers.keys.first)?.dispose();
     }
     _watchers[key] = signal;
     if (_cache == null || existing != null) {
@@ -876,7 +887,7 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   ///
   /// Later reads, writes and hydrations never touch a disposed
   /// signal, and [watch] on a disposed provider throws a
-  /// [StateError].
+  /// [ZfaMisuseError].
   void dispose() {
     _disposed = true;
     for (final signal in _watchers.values) {
@@ -1880,15 +1891,22 @@ Future<void> main() async {
   var watchThrew = false;
   try {
     disposeStore.watch('late');
-  } on StateError {
+  } on ZfaMisuseError {
     watchThrew = true;
   }
   if (!watchThrew) {
-    throw StateError('watch on a disposed provider did not throw');
+    throw StateError(
+      'watch on a disposed provider did not throw a ZfaMisuseError',
+    );
   }
   final afterDispose = await disposeStore.write('late', 'written');
-  if (afterDispose.isErr) {
-    throw StateError('a write after dispose failed: $afterDispose');
+  final disposedFailure = afterDispose.errorOrNull;
+  if (disposedFailure == null ||
+      disposedFailure.code != 'key_value_store.disposed') {
+    throw StateError(
+      'a write after dispose must return key_value_store.disposed: '
+      '$afterDispose',
+    );
   }
 
   stdout.writeln('SCHEDULER_PROOF_OK');

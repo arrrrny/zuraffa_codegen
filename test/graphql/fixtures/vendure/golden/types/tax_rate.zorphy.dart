@@ -430,8 +430,8 @@ abstract interface class TaxRateCopyWith {
   TaxRate call({
     TaxCategory? category,
     DateTime? createdAt,
-    Object? customFields,
-    CustomerGroup? customerGroup,
+    Object? customFields = _sentinel,
+    Object? customerGroup = _sentinel,
     bool? enabled,
     String? id,
     String? name,

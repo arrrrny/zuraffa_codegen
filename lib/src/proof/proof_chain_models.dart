@@ -28,8 +28,14 @@ ProofReceipt proofReceiptFromJson(
   Map<String, Object?> json,
   String receiptPath,
 ) {
+  final rawArtifact = json['artifact'] as String? ?? '';
   return ProofReceipt.fromTrusted(
-    artifact: json['artifact'] as String? ?? '',
+    // An absent artifact stays empty; a present one folds to POSIX so the
+    // proof chain pairs it with the normalized generated-artifact keys
+    // (zuraffa_codegen#2293).
+    artifact: rawArtifact.isEmpty
+        ? ''
+        : ReceiptWriter.normalizeArtifact(rawArtifact),
     sha256: json['sha256'] as String? ?? '',
     version: json['version'] as String?,
     receiptPath: receiptPath,
@@ -64,4 +70,45 @@ class ProofChainResult {
 
   /// True when the tree is clean (exit `0`).
   bool get ok => exitCode == ProofChainRunner.exitClean;
+}
+
+/// The result of the single receipt pass: the in-memory receipts keyed by
+/// artifact for the missing/skew phases and one decoded entry per receipt
+/// file (malformed JSON included) for the drift phase.
+typedef _ReceiptPass = ({
+  Map<String, ProofReceipt> receipts,
+  List<_DecodedReceipt> files,
+});
+
+/// One receipt file from the single pass: its decoded JSON, or the parse
+/// failure when the bytes are not valid JSON.
+final class _DecodedReceipt {
+  const _DecodedReceipt.parsed(this.file, this.decoded) : malformed = false;
+
+  const _DecodedReceipt.malformed(this.file) : decoded = null, malformed = true;
+
+  /// The receipt file, for its path in verdicts and drift reporting.
+  final File file;
+
+  /// The decoded JSON, or null when [malformed].
+  final Object? decoded;
+
+  /// True when the bytes are not valid JSON.
+  final bool malformed;
+}
+
+/// The structured verdict of one chain walk: what [runReport] serializes
+/// and [run] renders as text, produced once so neither can drift.
+final class _ChainOutcome {
+  const _ChainOutcome({
+    required this.exitCode,
+    required this.boundary,
+    required this.warnings,
+    required this.receiptDiagnostics,
+  });
+
+  final int exitCode;
+  final List<BoundaryViolation> boundary;
+  final List<BoundaryViolation> warnings;
+  final List<ProofDiagnostic> receiptDiagnostics;
 }

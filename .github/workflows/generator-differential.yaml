@@ -46,13 +46,24 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Install dependencies
-        run: dart pub get --no-example
+        run: dart pub get --enforce-lockfile --no-example
 
       - name: Regenerate fixtures and diff against golden
         # The auditor's golden test copies the fixtures into a clean workspace
         # and asserts byte-identical verification output; a generator drift
         # surfaces as a golden mismatch here.
         run: dart test test/tdd_verify_test.dart
+
+      - name: Generator goldens match emitted output
+        # Real code-generator goldens: each regenerates its fixture and pins
+        # byte-identical output; a generator drift surfaces here as a mismatch
+        # (tdd_verify_test.dart above covers only the audit tool).
+        run: |
+          dart test \
+            test/core/builder/factories/emitted_factory_golden_test.dart \
+            test/graphql/vendure_golden_test.dart \
+            test/plugins/mock/port_fake_golden_test.dart \
+            test/plugins/repository/repository_store_golden_test.dart
 
       - name: Conformance scans stay green
         run: dart test test/core test/release

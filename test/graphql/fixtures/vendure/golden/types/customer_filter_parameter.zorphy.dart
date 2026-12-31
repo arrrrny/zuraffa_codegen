@@ -493,14 +493,14 @@ final class CustomerFilterParameter
 
 abstract interface class CustomerFilterParameterCopyWith {
   CustomerFilterParameter call({
-    DateOperators? createdAt,
-    StringOperators? emailAddress,
-    StringOperators? firstName,
-    IDOperators? id,
-    StringOperators? lastName,
-    StringOperators? phoneNumber,
-    StringOperators? title,
-    DateOperators? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? emailAddress = _sentinel,
+    Object? firstName = _sentinel,
+    Object? id = _sentinel,
+    Object? lastName = _sentinel,
+    Object? phoneNumber = _sentinel,
+    Object? title = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 
