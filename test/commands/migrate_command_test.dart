@@ -84,6 +84,24 @@ void main() {
     expect(out, contains('CancelToken'));
   });
 
+  test('--path relative resolves against the run context', () async {
+    write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+    final (code, out, _) = await run(['--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken'));
+  });
+
+  test('v7-to-v8 --path relative resolves against the run context', () async {
+    write('app/lib/token.dart', 'void main(CancelToken token) {}\n');
+
+    final (code, out, _) = await run(['v7-to-v8', '--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken -> CancellationToken'));
+  });
+
   test('--json prints the findings as a machine-readable array', () async {
     write('lib/legacy.dart', 'void main() { GetIt.instance.get<int>(); }\n');
 
@@ -295,6 +313,17 @@ void main() {
 
         final code = await migrateCommand().execute(
           parentResults([target.path]),
+          ctx(),
+        );
+
+        expect(code, ExitProtocol.drift);
+      });
+
+      test('migrate accepts one relative positional and resolves it against the run context', () async {
+        write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+        final code = await migrateCommand().execute(
+          parentResults(['app']),
           ctx(),
         );
 

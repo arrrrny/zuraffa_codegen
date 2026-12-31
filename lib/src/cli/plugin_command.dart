@@ -15,6 +15,9 @@ import 'package:path/path.dart' as p;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+
+import 'scaffold.dart' show isValidAppName;
+
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
@@ -65,19 +68,25 @@ CliCommand _createCommand(String? root) => CliCommand(
     if (name == null || name.trim().isEmpty) {
       throw CliUsageException('plugin create needs --name <plugin>');
     }
+    final trimmed = name.trim();
+    if (!isValidAppName(trimmed)) {
+      throw CliUsageException(
+        'plugin create --name "$trimmed" is not a valid package name '
+        '(expected a Dart identifier, e.g. share or my_app)',
+      );
+    }
     final spec = FederatedPluginSpec(
-      name: name.trim(),
+      name: trimmed,
       org: (results['org'] as String?) ?? 'com.example',
       platforms: _parsePlatforms(results['platforms'] as List<String>),
       flutter: results['flutter'] as bool,
       version:
           (results['version'] as String?) ?? FederatedPluginSpec.defaultVersion,
     );
-    final output =
-        (results['output'] as String?) ??
-        root ??
-        context.cwd ??
-        Directory.current.path;
+    // Resolve an explicit relative --output against the run context (-C or the
+    // test root), never the process cwd (issue #2217).
+    final base = root ?? context.cwd ?? Directory.current.path;
+    final output = _resolvePathOption(results['output'] as String?, base);
     final plan = FederatedWorkspaceEmitter(spec: spec).plan();
     return _write(
       plan,
@@ -99,11 +108,10 @@ CliCommand _verifyCommand(String? root) => CliCommand(
     ..addOption('root', help: 'the workspace root (default: cwd)')
     ..addFlag('json', negatable: false, help: 'print the findings as JSON'),
   execute: (results, context) async {
-    final workspaceRoot =
-        (results['root'] as String?) ??
-        root ??
-        context.cwd ??
-        Directory.current.path;
+    // Resolve an explicit relative --root against the run context (-C or the
+    // test root), never the process cwd (issue #2217).
+    final base = root ?? context.cwd ?? Directory.current.path;
+    final workspaceRoot = _resolvePathOption(results['root'] as String?, base);
     if (!Directory(workspaceRoot).existsSync()) {
       throw CliUsageException('no directory at "$workspaceRoot"');
     }
@@ -144,11 +152,10 @@ CliCommand _ciCommand(String? root) => CliCommand(
     ..addFlag('dry-run', negatable: false, help: 'print the paths, write none')
     ..addFlag('force', negatable: false, help: 'overwrite existing files'),
   execute: (results, context) async {
-    final workspaceRoot =
-        (results['root'] as String?) ??
-        root ??
-        context.cwd ??
-        Directory.current.path;
+    // Resolve an explicit relative --root against the run context (-C or the
+    // test root), never the process cwd (issue #2217).
+    final base = root ?? context.cwd ?? Directory.current.path;
+    final workspaceRoot = _resolvePathOption(results['root'] as String?, base);
     final spec = const FederatedWorkspaceReader().read(workspaceRoot);
     if (spec == null) {
       throw CliUsageException(
@@ -168,6 +175,14 @@ CliCommand _ciCommand(String? root) => CliCommand(
     );
   },
 );
+
+/// Resolves an explicit relative path option against [base] (the run
+/// context: `-C` or the test root); absolute paths pass through. The process
+/// cwd is never the base (issue #2217).
+String _resolvePathOption(String? explicit, String base) {
+  if (explicit == null) return base;
+  return p.isAbsolute(explicit) ? explicit : p.join(base, explicit);
+}
 
 /// Writes [plan] under [output], refusing to clobber without [force], and
 /// reports through [context].
