@@ -108,9 +108,10 @@ exit 0
     );
     expect(args, containsAll(['--plan', '--job', 'verify']));
     final pubspec = read('pubspec.yaml');
-    final floor = RegExp(r'^\s*zuraffa_ci:\s*(\S+)\s*$', multiLine: true)
-        .firstMatch(pubspec)!
-        .group(1)!;
+    final floor = RegExp(
+      r'^\s*zuraffa_ci:\s*(\S+)\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1)!;
     expect(File(version).readAsStringSync(), floor);
     expect(read('scripts/local_ci.sh'), contains('zci_engine_guard'));
     expect(File('scripts/zci_engine.sh').existsSync(), isTrue);
