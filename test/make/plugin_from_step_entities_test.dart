@@ -1,5 +1,7 @@
 import 'package:test/test.dart';
 
+import 'package:zuraffa_codegen/src/cli/zfa_command.dart'
+    show CliUsageException;
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
@@ -70,5 +72,38 @@ void main() {
       ),
       throwsA(anything),
     );
+  });
+
+  // --- issue #2172: _outputPath routes through _relativePath, so an entity
+  // path that escapes the package is a usage error, not an emitted traversal.
+  test('an entity path that escapes the package is a usage error', () {
+    expect(
+      () => pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Product',
+          spec: const {
+            'fields': {'id': 'String'},
+            'path': '../../outside.dart',
+          },
+        ),
+      ),
+      throwsA(isA<CliUsageException>()),
+      reason: 'an entity path must stay package-relative',
+    );
+  });
+
+  test('an entity path inside the package is accepted', () {
+    final plugin = pluginFromStep(
+      MakeStep(
+        plugin: 'entity',
+        target: 'Product',
+        spec: const {
+          'fields': {'id': 'String'},
+          'path': 'lib/src/models/product.dart',
+        },
+      ),
+    ) as EntityPlugin;
+    expect(plugin.entities.single.path, 'lib/src/models/product.dart');
   });
 }

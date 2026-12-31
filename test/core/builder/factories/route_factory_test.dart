@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/route_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 void main() {
   group('RouteFactory', () {
@@ -87,13 +88,16 @@ void main() {
         expect(source, contains('redirect: (state, context) async {'));
         expect(
           source,
-          contains('final _guard = AdminViewGuard(composition.authGuard);'),
+          contains('final guard = AdminViewGuard(composition.authGuard);'),
         );
         expect(
           source,
-          contains('if (!await _guard.canActivate(state, context)) {'),
+          contains('if (!await guard.canActivate(state, context)) {'),
         );
-        expect(source, contains('return _guard.onRejected(state, context);'));
+        expect(source, contains('return guard.onRejected(state, context);'));
+        // The local is a lint-clean identifier: no leading underscore under
+        // lints/recommended (issue #2155).
+        expect(source, isNot(contains('_guard')));
         // Constructor injection: the guard is never built with no arguments.
         expect(source, isNot(contains('AuthGuard()')));
       },
@@ -204,6 +208,98 @@ void main() {
       expect(source, contains('navigationPort: delegate'));
       expect(source, isNot(contains('GoRouterNavigationAdapter')));
       expect(source, isNot(contains('Object? extra')));
+    });
+  });
+
+  group('RouteFactory — issue #2155 regressions', () {
+    test('a root tab shell mounts a relative tab at a single-slash path', () {
+      final source = _emit(const [
+        RouteSpec(
+          className: 'ShellView',
+          path: '/',
+          tabs: [RouteSpec(className: 'HomeView', path: 'home')],
+        ),
+      ]);
+      expect(source, contains("path: '/home'"));
+      expect(source, isNot(contains('//home')));
+    });
+
+    test('a root tab shell keeps an absolute tab path absolute', () {
+      final source = _emit(const [
+        RouteSpec(
+          className: 'ShellView',
+          path: '/',
+          tabs: [RouteSpec(className: 'DetailView', path: '/details')],
+        ),
+      ]);
+      expect(source, contains("path: '/details'"));
+      expect(source, isNot(contains('//details')));
+    });
+
+    test(
+      'a non-root shell normalises a trailing-slash base before joining',
+      () {
+        final source = _emit(const [
+          RouteSpec(
+            className: 'SettingsView',
+            path: '/settings/',
+            tabs: [RouteSpec(className: 'ProfileView', path: 'profile')],
+          ),
+        ]);
+        expect(source, contains("path: '/settings/profile'"));
+        expect(source, isNot(contains('/settings//profile')));
+      },
+    );
+
+    test('a tab shell nested inside another tab shell is rejected', () {
+      expect(
+        () => _emit(const [
+          RouteSpec(
+            className: 'SettingsView',
+            path: '/settings',
+            tabs: [
+              RouteSpec(
+                className: 'ProfileView',
+                path: 'profile',
+                tabs: [RouteSpec(className: 'DetailView', path: 'detail')],
+              ),
+            ],
+          ),
+        ]),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a guard member colliding with a route member is rejected', () {
+      expect(
+        () => _emit(const [
+          RouteSpec(className: 'AuthGuard', path: '/auth'),
+          RouteSpec(
+            className: 'AdminView',
+            path: '/admin',
+            guards: ['AuthGuard'],
+          ),
+        ]),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a guard colliding with a parameterised route member by signature is rejected', () {
+      expect(
+        () => _emit(const [
+          RouteSpec(
+            className: 'ProductDetailView',
+            path: '/products/:id',
+            pathParameters: {'id': 'String'},
+          ),
+          RouteSpec(
+            className: 'AdminView',
+            path: '/admin',
+            guards: ['ProductDetailView'],
+          ),
+        ]),
+        throwsA(isA<ZfaMisuseError>()),
+      );
     });
   });
 }
