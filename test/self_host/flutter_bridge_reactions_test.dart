@@ -157,6 +157,29 @@ void main() {
       expect(run.stdout, contains('ok'));
     });
   });
+
+  /// Issue #187: a bus/intents re-subscribe must re-deliver the current
+  /// intent; a stale `_lastIntent` dropped it. The reset is scoped to those
+  /// dispatch inputs: a handler-closure or context-only re-subscribe must not
+  /// refire an unchanged intent (pinned by 'does not refire an unchanged
+  /// intent' and 'uses an updated context'), so those stay deduped.
+  group('reaction listener re-subscribe reset (issue #187)', () {
+    test('didUpdateWidget resets the last intent on a bus/intents change', () {
+      final source = emit('ZfaReactionListener');
+      final didUpdate = _extractFunction(source, 'void didUpdateWidget(');
+      expect(
+        didUpdate,
+        contains('_lastIntent = null;'),
+        reason: 'issue #187: a re-subscribe must reset _lastIntent',
+      );
+      expect(didUpdate, contains('!identical(oldWidget.bus, widget.bus)'));
+      expect(
+        didUpdate,
+        contains('!identical(oldWidget.intents, widget.intents)'),
+        reason: 'the reset is scoped to the bus/intents dispatch inputs',
+      );
+    });
+  });
 }
 
 /// Cuts one declared function out of emitted source, from its signature to
