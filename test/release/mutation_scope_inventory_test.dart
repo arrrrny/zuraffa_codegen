@@ -171,7 +171,17 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
-const int mutationBacklogBudget = 70;
+///
+/// Then to 68 by the #2305 promotion of two standalone low-weight files —
+/// `lib/src/core/builder/shared/spec_library.dart` (5 mutants) and
+/// `lib/src/core/builder/shared/naming.dart` (7) — swept with zero surviving
+/// mutants under a command that runs their paired suites. Both are standalone
+/// (not parts of a scoped parent), so nothing double-counts.
+/// `check_sandbox.dart` (2/10 survivors) and `ast_helper.dart` (4/13) were
+/// evaluated in the same sweep and stay exempt: promoting them needs assertion
+/// work beyond this promotion. Entry count 70 -> 68 and the constant follows
+/// to 68. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 68;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
