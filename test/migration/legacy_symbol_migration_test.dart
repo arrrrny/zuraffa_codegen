@@ -40,7 +40,7 @@ void main() {
       expect(byV7.keys, containsAll(<String>['QueryParams', 'UpdateParams']));
       expect(byV7['PackageModule']!.v8, 'ZfaModule');
       expect(byV7['ZuraffaDIContainer']!.v8, 'AppComposition');
-      expect(byV7['CancelToken']!.v8, 'ZfaContext');
+      expect(byV7['CancelToken']!.v8, 'CancellationToken');
       expect(byV7['UnauthorizedFailure']!.v8, 'UnauthenticatedFailure');
       expect(byV7['Result.success']!.v8, 'Result.ok');
       expect(byV7['Result.failure']!.v8, 'Result.err');
@@ -119,7 +119,7 @@ void main() {
       final findings = scan();
 
       expect(findings.single.v7, 'CancelToken');
-      expect(findings.single.v8, 'ZfaContext');
+      expect(findings.single.v8, 'CancellationToken');
     });
 
     test('finds GetIt.instance as one prefixed reference', () {
@@ -307,6 +307,115 @@ void main() {
 
       expect(findings, hasLength(1));
       expect(findings.single.path, 'lib/real.dart');
+    });
+  });
+
+  group('issue 2218: constructor invocations the scan missed', () {
+    test('finds new Result.failure(e) (the new-keyword form)', () {
+      write('lib/new_failure.dart', 'void f() { new Result.failure(e); }\n');
+
+      final findings = scan();
+
+      expect(findings.single.v7, 'Result.failure');
+      expect(findings.single.v8, 'Result.err');
+    });
+
+    test('finds Result<int, AppFailure>.success(1) (type arguments)', () {
+      write(
+        'lib/typeargs.dart',
+        'void f() { Result<int, AppFailure>.success(1); }\n',
+      );
+
+      final findings = scan();
+
+      expect(findings.single.v7, 'Result.success');
+      expect(findings.single.v8, 'Result.ok');
+    });
+
+    test('finds const Result<int, AppFailure>.success(1)', () {
+      write(
+        'lib/const_typeargs.dart',
+        'void f() { const x = Result<int, AppFailure>.success(1); }\n',
+      );
+
+      final findings = scan();
+
+      expect(findings.single.v7, 'Result.success');
+      expect(findings.single.v8, 'Result.ok');
+    });
+
+    test('finds GetIt.I as a bare reference', () {
+      write('lib/getit_i.dart', 'void f() { final x = GetIt.I; }\n');
+
+      final findings = scan();
+
+      expect(findings.single.v7, 'GetIt.I');
+      expect(findings.single.v8, 'ZfaScope');
+    });
+
+    test('finds GetIt.I in a getter call', () {
+      write('lib/getit_i_call.dart', 'void f() { GetIt.I<Repo>(); }\n');
+
+      final findings = scan();
+
+      expect(findings.single.v7, 'GetIt.I');
+      expect(findings.single.v8, 'ZfaScope');
+    });
+  });
+
+  group('issue 2218: no false positives on member accesses', () {
+    test('does not flag a property access named QueryParams', () {
+      write(
+        'lib/prop.dart',
+        'void f(Repo obj) { final q = obj.QueryParams; }\n',
+      );
+
+      expect(scan(), isEmpty);
+    });
+
+    test('does not flag a method call named after a removed symbol', () {
+      write('lib/method.dart', 'void f(Repo obj) { obj.CancelToken(); }\n');
+
+      expect(scan(), isEmpty);
+    });
+  });
+
+  group('issue 2218: CancelToken guidance matches LegacyToCurrentCodemod', () {
+    test('maps CancelToken to CancellationToken with the ZfaContext.cancellation hint', () {
+      final migration = LegacySymbolMigration.forSymbol('CancelToken')!;
+      expect(migration.v8, 'CancellationToken');
+      expect(migration.hint, contains('ZfaContext.cancellation'));
+    });
+  });
+
+  group('issue 2218: negative controls (unchanged behavior)', () {
+    test('still finds plain Result.success(1) and Result.failure(e)', () {
+      write(
+        'lib/plain.dart',
+        'void f() { final a = Result.success(1); final b = Result.failure(e); }\n',
+      );
+
+      expect(
+        scan().map((f) => f.v7),
+        containsAll(['Result.success', 'Result.failure']),
+      );
+    });
+
+    test('still finds GetIt.instance as one prefixed reference', () {
+      write(
+        'lib/getit_instance.dart',
+        'void f() { final r = GetIt.instance.get<Repo>(); }\n',
+      );
+
+      final findings = scan();
+      expect(findings.single.v7, 'GetIt.instance');
+      expect(findings.single.v8, 'ZfaScope');
+    });
+
+    test('still finds a type annotation', () {
+      write('lib/type_ann.dart', 'QueryParams? q;\n');
+
+      expect(scan().single.v7, 'QueryParams');
     });
   });
 }
