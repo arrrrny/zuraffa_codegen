@@ -45,9 +45,17 @@ extension XrayWireHelpers on XraySeamFactory {
         "      code: 'xray.request.where',\n"
         '    );\n'
         '  }\n'
-        '  final matches = filters\n'
-        '      .whereType<Map<String, Object?>>()\n'
-        '      .map((filter) => _matches(descriptor, record, filter));\n'
+        '  final matches = <bool>[];\n'
+        '  for (final filter in filters) {\n'
+        '    if (filter is! Map<String, Object?>) {\n'
+        '      throw AppFailure.boundaryViolation(\n'
+        "        message: '\$op filters must contain only predicate objects',\n"
+        '        violations: const <FieldViolation>[],\n'
+        "        code: 'xray.request.where',\n"
+        '      );\n'
+        '    }\n'
+        '    matches.add(_matches(descriptor, record, filter));\n'
+        '  }\n'
         "  return op == 'and'\n"
         '      ? matches.every((match) => match)\n'
         '      : matches.any((match) => match);\n'
@@ -134,13 +142,32 @@ extension XrayWireHelpers on XraySeamFactory {
       ..body = Code(
         'for (final sort in sorts) {\n'
         "  final pointer = sort['field'];\n"
-        '  if (pointer is! String) continue;\n'
+        '  if (pointer is! String) {\n'
+        '    throw AppFailure.boundaryViolation(\n'
+        "      message: 'Every orderBy entry needs a string \"field\" pointer',\n"
+        '      violations: const <FieldViolation>[],\n'
+        "      code: 'xray.request.orderBy',\n"
+        '    );\n'
+        '  }\n'
         '  final field = descriptor.fieldByPath(pointer);\n'
-        '  if (field == null) continue;\n'
+        '  if (field == null) {\n'
+        '    throw AppFailure.boundaryViolation(\n'
+        "      message: 'Unknown orderBy field pointer \"\$pointer\"',\n"
+        '      violations: const <FieldViolation>[],\n'
+        "      code: 'xray.request.orderBy',\n"
+        '    );\n'
+        '  }\n'
         '  final order = _compareValues(\n'
-        '    field.getValue?.call(a),\n'
-        '    field.getValue?.call(b),\n'
-        '  ) ?? 0;\n'
+        '    descriptor.toWire(a)[field.name],\n'
+        '    descriptor.toWire(b)[field.name],\n'
+        '  );\n'
+        '  if (order == null) {\n'
+        '    throw AppFailure.boundaryViolation(\n'
+        "      message: 'Cannot order by \"\$pointer\": the wire values are not comparable',\n"
+        '      violations: const <FieldViolation>[],\n'
+        "      code: 'xray.request.orderBy',\n"
+        '    );\n'
+        '  }\n'
         '  if (order != 0) {\n'
         "    return sort['descending'] == true ? -order : order;\n"
         '  }\n'

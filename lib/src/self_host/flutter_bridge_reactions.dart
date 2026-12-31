@@ -20,7 +20,7 @@ Library _reactionListener() {
   ]);
 
   return _library(
-    [_flutterImport, _dartAsyncImport, _zuraffaImport],
+    [_flutterImport, _dartAsyncImport, _zuraffaImport, _cleanViewImport],
     [
       _class(
         widget,
@@ -94,6 +94,16 @@ if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.context, widget.context)) {
   return;
 }
+// A re-subscribe re-delivers the current intent. A bus/intents change must
+// not have it dropped by the stale _lastIntent (issue #187); the reset is
+// scoped to those dispatch inputs. A handler-closure or context-only
+// re-subscribe must NOT refire an unchanged intent (pinned by 'does not
+// refire an unchanged intent' and 'uses an updated context'), so those stay
+// deduped.
+if (!identical(oldWidget.bus, widget.bus) ||
+    !identical(oldWidget.intents, widget.intents)) {
+  _lastIntent = null;
+}
 _effect?.dispose();
 _effect = ZfaEffect(this, _onIntent);
 '''),
@@ -111,13 +121,16 @@ super.dispose();
           _method(
             '_runIntent',
             returns: _type('Future', [refer('void')]),
-            required: [_param('intent', refer('Object?'))],
+            required: [
+              _param('intent', refer('Object?')),
+              _param('runContext', _zfa('ZfaContext')),
+            ],
             async: true,
             body: Code('''
 try {
   final result = await widget.bus.run(
     intent,
-    widget.context ?? ZfaContext.root(),
+    runContext,
     handler: widget.handler,
   );
   if (!mounted) {
@@ -148,7 +161,8 @@ _lastIntent = intent;
 if (intent == null) {
   return;
 }
-unawaited(_runIntent(intent));
+final runContext = widget.context ?? CleanView.of(context);
+unawaited(_runIntent(intent, runContext));
 '''),
           ),
           _method(

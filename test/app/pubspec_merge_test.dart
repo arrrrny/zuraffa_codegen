@@ -393,4 +393,149 @@ dev_dependencies:
       expect(declaredDependencies('{'), isEmpty);
     });
   });
+
+  // #2175 — mergeAppPubspec: section-comment placement, empty/null inline
+  // sections, a leading `---` document marker, and quoted/space-separated
+  // top-level keys. Each test fails on the unfixed tree for its reported
+  // reason and passes once the fix lands.
+  group('mergeAppPubspec #2175 defects', () {
+    test('an inline null section is expanded to a block', () {
+      const existing = 'name: demo\ndependencies: null\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged); // must parse: no duplicate key
+
+      expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+      expect(
+        RegExp(r'^dependencies:\s*$', multiLine: true).hasMatch(merged),
+        isTrue,
+      );
+    });
+
+    test('an inline tilde section is expanded to a block', () {
+      const existing = 'name: demo\ndependencies: ~\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+
+      expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+      expect(
+        RegExp(r'^dependencies:\s*$', multiLine: true).hasMatch(merged),
+        isTrue,
+      );
+    });
+
+    test('an inline empty section with a trailing comment is expanded', () {
+      const existing = 'name: demo\ndependencies: {} # none yet\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+
+      expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+      expect(
+        RegExp(r'^dependencies:\s*$', multiLine: true).hasMatch(merged),
+        isTrue,
+      );
+    });
+
+    test('a non-empty inline flow map is still refused', () {
+      // The negative control for the inline-section fix: a real flow mapping
+      // still cannot be edited into a block, so it still throws.
+      expect(
+        () => mergeAppPubspec(
+          existing: 'name: demo\ndependencies: {http: ^1.0.0} # pinned\n',
+          composed: _composed,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('a missing name is inserted after a leading document marker', () {
+      const existing = '''
+---
+environment:
+  sdk: ^3.0.0
+dependencies:
+  http: ^1.0.0
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+
+      // The new name lands after the `---` marker, not before it.
+      expect(merged, contains('---\nname: demo_app\n'));
+      expect(merged, contains('  http: ^1.0.0'));
+      final doc = _doc(merged);
+      expect(doc['name'], 'demo_app');
+      expect((doc['dependencies'] as YamlMap)['http'], '^1.0.0');
+    });
+
+    test('a top-level key with a space before its colon is recognized', () {
+      const existing = 'name: demo\ndependencies :\n  http: ^1.0.0\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged); // must parse: no duplicate dependencies key
+
+      final dependencies = doc['dependencies'] as YamlMap;
+      expect(dependencies['http'], '^1.0.0');
+      expect(dependencies['zuraffa'], '^8.0.0-dev.31');
+    });
+
+    test('a quoted top-level key is recognized, not duplicated', () {
+      const existing = 'name: demo\n"dependencies":\n  http: ^1.0.0\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged); // must parse: no duplicate dependencies key
+
+      final dependencies = doc['dependencies'] as YamlMap;
+      expect(dependencies['http'], '^1.0.0');
+      expect(dependencies['zuraffa'], '^8.0.0-dev.31');
+    });
+
+    test(
+      'a new dependencies entry lands above the dev_dependencies comment',
+      () {
+        const existing = '''
+name: demo
+dependencies:
+  http: ^1.0.0
+# Dev dependencies
+dev_dependencies:
+  test: ^1.0.0
+''';
+
+        final merged = mergeAppPubspec(existing: existing, composed: _composed);
+        final doc = _doc(merged);
+
+        expect((doc['dependencies'] as YamlMap)['http'], '^1.0.0');
+        expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+        expect((doc['dev_dependencies'] as YamlMap)['test'], '^1.0.0');
+        // The comment still introduces dev_dependencies, and the new production
+        // dependency is not filed under it (it stays inside dependencies:).
+        final comment = merged.indexOf('# Dev dependencies');
+        final devHeader = merged.indexOf('dev_dependencies:');
+        expect(devHeader, greaterThan(comment));
+        expect(merged.indexOf('zuraffa:'), lessThan(comment));
+      },
+    );
+
+    test(
+      'a missing dependencies section is appended, not buried under a comment',
+      () {
+        const existing = '''
+name: demo
+# Dev dependencies
+dev_dependencies:
+  test: ^1.0.0
+''';
+
+        final merged = mergeAppPubspec(existing: existing, composed: _composed);
+        final doc = _doc(merged);
+
+        expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+        expect((doc['dev_dependencies'] as YamlMap)['test'], '^1.0.0');
+        final comment = merged.indexOf('# Dev dependencies');
+        expect(merged.indexOf('dev_dependencies:'), greaterThan(comment));
+      },
+    );
+  });
 }

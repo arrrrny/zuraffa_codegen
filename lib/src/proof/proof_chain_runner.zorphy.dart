@@ -240,7 +240,7 @@ abstract interface class ProofReceiptCopyWith {
   ProofReceipt call({
     String? artifact,
     String? sha256,
-    String? version,
+    Object? version = _sentinel,
     String? receiptPath,
   });
 }

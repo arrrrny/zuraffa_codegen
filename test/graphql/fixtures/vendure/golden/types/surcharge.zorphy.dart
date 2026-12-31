@@ -393,7 +393,7 @@ abstract interface class SurchargeCopyWith {
     String? id,
     ZfaMoney? price,
     ZfaMoney? priceWithTax,
-    String? sku,
+    Object? sku = _sentinel,
     List<TaxLine>? taxLines,
     double? taxRate,
     DateTime? updatedAt,

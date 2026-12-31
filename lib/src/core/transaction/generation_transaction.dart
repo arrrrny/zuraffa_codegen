@@ -151,7 +151,38 @@ class GenerationTransaction {
       // join the same batch, so their failure rolls the artifacts back too.
       final planner = extensionPlanner;
       if (planner != null) {
-        for (final operation in await planner(fileSystem, pending)) {
+        final extensionOperations = await planner(fileSystem, pending);
+        final conflicts = await _extensionConflicts(
+          extensionOperations,
+          pending,
+          fileSystem,
+        );
+        if (conflicts.isNotEmpty) {
+          // Nothing extension-shaped is written yet, but the batch is: roll
+          // it back so the tree is exactly pre-commit, then report the
+          // conflicts instead of applying a half batch.
+          final rollbackErrors = <String>[];
+          for (final operation in applied.reversed) {
+            try {
+              await operation.rollback(fileSystem);
+            } on Object catch (rollbackError) {
+              rollbackErrors.add(
+                'rollback failed for ${operation.path}: $rollbackError',
+              );
+            }
+          }
+          return TransactionResult(
+            success: false,
+            dryRun: false,
+            operations: pending,
+            conflicts: conflicts,
+            errors: [
+              'extension planner rejected: ${conflicts.join('; ')}',
+              ...rollbackErrors,
+            ],
+          );
+        }
+        for (final operation in extensionOperations) {
           final toApply = await _withCreateSnapshot(operation, fileSystem);
           await toApply.apply(fileSystem);
           applied.add(toApply);
@@ -181,6 +212,40 @@ class GenerationTransaction {
         errors: ['Commit failed: $error', ...rollbackErrors],
       );
     }
+  }
+
+  /// Duplicate paths and stale-tree conflicts across the batch and the
+  /// extension set, checked before any extension is applied.
+  ///
+  /// A duplicate is a plan problem (two operations on one path) no policy
+  /// resolves; a stale extension fails the same [ConflictDetector] test the
+  /// batch passes in [validate]. On either the caller rolls the batch back,
+  /// so a conflicting extension never reaches the disk half-applied.
+  Future<List<String>> _extensionConflicts(
+    List<FileOperation> extensionOperations,
+    List<FileOperation> batchOperations,
+    FileSystem fileSystem,
+  ) async {
+    final conflicts = <String>[];
+    final seen = <String>{};
+    for (final operation in [...batchOperations, ...extensionOperations]) {
+      // Normalize before the duplicate check so './lib/a.dart' and
+      // 'lib/a.dart' are the same path and collide as one conflict.
+      final key = p.posix.normalize(operation.path.replaceAll(r'\', '/'));
+      if (!seen.add(key)) {
+        conflicts.add(
+          '${operation.path}: duplicate path in batch or extensions',
+        );
+      }
+    }
+    for (final operation in extensionOperations) {
+      final conflict = await ConflictDetector.detectConflict(
+        operation,
+        fileSystem,
+      );
+      if (conflict != null) conflicts.add('${operation.path}: $conflict');
+    }
+    return conflicts;
   }
 
   /// Snapshots [operation]'s prior bytes when it is a create that would clobber

@@ -52,13 +52,31 @@ if [ -z "$pr" ] && command -v gh >/dev/null 2>&1; then
   fi
 fi
 
+# True when the body carries a `test-after waiver:` line that is outside any
+# fenced code block and has a non-empty reason. Blank-reason and fenced lines
+# do not waive: honouring them let a PR hide a red verdict behind a literal
+# (#2148). A blank line outside a fence is reported on stderr so the author
+# sees why it was ignored.
+_has_usable_test_after_waiver() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { infence = !infence; next }
+    !infence && /^[[:space:]]*test-after waiver:[[:space:]]*$/ {
+      print "warning: ignoring a blank test-after waiver line (needs a reason)" > "/dev/stderr"
+      next
+    }
+    !infence && /^[[:space:]]*test-after waiver:[[:space:]]*[^[:space:]]/ { found = 1 }
+    END { exit found ? 0 : 1 }
+  '
+}
+
 # Legacy fallback only: the supported waiver is `.zfa/tdd-waiver.txt`, which
 # the audit itself applies. The PR body's `test-after waiver:` line still
-# excuses a red verdict so an in-flight PR does not lose its gate.
+# excuses a red verdict so an in-flight PR does not lose its gate — but only a
+# line outside any fenced code block carrying a non-empty reason (#2148).
 waived=0
 if [ -n "$pr" ]; then
   body="$(gh pr view "$pr" --json body --jq .body 2>/dev/null || true)"
-  if printf '%s' "$body" | grep -qE '^[[:space:]]*test-after waiver:'; then
+  if printf '%s' "$body" | _has_usable_test_after_waiver; then
     # Only waive a verdict the audit actually produced: the evidence line is
     # printed on PASS and on FAIL, and absent when the audit crashed.
     if grep -q 'zfa tdd verify --branch:' "$log"; then
