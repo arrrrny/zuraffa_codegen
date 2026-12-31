@@ -40,12 +40,23 @@ final class IntentFieldUsage {
 /// Cross-checks a use case's intent fields against what its mapping reads.
 abstract final class IntentFieldAudit {
   /// Members every generated intent carries that are not payload fields: the
-  /// archetype's own surface, never something a phase has to consume.
+  /// archetype's own surface, never something a phase has to consume. Private
+  /// members are excluded too — the generated mapping lives in another library
+  /// and cannot read them (zuraffa_codegen#2211).
   static const Set<String> _frameworkGetters = {
     'intentName',
     'replaySafe',
     'kind',
+    'hashCode',
+    'copyWith',
+    'runtimeType',
+    'principalKey',
   };
+
+  /// Whether [name] is payload a phase must consume: public and not a
+  /// framework member.
+  static bool _isPayload(String name) =>
+      !name.startsWith('_') && !_frameworkGetters.contains(name);
 
   /// What [useCase] reads from its intent.
   ///
@@ -200,13 +211,13 @@ abstract final class IntentFieldAudit {
         if (member is FieldDeclaration && !member.isStatic) {
           for (final variable in member.fields.variables) {
             final field = variable.name.lexeme;
-            if (!_frameworkGetters.contains(field)) fields.add(field);
+            if (_isPayload(field)) fields.add(field);
           }
         } else if (member is MethodDeclaration &&
             member.isGetter &&
             !member.isStatic) {
           final getter = member.name.lexeme;
-          if (!_frameworkGetters.contains(getter)) fields.add(getter);
+          if (_isPayload(getter)) fields.add(getter);
         }
       }
     }
