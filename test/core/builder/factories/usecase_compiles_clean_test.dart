@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 
 import '../../../support/compiles_clean_gate.dart';
 import '../../../support/zuraffa_core_gate.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Compiles-clean gate for the durable use-case emitter's retry policy
 /// (AGENTS.md rules 4 and 15).
@@ -29,16 +30,10 @@ void main() {
   });
 
   test('a re-emitted retry policy compiles against the real kernel', () async {
-    final coreRoot = zuraffaCorePackageRoot();
-    final zorphyRoot = resolvedPackageRoot('zorphy_annotation');
-    if (coreRoot == null || zorphyRoot == null) {
-      markTestSkipped(
-        'zuraffa_core / zorphy_annotation package roots not resolvable from '
-        'package_config.json — the compiles-clean gate needs the resolved '
-        'dependencies',
-      );
-      return;
-    }
+    final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+    if (coreRoot == null) return;
+    final zorphyRoot = requireSiblingPackageOrFailInCi('zorphy_annotation');
+    if (zorphyRoot == null) return;
 
     final useCase = CodeBuilderFactory.emit(
       UseCaseFactory.durableUseCase(
@@ -197,16 +192,10 @@ final class ProductRepository {
     // which proves the string but not that the ordered call type-checks. The
     // stub repository below declares DISTINCT parameter types, so a swapped
     // order is an analyzer error instead of a silently wrong call.
-    final coreRoot = zuraffaCorePackageRoot();
-    final zorphyRoot = resolvedPackageRoot('zorphy_annotation');
-    if (coreRoot == null || zorphyRoot == null) {
-      markTestSkipped(
-        'zuraffa_core / zorphy_annotation package roots not resolvable from '
-        'package_config.json — the compiles-clean gate needs the resolved '
-        'dependencies',
-      );
-      return;
-    }
+    final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+    if (coreRoot == null) return;
+    final zorphyRoot = requireSiblingPackageOrFailInCi('zorphy_annotation');
+    if (zorphyRoot == null) return;
 
     final useCase = CodeBuilderFactory.emit(
       UseCaseFactory.durableUseCase(

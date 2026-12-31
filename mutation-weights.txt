@@ -51,9 +51,7 @@ lib/src/core/builder/factories/durable_usecase_factory.dart 35
 lib/src/core/builder/factories/durable_usecase_helpers.dart 32
 lib/src/core/builder/factories/identity_expression_inspector.dart 23
 lib/src/core/builder/factories/repository_factory.dart 4
-lib/src/core/builder/factories/route_deep_link_buffer.dart 0
 lib/src/core/builder/factories/route_factory.dart 20
-lib/src/core/builder/factories/route_navigation_adapter.dart 0
 lib/src/core/builder/factories/service_factory.dart 1
 lib/src/core/builder/factories/store_binding_data_source_emitter.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 1
@@ -78,6 +76,8 @@ lib/src/core/builder/patterns/usecase_patterns.dart 45
 lib/src/core/builder/patterns/vpc_patterns.dart 1
 lib/src/core/builder/shared/entity_key.dart 8
 lib/src/core/builder/shared/kernel_barrels.dart 17
+lib/src/core/builder/shared/naming.dart 7
+lib/src/core/builder/shared/spec_library.dart 5
 lib/src/core/builder/shared/zfa_references.dart 0
 lib/src/core/context/context_store.dart 18
 lib/src/core/context/file_system.dart 27
@@ -115,7 +115,6 @@ lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 2
 lib/src/dda/plugins/route/route_dda_plugin.dart 0
 lib/src/graphql/codegen/graphql_entity_emitter.dart 6
 lib/src/graphql/codegen/graphql_union_emitter.dart 1
-lib/src/graphql/document/document_builder.dart 4
 lib/src/graphql/types/graphql_type.dart 9
 lib/src/make/dart_toolchain_paths.dart 2
 lib/src/make/dda_make_plugin.dart 1
@@ -126,6 +125,7 @@ lib/src/make/plugin_from_step.dart 0
 lib/src/make/port_spec_resolver.dart 88
 lib/src/make/type_import_resolution.dart 1
 lib/src/make/type_library_resolver.dart 54
+lib/src/make/type_library_resolver_part.dart 57
 lib/src/mcp/capabilities/arch_capability.dart 21
 lib/src/mcp/capabilities/code_capability.dart 7
 lib/src/mcp/capabilities/test_capability.dart 7
@@ -230,6 +230,7 @@ lib/src/proof/contract_skew_audit.dart 94
 lib/src/proof/contract_skew_audit_models.dart 21
 lib/src/proof/federated_plugin_audit.dart 77
 lib/src/proof/federated_plugin_audit_workspace.dart 99
+lib/src/proof/mutation_gate_wiring.dart 14
 lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 56
 lib/src/proof/proof_diagnostic.dart 6
@@ -279,7 +280,6 @@ lib/src/self_host/flutter_navigation_test_tab_shell.dart 0
 lib/src/self_host/link_factory.dart 7
 lib/src/self_host/manifest_reader.dart 40
 lib/src/self_host/persistence_adapter_cas_emitters.dart 1
-lib/src/self_host/persistence_adapter_crud_emitters.dart 11
 lib/src/self_host/persistence_adapter_mutation_emitters.dart 2
 lib/src/self_host/persistence_adapter_stream_emitters.dart 0
 lib/src/self_host/persistence_adapter_stream_emitters_load.dart 1
@@ -556,7 +556,9 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/commands/test_command.dart 233 1
 # mutant-line lib/src/commands/test_command.dart 248 1
 # mutant-line lib/src/core/ast/file_parser.dart 14 1
+# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 31 6
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 32 2
+# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 34 2
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 1
@@ -694,12 +696,17 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 33 1
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 39 2
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 54 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 47 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 48 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 50 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 51 4
 # mutant-line lib/src/core/builder/factories/route_factory.dart 53 4
+# mutant-line lib/src/core/builder/factories/route_factory.dart 248 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 250 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 251 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 276 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 281 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 315 5
 # mutant-line lib/src/core/builder/factories/route_factory.dart 320 5
 # mutant-line lib/src/core/builder/factories/route_factory.dart 358 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 359 1
@@ -873,6 +880,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 12 2
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 16 2
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 33 1
+# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 36 1
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 37 8
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 40 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 73 1
@@ -912,9 +920,12 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 148 1
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 234 1
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 252 7
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 58 1
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 60 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 85 1
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 87 1
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 133 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 135 2
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 181 2
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 59 1
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 131 1
@@ -1091,8 +1102,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/graphql/codegen/graphql_entity_emitter.dart 160 2
 # mutant-line lib/src/graphql/codegen/graphql_entity_emitter.dart 161 2
 # mutant-line lib/src/graphql/codegen/graphql_union_emitter.dart 35 1
-# mutant-line lib/src/graphql/document/document_builder.dart 24 2
-# mutant-line lib/src/graphql/document/document_builder.dart 61 2
 # mutant-line lib/src/graphql/types/graphql_type.dart 67 1
 # mutant-line lib/src/graphql/types/graphql_type.dart 195 1
 # mutant-line lib/src/graphql/types/graphql_type.dart 251 1
@@ -1192,6 +1201,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/make/type_library_resolver.dart 427 1
 # mutant-line lib/src/make/type_library_resolver.dart 429 4
 # mutant-line lib/src/make/type_library_resolver.dart 449 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 14 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 33 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 37 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 40 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 65 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 88 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 90 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 96 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 104 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 105 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 106 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 107 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 108 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 122 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 137 7
+# mutant-line lib/src/make/type_library_resolver_part.dart 173 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 192 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 221 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 231 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 232 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 244 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 259 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 260 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 264 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 291 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 293 4
+# mutant-line lib/src/make/type_library_resolver_part.dart 305 2
 # mutant-line lib/src/mcp/capabilities/arch_capability.dart 41 3
 # mutant-line lib/src/mcp/capabilities/arch_capability.dart 107 2
 # mutant-line lib/src/mcp/capabilities/arch_capability.dart 116 1
@@ -2166,6 +2202,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 266 7
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 270 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 279 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 23 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 25 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 30 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 49 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 53 3
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 54 4
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 67 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 83 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 86 1
 # mutant-line lib/src/proof/proof_chain_models.dart 66 1
 # mutant-line lib/src/proof/proof_chain_visitors.dart 30 2
 # mutant-line lib/src/proof/proof_chain_visitors.dart 32 1
@@ -2304,13 +2349,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/self_host/manifest_reader.dart 457 12
 # mutant-line lib/src/self_host/manifest_reader.dart 468 1
 # mutant-line lib/src/self_host/persistence_adapter_cas_emitters.dart 55 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 32 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 40 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 159 3
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 198 3
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 237 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 258 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 361 1
 # mutant-line lib/src/self_host/persistence_adapter_mutation_emitters.dart 35 1
 # mutant-line lib/src/self_host/persistence_adapter_mutation_emitters.dart 125 1
 # mutant-line lib/src/self_host/persistence_adapter_stream_emitters_load.dart 36 1
@@ -2665,7 +2703,9 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/commands/test_command.dart 233 233
 # mutant-span lib/src/commands/test_command.dart 248 248
 # mutant-span lib/src/core/ast/file_parser.dart 14 15
+# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 31 31
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 32 32
+# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 34 34
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 71
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 82
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 86
@@ -2803,12 +2843,17 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 33 40
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 39 41
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 54 54
+# mutant-span lib/src/core/builder/factories/route_factory.dart 47 48
 # mutant-span lib/src/core/builder/factories/route_factory.dart 48 49
 # mutant-span lib/src/core/builder/factories/route_factory.dart 50 51
+# mutant-span lib/src/core/builder/factories/route_factory.dart 51 52
 # mutant-span lib/src/core/builder/factories/route_factory.dart 53 54
+# mutant-span lib/src/core/builder/factories/route_factory.dart 248 248
 # mutant-span lib/src/core/builder/factories/route_factory.dart 250 250
 # mutant-span lib/src/core/builder/factories/route_factory.dart 251 251
+# mutant-span lib/src/core/builder/factories/route_factory.dart 276 276
 # mutant-span lib/src/core/builder/factories/route_factory.dart 281 281
+# mutant-span lib/src/core/builder/factories/route_factory.dart 315 315
 # mutant-span lib/src/core/builder/factories/route_factory.dart 320 320
 # mutant-span lib/src/core/builder/factories/route_factory.dart 358 359
 # mutant-span lib/src/core/builder/factories/route_factory.dart 359 360
@@ -2982,6 +3027,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 12 12
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 16 16
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 33 33
+# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 36 36
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 37 37
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 40 40
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 73 73
@@ -3021,9 +3067,12 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 148 148
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 234 234
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 252 253
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 58 64
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 60 66
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 85 86
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 87 88
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 133 136
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 135 135
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 181 181
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 59 59
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 131 132
@@ -3200,8 +3249,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/graphql/codegen/graphql_entity_emitter.dart 160 161
 # mutant-span lib/src/graphql/codegen/graphql_entity_emitter.dart 161 162
 # mutant-span lib/src/graphql/codegen/graphql_union_emitter.dart 35 36
-# mutant-span lib/src/graphql/document/document_builder.dart 24 24
-# mutant-span lib/src/graphql/document/document_builder.dart 61 61
 # mutant-span lib/src/graphql/types/graphql_type.dart 67 67
 # mutant-span lib/src/graphql/types/graphql_type.dart 195 195
 # mutant-span lib/src/graphql/types/graphql_type.dart 251 257
@@ -3301,6 +3348,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/make/type_library_resolver.dart 427 427
 # mutant-span lib/src/make/type_library_resolver.dart 429 429
 # mutant-span lib/src/make/type_library_resolver.dart 449 450
+# mutant-span lib/src/make/type_library_resolver_part.dart 14 14
+# mutant-span lib/src/make/type_library_resolver_part.dart 33 33
+# mutant-span lib/src/make/type_library_resolver_part.dart 37 38
+# mutant-span lib/src/make/type_library_resolver_part.dart 40 41
+# mutant-span lib/src/make/type_library_resolver_part.dart 65 65
+# mutant-span lib/src/make/type_library_resolver_part.dart 88 88
+# mutant-span lib/src/make/type_library_resolver_part.dart 90 90
+# mutant-span lib/src/make/type_library_resolver_part.dart 96 97
+# mutant-span lib/src/make/type_library_resolver_part.dart 104 105
+# mutant-span lib/src/make/type_library_resolver_part.dart 105 106
+# mutant-span lib/src/make/type_library_resolver_part.dart 106 107
+# mutant-span lib/src/make/type_library_resolver_part.dart 107 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 108 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 122 122
+# mutant-span lib/src/make/type_library_resolver_part.dart 137 137
+# mutant-span lib/src/make/type_library_resolver_part.dart 173 175
+# mutant-span lib/src/make/type_library_resolver_part.dart 192 192
+# mutant-span lib/src/make/type_library_resolver_part.dart 221 221
+# mutant-span lib/src/make/type_library_resolver_part.dart 231 231
+# mutant-span lib/src/make/type_library_resolver_part.dart 232 235
+# mutant-span lib/src/make/type_library_resolver_part.dart 244 245
+# mutant-span lib/src/make/type_library_resolver_part.dart 259 259
+# mutant-span lib/src/make/type_library_resolver_part.dart 260 260
+# mutant-span lib/src/make/type_library_resolver_part.dart 264 264
+# mutant-span lib/src/make/type_library_resolver_part.dart 291 291
+# mutant-span lib/src/make/type_library_resolver_part.dart 293 293
+# mutant-span lib/src/make/type_library_resolver_part.dart 305 306
 # mutant-span lib/src/mcp/capabilities/arch_capability.dart 41 44
 # mutant-span lib/src/mcp/capabilities/arch_capability.dart 107 107
 # mutant-span lib/src/mcp/capabilities/arch_capability.dart 116 117
@@ -4275,6 +4349,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 266 266
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 270 270
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 279 279
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 23 23
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 25 26
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 30 32
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 49 49
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 53 53
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 54 55
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 67 67
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 83 83
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 86 86
 # mutant-span lib/src/proof/proof_chain_models.dart 66 66
 # mutant-span lib/src/proof/proof_chain_visitors.dart 30 31
 # mutant-span lib/src/proof/proof_chain_visitors.dart 32 33
@@ -4413,13 +4496,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/self_host/manifest_reader.dart 457 458
 # mutant-span lib/src/self_host/manifest_reader.dart 468 469
 # mutant-span lib/src/self_host/persistence_adapter_cas_emitters.dart 55 55
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 32 32
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 40 40
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 159 162
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 198 202
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 237 237
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 258 258
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 361 361
 # mutant-span lib/src/self_host/persistence_adapter_mutation_emitters.dart 35 35
 # mutant-span lib/src/self_host/persistence_adapter_mutation_emitters.dart 125 125
 # mutant-span lib/src/self_host/persistence_adapter_stream_emitters_load.dart 36 36

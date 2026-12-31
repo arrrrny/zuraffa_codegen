@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
@@ -28,6 +32,50 @@ abstract final class ProductFields {
 EntityDescriptor _product() => EntityDescriptor.fromIntrospection(
   EntityFieldResolver.resolve(_productSource, generatedSource: _productFields)!,
 )!;
+
+/// Builds a descriptor directly from `[name, valueType]` field rows, the way
+/// the plugins consume them — no archetype source needed for an edge-case
+/// field name or value type.
+EntityDescriptor _descriptor(String name, List<Map<String, String>> fields) =>
+    EntityDescriptor(
+      name: name,
+      principalKey: 'id',
+      fields: [
+        for (final f in fields)
+          ResolvedField(
+            name: f['name']!,
+            valueType: f['type']!,
+            pointer: '/${f['name']}',
+          ),
+      ],
+    );
+
+/// Writes [relative] under [dir], creating parents.
+void _write(Directory dir, String relative, String content) {
+  final file = File(p.join(dir.path, relative));
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(content);
+}
+
+/// Builds a throwaway app package [name] whose `lib/` holds [libFiles], with a
+/// valid `.dart_tool/package_config.json` so the `TypeLibraryResolver` can see
+/// it — the same shape `repository_plugin_test.dart` uses.
+Directory _fixtureApp(String name, Map<String, String> libFiles) {
+  final dir = Directory.systemTemp.createTempSync('zfa_sql_fix_');
+  _write(dir, 'pubspec.yaml', 'name: $name\n');
+  _write(
+    dir,
+    '.dart_tool/package_config.json',
+    jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {'name': name, 'rootUri': '../', 'packageUri': 'lib/'},
+      ],
+    }),
+  );
+  libFiles.forEach((relative, content) => _write(dir, relative, content));
+  return dir;
+}
 
 void main() {
   group('SqlitePlugin — typed SQLite DataSource emission', () {
@@ -98,6 +146,111 @@ void main() {
       for (final op in plan.operations) {
         expect(op.content, isNot(contains('StringBuffer')));
       }
+    });
+  });
+
+  group('member collisions, casts, dollar escaping and non-core imports (issue #2165)', () {
+    GenerationContext memory() =>
+        GenerationContext.create(fileSystem: InMemoryFileSystem());
+
+    test('renames accessors that collide with row/get/upsert, keys intact', () async {
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'int'},
+            {'name': 'row', 'type': 'String'},
+            {'name': 'get', 'type': 'int'},
+            {'name': 'upsert', 'type': 'String'},
+          ]),
+        ],
+      ).plan(memory());
+      final content = plan.operations.single.content!;
+
+      // A field named `row`/`get`/`upsert` used to emit an accessor with that
+      // same name, duplicating the `row` map field or the generated `get`/
+      // `upsert` methods (`duplicate_definition`). The colliding accessor is
+      // renamed so it cannot collide...
+      expect(content, contains('columnRow'));
+      expect(content, contains('columnGet'));
+      expect(content, contains('columnUpsert'));
+      // ...while still reading its own column by the real field name.
+      expect(content, contains(r"row['row']"));
+      expect(content, contains(r"row['get']"));
+      expect(content, contains(r"row['upsert']"));
+      // The non-colliding accessor and the generated methods keep their names.
+      expect(content, contains(r"row['id']"));
+      expect(
+        content,
+        contains('_store.upsert<Product>(Product.descriptor, value);'),
+      );
+      expect(
+        content,
+        contains('_store.read<Product>(Product.descriptor, key);'),
+      );
+      expect(content, contains('final Map<String, Object?> row;'));
+    });
+
+    test('omits the unnecessary cast on Object? fields', () async {
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'String'},
+            {'name': 'meta', 'type': 'Object?'},
+          ]),
+        ],
+      ).plan(memory());
+      final content = plan.operations.single.content!;
+
+      // `row['meta']` is already `Object?`; the `as Object?` cast is
+      // redundant and the analyzer reports `unnecessary_cast`.
+      expect(content, isNot(contains('as Object?')));
+      // A real downcast is still emitted.
+      expect(content, contains(r"row['id'] as String"));
+    });
+
+    test('escapes a dollar in a column name so the literal stays a plain string', () async {
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'int'},
+            {'name': r'price$cents', 'type': 'int'},
+          ]),
+        ],
+      ).plan(memory());
+      final content = plan.operations.single.content!;
+
+      // The column name `price$cents` must reach the emitted string literal as
+      // an escaped dollar (`\$`), not as a Dart interpolation; unescaped, the
+      // emitted file does not compile.
+      expect(content, contains(r"row['price\$cents']"));
+      expect(content, contains(r"row['id'] as int"));
+    });
+
+    test('imports a non-core field type resolved from the root', () async {
+      final app = _fixtureApp('sql_app', {
+        'lib/models/money.dart': 'class Money {}\n',
+      });
+      addTearDown(() => app.deleteSync(recursive: true));
+      final plan = await SqlitePlugin(
+        entities: [
+          _descriptor('Product', [
+            {'name': 'id', 'type': 'String'},
+            {'name': 'amount', 'type': 'Money'},
+          ]),
+        ],
+      ).plan(GenerationContext.create(root: app.path));
+      final content = plan.operations.single.content!;
+
+      // The non-core field type `Money` lives outside the entity library; the
+      // data source must import the library that declares it. The old emission
+      // omitted the import, leaving `Money` undefined.
+      expect(content, contains("import 'package:sql_app/models/money.dart';"));
+      // The entity library is still imported by its relative path (negative
+      // control: the existing import is untouched).
+      expect(
+        content,
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
     });
   });
 }

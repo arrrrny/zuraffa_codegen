@@ -8,12 +8,21 @@ part of 'tdd_verify.dart';
 /// package README.
 const String tddWaiverPath = '.zfa/tdd-waiver.txt';
 
-/// One accepted row: a repository-root-relative path or glob and its reason.
+/// One accepted row: a repository-root-relative path or glob, its reason, and
+/// an optional commit scope.
 class _TddWaiver {
-  _TddWaiver(String pattern, this.reason)
+  _TddWaiver(String pattern, this.reason, {this.commit})
     : _glob = Glob(pattern, context: p.posix);
 
   final String reason;
+
+  /// The trailing `commit=<sha>` scope, or null for an unscoped row.
+  ///
+  /// A scoped waiver only matches while its commit is inside the audited
+  /// base..head range, so a merged waiver never exempts a file in a later
+  /// PR; an unscoped row still matches (backwards compatible with rows that
+  /// predate the token).
+  final String? commit;
   final Glob _glob;
 
   bool matches(String path) => _glob.matches(path);
@@ -52,9 +61,41 @@ List<_TddWaiver>? _readTddWaivers(String root) {
             '"lib/src/legacy/*.dart  accepted test-after"',
       );
     }
+    // An optional trailing `commit=<sha>` scopes the waiver to that commit
+    // being inside the audited base..head range, so a merged waiver never
+    // exempts a file in a later PR. A malformed token is a usage error, never
+    // a silent unscoped waiver; an unscoped row (no commit=) is allowed but
+    // is exactly the permanent exemption this file exists to prevent.
+    final rest = entry.group(2)!;
+    final scope = RegExp(r'^(.*?)\s*commit=([0-9a-f]{7,40})$').firstMatch(rest);
+    final String reason;
+    final String? commit;
+    if (scope != null) {
+      reason = scope.group(1)!;
+      commit = scope.group(2)!;
+    } else if (rest.contains('commit=')) {
+      throw ZfaMisuseError(
+        'tdd verify: $tddWaiverPath:${i + 1} has a malformed commit= token: '
+        '"$rest" (expected a trailing "commit=<sha>")',
+        fixHint:
+            'scope a waiver with a trailing "commit=<sha>" after the '
+            'reason, or drop the token to waive without a commit scope',
+      );
+    } else {
+      reason = rest;
+      commit = null;
+    }
+    if (reason.trim().isEmpty) {
+      throw ZfaMisuseError(
+        'tdd verify: $tddWaiverPath:${i + 1} has no reason',
+        fixHint:
+            'every waiver needs a path or glob, a reason, and an '
+            'optional trailing "commit=<sha>" scope',
+      );
+    }
     final _TddWaiver waiver;
     try {
-      waiver = _TddWaiver(pattern, entry.group(2)!);
+      waiver = _TddWaiver(pattern, reason, commit: commit);
     } on FormatException catch (error) {
       throw ZfaMisuseError(
         'tdd verify: $tddWaiverPath:${i + 1}: invalid glob "$pattern": '
@@ -67,11 +108,32 @@ List<_TddWaiver>? _readTddWaivers(String root) {
   return waivers;
 }
 
-/// The first waiver whose pattern matches [path], or null.
-_TddWaiver? _matchingWaiver(List<_TddWaiver>? waivers, String path) {
+/// The first waiver whose pattern matches [path] and whose commit scope
+/// (when present) is inside [rangeShas], or null.
+///
+/// A scoped waiver whose commit is not in [rangeShas] does not apply and the
+/// scan continues, so a stale, already-merged scope can never waive a row;
+/// an unresolvable commit is treated the same way (fail closed).
+_TddWaiver? _matchingWaiver(
+  List<_TddWaiver>? waivers,
+  String path, {
+  required String root,
+  required ZfaProcessManager processes,
+  required Set<String> rangeShas,
+}) {
   if (waivers == null) return null;
   for (final waiver in waivers) {
-    if (waiver.matches(path)) return waiver;
+    if (!waiver.matches(path)) continue;
+    final commit = waiver.commit;
+    if (commit != null) {
+      final full = _git(root, [
+        'rev-parse',
+        '--verify',
+        commit,
+      ], processes).trim();
+      if (full.isEmpty || !rangeShas.contains(full)) continue;
+    }
+    return waiver;
   }
   return null;
 }
