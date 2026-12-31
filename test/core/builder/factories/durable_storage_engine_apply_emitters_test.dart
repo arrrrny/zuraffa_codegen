@@ -20,6 +20,11 @@ String _extractMethodBody(String source, String signature) {
   fail('unbalanced braces while extracting: $signature');
 }
 
+/// Concatenates every file a facade split emits, so a guard/marker can be
+/// asserted absence/presence across the whole emitted facade rather than one
+/// part.
+String _joinFacade(Map<String, String> files) => files.values.join('\n');
+
 void main() {
   group('DurableStorageFactory apply emitters (#2010)', () {
     // The apply emitters part holds the two `_apply` bodies split by backend:
@@ -71,20 +76,45 @@ void main() {
       },
     );
 
-    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
-      final sqliteFiles = const DurableStorageFactory()
-          .emitSqliteDurableStorageFiles();
-      expect(
-        sqliteFiles['sqlite_durable_storage/task_records.dart']!,
-        contains('_requireOpen'),
+    // #2119: the `_lockReleased` `_requireOpen` is unreachable on SQLite — close()
+    // sets `_closed` before `_lockReleased` and every mutation already runs
+    // inside `_serialized`, which refuses when `_closed` (the #825 guarantee).
+    // So the SQLite facade must not emit the `_requireOpen` method or its
+    // calls; JSONL keeps it (its replay path needs it).
+    test('the SQLite facade carries no _requireOpen; the close-guard is _serialized refusing _closed (#2119)', () {
+      final sqlite = _joinFacade(
+        const DurableStorageFactory().emitSqliteDurableStorageFiles(),
       );
+      expect(sqlite, isNot(contains('_requireOpen')));
+      // The #825 close-guard survives as _serialized's _closed refusal.
+      expect(sqlite, contains('_serialized'));
+      expect(sqlite, contains('if (_closed)'));
 
-      final jsonlFiles = const DurableStorageFactory()
-          .emitJsonlDurableStorageFiles();
-      expect(
-        jsonlFiles['jsonl_durable_storage/task_records.dart']!,
-        contains('_requireOpen'),
+      final jsonl = _joinFacade(
+        const DurableStorageFactory().emitJsonlDurableStorageFiles(),
       );
+      expect(jsonl, contains('_requireOpen'));
+    });
+
+    test('SQLite _replay carries the _sqliteReplayBody marker and replays with replay ops only (#2119 AC2/AC4)', () {
+      final wal = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      // AC2: the fixed emitter's replay body is emitted under its marker.
+      expect(
+        wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
+        contains('_sqliteReplayBody'),
+      );
+      final replay = _extractMethodBody(
+        wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
+        'Future<void> _replay()',
+      );
+      // The replay body re-applies committed rows with replay ops only —
+      // no dead branches and no close-guard.
+      expect(replay, isNot(contains("op == 'evict'")));
+      expect(replay, isNot(contains("op == 'status'")));
+      expect(replay, isNot(contains('previousEntry')));
+      expect(replay, isNot(contains('_requireOpen')));
+      expect(replay, contains('_apply('));
+      expect(replay, contains("'upsert'"));
     });
   });
 }

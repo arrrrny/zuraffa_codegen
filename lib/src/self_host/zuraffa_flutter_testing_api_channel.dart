@@ -301,6 +301,13 @@ extension ZuraffaFlutterTestingApiChannel on ZuraffaFlutterTestingEmitter {
     if (failure is Map<String, Object?>) {
       throw ZfaE2eFailure(operation, failure);
     }
+    if (answer.isEmpty) {
+      throw ZfaE2eUnavailable(
+        operation,
+        'the adapter returned no acknowledgment (empty answer) for $operation; '
+        'the operation outcome is unknown and must be revalidated',
+      );
+    }
     return answer;''',
       ),
     ]);

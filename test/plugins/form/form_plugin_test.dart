@@ -43,7 +43,11 @@ void main() {
       final source = FormPlugin(spec: spec).emitFormSlice();
 
       expect(source, contains('final class ProductFormSlice<T>'));
-      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(source, isNot(contains("import 'package:zuraffa/zuraffa.dart'")));
     });
 
     test('tracks state 1 — the value signal', () {
@@ -204,6 +208,124 @@ void main() {
         expect(
           order.operations.single.content,
           contains('final class OrderFormSlice<T>'),
+        );
+      },
+    );
+  });
+
+  group('FormPlugin — #2161 lifecycle fixes', () {
+    test(
+      'dispose disposes the value signal and every map signal, then clears',
+      () {
+        final source = FormPlugin(spec: spec).emitFormSlice();
+
+        // The value signal is disposed (bug 1: it leaked its subscriber graph).
+        expect(source, contains('_value.dispose();'));
+        // Every per-field map's signals are disposed and the map cleared.
+        expect(source, contains('_errors.values'));
+        expect(source, contains('_touched.values'));
+        expect(source, contains('_dirty.values'));
+        expect(source, contains('_errors.clear();'));
+        expect(source, contains('_touched.clear();'));
+        expect(source, contains('_dirty.clear();'));
+      },
+    );
+
+    test('validateDebounced catches a throwing validator and settles the completer', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // A throwing validator must not hang the completer forever (bug 2a).
+      expect(source, contains('try {'));
+      expect(source, contains('catch (_)'));
+    });
+
+    test('validateDebounced discards a stale in-flight result (bug 2b)', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // The completer identity is compared before applying, so a superseded
+      // validation cannot write its stale violations.
+      expect(source, contains('_debounceCompleter != completer'));
+    });
+
+    test(
+      'validateDebounced refuses to schedule on a disposed slice (bug 2c)',
+      () {
+        final source = FormPlugin(spec: spec).emitFormSlice();
+
+        // Guarded at the top: a disposed slice completes instead of starting a
+        // timer/validation against disposed signals. Brace-free so the
+        // post-await `_disposed` guard stays the first `if (_disposed) {`.
+        expect(source, contains('if (_disposed) return Future<void>.value();'));
+      },
+    );
+
+    test('negative control — applyViolations still sets the violation text', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // The set path is unchanged: a violation still lands its `actual` on the
+      // field's signal (the fix only adds the clear path). Passes on the
+      // unfixed tree too — it proves the fix did not break the set.
+      expect(source, contains('violation.actual'));
+      expect(source, contains('putIfAbsent'));
+    });
+  });
+
+  group('FormPlugin — Layer-1 import + kernel gate (issue #2162)', () {
+    test('emitFormSlice imports zuraffa_core, never the Layer-3 umbrella', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(source, isNot(contains("import 'package:zuraffa/zuraffa.dart';")));
+    });
+
+    GenerationContext contextLockedTo(String coreVersion) {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'pubspec.lock',
+          'packages:\n'
+              '  zuraffa_core:\n'
+              '    dependency: "direct main"\n'
+              '    description:\n'
+              '      name: zuraffa_core\n'
+              '    source: hosted\n'
+              '    version: "$coreVersion"\n',
+        );
+      return GenerationContext.create(fileSystem: fs);
+    }
+
+    test(
+      'plans the direct zorphy import when the target kernel predates dev.68',
+      () async {
+        final plan = await FormPlugin(spec: spec)
+            .plan(contextLockedTo('8.0.0-dev.67'));
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
+
+    test(
+      'drops the redundant zorphy import when the target kernel is dev.68+',
+      () async {
+        final plan = await FormPlugin(spec: spec)
+            .plan(contextLockedTo('8.0.0-dev.68'));
+        expect(
+          plan.operations.single.content,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+          reason: 'zuraffa_core dev.68+ re-exports the zorphy surface (zuraffa_core#564)',
+        );
+        expect(
+          plan.operations.single.content,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
         );
       },
     );

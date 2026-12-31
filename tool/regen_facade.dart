@@ -6,14 +6,28 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// Re-emits the `zuraffa` facade from a kernel checkout into [args][1].
 ///
 /// ```sh
-/// dart run tool/regen_facade.dart <core-root> <zuraffa-lib-dir>
+/// dart run tool/regen_facade.dart <core-root> <zuraffa-package-root>
 /// ```
 ///
 /// The emitted facade IS the released one (AGENTS rule 6: Layer 3 ships no
 /// hand-written `lib/`), so this is the only supported way to refresh it.
 void main(List<String> args) {
+  if (args.length != 2) {
+    stderr.writeln(
+      'usage: dart run tool/regen_facade.dart <core-root> <zuraffa-package-root>',
+    );
+    exitCode = 2;
+    return;
+  }
   final coreRoot = Directory(args[0]);
   final out = Directory(args[1]);
+  if (!File('${coreRoot.path}/lib/zuraffa_core.dart').existsSync()) {
+    stderr.writeln(
+      'error: core barrel not found: ${coreRoot.path}/lib/zuraffa_core.dart',
+    );
+    exitCode = 2;
+    return;
+  }
   final manifest = ManifestReader(
     coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
   ).read();

@@ -68,7 +68,9 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   int _getItMigrated = 0;
   final List<(int, int)> _rewrittenSpans = <(int, int)>[];
   bool _usesZfaScope = false;
-  int _importInsertOffset = 0;
+  int _importInsertOffset = -1;
+  LibraryDirective? _libraryDirective;
+  bool _isPartOf = false;
 
   /// The edits plus the import bookkeeping computed after the traversal.
   List<LegacyToCurrentEdit> finalEdits() {
@@ -153,16 +155,25 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         ),
       );
     } else if (_usesZfaScope && !_hasZfaFlutterImport) {
-      edits.add(
-        LegacyToCurrentEdit(
-          offset: _importInsertOffset,
-          length: 0,
-          replacement:
-              "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\n",
-          line: _lineOf(_importInsertOffset),
-          reason: 'zuraffa_flutter import added for ZfaScope',
-        ),
-      );
+      final anchor = _importInsertOffset >= 0
+          ? _importInsertOffset
+          : _libraryDirective == null
+          ? (_isPartOf ? -1 : 0)
+          : _lineStartAfter(_libraryDirective!.end);
+      if (anchor >= 0) {
+        edits.add(
+          LegacyToCurrentEdit(
+            offset: anchor,
+            length: 0,
+            replacement:
+                "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\n",
+            line: _lineOf(anchor),
+            reason: 'zuraffa_flutter import added for ZfaScope',
+          ),
+        );
+      }
+      // No anchor: a `part of` file takes no imports, so the insertion is
+      // refused rather than injected where Dart rejects it.
     }
     edits.sort((a, b) => a.offset.compareTo(b.offset));
     return edits;
@@ -229,7 +240,7 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitImportDirective(ImportDirective node) {
     final uri = node.uri.stringValue;
-    _importInsertOffset = node.end;
+    _importInsertOffset = _lineStartAfter(node.end);
     if (uri == 'package:provider/provider.dart') {
       _providerImport = node;
       _providerPrefix = node.prefix?.name;
@@ -258,6 +269,33 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
       }
     }
     super.visitImportDirective(node);
+  }
+
+  @override
+  void visitLibraryDirective(LibraryDirective node) {
+    _libraryDirective = node;
+    super.visitLibraryDirective(node);
+  }
+
+  @override
+  void visitPartDirective(PartDirective node) {
+    // A `part of` file takes no imports; the insertion anchor is refused.
+    _isPartOf = true;
+    super.visitPartDirective(node);
+  }
+
+  /// The offset just past the line terminator after [offset] — the start of
+  /// the next line, where a new import is inserted so it stays on its own line
+  /// instead of concatenating onto the directive it follows.
+  int _lineStartAfter(int offset) {
+    var cursor = offset;
+    if (cursor < source.length && source[cursor] == '\r') {
+      cursor++;
+      if (cursor < source.length && source[cursor] == '\n') cursor++;
+    } else if (cursor < source.length && source[cursor] == '\n') {
+      cursor++;
+    }
+    return cursor;
   }
 
   @override
@@ -420,11 +458,17 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final type = node.constructorName.type;
     final name = type.name.lexeme;
-    if (name == 'CancelToken') {
-      _rewriteToken(
-        type.name,
-        'CancellationToken',
-        'CancelToken -> CancellationToken',
+    // A `const` constructor invocation is an InstanceCreationExpression, so
+    // the hiveCe diagnosis must live here too — the method-invocation path
+    // does not see it. The CancelToken type name is rewritten by
+    // visitNamedType (which walks this node's constructor type), so a rewrite
+    // here would duplicate the edit.
+    if (node.constructorName.name?.name == 'hiveCe' ||
+        node.constructorName.type.name.lexeme == 'hiveCe') {
+      _diagnose(
+        BoundaryRule.noHivePersistence,
+        node.offset,
+        'ZfaPersistenceDescriptor.hiveCe(...) is permanently out of scope',
       );
     } else if (name == 'Provider') {
       _migrateProviderNode(
@@ -446,187 +490,3 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     super.visitInstanceCreationExpression(node);
   }
 }
-
-/// A scope from which a name is visible, tracked so a `<prefix>.<name>`
-/// reference is only provider API when no enclosing scope shadows [prefix].
-class _PrefixScope {
-  _PrefixScope(this.start, this.end);
-
-  final int start;
-  final int end;
-
-  /// Whether a binding equal to the import prefix is declared inside.
-  bool declaresPrefix = false;
-
-  bool contains(int offset) => offset >= start && offset < end;
-}
-
-/// Collects the identifiers reached through an aliased import [prefix].
-///
-/// The codemod rewrites bare provider API names only, so every
-/// `<prefix>.<name>` use the prefix still binds to that library is a residual
-/// the import has to keep. Whether a use binds to the import is decided by
-/// the scope stack, not by a flat name set: a local or parameter that shadows
-/// the prefix inside one function is not a provider use (reporting it produced
-/// a false `ZFA016` and left an unused import), while a library-scope
-/// declaration equal to the prefix makes every use ambiguous, so all are
-/// retained and reported rather than deleting the import silently.
-///
-/// Class members are deliberately not modeled as prefix-shadowing scopes: a
-/// class field or method named like the prefix would risk treating a real
-/// prefixed use as shadowed and dropping a needed import. Under-modeling a
-/// scope fails toward retaining and flagging — the fail-closed direction —
-/// where over-modeling would fail toward a silent deletion.
-final class _PrefixedUseCollector extends RecursiveAstVisitor<void> {
-  _PrefixedUseCollector(this.prefix, this.unit, this.source)
-    : _libraryShadows = _declaresAtLibraryLevel(unit, prefix);
-
-  final String prefix;
-  final CompilationUnit unit;
-  final String source;
-  final Set<String> names = <String>{};
-
-  final List<_PrefixScope> _scopes = <_PrefixScope>[];
-
-  /// A library-scope declaration equal to the prefix shadows it for the whole
-  /// library, so every reference is ambiguous: retain and report them all.
-  final bool _libraryShadows;
-
-  @override
-  void visitBlock(Block node) {
-    _scopes.add(_PrefixScope(node.offset, node.end));
-    super.visitBlock(node);
-    _scopes.removeLast();
-  }
-
-  @override
-  void visitFunctionDeclaration(FunctionDeclaration node) {
-    _scopes.add(_PrefixScope(node.offset, node.end));
-    super.visitFunctionDeclaration(node);
-    _scopes.removeLast();
-  }
-
-  @override
-  void visitFunctionExpression(FunctionExpression node) {
-    _scopes.add(_PrefixScope(node.offset, node.end));
-    super.visitFunctionExpression(node);
-    _scopes.removeLast();
-  }
-
-  @override
-  void visitMethodDeclaration(MethodDeclaration node) {
-    _scopes.add(_PrefixScope(node.offset, node.end));
-    super.visitMethodDeclaration(node);
-    _scopes.removeLast();
-  }
-
-  @override
-  void visitConstructorDeclaration(ConstructorDeclaration node) {
-    _scopes.add(_PrefixScope(node.offset, node.end));
-    super.visitConstructorDeclaration(node);
-    _scopes.removeLast();
-  }
-
-  /// Marks the innermost scope as shadowing [prefix] — a local, parameter or
-  /// other binding named like the alias hides it within that scope.
-  void _shadowCurrentScope() {
-    if (_scopes.isNotEmpty) _scopes.last.declaresPrefix = true;
-  }
-
-  @override
-  void visitVariableDeclaration(VariableDeclaration node) {
-    if (node.name.lexeme == prefix) _shadowCurrentScope();
-    super.visitVariableDeclaration(node);
-  }
-
-  @override
-  void visitRegularFormalParameter(RegularFormalParameter node) {
-    if (node.name?.lexeme == prefix) _shadowCurrentScope();
-    super.visitRegularFormalParameter(node);
-  }
-
-  @override
-  void visitFieldFormalParameter(FieldFormalParameter node) {
-    if (node.name.lexeme == prefix) _shadowCurrentScope();
-    super.visitFieldFormalParameter(node);
-  }
-
-  bool _isShadowed(int offset) =>
-      !_libraryShadows &&
-      _scopes.any((scope) => scope.declaresPrefix && scope.contains(offset));
-
-  bool _reportsUse(int offset) => _libraryShadows || !_isShadowed(offset);
-
-  @override
-  void visitPrefixedIdentifier(PrefixedIdentifier node) {
-    if (node.prefix.name == prefix && _reportsUse(node.offset)) {
-      names.add(node.identifier.name);
-    }
-    super.visitPrefixedIdentifier(node);
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    final target = node.target;
-    if (target is SimpleIdentifier &&
-        target.name == prefix &&
-        _reportsUse(node.offset)) {
-      // `p.ProviderScope(...)` — the prefix is the receiver, the callee is the
-      // provider API (analyzer 14 models a prefixed constructor call this way).
-      names.add(node.methodName.name);
-    } else if (target is PrefixedIdentifier &&
-        target.prefix.name == prefix &&
-        _reportsUse(node.offset)) {
-      // `p.Provider.of(...)` — the prefixed type is the receiver.
-      names.add(target.identifier.name);
-    }
-    super.visitMethodInvocation(node);
-  }
-
-  @override
-  void visitNamedType(NamedType node) {
-    if (_isPrefixed(node) && _reportsUse(node.offset)) {
-      names.add(node.name.lexeme);
-    }
-    super.visitNamedType(node);
-  }
-
-  /// True when [node] is referenced through [prefix] — the prefix text
-  /// immediately precedes the type node (the analyzer's `NamedType` offset
-  /// starts at the simple name, so the prefix is looked up behind it).
-  bool _isPrefixed(NamedType node) {
-    final before = node.offset - prefix.length - 1;
-    return before >= 0 && source.startsWith('$prefix.', before);
-  }
-}
-
-/// The top-level names declared in [unit] — every name of a multi-variable
-/// declaration (`final a = 1, b = 2;`) included.
-Set<String> _topLevelNames(CompilationUnit unit) {
-  final names = <String>{};
-  for (final declaration in unit.declarations) {
-    if (declaration is ClassDeclaration) {
-      names.add(declaration.namePart.typeName.lexeme);
-    } else if (declaration is FunctionDeclaration) {
-      names.add(declaration.name.lexeme);
-    } else if (declaration is EnumDeclaration) {
-      names.add(declaration.namePart.typeName.lexeme);
-    } else if (declaration is TypeAlias) {
-      names.add(declaration.name.lexeme);
-    } else if (declaration is TopLevelVariableDeclaration) {
-      for (final variable in declaration.variables.variables) {
-        names.add(variable.name.lexeme);
-      }
-    }
-  }
-  return names;
-}
-
-/// Whether [unit] declares [name] at library scope, which shadows an import
-/// prefix with that name everywhere.
-///
-/// Extensions are excluded on purpose: an extension name is not a prefix and
-/// does not participate in `<prefix>.<name>` resolution, so it never shadows
-/// an aliased import that way.
-bool _declaresAtLibraryLevel(CompilationUnit unit, String name) =>
-    _topLevelNames(unit).contains(name);
