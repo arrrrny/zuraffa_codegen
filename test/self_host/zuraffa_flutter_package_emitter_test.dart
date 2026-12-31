@@ -15,6 +15,22 @@ import 'package:zuraffa_codegen/src/version.dart';
 /// Flutter widget per bridge. The bridge symbols are disjoint from the core
 /// surface and the capability adapters (the zero-symbol-collision invariant,
 /// BUG-1173 / spec 014), and the whole emission is byte-deterministic.
+/// The symbols hidden by the barrel's `zuraffa_core` export, or empty when
+/// the export is bare. Whitespace-tolerant: `code_builder` emits the hide
+/// clause multi-line (one indented name per line).
+Set<String> _hiddenCoreSymbols(String barrel) {
+  final match = RegExp(
+    r"export 'package:zuraffa_core/zuraffa_core\.dart'\s+hide\s+([^;]+);",
+  ).firstMatch(barrel);
+  if (match == null) return <String>{};
+  return match
+      .group(1)!
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toSet();
+}
+
 void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -337,14 +353,49 @@ void main() {
       });
     });
 
-    test('the barrel re-exports zuraffa_core and each bridge module', () {
-      final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
-      expect(
-        barrel,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart';"),
-      );
-      expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
-    });
+    test(
+      'the barrel re-exports zuraffa_core (hidden) and each bridge module',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        // Negative control: the umbrella is still exported — now with the
+        // compiler-only descriptors hidden — and the bridge module is still
+        // re-exported (issue #2189; the bare export leaked the descriptors).
+        expect(
+          barrel,
+          contains("export 'package:zuraffa_core/zuraffa_core.dart'"),
+        );
+        expect(
+          _hiddenCoreSymbols(barrel),
+          isNotEmpty,
+          reason: 'the umbrella export must hide the compiler-only specs',
+        );
+        expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
+      },
+    );
+
+    test(
+      'issue 2189: the flutter barrel hides exactly the compiler-only specs',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        expect(
+          _hiddenCoreSymbols(barrel),
+          {
+            'ZfaCapabilityDescriptor',
+            'ZfaDiBootstrapDescriptor',
+            'ZfaLinkDescriptor',
+            'ZfaWidgetBridgeDescriptor',
+          },
+          reason:
+              'exactly the compiler-only descriptors are hidden (no over-hide)',
+        );
+        // The bare (leaky) umbrella export is gone.
+        expect(
+          barrel,
+          isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+          reason: 'a bare umbrella export would leak the descriptors',
+        );
+      },
+    );
 
     test('bridge symbols never collide with the core surface or adapters', () {
       // The standard catalog is collision-free across both emitted packages.
@@ -545,6 +596,39 @@ final class _ZfaContextScope extends InheritedWidget {
               'intersection (>=3.11.8 <3.11.9), not the declared line — the '
               'builtin.op.eq_0 mutant (issue #2383) would emit the declared '
               'string',
+        );
+      });
+    });
+
+    group('issue #2382 — builtin.op.eq_0 survivor on the floor branch', () {
+      test('a declared annotation constraint above the floor still emits the '
+          'floor constant when intersection == floorConstraint, so the '
+          'mutant `!=` cannot fall through to intersection.toString()', () {
+        // The survivor flips `if (intersection == floorConstraint)` to `!=`.
+        // A declared constraint that is a strict superset of the floor makes
+        // the intersection equal the floor, so the correct code takes the
+        // floor branch and emits `packageZorphyAnnotationConstraint`; the
+        // mutant skips it and falls through to `intersection.toString()`.
+        // Distinct input from the clamped '^3.0.0' case above (this one is
+        // unbounded above), so the #2382 kill does not depend on it.
+        const aboveFloor = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=3.0.0',
+        );
+        final doc = loadYaml(emitMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          packageZorphyAnnotationConstraint,
+          reason:
+              'issue #2382: when the declared constraint intersects the '
+              'floor to exactly the floor, the emitted zorphy_annotation '
+              'must be packageZorphyAnnotationConstraint, not the mutant\'s '
+              'fall-through intersection.toString()',
         );
       });
     });

@@ -1,4 +1,6 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
 
 import 'xray_seam_source.dart';
 
@@ -119,6 +121,63 @@ void main() {
         contains(RegExp(r'if \(stream\.done && alreadyDrained\)')),
       );
       expect(source, contains('state.openStreams.remove(id)'));
+    });
+
+    test('emits valid probe imports and escapes special characters in route/entity names', () {
+      // A normal app: the seam root's imports are valid and the probe library parses.
+      final normal = XraySeamFactory().emit(
+        appName: 'demo_app',
+        coreVersion: '8.0.0-dev.38',
+      );
+      final root = normal.firstWhere((o) => o.path == XraySeamFactory.seamPath);
+      expect(
+        parseString(content: root.content!, throwIfDiagnostics: false).errors,
+        isEmpty,
+        reason: 'the seam root must parse',
+      );
+      expect(root.content, contains("import 'package:zuraffa/zuraffa.dart';"));
+
+      // A name with special characters: every emitted file stays valid Dart and
+      // the name round-trips through the escaped import URI.
+      const special = r"o'brien";
+      final specialOps = XraySeamFactory().emit(
+        appName: special,
+        coreVersion: '8.0.0-dev.38',
+      );
+      for (final op in specialOps) {
+        expect(
+          parseString(content: op.content!, throwIfDiagnostics: false).errors,
+          isEmpty,
+          reason:
+              '${op.path} must stay valid Dart for a special-character name',
+        );
+      }
+      final suite = specialOps.firstWhere(
+        (o) => o.path == XraySeamFactory.testPath,
+      );
+      expect(
+        suite.content,
+        contains(r"package:o\'brien/src/app/o\'brien.dart"),
+        reason: 'the app name must be embedded escaped in the suite import',
+      );
+    });
+
+    test('idempotent re-run produces byte-identical output', () {
+      List<List<String?>> emitOnce() {
+        final ops = XraySeamFactory().emit(
+          appName: 'demo_app',
+          coreVersion: '8.0.0-dev.38',
+        );
+        return [
+          for (final op in ops) [op.path, op.content],
+        ];
+      }
+
+      expect(
+        emitOnce(),
+        emitOnce(),
+        reason: 're-emitting the seam yields byte-identical output',
+      );
     });
   });
 }

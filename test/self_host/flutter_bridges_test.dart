@@ -337,13 +337,16 @@ void main() {
       },
     );
 
-    test(
-      'ZuraffaAppRunner disposes a bootstrap that resolves after unmount',
-      () {
-        final source = emit('ZuraffaAppRunner');
-        expect(source, contains('await result.valueOrNull?.dispose();'));
-      },
-    );
+    test('ZuraffaAppRunner routes a stale bootstrap disposal through _disposeBootstrap', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('final stale = result.valueOrNull;'));
+      expect(source, contains('await _disposeBootstrap(stale);'));
+      expect(
+        source,
+        isNot(contains('await result.valueOrNull?.dispose();')),
+        reason: 'the unguarded stale dispose must be gone',
+      );
+    });
   });
 
   /// The five bridge defects issue #740 confirms against the emitted runtime.

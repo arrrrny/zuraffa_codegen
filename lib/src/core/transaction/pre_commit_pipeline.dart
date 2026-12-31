@@ -18,11 +18,12 @@
 /// path because it costs a `build_runner` compile.
 library;
 
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
-
+import '../context/file_system.dart';
 import '../errors/zfa_misuse_error.dart';
+import '../../proof/receipt_verifier.dart';
+import '../../version.dart';
+import 'file_operation.dart';
+import 'generation_transaction.dart';
 import 'source_formatter.dart';
 
 /// One file a plugin wants written, before it is staged as a [FileOperation].
@@ -102,6 +103,11 @@ class UnavailableArchetypeValidator implements ArchetypeValidator {
 abstract class PipelineFileSystem {
   Future<String?> read(String path);
   Future<void> write(String path, String content);
+
+  /// Deletes [path]. Deleting a path that does not exist is not an error, so
+  /// rolling back a create that never landed is a no-op rather than a failure
+  /// (zuraffa_codegen#2073).
+  Future<void> delete(String path);
 }
 
 /// The outcome of one pipeline run.
@@ -130,7 +136,7 @@ class PipelineOutcome {
   /// The first receipt path Gate 4 wrote, on success.
   final String? receiptPath;
 
-  /// Every receipt path Gate 4 wrote, one per committed file, in plan order.
+  /// Every receipt path Gate 4 wrote, one per generated (.zfa.dart) artifact, in plan order.
   final List<String> receiptPaths;
 }
 
@@ -152,10 +158,10 @@ class PreCommitPipeline {
     ArchetypeValidator? archetypeValidator,
   }) : _archetypeValidator =
            archetypeValidator ??
-           const UnavailableArchetypeValidator(
+           UnavailableArchetypeValidator(
              reason:
                  'published zorphy does not export ZorphyArchetypeValidator '
-                 '(zorphy#601, released after 3.0.3)',
+                 '(zorphy#601; this repo resolves zorphy $packageZorphyConstraint)',
            );
 
   final SourceFormatter formatter;
@@ -230,48 +236,52 @@ class PreCommitPipeline {
       );
     }
 
-    // Gate 4 — atomic commit + SHA-256 receipt. With no filesystem this is a
-    // dry validation: the gates above have passed and nothing is written.
+    // Gate 4 — atomic commit through [GenerationTransaction]. The receipt
+    // writer rides in as an extension planner, so receipts join the same
+    // all-or-nothing scope: a receipt failure rolls the artifacts back too,
+    // and a mid-batch failure deletes creates and restores updates. The
+    // hand-rolled rollback and `_receiptFor` are gone (zuraffa_codegen#2073).
     if (fileSystem == null) {
       return const PipelineOutcome(success: true, gate: '', diagnostics: []);
     }
 
-    // Capture each file's prior content before writing it, so a mid-batch
-    // write failure rolls the already-written files back to their prior bytes
-    // — the tree is left as it was, never half-written under a `success:false`.
-    final applied = <PlannedFile>[];
-    final priorContent = <String, String?>{};
-    try {
-      for (final file in formatted) {
-        priorContent[file.path] = await fileSystem.read(file.path);
-        await fileSystem.write(file.path, file.content);
-        applied.add(file);
-      }
-    } on Object catch (error) {
-      for (final file in applied.reversed) {
-        final prior = priorContent[file.path];
-        if (prior == null) continue;
-        try {
-          await fileSystem.write(file.path, prior);
-        } on Object {
-          // A rollback that itself fails cannot un-write the file; the batch
-          // error below is the report the caller acts on.
-        }
-      }
-      return PipelineOutcome(
-        success: false,
-        gate: 'commit',
-        diagnostics: ['commit failed after ${applied.length} file(s): $error'],
+    final operations = <FileOperation>[];
+    for (final file in formatted) {
+      final prior = await fileSystem.read(file.path);
+      operations.add(
+        prior == null
+            ? FileOperation.create(path: file.path, content: file.content)
+            : FileOperation.update(
+                path: file.path,
+                content: file.content,
+                previousContent: prior,
+              ),
       );
     }
 
-    final receiptPaths = <String>[];
-    for (final file in formatted) {
-      final receipt = _receiptFor(file);
-      final receiptPath = '.zfa/receipts/${receipt.name}.json';
-      await fileSystem.write(receiptPath, receipt.body);
-      receiptPaths.add(receiptPath);
+    final transaction = GenerationTransaction(
+      extensionPlanner: ReceiptWriter.plan,
+    );
+    for (final operation in operations) {
+      transaction.add(operation);
     }
+    final result = await transaction.commit(
+      _PipelineFileSystemAdapter(fileSystem),
+    );
+    if (!result.success) {
+      return PipelineOutcome(
+        success: false,
+        gate: 'commit',
+        diagnostics: result.errors,
+      );
+    }
+
+    final receiptPaths = formatted
+        .where(
+          (file) => file.path.endsWith(ReceiptWriter.generatedArtifactSuffix),
+        )
+        .map((file) => ReceiptWriter.receiptPathFor(file.path))
+        .toList();
     return PipelineOutcome(
       success: true,
       gate: '',
@@ -280,23 +290,63 @@ class PreCommitPipeline {
       receiptPaths: List<String>.unmodifiable(receiptPaths),
     );
   }
+}
 
-  /// Builds the proof.v2 receipt for [file]: the shape [ReceiptVerifier]
-  /// reads.
-  ///
-  /// One receipt names exactly one artifact and pins that artifact's own
-  /// SHA-256. The old batch digest attested a list of paths with no artifact
-  /// field, so the proof chain could not resolve it and reported every
-  /// generated file as missing (zuraffa_codegen#726). [name] is derived from
-  /// the artifact path alone so a regeneration of the same artifact
-  /// overwrites its predecessor: a digest in the name would leave the old
-  /// receipt behind, and the drift phase can never match it again
-  /// (zuraffa_codegen#727).
-  ({String name, String body}) _receiptFor(PlannedFile file) {
-    final digest = sha256.convert(utf8.encode(file.content)).toString();
-    final name = sha256.convert(utf8.encode(file.path)).toString();
-    final body = const JsonEncoder.withIndent('  ')
-        .convert({'artifact': file.path, 'sha256': digest});
-    return (name: name, body: body);
+/// Adapts the pipeline's async [PipelineFileSystem] seam to the repo [FileSystem]
+/// that [GenerationTransaction] commits through. Only the async
+/// read/write/exists/delete surface is supported — the transaction and the
+/// conflict detector touch exactly those on the commit path; the synchronous
+/// and listing members throw rather than silently disagree with the tree.
+class _PipelineFileSystemAdapter implements FileSystem {
+  _PipelineFileSystemAdapter(this._inner);
+
+  final PipelineFileSystem _inner;
+
+  @override
+  Future<String> read(String path) async {
+    final content = await _inner.read(path);
+    if (content == null) {
+      throw StateError('read: missing file "$path"');
+    }
+    return content;
   }
+
+  @override
+  String readSync(String path) =>
+      throw UnsupportedError('readSync is not supported by the pipeline seam');
+
+  @override
+  Future<void> write(String path, String content) =>
+      _inner.write(path, content);
+
+  @override
+  Future<void> delete(String path) => _inner.delete(path);
+
+  @override
+  Future<bool> exists(String path) async => await _inner.read(path) != null;
+
+  @override
+  bool existsSync(String path) => throw UnsupportedError(
+    'existsSync is not supported by the pipeline seam',
+  );
+
+  @override
+  Future<void> createDir(String path, {bool recursive = false}) =>
+      throw UnsupportedError('createDir is not supported by the pipeline seam');
+
+  @override
+  bool isDirectorySync(String path) => throw UnsupportedError(
+    'isDirectorySync is not supported by the pipeline seam',
+  );
+
+  @override
+  Future<List<String>> list(String path, {bool recursive = false}) async =>
+      throw UnsupportedError('list is not supported by the pipeline seam');
+
+  @override
+  List<String> listSync(String path, {bool recursive = false}) =>
+      throw UnsupportedError('listSync is not supported by the pipeline seam');
+
+  @override
+  String resolve(String path) => path;
 }
