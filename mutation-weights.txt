@@ -27,6 +27,7 @@ lib/src/commands/ci_health.dart 14
 lib/src/commands/migrate_command.dart 30
 lib/src/commands/test_command.dart 64
 lib/src/core/ast/append_executor.dart 0
+lib/src/core/ast/emission_helpers.dart 30
 lib/src/core/ast/file_parser.dart 1
 lib/src/core/ast/strategies/append_strategy.dart 0
 lib/src/core/ast/strategies/export_append_strategy.dart 0
@@ -559,6 +560,23 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/commands/test_command.dart 228 2
 # mutant-line lib/src/commands/test_command.dart 233 1
 # mutant-line lib/src/commands/test_command.dart 248 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 45 3
+# mutant-line lib/src/core/ast/emission_helpers.dart 183 3
+# mutant-line lib/src/core/ast/emission_helpers.dart 190 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 198 6
+# mutant-line lib/src/core/ast/emission_helpers.dart 343 2
+# mutant-line lib/src/core/ast/emission_helpers.dart 345 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 346 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 347 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 350 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 355 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 364 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 366 2
+# mutant-line lib/src/core/ast/emission_helpers.dart 367 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 369 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 401 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 643 1
+# mutant-line lib/src/core/ast/emission_helpers.dart 1131 3
 # mutant-line lib/src/core/ast/file_parser.dart 14 1
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 31 6
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 32 2
@@ -2714,6 +2732,23 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/commands/test_command.dart 228 228
 # mutant-span lib/src/commands/test_command.dart 233 233
 # mutant-span lib/src/commands/test_command.dart 248 248
+# mutant-span lib/src/core/ast/emission_helpers.dart 45 48
+# mutant-span lib/src/core/ast/emission_helpers.dart 183 186
+# mutant-span lib/src/core/ast/emission_helpers.dart 190 190
+# mutant-span lib/src/core/ast/emission_helpers.dart 198 198
+# mutant-span lib/src/core/ast/emission_helpers.dart 343 344
+# mutant-span lib/src/core/ast/emission_helpers.dart 345 345
+# mutant-span lib/src/core/ast/emission_helpers.dart 346 346
+# mutant-span lib/src/core/ast/emission_helpers.dart 347 348
+# mutant-span lib/src/core/ast/emission_helpers.dart 350 351
+# mutant-span lib/src/core/ast/emission_helpers.dart 355 356
+# mutant-span lib/src/core/ast/emission_helpers.dart 364 364
+# mutant-span lib/src/core/ast/emission_helpers.dart 366 366
+# mutant-span lib/src/core/ast/emission_helpers.dart 367 368
+# mutant-span lib/src/core/ast/emission_helpers.dart 369 370
+# mutant-span lib/src/core/ast/emission_helpers.dart 401 401
+# mutant-span lib/src/core/ast/emission_helpers.dart 643 643
+# mutant-span lib/src/core/ast/emission_helpers.dart 1131 1131
 # mutant-span lib/src/core/ast/file_parser.dart 14 15
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 31 31
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 32 32
