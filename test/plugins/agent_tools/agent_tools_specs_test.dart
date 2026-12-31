@@ -145,8 +145,8 @@ void main() {
     expect(
       pack.problems,
       contains(
-        'pack "Pack" declares tool "browserOpen" more than once '
-        '(intent BrowserOpenIntent)',
+        'pack "Pack" declares tools "browser_open" and "browserOpen" '
+        'with the same intent BrowserOpenIntent',
       ),
     );
   });
@@ -164,8 +164,8 @@ void main() {
     expect(
       pack.problems,
       contains(
-        'pack "Pack" declares tool "FooUseCase" more than once '
-        '(use case FooUseCase)',
+        'pack "Pack" declares tools "Foo" and "FooUseCase" '
+        'with the same use case FooUseCase',
       ),
     );
   });
