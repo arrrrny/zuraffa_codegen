@@ -18,6 +18,7 @@
   <files>
     <file>lib/src/graphql/codegen/graphql_custom_fields_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_data_source_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_document_validator.dart</file>
     <file>lib/src/graphql/codegen/graphql_enum_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_operation_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_operation_dart_types.dart</file>

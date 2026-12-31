@@ -10,6 +10,7 @@ import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 import 'graphql_custom_fields_emitter.dart';
 import 'graphql_data_source_emitter.dart';
+import 'graphql_document_validator.dart';
 import 'graphql_entity_emitter.dart';
 import 'graphql_enum_emitter.dart';
 import 'graphql_operation_emitter.dart';
@@ -76,6 +77,10 @@ final class GraphqlSliceGenerator {
       typeMapper: typeMapper,
       coreVersion: config.coreVersion,
     );
+    // Fail closed before emitting: reject any document that spreads a type the
+    // schema does not declare or a spread impossible on its parent, so a dead
+    // operation never reaches the operation library (issue #2179).
+    GraphqlDocumentValidator(schema: schema).validateAll(config.documents);
     // operation + referenced type names, computed before types are emitted so
     // the closure contains everything the operation libraries import.
     final operations = <(GraphqlOperationNode, GraphqlDocument, Set<String>)>[];
