@@ -36,7 +36,8 @@ await _append('task', 'upsert', record.taskId, record.toWire());''',
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
 noteTerminal(record);
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m
@@ -94,7 +95,8 @@ await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 noteTerminal(updated);
 return true;
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m
@@ -376,7 +378,8 @@ try {
   // leave ghost IDs in `terminalOrder` (#2168).
   terminalOrder.removeRange(0, evicted);
 }
-'''),
+''',
+        ),
     ),
   ];
 
