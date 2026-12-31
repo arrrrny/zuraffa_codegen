@@ -418,6 +418,15 @@ void main() {
         findings().join('\n'),
         contains('does not call a zuraffa_ci reusable workflow'),
       );
+      // The finding keeps its path: message order (the constructor is not
+      // swappable) — an exact ordered assertion, not a loose contains.
+      expect(
+        findings().join('\n'),
+        contains(
+          '.github/workflows/ci.yml: does not call a zuraffa_ci '
+          'reusable workflow',
+        ),
+      );
     });
 
     test('a quoted pinned step action is not reported unpinned', () {
@@ -574,6 +583,26 @@ void main() {
       expect(
         findings().join('\n'),
         contains('`permissions: write-all` is not least privilege'),
+      );
+    });
+
+    test('the text fallback skips local actions and docker images', () {
+      writeWiring();
+      // Invalid YAML (unclosed flow mapping) so the text checks run; the
+      // local action line must not be reported unpinned by them (#2183).
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci: [\n'
+            '    uses: ./.github/actions/local\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        isNot(contains('unpinned action "./.github/actions/local"')),
       );
     });
 

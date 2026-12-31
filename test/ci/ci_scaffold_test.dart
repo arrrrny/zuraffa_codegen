@@ -150,43 +150,43 @@ void main() {
       expect(content, contains('exec dart run zuraffa_ci:local_ci "\$@"'));
     });
 
-    test('pre_push.sh does not forward Git remote args to the local gate',
-      () {
-    for (final profile in CiProfile.values) {
-      final prePush = ciScaffoldFiles(profile)
-          .firstWhere((file) => file.path == 'hooks/pre_push.sh')
-          .content;
-      expect(
-        prePush,
-        contains('exec sh scripts/local_ci.sh'),
-        reason: profile.wireName,
-      );
-      expect(
-        prePush,
-        isNot(contains('\$@')),
-        reason: '${profile.wireName}: pre_push.sh must drop Git\'s '
-            '<remote-name> <remote-url> arguments so they cannot reach the '
-            'gate as CLI flags (mirrors arrrrny/zuraffa_ci#317)',
-      );
-    }
-  });
+    test('pre_push.sh does not forward Git remote args to the local gate', () {
+      for (final profile in CiProfile.values) {
+        final prePush = ciScaffoldFiles(profile)
+            .firstWhere((file) => file.path == 'hooks/pre_push.sh')
+            .content;
+        expect(
+          prePush,
+          contains('exec sh scripts/local_ci.sh'),
+          reason: profile.wireName,
+        );
+        expect(
+          prePush,
+          isNot(contains('\$@')),
+          reason:
+              '${profile.wireName}: pre_push.sh must drop Git\'s '
+              '<remote-name> <remote-url> arguments so they cannot reach the '
+              'gate as CLI flags (mirrors arrrrny/zuraffa_ci#317)',
+        );
+      }
+    });
 
-  test('local_ci.sh still forwards args for manual invocation', () {
-    // Negative control: the adapter keeps "$@" so a manual
-    // `sh scripts/local_ci.sh <flags>` still works; only the hook drops it.
-    for (final profile in CiProfile.values) {
-      final localCi = ciScaffoldFiles(profile)
-          .firstWhere((file) => file.path == 'scripts/local_ci.sh')
-          .content;
-      expect(
-        localCi,
-        contains('exec dart run zuraffa_ci:local_ci "\$@"'),
-        reason: profile.wireName,
-      );
-    }
-  });
+    test('local_ci.sh still forwards args for manual invocation', () {
+      // Negative control: the adapter keeps "$@" so a manual
+      // `sh scripts/local_ci.sh <flags>` still works; only the hook drops it.
+      for (final profile in CiProfile.values) {
+        final localCi = ciScaffoldFiles(profile)
+            .firstWhere((file) => file.path == 'scripts/local_ci.sh')
+            .content;
+        expect(
+          localCi,
+          contains('exec dart run zuraffa_ci:local_ci "\$@"'),
+          reason: profile.wireName,
+        );
+      }
+    });
 
-  test('install_hooks.sh falls back to the real git hooks directory', () {
+    test('install_hooks.sh falls back to the real git hooks directory', () {
       final content = ciScaffoldFiles(CiProfile.app)
           .firstWhere((file) => file.path == 'scripts/install_hooks.sh')
           .content;

@@ -123,8 +123,9 @@ class CiHealth {
     // check is structural — a job-level `uses` that names the reusable
     // workflow — so a commented-out `# uses:` line cannot satisfy it (#2183).
     const ciCaller = 'arrrrny/zuraffa_ci/.github/workflows/';
-    if (!parsedWorkflows.values
-        .any((workflow) => _callsReusable(workflow, ciCaller))) {
+    if (!parsedWorkflows.values.any(
+      (workflow) => _callsReusable(workflow, ciCaller),
+    )) {
       findings.add(
         workflows.containsKey('.github/workflows/ci.yml')
             ? const CiHealthFinding(
@@ -155,8 +156,9 @@ class CiHealth {
                 'missing: no mutation caller',
               ),
       );
-    } else if (!mutationCallers.any((entry) =>
-        mutationGateWiringGap(entry.value, root: repository) == null)) {
+    } else if (!mutationCallers.any(
+      (entry) => mutationGateWiringGap(entry.value, root: repository) == null,
+    )) {
       findings.add(
         const CiHealthFinding(
           '.github/workflows/mutation.yml',
