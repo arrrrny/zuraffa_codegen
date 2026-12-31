@@ -10,14 +10,14 @@ library;
 
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 
-import 'conflict_detector.dart';
+import 'content_hash.dart';
 
 /// The kind of mutation an operation performs.
 enum FileOperationType { create, update, append, delete }
 
 /// One staged mutation of one file.
 ///
-/// [expectedHash] pins the content the planner saw. [ConflictDetector]
+/// [expectedHash] pins the content the planner saw. The conflict detector
 /// compares it against the live file so a concurrent edit cannot be
 /// silently overwritten; `force` opts out of that protection.
 class FileOperation {
@@ -55,7 +55,7 @@ class FileOperation {
     path: path,
     content: content,
     previousContent: previousContent,
-    expectedHash: ConflictDetector.hashContent(previousContent),
+    expectedHash: hashContent(previousContent),
     existedAtPlan: true,
     force: force,
   );
@@ -72,7 +72,7 @@ class FileOperation {
     path: path,
     content: content,
     previousContent: previousContent,
-    expectedHash: ConflictDetector.hashContent(previousContent),
+    expectedHash: hashContent(previousContent),
     existedAtPlan: true,
     force: force,
   );
@@ -88,7 +88,7 @@ class FileOperation {
     path: path,
     content: null,
     previousContent: previousContent,
-    expectedHash: ConflictDetector.hashContent(previousContent),
+    expectedHash: hashContent(previousContent),
     existedAtPlan: true,
     force: force,
   );
@@ -105,7 +105,7 @@ class FileOperation {
   /// create.
   final String? previousContent;
 
-  /// [ConflictDetector.hashContent] of [previousContent]; null for create.
+  /// [hashContent] of [previousContent]; null for create.
   final int? expectedHash;
 
   /// Whether the file existed when the operation was planned.
@@ -134,11 +134,6 @@ class FileOperation {
     FileOperationType.append => '$current${content!}',
     FileOperationType.delete => '',
   };
-
-  /// Whether this operation may still be applied to [fileSystem]; see
-  /// [ConflictDetector.detectConflict].
-  Future<String?> detectConflict(FileSystem fileSystem) =>
-      ConflictDetector.detectConflict(this, fileSystem);
 
   /// Writes this operation through [fileSystem].
   Future<void> apply(FileSystem fileSystem) async {

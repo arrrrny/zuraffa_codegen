@@ -103,20 +103,20 @@ void main() {
     });
 
     test('encodes the terminal-status set once per backend (shared '
-        '`_isTerminal` helper for the jsonl maps, SQL literals with the map '
+        '`isTerminal` helper for the jsonl maps, SQL literals with the map '
         'members gone for sqlite)', () {
       // JSONL keeps its record maps (out of scope for #2098), so its terminal
-      // set is the single Dart `_isTerminal` helper reused by renewLease,
-      // listIncompleteTasks and _noteTerminal. A second copy of the set is how
+      // set is the single Dart `isTerminal` helper reused by renewLease,
+      // listIncompleteTasks and noteTerminal. A second copy of the set is how
       // a future terminal status silently renews a dead task's lease.
       expect(
-        RegExp(r'bool _isTerminal\(').allMatches(jsonlSource).length,
+        RegExp(r'bool isTerminal\(').allMatches(jsonlSource).length,
         1,
         reason: 'the terminal-status set must be defined exactly once (jsonl)',
       );
-      expect(jsonlSource, contains('_isTerminal(existing.status)'));
-      expect(jsonlSource, contains('!_isTerminal(t.status)'));
-      expect(jsonlSource, contains('_isTerminal(record.status)'));
+      expect(jsonlSource, contains('isTerminal(existing.status)'));
+      expect(jsonlSource, contains('!isTerminal(t.status)'));
+      expect(jsonlSource, contains('isTerminal(record.status)'));
       expect(
         jsonlSource,
         isNot(contains('t.status != ZfaTaskStatus.completed')),
@@ -136,14 +136,14 @@ void main() {
 
       // SQLite is SQL-backed (#2098): the terminal set is expressed in the
       // indexed queries, the Dart guards still route through the single
-      // `_isTerminal` helper, and the map-only terminal machinery
-      // (_terminalOrder / _noteTerminal) is gone — the point of the issue.
+      // `isTerminal` helper, and the map-only terminal machinery
+      // (terminalOrder / noteTerminal) is gone — the point of the issue.
       expect(
-        RegExp(r'bool _isTerminal\(').allMatches(sqliteSource).length,
+        RegExp(r'bool isTerminal\(').allMatches(sqliteSource).length,
         1,
         reason: 'the terminal-status set must be defined exactly once (sqlite)',
       );
-      expect(sqliteSource, contains('_isTerminal(existing.status)'));
+      expect(sqliteSource, contains('isTerminal(existing.status)'));
       expect(
         sqliteSource,
         isNot(contains('t.status != ZfaTaskStatus.completed')),
@@ -161,10 +161,10 @@ void main() {
         isNot(contains('existing.status == ZfaTaskStatus.aborted')),
       );
       // The map-only terminal members #2098 removes must be absent from the
-      // sqlite emission: no process-lifetime _terminalOrder list and no
-      // _noteTerminal map append.
-      expect(sqliteSource, isNot(contains('_terminalOrder')));
-      expect(sqliteSource, isNot(contains('_noteTerminal')));
+      // sqlite emission: no process-lifetime terminalOrder list and no
+      // noteTerminal map append.
+      expect(sqliteSource, isNot(contains('terminalOrder')));
+      expect(sqliteSource, isNot(contains('noteTerminal')));
     });
 
     test('the legacy copy stays gated on the first open', () {
@@ -700,25 +700,26 @@ void main() {
         '_rewrite',
       ]); // jsonl _append/_rewrite lead with _requireOpen
 
-      // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
-      // _closed refusal, and the public write methods enter through it, so a
-      // write after close is refused before it reaches _append/_deleteRowsById.
-      expect(sqliteSource, isNot(contains('_requireOpen')));
-      expect(sqliteSource, contains('if (_closed)'));
-      expect(sqliteSource, contains('storage.closed'));
-      // The public mutation methods route through _serialized (the guard is
-      // the first thing each public write does), and _serialized refuses
-      // _closed before running its action.
-      expect(sqliteSource, contains('_serialized(() async'));
-      final serialized = sqliteSource.indexOf('Future<T> _serialized');
-      expect(sqliteSource.indexOf('if (_closed)', serialized), isNonNegative);
-      // The sqlite write paths themselves carry no close-guard call; the
-      // _serialized wrapper supplies it (zuraffa_codegen#2119).
-      final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
-      final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
-      expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
-      expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
-    });
+        // SQLite (#2119): no _requireOpen — the close-guard is serialized's
+        // closed refusal, and the public write methods enter through it, so a
+        // write after close is refused before it reaches _append/_deleteRowsById.
+        expect(sqliteSource, isNot(contains('_requireOpen')));
+        expect(sqliteSource, contains('if (closed)'));
+        expect(sqliteSource, contains('storage.closed'));
+        // The public mutation methods route through serialized (the guard is
+        // the first thing each public write does), and serialized refuses
+        // closed before running its action.
+        expect(sqliteSource, contains('serialized(() async'));
+        final serialized = sqliteSource.indexOf('Future<T> serialized');
+        expect(sqliteSource.indexOf('if (closed)', serialized), isNonNegative);
+        // The sqlite write paths themselves carry no close-guard call; the
+        // _serialized wrapper supplies it (zuraffa_codegen#2119).
+        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+        final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
+        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+        expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
+      },
+    );
 
     test('sqlite compaction deletes only the compacted rows via '
         '_deleteRowsById and never the six-table _rewrite (#2283)', () {
@@ -882,12 +883,13 @@ void main() {
       }
     });
 
-    test('emits a root + 3 part files, each <=600 LOC, with the split '
-        'structure (root parts/base/facade, parts mixins on the base, no '
-        'statics in a part, correct part-of)', () {
+    test('emits a root + 3 part files + durable_shared.dart, each <=600 LOC, '
+        'with the split structure (root parts/base/facade, parts mixins on '
+        'the base, no statics in a part, correct part-of)', () {
       expect(
         split.keys,
         orderedEquals(<String>[
+          'durable_shared.dart',
           'jsonl_durable_storage.dart',
           'jsonl_durable_storage/task_records.dart',
           'jsonl_durable_storage/wal_and_idempotency.dart',
@@ -1007,7 +1009,10 @@ void main() {
     test('the split root exposes the same public API as the single-file '
         'emission (zero public API / import-path change)', () {
       final single = const DurableStorageFactory().emitJsonlDurableStorage();
-      final splitApi = _splitPublicMemberNames(split);
+      final splitApi = _splitPublicMemberNames(
+        split,
+        baseClassName: '_JsonlDurableStorageBase',
+      );
       final singleApi = _classPublicMemberNames(single, 'JsonlDurableStorage');
       expect(
         splitApi.toList()..sort(),
@@ -1017,10 +1022,14 @@ void main() {
             'only-in-split: ${splitApi.difference(singleApi)}\n'
             'only-in-single: ${singleApi.difference(splitApi)}',
       );
-      // No import-path change: the root still imports the same URIs as the
-      // single file.
+      // No import-path change beyond the one new shared import: the split root
+      // imports the same URIs as the single file plus durable_shared.dart
+      // (the shared projection core, #2282), in the same relative order.
+      const sharedImport = 'durable_shared.dart';
+      final splitImports = _importUris(split['jsonl_durable_storage.dart']!);
+      expect(splitImports, contains(sharedImport));
       expect(
-        _importUris(split['jsonl_durable_storage.dart']!),
+        splitImports.where((uri) => uri != sharedImport).toList(),
         orderedEquals(_importUris(single)),
       );
     });
@@ -1090,12 +1099,13 @@ void main() {
       }
     });
 
-    test('emits a root + 3 part files, each <=600 LOC, with the split '
-        'structure (root parts/base/facade, parts mixins on the base, no '
-        'statics in a part, correct part-of)', () {
+    test('emits a root + 3 part files + durable_shared.dart, each <=600 LOC, '
+        'with the split structure (root parts/base/facade, parts mixins on '
+        'the base, no statics in a part, correct part-of)', () {
       expect(
         split.keys,
         orderedEquals(<String>[
+          'durable_shared.dart',
           'sqlite_durable_storage.dart',
           'sqlite_durable_storage/task_records.dart',
           'sqlite_durable_storage/wal_and_idempotency.dart',
@@ -1139,8 +1149,11 @@ void main() {
       );
       expect(
         split['sqlite_durable_storage/task_records.dart'],
-        contains('_serialized<'),
+        contains('serialized('),
       );
+      // The shared projection primitive is DEFINED in durable_shared.dart,
+      // not per-backend (zuraffa_codegen#2282).
+      expect(split['durable_shared.dart'], contains('Future<T> serialized<T>'));
 
       for (final path in <String>[
         'sqlite_durable_storage/task_records.dart',
@@ -1210,11 +1223,17 @@ void main() {
             'only-in-split: ${splitApi.difference(singleApi)}\n'
             'only-in-single: ${singleApi.difference(splitApi)}',
       );
-      // No import-path change: the root still imports the same URIs as the
-      // single file.
+      // No import-path change beyond the one new shared import: the split root
+      // imports the same URIs as the single file plus durable_shared.dart
+      // (the shared projection core, #2282), in the same relative order.
+      const sharedImport = 'durable_shared.dart';
       final singleImports = _importUris(single);
       final splitImports = _importUris(split['sqlite_durable_storage.dart']!);
-      expect(splitImports, orderedEquals(singleImports));
+      expect(splitImports, contains(sharedImport));
+      expect(
+        splitImports.where((uri) => uri != sharedImport).toList(),
+        orderedEquals(singleImports),
+      );
     });
 
     test(
@@ -4086,11 +4105,12 @@ Set<String> _splitPublicMemberNames(
   String? baseClassName,
 }) {
   final names = <String>{..._classPublicMemberNames(files[root]!, className)};
-  // The sqlite split hoists every instance field onto the private state base
-  // `_SqliteDurableStorageBase`, which the facade extends; those public
-  // members are part of the facade's API and must count (issue #2098 adds
-  // `rowsMaterialisedOnOpen` there). JSONL has no such base, so it is
-  // unchanged.
+  // Both splits hoist the instance fields onto a private state base
+  // (`_SqliteDurableStorageBase` / `_JsonlDurableStorageBase`) that the facade
+  // extends; those public members are part of the facade's API and must count
+  // (issue #2098 adds `rowsMaterialisedOnOpen` on the sqlite one, and moves
+  // the JSONL-only `terminalOrder` back there now that the sqlite projection
+  // core no longer carries it).
   if (baseClassName != null) {
     final unit = parseString(content: files[root]!, path: root).unit;
     final base = unit.declarations.whereType<ClassDeclaration>().firstWhere(
@@ -4107,6 +4127,25 @@ Set<String> _splitPublicMemberNames(
     final unit = parseString(content: files[path]!, path: path).unit;
     for (final decl in unit.declarations.whereType<MixinDeclaration>()) {
       names.addAll(_memberPublicNames(decl.body.members));
+    }
+  }
+  // The shared projection core + checkpoint key live in durable_shared.dart
+  // and are mixed/imported by the facades, so they are part of the facade's
+  // public surface too (zuraffa_codegen#2282): include their public members
+  // so the split API matches the single-file emission.
+  final shared = files['durable_shared.dart'];
+  if (shared != null) {
+    final sharedUnit = parseString(
+      content: shared,
+      path: 'durable_shared.dart',
+    ).unit;
+    for (final decl in sharedUnit.declarations) {
+      if (decl is MixinDeclaration) {
+        names.addAll(_memberPublicNames(decl.body.members));
+      } else if (decl is FunctionDeclaration &&
+          !decl.name.lexeme.startsWith('_')) {
+        names.add(decl.name.lexeme);
+      }
     }
   }
   return names;

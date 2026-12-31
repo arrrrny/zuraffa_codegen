@@ -73,13 +73,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               docs: [
                 '/// The live tree, depth first, or empty in `kReleaseMode`.',
               ],
-              body: r'''
-    if (kReleaseMode) return const <ZfaE2eNode>[];
-    final root = WidgetsBinding.instance.rootElement;
-    if (root == null) return const <ZfaE2eNode>[];
-    final nodes = <ZfaE2eNode>[];
-    _walk(root, nodes, <String, Element>{});
-    return nodes;''',
+              body: '\n    if (kReleaseMode) return const <ZfaE2eNode>[];\n    final root = WidgetsBinding.instance.rootElement;\n    if (root == null) return const <ZfaE2eNode>[];\n    final nodes = <ZfaE2eNode>[];\n    _walk(root, nodes, <String, Element>{});\n    return nodes;',
             ),
             _method(
               'tap',
@@ -187,15 +181,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
                 '/// Waits until the scheduler has no frames queued — frame '
                     'settle, never a wall-clock sleep.',
               ],
-              body: r'''
-    if (kReleaseMode) return;
-    final binding = WidgetsBinding.instance;
-    var rounds = 0;
-    while (binding.hasScheduledFrame && rounds < 64) {
-      await binding.endOfFrame;
-      rounds++;
-    }
-    await binding.endOfFrame;''',
+              body: '\n    if (kReleaseMode) return;\n    final binding = WidgetsBinding.instance;\n    var rounds = 0;\n    while (binding.hasScheduledFrame && rounds < 64) {\n      await binding.endOfFrame;\n      rounds++;\n    }\n    await binding.endOfFrame;',
             ),
             _method(
               '_walk',
@@ -206,15 +192,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
                 _positional('nodes', 'List<ZfaE2eNode>'),
                 _positional('byId', 'Map<String, Element>'),
               ],
-              body: r'''
-    final contractId = _contractIdOf(element);
-    if (contractId != null) {
-      byId.putIfAbsent(contractId, () => element);
-      nodes.add(_nodeFor(element, contractId));
-    }
-    element.visitChildren((child) {
-      _walk(child, nodes, byId);
-    });''',
+              body: '\n    final contractId = _contractIdOf(element);\n    if (contractId != null) {\n      byId.putIfAbsent(contractId, () => element);\n      nodes.add(_nodeFor(element, contractId));\n    }\n    element.visitChildren((child) {\n      _walk(child, nodes, byId);\n    });',
             ),
             _method(
               '_contractIdOf',
@@ -262,103 +240,49 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
                 _positional('element', 'Element'),
                 _positional('contractId', 'String'),
               ],
-              body: r'''
-    final box = _renderBoxOf(element);
-    ZfaE2eRect? bounds;
-    if (box != null && box.attached && box.hasSize) {
-      final origin = box.localToGlobal(Offset.zero);
-      bounds = ZfaE2eRect(
-        left: origin.dx,
-        top: origin.dy,
-        width: box.size.width,
-        height: box.size.height,
-      );
-    }
-    return ZfaE2eNode(
-      contractId: contractId,
-      text: _textOf(element),
-      enabled: _enabledOf(element),
-      visible: _visibleOf(element),
-      bounds: bounds,
-    );''',
+              body: '\n    final box = _renderBoxOf(element);\n    ZfaE2eRect? bounds;\n    if (box != null && box.attached && box.hasSize) {\n      final origin = box.localToGlobal(Offset.zero);\n      bounds = ZfaE2eRect(\n        left: origin.dx,\n        top: origin.dy,\n        width: box.size.width,\n        height: box.size.height,\n      );\n    }\n    return ZfaE2eNode(\n      contractId: contractId,\n      text: _textOf(element),\n      enabled: _enabledOf(element),\n      visible: _visibleOf(element),\n      bounds: bounds,\n    );',
             ),
             _method(
               '_renderBoxOf',
               returns: 'RenderBox?',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    var render = element.renderObject;
-    while (render != null && render is! RenderBox) {
-      render = render.parent;
-    }
-    return render is RenderBox ? render : null;''',
+              body: '\n    var render = element.renderObject;\n    while (render != null && render is! RenderBox) {\n      render = render.parent;\n    }\n    return render is RenderBox ? render : null;',
             ),
             _method(
               '_textOf',
               returns: 'String?',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    final widget = element.widget;
-    if (widget is EditableText) return widget.controller.text;
-    if (widget is Text) return widget.data ?? widget.textSpan?.toPlainText();
-    if (widget is Semantics) {
-      final properties = widget.properties;
-      return properties.label ?? properties.tooltip;
-    }
-    return null;''',
+              body: '\n    final widget = element.widget;\n    if (widget is EditableText) return widget.controller.text;\n    if (widget is Text) return widget.data ?? widget.textSpan?.toPlainText();\n    if (widget is Semantics) {\n      final properties = widget.properties;\n      return properties.label ?? properties.tooltip;\n    }\n    return null;',
             ),
             _method(
               '_enabledOf',
               returns: 'bool',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    final widget = element.widget;
-    if (widget is Semantics) return widget.properties.enabled ?? true;
-    return true;''',
+              body: '\n    final widget = element.widget;\n    if (widget is Semantics) return widget.properties.enabled ?? true;\n    return true;',
             ),
             _method(
               '_visibleOf',
               returns: 'bool',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    final box = _renderBoxOf(element);
-    if (box == null) return false;
-    return box.attached && box.size != Size.zero;''',
+              body: '\n    final box = _renderBoxOf(element);\n    if (box == null) return false;\n    return box.attached && box.size != Size.zero;',
             ),
             _method(
               '_editableTextState',
               returns: 'EditableTextState?',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    if (element.widget is EditableText && element is StatefulElement) {
-      final state = element.state;
-      if (state is EditableTextState) return state;
-    }
-    for (final child in _descendants(element)) {
-      if (child.widget is EditableText && child is StatefulElement) {
-        final state = child.state;
-        if (state is EditableTextState) return state;
-      }
-    }
-    return null;''',
+              body: '\n    if (element.widget is EditableText && element is StatefulElement) {\n      final state = element.state;\n      if (state is EditableTextState) return state;\n    }\n    for (final child in _descendants(element)) {\n      if (child.widget is EditableText && child is StatefulElement) {\n        final state = child.state;\n        if (state is EditableTextState) return state;\n      }\n    }\n    return null;',
             ),
             _method(
               '_descendants',
               returns: 'Iterable<Element>',
               static: true,
               required: [_positional('element', 'Element')],
-              body: r'''
-    final found = <Element>[];
-    element.visitChildren((child) {
-      found.add(child);
-      found.addAll(_descendants(child));
-    });
-    return found;''',
+              body: '\n    final found = <Element>[];\n    element.visitChildren((child) {\n      found.add(child);\n      found.addAll(_descendants(child));\n    });\n    return found;',
             ),
             _method(
               '_pointer',
@@ -370,22 +294,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
                 _named('pointer', 'int', required: true),
                 _named('down', 'bool', required: true),
               ],
-              body: r'''
-    final box = _renderBoxOf(element);
-    if (box == null || !box.attached || !box.hasSize) return;
-    final position = box.localToGlobal(box.size.center(Offset.zero));
-    final event = down
-        ? PointerDownEvent(
-            pointer: pointer,
-            position: position,
-            buttons: kPrimaryButton,
-          )
-        : PointerUpEvent(
-            pointer: pointer,
-            position: position,
-            buttons: 0,
-          );
-    _dispatch(event);''',
+              body: '\n    final box = _renderBoxOf(element);\n    if (box == null || !box.attached || !box.hasSize) return;\n    final position = box.localToGlobal(box.size.center(Offset.zero));\n    final event = down\n        ? PointerDownEvent(\n            pointer: pointer,\n            position: position,\n            buttons: kPrimaryButton,\n          )\n        : PointerUpEvent(\n            pointer: pointer,\n            position: position,\n            buttons: 0,\n          );\n    _dispatch(event);',
             ),
             _method(
               '_dispatch',
@@ -425,37 +334,13 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
                 _positional('event', 'PointerEvent'),
                 _positional('binding', 'GestureBinding'),
               ],
-              body: r'''
-    if (event is PointerDownEvent ||
-        event is PointerSignalEvent ||
-        event is PointerHoverEvent ||
-        event is PointerPanZoomStartEvent) {
-      final result = HitTestResult();
-      binding.hitTestInView(result, event.position, event.viewId);
-      if (event is PointerDownEvent || event is PointerPanZoomStartEvent) {
-        _hitTests[event.pointer] = result;
-      }
-      return result;
-    }
-    if (event is PointerUpEvent ||
-        event is PointerCancelEvent ||
-        event is PointerPanZoomEndEvent) {
-      return _hitTests.remove(event.pointer);
-    }
-    if (event.down || event is PointerPanZoomUpdateEvent) {
-      return _hitTests[event.pointer];
-    }
-    return null;''',
+              body: '\n    if (event is PointerDownEvent ||\n        event is PointerSignalEvent ||\n        event is PointerHoverEvent ||\n        event is PointerPanZoomStartEvent) {\n      final result = HitTestResult();\n      binding.hitTestInView(result, event.position, event.viewId);\n      if (event is PointerDownEvent || event is PointerPanZoomStartEvent) {\n        _hitTests[event.pointer] = result;\n      }\n      return result;\n    }\n    if (event is PointerUpEvent ||\n        event is PointerCancelEvent ||\n        event is PointerPanZoomEndEvent) {\n      return _hitTests.remove(event.pointer);\n    }\n    if (event.down || event is PointerPanZoomUpdateEvent) {\n      return _hitTests[event.pointer];\n    }\n    return null;',
             ),
             _method(
               '_index',
               returns: 'Map<String, Element>',
               required: const <Parameter>[],
-              body: r'''
-    final byId = <String, Element>{};
-    final root = WidgetsBinding.instance.rootElement;
-    if (root != null) _walk(root, <ZfaE2eNode>[], byId);
-    return byId;''',
+              body: '\n    final byId = <String, Element>{};\n    final root = WidgetsBinding.instance.rootElement;\n    if (root != null) _walk(root, <ZfaE2eNode>[], byId);\n    return byId;',
             ),
           ]);
         }),

@@ -198,6 +198,23 @@ void main() {
       );
       expect(codecFunctionUri(memoryOnly, 'decodeOut', fs), isNull);
     });
+
+    test('an archetype without a part does not declare the concrete type', () {
+      // The $Order archetype is only the concrete Order when the library carries
+      // a part that holds it (zuraffa_codegen#2470); without a part it declares
+      // nothing a plain `Order` reference can resolve to.
+      final fs = InMemoryFileSystem()
+        ..seed('lib/order.dart', 'abstract class \$Order {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'order.dart')],
+      );
+      expect(
+        r.uriFor('Order'),
+        isNull,
+        reason: 'an archetype with no part declares no concrete Order',
+      );
+    });
   });
 
   group('TypeImportResolver uriFor generics/nullable', () {

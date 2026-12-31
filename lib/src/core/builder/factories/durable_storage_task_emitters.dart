@@ -35,8 +35,8 @@ await _append('task', 'upsert', record.taskId, record.toWire());''',
           '''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
-_noteTerminal(record);''',
-        ),
+noteTerminal(record);
+'''),
     ),
     Method(
       (m) => m
@@ -78,23 +78,23 @@ final row = _db.select(
 );
 if (row.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 return true;''',
           '''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
-_noteTerminal(updated);
-return true;''',
-        ),
+noteTerminal(updated);
+return true;
+'''),
     ),
     Method(
       (m) => m
@@ -115,14 +115,14 @@ final row = _db.select(
 );
 if (row.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('task', 'upsert', taskId, renewed.toWire());
 return true;''',
           '''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -172,7 +172,7 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);''',
         ..annotations.add(refer('override'))
         ..body = _split(
           backend,
-          // SQLite: the terminal set is the same three statuses _isTerminal
+          // SQLite: the terminal set is the same three statuses isTerminal
           // uses; ordered by taskId to match the map sort it replaces.
           r'''
 final rows = _db.select(
@@ -188,7 +188,7 @@ return List<ZfaTaskRecord>.unmodifiable(
 );''',
           '''
 final pending = _tasks.values
-    .where((t) => !_isTerminal(t.status))
+    .where((t) => !isTerminal(t.status))
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
 return List<ZfaTaskRecord>.unmodifiable(pending);''',
@@ -257,7 +257,7 @@ final row = _db.select(
 );
 if (row.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
 final parked = nextAttemptAtMillis != null;
 final recorded = existing.copyWith(
   attemptCount: attemptCount,
@@ -272,7 +272,7 @@ return true;''',
           '''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -306,16 +306,16 @@ final task = _db.select(
 );
 if (task.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
-final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
+if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
   return false;
 }
-final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
 return true;''',
@@ -332,7 +332,7 @@ return true;''',
           // SQLite: evict the oldest terminal tasks by updatedAtMillis (the
           // completion time the wire carries), each through the evict append
           // which also removes that task's checkpoint rows. The in-memory
-          // _terminalOrder list is gone; the database is the order.
+          // terminalOrder list is gone; the database is the order.
           r'''
 final total = _db.select(
   "SELECT COUNT(*) AS c FROM durable_tasks "
@@ -356,19 +356,27 @@ for (final taskId in doomed) {
 }''',
           '''
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-if (_terminalOrder.length <= keepCount) return;
-final evictCount = _terminalOrder.length - keepCount;
-final toEvict = _terminalOrder.sublist(0, evictCount);
-for (final taskId in toEvict) {
-  await _append('task', 'evict', taskId, const <String, Object?>{});
-  _tasks.remove(taskId);
-  // Match the checkpoint's task id, not a `\$taskId|` key prefix: a task id
-  // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
-  // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
-  _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
+if (terminalOrder.length <= keepCount) return;
+final evictCount = terminalOrder.length - keepCount;
+final toEvict = terminalOrder.sublist(0, evictCount);
+var evicted = 0;
+try {
+  for (final taskId in toEvict) {
+    await _append('task', 'evict', taskId, const <String, Object?>{});
+    _tasks.remove(taskId);
+    // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+    // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
+    // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
+    _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
+    evicted++;
+  }
+} finally {
+  // Trim only what was actually evicted. If `_append` throws mid-loop, earlier
+  // tasks are already gone from disk and memory; trimming the full count would
+  // leave ghost IDs in `terminalOrder` (#2168).
+  terminalOrder.removeRange(0, evicted);
 }
-_terminalOrder.removeRange(0, evictCount);''',
-        ),
+'''),
     ),
   ];
 
@@ -450,7 +458,7 @@ if (record is ZfaTaskRecord) {
   if (existing == null) {
     await _append('task', 'upsert', record.taskId, record.toWire());
     _tasks[record.taskId] = record;
-    _noteTerminal(record);
+    noteTerminal(record);
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
@@ -475,7 +483,7 @@ if (record is ZfaTaskRecord) {
   );
   await _append('task', 'upsert', record.taskId, acquired.toWire());
   _tasks[record.taskId] = acquired;
-  _noteTerminal(acquired);
+  noteTerminal(acquired);
   return true;
 }
 if (record is ZfaIdempotencyRecord) {
@@ -562,10 +570,13 @@ return true;''',
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
         ..body = _serializedSplit(
           backend,
-          r'''await _append('idem', 'upsert', record.requestId, record.toWire());''',
+          r'''
+final committed = record.copyWith(status: ZfaIdempotencyStatus.committed);
+await _append('idem', 'upsert', record.requestId, committed.toWire());''',
           '''
-await _append('idem', 'upsert', record.requestId, record.toWire());
-_idempotency[record.requestId] = record;''',
+final committed = record.copyWith(status: ZfaIdempotencyStatus.committed);
+await _append('idem', 'upsert', record.requestId, committed.toWire());
+_idempotency[record.requestId] = committed;''',
         ),
     ),
     Method(

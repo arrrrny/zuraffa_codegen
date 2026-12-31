@@ -87,23 +87,16 @@ Library _storeQueryBuilder() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_subscribe();
-'''),
+            body: Code('\nsuper.initState();\n_subscribe();\n'),
           ),
           _method(
             'didUpdateWidget',
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', widgetType)],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (!identical(oldWidget.adapter, widget.adapter) ||
-    !_sameWhere(oldWidget.where, widget.where)) {
-  _subscribe();
-}
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif (!identical(oldWidget.adapter, widget.adapter) ||\n    !_sameWhere(oldWidget.where, widget.where)) {\n  _subscribe();\n}\n',
+            ),
           ),
           _method(
             '_sameWhere',
@@ -112,15 +105,9 @@ if (!identical(oldWidget.adapter, widget.adapter) ||
               _param('a', _nullable(_zfa('ZorphyFilter', [tRef]))),
               _param('b', _nullable(_zfa('ZorphyFilter', [tRef]))),
             ],
-            body: Code('''
-if (identical(a, b)) {
-  return true;
-}
-if (a == null || b == null) {
-  return false;
-}
-return _wireEquals(a.toWire(), b.toWire());
-'''),
+            body: Code(
+              '\nif (identical(a, b)) {\n  return true;\n}\nif (a == null || b == null) {\n  return false;\n}\nreturn _wireEquals(a.toWire(), b.toWire());\n',
+            ),
           ),
           _method(
             '_wireEquals',
@@ -185,36 +172,17 @@ return a == b;
               _param('a', _nullable(refer('Object'))),
               _param('b', _nullable(refer('Object'))),
             ],
-            body: Code('''
-if (a is List<Object?> && b is List<Object?>) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var index = 0; index < a.length; index++) {
-    if (a[index] != b[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-if (a is Set<Object?> && b is Set<Object?>) {
-  if (a.length != b.length) {
-    return false;
-  }
-  return a.every(b.contains);
-}
-return a == b;
-'''),
+            body: Code(
+              '\nif (a is List<Object?> && b is List<Object?>) {\n  if (a.length != b.length) {\n    return false;\n  }\n  for (var index = 0; index < a.length; index++) {\n    if (a[index] != b[index]) {\n      return false;\n    }\n  }\n  return true;\n}\nif (a is Set<Object?> && b is Set<Object?>) {\n  if (a.length != b.length) {\n    return false;\n  }\n  return a.every(b.contains);\n}\nreturn a == b;\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-unawaited(_subscription?.cancel());
-_subscription = null;
-super.dispose();
-'''),
+            body: Code(
+              '\nunawaited(_subscription?.cancel());\n_subscription = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_setSlice',
@@ -227,29 +195,9 @@ super.dispose();
           _method(
             '_subscribe',
             returns: refer('void'),
-            body: Code('''
-unawaited(_subscription?.cancel());
-_slice = const AsyncSliceLoading();
-_subscription = widget.adapter.watch(where: widget.where).listen(
-  (entities) {
-    if (!mounted) {
-      return;
-    }
-    _setSlice(() {
-      _slice = AsyncSlice.ready(data: entities, isRefreshing: false);
-    });
-  },
-  onError: (Object error, StackTrace stack) {
-    if (!mounted) {
-      return;
-    }
-    _setSlice(() {
-      _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
-    });
-  },
-  onDone: () { if (!mounted || _slice is! AsyncSliceLoading<List<T>>) { return; } _setSlice(() { _slice = const AsyncSliceIdle(); }); },
-);
-'''),
+            body: Code(
+              '\nunawaited(_subscription?.cancel());\n_slice = const AsyncSliceLoading();\n_subscription = widget.adapter.watch(where: widget.where).listen(\n  (entities) {\n    if (!mounted) {\n      return;\n    }\n    _setSlice(() {\n      _slice = AsyncSlice.ready(data: entities, isRefreshing: false);\n    });\n  },\n  onError: (Object error, StackTrace stack) {\n    if (!mounted) {\n      return;\n    }\n    _setSlice(() {\n      _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n    });\n  },\n  onDone: () { if (!mounted || _slice is! AsyncSliceLoading<List<T>>) { return; } _setSlice(() { _slice = const AsyncSliceIdle(); }); },\n);\n',
+            ),
           ),
           _method(
             'build',
@@ -437,61 +385,17 @@ unawaited(_refresh());
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_timer?.cancel();
-_timer = null;
-_generation++;
-super.dispose();
-'''),
+            body: Code(
+              '\n_timer?.cancel();\n_timer = null;\n_generation++;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_refresh',
             returns: _type('Future', [refer('void')]),
             async: true,
-            body: Code('''
-final generation = _generation;
-if (_refreshingGeneration == generation) {
-  _queuedGeneration = generation;
-  return;
-}
-_refreshingGeneration = generation;
-_queuedGeneration = null;
-try {
-  final records = await widget.storage.listIncompleteTasks();
-  if (!mounted || generation != _generation) {
-    return;
-  }
-  final current = _slice;
-  if (current is AsyncSliceReady<ZfaTaskProgress> &&
-      _sameRecords(current.data.records, records)) {
-    return;
-  }
-  setState(() {
-    _slice = AsyncSlice.ready(
-      data: $progress(
-        records: records,
-        nowMillis: widget.clock.nowMillis,
-      ),
-      isRefreshing: false,
-    );
-  });
-} on Object catch (error, stack) {
-  if (!mounted || generation != _generation) {
-    return;
-  }
-  setState(() {
-    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
-  });
-} finally {
-  if (_refreshingGeneration == generation) {
-    _refreshingGeneration = null;
-    if (_queuedGeneration == generation && mounted) {
-      _queuedGeneration = null;
-      unawaited(_refresh());
-    }
-  }
-}
-'''),
+            body: Code(
+              '\nfinal generation = _generation;\nif (_refreshingGeneration == generation) {\n  _queuedGeneration = generation;\n  return;\n}\n_refreshingGeneration = generation;\n_queuedGeneration = null;\ntry {\n  final records = await widget.storage.listIncompleteTasks();\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  final current = _slice;\n  if (current is AsyncSliceReady<ZfaTaskProgress> &&\n      _sameRecords(current.data.records, records)) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.ready(\n      data: $progress(\n        records: records,\n        nowMillis: widget.clock.nowMillis,\n      ),\n      isRefreshing: false,\n    );\n  });\n} on Object catch (error, stack) {\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n  });\n} finally {\n  if (_refreshingGeneration == generation) {\n    _refreshingGeneration = null;\n    if (_queuedGeneration == generation && mounted) {\n      _queuedGeneration = null;\n      unawaited(_refresh());\n    }\n  }\n}\n',
+            ),
           ),
           _method(
             '_sameRecords',
@@ -501,20 +405,9 @@ try {
               _param('a', _type('List', [refer('T')])),
               _param('b', _type('List', [refer('T')])),
             ],
-            body: Code('''
-if (identical(a, b)) {
-  return true;
-}
-if (a.length != b.length) {
-  return false;
-}
-for (var index = 0; index < a.length; index++) {
-  if (a[index] != b[index]) {
-    return false;
-  }
-}
-return true;
-'''),
+            body: Code(
+              '\nif (identical(a, b)) {\n  return true;\n}\nif (a.length != b.length) {\n  return false;\n}\nfor (var index = 0; index < a.length; index++) {\n  if (a[index] != b[index]) {\n    return false;\n  }\n}\nreturn true;\n',
+            ),
           ),
           _method(
             'build',

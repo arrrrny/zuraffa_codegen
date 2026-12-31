@@ -207,7 +207,7 @@ await _append('wal', 'upsert', recordId, committed.toWire());
         ..body = _serializedSplit(
           backend,
           // SQLite: the outbox row is the store (`delivered` column); the key
-          // index `_entryIdByKey` is updated, no `_outbox`/`_delivered` maps.
+          // index `entryIdByKey` is updated, no `_outbox`/`_delivered` maps.
           // Read the previous row BEFORE the upsert (the upsert overwrites it)
           // so its key can be dropped.
           '''
@@ -219,20 +219,20 @@ if (previousRow.isNotEmpty) {
   final previous = ZfaOutboxEntry.fromWire(
     _decodeWire(previousRow.first['wire']! as String),
   ).getOrThrow();
-  _dropOutboxKey(previous);
+  dropOutboxKey(previous);
 }
 await _append('out', 'upsert', entry.entryId, entry.toWire());
-_indexOutboxEntry(entry);''',
+indexOutboxEntry(entry);''',
           '''
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
-  _dropOutboxKey(previous);
+  dropOutboxKey(previous);
 }
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
-_indexOutboxEntry(entry);''',
-        ),
+indexOutboxEntry(entry);
+'''),
     ),
     Method(
       (m) => m
@@ -249,7 +249,7 @@ _indexOutboxEntry(entry);''',
           // SQLite: resolve the id from the key index, then read the row.
           '''
 final entryId =
-    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
 if (entryId == null) return null;
 final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
@@ -259,7 +259,7 @@ if (row.isEmpty) return null;
 return ZfaOutboxEntry.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           '''
 final entryId =
-    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
 if (entryId == null) return null;
 return _outbox[entryId];''',
         ),
@@ -370,14 +370,14 @@ final entry = ZfaOutboxEntry.fromWire(
   _decodeWire(row.first['wire']! as String),
 ).getOrThrow();
 await _append('out', 'deliver', entryId, const <String, Object?>{});
-_dropOutboxKey(entry);''',
+dropOutboxKey(entry);''',
           '''
 final entry = _outbox[entryId];
 if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
-_dropOutboxKey(entry);''',
-        ),
+dropOutboxKey(entry);
+'''),
     ),
     Method(
       (m) => m

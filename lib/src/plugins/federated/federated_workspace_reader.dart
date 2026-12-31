@@ -43,8 +43,12 @@ final class FederatedWorkspaceReader {
       for (final platform in FederatedPlatform.values)
         if (members.containsKey('${pluginName}_${platform.wireName}')) platform,
     ];
+    final description = appPubspec?['description'] is String
+        ? appPubspec!['description'] as String
+        : null;
     return FederatedPluginSpec(
       name: pluginName,
+      org: _org(members, pluginName) ?? 'com.example',
       platforms: platforms,
       flutter: dependencies is YamlMap && dependencies.containsKey('flutter'),
       version:
@@ -53,13 +57,31 @@ final class FederatedWorkspaceReader {
           dependencies is YamlMap && dependencies['zuraffa_core'] is String
           ? dependencies['zuraffa_core'] as String
           : FederatedPluginSpec.defaultCoreVersion,
+      description: description,
     );
+  }
+
+  /// The organization recorded in the Android application id of the Android
+  /// implementation, or null when the workspace has none to recover it from.
+  String? _org(Map<String, String> members, String pluginName) {
+    final android = members['${pluginName}_android'];
+    if (android == null) return null;
+    final packageId = _pubspec(
+      p.join(android, 'pubspec.yaml'),
+    )?['flutter']?['plugin']?['platforms']?['android']?['package'];
+    if (packageId is! String) return null;
+    final suffix = '.$pluginName';
+    return packageId.endsWith(suffix)
+        ? packageId.substring(0, packageId.length - suffix.length)
+        : null;
   }
 
   Map<String, String> _members(String root) {
     final rootPubspec = _pubspec(p.join(root, 'pubspec.yaml'));
-    final workspace = rootPubspec?['workspace'];
     final members = <String, String>{};
+    final rootName = rootPubspec?['name'];
+    if (rootName is String) members[rootName] = root;
+    final workspace = rootPubspec?['workspace'];
     if (workspace is YamlList) {
       for (final entry in workspace) {
         if (entry is! String) continue;

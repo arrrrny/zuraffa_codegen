@@ -169,14 +169,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'List<ZfaE2eNode>',
         required: [_positional('element', 'Element')],
         docs: ['/// Every contract-keyed node under [element], depth first.'],
-        body: r'''
-    final own = _nodeFor(element);
-    if (own != null) return <ZfaE2eNode>[own];
-    final found = <ZfaE2eNode>[];
-    element.visitChildren((child) {
-      found.addAll(_collect(child));
-    });
-    return found;''',
+        body: '\n    final own = _nodeFor(element);\n    if (own != null) return <ZfaE2eNode>[own];\n    final found = <ZfaE2eNode>[];\n    element.visitChildren((child) {\n      found.addAll(_collect(child));\n    });\n    return found;',
       ),
       _method(
         '_normalizeContractId',
@@ -192,32 +185,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         '_nodeFor',
         returns: 'ZfaE2eNode?',
         required: [_positional('element', 'Element')],
-        body: r'''
-    final key = element.widget.key;
-    if (key is! ValueKey<String>) return null;
-    final contractId = _normalizeContractId(key.value);
-    if (contractId == null) return null;
-    final children = <ZfaE2eNode>[];
-    element.visitChildren((child) {
-      children.addAll(_collect(child));
-    });
-    final renderObject = element.renderObject;
-    final bounds = renderObject is RenderBox && renderObject.attached && renderObject.hasSize
-        ? ZfaE2eRect(
-            left: renderObject.localToGlobal(Offset.zero).dx,
-            top: renderObject.localToGlobal(Offset.zero).dy,
-            width: renderObject.size.width,
-            height: renderObject.size.height,
-          )
-        : null;
-    return ZfaE2eNode(
-      contractId: contractId,
-      text: _textUnder(element),
-      enabled: _enabled(element),
-      visible: bounds != null && bounds.width > 0 && bounds.height > 0,
-      bounds: bounds,
-      children: children,
-    );''',
+        body: '\n    final key = element.widget.key;\n    if (key is! ValueKey<String>) return null;\n    final contractId = _normalizeContractId(key.value);\n    if (contractId == null) return null;\n    final children = <ZfaE2eNode>[];\n    element.visitChildren((child) {\n      children.addAll(_collect(child));\n    });\n    final renderObject = element.renderObject;\n    final bounds = renderObject is RenderBox && renderObject.attached && renderObject.hasSize\n        ? ZfaE2eRect(\n            left: renderObject.localToGlobal(Offset.zero).dx,\n            top: renderObject.localToGlobal(Offset.zero).dy,\n            width: renderObject.size.width,\n            height: renderObject.size.height,\n          )\n        : null;\n    return ZfaE2eNode(\n      contractId: contractId,\n      text: _textUnder(element),\n      enabled: _enabled(element),\n      visible: bounds != null && bounds.width > 0 && bounds.height > 0,\n      bounds: bounds,\n      children: children,\n    );',
       ),
       _method(
         '_textUnder',
@@ -255,15 +223,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         '_enabled',
         returns: 'bool',
         required: [_positional('element', 'Element')],
-        body: r'''
-    var enabled = true;
-    element.visitAncestorElements((ancestor) {
-      final widget = ancestor.widget;
-      if (widget is AbsorbPointer && widget.absorbing) enabled = false;
-      if (widget is IgnorePointer && widget.ignoring) enabled = false;
-      return enabled;
-    });
-    return enabled;''',
+        body: '\n    var enabled = true;\n    element.visitAncestorElements((ancestor) {\n      final widget = ancestor.widget;\n      if (widget is AbsorbPointer && widget.absorbing) enabled = false;\n      if (widget is IgnorePointer && widget.ignoring) enabled = false;\n      return enabled;\n    });\n    return enabled;',
       ),
       _method(
         'diff',
@@ -271,10 +231,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<ZfaE2eTreeDiff>',
         annotations: ['override'],
         optional: [_named('before', 'ZfaE2eNode?')],
-        body: r'''
-    final previous = before ?? _lastTree;
-    final current = await tree();
-    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);''',
+        body: '\n    final previous = before ?? _lastTree;\n    final current = await tree();\n    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);',
       ),
       _method(
         'waitFor',
@@ -301,9 +258,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<String?>',
         annotations: ['override'],
         required: [_positional('contractId', 'String')],
-        body: r'''
-    await _tester.pump();
-    return _textUnder(_element(contractId));''',
+        body: '\n    await _tester.pump();\n    return _textUnder(_element(contractId));',
       ),
       _method(
         'tap',
@@ -311,11 +266,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<void>',
         annotations: ['override'],
         required: [_positional('contractId', 'String')],
-        body: r'''
-    final finder = _finder(contractId);
-    await _ensureVisible(contractId);
-    await _tester.tap(finder);
-    await _tester.pump();''',
+        body: '\n    final finder = _finder(contractId);\n    await _ensureVisible(contractId);\n    await _tester.tap(finder);\n    await _tester.pump();',
       ),
       _method(
         'enterText',
@@ -326,14 +277,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
           _positional('contractId', 'String'),
           _positional('text', 'String'),
         ],
-        body: r'''
-    await _tester.pump();
-    final editable = find.descendant(
-      of: _finder(contractId),
-      matching: find.byType(EditableText),
-    );
-    await _tester.enterText(editable, text);
-    await _tester.pump();''',
+        body: '\n    await _tester.pump();\n    final editable = find.descendant(\n      of: _finder(contractId),\n      matching: find.byType(EditableText),\n    );\n    await _tester.enterText(editable, text);\n    await _tester.pump();',
       ),
       _method(
         'toggle',

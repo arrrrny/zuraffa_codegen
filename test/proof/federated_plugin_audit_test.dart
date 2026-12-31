@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
@@ -858,4 +860,67 @@ void main() {
       },
     );
   });
+
+  group('issue #2309 — platform contract names are cached per module pass', () {
+    test('_platformContractNames is computed once in _auditModule, not per module', () {
+      // Regression: the old `_ownsPlatform` called `_platformContractNames`
+      // per module, re-reading every file under `platform_interface/lib/`
+      // (O(M x P) disk reads). The fix computes the set once in `_auditModule`
+      // and hands it to the per-module ownership check, so one workspace audit
+      // scans it at most once. Read counts are not observable through the
+      // public API (there is deliberately no IO seam), so the call structure
+      // is pinned: one computation in `_auditModule`, none in `_ownsPlatform`.
+      final unit = parseString(
+        content: File('lib/src/proof/federated_plugin_audit.dart')
+            .readAsStringSync(),
+      ).unit;
+      final auditModule = _methodBody(unit, '_auditModule');
+      final ownsPlatform = _methodBody(unit, '_ownsPlatform');
+      expect(auditModule, isNotNull, reason: '_auditModule must exist');
+      expect(ownsPlatform, isNotNull, reason: '_ownsPlatform must exist');
+      expect(
+        _invocations(auditModule!, '_platformContractNames'),
+        1,
+        reason:
+            '_auditModule must compute the contract names exactly once, '
+            'before the module loop (the old code scanned per module via '
+            '_ownsPlatform)',
+      );
+      expect(
+        _invocations(ownsPlatform!, '_platformContractNames'),
+        0,
+        reason:
+            '_ownsPlatform must use the cached names instead of scanning '
+            'the platform interface per module',
+      );
+    });
+  });
+}
+
+/// The body of the class method named [name], or null.
+AstNode? _methodBody(CompilationUnit unit, String name) {
+  for (final member in unit.declarations) {
+    if (member case final ClassDeclaration c) {
+      for (final m in c.body.members) {
+        if (m case final MethodDeclaration method) {
+          if (method.name.lexeme == name) return method.body;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// How many times [name] is invoked within [body].
+int _invocations(AstNode body, String name) {
+  var count = 0;
+  void walk(AstNode node) {
+    if (node is MethodInvocation && node.methodName.name == name) count++;
+    for (final child in node.childEntities.whereType<AstNode>()) {
+      walk(child);
+    }
+  }
+
+  walk(body);
+  return count;
 }

@@ -35,6 +35,7 @@ library;
 
 import 'package:zuraffa_codegen/src/self_host/sync_coordinator_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_graphql_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_in_memory_emitters.dart';
@@ -44,7 +45,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The deterministic Layer 3 sync-axis factory (issue #379).
-final class SyncFactory {
+final class SyncFactory implements SyncFactoryTarget {
   /// Creates a sync factory.
   const SyncFactory();
 

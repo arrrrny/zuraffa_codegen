@@ -76,10 +76,9 @@ Library _reactionListener() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_effect = ZfaEffect(this, _onIntent);
-'''),
+            body: Code(
+              '\nsuper.initState();\n_effect = ZfaEffect(this, _onIntent);\n',
+            ),
           ),
           _method(
             'didUpdateWidget',
@@ -112,11 +111,9 @@ _effect = ZfaEffect(this, _onIntent);
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_effect?.dispose();\n_effect = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_runIntent',
@@ -152,18 +149,9 @@ try {
           _method(
             '_onIntent',
             returns: refer('void'),
-            body: Code('''
-final intent = widget.intents.value;
-if (intent == _lastIntent) {
-  return;
-}
-_lastIntent = intent;
-if (intent == null) {
-  return;
-}
-final runContext = widget.context ?? CleanView.of(context);
-unawaited(_runIntent(intent, runContext));
-'''),
+            body: Code(
+              '\nfinal intent = widget.intents.value;\nif (intent == _lastIntent) {\n  return;\n}\n_lastIntent = intent;\nif (intent == null) {\n  return;\n}\nfinal runContext = widget.context ?? CleanView.of(context);\nunawaited(_runIntent(intent, runContext));\n',
+            ),
           ),
           _method(
             'build',

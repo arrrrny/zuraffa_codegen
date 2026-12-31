@@ -225,6 +225,12 @@ class TypeImportResolver {
     );
     final names = _declarations[path] ??= _topLevelNames(unit);
     if (names.contains(name)) return true;
+    // A generated entity is a zorphy archetype: the library declares
+    // `abstract class $Order` and a part that holds the concrete `Order`, which
+    // `build_runner` emits after this step. During `zfa make` the part is not
+    // generated yet, but the library that owns the archetype is where the
+    // concrete type lives, so it declares it (zuraffa_codegen#2470).
+    if (names.contains('\$$name') && _hasPart(unit)) return true;
     for (final directive in unit.directives) {
       final uri = switch (directive) {
         ExportDirective() => directive.uri.stringValue,
@@ -264,6 +270,11 @@ class TypeImportResolver {
     }
     return !hidden.contains(name) && (shown.isEmpty || shown.contains(name));
   }
+
+  /// Whether [unit] has a part directive, i.e. its declarations are completed
+  /// by a generated part file.
+  static bool _hasPart(CompilationUnit unit) =>
+      unit.directives.any((directive) => directive is PartDirective);
 
   /// The names of every top-level type declaration in [unit].
   static Set<String> _topLevelNames(CompilationUnit unit) {

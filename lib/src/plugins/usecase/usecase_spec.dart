@@ -180,6 +180,27 @@ class UseCaseSpec {
       if (durable && phases.isEmpty)
         '"$name" is durable but declares no phases',
       ..._pathProblems(),
+      // Issue 2211 validation hardening: reject the inputs that would otherwise
+      // slip through to a raw RangeError or emit a concrete *DataSource/*Provider
+      // dependency, which ZFA005 forbids (a use case depends on the
+      // *Repository/*Service interface, never the concrete side).
+      if (name.trim().isEmpty) 'a use case must have a non-empty name',
+      for (final dependency in dependencies)
+        if (dependency.trim().isEmpty) '"$name" has an empty dependency entry',
+      for (final dependency in dependencies)
+        if (dependency.endsWith('DataSource'))
+          '"$name" depends on "$dependency", a *DataSource; depend on the '
+              '*Repository interface instead (ZFA005)',
+      for (final dependency in dependencies)
+        if (dependency.endsWith('Provider'))
+          '"$name" depends on "$dependency", a *Provider; depend on the '
+              '*Service interface instead (ZFA005)',
+      // Issue 2211: a durable spec's shell fields are refused, not silently
+      // dropped — the durable factory (out of scope) does not accept a shell,
+      // so the fields cannot be threaded; imports/parts still merge.
+      if (durable && shell?.fields.isNotEmpty == true)
+        '"$name" declares "shell.fields" on a durable use case: the durable '
+            'emitter does not apply shell fields',
     ];
     if (!durable && phases.isNotEmpty) {
       if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {

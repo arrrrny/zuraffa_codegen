@@ -1,0 +1,101 @@
+fragment UrlEndpoint on UrlEndpoint {
+  id
+  name
+  urlPattern
+  pathPatterns
+  version
+  channel
+  priority
+  patternType
+  spaceEncoding
+  parameterMappings
+  additionalParams
+  queryFormat
+  maxQueryLength
+  isParsedOnClient
+  requiresHtml
+  pageType
+  useSparkUrlForParsing
+  forceRefresh
+  clientType
+  userAgent
+  globalSlots
+  body
+  headers
+  cookies
+  requestType
+  responseType
+  timeout
+  payloadType
+  urlCleaner {
+    cleanerName
+    whitelistParams
+    blacklistParams
+    appendParams
+  }
+  countryCode
+  channelSlug
+  channels {
+    id
+    code
+  }
+  parsers {
+    id
+    type
+    parents
+    selectors
+    cleanerName
+    multiple
+    isPrivate
+    unwrapOutput
+    hideFields
+    parserOptions
+    transformationOptions
+    filteringOptions
+    isRequired
+    range {
+      start
+      end
+      limit
+    }
+    cleaningOptions {
+      type
+      divideBy
+      multiplyBy
+      rejectZero
+      rejectPrefix
+      rejectContains
+      mapKeyValue
+      extractFields
+      mapKeyField
+      mapValueField
+      matchUrlParam
+      multiple
+      nth
+      cleanerName
+    }
+  }
+  template {
+    id
+    type
+    ... on ProductUrlTemplate {
+      skuRegex
+      slugRegex
+      productIdRegex
+      identifierRegex
+      categorySlugRegex
+    }
+    channelConfig {
+      id
+      website
+      displayName
+    }
+  }
+  createdAt
+  updatedAt
+}
+mutation UpdateUrlEndpoint($id: ID!, $input: UpdateUrlEndpointInput!) {
+  updateUrlEndpoint(id: $id, input: $input) {
+    ...UrlEndpoint
+  }
+}

@@ -362,6 +362,55 @@ testWidgets(
     expect(controller.dispatched.single, isA<_MyIntent>());
   },
 );
+  testWidgets(
+    'ZfaIntentShortcuts autofocus defaults to false and honours autofocus: true',
+    (tester) async {
+      Widget wrap({bool? autofocus}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: ControlledWidget.value(
+          controller: _StubController(),
+          builder: (context, c) => autofocus == null
+              ? ZfaIntentShortcuts<_StubController>(
+                  bindings: const <ShortcutActivator, ZorphyIntentBase Function()>{},
+                  child: const Text('target'),
+                )
+              : ZfaIntentShortcuts<_StubController>(
+                  bindings: const <ShortcutActivator, ZorphyIntentBase Function()>{},
+                  child: const Text('target'),
+                  autofocus: true,
+                ),
+        ),
+      );
+
+      await tester.pumpWidget(wrap());
+      expect(
+        tester
+            .widget<Focus>(find
+                .ancestor(
+                  of: find.text('target'),
+                  matching: find.byType(Focus),
+                )
+                .first)
+            .autofocus,
+        isFalse,
+        reason: 'autofocus must default to false',
+      );
+
+      await tester.pumpWidget(wrap(autofocus: true));
+      expect(
+        tester
+            .widget<Focus>(find
+                .ancestor(
+                  of: find.text('target'),
+                  matching: find.byType(Focus),
+                )
+                .first)
+            .autofocus,
+        isTrue,
+        reason: 'autofocus: true must focus',
+      );
+    },
+  );
 ''',
   'ZfaPlatformMenuBar' =>
     '''
@@ -390,6 +439,40 @@ testWidgets(
     expect(find.byType(PlatformMenuBar), findsOneWidget);
   },
 );
+  testWidgets(
+    'ZfaPlatformMenuBar renders a leaf entry as a bare top-level item, '
+    'not a same-label submenu',
+    (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ZfaPlatformMenuBar(
+            entries: [
+              ZfaMenuEntry(label: 'File', items: [
+                ZfaMenuEntry(label: 'Open', onSelected: () {}),
+              ]),
+              ZfaMenuEntry(label: 'Edit', onSelected: () {}),
+            ],
+            child: const Text('content'),
+          ),
+        ),
+      );
+      final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
+      expect(bar.menus, hasLength(2));
+      // A leaf must be a bare top-level item — not a PlatformMenu wrapping a
+      // same-label child (the #189 redundant submenu).
+      final leaf = bar.menus[1];
+      expect(leaf, isA<PlatformMenuItem>());
+      expect(leaf, isNot(isA<PlatformMenu>()));
+      expect(leaf.label, 'Edit');
+      // A submenu entry stays a PlatformMenu carrying its items.
+      final file = bar.menus[0];
+      expect(file, isA<PlatformMenu>());
+      expect(file.label, 'File');
+      expect((file as PlatformMenu).menus, hasLength(1));
+      expect((file as PlatformMenu).menus.single.label, 'Open');
+    },
+  );
 ''',
   _ => null,
 };
