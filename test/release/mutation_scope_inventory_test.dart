@@ -171,7 +171,13 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
-const int mutationBacklogBudget = 70;
+/// Then to 71 by the public GraphQL barrel (issue #2116):
+/// `lib/graphql.dart` is a pure re-export barrel — five `export` directives
+/// and no logic, so no suite can grade a mutant of it (the same weight-0
+/// precedent as `lib/src/cli/zfa_cli.dart`). It must be recorded exempt or the
+/// inventory gate flags it undecided; entry count 70 -> 71, the same kind of
+/// bookkeeping entry as #1160/#1440, reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 71;
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

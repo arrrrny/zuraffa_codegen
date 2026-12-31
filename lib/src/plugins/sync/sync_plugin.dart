@@ -46,6 +46,7 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
         generatedFile(
           path: 'lib/src/sync/${entity.snakeName}_sync_adapter.dart',
           spec: _syncAdapter(entity),
+          coreVersion: context.lockedCoreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
