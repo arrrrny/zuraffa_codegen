@@ -91,10 +91,12 @@ const String emittedFlutterConstraint = '>=3.50.0';
 
 /// The hosted Layer 3 line this generator was verified against.
 ///
-/// An emitted app pins `zuraffa` and `zuraffa_core` to this line, never to
-/// [packageVersion]: a release commit bumps the package version *before* that
-/// version is hosted, so a self-pin makes `dart pub get` fail inside every gate
-/// that builds an emitted app (issue #405).
+/// An emitted app pins `zuraffa` to this line and `zuraffa_core` to
+/// [packageZuraffaCoreConstraint] (the pubspec-mirrored kernel floor, equal
+/// to this line only while the facade is unheld), never to [packageVersion]:
+/// a release commit bumps the package version *before* that version is hosted,
+/// so a self-pin makes `dart pub get` fail inside every gate that builds an
+/// emitted app (issue #405).
 ///
 /// Update it in the release commit only AFTER the line is hosted.
 /// `test/release/layer_line_test.dart` pins it to the `zuraffa` /
