@@ -11,6 +11,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
@@ -253,7 +254,25 @@ class TypeImportResolver {
   static final RegExp _simpleName = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
   /// The one import URI declaring [type], or null when none does.
-  String? uriFor(String type) => _uriFor(type, 'type');
+  ///
+  /// A simple or prefixed name resolves as before — including refusing a type
+  /// only an import prefix reaches — and a type the annotated library declares
+  /// itself resolves to that library before any import is consulted. A generic
+  /// or nullable type (`List<Order>`, `Receipt?`) decomposes to its named
+  /// types and resolves the first that is declared locally or imported
+  /// (issue #2213).
+  String? uriFor(String type) {
+    if (!type.contains('<') && !type.contains('?')) {
+      if (_declares(origin, type, <String>{}, 0)) return p.basename(origin);
+      return _uriFor(type, 'type');
+    }
+    for (final name in UseCasePatterns.namedTypesIn(type)) {
+      if (_declares(origin, name, <String>{}, 0)) return p.basename(origin);
+      final uri = _uriFor(name, 'type');
+      if (uri != null) return uri;
+    }
+    return null;
+  }
 
   /// The URI declaring the top-level function [name] the annotated library
   /// can call: its own library when it declares [name], else the one import

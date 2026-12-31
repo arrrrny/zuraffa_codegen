@@ -44,6 +44,7 @@ final class DurableFanOut {
   /// Creates a fan-out descriptor.
   const DurableFanOut({
     required this.childMapMethod,
+    this.childMapWrapper,
     required this.childInputType,
     required this.childOutputType,
     this.concurrency = 1,
@@ -52,6 +53,11 @@ final class DurableFanOut {
 
   /// The task method returning `Map<String, ZfaTask<ChildInput, ChildOutput>>`.
   final String childMapMethod;
+
+  /// The same-library wrapper generated for [childMapMethod] when it is
+  /// private, so the generated use case can call it; null when the child map
+  /// is public and called directly on the instance (issue #2213).
+  final String? childMapWrapper;
 
   /// The child task's input type.
   final String childInputType;

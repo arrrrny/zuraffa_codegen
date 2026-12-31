@@ -2778,4 +2778,306 @@ class Wrapped {
       );
     });
   });
+
+  group('issue #2213 durable phase type resolution', () {
+    // D1: a generic/nullable phase type must import the library declaring its
+    // argument, not fall back to the annotated library.
+    InMemoryFileSystem d1Tree() => InMemoryFileSystem()
+      ..seed(
+        '.dart_tool/package_config.json',
+        jsonEncode(<String, Object?>{
+          'configVersion': 2,
+          'packages': <Object?>[
+            <String, Object?>{
+              'name': 'app',
+              'rootUri': '../',
+              'packageUri': 'lib/',
+            },
+            <String, Object?>{
+              'name': 'dws_contract',
+              'rootUri': '../dws_contract',
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      )
+      ..seed('dws_contract/lib/dws_contract.dart', "export 'src/orders.dart';")
+      ..seed(
+        'dws_contract/lib/src/orders.dart',
+        'class Order { const Order(this.v); final String v; }\n'
+            'class Receipt { const Receipt(this.v); final String v; }',
+      );
+
+    test('resolves generic child types to the foreign library', () {
+      const source = '''
+import 'package:dws_contract/dws_contract.dart';
+
+class FanIn { const FanIn(this.v); final String v; }
+
+@ZfaDurableTask(name: 'OrderFlow', identity: [#id])
+class OrderFlow {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<FanIn, AppFailure>> fanOut(
+    FanIn input,
+    Map<String, List<Receipt>> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<List<Order>, List<Receipt>>> childTasks(FanIn input) =>
+      throw UnimplementedError();
+}
+''';
+      final emitted = emit(
+        source,
+        origin: 'lib/tasks/order_flow.dart',
+        emitter: DurableDdaPlugin(
+          fileSystem: d1Tree()..seed('lib/tasks/order_flow.dart', source),
+        ),
+      );
+      // The generic child types List<Order>/List<Receipt> must resolve to the
+      // foreign library (issue #2213: uriFor used to reject the generic
+      // wrapper and fall back to the annotated library).
+      expect(
+        emitted,
+        contains("import 'package:dws_contract/dws_contract.dart';"),
+      );
+    });
+
+    // D2: a private child-map method must get a companion wrapper and the
+    // generated fan-out must call that wrapper, not the raw private name.
+    test('companionOperations wraps a private child-map method', () {
+      const source = '''
+@ZfaDurableTask(name: 'PrivChild', identity: [#id])
+class PrivChild {
+  @ZfaPhase(name: 'fanOut', children: [#_childTasks])
+  Future<Result<String, AppFailure>> fanOut(
+    String input,
+    Map<String, String> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<String, String>> _childTasks(String input) =>
+      throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, isNotEmpty);
+      expect(ops.single.content, contains('zfaPrivChild_childTasks'));
+      expect(ops.single.content, contains('instance._childTasks'));
+    });
+
+    test('generated fan-out calls the private child-map wrapper, not the raw method', () {
+      const source = '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+@ZfaDurableTask(name: 'PrivChild', identity: [#id])
+class PrivChild {
+  @ZfaPhase(name: 'fanOut', children: [#_childTasks])
+  Future<Result<Out, AppFailure>> fanOut(
+    In input,
+    Map<String, Out> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<In, Out>> _childTasks(In input) => throw UnimplementedError();
+}
+''';
+      final emitted = emit(source, origin: 'lib/task.dart');
+      expect(emitted, contains('zfaPrivChild_childTasks('));
+      expect(emitted, isNot(contains('instance._childTasks(stepInput)')));
+    });
+
+    // D3: static and named/optional parameters on the directly-called
+    // (public) phase/compensate/child methods emit uncompilable calls; refuse.
+    String durable(String body) =>
+        '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+$body
+''';
+
+    test('refuses a static phase method', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'StaticPhase', identity: [#id])
+class StaticPhase {
+  @ZfaPhase(name: 'run')
+  static Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('static'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a static child-map method', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'StaticChild', identity: [#id])
+class StaticChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  static Map<String, ZfaTask<In, Out>> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('static'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a public child-map method with a named parameter', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'ChildNamed', identity: [#id])
+class ChildNamed {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<String, ZfaTask<In, Out>> childTasks(In input, {required int depth}) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('named'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a public compensate method with a named parameter', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'NamedComp', identity: [#id])
+class NamedComp {
+  @ZfaPhase(name: 'run', compensate: #undo)
+  Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Future<void> undo(Out committed, ZfaPhaseRuntime runtime, {required String reason}) async => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('named'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'refuses a public phase method with a named parameter (clean message)',
+      () {
+        expect(
+          () => emit(
+            durable('''
+@ZfaDurableTask(name: 'NamedPhase', identity: [#id])
+class NamedPhase {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime, {required String mode}) async => throw UnimplementedError();
+}
+'''),
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('named'),
+            ),
+          ),
+        );
+      },
+    );
+
+    // D4a: a malformed child map must fail closed with ZfaMisuseError, not a
+    // raw StateError from the naive type slicing.
+    test('refuses a child map that is not Map<String, ZfaTask<..>> instead of '
+        'a raw StateError', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'KeyChild', identity: [#id])
+class KeyChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<ZfaTask<In, Out>, String> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('accepts a child map with nested generics in the arguments', () {
+      final emitted = emit(
+        durable('''
+@ZfaDurableTask(name: 'NestedChild', identity: [#id])
+class NestedChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<String, ZfaTask<List<In>, Out>> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+      );
+      expect(emitted, contains('List<In>'));
+    });
+
+    // D4b: the committed map's key must be String.
+    test('refuses a committed map whose key is not String', () {
+      const source = '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+class Committed { const Committed(this.v); final String v; }
+@ZfaDurableTask(name: 'BadKeyCommitted', identity: [#id])
+class BadKeyCommitted {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(
+    In input,
+    Map<Committed, Out> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+  Map<String, ZfaTask<In, Out>> childTasks(In input) => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      expect(
+        () => emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(
+            fileSystem: fs..seed('lib/task.dart', source),
+          ),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('committed'),
+          ),
+        ),
+      );
+    });
+  });
 }

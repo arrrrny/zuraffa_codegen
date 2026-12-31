@@ -19,6 +19,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
     }
     final inputType = method.parameters.first.type;
     final outputType = _resultValueType(method.returnType, phase: name);
+    _refuseUncallableMethod(method, 'durable phase', name);
 
     final compensate = _symbol(annotation.arguments['compensate']);
     if (compensate != null && node.method(compensate.name) == null) {
@@ -41,6 +42,20 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         fixHint:
             'declare ${compensatePending.name}(pendingInput, runtime) on '
             '${node.name}, or drop `compensatePending:`',
+      );
+    }
+    if (compensate != null) {
+      _refuseUncallableMethod(
+        node.method(compensate.name)!,
+        'durable compensate',
+        name,
+      );
+    }
+    if (compensatePending != null) {
+      _refuseUncallableMethod(
+        node.method(compensatePending.name)!,
+        'durable compensate pending',
+        name,
       );
     }
 
@@ -72,6 +87,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
               '${children.single.name}(phaseInput) on ${node.name}',
         );
       }
+      _refuseUncallableMethod(childMethod, 'durable child map', name);
       final childTypes = _childTypes(childMethod.returnType);
       final expectedParameters = partialFailures ? 4 : 3;
       if (method.parameters.length != expectedParameters) {
@@ -101,6 +117,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
               typeArguments(committedMapType, mapOpen + 'Map'.length),
             );
       if (committedArgs.length != 2 ||
+          committedArgs.first.trim() != 'String' ||
           committedArgs.last.trim() != childTypes.output) {
         throw ZfaMisuseError(
           'fan-out phase "$name" takes "${method.parameters[1].type}" as its '
@@ -139,6 +156,10 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       }
       fanOut = DurableFanOut(
         childMapMethod: childMethod.name,
+        childMapWrapper: DurableDdaPlugin._wrapperName(
+          node.name,
+          childMethod.name,
+        ),
         childInputType: childTypes.input,
         childOutputType: childTypes.output,
         concurrency: concurrency,
@@ -226,6 +247,45 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
     );
   }
 
+  /// Refuses a phase / compensate / child-map method the generated code cannot
+  /// call: a static method (there is no instance to dispatch through) or a
+  /// PUBLIC method with named/optional parameters (the generated call passes
+  /// them positionally and, with no wrapper, cannot mirror the signature).
+  /// A private method gets a same-library wrapper that mirrors the signature,
+  /// so it is allowed (issue #2213).
+  void _refuseUncallableMethod(
+    DecoratorMethod method,
+    String role,
+    String owner,
+  ) {
+    if (method.isStatic) {
+      throw ZfaMisuseError(
+        '$role "$owner" declares the static method "#${method.name}", which '
+        'the generated use case cannot call (a static method has no instance '
+        'to dispatch through)',
+        fixHint:
+            'make #${method.name} an instance method, or drop the phase / '
+            'compensate / children reference to it',
+      );
+    }
+    final untraditional = method.parameters.where(
+      (parameter) => parameter.isNamed || parameter.isOptional,
+    );
+    if (untraditional.isNotEmpty && !method.name.startsWith('_')) {
+      throw ZfaMisuseError(
+        '$role "$owner" declares the public method "#${method.name}" with '
+        'named/optional parameter(s) '
+        '${untraditional.map((parameter) => parameter.name).join(', ')}, '
+        'which the generated call passes positionally and cannot mirror '
+        'without a wrapper',
+        fixHint:
+            'declare only positional parameters (the chain input and the '
+            'runtime, or the committed/failed maps and the runtime), or make '
+            'the method private so a wrapper mirrors its signature',
+      );
+    }
+  }
+
   /// The import URI of every type the emitted use case names.
   ///
   /// The annotated library is the default because the generated file is
@@ -234,6 +294,12 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
   /// phase input declared in a sibling file or a foreign package imports
   /// exactly the library the source imported. An explicit [typeImports]
   /// override always wins.
+  ///
+  /// A generic or nullable phase type (`List<Order>`, `Receipt?`) decomposes
+  /// to its named types: the generated code resolves an import per simple
+  /// name (`typeReference` recurses into type arguments), so the full string
+  /// and every type it decomposes to must be registered, or the argument types
+  /// would be emitted without their import (issue #2213).
   Map<String, String> _typeImportsFor(DecoratorAST node, DeclaredTask task) {
     final origin = node.origin;
     if (origin == null) return typeImports;
@@ -258,10 +324,28 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
         ],
       ],
     ]) {
-      if (defaults.containsKey(type) || typeImports.containsKey(type)) {
+      if (typeImports.containsKey(type)) continue;
+      if (!type.contains('<') && !type.contains('?')) {
+        // A simple type: unchanged resolution (and the annotated-library
+        // fallback for a type neither imported nor declared).
+        if (defaults.containsKey(type)) continue;
+        defaults[type] = resolver?.uriFor(type) ?? sourceUri;
         continue;
       }
-      defaults[type] = resolver?.uriFor(type) ?? sourceUri;
+      // Generic/nullable (issue #2213): register the full string and every
+      // named type it decomposes to, each to the library that declares it.
+      final named = UseCasePatterns.namedTypesIn(type);
+      String? firstResolved;
+      for (final key in <String>{type, ...named}) {
+        if (defaults.containsKey(key) || typeImports.containsKey(key)) continue;
+        final uri = resolver?.uriFor(key);
+        if (uri == null) continue; // dart:core or genuinely unresolvable
+        defaults[key] = uri;
+        firstResolved ??= uri;
+      }
+      if (firstResolved != null && !defaults.containsKey(type)) {
+        defaults[type] = firstResolved;
+      }
     }
     return <String, String>{...defaults, ...typeImports};
   }
