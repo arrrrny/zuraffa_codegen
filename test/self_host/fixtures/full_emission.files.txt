@@ -11,6 +11,7 @@ lib/src/di/zfa_container.dart
 lib/src/di/zuraffa_bootstrap.dart
 lib/src/di/zuraffa_bootstrap/facade.dart
 lib/src/di/zuraffa_bootstrap/lifecycle.dart
+lib/src/infrastructure/durable/durable_shared.dart
 lib/src/infrastructure/durable/jsonl_durable_storage.dart
 lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart
 lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart
