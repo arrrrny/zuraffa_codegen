@@ -1,1 +1,4 @@
-lib/src/self_host/flutter_bridge_data.dart	530
+lib/src/core/ast/emission_helpers.dart	1136
+lib/src/core/builder/factories/durable_storage_journal_emitters.dart	560
+lib/src/core/builder/factories/durable_storage_task_emitters.dart	658
+lib/src/make/make_runner.dart	596

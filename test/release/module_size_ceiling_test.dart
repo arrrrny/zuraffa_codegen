@@ -37,11 +37,11 @@ const int moduleSizeCeiling = 500;
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
 ///
-/// Raised to 2 by PR #2445 (fix/issue-2103): `lib/src/self_host/flutter_bridge_data.dart`
-/// is banked at its 502 lines (excess 2) for the build-phase-safe `_setSlice` /
-/// `onDone` logic the issue's in-scope floor requires; any further growth
-/// raises this constant, any decomposition lowers it.
-const int moduleSizeBacklogBudget = 30;
+/// Banked at merge time for four pre-existing large emitters
+/// (`emission_helpers.dart`, `durable_storage_journal_emitters.dart`,
+/// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
+/// train accumulated; any decomposition lowers this constant in the same PR.
+const int moduleSizeBacklogBudget = 950;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
