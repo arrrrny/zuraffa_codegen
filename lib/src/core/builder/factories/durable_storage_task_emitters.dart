@@ -36,7 +36,8 @@ await _append('task', 'upsert', record.taskId, record.toWire());''',
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
 noteTerminal(record);
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m
@@ -94,7 +95,8 @@ await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 noteTerminal(updated);
 return true;
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m
@@ -376,7 +378,8 @@ try {
   // leave ghost IDs in `terminalOrder` (#2168).
   terminalOrder.removeRange(0, evicted);
 }
-'''),
+''',
+        ),
     ),
   ];
 
@@ -413,6 +416,19 @@ if (record is ZfaTaskRecord) {
   }
   final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
   if (existing.status == ZfaTaskStatus.completed) return false;
+  // A non-due waiting task is not acquireable: stealing it early would run
+  // the task before its retry schedule allows.
+  if (existing.status == ZfaTaskStatus.waiting &&
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+    return false;
+  }
+  // A parked/aborting record is never downgraded by a stale candidate that
+  // loaded before cancellation: aborting/compensationFailed never become
+  // running through this stale candidate.
+  final freshParked =
+      existing.status == ZfaTaskStatus.aborting ||
+      existing.status == ZfaTaskStatus.compensationFailed;
+  if (freshParked && record.status == ZfaTaskStatus.running) return false;
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
@@ -462,6 +478,25 @@ if (record is ZfaTaskRecord) {
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
+  // A non-due waiting task is not acquireable: stealing it early would run
+  // the task before its retry schedule allows and defeat the backoff. This
+  // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU -
+  // the caller may have loaded the task as due, but this fresh record
+  // decides (issue #680).
+  if (existing.status == ZfaTaskStatus.waiting &&
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+    return false;
+  }
+  // A parked/aborting record is never downgraded by a stale candidate that
+  // loaded before the cancellation: aborting is never overwritten back to
+  // running, and neither is a compensationFailed park run forward from. The
+  // lease manager's own recovery path carries an aborting candidate over a
+  // compensationFailed park - the intended forward conversion - and stays
+  // allowed because its candidate is not running (issue #680).
+  final freshParked =
+      existing.status == ZfaTaskStatus.aborting ||
+      existing.status == ZfaTaskStatus.compensationFailed;
+  if (freshParked && record.status == ZfaTaskStatus.running) return false;
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
