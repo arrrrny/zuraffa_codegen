@@ -27,6 +27,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 part 'zuraffa_flutter_testing_api.dart';
+part 'zuraffa_flutter_testing_api_tail.dart';
 part 'zuraffa_flutter_testing_api_channel.dart';
 part 'zuraffa_flutter_testing_api_diagnostics.dart';
 part 'zuraffa_flutter_testing_api_driver.dart';
