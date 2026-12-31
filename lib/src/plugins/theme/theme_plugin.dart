@@ -1,18 +1,24 @@
 /// The `theme` plugin: emits the design-system theme surface (ZCG-010 /
 /// issue #65).
 ///
-/// Two colocated files are planned for one [ThemeSpec]:
+/// Three files are planned for one [ThemeSpec]:
 ///
-///  * `zfa_theme_spec.dart` — a `@ZorphyValue` abstract root whose fields are
-///    the design tokens (color / typography / spacing). zorphy generates the
+///  * `theme/zfa_theme_spec.dart` — a `@ZorphyValue` abstract root whose fields
+///    are the design tokens (color / typography / spacing). zorphy generates the
 ///    concrete value class from the annotation, so the token set is the source
 ///    of truth, never a hand-maintained mirror.
-///  * `theme_service.dart` — an `abstract interface class ThemeService` with a
-///    reactive `mode`, a `highContrast` flag and a `platformBrightness` source,
-///    plus the two providers the issue names: `SystemThemeProvider` (follows
-///    the platform) and `OverrideThemeProvider` (an explicit mode it clears).
+///  * `domain/services/theme_service.dart` — the `ThemeService` interface: a
+///    reactive mode, a high-contrast flag and a platform-brightness source, plus
+///    the two override operations. Each override returns `Result<void,
+///    AppFailure>` and takes the `ZfaContext` last (`ZFA006`), and the interface
+///    lives under `domain/services/` (`ZFA002`).
+///  * `data/providers/theme_providers.dart` — the two concrete providers the
+///    issue names: `SystemThemeProvider` (follows the platform) and
+///    `OverrideThemeProvider` (an explicit mode it clears). A concrete
+///    `*Provider` must live under `data/providers/` (`ZFA002`).
 ///
-/// Emission is 100% `package:code_builder` and deterministic.
+/// Emission is 100% `package:code_builder` and deterministic; every written
+/// file carries the generated header.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -77,14 +83,25 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
       _getter('mode', refer('String')),
       _getter('highContrast', refer('bool')),
       _getter('platformBrightness', _streamOf(refer('String'))),
-      _voidMethod('setOverride', [
+      _resultMethod('setOverride', [
         Parameter(
           (p) => p
             ..name = 'mode'
             ..type = refer('String'),
         ),
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = _zfaContextRef(),
+        ),
       ]),
-      _voidMethod('clearOverride', const []),
+      _resultMethod('clearOverride', [
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = _zfaContextRef(),
+        ),
+      ]),
     ],
   );
 
@@ -119,8 +136,8 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         'return _platformBrightness;',
       ),
     ],
-    setOverride: '',
-    clearOverride: '',
+    setOverrideBody: const Code('return const Ok<void, AppFailure>(null);'),
+    clearOverrideBody: const Code('return const Ok<void, AppFailure>(null);'),
   );
 
   /// The `OverrideThemeProvider`: holds an explicit mode and clears it to system.
@@ -159,12 +176,17 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         ],
       ),
     ],
-    setOverride: '_mode = mode;',
-    clearOverride: "_mode = 'system';",
+    setOverrideBody: const Code(
+      '_mode = mode;\nreturn const Ok<void, AppFailure>(null);',
+    ),
+    clearOverrideBody: const Code(
+      "_mode = 'system';\nreturn const Ok<void, AppFailure>(null);",
+    ),
+    blockOverrides: true,
   );
 
   /// Emits the `@ZorphyValue` theme spec as a standalone compilation unit.
-  String emitThemeSpec() => CodeBuilderFactory.emit(
+  String emitThemeSpec({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
@@ -174,31 +196,66 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         ..directives.add(Directive.part('zfa_theme_spec.zorphy.dart'))
         ..body.add(themeSpecClass()),
     ),
+    coreVersion: coreVersion,
   );
 
-  /// Emits the `ThemeService` contract and its two providers.
-  String emitThemeService() => CodeBuilderFactory.emit(
+  /// Emits the `ThemeService` contract on its own: the interface lives under
+  /// `domain/services/` (`ZFA002`), so it is no longer colocated with the
+  /// providers.
+  String emitThemeService({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import('zfa_theme_spec.dart'))
-        ..body.addAll([
-          themeServiceInterface(),
-          systemProvider(),
-          overrideProvider(),
-        ]),
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.add(Directive.import('../../theme/zfa_theme_spec.dart'))
+        ..body.add(themeServiceInterface()),
     ),
+    coreVersion: coreVersion,
   );
+
+  /// Emits the two concrete providers as their own compilation unit under
+  /// `data/providers/` (`ZFA002`): a concrete `*Provider` must live there,
+  /// beside the `ThemeService` it implements.
+  String emitThemeProviders({String? coreVersion}) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.add(
+          Directive.import('../../domain/services/theme_service.dart'),
+        )
+        ..directives.add(Directive.import('../../theme/zfa_theme_spec.dart'))
+        ..body.addAll([systemProvider(), overrideProvider()]),
+    ),
+    coreVersion: coreVersion,
+  );
+
+  /// The generated file header every file this plugin writes carries, so a
+  /// consumer can tell generated output from hand-written source at a glance.
+  static const String _generatedHeader =
+      '// GENERATED BY zuraffa_codegen — DO NOT EDIT';
+
+  /// Wraps [content] for [path] as a [FileOperation] carrying the generated
+  /// header — the generatedFileHeader rule for every emitted file.
+  FileOperation generatedFile(String path, String content) =>
+      FileOperation.create(
+        path: path,
+        content: '$_generatedHeader\n\n$content',
+      );
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
-      FileOperation.create(
-        path: 'lib/src/theme/zfa_theme_spec.dart',
-        content: emitThemeSpec(),
+      generatedFile(
+        'lib/src/theme/zfa_theme_spec.dart',
+        emitThemeSpec(coreVersion: coreVersion),
       ),
-      FileOperation.create(
-        path: 'lib/src/theme/theme_service.dart',
-        content: emitThemeService(),
+      generatedFile(
+        'lib/src/domain/services/theme_service.dart',
+        emitThemeService(coreVersion: coreVersion),
+      ),
+      generatedFile(
+        'lib/src/data/providers/theme_providers.dart',
+        emitThemeProviders(coreVersion: coreVersion),
       ),
     ];
     return GenerationPlan(operations: operations);
@@ -221,8 +278,9 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
     List<String> docs = const [],
     required List<Field> fields,
     required List<Method> getters,
-    required String setOverride,
-    required String clearOverride,
+    required Code setOverrideBody,
+    required Code clearOverrideBody,
+    bool blockOverrides = false,
   }) => Class(
     (b) => b
       ..name = name
@@ -245,14 +303,35 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
       ..fields.addAll(fields)
       ..methods.addAll([
         ...getters,
-        _overrideVoid('setOverride', [
-          Parameter(
-            (p) => p
-              ..name = 'mode'
-              ..type = refer('String'),
-          ),
-        ], setOverride),
-        _overrideVoid('clearOverride', const [], clearOverride),
+        _overrideResult(
+          'setOverride',
+          [
+            Parameter(
+              (p) => p
+                ..name = 'mode'
+                ..type = refer('String'),
+            ),
+            Parameter(
+              (p) => p
+                ..name = 'ctx'
+                ..type = _zfaContextRef(),
+            ),
+          ],
+          setOverrideBody,
+          block: blockOverrides,
+        ),
+        _overrideResult(
+          'clearOverride',
+          [
+            Parameter(
+              (p) => p
+                ..name = 'ctx'
+                ..type = _zfaContextRef(),
+            ),
+          ],
+          clearOverrideBody,
+          block: blockOverrides,
+        ),
       ]),
   );
 
@@ -278,25 +357,39 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
       ..body = Code(body),
   );
 
-  static Method _voidMethod(String name, List<Parameter> parameters) => Method(
-    (m) => m
-      ..name = name
-      ..returns = refer('void')
-      ..requiredParameters.addAll(parameters),
-  );
+  static Method _resultMethod(String name, List<Parameter> parameters) =>
+      Method(
+        (m) => m
+          ..name = name
+          ..returns = _resultOfVoid()
+          ..requiredParameters.addAll(parameters),
+      );
 
-  static Method _overrideVoid(
+  static Method _overrideResult(
     String name,
     List<Parameter> parameters,
-    String body,
-  ) => Method(
+    Code body, {
+    required bool block,
+  }) => Method(
     (m) => m
       ..name = name
-      ..returns = refer('void')
+      ..returns = _resultOfVoid()
       ..requiredParameters.addAll(parameters)
       ..annotations.add(refer('override'))
-      ..body = Code(body),
+      ..body = block ? Block.of([body]) : body,
   );
+
+  static TypeReference _resultOfVoid() => TypeReference(
+    (t) => t
+      ..symbol = 'Result'
+      ..types.addAll([
+        refer('void'),
+        refer('AppFailure', 'package:zuraffa_core/zuraffa_core.dart'),
+      ]),
+  );
+
+  static Reference _zfaContextRef() =>
+      refer('ZfaContext', 'package:zuraffa_core/zuraffa_core.dart');
 
   static Field _finalField(String name, Reference type) => Field(
     (b) => b

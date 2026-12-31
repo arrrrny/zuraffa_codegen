@@ -29,6 +29,11 @@ Future<List<FileOperation>> _operations() async =>
 FileOperation _file(List<FileOperation> operations, String path) =>
     operations.firstWhere((operation) => operation.path == path);
 
+/// Whitespace-stripped [source], so assertions do not depend on the emitter's
+/// line wrapping of a long generated call.
+String _compact(String? source) =>
+    (source ?? '').replaceAll(RegExp(r'\s+'), '');
+
 /// Pairing test for the command emitters (AGENTS.md rule 11): each emitted
 /// library is asserted here directly, so a drift fails on its emitter instead
 /// of on the plugin's integration test.
@@ -109,8 +114,63 @@ void main() {
     expect(pack.content, isNot(contains('class ZfaAgentToolDescriptor')));
     expect(pack.content, contains("static const String name = 'agent';"));
     expect(
+      _compact(pack.content),
+      contains(
+        'BrowserOpenIntent.fromWire(arguments,mode:ZorphyWireMode.strict',
+      ),
+    );
+  });
+
+  test('the pack escapes descriptions and decodes strictly', () async {
+    const tricky = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: r'Cost is $5 and C:\temp',
+      tools: [
+        AgentToolSpec(
+          name: 'open',
+          description: r'A $B and C:\path',
+          arguments: [PatternField(name: 'url', type: 'String')],
+        ),
+      ],
+    );
+    final operations = (await AgentToolsPlugin(packs: const [tricky]).plan(
+      GenerationContext.create(fileSystem: InMemoryFileSystem()),
+    )).operations;
+    final pack = _file(operations, 'lib/src/domain/agent_tools/pack.dart');
+    // `$` and `\` reach the emitted source escaped, so a description can
+    // never interpolate or terminate the emitted literal.
+    expect(pack.content, contains(r'Cost is \$5 and C:\\temp'));
+    expect(pack.content, contains(r'A \$B and C:\\path'));
+    // Strict wire decoding: hallucinated LLM keys are rejected, not dropped.
+    expect(
+      _compact(pack.content),
+      contains('OpenIntent.fromWire(arguments,mode:ZorphyWireMode.strict'),
+    );
+    expect(
       pack.content,
-      contains('BrowserOpenIntent.fromWire(arguments).getOrThrow()'),
+      contains('package:zorphy_annotation/zorphy_annotation.dart'),
+    );
+  });
+
+  test('the pack imports the annotation umbrella when the locked core re-exports it', () async {
+    final files = InMemoryFileSystem()
+      ..seed(
+        'pubspec.lock',
+        'packages:\n  zuraffa_core:\n    version: "8.0.0-dev.70"\n',
+      );
+    final operations = (await AgentToolsPlugin(
+      packs: const [_pack],
+    ).plan(GenerationContext.create(fileSystem: files))).operations;
+    final pack = _file(operations, 'lib/src/domain/agent_tools/pack.dart');
+    // dev.68+ re-exports the annotation surface from the umbrella, so the
+    // pack imports it there instead of the always-direct package:zorphy_annotation
+    // (the finding: an unconditional direct import pulls a transitive, undeclared
+    // package into a consumer's emitted pack).
+    expect(pack.content, contains('package:zuraffa_core/zuraffa_core.dart'));
+    expect(
+      pack.content,
+      isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
     );
   });
 }

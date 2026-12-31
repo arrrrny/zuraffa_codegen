@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
 import '../support/fake_zfa_process_manager.dart';
 
+import '../support/package_root.dart';
+
 /// The seam that every subprocess in this package now runs through
 /// (zuraffa_codegen#159).
 ///
@@ -53,25 +55,37 @@ void main() {
     );
 
     test('run and runSync honour workingDirectory', () async {
+      // The child writes a marker relative to its own working directory, so
+      // the parent observes which directory the child actually ran in without
+      // the child (or the parent) reading the process working directory (#2319).
       final path = script(
-        'cwd.dart',
+        'marker.dart',
         "import 'dart:io';\n"
-            'void main() {\n'
-            '  stdout.writeln(Directory.current.path);\n'
+            'void main(List<String> args) {\n'
+            "  File(args.first).writeAsStringSync('written');\n"
             '}\n',
       );
       const processes = LocalZfaProcessManager();
 
-      final async = await processes.run(Platform.resolvedExecutable, [
+      await processes.run(Platform.resolvedExecutable, [
         path,
+        'marker-async.txt',
       ], workingDirectory: temp.path);
-      final sync = processes.runSync(Platform.resolvedExecutable, [
-        path,
-      ], workingDirectory: temp.path);
+      expect(
+        File(p.join(temp.path, 'marker-async.txt')).existsSync(),
+        isTrue,
+        reason: 'the async child must run in the workingDirectory it was given',
+      );
 
-      final expected = Directory(temp.path).resolveSymbolicLinksSync();
-      expect(async.stdout.trim(), expected);
-      expect(sync.stdout.trim(), expected);
+      processes.runSync(Platform.resolvedExecutable, [
+        path,
+        'marker-sync.txt',
+      ], workingDirectory: temp.path);
+      expect(
+        File(p.join(temp.path, 'marker-sync.txt')).existsSync(),
+        isTrue,
+        reason: 'the sync child must run in the workingDirectory it was given',
+      );
     });
 
     test('run forwards environment entries to the child', () async {
@@ -398,19 +412,37 @@ void main() {
 
     test(
       'canRun resolves a relative path with a separator against the cwd',
-      () {
+      () async {
         final nested = Directory(p.join(temp.path, 'nested'))..createSync();
         final tool = File(p.join(nested.path, 'zfa-tool'))
           ..writeAsStringSync('#!/bin/sh\n');
         Process.runSync('chmod', ['+x', tool.path]);
 
-        final previous = Directory.current;
-        Directory.current = temp.path;
-        addTearDown(() => Directory.current = previous);
+        // Drive canRun from a child whose workingDirectory is explicit, so no
+        // global process CWD is mutated (which would race parallel
+        // tests). The probe resolves the relative paths against that cwd
+        // (#2319).
+        final probe = script(
+          'can_run_relative_probe.dart',
+          "import 'package:zuraffa_codegen/src/cli/process_manager.dart';\n"
+              'void main() {\n'
+              '  const processes = LocalZfaProcessManager();\n'
+              "  print('found=' + processes.canRun('nested/zfa-tool').toString());\n"
+              "  print('missing=' + processes.canRun('nested/missing-tool').toString());\n"
+              '}\n',
+        );
 
-        const processes = LocalZfaProcessManager();
-        expect(processes.canRun('nested/zfa-tool'), isTrue);
-        expect(processes.canRun('nested/missing-tool'), isFalse);
+        final result = await const LocalZfaProcessManager().run(
+          Platform.resolvedExecutable,
+          [
+            '--packages=${packageRoot().path}/.dart_tool/package_config.json',
+            probe,
+          ],
+          workingDirectory: temp.path,
+        );
+
+        expect(result.stdout, contains('found=true'));
+        expect(result.stdout, contains('missing=false'));
       },
     );
 
@@ -439,7 +471,7 @@ void main() {
       final result = await const LocalZfaProcessManager().run(
         Platform.resolvedExecutable,
         [
-          '--packages=${Directory.current.absolute.path}/.dart_tool/'
+          '--packages=${packageRoot().path}/.dart_tool/'
               'package_config.json',
           probe,
         ],
