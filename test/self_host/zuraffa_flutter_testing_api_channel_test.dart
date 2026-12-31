@@ -394,16 +394,14 @@ void main() {
       );
     });
 
-    test(
-      'an empty acknowledgment is an unknown outcome, not success (issue #2113)',
-      () async {
-        final success = _extractFunction(api, 'Map<String, Object?> _success(');
-        final workspace = await Directory.systemTemp.createTemp('zcg_ch_');
-        addTearDown(() {
-          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-        });
-        final probe = File('${workspace.path}/success_probe.dart')
-          ..writeAsStringSync('''
+    test('an empty acknowledgment is an unknown outcome, not success (issue #2113)', () async {
+      final success = _extractFunction(api, 'Map<String, Object?> _success(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_ch_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/success_probe.dart')
+        ..writeAsStringSync('''
 class ZfaE2eFailure implements Exception {
   ZfaE2eFailure(this.operation, this.details);
   final String operation;
@@ -464,17 +462,14 @@ void main() {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, [
-          probe.path,
-        ]);
-        expect(
-          run.exitCode,
-          0,
-          reason: 'the emitted _success failed: ${run.stdout}\n${run.stderr}',
-        );
-        expect(run.stdout, contains('ok'));
-      },
-    );
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason: 'the emitted _success failed: ${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
 
     test('declares _timeout operation and timeout as required positional parameters', () {
       // The emitted signature is the contract this method's body

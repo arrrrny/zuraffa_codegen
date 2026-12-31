@@ -639,6 +639,53 @@ void main() {
 
       _expectFinding(root, 'the mutation gate is not wired');
     });
+
+    test('a sharded mutation workflow with a scope manifest is wired', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<?xml version="1.0"?>\n'
+        '<mutations version="1.2"><files><file>lib/src/a.dart</file></files></mutations>',
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a sharded mutation workflow without a scope is still reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst('mode: diff', 'mode: sharded'),
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
+
+    test('a sharded mutation workflow with an unusable scope is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      // Exists but declares no files: the sweep would grade nothing.
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<mutations version="1.2"><files></files></mutations>',
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
   });
 
   group('ZFA019 AST scans match names exactly, not substrings (#2302)', () {
@@ -781,31 +828,34 @@ void main() {
       _expectFinding(root, 'does not override stop()');
     });
 
-    test('an enum contract type in the interface still owns the contract (parity)', () {
-      // Kills a mutant that drops the enum/typedef/extension-type branches of
-      // the contract-name collector: a contract type declared as an enum must
-      // still make a mentioning module own the contract and be graded. The
-      // enum name does not start with the class contract SharePlatform, so
-      // ownership here isolates the enum collection.
-      final root = _materialize();
-      _edit(
-        root,
-        'packages/share_platform_interface/lib/src/share_platform.dart',
-        (source) => '$source\nenum ShareModePlatform { active }\n',
-      );
-      _edit(
-        root,
-        'packages/share/lib/src/share_module.dart',
-        (_) =>
-            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
-            'final class ShareModule extends ZfaModule {\n'
-            '  const ShareModule();\n\n'
-            "  @override\n  String get id => 'share';\n"
-            '  ShareModePlatform get mode => ShareModePlatform.active;\n'
-            '}\n',
-      );
+    test(
+      'an enum contract type in the interface still owns the contract (parity)',
+      () {
+        // Kills a mutant that drops the enum/typedef/extension-type branches of
+        // the contract-name collector: a contract type declared as an enum must
+        // still make a mentioning module own the contract and be graded. The
+        // enum name does not start with the class contract SharePlatform, so
+        // ownership here isolates the enum collection.
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          (source) => '$source\nenum ShareModePlatform { active }\n',
+        );
+        _edit(
+          root,
+          'packages/share/lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  ShareModePlatform get mode => ShareModePlatform.active;\n'
+              '}\n',
+        );
 
-      _expectFinding(root, 'does not override stop()');
-    });
+        _expectFinding(root, 'does not override stop()');
+      },
+    );
   });
 }

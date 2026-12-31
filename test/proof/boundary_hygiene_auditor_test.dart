@@ -1162,4 +1162,245 @@ void main() {
       expect(audit().where((v) => v.code == 'ZFA007'), isEmpty);
     });
   });
+
+  // issue #2085 — the AST bypasses: ExportDirective, relative data URIs that
+  // only resolve against relPath, and PrefixedIdentifier /
+  // InstanceCreationExpression tear-offs that the method-invocation-only
+  // visitors missed. Each positive REDs on the unfixed tree; the negatives
+  // pin that the fix does not widen the rules (no flutter_lints false
+  // positive, no target exemption for ZFA012, Hive specificity kept for
+  // ZFA013).
+  group('issue #2085 — ZFA004 export & relative-import bypasses', () {
+    test('ZFA004: an export of package:flutter inside domain/ is flagged', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        "export 'package:flutter/material.dart';\n"
+            'abstract class ProductRepository {}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('exports'));
+      expect(
+        violations.single.message,
+        contains('package:flutter/material.dart'),
+      );
+    });
+
+    test('ZFA004: a relative ../datasources import resolving into '
+        'data/datasources inside a domain segment is flagged', () {
+      // '../datasources/x.dart' from lib/src/data/domain/ resolves to
+      // lib/src/data/datasources/x.dart: the raw URI never contained
+      // '/data/datasources/', so the old substring check missed the bypass
+      // (#2085 ground truth).
+      write(
+        'lib/src/data/domain/product_mapper.dart',
+        "import '../datasources/product_datasource.dart';\n"
+            'class ProductMapper {}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('imports'));
+      expect(
+        violations.single.message,
+        contains('../datasources/product_datasource.dart'),
+      );
+    });
+
+    test('ZFA004: a relative ../../data/datasources import from domain/ is flagged', () {
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        "import '../../data/datasources/product_datasource.dart';\n"
+            'class ProductMapper {}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+    });
+
+    test('ZFA004: an export of a relative data/datasources URI inside domain/ is flagged', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        "export '../../data/datasources/product_datasource.dart';\n"
+            'abstract class ProductRepository {}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('exports'));
+    });
+
+    test('ZFA004: package:flutter_lints in domain/ is NOT flagged (no false positive)', () {
+      // The old `uri.contains('package:flutter')` substring false-positived on
+      // the unrelated package:flutter_lints package; the exact match must not.
+      write(
+        'lib/src/domain/domain_lint_probe.dart',
+        "import 'package:flutter_lints/flutter_lints.dart';\n"
+            'class DomainLintProbe {}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA004'), isEmpty);
+    });
+
+    test('ZFA004: package:flutter_test in domain/ IS still flagged (test SDK is not pure)', () {
+      write(
+        'lib/src/domain/domain_test_probe.dart',
+        "import 'package:flutter_test/flutter_test.dart';\n"
+            'class DomainTestProbe {}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA004'), hasLength(1));
+    });
+  });
+
+  group('issue #2085 — ZFA004 fromWire/fromTrusted tear-off bypasses', () {
+    test('ZFA004: an Order.fromWire tear-off inside domain/ is flagged', () {
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        'class ProductMapper {\n'
+            '  Object decode(Object wire) => Order.fromWire;\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromWire'));
+    });
+
+    test('ZFA004: a new Order.fromWire(...) construction inside domain/ is flagged', () {
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        'class ProductMapper {\n'
+            '  Object decode(Object wire) => new Order.fromWire(wire);\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromWire'));
+    });
+
+    test('ZFA004: an Order.fromTrusted tear-off inside domain/ is flagged', () {
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        'class ProductMapper {\n'
+            '  Object decode(Object wire) => Order.fromTrusted;\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromTrusted'));
+    });
+
+    test('ZFA004: a fromWire tear-off inside a buildTask is flagged (durable half)', () {
+      write(
+        'lib/src/durable/checkout_order_usecase.dart',
+        durable("{'orderId': Order.fromWire}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('buildTask'));
+      expect(violations.single.message, contains('fromWire'));
+    });
+
+    test('ZFA004: a domain-path durable buildTask fromWire tear-off yields exactly one violation (dedupe)', () {
+      // The general _FromWireVisitor and the durable _auditDurableBuildTaskWire
+      // both see a fromWire in a domain-path buildTask. After the dedupe the
+      // general check reports it once and the durable half skips the duplicate:
+      // one defect -> one ZFA004, not two.
+      write(
+        'lib/src/domain/usecases/checkout_order_usecase.dart',
+        durable("{'orderId': Order.fromWire}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromWire'));
+    });
+
+    test('ZFA004: a domain-path durable buildTask toWire is still reported (general does not cover toWire)', () {
+      // The dedupe must not swallow toWire: the general _FromWireVisitor's set
+      // is fromWire/fromTrusted only, so the durable half still grades toWire.
+      write(
+        'lib/src/domain/usecases/checkout_order_usecase.dart',
+        durable("{'orderId': Order.toWire}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA004').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('toWire'));
+      expect(violations.single.message, contains('buildTask'));
+    });
+  });
+
+  group('issue #2085 — ZFA012/ZFA013 tear-off bypasses', () {
+    test('ZFA012: an Order.fromJson tear-off is flagged', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  List<Order> decode(List<String> raw) =>\n'
+            '      raw.map(Order.fromJson).toList();\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA012').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('fromJson'));
+    });
+
+    test('ZFA012: an Order.toJson tear-off is flagged', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  List<Map<String, Object?>> encode(List<Order> items) =>\n'
+            '      items.map(Order.toJson).toList();\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA012').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('toJson'));
+    });
+
+    test('ZFA012: an Order.toWire tear-off is NOT flagged (toWire is not legacy JSON)', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  List<Map<String, Object?>> encode(List<Order> items) =>\n'
+            '      items.map(Order.toWire).toList();\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA012'), isEmpty);
+    });
+
+    test('ZFA013: a ZfaPersistenceDescriptor.hiveCe tear-off is flagged', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  Object? codec() => ZfaPersistenceDescriptor.hiveCe;\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA013').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.message, contains('hiveCe'));
+    });
+
+    test('ZFA013: a hiveCe tear-off on another type is NOT flagged (negative control)', () {
+      // Mirroring the call-form negative control: the Hive rule is specific to
+      // ZfaPersistenceDescriptor, not to any member named hiveCe.
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  Object? codec() => config.hiveCe;\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA013'), isEmpty);
+    });
+  });
 }

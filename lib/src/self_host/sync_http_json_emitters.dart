@@ -13,7 +13,14 @@ import 'package:zuraffa_codegen/src/self_host/sync_pull_envelope.dart';
 
 const String _httpPullKeySetup =
     '  final key = entry[\'key\'];\n'
-    '  final decodedKey = _keyFromWire(key);\n'
+    '  final K? decodedKey;\n'
+    '  try {\n'
+    '    decodedKey = _keyFromWire(key);\n'
+    '  } on Object {\n'
+    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+    '      _keyFailure(key),\n'
+    '    );\n'
+    '  }\n'
     '  if (decodedKey == null) {\n'
     '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
     '      _keyFailure(key),\n'

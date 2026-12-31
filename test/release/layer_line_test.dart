@@ -38,6 +38,25 @@ void main() {
       operation.path: operation.content!,
   };
 
+  /// The minimum version a `dependencies` [key] constraint in [pubspecYaml]
+  /// admits.
+  Version minimumConstraint(String pubspecYaml, String key) {
+    final doc = loadYaml(pubspecYaml) as YamlMap;
+    final constraint = (doc['dependencies'] as YamlMap)[key] as String;
+    // The constraints this package emits are caret pins (or exact versions);
+    // the minimum is the version the constraint starts at.
+    final match = RegExp(r'^\^?\s*(\d+\.\d+\.\d+.*)$')
+        .firstMatch(constraint.trim());
+    if (match == null) {
+      throw ArgumentError.value(
+        constraint,
+        'constraint',
+        'unsupported constraint',
+      );
+    }
+    return Version.parse(match.group(1)!);
+  }
+
   test('layerLine is the hosted line this package resolves', () {
     expect(
       layerLine,
@@ -60,19 +79,50 @@ void main() {
     );
   });
 
-  test('an emitted application pins zuraffa and zuraffa_core to layerLine', () {
+  test('an emitted application pins zuraffa to layerLine and zuraffa_core to the core floor', () {
     final pubspec = appFiles()['pubspec.yaml']!;
 
     expect(pubspec, contains('\n  zuraffa: ^$layerLine\n'));
-    expect(pubspec, contains('\n  zuraffa_core: ^$layerLine\n'));
+    expect(
+      pubspec,
+      contains('\n  zuraffa_core: $packageZuraffaCoreConstraint\n'),
+      reason:
+          'the emitted zuraffa_core floor is the pubspec-mirrored kernel '
+          'floor, not the facade line (issue #2216)',
+    );
   });
 
-  test('a scaffolded app pins zuraffa_core to layerLine', () {
+  test('a scaffolded app pins zuraffa_core to the core floor', () {
     final pubspec = scaffoldFiles('demo_app')
         .firstWhere((file) => file.path == 'pubspec.yaml')
         .content;
 
-    expect(pubspec, contains('\n  zuraffa_core: ^$layerLine\n'));
+    expect(
+      pubspec,
+      contains('\n  zuraffa_core: $packageZuraffaCoreConstraint\n'),
+    );
+  });
+
+  test('the emitted zuraffa_core floor meets or exceeds pubspec.yaml\'s kernel floor', () {
+    final ownFloor = minimumConstraint(
+      File('pubspec.yaml').readAsStringSync(),
+      'zuraffa_core',
+    );
+    for (final pubspec in [
+      appFiles()['pubspec.yaml']!,
+      scaffoldFiles('demo_app')
+          .firstWhere((file) => file.path == 'pubspec.yaml')
+          .content,
+    ]) {
+      expect(
+        minimumConstraint(pubspec, 'zuraffa_core'),
+        greaterThanOrEqualTo(ownFloor),
+        reason:
+            'an emitted zuraffa_core floor below the kernel floor this '
+            'generator resolves would not compile the generated code '
+            '(issue #2216)',
+      );
+    }
   });
 
   test('no pubspec emitter interpolates packageVersion into a constraint', () {

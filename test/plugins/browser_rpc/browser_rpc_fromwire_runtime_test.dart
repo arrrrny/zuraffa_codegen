@@ -80,11 +80,10 @@ void main() {
         file.writeAsStringSync(content);
       });
 
-      final pub = await Process.run(
-        Platform.resolvedExecutable,
-        ['pub', 'get'],
-        workingDirectory: project.path,
-      );
+      final pub = await Process.run(Platform.resolvedExecutable, [
+        'pub',
+        'get',
+      ], workingDirectory: project.path);
       expect(pub.exitCode, 0, reason: 'pub get failed:\n${pub.stderr}');
 
       final ProcessResult result = await Process.run(

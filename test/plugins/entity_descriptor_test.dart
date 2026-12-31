@@ -19,6 +19,26 @@ abstract final class ProductFields {
 }
 ''';
 
+const _listingSource = '''
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+class \$Listing {
+  final String sellerId;
+  final String sku;
+  final int qty;
+}
+''';
+
+const _listingFields = '''
+abstract final class ListingFields {
+  static const ZorphyField<Listing, String> sellerId =
+      ZorphyField<Listing, String>(name: 'sellerId', pointer: '/sellerId');
+  static const ZorphyField<Listing, String> sku =
+      ZorphyField<Listing, String>(name: 'sku', pointer: '/sku');
+  static const ZorphyField<Listing, int> qty =
+      ZorphyField<Listing, int>(name: 'qty', pointer: '/qty');
+}
+''';
+
 void main() {
   group('EntityDescriptor', () {
     test('builds from an entity introspection, deriving the v8 names', () {
@@ -37,6 +57,27 @@ void main() {
       expect(descriptor.mockDataName, 'ProductMockData');
       expect(descriptor.snakeName, 'product');
       expect(descriptor.fields.map((f) => f.name), ['id', 'name']);
+    });
+
+    test('fromIntrospection preserves a composite principalKeyComponents', () {
+      final info = EntityFieldResolver.resolve(
+        _listingSource,
+        generatedSource: _listingFields,
+      )!;
+      final descriptor = EntityDescriptor.fromIntrospection(info)!;
+      // The full component list survives, not just the first component
+      // (zuraffa_codegen#2164): SyncPlugin needs it to reject a composite.
+      expect(descriptor.principalKeyComponents, ['sellerId', 'sku']);
+      expect(descriptor.principalKey, 'sellerId'); // the first component
+    });
+
+    test('fromIntrospection records a single-component scalar key', () {
+      final info = EntityFieldResolver.resolve(
+        _productSource,
+        generatedSource: _productFields,
+      )!;
+      final descriptor = EntityDescriptor.fromIntrospection(info)!;
+      expect(descriptor.principalKeyComponents, ['id']);
     });
 
     test('returns null for a non-entity archetype', () {
@@ -67,5 +108,22 @@ void main() {
       expect(snakeOf('ProductZebra'), 'product_zebra');
       expect(snakeOf('A'), 'a');
     });
+
+    test(
+      'resolves a pure acronym to one stem, not one underscore per letter',
+      () {
+        String snakeOf(String name) {
+          final src = '@ZorphyEntity(principalKey: #id)\nclass \$$name {}';
+          final info = EntityFieldResolver.resolve(src)!;
+          return EntityDescriptor.fromIntrospection(info)!.snakeName;
+        }
+
+        // A contiguous acronym run collapses to a single stem: `APIKey` is
+        // `api_key`, never `a_p_i_k_e_y`.
+        expect(snakeOf('APIKey'), 'api_key');
+        expect(snakeOf('HTTPRequest'), 'http_request');
+        expect(snakeOf('UserID'), 'user_id');
+      },
+    );
   });
 }

@@ -139,6 +139,14 @@ final class DurableStorageFactory {
     return Library((lib) {
       lib.directives.addAll(_imports(backend));
       lib.body.add(_buildClass(className, backend));
+      if (backend == DurableStorageBackend.jsonl) {
+        // The shared `_rewrite` body stages its temp file through the two
+        // library-private `_rewriteIsolateTag` / `_rewriteSeq` variables; the
+        // flat single-file library needs them alongside the class (the split
+        // path declares them in its root — see
+        // `_DurableStorageJsonlSplitEmitters._jsonlRewriteStatics`).
+        lib.body.addAll(_jsonlRewriteStatics());
+      }
     });
   }
 

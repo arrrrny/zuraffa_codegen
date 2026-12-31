@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -556,6 +557,17 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     Map<String, String> queryParameters = const <String, String>{},
     required ZfaContext context,
   }) {
+    if (windowId != 'main' || tabId != null || profileId != null) {
+      return Future<Result<void, AppFailure>>.value(
+        Result<void, AppFailure>.err(
+          AppFailure.policyDenied(
+            message:
+                'single-window ZfaRouterDelegate cannot scope navigation to '
+                'windowId=$windowId, tabId=$tabId, profileId=$profileId',
+          ),
+        ),
+      );
+    }
     return goNamed(
       name,
       pathParameters: pathParameters,
@@ -803,7 +815,18 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           _navigationGeneration++;
           _stack.removeAt(index);
           _currentTab = _tabIndexFor(currentState) ?? _currentTab;
-          _notify();
+          // A removal during the build phase (persistentCallbacks)
+          // would notify listeners synchronously and risk notifying
+          // them while they build; defer the notify to the end of
+          // the frame. Outside the build phase it stays synchronous.
+          if (SchedulerBinding.instance.schedulerPhase ==
+              SchedulerPhase.persistentCallbacks) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _notify();
+            });
+          } else {
+            _notify();
+          }
           return;
         }
       },
@@ -1142,8 +1165,7 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
       _replaying = false;
     }
   }
-
-  void _buildLiteralMaps() {
+void _buildLiteralMaps() {
     final literalPaths = <String>{};
     for (final destination in _destinations) {
       if (!destination.path.contains(":")) literalPaths.add(destination.path);

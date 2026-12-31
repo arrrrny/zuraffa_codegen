@@ -53,10 +53,15 @@ switch (kind) {
       // The task's checkpoint rows are keyed `$id|<phaseIndex>` and `_apply`
       // drops them too: leaving them in the table would replay them back into
       // _checkpoints on the next open and grow the table without bound.
-      // substr, not LIKE: task ids may contain `%` or `_`.
+      // substr, not LIKE: task ids may contain `%` or `_`. The `instr(...)`
+      // guard keeps a sibling id with a `|` in it ('a|b' when evicting 'a'):
+      // the key is `$id|<phaseIndex>` and `phaseIndex` is an integer with no
+      // `|`, so after the matched prefix any second `|` would mean a sibling
+      // task id and the row must be kept.
       _db.execute(
-        'DELETE FROM durable_checkpoints WHERE substr(id, 1, ?) = ?',
-        <Object?>[id.length + 1, '$id|'],
+        "DELETE FROM durable_checkpoints "
+        "WHERE substr(id, 1, ?) = ? AND instr(substr(id, ?), '|') = 0",
+        <Object?>[id.length + 1, '$id|', id.length + 2],
       );
       return;
     }
@@ -363,8 +368,19 @@ try {
   for (final e in _idempotency.entries) {
     lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
   }
+  // Prune metadata for records compaction removed, so a reused id can never
+  // be re-emitted with a stale commit envelope (#2093).
+  _commitMetadata.removeWhere((key, _) => !_journal.containsKey(key));
   for (final e in _journal.entries) {
     lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+    final metadata = _commitMetadata[e.key];
+    if (metadata != null) {
+      lines.add(
+        _encodeEnvelope('wal', 'commit', e.key, <String, Object?>{
+          'commitMetadata': metadata,
+        }),
+      );
+    }
   }
   for (final e in _outbox.entries) {
     lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
@@ -381,9 +397,17 @@ try {
       <String, Object?>{'cursor': cursor},
     ));
   }
-  final tmp = File('\${_file.path}.tmp');
-  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-  await tmp.rename(_file.path);
+  final tmp = File('\${_file.path}.\$_rewriteIsolateTag.\${_rewriteSeq++}.tmp');
+  try {
+    await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+    await tmp.rename(_file.path);
+  } finally {
+    try {
+      if (await tmp.exists()) await tmp.delete();
+    } on FileSystemException {
+      // Cleanup is best effort: never mask the rewrite/rename failure.
+    }
+  }
 } finally {
   _leaveInFlight();
 }

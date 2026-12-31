@@ -18,6 +18,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../app/app_composition_factory.dart';
 import '../app/app_manifest.dart';
@@ -118,6 +119,10 @@ CliCommand appCommand() => CliCommand(
       return ExitProtocol.usage;
     }
 
+    // A v7 document is upgraded in memory first: the rewrite lands only after
+    // every conflict and merge check below passes, so a refused run leaves the
+    // v7 manifest on disk (#2181).
+    var migrated = false;
     if (!ZfaJsonMigration.isV8(document)) {
       if (!migrate) {
         jsonFailure(
@@ -142,11 +147,7 @@ CliCommand appCommand() => CliCommand(
         name: projectName,
         packageMode: packageMode,
       ).migrate(document);
-      if (!dryRun) {
-        manifestFile.writeAsStringSync(
-          const JsonEncoder.withIndent('  ').convert(document),
-        );
-      }
+      migrated = true;
     }
 
     final List<FileOperation> operations;
@@ -216,45 +217,36 @@ CliCommand appCommand() => CliCommand(
     ];
     final conflict = !dryRun && existing.isNotEmpty && !force;
 
-    if (!json) {
-      // The plan list prints before any diagnostic, exactly as before:
-      // #2050 changes only the --json shape, not this stream.
-      final detail = packageModeId == null
-          ? ' ($persistence)'
-          : ' (package: $packageModeId)';
-      context.stdout.writeln(
-        '${dryRun ? 'would compose' : 'composing'} $displayName$detail:',
-      );
-      for (final path in planned) {
-        context.stdout.writeln('  $path');
-      }
-      if (conflict) {
+    if (conflict) {
+      // Refuse before any plan on stdout or disk write (#2181): the migrated
+      // manifest rewrite and the plan report both wait for this check and for
+      // the pubspec merge below to pass.
+      if (json) {
+        // One JSON envelope replaces the plan on stdout (#2050): a conflict
+        // never prints a plan next to its error.
+        context.stdout.writeln(
+          jsonEncode({
+            'error':
+                'refusing to overwrite existing files: ${existing.join(', ')}',
+            'fix': 're-run with --force to overwrite them',
+            'exitCode': ExitProtocol.conflict,
+          }),
+        );
+      } else {
         jsonFailure(
           'refusing to overwrite existing files: ${existing.join(', ')}',
           're-run with --force to overwrite them',
           ExitProtocol.conflict,
         );
-        return ExitProtocol.conflict;
       }
-    } else if (conflict) {
-      // One JSON envelope replaces the plan on stdout (#2050): a conflict
-      // never prints a plan next to its error.
-      context.stdout.writeln(
-        jsonEncode({
-          'error':
-              'refusing to overwrite existing files: ${existing.join(', ')}',
-          'fix': 're-run with --force to overwrite them',
-          'exitCode': ExitProtocol.conflict,
-        }),
-      );
       return ExitProtocol.conflict;
     }
 
     // Compute every write (the pubspec merge included) before reporting, so a
-    // --json run never prints a plan it may not honour. The merge is pure —
-    // it reads the existing pubspec and composes content, writing nothing —
-    // so a refusal replaces the plan on stdout with one envelope (#2050).
-    // The dry run skips it: it never merges today.
+    // run that refuses prints no plan and touches no disk (#2181). The merge is
+    // pure — it reads the existing pubspec and composes content, writing
+    // nothing — so a refusal replaces the plan on stdout with one envelope
+    // (#2050). The dry run skips it: it never merges today.
     final writes = <(String, String)>[];
     if (!dryRun) {
       for (final operation in operations) {
@@ -279,6 +271,8 @@ CliCommand appCommand() => CliCommand(
       }
     }
 
+    // Every check passed: report the plan (#2050 keeps --json to one document),
+    // then write — a dry run writes nothing and so never reaches here.
     if (json) {
       context.stdout.writeln(
         jsonEncode(
@@ -297,10 +291,28 @@ CliCommand appCommand() => CliCommand(
                 },
         ),
       );
+    } else {
+      final detail = packageModeId == null
+          ? ' ($persistence)'
+          : ' (package: $packageModeId)';
+      context.stdout.writeln(
+        '${dryRun ? 'would compose' : 'composing'} $displayName$detail:',
+      );
+      for (final path in planned) {
+        context.stdout.writeln('  $path');
+      }
     }
     if (dryRun) return ExitProtocol.success;
 
-    for (final (path, content) in writes) {
+    final allWrites = <(String, String)>[
+      if (migrated)
+        (
+          appManifestFileName,
+          const JsonEncoder.withIndent('  ').convert(document),
+        ),
+      ...writes,
+    ];
+    for (final (path, content) in allWrites) {
       final target = File(p.join(root, path));
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(content);
@@ -308,9 +320,9 @@ CliCommand appCommand() => CliCommand(
     if (!json) {
       context.stdout.writeln(
         packageModeId == null
-            ? 'wrote ${operations.length} files; next: dart pub get && '
+            ? 'wrote ${allWrites.length} files; next: dart pub get && '
                   'dart test test/app_smoke_test.dart'
-            : 'wrote ${operations.length} files; next: dart pub get',
+            : 'wrote ${allWrites.length} files; next: dart pub get',
       );
     }
     return ExitProtocol.success;
@@ -318,13 +330,20 @@ CliCommand appCommand() => CliCommand(
 );
 
 /// The `name` a pubspec.yaml at [root] declares, or `null` when the file is
-/// absent, unreadable, or carries no string name.
+/// absent, unreadable, invalid, or carries no string name.
+///
+/// Parsed as YAML so a quoted or trailing-commented value (`name: "app"`,
+/// `name: app # note`) resolves — the regex form rejected both (#2181).
 String? _pubspecName(String root) {
   final pubspec = File(p.join(root, 'pubspec.yaml'));
   if (!pubspec.existsSync()) return null;
-  final match = RegExp(
-    r'^name:\s*([A-Za-z0-9_]+)\s*$',
-    multiLine: true,
-  ).firstMatch(pubspec.readAsStringSync());
-  return match?.group(1);
+  try {
+    final decoded = loadYaml(pubspec.readAsStringSync());
+    if (decoded is YamlMap && decoded['name'] is String) {
+      return decoded['name'] as String;
+    }
+  } on YamlException {
+    return null;
+  }
+  return null;
 }

@@ -402,6 +402,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
             'ZuraffaBootstrap',
             'ZfaContainer',
             'ProcessIdempotencyOwnerProvider',
+            'ZfaStartupReport',
           ],
         ),
       );
