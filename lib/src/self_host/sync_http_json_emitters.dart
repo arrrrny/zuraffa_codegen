@@ -136,12 +136,6 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
               ),
               Parameter(
                 (p) => p
-                  ..name = 'decodeKey'
-                  ..named = true
-                  ..type = refer('K? Function(Object? json)?'),
-              ),
-              Parameter(
-                (p) => p
                   ..name = 'encodePatch'
                   ..named = true
                   ..required = true
@@ -153,6 +147,12 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
                   ..named = true
                   ..required = true
                   ..type = refer('ZorphyPatch<T> Function(Object? json)'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
               ),
             ])
             ..initializers.addAll([

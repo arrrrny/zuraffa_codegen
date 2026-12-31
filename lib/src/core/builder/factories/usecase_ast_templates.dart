@@ -192,9 +192,7 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
         ? 'outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'
         : 'outcome.isOk';
     final commit = guard.journalFirst
-        ? '''if ($commitCondition) {
-            await $wal.markCommitted(journal.recordId);
-          }'''
+        ? 'if ($commitCondition) {\n            await $wal.markCommitted(journal.recordId);\n          }'
         : '';
     final encodeOutput = _wrappedClosureSource(
       paramName: 'value',

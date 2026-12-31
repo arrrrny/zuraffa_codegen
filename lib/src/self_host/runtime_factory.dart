@@ -201,16 +201,9 @@ final class RuntimeFactory {
                 '/// pauses on a dead link and resumes exactly once on the',
                 '/// transition that restores it.',
               ])
-              ..body = Code(r'''
-if (isOnline) return Future<void>.value();
-final completer = Completer<void>();
-late final void Function() stop;
-stop = onChange((_, next) {
-  if (!next.isOnline || completer.isCompleted) return;
-  completer.complete();
-  stop();
-});
-return completer.future;''');
+              ..body = Code(
+                '\nif (isOnline) return Future<void>.value();\nfinal completer = Completer<void>();\nlate final void Function() stop;\nstop = onChange((_, next) {\n  if (!next.isOnline || completer.isCompleted) return;\n  completer.complete();\n  stop();\n});\nreturn completer.future;',
+              );
           }),
         ],
       ),
@@ -297,23 +290,9 @@ return completer.future;''');
             'read',
             returns: _nullable(_type('List', [_zfa('ZfaFeatureFlag')])),
             override: true,
-            body: Code(r'''
-if (!file.existsSync()) return null;
-try {
-  final decoded = jsonDecode(file.readAsStringSync());
-  if (decoded is! List) return null;
-  final flags = <ZfaFeatureFlag>[];
-  for (final entry in decoded) {
-    if (entry is! Map<String, Object?>) continue;
-    final parsed = ZfaFeatureFlag.fromWire(entry);
-    if (parsed is BoundaryOk<ZfaFeatureFlag>) flags.add(parsed.value);
-  }
-  return flags;
-} on FileSystemException {
-  return null;
-} on FormatException {
-  return null;
-}'''),
+            body: Code(
+              '\nif (!file.existsSync()) return null;\ntry {\n  final decoded = jsonDecode(file.readAsStringSync());\n  if (decoded is! List) return null;\n  final flags = <ZfaFeatureFlag>[];\n  for (final entry in decoded) {\n    if (entry is! Map<String, Object?>) continue;\n    final parsed = ZfaFeatureFlag.fromWire(entry);\n    if (parsed is BoundaryOk<ZfaFeatureFlag>) flags.add(parsed.value);\n  }\n  return flags;\n} on FileSystemException {\n  return null;\n} on FormatException {\n  return null;\n}',
+            ),
           ),
           _method(
             'write',

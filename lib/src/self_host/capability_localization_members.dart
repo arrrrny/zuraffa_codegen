@@ -121,10 +121,7 @@ return _interpolate(
         ),
         capabilityMethod(
           'applyOverlay',
-          r'''_messages.addAll(messages);
-if (!_overlayUpdates.isClosed) {
-  _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
-}''',
+          '_messages.addAll(messages);\nif (!_overlayUpdates.isClosed) {\n  _overlayUpdates.add(Map<String, String>.unmodifiable(messages));\n}',
           returnType: 'Future<void>',
           params: [(name: 'messages', type: 'Map<String, String>')],
           modifier: MethodModifier.async,

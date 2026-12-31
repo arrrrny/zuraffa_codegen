@@ -204,7 +204,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '    Error.throwWithStackTrace(containerError, containerStack!);',
           '  }',
           '  try {',
-          '    _ownedStore?.dispose();',
+          '    ownedStore?.dispose();',
           '  } on Object {',
           '    // Isolated: a store that fails to dispose must not skip the',
           '    // storage lock release.',

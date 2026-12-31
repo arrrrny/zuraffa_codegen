@@ -6,11 +6,9 @@ extension _DurableStorageContainerEmitters on DurableStorageFactory {
     (m) => m
       ..name = '_journalOrdered'
       ..returns = refer('List<ZfaWalRecord>')
-      ..body = Code('''
-final records = _journal.values.toList()
-  ..sort((a, b) => a.sequence.compareTo(b.sequence));
-return records;
-'''),
+      ..body = Code(
+        '\nfinal records = _journal.values.toList()\n  ..sort((a, b) => a.sequence.compareTo(b.sequence));\nreturn records;\n',
+      ),
   );
 
   Method _checkpointKeyMethod() => Method(
