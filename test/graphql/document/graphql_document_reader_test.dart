@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
+import 'package:zuraffa_codegen/src/graphql/document/graphql_document_printer.dart';
 
 void main() {
   group('GraphqlDocumentReader', () {
@@ -115,6 +116,206 @@ query Q {
           throwsA(isA<GraphqlDocumentError>()),
         );
       });
+    });
+  });
+
+  group('issue 2292 — block-string escapes and control-char quoting', () {
+    test(
+      'round-trips a block string containing \\""" through print and re-parse',
+      () {
+        // GraphQL spec §2.9.4: inside a block string, `\"""` is content, not
+        // the terminator. On the unfixed tree this throws "Unterminated block
+        // string".
+        const source = r'query Q { f(a: """x\"""y""") }';
+        final document = GraphqlDocumentParser.parse(source);
+        final field =
+            document.operation().selection.selections.single
+                as GraphqlFieldNode;
+        // The escaped quote survived the scan and is escaped in the printed
+        // value.
+        expect(field.arguments['a'], contains(r'\"'));
+
+        final printed = GraphqlDocumentPrinter.print(
+          document.operation(),
+          document.fragments,
+        );
+        // The printed document is valid and stable, and the triple-quote
+        // content survived (escaped), not truncated.
+        expect(() => GraphqlDocumentParser.parse(printed), returnsNormally);
+        expect(
+          GraphqlDocumentPrinter.print(
+            document.operation(),
+            document.fragments,
+          ),
+          printed,
+        );
+      },
+    );
+
+    test('escapes control characters in a block string value when printed', () {
+      final document = GraphqlDocumentParser.parse(
+        'query Q { f(note: """line1\nline2\tend""") }',
+      );
+      final field =
+          document.operation().selection.selections.single as GraphqlFieldNode;
+      final value = field.arguments['note']!;
+      // The value is a quoted string with the control characters escaped,
+      // not a raw newline/tab inside the quotes.
+      expect(value, contains(r'\n'));
+      expect(value, contains(r'\t'));
+      expect(value, isNot(contains('\n')));
+      expect(value, isNot(contains('\t')));
+    });
+
+    test(
+      'parses a block string whose content ends in an even backslash run',
+      () {
+        // GraphQL spec §2.9.4: only an ODD run of backslashes before the
+        // closing delimiter escapes it; an even run is content and the
+        // delimiter still terminates. On the unfixed tree this throws
+        // "Unterminated block string" (a regression vs base 6866ae55).
+        const source = r'query Q { f(a: """x\\""") }';
+        final document = GraphqlDocumentParser.parse(source);
+        final field =
+            document.operation().selection.selections.single
+                as GraphqlFieldNode;
+        // The content survived: the backslash pair is not swallowed past the
+        // terminator.
+        expect(field.arguments['a'], contains(r'\\'));
+        final printed = GraphqlDocumentPrinter.print(
+          document.operation(),
+          document.fragments,
+        );
+        expect(() => GraphqlDocumentParser.parse(printed), returnsNormally);
+        expect(
+          GraphqlDocumentPrinter.print(
+            document.operation(),
+            document.fragments,
+          ),
+          printed,
+        );
+      },
+    );
+  });
+
+  group('issue 2292 — number lexing', () {
+    test('rejects malformed number literals with FormatException', () {
+      for (final bad in ['-', '1..2', '1.', '1e', '1e+', '01', '--1']) {
+        expect(
+          () => GraphqlDocumentParser.parse('query Q { f(a: $bad) }'),
+          throwsA(isA<FormatException>()),
+          reason: 'expected "$bad" to be rejected as a malformed number',
+        );
+      }
+    });
+
+    test('accepts valid number literals (negative control)', () {
+      for (final good in [
+        '0',
+        '1',
+        '-1',
+        '1.5',
+        '-0.5',
+        '1e3',
+        '1E+3',
+        '1e-3',
+        '1.5e-3',
+      ]) {
+        final document = GraphqlDocumentParser.parse('query Q { f(a: $good) }');
+        final field =
+            document.operation().selection.selections.single
+                as GraphqlFieldNode;
+        expect(field.arguments['a'], good, reason: 'value "$good"');
+      }
+    });
+  });
+
+  group('issue 2292 — recursion depth limit', () {
+    String nestedListValue(int depth) =>
+        'query Q { f(a: ${'[' * depth}1${']' * depth}) }';
+
+    test('throws FormatException for a list value nested deeper than 64', () {
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(70)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('throws FormatException for nested selections deeper than 64', () {
+      final source = 'query Q { ${'a{' * 70} id ${'}' * 70} }';
+      expect(
+        () => GraphqlDocumentParser.parse(source),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('throws FormatException for nested list types deeper than 64', () {
+      final dollar = r'$';
+      final source = "query Q(${dollar}x: ${'[' * 70}String${']' * 70}) { id }";
+      expect(
+        () => GraphqlDocumentParser.parse(source),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('parses a document within the depth limit (negative control)', () {
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(30)),
+        returnsNormally,
+      );
+    });
+
+    test('parses 64-deep selections and list types at the boundary', () {
+      final dollar = r'$';
+      expect(
+        () => GraphqlDocumentParser.parse(
+          'query Q { ${'a{' * 64} id ${'}' * 64} }',
+        ),
+        returnsNormally,
+        reason: '64 nested selections are within the depth limit',
+      );
+      expect(
+        () => GraphqlDocumentParser.parse(
+          "query Q(${dollar}x: ${'[' * 64}String${']' * 64}) { id }",
+        ),
+        returnsNormally,
+        reason: '64-deep list types are within the depth limit',
+      );
+    });
+
+    test(
+      'throws FormatException at 65-deep selections / list types (boundary)',
+      () {
+        final dollar = r'$';
+        expect(
+          () => GraphqlDocumentParser.parse(
+            'query Q { ${'a{' * 65} id ${'}' * 65} }',
+          ),
+          throwsA(isA<FormatException>()),
+          reason: '65 nested selections exceed the depth limit',
+        );
+        expect(
+          () => GraphqlDocumentParser.parse(
+            "query Q(${dollar}x: ${'[' * 65}String${']' * 65}) { id }",
+          ),
+          throwsA(isA<FormatException>()),
+          reason: '65-deep list types exceed the depth limit',
+        );
+      },
+    );
+
+    test('parses 64-deep and throws at 65-deep list values (boundary)', () {
+      // The depth limit is uniform across all three nesting shapes: 64 is
+      // within the limit, 65 throws (pinned here for list values, matching
+      // the selection-set and list-type boundaries above).
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(64)),
+        returnsNormally,
+      );
+      expect(
+        () => GraphqlDocumentParser.parse(nestedListValue(65)),
+        throwsA(isA<FormatException>()),
+      );
     });
   });
 }
