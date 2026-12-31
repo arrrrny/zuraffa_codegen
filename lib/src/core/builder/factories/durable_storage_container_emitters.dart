@@ -2,15 +2,29 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageContainerEmitters on DurableStorageFactory {
-  Method _journalOrderedMethod() => Method(
+  Method _journalOrderedMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = '_journalOrdered'
       ..returns = refer('List<ZfaWalRecord>')
-      ..body = Code('''
+      ..body = Code(
+        backend == DurableStorageBackend.sqlite
+            ? r'''
+// SQLite: the journal table is the store; order by the decoded sequence (the
+// same order the JSONL map sort produces) and decode each row.
+final rows = _db.select(
+  'SELECT wire FROM durable_journal '
+  "ORDER BY CAST(json_extract(wire, '\$.sequence') AS INTEGER)",
+);
+return List<ZfaWalRecord>.unmodifiable(
+  rows
+      .map((r) => ZfaWalRecord.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
+      .toList(growable: false),
+);'''
+            : '''
 final records = _journal.values.toList()
   ..sort((a, b) => a.sequence.compareTo(b.sequence));
-return records;
-'''),
+return records;''',
+      ),
   );
 
   Method _checkpointKeyMethod() => Method(

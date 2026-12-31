@@ -140,8 +140,10 @@ void main() {
       final coreRoot = resolvedPackageRoot('zuraffa_core');
       final annotationRoot = resolvedPackageRoot('zorphy_annotation');
       if (coreRoot == null || annotationRoot == null) {
-        fail('zuraffa_core / zorphy_annotation not resolvable from '
-            'package_config.json');
+        fail(
+          'zuraffa_core / zorphy_annotation not resolvable from '
+          'package_config.json',
+        );
       }
       final temp = await Directory.systemTemp.createTemp('zcg_budget_durable_');
       addTearDown(() {
@@ -153,7 +155,8 @@ void main() {
       // the open-time replay materialised no record rows (the counter) while
       // the reads still round-trip. Red before the SQL rewrite (the counter
       // reads 100000), green after.
-      final files = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      final files = const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles();
       for (final entry in files.entries) {
         final f = File(p.join(temp.path, 'lib', entry.key));
         f.parent.createSync(recursive: true);
@@ -174,27 +177,26 @@ void main() {
         '  zorphy_annotation:\n'
         '    path: ${annotationRoot.path}\n',
       );
-      final get = await Process.run(
-        Platform.resolvedExecutable,
-        <String>['pub', 'get'],
-        workingDirectory: temp.path,
-      );
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
       expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
       File(p.join(temp.path, 'bin', 'main.dart'))
         ..parent.createSync(recursive: true)
         ..writeAsStringSync(
           File('test/self_host/budget_driver.dart.txt').readAsStringSync(),
         );
-      final run = await Process.run(
-        Platform.resolvedExecutable,
-        <String>['run', 'bin/main.dart'],
-        workingDirectory: temp.path,
-      );
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        'bin/main.dart',
+      ], workingDirectory: temp.path);
       stdout.writeln(run.stdout);
       expect(
         run.exitCode,
         0,
-        reason: 'budget driver failed:\nSTDOUT:\n${run.stdout}\n'
+        reason:
+            'budget driver failed:\nSTDOUT:\n${run.stdout}\n'
             'STDERR:\n${run.stderr}',
       );
       expect(run.stdout, contains('BUDGET PASS'));

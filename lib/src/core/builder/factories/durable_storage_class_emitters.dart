@@ -128,18 +128,28 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // spinning the event loop on zero-duration delays.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_drained', 'Completer<void>?', null),
-    if (backend == DurableStorageBackend.jsonl) _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
-    if (backend == DurableStorageBackend.jsonl) _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
-    if (backend == DurableStorageBackend.jsonl) _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
-    _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
+    // Issue #2098: the SQLite backend is SQL-backed, so the journal, outbox and
+    // delivered-set record maps are gone for it (the tables are the store; the
+    // outbox `delivered` column replaces `_delivered`, and `_entryIdByKey` is
+    // rebuilt by scanning `durable_outbox` on open). JSONL keeps its maps.
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_journal', 'String', 'ZfaWalRecord'),
     if (backend == DurableStorageBackend.jsonl)
       // commitId -> commitMetadata, restored from a `commit` envelope and
       // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
       // The SQLite row store has no log envelope; its metadata persistence is
       // a separate schema change, so the field is JSONL-only.
       _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
-    _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
-    _finalField('_delivered', 'Set<String>', '<String>{}'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
       '_entryIdByKey',
       'Map<String, Map<String, String>>',

@@ -8,11 +8,7 @@ extension _DurableStorageTaskEmitters on DurableStorageFactory {
   /// (the emitted SQL contains `$` json paths and single quotes; a non-raw
   /// emitter string would try to interpolate them) and double-quote the emitted
   /// Dart strings that carry SQL single quotes.
-  Code _split(
-    DurableStorageBackend backend,
-    String sqlite,
-    String jsonl,
-  ) =>
+  Code _split(DurableStorageBackend backend, String sqlite, String jsonl) =>
       Code(backend == DurableStorageBackend.sqlite ? sqlite : jsonl);
 
   /// The serialized inner body for a write, split per backend.
@@ -20,10 +16,9 @@ extension _DurableStorageTaskEmitters on DurableStorageFactory {
     DurableStorageBackend backend,
     String sqliteInner,
     String jsonlInner,
-  ) =>
-      _serializedBody(
-        backend == DurableStorageBackend.sqlite ? sqliteInner : jsonlInner,
-      );
+  ) => _serializedBody(
+    backend == DurableStorageBackend.sqlite ? sqliteInner : jsonlInner,
+  );
 
   List<Method> _taskMethods(DurableStorageBackend backend) => [
     Method(
@@ -449,7 +444,7 @@ if (record is ZfaIdempotencyRecord) {
   return true;
 }
 return false;''',
-          '''
+        '''
 if (record is ZfaTaskRecord) {
   final existing = _tasks[record.taskId];
   if (existing == null) {
@@ -496,8 +491,8 @@ if (record is ZfaIdempotencyRecord) {
   return true;
 }
 return false;''',
-        ),
-    );
+      ),
+  );
 
   // ---------------------------------------------------------------------------
   // ZfaIdempotencyStorage

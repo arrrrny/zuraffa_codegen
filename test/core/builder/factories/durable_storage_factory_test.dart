@@ -117,7 +117,10 @@ void main() {
       expect(jsonlSource, contains('_isTerminal(existing.status)'));
       expect(jsonlSource, contains('!_isTerminal(t.status)'));
       expect(jsonlSource, contains('_isTerminal(record.status)'));
-      expect(jsonlSource, isNot(contains('t.status != ZfaTaskStatus.completed')));
+      expect(
+        jsonlSource,
+        isNot(contains('t.status != ZfaTaskStatus.completed')),
+      );
       expect(
         jsonlSource,
         isNot(contains('record.status == ZfaTaskStatus.completed')),
@@ -141,7 +144,10 @@ void main() {
         reason: 'the terminal-status set must be defined exactly once (sqlite)',
       );
       expect(sqliteSource, contains('_isTerminal(existing.status)'));
-      expect(sqliteSource, isNot(contains('t.status != ZfaTaskStatus.completed')));
+      expect(
+        sqliteSource,
+        isNot(contains('t.status != ZfaTaskStatus.completed')),
+      );
       expect(
         sqliteSource,
         isNot(contains('record.status == ZfaTaskStatus.completed')),
@@ -623,42 +629,39 @@ void main() {
       }
     }
 
-    test(
-      'both backends refuse a write after close before any side effect (#825)',
-      () {
-        const factory = DurableStorageFactory();
-        final jsonlSource = factory.emitJsonlDurableStorage();
-        final sqliteSource = factory.emitSqliteDurableStorage();
+    test('both backends refuse a write after close before any side effect (#825)', () {
+      const factory = DurableStorageFactory();
+      final jsonlSource = factory.emitJsonlDurableStorage();
+      final sqliteSource = factory.emitSqliteDurableStorage();
 
-        // JSONL: the explicit _requireOpen close-guard is the first statement
-        // of both write paths, before any side effect.
-        expect(jsonlSource, contains('void _requireOpen()'));
-        expect(jsonlSource, contains('storage.closed'));
-        expectGuardFirst(
-          jsonlSource,
-          ['_append', '_rewrite'],
-        ); // jsonl _append/_rewrite lead with _requireOpen
+      // JSONL: the explicit _requireOpen close-guard is the first statement
+      // of both write paths, before any side effect.
+      expect(jsonlSource, contains('void _requireOpen()'));
+      expect(jsonlSource, contains('storage.closed'));
+      expectGuardFirst(jsonlSource, [
+        '_append',
+        '_rewrite',
+      ]); // jsonl _append/_rewrite lead with _requireOpen
 
-        // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
-        // _closed refusal, and the public write methods enter through it, so a
-        // write after close is refused before it reaches _append/_deleteRowsById.
-        expect(sqliteSource, isNot(contains('_requireOpen')));
-        expect(sqliteSource, contains('if (_closed)'));
-        expect(sqliteSource, contains('storage.closed'));
-        // The public mutation methods route through _serialized (the guard is
-        // the first thing each public write does), and _serialized refuses
-        // _closed before running its action.
-        expect(sqliteSource, contains('_serialized(() async'));
-        final serialized = sqliteSource.indexOf('Future<T> _serialized');
-        expect(sqliteSource.indexOf('if (_closed)', serialized), isNonNegative);
-        // The sqlite write paths themselves carry no close-guard call; the
-        // _serialized wrapper supplies it (zuraffa_codegen#2119).
-        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
-        final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
-        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
-        expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
-      },
-    );
+      // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
+      // _closed refusal, and the public write methods enter through it, so a
+      // write after close is refused before it reaches _append/_deleteRowsById.
+      expect(sqliteSource, isNot(contains('_requireOpen')));
+      expect(sqliteSource, contains('if (_closed)'));
+      expect(sqliteSource, contains('storage.closed'));
+      // The public mutation methods route through _serialized (the guard is
+      // the first thing each public write does), and _serialized refuses
+      // _closed before running its action.
+      expect(sqliteSource, contains('_serialized(() async'));
+      final serialized = sqliteSource.indexOf('Future<T> _serialized');
+      expect(sqliteSource.indexOf('if (_closed)', serialized), isNonNegative);
+      // The sqlite write paths themselves carry no close-guard call; the
+      // _serialized wrapper supplies it (zuraffa_codegen#2119).
+      final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+      final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
+      expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+      expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
+    });
 
     test('sqlite compaction deletes only the compacted rows via '
         '_deleteRowsById and never the six-table _rewrite (#2283)', () {
