@@ -147,5 +147,111 @@ Widget build(BuildContext context) =>
         contains('ZFA016'),
       );
     });
+
+    group('issue 2163 regressions', () {
+      test(
+        'splices a Provider.of context that is not named context (#2163)',
+        () {
+          const source = '''
+import 'package:provider/provider.dart';
+Widget build(Widget ctx) => Provider.of<ClockService>(ctx);
+''';
+          final result = migrate(source);
+
+          expect(result.output, contains('ZfaScope.of<ClockService>(ctx)'));
+          expect(
+            result.output,
+            isNot(contains('ZfaScope.of<ClockService>(context)')),
+          );
+        },
+      );
+
+      test(
+        'accepts Provider.of with listen: true and splices the context (#2163)',
+        () {
+          const source = '''
+import 'package:provider/provider.dart';
+Widget build(BuildContext context) =>
+    Provider.of<ClockService>(context, listen: true);
+''';
+          final result = migrate(source);
+
+          expect(result.output, contains('ZfaScope.of<ClockService>(context)'));
+          expect(result.output, isNot(contains('Provider.of')));
+          expect(result.diagnostics, isEmpty);
+        },
+      );
+
+      test('rewrites a GetIt read through a BuildContext param under another name (#2163)', () {
+        const source = '''
+import 'package:get_it/get_it.dart';
+Widget build(BuildContext ctx) {
+  final s = GetIt.instance.get<ClockService>();
+  return s;
+}
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('ZfaScope.of<ClockService>(ctx)'));
+        expect(
+          result.output,
+          isNot(contains('ZfaScope.of<ClockService>(context)')),
+        );
+      });
+
+      test('does not rewrite a GetIt read whose context param is not BuildContext (#2163)', () {
+        const source = '''
+import 'package:get_it/get_it.dart';
+void build(ZfaContext context) {
+  final s = GetIt.instance.get<ClockService>();
+  print(s);
+}
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('GetIt.instance.get<ClockService>()'));
+        expect(result.output, isNot(contains('ZfaScope.of')));
+        expect(result.output, isNot(contains('zuraffa_flutter')));
+      });
+
+      test('does not rewrite a named GetIt lookup with arguments (#2163)', () {
+        const source = '''
+import 'package:get_it/get_it.dart';
+Widget build(BuildContext context) {
+  final s = GetIt.I.get<ClockService>(instanceName: 'svc');
+  return s;
+}
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains("GetIt.I.get<ClockService>(instanceName: 'svc')"),
+        );
+        expect(result.output, isNot(contains('ZfaScope.of')));
+      });
+
+      test(
+        'tracks a token inferred from its CancelToken initializer (#2163)',
+        () {
+          const source = '''
+import 'package:zuraffa/zuraffa.dart';
+Future<void> main() async {
+  final token = CancelToken();
+  token.createChild();
+  token.cancelReason;
+}
+''';
+          final result = migrate(source);
+
+          expect(result.output, contains('CancellationToken()'));
+          expect(result.output, contains('token.newChild()'));
+          expect(result.output, contains('token.reason'));
+          expect(result.output, isNot(contains('createChild')));
+          expect(result.output, isNot(contains('cancelReason')));
+          expect(result.diagnostics, isEmpty);
+        },
+      );
+    });
   });
 }

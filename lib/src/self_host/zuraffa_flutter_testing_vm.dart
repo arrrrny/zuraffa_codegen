@@ -346,9 +346,14 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
       // Issue 1925: discover FRESH — _isolate() returns the cached id, which
       // would make the changed-isolate guard dead code and the replay land on
       // a different app isolate after a hot restart.
+      // Issue 2122: clear the stale cached isolate BEFORE rediscovery. When
+      // _discoverIsolate() throws (hot restart, no app isolate) the obsolete
+      // id must not survive the failure, or the next call reuses it and fails
+      // again. The local `isolateId` preserves the original id for the
+      // changed-isolate comparison; a stable result re-caches the fresh id.
+      _isolateId = null;
       final discovered = await _discoverIsolate();
       if (discovered != isolateId) {
-        _isolateId = null;
         throw ZfaE2eUnavailable(
           'call',
           'the app isolate changed under $extension ($isolateId -> '
@@ -356,6 +361,18 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
           'and must be revalidated before retrying',
         );
       }
+      // Issue 2112: never replay a mutating extension — a replayed
+      // store.seed/dispatch/ui.act/navigate would double-apply state. On the
+      // same isolate only the idempotent read-only extensions may replay;
+      // everything else rethrows with its outcome unknown after the error.
+      if (!const {'describe', 'tree', 'query', 'ui.query'}.contains(extension)) {
+        throw ZfaE2eUnavailable(
+          'call',
+          '$extension is not idempotent; after an RPCError on the same '
+          'isolate the command outcome is unknown and must not be replayed',
+        );
+      }
+      _isolateId = discovered;
       return _client.callExtension(
         discovered,
         'ext.zuraffa.$extension',
@@ -463,7 +480,7 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
       '/// The main Flutter isolate of [isolates], or `null` when there is none.',
       '///',
       '/// The order is the app\'s own declarations first, the runtime\'s last:',
-      '/// a `main`-named isolate, then one registering `ext.zuraffa.*`, then',
+      '/// one registering `ext.zuraffa.*`, then a `main`-named isolate, then',
       '/// one registering `ext.flutter.*`, then the first isolate that is not',
       '/// a known service isolate. Deterministic: the input order decides ties.',
     ],
@@ -471,13 +488,16 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
   final list = isolates.toList(growable: false);
   if (list.isEmpty) return null;
   for (final isolate in list) {
+    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.zuraffa.'))) {
+      return isolate.id;
+    }
+  }
+  for (final isolate in list) {
     if (isolate.name == 'main') return isolate.id;
   }
-  for (final prefix in const <String>['ext.zuraffa.', 'ext.flutter.']) {
-    for (final isolate in list) {
-      if (isolate.extensionRPCs.any((name) => name.startsWith(prefix))) {
-        return isolate.id;
-      }
+  for (final isolate in list) {
+    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.flutter.'))) {
+      return isolate.id;
     }
   }
   const serviceNames = <String>{

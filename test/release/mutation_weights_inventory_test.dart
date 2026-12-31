@@ -133,6 +133,46 @@ void main() {
     });
   });
 
+  // Issue #2201: the table must be a duplicate-free list. A repeated row
+  // inflates that file's mass (the parser accumulates) and skews the shard
+  // partition, and the workflow's `sort -u` used to hide the duplicate from
+  // the file-set diff, so neither the census nor CI caught it.
+  group('the weights table is a duplicate-free list (issue #2201)', () {
+    test('no row is repeated', () {
+      final rows = File('mutation-weights.txt')
+          .readAsStringSync()
+          .split('\n')
+          .map((line) => line.trimRight())
+          .where((line) => line.isNotEmpty && !line.trimLeft().startsWith('#'))
+          .toList();
+      final seen = <String>{};
+      final duplicates = <String>[];
+      for (final row in rows) {
+        if (!seen.add(row)) duplicates.add(row);
+      }
+      expect(
+        duplicates,
+        isEmpty,
+        reason:
+            'A repeated row inflates that file\'s mass (the parser accumulates) '
+            'and skews the shard partition; delete the duplicate rows:\n'
+            '${duplicates.join('\n')}',
+      );
+    });
+
+    test('the workflow does not sort the weight paths away before diffing', () {
+      final workflow = File('.github/workflows/mutation-gate.yaml')
+          .readAsStringSync();
+      expect(
+        workflow,
+        isNot(contains('sort -u > weighted.txt')),
+        reason:
+            'The file-set diff must see a repeated row: `sort -u` would collapse '
+            'it and let a duplicate table describe the scope (issue #2201).',
+      );
+    });
+  });
+
   // The bound's own contract (issue #308): one file above 1.6x the mean makes
   // the historical assertion unsatisfiable for EVERY partition, so it must
   // grade the partition against the floor that file imposes instead.

@@ -115,6 +115,54 @@ void main() {
     expect(opened, 'http://env/abc=/');
     expect(connection.closed, isTrue);
   });
+
+  test(
+    '-C sets the MCP server working directory for relative output paths',
+    () async {
+      final work = Directory.systemTemp.createTempSync('mcp_cwd_');
+      addTearDown(() => work.deleteSync(recursive: true));
+      final sink = _CaptureSink();
+      addTearDown(sink.close);
+      final runner = CliRunner()
+        ..add(
+          mcpCommand(
+            input: Stream<List<int>>.value(
+              utf8.encode(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call",'
+                '"params":{"name":"zfa_generate_usecase","arguments":'
+                '{"name":"OrderCheckout","inputType":"OrderInput",'
+                '"outputType":"OrderReceipt",'
+                '"executeExpression":"repository.checkout(input, context)",'
+                '"outputPath":"out.g.dart"}}}\n',
+              ),
+            ),
+            output: sink,
+            environment: const {},
+          ),
+        );
+
+      final code = await runner.run(
+        ['mcp', '-C', work.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, 0);
+      final lines = sink.text.trim().split('\n');
+      final response = jsonDecode(lines.single) as Map<String, Object?>;
+      final payload =
+          (response['result'] as Map)['structuredContent']
+              as Map<String, Object?>;
+      final written = payload['writtenPath'] as String;
+      final resolvedRoot = Directory(work.path).resolveSymbolicLinksSync();
+      expect(
+        written.startsWith('$resolvedRoot${Platform.pathSeparator}'),
+        isTrue,
+        reason: 'a relative outputPath resolves against the -C directory',
+      );
+      expect(File(written).existsSync(), isTrue);
+    },
+  );
 }
 
 /// A VM connection that records whether the server released it.

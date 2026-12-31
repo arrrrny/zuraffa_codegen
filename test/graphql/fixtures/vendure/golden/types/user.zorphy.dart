@@ -399,10 +399,10 @@ abstract interface class UserCopyWith {
   User call({
     List<AuthenticationMethod>? authenticationMethods,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? id,
     String? identifier,
-    DateTime? lastLogin,
+    Object? lastLogin = _sentinel,
     List<Role>? roles,
     DateTime? updatedAt,
     bool? verified,

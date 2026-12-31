@@ -81,15 +81,16 @@ extension ProofHeaderSkewReportDiagnostic on ProofHeaderSkewReport {
           '  ${skew.path}: $proofSourceMarker${skew.headerVersion} '
               '(pubspec.lock: $lockedVersion)',
         '--> fix: run `dart pub upgrade zuraffa_core` so pubspec.lock resolves '
-            'the header kernel, then `zfa make --regenerate` (or '
-            '`zfa self-host emit`) if the artifacts are stale',
+            'the header kernel, then `zfa make --force --from chain.yaml` '
+            '(or `zfa app --force` / `zfa self-host emit`) if the artifacts '
+            'are stale',
       ].join('\n');
     }
     if (generatedPaths.isNotEmpty && lockedVersion == null) {
       return 'proof.v2 headers found but pubspec.lock has no resolved '
           'zuraffa_core version\n'
-          '--> fix: run `dart pub get`, then `zfa make --regenerate` '
-          '(or `zfa self-host emit`)';
+          '--> fix: run `dart pub get`, then `zfa make --force --from chain.yaml` '
+          '(or `zfa app --force` / `zfa self-host emit`)';
     }
     return null;
   }
@@ -99,7 +100,9 @@ extension ProofHeaderSkewReportDiagnostic on ProofHeaderSkewReport {
 ///
 /// A file counts only when it carries a `proof.v2` line with a
 /// `source:zuraffa_core@<version>` segment; other files are ignored. The lock
-/// version is read from `pubspec.lock` at [root]. A header with no version, a
+/// version is resolved from [root]'s `pubspec.lock`, or — when [root] is a pub
+/// workspace member (`resolution: workspace`) — from the lock at its enclosing
+/// workspace root. A header with no version, a
 /// missing lock and a lock without a `zuraffa_core` entry are all reported
 /// through [ProofHeaderSkewReport.diagnostic] rather than silently passing.
 ProofHeaderSkewReport checkProofHeaderSkew(String root) {
@@ -119,7 +122,7 @@ ProofHeaderSkewReport checkProofHeaderSkew(String root) {
       headerVersions[p.relative(file.path, from: root)] = version;
     }
   }
-  final lockedVersion = _lockedCoreVersion(File(p.join(root, 'pubspec.lock')));
+  final lockedVersion = _resolvedCoreVersion(root);
   final generatedPaths = headerVersions.keys.toList()..sort();
   return ProofHeaderSkewReport(
     generatedPaths: generatedPaths,
@@ -171,14 +174,18 @@ String? _headerVersion(List<String> lines) {
   return null;
 }
 
-/// The `zuraffa_core` version [root]'s `pubspec.lock` resolves, or `null`
-/// when the lock is absent, unreadable or does not name the kernel.
+/// The `zuraffa_core` version [root]'s lock resolves, or `null` when the
+/// lock is absent, unreadable or does not name the kernel.
+///
+/// A pub workspace member declares `resolution: workspace` and keeps no lock
+/// of its own, so the lock resolves at the enclosing workspace root
+/// (zuraffa_codegen#2182); a workspace root or a standalone package reads its
+/// own `pubspec.lock` in place.
 ///
 /// Shared by the skew gate and by `zfa app`, which stamps its `proof.v2`
 /// headers with the kernel the consumer actually resolved instead of a
 /// baked constant (zuraffa_codegen#1236).
-String? lockedCoreVersion(String root) =>
-    _lockedCoreVersion(File(p.join(root, 'pubspec.lock')));
+String? lockedCoreVersion(String root) => _resolvedCoreVersion(root);
 
 /// The `zuraffa_core` version [lockFile] resolves, or `null` when unreadable.
 String? _lockedCoreVersion(File lockFile) {
@@ -198,4 +205,77 @@ String? _lockedCoreVersion(File lockFile) {
   if (entry is! YamlMap) return null;
   final version = entry['version'];
   return version is String && version.trim().isNotEmpty ? version.trim() : null;
+}
+
+/// The `zuraffa_core` version [root] resolves through, following a pub
+/// workspace member to the lock at its enclosing workspace root.
+String? _resolvedCoreVersion(String root) {
+  if (!_declaresWorkspaceResolution(root)) {
+    return _lockedCoreVersion(File(p.join(root, 'pubspec.lock')));
+  }
+  final workspaceRoot = _enclosingWorkspaceRoot(root);
+  if (workspaceRoot == null) return null;
+  return _lockedCoreVersion(File(p.join(workspaceRoot, 'pubspec.lock')));
+}
+
+/// Whether [root]'s `pubspec.yaml` declares pub workspace membership
+/// (`resolution: workspace`).
+bool _declaresWorkspaceResolution(String root) {
+  final pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return false;
+  final Object? document;
+  try {
+    document = loadYaml(pubspec.readAsStringSync());
+  } on YamlException {
+    return false;
+  }
+  if (document is! YamlMap) return false;
+  return document['resolution'] == 'workspace';
+}
+
+/// The nearest ancestor of [root] (inclusive) that is a pub workspace root
+/// listing [root] as a member, or `null` when no such ancestor exists.
+String? _enclosingWorkspaceRoot(String root) {
+  final normalizedRoot = p.normalize(root);
+  var directory = Directory(root);
+  while (true) {
+    final pubspec = File(p.join(directory.path, 'pubspec.yaml'));
+    if (pubspec.existsSync()) {
+      final members = _workspaceMembers(pubspec.readAsStringSync());
+      if (members != null &&
+          _listsMember(members, normalizedRoot, directory.path)) {
+        return directory.path;
+      }
+    }
+    final parent = p.dirname(directory.path);
+    if (parent == directory.path) return null;
+    directory = Directory(parent);
+  }
+}
+
+/// The member paths in [pubspecYaml]'s `workspace:` list, or `null` when the
+/// text is not a workspace root pubspec or does not parse.
+List<String>? _workspaceMembers(String pubspecYaml) {
+  final Object? document;
+  try {
+    document = loadYaml(pubspecYaml);
+  } on YamlException {
+    return null;
+  }
+  if (document is! YamlMap) return null;
+  final workspace = document['workspace'];
+  if (workspace is! YamlList) return null;
+  return [
+    for (final entry in workspace)
+      if (entry is String) entry,
+  ];
+}
+
+/// Whether [workspaceRoot]'s member list contains [root], comparing normalized
+/// paths so `.`, `./sub` and `sub/` all resolve to the same directory.
+bool _listsMember(List<String> members, String root, String workspaceRoot) {
+  for (final member in members) {
+    if (p.normalize(p.join(workspaceRoot, member)) == root) return true;
+  }
+  return false;
 }
