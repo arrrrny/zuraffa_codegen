@@ -1,9 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 // code_builder does not re-export `toClosure`; the CAS bodies need the
 // arrow/async closures as expression arguments (issue #2501). This direct
-// import is the only route to it; the implementation_imports lint is ignored
-// for that single, justified reason.
-// ignore: implementation_imports
+// import is the only route to it.
 import 'package:code_builder/src/specs/expression.dart';
 
 import '../builder/code_builder_factory.dart';

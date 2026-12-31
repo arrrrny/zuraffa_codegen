@@ -32,8 +32,10 @@ raw `Code`/string-body emissions. A live comment on the issue records that split
 
 Add a shared `code_builder` emission-helper module (`lib/src/core/ast/`) that
 constructs the recurring emitted patterns as AST instead of raw source strings,
-then migrate the heaviest multi-statement raw `Code`/string-body blocks in five
-emitter files to it. This is a chore (refactor/tooling), not a bug or feature:
+then migrate the heaviest multi-statement raw `Code`/string-body blocks in the
+three named hotspots (with import-only edits to two parent libraries) to it,
+deferring the two heaviest remaining emitters to a follow-up. This is a chore
+(refactor/tooling), not a bug or feature:
 no runtime behavior or public API changes; the emitted output must stay
 byte-identical (golden-pinned).
 
@@ -64,11 +66,16 @@ entry with a reason for the new pure-construction helper (rule 13).
   (:279-398, the `remotePatches` body and sibling multi-statement blocks).
 - `lib/src/core/builder/factories/di_bootstrap_container_emitters.dart` — named
   hotspot (:226-235, `_requireServiceMethod` plus `_resolve`/`_unregister`).
+- `lib/src/core/builder/factories/di_bootstrap_factory.dart` — parent library
+  (import-only): carries the helper import for its `part`.
+- `lib/src/self_host/persistence_adapter_emitters.dart` — parent library
+  (import-only): carries the helper import for its `part`.
 - `lib/src/self_host/persistence_adapter_write_emitters.dart` — heaviest
-  remaining in-scope persistence emitter sharing the CAS/write patterns (top-5
-  completion, AC1).
+  remaining in-scope persistence emitter sharing the CAS/write patterns.
+  Deferred to a follow-up; not migrated by this PR.
 - `lib/src/self_host/sync_graphql_emitters.dart` — heavy in-scope JSON-envelope
-  emitter sharing the pattern set (top-5 completion, AC1).
+  emitter sharing the pattern set.
+  Deferred to a follow-up; not migrated by this PR.
 - `mutation-scope-exempt.txt` — declare the new pure-construction helper with a
   reason (inventory gate, rule 13).
 
@@ -111,9 +118,10 @@ exempt list.
   file; revert any block that drifts. The formatter normalizes, so equivalent AST
   should match; the goldens are the proof.
 - **Scope ambiguity**: the issue names 3 files but AC1 says "top 5 hotspots".
-  Resolved as: the 3 named + the 2 heaviest remaining in-scope (self_host +
-  core/builder/factories) emitters sharing the pattern set. Documented 1:1 in the
-  PR body.
+  This PR resolves the scope as the 3 named hotspots (+ the new helper) with
+  import-only edits to two parent libraries; the 2 heaviest remaining emitters
+  are deferred to a follow-up rather than migrated here. Recorded so the PR
+  body mirrors it 1:1.
 - **Large unique blocks** (e.g. the 137-line CAS body) resist pure helper
   composition; they are rebuilt as AST using the helpers for their recurring
   sub-patterns (try/catch → `Result.err(AppFailure.storage(...))`, envelope
@@ -121,6 +129,6 @@ exempt list.
 
 ## Open Questions
 
-- None blocking. The 5-file set (3 named + 2 heaviest in-scope) is the reading
-  that satisfies both the Evidence & Locations and AC1 "top 5"; recorded here so
-  the PR body can mirror it 1:1.
+- None blocking. This PR migrates the 3 named hotspots (+ helper); the 2 heaviest
+  in-scope emitters are deferred to a follow-up. Recorded here so the PR body
+  can mirror it 1:1.
