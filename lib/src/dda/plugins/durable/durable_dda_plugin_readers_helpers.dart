@@ -90,26 +90,60 @@ String _resultValueType(String returnType, {required String phase}) {
 
 /// The `ChildInput` / `ChildOutput` of a
 /// `Map<String, ZfaTask<ChildInput, ChildOutput>>` return type.
+///
+/// Fails closed with a [ZfaMisuseError] on any shape that is not exactly a
+/// `String`-keyed map of `ZfaTask<ChildInput, ChildOutput>`: a `ZfaTask` in
+/// the key position, a nested generic in the value, or a value that is not a
+/// `ZfaTask` at all. The naive slicing used to let a raw `StateError` escape
+/// on those (issue #2213); a generator bug must surface as a refusable misuse,
+/// never an unhandled state error.
 ({String input, String output}) _childTypes(String returnType) {
+  const expected = 'Map<String, ZfaTask<ChildInput, ChildOutput>>';
+  List<String> argsOf(String src, int open) {
+    try {
+      return splitTopLevel(typeArguments(src, open));
+    } on StateError {
+      throw ZfaMisuseError(
+        'child-map "$returnType" is not a well-formed $expected',
+        fixHint: 'return $expected',
+      );
+    }
+  }
+
   final mapOpen = returnType.indexOf('Map<');
-  final taskOpen = returnType.indexOf('ZfaTask<');
-  if (mapOpen < 0 || taskOpen < 0) {
+  if (mapOpen < 0) {
     throw ZfaMisuseError(
-      'child-map method returns "$returnType"',
-      fixHint: 'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+      'child-map method returns "$returnType", which is not a map',
+      fixHint: 'return $expected',
     );
   }
-  final mapArguments = splitTopLevel(
-    typeArguments(returnType, mapOpen + 'Map'.length),
-  );
-  final taskType = mapArguments.last.trim();
-  final taskArguments = splitTopLevel(
-    typeArguments(taskType, taskType.indexOf('ZfaTask<') + 'ZfaTask'.length),
-  );
+  final mapArguments = argsOf(returnType, mapOpen + 'Map'.length);
+  if (mapArguments.length != 2) {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType", which is not a two-argument map',
+      fixHint: 'return $expected',
+    );
+  }
+  final key = mapArguments.first.trim();
+  final value = mapArguments.last.trim();
+  if (key != 'String') {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType": the key is "$key", not String',
+      fixHint: 'return $expected',
+    );
+  }
+  if (!value.startsWith('ZfaTask<')) {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType": the value "$value" is not a '
+      'ZfaTask<ChildInput, ChildOutput>',
+      fixHint: 'return $expected',
+    );
+  }
+  final taskArguments = argsOf(value, 'ZfaTask'.length);
   if (taskArguments.length != 2) {
     throw ZfaMisuseError(
-      'child-map value "$taskType" is not a ZfaTask<ChildInput, ChildOutput>',
-      fixHint: 'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+      'child-map value "$value" is not a ZfaTask<ChildInput, ChildOutput>',
+      fixHint: 'return $expected',
     );
   }
   return (input: taskArguments[0].trim(), output: taskArguments[1].trim());

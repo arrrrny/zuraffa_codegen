@@ -123,11 +123,13 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           refer('ZfaIdempotencyStorage'),
           refer('ZfaJournalStorage'),
           refer('ZfaOutboxStorage'),
+          refer('ZfaJournalStorageDurability'),
         ])
         ..constructors.add(Constructor((c) => c..name = '_'))
         ..methods.addAll(<Method>[
           _openMethod('JsonlDurableStorage', DurableStorageBackend.jsonl),
           _closeMethod(DurableStorageBackend.jsonl),
+          _fsyncMethod(DurableStorageBackend.jsonl),
         ]),
     );
     return Library(

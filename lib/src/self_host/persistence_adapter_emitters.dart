@@ -33,6 +33,21 @@ const String persistentAdapterClass = 'PersistentStoreDataSource';
 /// mechanism drives them.
 const PersistenceMechanism _durableShape = PersistenceMechanism.fileWal;
 
+/// Whether the emitted library for a [persistent] mechanism over kernel
+/// [coreVersion] must carry its own `zorphy_annotation` import.
+///
+/// A durable mechanism imports no `zuraffa_core` umbrella, so it needs the
+/// annotation import on every kernel; the in-memory mechanism follows the
+/// kernel, because it imports the umbrella which re-exports the surface on
+/// dev.68+. (zuraffa_codegen#2361 — the `||` is the durable seam. The allocator
+/// dedups the resulting import away on dev.68+, so the emitted bytes there are
+/// identical to the mutant's; this predicate, not the bytes, is what the
+/// survivor had to be pinned through.)
+bool zorphyAnnotationImportNeeded({
+  required bool persistent,
+  required String coreVersion,
+}) => persistent || zorphyImportRequired(coreVersion);
+
 extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The typed adapter class name for [mechanism].
   String adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
@@ -67,7 +82,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         // non-core bytes — review F2.)
         if (!persistent) Directive.import('dart:async'),
         if (!persistent) Directive.import(zuraffaCoreUrl),
-        if (persistent || zorphyImportRequired(coreVersion))
+        if (zorphyAnnotationImportNeeded(
+          persistent: persistent,
+          coreVersion: coreVersion,
+        ))
           Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
@@ -238,6 +256,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       readMethod(),
       readAllMethod(),
       decodeMethod(),
+      decodeStrictHelperMethod(),
       upsertMethod(mechanism),
       patchMethod(mechanism, coreVersion),
       compareAndSetMethod(mechanism),
@@ -272,6 +291,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     readMethod(),
     readAllMethod(),
     decodeMethod(),
+    decodeStrictHelperMethod(),
     upsertMethod(mechanism),
     patchMethod(mechanism, coreVersion),
     compareAndSetMethod(mechanism),

@@ -212,7 +212,11 @@ final class CheckOutcome
 }
 
 abstract interface class CheckOutcomeCopyWith {
-  CheckOutcome call({bool? ok, String? report, String? sandboxPath});
+  CheckOutcome call({
+    bool? ok,
+    String? report,
+    Object? sandboxPath = _sentinel,
+  });
 }
 
 final class _CheckOutcomeCopyWith implements CheckOutcomeCopyWith {

@@ -353,6 +353,17 @@ void main() {
       expect(const CapabilityBinding(name: 'A').snakeName, 'a');
     });
 
+    test('resolves a pure acronym capability name to one stem', () {
+      // A contiguous acronym run collapses to a single stem: `APIKey` is
+      // `api_key`, never `a_p_i_k_e_y`.
+      expect(const CapabilityBinding(name: 'APIKey').snakeName, 'api_key');
+      expect(
+        const CapabilityBinding(name: 'HTTPRequest').snakeName,
+        'http_request',
+      );
+      expect(const CapabilityBinding(name: 'UserID').snakeName, 'user_id');
+    });
+
     test('output is deterministic — same input, byte-identical', () async {
       final a = await DiPlugin(entities: [_product()]).plan(generation);
       final b = await DiPlugin(entities: [_product()]).plan(generation);

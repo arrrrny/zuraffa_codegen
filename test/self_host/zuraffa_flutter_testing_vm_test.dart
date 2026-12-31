@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
 
+import '../support/package_root.dart';
+
 /// The live backend: either VM Service URI form, main-isolate discovery,
 /// `ext.zuraffa.*` calls and the `flutter run` launcher.
 void main() {
@@ -94,12 +96,20 @@ void main() {
         contains('must be revalidated before retrying'),
         reason: 'the caller is told to revalidate, not silently retried',
       );
-      // The clear happens only inside the changed-isolate branch, after the
-      // guard, and the retry targets the discovered isolate directly: no
-      // clear on the same-isolate path, no second _isolate() lookup.
+      // Issue 2122: the stale cache is cleared BEFORE rediscovery, so a
+      // throwing rediscovery cannot leave the old id cached; the replay is
+      // still gated behind the same-isolate check (a changed isolate is not
+      // replayed onto) and targets the discovered isolate directly.
+      expect(
+        vm.indexOf('_isolateId = null;'),
+        lessThan(vm.indexOf('final discovered = await _discoverIsolate();')),
+        reason: 'the stale cache is cleared before rediscovery (issue 2122)',
+      );
       expect(
         vm.indexOf('if (discovered != isolateId) {'),
-        lessThan(vm.indexOf('_isolateId = null;')),
+        lessThan(
+          vm.indexOf('return _client.callExtension(\n        discovered,'),
+        ),
         reason: 'the replay is gated behind the same-isolate check',
       );
       expect(
@@ -359,93 +369,87 @@ void main() {
   // `LiveVmServiceClient.callExtension` sent the args map raw. A raw call
   // reaches the handler as `{}` and fails `xray.request.field`. Pin both the
   // emitted wire shape and a live `store.seed` / `ui.query` round trip.
-  group(
-    'request envelope: driver produces, LiveVmServiceClient passes through',
-    () {
-      test('the driver envelopes the request before callExtension (happy path and retry)', () {
-        expect(
-          vm,
-          contains("<String, String>{'request': jsonEncode(request)},"),
-          reason: 'the withClient driver must wrap the request as the envelope',
-        );
-        const envelope = "<String, String>{'request': jsonEncode(request)},";
-        expect(
-          vm.split(envelope).length - 1,
-          2,
-          reason:
-              'both the happy path and the RPCError retry pass the envelope',
-        );
-        expect(
-          vm,
-          isNot(
-            contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
-          ),
-          reason: 'the driver must not pass the raw request map',
-        );
-      });
+  group('request envelope: driver produces, LiveVmServiceClient passes through', () {
+    test('the driver envelopes the request before callExtension (happy path and retry)', () {
+      expect(
+        vm,
+        contains("<String, String>{'request': jsonEncode(request)},"),
+        reason: 'the withClient driver must wrap the request as the envelope',
+      );
+      const envelope = "<String, String>{'request': jsonEncode(request)},";
+      expect(
+        vm.split(envelope).length - 1,
+        2,
+        reason: 'both the happy path and the RPCError retry pass the envelope',
+      );
+      expect(
+        vm,
+        isNot(
+          contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
+        ),
+        reason: 'the driver must not pass the raw request map',
+      );
+    });
 
-      test('LiveVmServiceClient validates the envelope and passes it through (no re-wrap)', () {
-        expect(
-          vm,
-          contains("final payload = args['request'];"),
-          reason:
-              'the live client reads the envelope into a local (issue 1925)',
-        );
-        expect(
-          vm,
-          contains('if (payload is! String) {'),
-          reason:
-              'a non-string envelope must throw, not TypeError (issue 1925)',
-        );
-        expect(
-          vm,
-          contains('expected JSON-string args["request"] for '),
-          reason: 'the diagnostic names the JSON-string request contract',
-        );
-        expect(
-          vm,
-          contains("args: <String, String>{'request': payload},"),
-          reason: 'the validated payload is passed through (no re-wrap)',
-        );
-        expect(
-          vm,
-          isNot(
-            contains("args: <String, String>{'request': jsonEncode(args)},"),
+    test('LiveVmServiceClient validates the envelope and passes it through (no re-wrap)', () {
+      expect(
+        vm,
+        contains("final payload = args['request'];"),
+        reason: 'the live client reads the envelope into a local (issue 1925)',
+      );
+      expect(
+        vm,
+        contains('if (payload is! String) {'),
+        reason: 'a non-string envelope must throw, not TypeError (issue 1925)',
+      );
+      expect(
+        vm,
+        contains('expected JSON-string args["request"] for '),
+        reason: 'the diagnostic names the JSON-string request contract',
+      );
+      expect(
+        vm,
+        contains("args: <String, String>{'request': payload},"),
+        reason: 'the validated payload is passed through (no re-wrap)',
+      );
+      expect(
+        vm,
+        isNot(contains("args: <String, String>{'request': jsonEncode(args)},")),
+        reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
+      );
+      expect(
+        vm,
+        isNot(
+          contains(
+            "args: <String, String>{'request': args['request'] as String},",
           ),
-          reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
-        );
-        expect(
-          vm,
-          isNot(
-            contains(
-              "args: <String, String>{'request': args['request'] as String},",
-            ),
-          ),
-          reason: 'the unsafe cast is gone (issue 1925)',
-        );
-      });
+        ),
+        reason: 'the unsafe cast is gone (issue 1925)',
+      );
+    });
 
-      test('a live ext.zuraffa.* round trip carries one envelope', () async {
-        final classes = <String>[
-          _extractClass(vm, 'final class ZfaVmIsolate'),
-          _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
-          _extractClass(vm, 'final class LiveVmServiceClient'),
-          // Issue 1925: the live client now throws ZfaE2eUnavailable on a
-          // malformed envelope, so the probe needs that real class too.
-          _extractClass(
-            File('testing_emit_fixtures/zfa_e2e_driver_errors.dart')
-                .readAsStringSync(),
-            'final class ZfaE2eUnavailable',
-          ),
-        ].join('\n\n');
-        final workspace = await Directory.systemTemp.createTemp(
-          'zcg_vm_request_',
-        );
-        addTearDown(() {
-          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-        });
-        final probe = File('${workspace.path}/vm_request_probe.dart')
-          ..writeAsStringSync('''
+    test('a live ext.zuraffa.* round trip carries one envelope', () async {
+      final classes = <String>[
+        _extractClass(vm, 'final class ZfaVmIsolate'),
+        _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
+        _extractClass(vm, 'final class LiveVmServiceClient'),
+        // Issue 1925: the live client now throws ZfaE2eUnavailable on a
+        // malformed envelope, so the probe needs that real class too.
+        _extractClass(
+          File(
+            '${packageRoot().path}/testing_emit_fixtures/zfa_e2e_driver_errors.dart',
+          ).readAsStringSync(),
+          'final class ZfaE2eUnavailable',
+        ),
+      ].join('\n\n');
+      final workspace = await Directory.systemTemp.createTemp(
+        'zcg_vm_request_',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/vm_request_probe.dart')
+        ..writeAsStringSync('''
 import 'dart:convert';
 
 import 'package:vm_service/vm_service.dart' as vm;
@@ -589,22 +593,21 @@ void main() async {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, <String>[
-          '--packages=${Directory.current.absolute.path}/.dart_tool/'
-              'package_config.json',
-          probe.path,
-        ]);
-        expect(
-          run.exitCode,
-          0,
-          reason:
-              'the emitted LiveVmServiceClient broke the ext.zuraffa.* request '
-              'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
-        );
-        expect(run.stdout, contains('ok'));
-      });
-    },
-  );
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        '--packages=${packageRoot().path}/.dart_tool/'
+            'package_config.json',
+        probe.path,
+      ]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted LiveVmServiceClient broke the ext.zuraffa.* request '
+            'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
+  });
 
   // Issue 1925: the hot-restart guard must DISCOVER the isolate fresh. The
   // old code read the cache, so the guard was dead and the replay landed on
@@ -643,6 +646,22 @@ void main() async {
       );
     },
   );
+
+  group('stale isolate cache survives a failed rediscovery issue 2122', () {
+    test('a failed rediscovery clears the cache, so the next call re-discovers '
+        'and succeeds', () async {
+      await _expectProbeOk(
+        _buildDriverProbe(
+          vm: vm,
+          errorsFixture: _errorsFixtureSource(),
+          scenario: _staleCacheScenario,
+        ),
+        reason:
+            'a failed rediscovery must not leave the stale isolate id '
+            'cached; the next call must re-discover and succeed',
+      );
+    });
+  });
 
   // Issue 2112: an RPCError must never replay a mutating extension — a
   // replayed store.seed/dispatch/ui.act/navigate would double-apply state.
@@ -779,8 +798,9 @@ String _extractByHeader(String source, String header) {
 }
 
 /// The errors facet, for the real [ZfaE2eUnavailable] the driver throws.
-String _errorsFixtureSource() =>
-    File('testing_emit_fixtures/zfa_e2e_driver_errors.dart').readAsStringSync();
+String _errorsFixtureSource() => File(
+  '${packageRoot().path}/testing_emit_fixtures/zfa_e2e_driver_errors.dart',
+).readAsStringSync();
 
 /// Runs [probeSource] in a temp file against the repo's package config and
 /// asserts it exits 0 printing ok, with [reason] on failure.
@@ -795,7 +815,7 @@ Future<void> _expectProbeOk(
   final probe = File('${workspace.path}/probe.dart')
     ..writeAsStringSync(probeSource);
   final run = await Process.run(Platform.resolvedExecutable, <String>[
-    '--packages=${Directory.current.absolute.path}/.dart_tool/package_config.json',
+    '--packages=${packageRoot().path}/.dart_tool/package_config.json',
     probe.path,
   ]);
   expect(
@@ -1007,6 +1027,96 @@ Future<void> main() async {
       client.callTargets.any((t) => t != 'isolates/1')) {
     stderr.writeln('FAIL: second call did not hit isolates/1: '
         '${client.callTargets}');
+    exit(1);
+  }
+  print('ok');
+}
+''';
+
+// Issue 2122: a failed rediscovery (hot restart, no app isolate) must
+// clear the stale cached isolate id before the throw, so the next call
+// re-discovers and succeeds on the fresh isolate instead of reusing the dead
+// one. Script: [isolates/1] (initial) -> [] (rediscovery finds no app
+// isolate, throws) -> [isolates/2] (the app returned). Calls against the
+// stale isolates/1 fail; only isolates/2 answers.
+const String _staleCacheScenario = r'''
+class _StaleCacheClient implements ZfaVmServiceClient {
+  final List<List<ZfaVmIsolate>> _script;
+  int isolatesCalls = 0;
+  final List<String> callTargets = <String>[];
+
+  _StaleCacheClient(this._script);
+
+  @override
+  Future<List<ZfaVmIsolate>> isolates() async {
+    final index =
+        isolatesCalls < _script.length ? isolatesCalls : _script.length - 1;
+    isolatesCalls++;
+    return _script[index];
+  }
+
+  @override
+  Future<Map<String, Object?>> callExtension(
+    String isolateId,
+    String method,
+    Map<String, Object?> args,
+  ) async {
+    callTargets.add(isolateId);
+    if (callTargets.length == 1) {
+      throw vm.RPCError('ext.zuraffa.$method', -32000, 'transient');
+    }
+    // The stale isolate is gone; only the fresh isolate answers.
+    if (isolateId == 'isolates/1') {
+      throw vm.RPCError('ext.zuraffa.$method', -32000, 'the stale isolate is gone');
+    }
+    return <String, Object?>{'ok': true};
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+Future<void> main() async {
+  final client = _StaleCacheClient(<List<ZfaVmIsolate>>[
+    <ZfaVmIsolate>[ZfaVmIsolate(id: 'isolates/1', name: 'main')],
+    <ZfaVmIsolate>[],
+    <ZfaVmIsolate>[ZfaVmIsolate(id: 'isolates/2', name: 'main')],
+  ]);
+  final driver = ZfaVmServiceE2eDriver.withClient(client);
+
+  // First call: RPCError, then rediscovery finds no app isolate (hot restart)
+  // and throws. On the unfixed emitter the stale isolate id stays cached.
+  String? firstError;
+  try {
+    await driver.call('describe');
+  } on ZfaE2eUnavailable catch (error) {
+    firstError = error.fixHint;
+  }
+  if (firstError == null) {
+    stderr.writeln('FAIL: expected the first call to fail during the '
+        'no-app-isolate window, but it succeeded');
+    exit(1);
+  }
+
+  // Second call: the app is back with a fresh isolate. The fixed emitter
+  // re-discovered (the cache was cleared) and succeeds on isolates/2; the
+  // buggy emitter reuses the stale isolates/1 and fails again.
+  try {
+    final second = await driver.call('describe');
+    if (second['ok'] != true) {
+      stderr.writeln('FAIL: second call did not succeed after the app '
+          'returned: $second');
+      exit(1);
+    }
+    if (client.callTargets.last != 'isolates/2') {
+      stderr.writeln('FAIL: the second call did not run against the fresh '
+          'isolates/2, ran against ${client.callTargets.last}');
+      exit(1);
+    }
+  } on ZfaE2eUnavailable catch (error) {
+    stderr.writeln('FAIL: second call threw ZfaE2eUnavailable after the app '
+        'returned — the stale cached isolate survived the failed '
+        'rediscovery: ${error.fixHint}');
     exit(1);
   }
   print('ok');

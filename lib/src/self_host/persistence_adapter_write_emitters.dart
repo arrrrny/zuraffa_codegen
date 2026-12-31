@@ -130,13 +130,15 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'final key = _descriptor.zfaPrincipalKeyOf(entity);\n'
-              '// The store buckets by this digest and refuses a key kind it has\n'
-              '// no canonical form for, so refuse it before the row is written:\n'
-              '// a persisted row under such a key can never be read back.\n'
-              'zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '// The rows driver buckets a row by this digest and refuses a key\n'
+              '// kind it has no canonical form for, so refuse it before the row\n'
+              '// is written — and persist UNDER the digest, not the raw key: a raw\n'
+              '// DateTime/Enum/Map key cannot be jsonEncoded into the WAL or\n'
+              '// re-encodes to a different slot for a reordered Map.\n'
+              'final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
               'await _rows.put(\n'
               '  _descriptor.typeName,\n'
-              '  key,\n'
+              '  keyDigest,\n'
               '  _descriptor.toWire(entity),\n'
               ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',
@@ -180,7 +182,8 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
               '  return await _serialized(key, () async {\n'
-              '    await _rows.erase(_descriptor.typeName, key);\n'
+              '    final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '    await _rows.erase(_descriptor.typeName, keyDigest);\n'
               '    final removed = _store.delete<T>(_descriptor, key);\n'
               '    _notify();\n'
               '    return Result<bool, AppFailure>.ok(removed);\n'

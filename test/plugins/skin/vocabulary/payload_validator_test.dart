@@ -40,5 +40,40 @@ void main() {
       expect(outcome.valid, isFalse);
       expect(outcome.errors, hasLength(3));
     });
+
+    test(
+      'rejects a colon-less binding (no scheme separator) — issue #2208',
+      () {
+        final outcome = UiPayloadValidator(
+          registry: registry,
+        ).validate(const UiPayload(contractId: 'zfa.button', binding: 'store'));
+        expect(outcome.valid, isFalse);
+        expect(outcome.errors, contains(contains('binding')));
+      },
+    );
+
+    test(
+      'rejects a binding with an empty or whitespace-only path — issue #2208',
+      () {
+        for (final binding in const ['store:', 'store:   ', 'store:\t ']) {
+          final outcome = UiPayloadValidator(registry: registry)
+              .validate(UiPayload(contractId: 'zfa.button', binding: binding));
+          expect(outcome.valid, isFalse, reason: binding);
+          expect(outcome.errors, contains(contains('binding')));
+        }
+      },
+    );
+
+    test(
+      'accepts a non-empty path for every known scheme (negative control)',
+      () {
+        for (final binding in const ['store:a', 'ui:b', 'domain:c']) {
+          final outcome = UiPayloadValidator(registry: registry)
+              .validate(UiPayload(contractId: 'zfa.button', binding: binding));
+          expect(outcome.valid, isTrue, reason: binding);
+          expect(outcome.errors, isEmpty);
+        }
+      },
+    );
   });
 }

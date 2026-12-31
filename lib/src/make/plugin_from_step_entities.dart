@@ -121,10 +121,9 @@ Map<String, Object?> declaredEntityPayload(
     generatedSources: generated,
   );
   if (resolved.isEmpty) return const {};
-  final info = resolved.firstWhere(
-    (candidate) => candidate.entityName == target,
-    orElse: () => resolved.first,
-  );
+  final matching = resolved.where((c) => c.entityName == target);
+  if (matching.isEmpty) return const {};
+  final info = matching.first;
   final fields = info.fields.isNotEmpty
       ? {for (final field in info.fields) field.name: field.valueType}
       : _specGetterFields(unit, info.entityName);
@@ -153,6 +152,18 @@ Map<String, String> _specGetterFields(CompilationUnit unit, String entityName) {
       if (member is MethodDeclaration && member.isGetter) {
         final type = member.returnType?.toSource();
         if (type != null) fields[member.name.lexeme] = type;
+      } else if (member is FieldDeclaration && !member.isStatic) {
+        // A non-static field declaration is part of the authored surface too
+        // (issue #2215: the getter-only fallback skipped it); a static field
+        // is not an instance field and must not leak into the payload. A
+        // `String a, b;` list shares its declared type across the variables.
+        final list = member.fields;
+        final type = list.type?.toSource();
+        if (type != null) {
+          for (final variable in list.variables) {
+            fields[variable.name.lexeme] = type;
+          }
+        }
       }
     }
     if (fields.isNotEmpty) return fields;

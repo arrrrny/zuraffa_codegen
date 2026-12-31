@@ -2,6 +2,39 @@ import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
 
+/// Extract a method body (signature through its closing brace) from emitted
+/// [source] by declaration name, so assertions stay scoped to one method and
+/// cannot accidentally match a sibling (e.g. `_element`'s protocol error vs
+/// `select`'s). Calls are indented 4+ and contain `=`, so the 2-space
+/// declaration line with no `=` before the name is unique.
+String _methodBody(String source, String name) {
+  final lines = source.split('\n');
+  var start = -1;
+  final decl = RegExp(r'^  \S[^\n(]*?\b' + RegExp.escape(name) + r'\s*\(');
+  for (var i = 0; i < lines.length; i++) {
+    if (decl.hasMatch(lines[i])) {
+      start = i;
+      break;
+    }
+  }
+  expect(
+    start,
+    greaterThanOrEqualTo(0),
+    reason: 'declaration of $name not found',
+  );
+  final text = lines.sublist(start).join('\n');
+  final open = text.indexOf('{');
+  var depth = 0;
+  for (var k = open; k < text.length; k++) {
+    if (text[k] == '{') depth++;
+    if (text[k] == '}') {
+      depth--;
+      if (depth == 0) return text.substring(open, k + 1);
+    }
+  }
+  throw StateError('unbalanced braces for $name');
+}
+
 /// The in-process backend: real tester gestures, contract-keyed tree reads
 /// and frame pumping instead of sleeping.
 void main() {
@@ -38,12 +71,16 @@ void main() {
 
     test('collects contract-keyed nodes depth first', () {
       expect(widget, contains('List<ZfaE2eNode> _collect(Element element)'));
-      expect(widget, contains('final rawId = raw.substring(\'zfa:\'.length);'));
+      // issue 2111: key -> contractId normalization is shared and contract:-aware
+      // (matches ZfaFlutterXrayDriver._contractIdOf): contract:X -> X,
+      // zfa:X -> zfa.X, zfa.X -> zfa.X.
+      expect(widget, contains('String? _normalizeContractId(String raw)'));
+      expect(widget, contains("raw.startsWith('contract:')"));
+      expect(widget, contains("'zfa.\${raw.substring('zfa:'.length)}"));
+      expect(widget, contains("raw.startsWith('zfa.')"));
       expect(
-        widget,
-        contains(
-          "final contractId = rawId.startsWith('zfa.') ? rawId : 'zfa.\$rawId';",
-        ),
+        _methodBody(widget, '_nodeFor'),
+        contains('_normalizeContractId(key.value)'),
       );
     });
 
@@ -183,6 +220,60 @@ void main() {
       expect(params, contains('Duration timeout'));
       expect(params, isNot(contains('String? operation')));
       expect(params, isNot(contains('Duration? timeout')));
+    });
+
+    // Issue 2111: a zero-match option must raise ZfaE2eProtocolError naming the
+    // contract and option — not a raw StateError from `candidates.first`. The
+    // ambiguous (>1) refusal is unchanged.
+    test('select throws a protocol error when the option matches nothing', () {
+      final select = _methodBody(widget, 'select');
+      expect(select, contains('final count = candidates.evaluate().length;'));
+      expect(select, contains('if (count == 0) {'));
+      expect(select, contains('throw ZfaE2eProtocolError('));
+      expect(select, contains("'ui.select'"));
+      expect(select, contains("'target': contractId"));
+      expect(select, contains("'option': option"));
+      expect(select, contains(r'no option "$option" found for "$contractId"'));
+      // the empty-match branch fires before the ambiguous-guess refusal
+      expect(
+        select.indexOf('if (count == 0)'),
+        lessThan(select.indexOf('refusing to guess')),
+      );
+    });
+
+    // Issue 2111: `_nodeFor` must reject an unattached / zero-size render box,
+    // not just an absent size — the old guard read `hasSize` without
+    // `attached`.
+    test('_nodeFor requires an attached, sized render box', () {
+      final nodeFor = _methodBody(widget, '_nodeFor');
+      expect(nodeFor, contains('renderObject.attached'));
+      expect(nodeFor, contains('renderObject.hasSize'));
+      expect(
+        nodeFor,
+        isNot(contains('renderObject is RenderBox && renderObject.hasSize')),
+        reason: 'the guard must require attached, not only hasSize',
+      );
+    });
+
+    // Issue 2111: `_finder` maps a bare contractId to the contract:<id> key
+    // (canonical, per the driver) and still resolves the zfa: spellings.
+    test('_finder maps a bare contractId to the contract: key', () {
+      final finder = _methodBody(widget, '_finder');
+      expect(finder, contains("'contract:\$contractId'"));
+      expect(finder, contains("'zfa:\$rest'"));
+      // a zfa.-prefixed id is looked up under both the zfa.<rest> and zfa:<rest> keys
+      expect(finder, contains(r"contractId.startsWith('zfa.')"));
+    });
+
+    // Issue 2111: `_textUnder` stops at a nested contract key so nested
+    // subtrees are collected once, not re-walked for every ancestor (O(N^2)).
+    test('_textUnder stops at nested contract keys instead of re-walking', () {
+      final textUnder = _methodBody(widget, '_textUnder');
+      expect(textUnder, contains('hasContractKey'));
+      expect(
+        textUnder,
+        contains(r'if (!isRoot && hasContractKey(node)) return;'),
+      );
     });
   });
 }

@@ -133,7 +133,10 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
       Library(
         (b) => b
           ..directives.addAll([
-            Directive.import(SpecUrls.zuraffa),
+            // Layer 1 only: the view names `ZfaSignal`, `AsyncSlice` and the
+            // ui-state/entity types — no Layer-3 symbol — so the runtime
+            // barrel is the correct import (issue #2162).
+            Directive.import(SpecUrls.zuraffaCore),
             Directive.import('${feature.feature}_ui_state.zfa.dart'),
             if (namesEntity) Directive.import(feature.entityImport),
           ])
