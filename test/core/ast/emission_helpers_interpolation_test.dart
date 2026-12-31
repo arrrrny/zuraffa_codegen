@@ -12,44 +12,47 @@ const _currentLiteral4 =
     r"'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}'";
 
 void main() {
-  group('EmissionPatterns.interpolatedStringSource (string interpolation, #2501)', () {
-    test('reproduces a simple identifier interpolation byte-for-byte', () {
-      final s = EmissionPatterns.interpolatedStringSource("'", [
-        'sync pull answered invalid JSON: ',
-        refer('error'),
-      ]);
-      expect(s, _currentLiteral1);
-    });
+  group(
+    'EmissionPatterns.interpolatedStringSource (string interpolation, #2501)',
+    () {
+      test('reproduces a simple identifier interpolation byte-for-byte', () {
+        final s = EmissionPatterns.interpolatedStringSource("'", [
+          'sync pull answered invalid JSON: ',
+          refer('error'),
+        ]);
+        expect(s, _currentLiteral1);
+      });
 
-    test('reproduces a braced expression interpolation byte-for-byte', () {
-      final s = EmissionPatterns.interpolatedStringSource("'", [
-        'sync pull timed out after ',
-        refer('_timeout').property('inSeconds'),
-        's',
-      ]);
-      expect(s, _currentLiteral2);
-    });
+      test('reproduces a braced expression interpolation byte-for-byte', () {
+        final s = EmissionPatterns.interpolatedStringSource("'", [
+          'sync pull timed out after ',
+          refer('_timeout').property('inSeconds'),
+          's',
+        ]);
+        expect(s, _currentLiteral2);
+      });
 
-    test('reproduces a mixed identifier/expression interpolation with a literal quote byte-for-byte', () {
-      final s = EmissionPatterns.interpolatedStringSource("'", [
-        'compareAndSet under "',
-        refer('key'),
-        '" built a ',
-        refer('_descriptor').property('typeName'),
-        ' keyed elsewhere',
-      ]);
-      expect(s, _currentLiteral3);
-    });
+      test('reproduces a mixed identifier/expression interpolation with a literal quote byte-for-byte', () {
+        final s = EmissionPatterns.interpolatedStringSource("'", [
+          'compareAndSet under "',
+          refer('key'),
+          '" built a ',
+          refer('_descriptor').property('typeName'),
+          ' keyed elsewhere',
+        ]);
+        expect(s, _currentLiteral3);
+      });
 
-    test('reproduces a complex expression interpolation byte-for-byte', () {
-      final s = EmissionPatterns.interpolatedStringSource("'", [
-        'compareAndSet failed: ',
-        refer('AppFailure')
-            .property('from')
-            .call([refer('error'), refer('stackTrace')])
-            .property('message'),
-      ]);
-      expect(s, _currentLiteral4);
-    });
-  });
+      test('reproduces a complex expression interpolation byte-for-byte', () {
+        final s = EmissionPatterns.interpolatedStringSource("'", [
+          'compareAndSet failed: ',
+          refer('AppFailure')
+              .property('from')
+              .call([refer('error'), refer('stackTrace')])
+              .property('message'),
+        ]);
+        expect(s, _currentLiteral4);
+      });
+    },
+  );
 }

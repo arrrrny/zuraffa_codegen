@@ -46,7 +46,8 @@ if (decoded is! Map) {
 final envelope = Map<String, Object?>.from(decoded);''';
 
 /// `const <FieldViolation>[]` as a value expression.
-Expression _emptyFieldViolations() => literalConstList([], refer('FieldViolation'));
+Expression _emptyFieldViolations() =>
+    literalConstList([], refer('FieldViolation'));
 
 void main() {
   group('EmissionPatterns.requireService', () {
@@ -86,14 +87,11 @@ void main() {
           ),
           refer('AppFailure'),
         ],
-        refer('AppFailure').property('boundaryViolation').call(
-          [],
-          {
-            'message': literalString('sync pull answered a non-object body'),
-            'violations': _emptyFieldViolations(),
-            'code': literalString('sync.pull.body'),
-          },
-        ),
+        refer('AppFailure').property('boundaryViolation').call([], {
+          'message': literalString('sync pull answered a non-object body'),
+          'violations': _emptyFieldViolations(),
+          'code': literalString('sync.pull.body'),
+        }),
       );
       final actual = _render(
         EmissionPatterns.jsonEnvelope(
@@ -127,10 +125,10 @@ try {
             declareFinal('x')
                 .assign(refer('compute').call(const <Expression>[]))
                 .statement,
-            EmissionPatterns.resultOk(
-              [refer('T?'), refer('AppFailure')],
-              refer('x'),
-            ),
+            EmissionPatterns.resultOk([
+              refer('T?'),
+              refer('AppFailure'),
+            ], refer('x')),
           ]),
           catches: [
             CatchSpec(
@@ -143,9 +141,7 @@ try {
                   refer('AppFailure').property('storage').call(
                     const <Expression>[],
                     {
-                      'message': literalString(
-                        'compareAndSet failed: static',
-                      ),
+                      'message': literalString('compareAndSet failed: static'),
                       'code': literalString('store.cas.failed'),
                     },
                   ),
@@ -182,15 +178,10 @@ if (decoded is! Map) {
               ),
               refer('AppFailure'),
             ],
-            refer('AppFailure').property('boundaryViolation').call(
-              [],
-              {
-                'message': literalString(
-                  'sync pull answered a non-object body',
-                ),
-                'code': literalString('sync.pull.body'),
-              },
-            ),
+            refer('AppFailure').property('boundaryViolation').call([], {
+              'message': literalString('sync pull answered a non-object body'),
+              'code': literalString('sync.pull.body'),
+            }),
           ),
         ),
       );
