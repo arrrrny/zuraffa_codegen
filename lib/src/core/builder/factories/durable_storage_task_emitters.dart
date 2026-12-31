@@ -416,10 +416,19 @@ if (record is ZfaTaskRecord) {
   }
   final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
   if (existing.status == ZfaTaskStatus.completed) return false;
-  // A non-due waiting task is not acquireable: stealing it early would run
-  // the task before its retry schedule allows.
+  // A non-due waiting task that is still actively leased (not reclaimable by
+  // an expired lease or a recovery park) is not acquireable: stealing it early
+  // would run the task before its retry schedule allows. A reclaimable parked
+  // task (expired lease) IS acquirable, so the non-due check is gated on it not
+  // being reclaimable (issue #680; the parked-due conformance case).
+  final sameOwner = existing.ownerId == record.ownerId;
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  final parkedForRecovery =
+      existing.status == ZfaTaskStatus.compensationFailed;
   if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
+      !leaseExpired &&
+      !parkedForRecovery) {
     return false;
   }
   // A parked/aborting record is never downgraded by a stale candidate that
@@ -429,10 +438,6 @@ if (record is ZfaTaskRecord) {
       existing.status == ZfaTaskStatus.aborting ||
       existing.status == ZfaTaskStatus.compensationFailed;
   if (freshParked && record.status == ZfaTaskStatus.running) return false;
-  final sameOwner = existing.ownerId == record.ownerId;
-  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
-  final parkedForRecovery =
-      existing.status == ZfaTaskStatus.compensationFailed;
   if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
   // The wait is over the moment a runner owns the task again: keeping the
   // instant would leave an acquired task looking parked to listDueTasks.
@@ -478,13 +483,20 @@ if (record is ZfaTaskRecord) {
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
-  // A non-due waiting task is not acquireable: stealing it early would run
-  // the task before its retry schedule allows and defeat the backoff. This
-  // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU -
-  // the caller may have loaded the task as due, but this fresh record
-  // decides (issue #680).
+  // A non-due waiting task that is still actively leased (not reclaimable by
+  // an expired lease or a recovery park) is not acquireable: stealing it early
+  // would run the task before its retry schedule allows and defeat the
+  // backoff. A reclaimable parked task (expired lease) IS acquirable, so the
+  // non-due check is gated on it not being reclaimable (issue #680; the
+  // parked-due conformance case).
+  final sameOwner = existing.ownerId == record.ownerId;
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  final parkedForRecovery =
+      existing.status == ZfaTaskStatus.compensationFailed;
   if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
+      !leaseExpired &&
+      !parkedForRecovery) {
     return false;
   }
   // A parked/aborting record is never downgraded by a stale candidate that
@@ -497,10 +509,6 @@ if (record is ZfaTaskRecord) {
       existing.status == ZfaTaskStatus.aborting ||
       existing.status == ZfaTaskStatus.compensationFailed;
   if (freshParked && record.status == ZfaTaskStatus.running) return false;
-  final sameOwner = existing.ownerId == record.ownerId;
-  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
-  final parkedForRecovery =
-      existing.status == ZfaTaskStatus.compensationFailed;
   if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
   // The wait is over the moment a runner owns the task again: keeping the
   // instant would leave an acquired task looking parked to listDueTasks.
