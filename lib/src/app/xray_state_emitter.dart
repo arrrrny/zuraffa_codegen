@@ -455,4 +455,17 @@ extension XrayStateEmitter on XraySeamFactory {
         '/// extensions that read it (`ZFA020` enforces the shape).',
       );
   });
+
+  Field _pendingUiHookField() => Field((f) {
+    f
+      ..name = '_pendingUiHook'
+      ..type = refer('ZfaXrayUiHook?')
+      ..docs.add(
+        '/// The UI hook registered before `zfaXrayInstall` ran.\n'
+        '///\n'
+        '/// `zfaXrayRegisterUiHook` stores it here while the seam is not\n'
+        '/// installed and `zfaXrayInstall` adopts it (or `zfaXrayClearUiHook`\n'
+        '/// drops it), so a pre-install registration is not silently lost.',
+      );
+  });
 }

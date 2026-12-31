@@ -58,9 +58,9 @@ Future<void> main(List<String> args) async {
 /// starts using one this sink does not handle, the analyzer says so, instead of
 /// the recorder failing at runtime on a `null` for a non-nullable member.
 class _BufferSink implements IOSink {
-  final StringBuffer _buffer = StringBuffer();
+  final List<String> _chunks = <String>[];
 
-  String get text => _buffer.toString();
+  String get text => _chunks.join();
 
   @override
   Encoding get encoding => utf8;
@@ -73,7 +73,7 @@ class _BufferSink implements IOSink {
   }
 
   @override
-  void add(List<int> data) => _buffer.write(utf8.decode(data));
+  void add(List<int> data) => _chunks.add(utf8.decode(data));
 
   @override
   void addError(Object error, [StackTrace? stackTrace]) {
@@ -88,17 +88,24 @@ class _BufferSink implements IOSink {
   }
 
   @override
-  void write(Object? object) => _buffer.write(object);
+  void write(Object? object) => _chunks.add('$object');
 
   @override
-  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
-      _buffer.writeAll(objects, separator);
+  void writeAll(Iterable<Object?> objects, [String separator = '']) {
+    var first = true;
+    for (final object in objects) {
+      if (!first) _chunks.add(separator);
+      _chunks.add('$object');
+      first = false;
+    }
+  }
 
   @override
-  void writeCharCode(int charCode) => _buffer.writeCharCode(charCode);
+  void writeCharCode(int charCode) =>
+      _chunks.add(String.fromCharCode(charCode));
 
   @override
-  void writeln([Object? object = '']) => _buffer.writeln(object);
+  void writeln([Object? object = '']) => _chunks.addAll(['$object', '\n']);
 
   @override
   Future<void> flush() async {}

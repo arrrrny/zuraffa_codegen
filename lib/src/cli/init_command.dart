@@ -108,21 +108,33 @@ Future<int> _run(
 
   // Resolve dependencies and generate the zorphy parts so the scaffold analyzes
   // clean out of the box (issue #131: "compiles clean, including generated parts").
+  //
+  // A Flutter scaffold resolves its dependencies with the Flutter tool — the
+  // Dart VM cannot resolve the `flutter` SDK dependency (issue #2180). The
+  // build_runner step is a Dart package and stays on the Dart VM. Either way a
+  // failing step's own output is relayed, not swallowed.
   for (final step in const <List<String>>[
     ['pub', 'get'],
     ['run', 'build_runner', 'build'],
   ]) {
+    final executable = withFlutter && step.first == 'pub'
+        ? resolveFlutterExecutable()
+        : resolveDartExecutable();
     final result = await processes.run(
-      resolveDartExecutable(),
+      executable,
       step,
       workingDirectory: appDir.path,
     );
     if (result.exitCode != 0) {
-      context.stderr
-        ..writeln('`dart ${step.join(' ')}` failed (exit ${result.exitCode})')
-        ..writeln(
-          ExitProtocol.fixLine('fix the failing step above and re-run'),
-        );
+      context.stderr.writeln(
+        '`${p.basename(executable)} ${step.join(' ')}` failed '
+        '(exit ${result.exitCode})',
+      );
+      if (result.stdout.isNotEmpty) context.stderr.writeln(result.stdout);
+      if (result.stderr.isNotEmpty) context.stderr.writeln(result.stderr);
+      context.stderr.writeln(
+        ExitProtocol.fixLine('fix the failing step above and re-run'),
+      );
       return ExitProtocol.failure;
     }
   }

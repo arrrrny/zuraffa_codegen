@@ -416,7 +416,7 @@ abstract interface class ProductOptionCopyWith {
   ProductOption call({
     String? code,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     ProductOptionGroup? group,
     String? groupId,
     String? id,

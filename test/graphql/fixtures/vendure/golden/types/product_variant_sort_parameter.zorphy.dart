@@ -399,15 +399,15 @@ final class ProductVariantSortParameter
 
 abstract interface class ProductVariantSortParameterCopyWith {
   ProductVariantSortParameter call({
-    SortOrder? createdAt,
-    SortOrder? id,
-    SortOrder? name,
-    SortOrder? price,
-    SortOrder? priceWithTax,
-    SortOrder? productId,
-    SortOrder? sku,
-    SortOrder? stockLevel,
-    SortOrder? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? id = _sentinel,
+    Object? name = _sentinel,
+    Object? price = _sentinel,
+    Object? priceWithTax = _sentinel,
+    Object? productId = _sentinel,
+    Object? sku = _sentinel,
+    Object? stockLevel = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 

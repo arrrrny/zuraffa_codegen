@@ -121,6 +121,22 @@ extension StoreBindingRegistrationEmitters on StoreBindingFactory {
   Class outboxCodec(String entityType, EntityKey key) {
     final patchType = '${entityType}Patch';
     final codecType = 'ZfaOutboxCodec<$entityType, ${key.type}>';
+    // The outbox codec is generic over the typed key. For a composite key the
+    // descriptor answers the components Map, which core's `zfaEncodePrincipalKey`
+    // refuses (a record carries no components map it can read without
+    // reflection) — so encodeKey rebuilds the map from the record and lets the
+    // descriptor shape the wire. The scalar key keeps delegating to the shared
+    // codec, whose wire is identical.
+    final encodeKeyBody = key.composite
+        ? Code(
+            'return zfaEncodePrincipalKey(\n'
+            '  $entityType.descriptor,\n'
+            '  <String, Object?>{\n'
+            '${key.components.map((c) => "    '$c': key.$c,").join('\n')}\n'
+            '  },\n'
+            ');',
+          )
+        : const Code('return _codec.encodeKey(key);');
     return Class(
       (b) => b
         ..name = '${entityType}OutboxCodec'
@@ -170,7 +186,7 @@ extension StoreBindingRegistrationEmitters on StoreBindingFactory {
                     ..type = refer(key.type),
                 ),
               )
-              ..body = const Code('return _codec.encodeKey(key);'),
+              ..body = encodeKeyBody,
           ),
           Method(
             (m) => m
