@@ -4,7 +4,7 @@ extension _DurableStorageRewriteEmitters on DurableStorageFactory {
   /// Runs [body] as one queued mutation, so no other mutation or compaction
   /// interleaves with its eligibility check, durable write and cache update.
   Code _serializedBody(String body) => Code('''
-return _serialized(() async {
+return serialized(() async {
 $body
 });
 ''');
@@ -420,8 +420,8 @@ try {
   /// rewrite stays correct even when it runs inside a transaction the caller
   /// opened (a plain `BEGIN` there throws `cannot start a transaction within a
   /// transaction`). The caller-transaction precondition itself is enforced by
-  /// [_requireAutocommit] at every mutation. The close-guard is `_serialized`'s
-  /// `_closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
+  /// [_requireAutocommit] at every mutation. The close-guard is `serialized`'s
+  /// `closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
   String _sqliteRewriteBody() => r'''
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');

@@ -274,18 +274,18 @@ void main() {
     });
 
     // #2119: the `_lockReleased` `_requireOpen` is unreachable on SQLite — close()
-    // sets `_closed` before `_lockReleased` and every mutation already runs
-    // inside `_serialized`, which refuses when `_closed` (the #825 guarantee).
+    // sets `closed` before `_lockReleased` and every mutation already runs
+    // inside `serialized`, which refuses when `closed` (the #825 guarantee).
     // So the SQLite facade must not emit the `_requireOpen` method or its
     // calls; JSONL keeps it (its replay path needs it).
-    test('the SQLite facade carries no _requireOpen; the close-guard is _serialized refusing _closed (#2119)', () {
+    test('the SQLite facade carries no _requireOpen; the close-guard is serialized refusing closed (#2119)', () {
       final sqlite = _joinFacade(
         const DurableStorageFactory().emitSqliteDurableStorageFiles(),
       );
       expect(sqlite, isNot(contains('_requireOpen')));
-      // The #825 close-guard survives as _serialized's _closed refusal.
-      expect(sqlite, contains('_serialized'));
-      expect(sqlite, contains('if (_closed)'));
+      // The #825 close-guard survives as serialized's closed refusal.
+      expect(sqlite, contains('serialized'));
+      expect(sqlite, contains('if (closed)'));
 
       final jsonl = _joinFacade(
         const DurableStorageFactory().emitJsonlDurableStorageFiles(),

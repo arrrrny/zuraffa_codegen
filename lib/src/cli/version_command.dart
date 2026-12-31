@@ -33,13 +33,13 @@ library;
 
 import 'dart:io';
 
-import 'cli_runner.dart';
-import 'exit_protocol.dart';
-import 'path_shadow.dart';
 import '../core/errors/zfa_misuse_error.dart';
 import '../skew/package_config_reader.dart';
 import '../skew/pubspec_reader.dart';
 import '../version.dart';
+import 'exit_protocol.dart';
+import 'path_shadow.dart';
+import 'zfa_command.dart';
 
 /// Builds the `version` command.
 ///

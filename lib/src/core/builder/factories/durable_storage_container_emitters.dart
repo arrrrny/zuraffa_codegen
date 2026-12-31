@@ -15,7 +15,7 @@ return records;
 
   Method _checkpointKeyMethod() => Method(
     (m) => m
-      ..name = '_checkpointKey'
+      ..name = 'checkpointKey'
       ..returns = refer('String')
       ..static = true
       ..requiredParameters.addAll([
@@ -93,7 +93,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
       // never a reason to abort the claim.
     },
   );
-  final token = File('\$tokenPrefix\$socket.port');
+  final token = File('\$tokenPrefix\${socket.port}');
   try {
     await token.create(exclusive: true);
   } on FileSystemException {
@@ -258,7 +258,7 @@ try {
       ..body = Code(r'''
 final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
 try {
-  await File('$lockPath.owner.$socket.port').delete();
+  await File('$lockPath.owner.${socket.port}').delete();
 } on FileSystemException {
   // Already reclaimed: a dead port let the next owner in after a crash.
 }
