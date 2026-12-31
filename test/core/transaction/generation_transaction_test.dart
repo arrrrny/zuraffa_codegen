@@ -400,6 +400,94 @@ void main() {
     );
   });
 
+  group('GenerationTransaction extension planner conflicts', () {
+    /// An extension set that collides with the batch or with itself is a plan
+    /// problem no policy resolves, so [commit] refuses it before any extension
+    /// is applied and leaves the tree exactly pre-commit.
+    GenerationTransaction conflictingTransaction(
+      Future<List<FileOperation>> Function(FileSystem, List<FileOperation>)
+      planner,
+    ) => GenerationTransaction(
+      formatter: FakeFormatter(),
+      extensionPlanner: planner,
+    );
+
+    test('an extension rewriting a batch path is rejected before any write', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        // The extension re-stages the batch's own path: a duplicate no policy
+        // resolves, so it must refuse before writing anything.
+        return [written.first.withContent('extended')];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'the extension path collides with the batch path',
+      );
+      expect(
+        fs.files,
+        isEmpty,
+        reason: 'the batch rolled back, nothing partial',
+      );
+    });
+
+    test('two extensions on one path are rejected before any write', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        return [
+          FileOperation.create(path: 'lib/x.dart', content: 'one'),
+          FileOperation.create(path: 'lib/x.dart', content: 'two'),
+        ];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'the two extensions share a path',
+      );
+      expect(
+        fs.files,
+        isEmpty,
+        reason: 'nothing partial — the batch rolled back',
+      );
+    });
+
+    test('an extension planning against a stale tree is rejected', () async {
+      final fs = InMemoryFileSystem()..seed('lib/x.dart', 'disk v1\n');
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        return [
+          FileOperation.update(
+            path: 'lib/x.dart',
+            content: 'extended',
+            previousContent: 'stale v1\n', // does not match the tree
+          ),
+        ];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('File modified since planning')),
+        isTrue,
+        reason: 'the extension update is stale',
+      );
+      expect(fs.files['lib/a.dart'], isNull, reason: 'the batch rolled back');
+      expect(
+        fs.files['lib/x.dart'],
+        'disk v1\n',
+        reason: 'the stale extension never applied',
+      );
+    });
+  });
+
   group('GenerationTransaction receipts', () {
     /// A transaction wired the way the artifact producers wire it: receipt
     /// policy comes from the proof side, not from the kernel.

@@ -112,7 +112,7 @@ through_jq() {
     # asserted nothing. Only the expression shapes the script asks for are
     # rendered; anything else fails loudly rather than echoing the payload.
     python3 -c '
-import json, sys
+import json, re, sys
 
 def render(value):
     if value is True:
@@ -132,12 +132,64 @@ def dig(item, path):
             cursor = cursor[part]
     return cursor
 
+# `--jq` in the fixture implements the two expression shapes this script asks
+# for: a column list piped to @tsv, and a "template" with \(expr) substitutions
+# -- where an expr may be a gsub of a field, how the script flattens a multiline
+# body onto a single record. Anything else fails loudly.
+# The python sits inside a bash single-quoted string, so it carries no single
+# quote; DQ holds the double-quote character so the gsub parser needs no literal
+# quote inside a python string.
+DQ = chr(34)
+
+
+def substitution_end(template, open_paren):
+    # Index of the closing paren matching the one at open_paren, skipping string
+    # literals so a paren inside a string cannot close the substitution early.
+    depth, i, in_str = 0, open_paren, False
+    while i < len(template):
+        c = template[i]
+        if in_str:
+            if c == "\\":
+                i += 2
+                continue
+            if c == DQ:
+                in_str = False
+        elif c == DQ:
+            in_str = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise ValueError("unbalanced substitution")
+
+
+def eval_expr(item, expr):
+    gi = expr.find("gsub(")
+    if gi != -1 and expr.rstrip().endswith(")"):
+        # expr is a field piped to a gsub; pull its field and two quoted args.
+        field = expr[:gi].rsplit(" | ", 1)[0].strip()
+        rest = expr[gi + len("gsub("):]
+        p1 = rest.find(DQ)
+        p2 = rest.find(DQ, p1 + 1)
+        pat = rest[p1 + 1:p2]
+        semi = rest.find(";", p2)
+        p3 = rest.find(DQ, semi)
+        p4 = rest.find(DQ, p3 + 1)
+        rep = rest[p3 + 1:p4]
+        # pat/rep arrive as jq-source escapes; Python re reads \r \n \t the same way.
+        return re.sub(pat, rep, dig(item, field))
+    return render(dig(item, expr))
+
+
 def expand(item, template):
     out, index = [], 0
     while index < len(template):
         if template.startswith("\\(", index):
-            end = template.index(")", index)
-            out.append(render(dig(item, template[index + 2:end])))
+            end = substitution_end(template, index + 1)
+            out.append(eval_expr(item, template[index + 2:end]))
             index = end + 1
         elif template[index] == "\\" and index + 1 < len(template):
             out.append({"t": "\t", "n": "\n"}.get(template[index + 1],
@@ -236,6 +288,13 @@ case "$sub" in
     fi
     ;;
   "issue list")
+    # The fail-closed dedupe test's hook: a `gh issue list` that cannot be read
+    # must abort the run, not read as an empty known set. Opted in by the test
+    # in the 'fail-closed dedupe' group.
+    if [ -n "${TRIAGE_FAIL_ISSUE_LIST:-}" ]; then
+      echo "gh: HTTP 503 from the issues API" >&2
+      exit 1
+    fi
     through_jq "$@" < "$fixture/open-issues.json"
     ;;
   "issue close")
@@ -580,6 +639,98 @@ esac
 
       expect(rejection.exitCode, isNot(0));
       expect(rejection.stderr.toString(), contains('does not implement'));
+    });
+  });
+
+  group('multiline bodies and the shared issue-list query', () {
+    test('a multiline body with the marker on line 2 still closes its issue', () {
+      // The body's marker sits on line 2. A raw multiline body splits it into a
+      // separate record the close pass cannot match; flattening keeps the whole
+      // body as one record so the marker is still found.
+      final bin = install(<(int, String)>[
+        (
+          134,
+          'first line\n'
+              '${marker(at: '2026-12-08T06:01:03Z')}\n'
+              'last line',
+        ),
+      ]);
+
+      final result = runTriage(bin);
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        readLines('closed.txt'),
+        <String>['134'],
+        reason:
+            'the marker on line 2 of a multiline body must still be found '
+            'after flattening:\n${result.stdout}${result.stderr}',
+      );
+    });
+
+    test('the issue queries share one gh issue list call', () {
+      // The known-issue set and the close-pass list used to be two separate
+      // `gh issue list` calls over the same open set; they are one now. The
+      // fixture logs every invocation, so the call count pins the single query.
+      final bin = install(<(int, String)>[
+        (134, marker(at: '2026-12-08T06:01:03Z')),
+      ]);
+
+      final result = runTriage(bin);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+
+      final callsFile = File(path('calls.log'));
+      final issueListCalls = callsFile.existsSync()
+          ? callsFile
+                .readAsStringSync()
+                .split('\n')
+                .where((line) => line.contains('issue list'))
+                .toList()
+          : <String>[];
+      expect(
+        issueListCalls,
+        hasLength(1),
+        reason:
+            'the open ci-failure issues are read once and shared by dedupe and '
+            'the close pass, not twice.\n'
+            '${callsFile.existsSync() ? callsFile.readAsStringSync() : '<no calls.log>'}',
+      );
+    });
+  });
+
+  group('fail-closed dedupe', () {
+    test('a failed gh issue list aborts the run and files nothing', () {
+      // The dedupe source must fail closed: a `gh issue list` that cannot be
+      // read must abort the run rather than read as "no known issues", which
+      // would re-file every current failure as a duplicate up to --max-issues.
+      // The stub fails only the issue-list call, so the run reaches the dedupe
+      // query and aborts there — no issue filed, none closed, non-zero exit.
+      final bin = install(<(int, String)>[
+        (134, marker(at: '2026-12-08T06:01:03Z')),
+      ]);
+
+      final result = runTriage(
+        bin,
+        extraEnv: const <String, String>{'TRIAGE_FAIL_ISSUE_LIST': '1'},
+      );
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a failed dedupe query must abort the run (fail closed), not read '
+            'as an empty known set:\n${result.stdout}${result.stderr}',
+      );
+      expect(
+        readLines('created.txt'),
+        isEmpty,
+        reason: 'nothing may be filed when the dedupe query failed',
+      );
+      expect(
+        readLines('closed.txt'),
+        isEmpty,
+        reason: 'nothing may be closed when the dedupe query failed',
+      );
     });
   });
 }

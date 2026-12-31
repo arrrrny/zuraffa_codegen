@@ -228,6 +228,82 @@ void main() {
       expect(out, isNot(contains('stepInput')));
     });
 
+    test('ephemeral rewrite preserves string literals and property accesses (#2285)', () {
+      // zuraffa_codegen#2285: the ephemeral `stepInput` rewrite must be AST-aware.
+      // A string literal `'stepInput'` and a property access
+      // `_widgetService.stepInput` are preserved verbatim; only the bare
+      // identifier rewrites to the first phase's scope input `intent`.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ReadThing',
+          outputType: 'Thing',
+          intentType: 'ReadThingIntent',
+          kind: UseCaseKind.sync,
+          dependencies: ['WidgetService'],
+          phases: const [
+            DurablePhase(
+              name: 'read',
+              inputType: 'ReadThingIntent',
+              outputType: 'Thing',
+              serviceField: '_widgetService',
+              executeMethod: 'read',
+              arguments: [
+                PhaseArgument('stepInput'), // bare -> intent
+                PhaseArgument("'stepInput'"), // literal -> preserved
+                PhaseArgument(
+                  '_widgetService.stepInput',
+                ), // property -> preserved
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r"_widgetService\.read\(\s*intent,\s*'stepInput',\s*"
+            r'_widgetService\.stepInput,\s*',
+          ),
+        ),
+      );
+      expect(out, isNot(contains('_widgetService.intent')));
+    });
+
+    test('ephemeral rewrite pins right-to-left splice of two ids in one argument (#2285)', () {
+      // zuraffa_codegen#2285: one PhaseArgument holding TWO unqualified
+      // `stepInput` identifiers exercises the right-to-left replaceRange
+      // splice in _rewriteEphemeralStepInput. A left-to-right (or unsorted)
+      // splice would reuse the first span's offsets after the first replacement
+      // changed the length and corrupt the argument; the sort keeps earlier
+      // offsets valid. The mutant (sort dropped) must fail this test.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ReadPair',
+          outputType: 'Pair',
+          intentType: 'ReadPairIntent',
+          kind: UseCaseKind.sync,
+          dependencies: ['WidgetService'],
+          phases: const [
+            DurablePhase(
+              name: 'read',
+              inputType: 'ReadPairIntent',
+              outputType: 'Pair',
+              serviceField: '_widgetService',
+              executeMethod: 'read',
+              arguments: [
+                PhaseArgument(
+                  '[stepInput, stepInput]',
+                ), // two ids, one argument
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(out, matches(RegExp(r'\[\s*intent\s*,\s*intent\s*\]')));
+      expect(out, isNot(contains('stepInput')));
+    });
+
     test('mapped phase arguments wire a repository by parameter name', () {
       // zuraffa_codegen#947: `{from, to}` names the callee's parameter, so the
       // generated contract's own parameter order decides the positional call.

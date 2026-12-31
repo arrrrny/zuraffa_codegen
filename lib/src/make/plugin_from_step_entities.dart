@@ -24,7 +24,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       name: target,
       principalKey: principalKey.isEmpty ? const ['id'] : principalKey,
       fields: fields,
-      intents: _intentsFrom(spec['intents']),
+      intents: _intentsFrom(step, spec['intents']),
       archetype: archetype,
       path: path,
       discriminator: spec['discriminator'] as String?,
@@ -65,7 +65,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           name: name,
           principalKey: branchKey.isEmpty ? null : branchKey,
           fields: branchFields,
-          intents: _intentsFrom(raw['intents']),
+          intents: _intentsFrom(step, raw['intents']),
           archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
           path: _outputPath(raw['path'], step) ?? path,
           discriminator: raw['discriminator'] as String?,
@@ -121,10 +121,9 @@ Map<String, Object?> declaredEntityPayload(
     generatedSources: generated,
   );
   if (resolved.isEmpty) return const {};
-  final info = resolved.firstWhere(
-    (candidate) => candidate.entityName == target,
-    orElse: () => resolved.first,
-  );
+  final matching = resolved.where((c) => c.entityName == target);
+  if (matching.isEmpty) return const {};
+  final info = matching.first;
   final fields = info.fields.isNotEmpty
       ? {for (final field in info.fields) field.name: field.valueType}
       : _specGetterFields(unit, info.entityName);
@@ -153,6 +152,18 @@ Map<String, String> _specGetterFields(CompilationUnit unit, String entityName) {
       if (member is MethodDeclaration && member.isGetter) {
         final type = member.returnType?.toSource();
         if (type != null) fields[member.name.lexeme] = type;
+      } else if (member is FieldDeclaration && !member.isStatic) {
+        // A non-static field declaration is part of the authored surface too
+        // (issue #2215: the getter-only fallback skipped it); a static field
+        // is not an instance field and must not leak into the payload. A
+        // `String a, b;` list shares its declared type across the variables.
+        final list = member.fields;
+        final type = list.type?.toSource();
+        if (type != null) {
+          for (final variable in list.variables) {
+            fields[variable.name.lexeme] = type;
+          }
+        }
       }
     }
     if (fields.isNotEmpty) return fields;
@@ -173,10 +184,16 @@ ZorphyArchetype _archetypeOf(Object? raw) {
   );
 }
 
-/// A caller-chosen output path, rejecting anything that is not a Dart file.
+/// A caller-chosen output path: a safe package-relative `.dart` file, or exit
+/// `2`.
+///
+/// The path is joined into a filesystem path by the emitter, so it goes through
+/// the shared path validator — a `..`/absolute segment would emit a library
+/// outside the package (the #2172 path-traversal hole `_outputPath` used to
+/// leave open).
 String? _outputPath(Object? raw, MakeStep step) {
   if (raw == null) return null;
-  final path = '$raw';
+  final path = _relativePath(step, 'path', '$raw');
   if (!path.endsWith('.dart')) {
     throw CliUsageException(
       'spec for "${step.label}" has path "$path", which is not a .dart file',

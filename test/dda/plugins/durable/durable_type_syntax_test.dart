@@ -4,6 +4,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_type_syntax.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
 /// The type-syntax helpers the durable plugin splits type arguments with, and
 /// the declared-task model its first/last phase types project.
@@ -196,6 +197,70 @@ void main() {
         decorators: <DecoratorAnnotation>[],
       );
       expect(codecFunctionUri(memoryOnly, 'decodeOut', fs), isNull);
+    });
+  });
+
+  group('TypeImportResolver uriFor generics/nullable', () {
+    TypeImportResolver resolver(
+      InMemoryFileSystem fs, {
+      required List<DecoratorImport> imports,
+    }) => TypeImportResolver(
+      fileSystem: fs,
+      origin: 'lib/task.dart',
+      imports: imports,
+    );
+
+    test('resolves a generic element type to the importing library', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Local {}')
+        ..seed('lib/orders.dart', 'class Order {}\nclass Receipt {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'orders.dart')],
+      );
+      expect(r.uriFor('List<Order>'), 'orders.dart');
+    });
+
+    test('resolves a nullable type to the importing library', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Local {}')
+        ..seed('lib/orders.dart', 'class Order {}\nclass Receipt {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'orders.dart')],
+      );
+      expect(r.uriFor('Receipt?'), 'orders.dart');
+    });
+
+    test('resolves a simple type to the importing library', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Local {}')
+        ..seed('lib/orders.dart', 'class Order {}\nclass Receipt {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'orders.dart')],
+      );
+      expect(r.uriFor('Order'), 'orders.dart');
+    });
+
+    test('resolves a locally-declared type to the annotated library first', () {
+      final fs = InMemoryFileSystem()
+        ..seed('lib/task.dart', 'class Local {}')
+        ..seed('lib/orders.dart', 'class Order {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'orders.dart')],
+      );
+      expect(r.uriFor('Local'), 'task.dart');
+    });
+
+    test('returns null when no library declares the type', () {
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', 'class Local {}');
+      final r = resolver(
+        fs,
+        imports: const [DecoratorImport(uri: 'orders.dart')],
+      );
+      expect(r.uriFor('Missing'), isNull);
     });
   });
 }

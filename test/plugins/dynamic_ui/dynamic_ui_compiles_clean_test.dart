@@ -41,6 +41,46 @@ void main() {
   });
 
   test(
+    'the emitted registry exposes contractIds as a static member and compiles',
+    () async {
+      final spec = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: fixturePath,
+        root: {
+          'nodeType': 'zfa_column_node',
+          'key': 'workspace',
+          'children': [
+            {'nodeType': 'zfa_text_node', 'key': 'prompt', 'text': 'Ask'},
+          ],
+        },
+      );
+      File(spec.registryPath)
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          DynamicUiPlugin(spec: spec).emitCodecRegistry(spec),
+        );
+      // The contract a caller relies on (zuraffa_codegen#2156): static access
+      // with no instance — the old instance getter did not compile this way.
+      File('$fixturePath/contract_ids_consumer.dart').writeAsStringSync('''
+        import 'agent_workspace_ui_codec_registry.dart';
+
+        void main() {
+          final ids = AgentWorkspaceUiCodecRegistry.contractIds;
+          if (ids.isEmpty) throw StateError('no contract ids');
+        }
+      ''');
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+        fixturePath,
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
     'the emitted registry and test compile through the real analyzer',
     () async {
       final spec = DynamicUiSpec(

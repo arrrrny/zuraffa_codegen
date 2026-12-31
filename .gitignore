@@ -17,16 +17,6 @@ build/
 # like a committed claim.
 mutation-ratchet-survivors.md
 
-# Sweep output is scratch, never a committed claim: `--measure-weights` and
-# `--run` write their reports here, and only the tracked `shard-scope.xml`
-# fixture belongs in the tree.
-mutation-out/*.html
-mutation-out/*.md
-mutation-out/*.xml
-mutation-out/*.json
-mutation-out/lib/
-!mutation-out/shard-scope.xml
-
 # `dart run mutation_test` writes its report to `mutation-test-report/` when no
 # `-o` is given. It reached master inside an unrelated commit once (#381), so the
 # directory is ignored here: a sweep's report is evidence for the run that wrote

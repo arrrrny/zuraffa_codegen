@@ -32,7 +32,7 @@ CliCommand migrateCommand() => CliCommand(
       help: 'print the findings as a JSON array',
     ),
   execute: (results, context) async {
-    final root = results['path'] as String? ?? context.cwd ?? '.';
+    final root = _scanRoot(results.rest, results['path'] as String?, context);
     final findings = const LegacyMigrationScanner().scanDirectory(root);
     final asJson = results['json'] == true;
     if (asJson) {
@@ -95,7 +95,7 @@ CliCommand v7ToV8Command() => CliCommand(
       help: 'print the report as a JSON array',
     ),
   execute: (results, context) async {
-    final root = results['path'] as String? ?? context.cwd ?? '.';
+    final root = _scanRoot(results.rest, results['path'] as String?, context);
     final apply = results['apply'] == true;
     final asJson = results['json'] == true;
     final codemod = LegacyToCurrentCodemod(
@@ -164,7 +164,40 @@ CliCommand v7ToV8Command() => CliCommand(
   },
 );
 
+/// The directory a migrate command scans: at most one positional path,
+/// mutually exclusive with `--path`, so a stray path can never silently fall
+/// back to the cwd.
+String _scanRoot(
+  List<String> positional,
+  String? pathOption,
+  CliRunContext context,
+) {
+  if (positional.length > 1) {
+    throw CliUsageException(
+      'expected at most one path, got ${positional.length}: '
+      '${positional.join(' ')}',
+    );
+  }
+  if (positional.isNotEmpty && pathOption != null) {
+    throw CliUsageException(
+      'give the directory either as the positional path or with --path, '
+      'not both',
+    );
+  }
+  // Resolve an explicit relative path (positional or --path) against the run
+  // context (-C), never the process cwd; with no explicit path the root is
+  // the run context itself (issue #2217).
+  final base = context.cwd ?? Directory.current.path;
+  final explicit = positional.isNotEmpty ? positional.first : pathOption;
+  if (explicit == null) return p.absolute(base);
+  return p.isAbsolute(explicit) ? explicit : p.join(base, explicit);
+}
+
 /// Every `.dart` file under [root], sorted, skipping hidden trees and build/.
+///
+/// Ignore is decided on the path RELATIVE to [root] — only the segments inside
+/// the scanned root — so a root that is `.` or sits under a `.worktrees/`/
+/// `build/` ancestor does not mark every file ignored.
 List<String> _dartFilesUnder(String root) {
   final directory = Directory(root);
   if (!directory.existsSync()) return const <String>[];
@@ -174,14 +207,10 @@ List<String> _dartFilesUnder(String root) {
           .whereType<File>()
           .map((file) => file.path)
           .where((path) => path.endsWith('.dart'))
-          .where((path) {
-            final segments = p.split(path);
-            return !segments
-                .take(segments.length - 1)
-                .any(
-                  (segment) => segment.startsWith('.') || segment == 'build',
-                );
-          })
+          .where(
+            (path) =>
+                !isIgnoredRelativePath(p.relative(path, from: directory.path)),
+          )
           .toList()
         ..sort();
   return paths;

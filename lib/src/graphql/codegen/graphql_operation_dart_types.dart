@@ -14,6 +14,10 @@ extension _GraphqlOperationDartTypes on GraphqlOperationEmitter {
   }
 
   String _named(GraphQLType type) {
+    // Honor typeOverrides for named types (input objects, enums included)
+    // instead of emitting the generated spec type.
+    final override = typeMapper.typeOverrides[type.name];
+    if (override != null) return override;
     return switch (type) {
       GraphQLInputObjectType() => '\$${TypeMapper.className(type.name)}',
       GraphQLEnumType() => TypeMapper.className(type.name),
