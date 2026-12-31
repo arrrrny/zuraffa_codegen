@@ -220,4 +220,82 @@ void main() {
     );
     expect(err.toString(), contains('--> fix:'));
   });
+
+  // #2181: `args.indexOf(results.rest.first)` matched an earlier parent option
+  // VALUE equal to the subcommand name (`proof --target verify verify`), sliced
+  // from there and re-passed the subcommand to the child as a positional. The
+  // walk must skip option values and find the real subcommand token.
+  group('subcommand index past an option value (issue 2181)', () {
+    CliRunContext context({StringBuffer? out}) =>
+        CliRunContext(stdout: out ?? StringBuffer(), stderr: StringBuffer());
+
+    test('an earlier option value equal to the subcommand does not steal the '
+        'index', () async {
+      final out = StringBuffer();
+      final parent = CliCommand(
+        name: 'proof',
+        usage: 'proof operations',
+        configure: (parser) => parser.addOption('target'),
+        execute: (_, _) async => ExitProtocol.success,
+        children: [
+          CliCommand(
+            name: 'verify',
+            usage: 'verify a tree',
+            acceptsPositionals: true,
+            execute: (results, _) async {
+              out.writeln('rest=${results.rest.join(',')}');
+              return ExitProtocol.success;
+            },
+          ),
+        ],
+      );
+
+      // '--target verify' consumes the first 'verify' as its value; the second
+      // 'verify' is the subcommand, and 'deep' is its own argument.
+      final code = await parent.run([
+        '--target',
+        'verify',
+        'verify',
+        'deep',
+      ], context(out: out));
+
+      expect(code, ExitProtocol.success);
+      // The subcommand token must not be re-passed to the child as a positional.
+      expect(out.toString().trim(), 'rest=deep');
+    });
+
+    test(
+      'an option value that differs from the subcommand is unaffected',
+      () async {
+        final out = StringBuffer();
+        final parent = CliCommand(
+          name: 'proof',
+          usage: 'proof operations',
+          configure: (parser) => parser.addOption('target'),
+          execute: (_, _) async => ExitProtocol.success,
+          children: [
+            CliCommand(
+              name: 'verify',
+              usage: 'verify a tree',
+              acceptsPositionals: true,
+              execute: (results, _) async {
+                out.writeln('rest=${results.rest.join(',')}');
+                return ExitProtocol.success;
+              },
+            ),
+          ],
+        );
+
+        final code = await parent.run([
+          '--target',
+          'other',
+          'verify',
+          'deep',
+        ], context(out: out));
+
+        expect(code, ExitProtocol.success);
+        expect(out.toString().trim(), 'rest=deep');
+      },
+    );
+  });
 }
