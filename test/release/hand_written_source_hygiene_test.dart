@@ -62,34 +62,31 @@ final class _HygieneVisitor extends RecursiveAstVisitor<void> {
 }
 
 void main() {
-  test(
-    'no dynamic annotations or bare catches in hand-written lib, bin and tool sources',
-    () {
-      final findings = <String>[];
-      // #2200: bin/ and tool/ are hand-written too — the AST scan now covers
-      // every hand-written source root, not just lib/ (previously the gate
-      // skipped both, so a `dynamic` or bare catch there went unseen).
-      for (final root in const <String>['lib', 'bin', 'tool']) {
-        for (final entity in Directory(root).listSync(recursive: true)) {
-          if (entity is! File || !entity.path.endsWith('.dart')) continue;
-          if (_generatedPart.hasMatch(entity.path)) continue;
-          final parsed = parseString(
-            content: entity.readAsStringSync(),
-            path: entity.path,
-            throwIfDiagnostics: false,
-          );
-          parsed.unit.accept(
-            _HygieneVisitor(
-              path: p.posix.joinAll(p.split(p.relative(entity.path))),
-              lineInfo: parsed.lineInfo,
-              findings: findings,
-            ),
-          );
-        }
+  test('no dynamic annotations or bare catches in hand-written lib, bin and tool sources', () {
+    final findings = <String>[];
+    // #2200: bin/ and tool/ are hand-written too — the AST scan now covers
+    // every hand-written source root, not just lib/ (previously the gate
+    // skipped both, so a `dynamic` or bare catch there went unseen).
+    for (final root in const <String>['lib', 'bin', 'tool']) {
+      for (final entity in Directory(root).listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        if (_generatedPart.hasMatch(entity.path)) continue;
+        final parsed = parseString(
+          content: entity.readAsStringSync(),
+          path: entity.path,
+          throwIfDiagnostics: false,
+        );
+        parsed.unit.accept(
+          _HygieneVisitor(
+            path: p.posix.joinAll(p.split(p.relative(entity.path))),
+            lineInfo: parsed.lineInfo,
+            findings: findings,
+          ),
+        );
       }
-      expect(findings, isEmpty, reason: findings.join('\n'));
-    },
-  );
+    }
+    expect(findings, isEmpty, reason: findings.join('\n'));
+  });
 
   test('no template emits an untyped catch clause', () {
     final offenders = <String>[];

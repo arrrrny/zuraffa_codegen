@@ -57,12 +57,11 @@ void main() {
       );
       expect(
         emitted,
-        contains('_rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key))'),
+        contains(
+          '_rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key))',
+        ),
       );
-      expect(
-        emitted,
-        contains('zfaPrincipalKeyDigest(descriptor, keyed.key)'),
-      );
+      expect(emitted, contains('zfaPrincipalKeyDigest(descriptor, keyed.key)'));
       expect(emitted, contains('_rows.put('));
       expect(emitted, contains('currentKeys'));
     },

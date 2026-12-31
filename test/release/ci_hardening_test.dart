@@ -22,7 +22,8 @@ void main() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  String read(String rel) => File('${Directory.current.path}/$rel').readAsStringSync();
+  String read(String rel) =>
+      File('${Directory.current.path}/$rel').readAsStringSync();
 
   /// Indices of lines that are content of a `run: |` block.
   List<int> runBlockLines(String yaml) {
@@ -44,11 +45,13 @@ void main() {
         inRun[i] = true;
       }
     }
-    return [for (var i = 0; i < lines.length; i++) if (inRun[i]) i];
+    return [
+      for (var i = 0; i < lines.length; i++)
+        if (inRun[i]) i,
+    ];
   }
 
-  test('mutation-gate.yaml binds github.event.before in env, never in run:',
-      () {
+  test('mutation-gate.yaml binds github.event.before in env, never in run:', () {
     final yaml = read('.github/workflows/mutation-gate.yaml');
     final runLines = runBlockLines(yaml);
     final runSet = runLines.toSet();
@@ -64,15 +67,19 @@ void main() {
     expect(
       offenders,
       isEmpty,
-      reason: 'github.event.* interpolated inside run: (shell injection):\n'
+      reason:
+          'github.event.* interpolated inside run: (shell injection):\n'
           '${offenders.join('\n')}',
     );
 
     // Not vacuous: the before sha must still be bound, through the environment.
     final envLines = yaml.split('\n').where((l) => l.contains('EVENT_BEFORE'));
     expect(envLines, isNotEmpty, reason: 'EVENT_BEFORE must be bound via env:');
-    expect(yaml, contains(r'base="$EVENT_BEFORE"'),
-        reason: 'the run must read EVENT_BEFORE from the environment');
+    expect(
+      yaml,
+      contains(r'base="$EVENT_BEFORE"'),
+      reason: 'the run must read EVENT_BEFORE from the environment',
+    );
   });
 
   // --- deps_autoupdate.sh integration (real script, stubbed boundaries) ---
@@ -81,7 +88,8 @@ void main() {
   /// FAKE_LATEST (`name=version,...`) and then runs the script on stdin —
   /// the same way the script invokes "$PYTHON" - <pubspec> <<'PY'.
   String writePythonStub() {
-    final stub = File('${tmp.path}/python_stub')..writeAsStringSync('''
+    final stub = File('${tmp.path}/python_stub')
+      ..writeAsStringSync('''
 #!/usr/bin/env python3
 import sys, os, io, json, urllib.request
 fake = {}
@@ -111,14 +119,16 @@ exec(compile(sys.stdin.read(), '<stdin>', 'exec'), {'__name__': '__main__'})
   /// after a bump) and a `gh` stub that fails every invocation.
   Map<String, String> stubs({bool ghFails = false}) {
     final bin = Directory('${tmp.path}/bin')..createSync();
-    final dart = File('${bin.path}/dart')..writeAsStringSync('#!/bin/sh\nexit 0\n');
+    final dart = File('${bin.path}/dart')
+      ..writeAsStringSync('#!/bin/sh\nexit 0\n');
     Process.runSync('chmod', ['+x', dart.path]);
     final env = <String, String>{
       'PYTHON': writePythonStub(),
       'PATH': '${bin.path}:${Platform.environment['PATH'] ?? ''}',
     };
     if (ghFails) {
-      final gh = File('${bin.path}/gh')..writeAsStringSync('#!/bin/sh\nexit 1\n');
+      final gh = File('${bin.path}/gh')
+        ..writeAsStringSync('#!/bin/sh\nexit 1\n');
       Process.runSync('chmod', ['+x', gh.path]);
     }
     return env;
@@ -156,16 +166,26 @@ dependency_overrides:
       ['${tmp.path}/scripts/deps_autoupdate.sh', '--no-issue'],
       environment: {...env, 'FAKE_LATEST': 'foo=1.5.0,bar=2.3.0'},
     );
-    expect(r.exitCode, 0, reason: 'autoupdate must succeed:\n${r.stdout}\n${r.stderr}');
+    expect(
+      r.exitCode,
+      0,
+      reason: 'autoupdate must succeed:\n${r.stdout}\n${r.stderr}',
+    );
     final out = File('${tmp.path}/pubspec.yaml').readAsStringSync();
     // The scoped bumps land in the dependency blocks…
     expect(out, contains('  foo: ^1.5.0\n'));
     expect(out, contains('  bar: ^2.3.0\n'));
     // …and never in dependency_overrides (the unscoped-regex defect).
-    expect(out, contains('  foo: ^1.0.0\n'),
-        reason: 'dependency_overrides foo must not be bumped:\n$out');
-    expect(out, contains('  bar: ^2.0.0\n'),
-        reason: 'dependency_overrides bar must not be bumped:\n$out');
+    expect(
+      out,
+      contains('  foo: ^1.0.0\n'),
+      reason: 'dependency_overrides foo must not be bumped:\n$out',
+    );
+    expect(
+      out,
+      contains('  bar: ^2.0.0\n'),
+      reason: 'dependency_overrides bar must not be bumped:\n$out',
+    );
   });
 
   test('deps_autoupdate cleans its issue-body temp file when the mint is '
@@ -212,8 +232,11 @@ dependencies:
     process.kill(ProcessSignal.sigterm);
     final exit = await process.exitCode;
     expect(exit, isNot(0), reason: 'an interrupted mint must not exit 0');
-    final leftovers =
-        tmpdir.listSync().whereType<File>().map((f) => f.path).toList();
+    final leftovers = tmpdir
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.path)
+        .toList();
     expect(
       leftovers,
       isEmpty,

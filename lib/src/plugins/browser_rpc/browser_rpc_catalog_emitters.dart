@@ -24,14 +24,18 @@ extension _BrowserRpcCatalogEmitters on _BrowserRpcEmitter {
                 for (final method in spec.methods)
                   refer(descriptorName).call([], {
                     'name': SpecLibrary.dartStringLiteral(method.name),
-                    'description': SpecLibrary.dartStringLiteral(method.description),
+                    'description': SpecLibrary.dartStringLiteral(
+                      method.description,
+                    ),
                     'inputSchema': _literalJson(method.resolvedInputSchema),
                     'mutability': refer('$mutabilityName.${method.mutability}'),
                     'risk': refer('$riskName.${method.risk}'),
                     'requiredCapabilities': literalConstSet(
                       method.requiredCapabilities.toSet(),
                     ),
-                    'resultContract': SpecLibrary.dartStringLiteral(method.resultContract),
+                    'resultContract': SpecLibrary.dartStringLiteral(
+                      method.resultContract,
+                    ),
                   }),
               ]).code,
           ),
