@@ -12,7 +12,12 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
   /// Every failure path throws a typed [AppFailure] inside the second `try`,
   /// whose `catch` releases the storage lock and answers `Err`; the first
   /// `try` does the same for the storage-open switch.
-  List<String> _runBody(DiBootstrapSpec spec, String coreVersion) {
+  List<String> _runBody(
+    DiBootstrapSpec spec,
+    String coreVersion, {
+    bool extractRecovery = false,
+    bool positionalOwnedStore = false,
+  }) {
     final hasModuleContract = kernelShipsModuleContract(coreVersion);
     return <String>[
       'final effectiveContext = context?.call() ?? ZfaContext.root();',
@@ -351,49 +356,62 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      .difference(dueStartedAt)',
       '      .inMilliseconds;',
       '  final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;',
-      '  final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];',
-      '  var recoveredTasks = 0;',
-      '  final failedRecoveries = <ZfaTaskRecoveryOutcome>[];',
-      '  for (var index = 0; index < settled.length; index++) {',
-      '    final result = settled[index];',
-      '    final record = pendingTasks[index];',
-      '    final outcome = result.valueOrNull;',
-      '    if (outcome != null) {',
-      '      resumeOutcomes.add(outcome);',
-      '    }',
-      '    final failure = result.errorOrNull ?? outcome?.result.errorOrNull;',
-      '    if (failure == null) {',
-      '      recoveredTasks++;',
-      '      continue;',
-      '    }',
-      '    failedRecoveries.add(',
-      '      ZfaTaskRecoveryOutcome.fromTrusted(',
-      '        taskId: outcome?.taskId ?? record.taskId,',
-      '        taskName: outcome?.taskName ?? record.taskName,',
-      '        durationMillis: durationsMillis[record.taskId] ?? 0,',
-      '        failureWire: failure.toWire(),'
-          '      ),',
-      '    );',
-      '  }',
-      // The due half is classified like the sweep: a due retry that resumed
-      // successfully is a recovered task, and one that failed is a report row
-      // instead of a silent disappearance. `resumeOutcomes` already carries the
-      // due rows, so this loop only counts and classifies them.
-      '  for (final outcome in dueOutcomes) {',
-      '    final failure = outcome.result.errorOrNull;',
-      '    if (failure == null) {',
-      '      recoveredTasks++;',
-      '      continue;',
-      '    }',
-      '    failedRecoveries.add(',
-      '      ZfaTaskRecoveryOutcome.fromTrusted(',
-      '        taskId: outcome.taskId,',
-      '        taskName: outcome.taskName,',
-      '        durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,',
-      '        failureWire: failure.toWire(),',
-      '      ),',
-      '    );',
-      '  }',
+      if (extractRecovery) ...<String>[
+        '  final collected = _collectRecoveryOutcomes(',
+        '    settled,',
+        '    pendingTasks,',
+        '    durationsMillis,',
+        '    dueOutcomes,',
+        '    dueElapsedMillis,',
+        '  );',
+        '  final resumeOutcomes = collected.resumeOutcomes;',
+        '  final recoveredTasks = collected.recoveredTasks;',
+        '  final failedRecoveries = collected.failedRecoveries;',
+      ] else ...<String>[
+        '  final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];',
+        '  var recoveredTasks = 0;',
+        '  final failedRecoveries = <ZfaTaskRecoveryOutcome>[];',
+        '  for (var index = 0; index < settled.length; index++) {',
+        '    final result = settled[index];',
+        '    final record = pendingTasks[index];',
+        '    final outcome = result.valueOrNull;',
+        '    if (outcome != null) {',
+        '      resumeOutcomes.add(outcome);',
+        '    }',
+        '    final failure = result.errorOrNull ?? outcome?.result.errorOrNull;',
+        '    if (failure == null) {',
+        '      recoveredTasks++;',
+        '      continue;',
+        '    }',
+        '    failedRecoveries.add(',
+        '      ZfaTaskRecoveryOutcome.fromTrusted(',
+        '        taskId: outcome?.taskId ?? record.taskId,',
+        '        taskName: outcome?.taskName ?? record.taskName,',
+        '        durationMillis: durationsMillis[record.taskId] ?? 0,',
+        '        failureWire: failure.toWire(),'
+            '      ),',
+        '    );',
+        '  }',
+        // The due half is classified like the sweep: a due retry that resumed
+        // successfully is a recovered task, and one that failed is a report row
+        // instead of a silent disappearance. `resumeOutcomes` already carries
+        // the due rows, so this loop only counts and classifies them.
+        '  for (final outcome in dueOutcomes) {',
+        '    final failure = outcome.result.errorOrNull;',
+        '    if (failure == null) {',
+        '      recoveredTasks++;',
+        '      continue;',
+        '    }',
+        '    failedRecoveries.add(',
+        '      ZfaTaskRecoveryOutcome.fromTrusted(',
+        '        taskId: outcome.taskId,',
+        '        taskName: outcome.taskName,',
+        '        durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,',
+        '        failureWire: failure.toWire(),',
+        '      ),',
+        '    );',
+        '  }',
+      ],
       // A task still parked after both halves is waiting on its backoff, not
       // lost: the report carries the count so the host can surface it.
       '  final waitingTasks = recovery is RecoverOnStartupPolicy',
@@ -424,6 +442,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      startedModules,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      effectiveContext,',
+      if (positionalOwnedStore) '      bootstrapStore,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)
         '      ${field.name}: ${field.name},',
       for (final useCase in spec.durableUseCases)
@@ -433,7 +452,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       '      drainTimeout: drainTimeout,',
-      '      ownedStore: bootstrapStore,',
+      if (!positionalOwnedStore) '      ownedStore: bootstrapStore,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      backgroundScheduler: backgroundScheduler,',
@@ -532,4 +551,76 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
     ],
   ];
+
+  /// The recovery aggregation, moved out of the composition body so the
+  /// emitted facade and lifecycle parts stay under the 450-LOC cap: a resumed
+  /// task counts toward the report and a failed recovery becomes a report row,
+  /// never a silent drop.
+  Method _collectRecoveryOutcomesMethod() => Method((m) {
+    m
+      ..name = '_collectRecoveryOutcomes'
+      ..static = true
+      ..returns = refer(
+        '({List<ZfaTaskResumeOutcome> resumeOutcomes, '
+        'int recoveredTasks, '
+        'List<ZfaTaskRecoveryOutcome> failedRecoveries})',
+      )
+      ..requiredParameters.addAll(<Parameter>[
+        _param('settled', 'List<Result<ZfaTaskResumeOutcome, AppFailure>>'),
+        _param('pendingTasks', 'List<ZfaTaskRecord>'),
+        _param('durationsMillis', 'Map<String, int>'),
+        _param('dueOutcomes', 'List<ZfaTaskResumeOutcome>'),
+        _param('dueElapsedMillis', 'int'),
+      ])
+      ..body = const Code("""
+final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];
+var recoveredTasks = 0;
+final failedRecoveries = <ZfaTaskRecoveryOutcome>[];
+for (var index = 0; index < settled.length; index++) {
+  final result = settled[index];
+  final record = pendingTasks[index];
+  final outcome = result.valueOrNull;
+  if (outcome != null) {
+    resumeOutcomes.add(outcome);
+  }
+  final failure = result.errorOrNull ?? outcome?.result.errorOrNull;
+  if (failure == null) {
+    recoveredTasks++;
+    continue;
+  }
+  failedRecoveries.add(
+    ZfaTaskRecoveryOutcome.fromTrusted(
+      taskId: outcome?.taskId ?? record.taskId,
+      taskName: outcome?.taskName ?? record.taskName,
+      durationMillis: durationsMillis[record.taskId] ?? 0,
+      failureWire: failure.toWire(),
+    ),
+  );
+}
+// The due half is classified like the sweep: a due retry that resumed
+// successfully is a recovered task, and one that failed is a report row
+// instead of a silent disappearance. The due rows already ride in
+// resumeOutcomes, so this loop only counts and classifies them.
+for (final outcome in dueOutcomes) {
+  final failure = outcome.result.errorOrNull;
+  if (failure == null) {
+    recoveredTasks++;
+    continue;
+  }
+  failedRecoveries.add(
+    ZfaTaskRecoveryOutcome.fromTrusted(
+      taskId: outcome.taskId,
+      taskName: outcome.taskName,
+      durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,
+      failureWire: failure.toWire(),
+    ),
+  );
+}
+return (
+  resumeOutcomes: resumeOutcomes,
+  recoveredTasks: recoveredTasks,
+  failedRecoveries: failedRecoveries,
+);
+""");
+  });
 }

@@ -379,7 +379,7 @@ void main() {
       // recoveredTasks and a failure becomes a report row, never a silent drop.
       expect(emitted, contains('for (final outcome in dueOutcomes) {'));
       expect(
-        emitted,
+        emitted.replaceAll(RegExp(r'\s+'), ' '),
         contains(
           'durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis',
         ),

@@ -152,72 +152,83 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
   /// binding every instance field. Used by both the single-file and the
   /// root+part emissions; the root class of the split uses the same
   /// constructor and delegates its `run` body to the part.
-  Constructor _fullBootstrapCtor(DiBootstrapSpec spec, String coreVersion) =>
-      Constructor((c) {
-        c
-          ..name = '_'
-          ..requiredParameters.addAll(<Parameter>[
-            _param('container', 'ZfaContainer'),
-            _param('registry', 'ZfaTypeRegistry'),
-            // Positional initializing formals: a named parameter cannot
-            // start with `_`, and a plain named parameter assigned to a
-            // private field in the initializer list is
-            // `prefer_initializing_formals` (zuraffa_codegen#776).
-            _positionalThis('_closeStorage'),
-            _positionalThis('_closeStorageOverride'),
-            _positionalThis('_closeSyncTransport'),
-            _positionalThis('_startedModules'),
-            if (kernelShipsBackgroundSchedulerPort(coreVersion))
-              _positionalThis('_runContext'),
-          ])
-          ..optionalParameters.addAll(
-            [
-              ...DiBootstrapCoreEmitters._runtimeFields,
-              ..._useCaseFields(spec),
-            ].map((f) => _namedThis(f.name)),
-          )
-          ..optionalParameters.addAll(<Parameter>[
-            _namedThis('startupTaskRecoveryResults'),
-            _namedThis('startupReport'),
-            _namedThis('syncTransport'),
-            _namedThis('cachePolicy'),
-            _namedThis('drainTimeout'),
-            // issue #2227: the store the bootstrap constructed itself, if
-            // any. A private named initializing formal: the field is
-            // `_ownedStore` and the callsite names it `ownedStore`.
-            Parameter(
-              (p) => p
-                ..name = '_ownedStore'
-                ..named = true
-                ..required = false
-                ..toThis = true,
-            ),
-            if (kernelShipsModuleContract(coreVersion))
-              _namedThis('failureClassifier'),
-            if (kernelShipsBackgroundSchedulerPort(coreVersion))
-              _namedThis('backgroundScheduler'),
-            if (kernelShipsBackgroundSchedulerPort(coreVersion))
-              Parameter((p) {
-                p
-                  ..name = 'backgroundShutdown'
-                  ..named = true
-                  ..type = refer('ZfaBackgroundShutdownPolicy')
-                  ..defaultTo = Code('ZfaBackgroundShutdownPolicy.cancelAll');
-              }),
-          ])
-          ..initializers.addAll(const <Code>[
-            Code('_container = container'),
-            Code('_registry = registry'),
-          ]);
-        if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
-          // #2100: bind the public constructor parameter to the private
-          // `_backgroundShutdownPolicy` field (a named parameter cannot be an
-          // initializing formal for an underscore name, #776).
-          c.initializers.add(
-            Code('_backgroundShutdownPolicy = backgroundShutdown'),
-          );
-        }
-      });
+  Constructor _fullBootstrapCtor(
+    DiBootstrapSpec spec,
+    String coreVersion, {
+    bool positionalOwnedStore = false,
+  }) => Constructor((c) {
+    c
+      ..name = '_'
+      ..requiredParameters.addAll(<Parameter>[
+        _param('container', 'ZfaContainer'),
+        _param('registry', 'ZfaTypeRegistry'),
+        // Positional initializing formals: a named parameter cannot
+        // start with `_`, and a plain named parameter assigned to a
+        // private field in the initializer list is
+        // `prefer_initializing_formals` (zuraffa_codegen#776).
+        _positionalThis('_closeStorage'),
+        _positionalThis('_closeStorageOverride'),
+        _positionalThis('_closeSyncTransport'),
+        _positionalThis('_startedModules'),
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          _positionalThis('_runContext'),
+        // issue #2227: the split facade binds the owned store through a
+        // positional initializing formal so no named parameter maps to a
+        // private field (`prefer_initializing_formals` at the emitted
+        // language floor). The single-file view keeps its byte-pinned named
+        // parameter.
+        if (positionalOwnedStore) _positionalThis('_ownedStore'),
+      ])
+      ..optionalParameters.addAll(
+        [
+          ...DiBootstrapCoreEmitters._runtimeFields,
+          ..._useCaseFields(spec),
+        ].map((f) => _namedThis(f.name)),
+      )
+      ..optionalParameters.addAll(<Parameter>[
+        _namedThis('startupTaskRecoveryResults'),
+        _namedThis('startupReport'),
+        _namedThis('syncTransport'),
+        _namedThis('cachePolicy'),
+        _namedThis('drainTimeout'),
+        // issue #2227: the store the bootstrap constructed itself, if
+        // any. Single-file view only; the split view binds it
+        // positionally above.
+        if (!positionalOwnedStore)
+          Parameter(
+            (p) => p
+              ..name = 'ownedStore'
+              ..named = true
+              ..required = false
+              ..type = refer('ZfaStore?'),
+          ),
+        if (kernelShipsModuleContract(coreVersion))
+          _namedThis('failureClassifier'),
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          _namedThis('backgroundScheduler'),
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          Parameter((p) {
+            p
+              ..name = 'backgroundShutdown'
+              ..named = true
+              ..type = refer('ZfaBackgroundShutdownPolicy')
+              ..defaultTo = Code('ZfaBackgroundShutdownPolicy.cancelAll');
+          }),
+      ])
+      ..initializers.addAll(<Code>[
+        const Code('_container = container'),
+        const Code('_registry = registry'),
+        if (!positionalOwnedStore) const Code('_ownedStore = ownedStore'),
+      ]);
+    if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+      // #2100: bind the public constructor parameter to the private
+      // `_backgroundShutdownPolicy` field (a named parameter cannot be an
+      // initializing formal for an underscore name, #776).
+      c.initializers.add(
+        Code('_backgroundShutdownPolicy = backgroundShutdown'),
+      );
+    }
+  });
 
   /// The methods of [ZuraffaBootstrap] for the #1866 root facade, in emission
   /// order: the thin static `run` wrapper (the full body lives in the
@@ -236,9 +247,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _registerUseCaseMethod(),
     _cachePipelineMethod(),
     _startSyncWorkerMethod(),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
     _disposeMethod(),
     _shutdownMethod(coreVersion),
   ];
@@ -257,7 +265,9 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         _expectedTaskNamesField(spec),
         ..._bootstrapInstanceFields(spec, coreVersion),
       ])
-      ..constructors.add(_fullBootstrapCtor(spec, coreVersion))
+      ..constructors.add(
+        _fullBootstrapCtor(spec, coreVersion, positionalOwnedStore: true),
+      )
       ..methods.addAll(_bootstrapMethodOrder(spec, coreVersion));
   });
 
@@ -445,4 +455,20 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         ),
       ]);
   });
+
+  /// A static class method as a library-level function: the emitted `static`
+  /// keyword is dropped so the root library can hold the shared private
+  /// helpers, while docs, parameters, modifier and body stay identical.
+  Method _asTopLevelFunction(Method m) => Method(
+    (b) => b
+      ..name = m.name
+      ..returns = m.returns
+      ..docs.addAll(m.docs)
+      ..requiredParameters.addAll(m.requiredParameters)
+      ..optionalParameters.addAll(m.optionalParameters)
+      ..modifier = m.modifier
+      ..body = m.body
+      ..types.addAll(m.types)
+      ..annotations.addAll(m.annotations),
+  );
 }

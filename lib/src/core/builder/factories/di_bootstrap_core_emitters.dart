@@ -45,6 +45,14 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // old kernel's root is byte-identical.
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         _backgroundShutdownPolicyEnum(),
+      // Library-private helpers shared by the parts: a part sees the root's
+      // declarations, so the module graph, teardown and recovery aggregation
+      // live here instead of on the facade class, keeping facade.dart and
+      // lifecycle.dart under the 450-LOC cap.
+      _asTopLevelFunction(_sortModulesMethod()),
+      _asTopLevelFunction(_moduleFailureMethod()),
+      _asTopLevelFunction(_teardownModulesMethod()),
+      _asTopLevelFunction(_collectRecoveryOutcomesMethod()),
     ]);
   });
 
@@ -78,21 +86,26 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
 
   /// The `run` body as a top-level function: the static method's body, with
   /// the one class-static call qualified (`verifyTaskRegistryCompleteness`
-  /// stays a member of the root class). The body reads no instance state
-  /// (`_runBody` is the static body), so the move is a pure move.
+  /// stays a member of the root class; the module graph, teardown and
+  /// recovery helpers are library-level functions in the root). The body reads
+  /// no instance state (`_runBody` is the static body), so the move is a pure
+  /// move.
   Method _runBootstrapFunction(DiBootstrapSpec spec, String coreVersion) {
     // The static `run` body, moved verbatim to a top-level function. It reads
-    // no instance state; its three references to the class's private/public
-    // statics are qualified so they resolve outside the class body
-    // (zuraffa_codegen#1866).
-    final body = _runBody(spec, coreVersion)
-        .join('\n')
-        .replaceAll(
-          'verifyTaskRegistryCompleteness(',
-          '${spec.className}.verifyTaskRegistryCompleteness(',
-        )
-        .replaceAll('_sortModules(', '${spec.className}._sortModules(')
-        .replaceAll('_teardownModules(', '${spec.className}._teardownModules(');
+    // no instance state; the one remaining class-static reference is
+    // qualified so it resolves outside the class body (zuraffa_codegen#1866).
+    final body =
+        _runBody(
+              spec,
+              coreVersion,
+              extractRecovery: true,
+              positionalOwnedStore: true,
+            )
+            .join('\n')
+            .replaceAll(
+              'verifyTaskRegistryCompleteness(',
+              '${spec.className}.verifyTaskRegistryCompleteness(',
+            );
     return Method(
       (m) => m
         ..name = '_runBootstrap'
