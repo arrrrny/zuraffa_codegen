@@ -297,7 +297,7 @@ abstract final class UseCaseResultBoundary {
         '    return Result.ok(cached);\n'
         '  }',
       ),
-      Code('  final outcome = await $call;'),
+      Code('  try {\n  final outcome = await $call;'),
       // The switch keeps its pattern text verbatim; its storeType references
       // resolve through the import the cached read above allocates.
       Code('''  switch (outcome) {
@@ -319,6 +319,12 @@ abstract final class UseCaseResultBoundary {
       }
       return Result.ok(value);
   }'''),
+      // The boundary mirrors the kernel template's typed conversion, never a
+      // raw catch-all: a port/store AppFailure stays an `Err`, a programming
+      // error escapes (zuraffa_codegen#1343).
+      Code('  } on AppFailure catch (failure) {\n'
+      '    return Result.err(failure);\n'
+      '  }'),
     ]);
   }
 

@@ -338,7 +338,14 @@ final class UseCaseAstValidator {
       ).map((finding) => finding.token),
     );
 
-    if (inspector.returnsEmptyMap) {
+    // A bare identity expression (no closure) that is itself an empty map is
+    // the same defect as the arrow closure returning one: the inspector only
+    // flags an empty map on a return/expression-function-body, so the bare
+    // root needs the explicit root check (the closure case is caught by the
+    // inspector's visitExpressionFunctionBody).
+    final rootEmptyMap =
+        inspected is ast.SetOrMapLiteral && inspected.elements.isEmpty;
+    if (inspector.returnsEmptyMap || rootEmptyMap) {
       return <ProofDiagnostic>[
         _zfa009(
           'Durable task `$taskName` `extractIdentity` must return a non-empty '
