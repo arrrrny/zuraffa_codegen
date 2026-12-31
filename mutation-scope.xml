@@ -97,6 +97,7 @@
     <file>lib/src/core/plugin_system/default_registry.dart</file>
     <file>lib/src/core/plugin_system/zfa_plugin_contract.dart</file>
     <file>lib/src/core/transaction/conflict_detector.dart</file>
+    <file>lib/src/core/transaction/content_hash.dart</file>
     <file>lib/src/core/transaction/file_operation.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>

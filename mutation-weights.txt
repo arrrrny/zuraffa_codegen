@@ -96,6 +96,7 @@ lib/src/core/plugin_system/plugin_interface.dart 0
 lib/src/core/plugin_system/plugin_lifecycle.dart 14
 lib/src/core/plugin_system/zfa_plugin_contract.dart 24
 lib/src/core/transaction/conflict_detector.dart 14
+lib/src/core/transaction/content_hash.dart 3
 lib/src/core/transaction/file_operation.dart 16
 lib/src/core/transaction/source_formatter.dart 0
 lib/src/core/transaction/transaction_result.dart 0
@@ -908,6 +909,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/transaction/conflict_detector.dart 60 2
 # mutant-line lib/src/core/transaction/conflict_detector.dart 69 2
 # mutant-line lib/src/core/transaction/conflict_detector.dart 71 1
+# mutant-line lib/src/core/transaction/content_hash.dart 20 3
 # mutant-line lib/src/core/transaction/file_operation.dart 133 1
 # mutant-line lib/src/core/transaction/file_operation.dart 141 1
 # mutant-line lib/src/core/transaction/file_operation.dart 148 1
@@ -3062,6 +3064,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/transaction/conflict_detector.dart 60 61
 # mutant-span lib/src/core/transaction/conflict_detector.dart 69 71
 # mutant-span lib/src/core/transaction/conflict_detector.dart 71 71
+# mutant-span lib/src/core/transaction/content_hash.dart 20 20
 # mutant-span lib/src/core/transaction/file_operation.dart 133 133
 # mutant-span lib/src/core/transaction/file_operation.dart 141 141
 # mutant-span lib/src/core/transaction/file_operation.dart 148 148

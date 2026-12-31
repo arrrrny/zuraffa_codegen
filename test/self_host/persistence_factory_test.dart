@@ -660,15 +660,18 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           content,
-          contains('await _rows.erase(_descriptor.typeName, key);'),
-          reason: '${op.path} must erase the persisted row on delete',
+          contains('await _rows.erase(_descriptor.typeName, keyDigest);'),
+          reason:
+              '${op.path} must erase the persisted row under its canonical '
+              'principal-key digest on delete',
         );
         expect(
           content,
           matches(
             RegExp(
               r'_serialized\(key, \(\) async \{\s*'
-              r'await _rows\.erase\(_descriptor\.typeName, key\);',
+              r'final keyDigest = zfaPrincipalKeyDigest\(_descriptor, key\);\s*'
+              r'await _rows\.erase\(_descriptor\.typeName, keyDigest\);',
             ),
           ),
           reason:
@@ -802,7 +805,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           op.content,
-          contains('_store.registry.require(entry.typeName).toWire(entity),'),
+          contains('descriptor.toWire(entity),'),
           reason:
               '${op.path} must encode each entry through the descriptor its '
               'typeName names, so a batch spanning types persists all of them',

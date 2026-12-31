@@ -1,6 +1,6 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-extension PersistenceAdapterWriteEmitters on PersistenceFactory {
+extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
   /// The per-key mutation chain every mechanism-backed mutator of a key
   /// (`upsert`, `patch`, `compareAndSet`, `delete`) runs through.
   ///
@@ -357,16 +357,20 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       )
       ..body = Code(
         'for (final entry in mutation.entries) {\n'
+        '  final descriptor = _store.registry.require(entry.typeName);\n'
         '  if (entry.kind == ZfaStoreMutationKind.delete) {\n'
-        '    await _rows.erase(entry.typeName, entry.key);\n'
+        '    await _rows.erase(\n'
+        '      entry.typeName,\n'
+        '      zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    );\n'
         '    continue;\n'
         '  }\n'
         '  final entity = entry.entity;\n'
         '  if (entity == null) continue;\n'
         '  await _rows.put(\n'
         '    entry.typeName,\n'
-        '    entry.key,\n'
-        '    _store.registry.require(entry.typeName).toWire(entity),\n'
+        '    zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    descriptor.toWire(entity),\n'
         '  );\n'
         '}',
       ),
@@ -464,8 +468,10 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
   );
 
   /// Snapshots the durable rows of every bucket [mutation] touches, keyed by
-  /// principal key, so a failed flush can be undone (zuraffa_codegen#2279).
-  /// A row that fails strict-decode is skipped (the snapshot excludes it), so a
+  /// principal key, so [_restoreDurableSnapshot] can put the buckets back to
+  /// their pre-batch state when the flush fails mid-row (zuraffa_codegen#2279).
+  /// The commit is in-memory only, so the durable rows here are the pre-batch
+  /// ones. A row that will not strict-decode is skipped in the snapshot; the
   /// restore still erases it if it reappears, and the reconcile reports.
   Method snapshotTouchedDurableMethod() => Method(
     (m) => m
@@ -545,10 +551,10 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '    }\n'
         '  }\n'
         '  for (final key in currentKeys) {\n'
-        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, key);\n'
+        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key));\n'
         '  }\n'
         '  for (final keyed in byKey.entries) {\n'
-        '    await _rows.put(typeName, keyed.key, keyed.value);\n'
+        '    await _rows.put(typeName, zfaPrincipalKeyDigest(descriptor, keyed.key), keyed.value);\n'
         '  }\n'
         '}',
       ),

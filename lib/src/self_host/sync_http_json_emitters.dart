@@ -6,7 +6,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_support_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_pull_envelope.dart';
@@ -27,7 +27,7 @@ const String _httpPullKeySetup =
     '    );\n'
     '  }\n';
 
-extension SyncHttpJsonEmitters on SyncFactory {
+extension SyncHttpJsonEmitters on SyncFactoryTarget {
   /// The HTTP-JSON transport module.
   Library httpJsonLibrary() => Library(
     (b) => b
