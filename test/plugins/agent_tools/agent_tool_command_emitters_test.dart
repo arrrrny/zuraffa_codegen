@@ -152,4 +152,25 @@ void main() {
       contains('package:zorphy_annotation/zorphy_annotation.dart'),
     );
   });
+
+  test('the pack imports the annotation umbrella when the locked core re-exports it', () async {
+    final files = InMemoryFileSystem()
+      ..seed(
+        'pubspec.lock',
+        'packages:\n  zuraffa_core:\n    version: "8.0.0-dev.70"\n',
+      );
+    final operations = (await AgentToolsPlugin(
+      packs: const [_pack],
+    ).plan(GenerationContext.create(fileSystem: files))).operations;
+    final pack = _file(operations, 'lib/src/domain/agent_tools/pack.dart');
+    // dev.68+ re-exports the annotation surface from the umbrella, so the
+    // pack imports it there instead of the always-direct package:zorphy_annotation
+    // (the finding: an unconditional direct import pulls a transitive, undeclared
+    // package into a consumer's emitted pack).
+    expect(pack.content, contains('package:zuraffa_core/zuraffa_core.dart'));
+    expect(
+      pack.content,
+      isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+    );
+  });
 }

@@ -195,7 +195,7 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
     return Library(
       (b) => b
         ..directives.add(Directive.import(seamUri))
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(Directive.import(zorphyRootAnnotationUri(coreVersion)))
         ..directives.addAll([
           for (final uri in intentUris.values.toSet()) Directive.import(uri),
         ])

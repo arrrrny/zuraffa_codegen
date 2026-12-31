@@ -418,6 +418,34 @@ void main() {
     );
   });
 
+  test('validate rejects a cross-pack use case collision without an intent collision', () async {
+    const packs = [
+      AgentToolPackSpec(
+        name: 'PackA',
+        agent: 'a',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'Foo', description: 'x')],
+      ),
+      AgentToolPackSpec(
+        name: 'PackB',
+        agent: 'b',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'FooUseCase', description: 'y')],
+      ),
+    ];
+    final result = await AgentToolsPlugin(packs: packs)
+        .validate(PluginContext(generation: context(), capabilities: const {}));
+    expect(result.isValid, isFalse);
+    expect(
+      result.reasons.any(
+        (reason) => reason.contains(
+          'use case FooUseCase collides with a tool in an earlier pack',
+        ),
+      ),
+      isTrue,
+    );
+  });
+
   test('validate rejects a duplicate pack name across packs', () async {
     const packs = [
       AgentToolPackSpec(
