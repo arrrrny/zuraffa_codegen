@@ -190,7 +190,7 @@ class AstScanner {
     final result = <String, Object?>{};
     var positionalIndex = 0;
     for (final argument in arguments) {
-      final value = _literalValue(argument.argumentExpression);
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
@@ -292,16 +292,48 @@ class AstScanner {
     return null;
   }
 
+  /// The value of a top-level argument expression: a plain literal, a bare
+  /// identifier ([DecoratorIdentifier]) or a unary-signed numeric literal
+  /// (`-1`, `+2`), in addition to the invocation shapes [_literalValue]
+  /// already decodes.
+  ///
+  /// A list element is never decoded here — [_listValue] stays all-or-nothing
+  /// strict, so `[#kept, someConst]` is still null, not a partial list.
+  Object? _argumentValue(Expression expression) => switch (expression) {
+    SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
+    PrefixExpression(operator: final operator, operand: final operand) =>
+      _signedNumeric(operator, operand),
+    _ => _literalValue(expression),
+  };
+
+  /// The magnitude of a unary-signed numeric literal, negated for `-` and
+  /// kept for `+`; null for any other operand or operator, so the caller
+  /// fails closed to "not a literal" instead of guessing.
+  Object? _signedNumeric(Token operator, Expression operand) {
+    final inner = switch (operand) {
+      ParenthesizedExpression(expression: final parenthesized) => parenthesized,
+      final expression => expression,
+    };
+    final num? magnitude = switch (inner) {
+      IntegerLiteral(value: final value) => value,
+      DoubleLiteral(value: final value) => value,
+      _ => null,
+    };
+    if (magnitude == null) return null;
+    return switch (operator.type) {
+      TokenType.MINUS => -magnitude,
+      TokenType.PLUS => magnitude,
+      _ => null,
+    };
+  }
+
   /// The arguments of a constructor invocation, decoded like an annotation's
   /// plus the bare identifier a policy references (`backoff: retryBackoff`).
   Map<String, Object?> _invocationArguments(List<Argument> arguments) {
     final result = <String, Object?>{};
     var positionalIndex = 0;
     for (final argument in arguments) {
-      final value = switch (argument.argumentExpression) {
-        SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
-        final expression => _literalValue(expression),
-      };
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
@@ -375,7 +407,7 @@ class AstScanner {
     final fields = <DecoratorField>[];
     for (final member in declaration.body.members) {
       if (member is! FieldDeclaration) continue;
-      final type = member.fields.type?.toSource() ?? 'dynamic';
+      final type = member.fields.type?.toSource() ?? '';
       for (final variable in member.fields.variables) {
         fields.add(DecoratorField(name: variable.name.lexeme, type: type));
       }

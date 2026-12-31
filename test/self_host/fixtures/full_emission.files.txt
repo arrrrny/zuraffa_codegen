@@ -53,5 +53,6 @@ lib/src/testing/zfa_proof_harness.dart
 lib/src/version.dart
 lib/zuraffa.dart
 lib/zuraffa_testing.dart
+lib/zuraffa_web.dart
 pubspec.yaml
 test/smoke_test.dart
