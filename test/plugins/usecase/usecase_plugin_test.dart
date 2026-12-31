@@ -1332,4 +1332,121 @@ void main() {
       expect(operations, isNotEmpty);
     });
   });
+
+  test('a durable spec with a shell unwraps the factory library and threads shell fields', () async {
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'DurableShelled',
+          outputType: 'DurableShellOutput',
+          intentType: 'DurableShellIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['PaymentGatewayService'],
+          durable: true,
+          version: 1,
+          identityFields: const ['orderId'],
+          phases: [
+            DurablePhase(
+              name: 'capture',
+              inputType: 'DurableShellIntent',
+              outputType: 'DurableShellOutput',
+              serviceField: '_paymentGatewayService',
+              executeMethod: 'capture',
+            ),
+          ],
+          shell: const UseCaseShellSpec(
+            imports: ['dart:async'],
+            fields: [
+              UseCaseShellField(
+                name: '_retries',
+                type: 'int',
+                parameter: UseCaseFieldParameter.requiredNamed,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    // The factory Library is unwrapped and merged, not nested: the shell
+    // import appears exactly once, not duplicated by an inner library.
+    expect(RegExp("import 'dart:async';").allMatches(content), hasLength(1));
+    // The shell field is threaded into the generated class and constructor.
+    expect(content, contains('final int _retries;'));
+    expect(content, contains('required int retries'));
+    // The durable shape survives the unwrap.
+    expect(
+      content,
+      contains('class DurableShelledUseCase extends ZfaDurableUseCase'),
+    );
+  });
+
+  test('a generic output type resolves to an import instead of throwing', () async {
+    final project = Directory.systemTemp.createTempSync('zfa_usecase_generic_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(
+      project,
+      types: ['RecordScanTelemetryIntent', 'TelemetryEvent', 'TelemetrySink'],
+    );
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'RecordScanTelemetry',
+          outputType: 'List<TelemetryEvent>',
+          intentType: 'RecordScanTelemetryIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['TelemetrySink'],
+          phases: [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'RecordScanTelemetryIntent',
+              outputType: 'List<TelemetryEvent>',
+              serviceField: '_telemetrySink',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+      ],
+      root: project.path,
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    expect(content, contains('List<TelemetryEvent>'));
+    expect(
+      RegExp("import 'package:consumer_app/src/domain/consumer_types.dart';")
+          .allMatches(content),
+      hasLength(1),
+    );
+  });
+
+  test('a nullable output type resolves instead of throwing', () async {
+    final project = Directory.systemTemp.createTempSync('zfa_usecase_nullable_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(
+      project,
+      types: ['RecordScanTelemetryIntent', 'TelemetrySink'],
+    );
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'RecordScanTelemetry',
+          outputType: 'String?',
+          intentType: 'RecordScanTelemetryIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['TelemetrySink'],
+          phases: [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'RecordScanTelemetryIntent',
+              outputType: 'String?',
+              serviceField: '_telemetrySink',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+      ],
+      root: project.path,
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    expect(content, contains('String?'));
+  });
 }
