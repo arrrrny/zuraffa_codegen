@@ -92,8 +92,7 @@ _journal[record.recordId] = record;''',
 
   String _jsonlCompactThroughBody() => '''
 final doomed = _journal.values
-    .where((r) =>
-        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
+    .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};

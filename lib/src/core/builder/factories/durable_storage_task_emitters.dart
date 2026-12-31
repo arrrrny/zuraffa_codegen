@@ -418,7 +418,8 @@ if (record is ZfaTaskRecord) {
   if (existing.status == ZfaTaskStatus.completed) return false;
   // A non-due waiting task is not acquireable: stealing it early would run
   // the task before its retry schedule allows.
-  if (existing.status == ZfaTaskStatus.waiting &&
+  if (record.status != ZfaTaskStatus.running &&
+      existing.status == ZfaTaskStatus.waiting &&
       (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
     return false;
   }
@@ -483,7 +484,8 @@ if (record is ZfaTaskRecord) {
   // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU -
   // the caller may have loaded the task as due, but this fresh record
   // decides (issue #680).
-  if (existing.status == ZfaTaskStatus.waiting &&
+  if (record.status != ZfaTaskStatus.running &&
+      existing.status == ZfaTaskStatus.waiting &&
       (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
     return false;
   }

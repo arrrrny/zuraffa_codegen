@@ -61,11 +61,12 @@ extension _BootstrapAstLifecycleEmitters on BootstrapAstEmitter {
   });
 
   /// `close()`: releases the storage handle. The in-memory backend holds
-  /// nothing, so it closes to a no-op.
+  /// nothing, so it closes to a no-op. No `@override`: `AppBootstrap` implements
+  /// no interface declaring `close`, so the annotation would not override
+  /// anything (a spurious `override_on_non_overriding_member` in emitted output).
   Method _closeMethod(bool takesFile) => Method((m) {
     m
       ..name = 'close'
-      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async;
     if (!takesFile) {
