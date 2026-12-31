@@ -1,0 +1,82 @@
+import 'dart:io';
+
+import 'package:zcg_durable_regen/jsonl_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// JSONL parity half of the issue #2610 regression, run against the JSONL
+/// durable facade EMITTED by zuraffa_codegen's current emitter into a sandbox.
+///
+/// compactExpired must KEEP committed records with a null completedAtMillis
+/// (jsonl parity) and drop only committed records with a non-null
+/// completedAtMillis strictly before beforeMillis. The buggy emitter's JSONL
+/// arm added `== null ||` to the doomed filter and over-ejected the
+/// null-completedAt record (removed == 2 instead of 1); the fix drops that
+/// clause so the emitted JSONL facade matches the JSONL ground truth.
+int _fail = 0;
+void _ok(String m) => stdout.writeln('JSONL OK: $m');
+void _bad(String m) {
+  _fail++;
+  stdout.writeln('JSONL FAIL: $m');
+}
+
+ZfaIdempotencyRecord _idem(
+  String requestId, {
+  required ZfaIdempotencyStatus status,
+  int? completedAtMillis,
+}) =>
+    ZfaIdempotencyRecord.fromTrusted(
+      requestId: requestId,
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 1000,
+      status: status,
+      replayPolicy: ZfaReplayPolicy.safe,
+      completedAtMillis: completedAtMillis,
+    );
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_regen_jsonl_');
+  final file = File('${dir.path}/store.jsonl');
+
+  final store = await JsonlDurableStorage.open(file);
+  try {
+    // commit() preserves completedAtMillis, so committing an inFlight record
+    // with a null completedAt yields a COMMITTED record with null completedAt.
+    await store.commit(_idem('req_null', status: ZfaIdempotencyStatus.inFlight));
+    await store.commit(_idem('req_old', status: ZfaIdempotencyStatus.committed, completedAtMillis: 500));
+    await store.commit(_idem('req_new', status: ZfaIdempotencyStatus.committed, completedAtMillis: 5000));
+
+    final removed = await store.compactExpired(beforeMillis: 1000);
+    if (removed != 1) {
+      _bad('compactExpired removed $removed, expected 1 (only the old '
+          'non-null completedAt record); a null-completedAt committed record '
+          'was over-ejected (jsonl parity, issue #2610)');
+    } else {
+      _ok('compactExpired removed exactly 1 (the old non-null completedAt)');
+    }
+    if (await store.load('req_null') == null) {
+      _bad('compactExpired over-ejected a committed record with null '
+          'completedAtMillis (jsonl parity, issue #2610)');
+    } else {
+      _ok('compactExpired kept the committed null-completedAt record');
+    }
+    if (await store.load('req_old') != null) {
+      _bad('compactExpired failed to drop the old completedAt<before record');
+    } else {
+      _ok('compactExpired dropped the old completedAt<before record');
+    }
+    if (await store.load('req_new') == null) {
+      _bad('compactExpired dropped a committed record with completedAt>=before');
+    } else {
+      _ok('compactExpired kept the completedAt>=before record');
+    }
+  } finally {
+    await store.close();
+  }
+
+  if (_fail > 0) {
+    stdout.writeln('JSONL REGRESSION FAIL: $_fail check(s)');
+    exit(1);
+  }
+  stdout.writeln('JSONL REGRESSION PASS');
+}

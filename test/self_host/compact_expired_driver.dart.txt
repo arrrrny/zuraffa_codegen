@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:zcg_durable_regen/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// Regression driver for issue #2610, run against the SQLite durable facade
+/// EMITTED by zuraffa_codegen's current emitter into a sandbox (real sqlite3).
+///
+/// Two halves of the issue, both against the emitted SQL facade:
+///  A. compactExpired must KEEP committed records with a null completedAtMillis
+///     (jsonl parity) and drop only committed records with a non-null
+///     completedAtMillis strictly before beforeMillis. The buggy emitter adds
+///     `IS NULL OR` to the doomed filter and over-ejects the null-completedAt
+///     record (removed == 2 instead of 1).
+///  B. tryAcquire must enforce the #680 parked-refusal guards: refuse a
+///     non-due waiting task, and refuse a `running` candidate from downgrading
+///     an `aborting`/`compensationFailed` record (while allowing the recovery
+///     conversion for a non-running candidate).
+int _fail = 0;
+void _ok(String m) => stdout.writeln('REGRESSION OK: $m');
+void _bad(String m) {
+  _fail++;
+  stdout.writeln('REGRESSION FAIL: $m');
+}
+
+ZfaIdempotencyRecord _idem(
+  String requestId, {
+  required ZfaIdempotencyStatus status,
+  int? completedAtMillis,
+}) =>
+    ZfaIdempotencyRecord.fromTrusted(
+      requestId: requestId,
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 1000,
+      status: status,
+      replayPolicy: ZfaReplayPolicy.safe,
+      completedAtMillis: completedAtMillis,
+    );
+
+ZfaTaskRecord _task(
+  String taskId, {
+  required ZfaTaskStatus status,
+  int? nextAttemptAtMillis,
+  int leaseExpiresAtMillis = 0,
+  String ownerId = 'owner',
+}) =>
+    ZfaTaskRecord.fromTrusted(
+      taskId: taskId,
+      taskName: 'n-$taskId',
+      taskVersion: 1,
+      status: status,
+      initialWireInput: const {},
+      ownerId: ownerId,
+      leaseExpiresAtMillis: leaseExpiresAtMillis,
+      nextAttemptAtMillis: nextAttemptAtMillis,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
+    );
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_regen_run_');
+  final file = File('${dir.path}/store.db');
+
+  final store = await SqliteDurableStorage.open(file);
+  try {
+    // ---- A. compactExpired keeps null-completedAt committed records (#2610) ----
+    // commit() preserves completedAtMillis, so committing an inFlight record
+    // with a null completedAt yields a COMMITTED record with null completedAt.
+    await store.commit(_idem('req_null', status: ZfaIdempotencyStatus.inFlight));
+    await store.commit(_idem('req_old', status: ZfaIdempotencyStatus.committed, completedAtMillis: 500));
+    await store.commit(_idem('req_new', status: ZfaIdempotencyStatus.committed, completedAtMillis: 5000));
+
+    final removed = await store.compactExpired(beforeMillis: 1000);
+    if (removed != 1) {
+      _bad('compactExpired removed $removed, expected 1 (only the old '
+          'non-null completedAt record); a null-completedAt committed record '
+          'was over-ejected (issue #2610)');
+    } else {
+      _ok('compactExpired removed exactly 1 (the old non-null completedAt)');
+    }
+    if (await store.load('req_null') == null) {
+      _bad('compactExpired over-ejected a committed record with null '
+          'completedAtMillis (issue #2610)');
+    } else {
+      _ok('compactExpired kept the committed null-completedAt record');
+    }
+    if (await store.load('req_old') != null) {
+      _bad('compactExpired failed to drop the old completedAt<before record');
+    } else {
+      _ok('compactExpired dropped the old completedAt<before record');
+    }
+    if (await store.load('req_new') == null) {
+      _bad('compactExpired dropped a committed record with completedAt>=before');
+    } else {
+      _ok('compactExpired kept the completedAt>=before record');
+    }
+
+    // ---- B. tryAcquire #680 parked-refusal guards (emitter parity) ----
+    final now = 100000;
+
+    // Guard 1: a non-due parked waiting task is not acquireable early.
+    await store.upsertTask(_task('t_waiting', status: ZfaTaskStatus.waiting, nextAttemptAtMillis: now + 5000));
+    final refusedWaiting = await store.tryAcquire(
+      _task('t_waiting', status: ZfaTaskStatus.running, ownerId: 'other', leaseExpiresAtMillis: now + 10000),
+      nowMillis: now,
+    );
+    if (refusedWaiting) {
+      _bad('tryAcquire acquired a non-due parked waiting task (issue #680 guard 1)');
+    } else {
+      _ok('tryAcquire refused a non-due parked waiting task (#680 guard 1)');
+    }
+
+    // Guard 2: a running candidate must not downgrade an aborting record.
+    await store.upsertTask(_task('t_aborting', status: ZfaTaskStatus.aborting, ownerId: 'other'));
+    final refusedAborting = await store.tryAcquire(
+      _task('t_aborting', status: ZfaTaskStatus.running, ownerId: 'other2', leaseExpiresAtMillis: now + 10000),
+      nowMillis: now,
+    );
+    if (refusedAborting) {
+      _bad('tryAcquire downgraded an aborting record via a running candidate (issue #680 guard 2)');
+    } else {
+      _ok('tryAcquire refused a running candidate downgrading an aborting record (#680 guard 2)');
+    }
+
+    // Recovery conversion allowed: a non-running candidate over a
+    // compensationFailed park (the lease manager's recovery path).
+    await store.upsertTask(_task('t_compfailed', status: ZfaTaskStatus.compensationFailed, ownerId: 'other'));
+    final allowedRecovery = await store.tryAcquire(
+      _task('t_compfailed', status: ZfaTaskStatus.waiting, ownerId: 'other', leaseExpiresAtMillis: now + 10000),
+      nowMillis: now,
+    );
+    if (!allowedRecovery) {
+      _bad('tryAcquire refused the allowed recovery conversion over a compensationFailed park');
+    } else {
+      _ok('tryAcquire allowed the recovery conversion over a compensationFailed park');
+    }
+  } finally {
+    await store.close();
+  }
+
+  if (_fail > 0) {
+    stdout.writeln('REGRESSION FAIL: $_fail check(s)');
+    exit(1);
+  }
+  stdout.writeln('REGRESSION PASS');
+}
