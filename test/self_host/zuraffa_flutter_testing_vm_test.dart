@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
 
+import '../support/package_root.dart';
+
 /// The live backend: either VM Service URI form, main-isolate discovery,
 /// `ext.zuraffa.*` calls and the `flutter run` launcher.
 void main() {
@@ -303,93 +305,87 @@ void main() {
   // `LiveVmServiceClient.callExtension` sent the args map raw. A raw call
   // reaches the handler as `{}` and fails `xray.request.field`. Pin both the
   // emitted wire shape and a live `store.seed` / `ui.query` round trip.
-  group(
-    'request envelope: driver produces, LiveVmServiceClient passes through',
-    () {
-      test('the driver envelopes the request before callExtension (happy path and retry)', () {
-        expect(
-          vm,
-          contains("<String, String>{'request': jsonEncode(request)},"),
-          reason: 'the withClient driver must wrap the request as the envelope',
-        );
-        const envelope = "<String, String>{'request': jsonEncode(request)},";
-        expect(
-          vm.split(envelope).length - 1,
-          2,
-          reason:
-              'both the happy path and the RPCError retry pass the envelope',
-        );
-        expect(
-          vm,
-          isNot(
-            contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
-          ),
-          reason: 'the driver must not pass the raw request map',
-        );
-      });
+  group('request envelope: driver produces, LiveVmServiceClient passes through', () {
+    test('the driver envelopes the request before callExtension (happy path and retry)', () {
+      expect(
+        vm,
+        contains("<String, String>{'request': jsonEncode(request)},"),
+        reason: 'the withClient driver must wrap the request as the envelope',
+      );
+      const envelope = "<String, String>{'request': jsonEncode(request)},";
+      expect(
+        vm.split(envelope).length - 1,
+        2,
+        reason: 'both the happy path and the RPCError retry pass the envelope',
+      );
+      expect(
+        vm,
+        isNot(
+          contains("'ext.zuraffa.\$extension',\n        request,\n      )"),
+        ),
+        reason: 'the driver must not pass the raw request map',
+      );
+    });
 
-      test('LiveVmServiceClient validates the envelope and passes it through (no re-wrap)', () {
-        expect(
-          vm,
-          contains("final payload = args['request'];"),
-          reason:
-              'the live client reads the envelope into a local (issue 1925)',
-        );
-        expect(
-          vm,
-          contains('if (payload is! String) {'),
-          reason:
-              'a non-string envelope must throw, not TypeError (issue 1925)',
-        );
-        expect(
-          vm,
-          contains('expected JSON-string args["request"] for '),
-          reason: 'the diagnostic names the JSON-string request contract',
-        );
-        expect(
-          vm,
-          contains("args: <String, String>{'request': payload},"),
-          reason: 'the validated payload is passed through (no re-wrap)',
-        );
-        expect(
-          vm,
-          isNot(
-            contains("args: <String, String>{'request': jsonEncode(args)},"),
+    test('LiveVmServiceClient validates the envelope and passes it through (no re-wrap)', () {
+      expect(
+        vm,
+        contains("final payload = args['request'];"),
+        reason: 'the live client reads the envelope into a local (issue 1925)',
+      );
+      expect(
+        vm,
+        contains('if (payload is! String) {'),
+        reason: 'a non-string envelope must throw, not TypeError (issue 1925)',
+      );
+      expect(
+        vm,
+        contains('expected JSON-string args["request"] for '),
+        reason: 'the diagnostic names the JSON-string request contract',
+      );
+      expect(
+        vm,
+        contains("args: <String, String>{'request': payload},"),
+        reason: 'the validated payload is passed through (no re-wrap)',
+      );
+      expect(
+        vm,
+        isNot(contains("args: <String, String>{'request': jsonEncode(args)},")),
+        reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
+      );
+      expect(
+        vm,
+        isNot(
+          contains(
+            "args: <String, String>{'request': args['request'] as String},",
           ),
-          reason: 'LiveVmServiceClient must not re-wrap an envelope (double envelope)',
-        );
-        expect(
-          vm,
-          isNot(
-            contains(
-              "args: <String, String>{'request': args['request'] as String},",
-            ),
-          ),
-          reason: 'the unsafe cast is gone (issue 1925)',
-        );
-      });
+        ),
+        reason: 'the unsafe cast is gone (issue 1925)',
+      );
+    });
 
-      test('a live ext.zuraffa.* round trip carries one envelope', () async {
-        final classes = <String>[
-          _extractClass(vm, 'final class ZfaVmIsolate'),
-          _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
-          _extractClass(vm, 'final class LiveVmServiceClient'),
-          // Issue 1925: the live client now throws ZfaE2eUnavailable on a
-          // malformed envelope, so the probe needs that real class too.
-          _extractClass(
-            File('testing_emit_fixtures/zfa_e2e_driver_errors.dart')
-                .readAsStringSync(),
-            'final class ZfaE2eUnavailable',
-          ),
-        ].join('\n\n');
-        final workspace = await Directory.systemTemp.createTemp(
-          'zcg_vm_request_',
-        );
-        addTearDown(() {
-          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-        });
-        final probe = File('${workspace.path}/vm_request_probe.dart')
-          ..writeAsStringSync('''
+    test('a live ext.zuraffa.* round trip carries one envelope', () async {
+      final classes = <String>[
+        _extractClass(vm, 'final class ZfaVmIsolate'),
+        _extractClass(vm, 'abstract interface class ZfaVmServiceClient'),
+        _extractClass(vm, 'final class LiveVmServiceClient'),
+        // Issue 1925: the live client now throws ZfaE2eUnavailable on a
+        // malformed envelope, so the probe needs that real class too.
+        _extractClass(
+          File(
+            '${packageRoot().path}/testing_emit_fixtures/zfa_e2e_driver_errors.dart',
+          ).readAsStringSync(),
+          'final class ZfaE2eUnavailable',
+        ),
+      ].join('\n\n');
+      final workspace = await Directory.systemTemp.createTemp(
+        'zcg_vm_request_',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/vm_request_probe.dart')
+        ..writeAsStringSync('''
 import 'dart:convert';
 
 import 'package:vm_service/vm_service.dart' as vm;
@@ -533,22 +529,21 @@ void main() async {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, <String>[
-          '--packages=${Directory.current.absolute.path}/.dart_tool/'
-              'package_config.json',
-          probe.path,
-        ]);
-        expect(
-          run.exitCode,
-          0,
-          reason:
-              'the emitted LiveVmServiceClient broke the ext.zuraffa.* request '
-              'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
-        );
-        expect(run.stdout, contains('ok'));
-      });
-    },
-  );
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        '--packages=${packageRoot().path}/.dart_tool/'
+            'package_config.json',
+        probe.path,
+      ]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted LiveVmServiceClient broke the ext.zuraffa.* request '
+            'contract:\nSTDOUT:${run.stdout}\nSTDERR:${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
+  });
 
   // Issue 1925: the hot-restart guard must DISCOVER the isolate fresh. The
   // old code read the cache, so the guard was dead and the replay landed on
@@ -645,8 +640,9 @@ String _extractByHeader(String source, String header) {
 }
 
 /// The errors facet, for the real [ZfaE2eUnavailable] the driver throws.
-String _errorsFixtureSource() =>
-    File('testing_emit_fixtures/zfa_e2e_driver_errors.dart').readAsStringSync();
+String _errorsFixtureSource() => File(
+  '${packageRoot().path}/testing_emit_fixtures/zfa_e2e_driver_errors.dart',
+).readAsStringSync();
 
 /// Runs [probeSource] in a temp file against the repo's package config and
 /// asserts it exits 0 printing ok, with [reason] on failure.
@@ -661,7 +657,7 @@ Future<void> _expectProbeOk(
   final probe = File('${workspace.path}/probe.dart')
     ..writeAsStringSync(probeSource);
   final run = await Process.run(Platform.resolvedExecutable, <String>[
-    '--packages=${Directory.current.absolute.path}/.dart_tool/package_config.json',
+    '--packages=${packageRoot().path}/.dart_tool/package_config.json',
     probe.path,
   ]);
   expect(
