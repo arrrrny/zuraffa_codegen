@@ -54,7 +54,7 @@ final class PortParameterSpec {
 
   @override
   String toString() =>
-      'PortParameterSpec($name: ${type ?? 'dynamic'}, '
+      'PortParameterSpec($name: ${type ?? 'Object?'}, '
       'named: $named, required: $required)';
 }
 

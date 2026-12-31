@@ -464,6 +464,15 @@ const Set<String> _nonWireTypeNames = <String>{
   'Stream',
   'Comparable',
   'Enum',
+  'BigInt',
+  'Uint8List',
+  'Function',
+  'Record',
+  'FutureOr',
+  'StreamSubscription',
+  'Completer',
+  'void',
+  'dynamic',
 };
 
 /// Refuses a wire type the generated default codec cannot call.
