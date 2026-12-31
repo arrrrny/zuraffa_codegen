@@ -159,16 +159,20 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       )
       ..body = Code(
         'for (final entry in mutation.entries) {\n'
+        '  final descriptor = _store.registry.require(entry.typeName);\n'
         '  if (entry.kind == ZfaStoreMutationKind.delete) {\n'
-        '    await _rows.erase(entry.typeName, entry.key);\n'
+        '    await _rows.erase(\n'
+        '      entry.typeName,\n'
+        '      zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    );\n'
         '    continue;\n'
         '  }\n'
         '  final entity = entry.entity;\n'
         '  if (entity == null) continue;\n'
         '  await _rows.put(\n'
         '    entry.typeName,\n'
-        '    entry.key,\n'
-        '    _store.registry.require(entry.typeName).toWire(entity),\n'
+        '    zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    descriptor.toWire(entity),\n'
         '  );\n'
         '}',
       ),

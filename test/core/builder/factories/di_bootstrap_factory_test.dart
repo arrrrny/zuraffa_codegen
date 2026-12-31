@@ -380,7 +380,9 @@ void main() {
       expect(emitted, contains('for (final outcome in dueOutcomes) {'));
       expect(
         emitted,
-        contains('durationMillis: durationsMillis[outcome.taskId] ?? 0'),
+        contains(
+          'durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis',
+        ),
       );
       expect(emitted, contains('waitingTasks: waitingTasks'));
       expect(emitted, contains('final int waitingTasks;'));

@@ -179,13 +179,6 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// bookkeeping entry as #1160/#1440, reviewed per AGENTS.md rule 13.
 const int mutationBacklogBudget = 71;
 
-/// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
-///
-/// `zfa_cli.dart` is a handful of `export` directives (`weight 0` in
-/// `mutation-weights.txt`), so no suite can grade it — the gate that pairs a
-/// cli promotion with its suite must not demand one for it.
-const Set<String> zeroMutantCliBarrels = <String>{'lib/src/cli/zfa_cli.dart'};
-
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
@@ -210,29 +203,79 @@ List<String> manifestCommands(String manifestXml) =>
         .map((m) => m.group(1)!.trim())
         .toList();
 
-/// Scoped `lib/src/cli/**` files whose paired suite the test command never runs.
+/// `lib/src/<path>.dart`'s paired suite, per the 1:1 pairing rule
+/// (AGENTS.md rule 11): `lib/src/a/b.dart` -> `test/a/b_test.dart`.
+String pairedTestPath(String path) {
+  final relative = path.startsWith('lib/src/')
+      ? path.substring('lib/src/'.length)
+      : path.substring('lib/'.length);
+  return 'test/${relative.replaceAll('.dart', '')}_test.dart';
+}
+
+/// The whitespace-separated path tokens of a shell command, trailing slashes
+/// stripped so `test/self_host/` and `test/self_host` match alike.
+Set<String> commandTokens(String command) => command
+    .split(RegExp(r'\s+'))
+    .map(
+      (token) =>
+          token.endsWith('/') ? token.substring(0, token.length - 1) : token,
+    )
+    .toSet();
+
+/// Does [tokens] name [paired] itself, or a directory above it under `test/`?
 ///
-/// A mutant is judged by the suites its `<command>` names, so promoting a cli
-/// file without widening the command leaves every one of its mutants alive —
-/// and the sweep report then reads exactly like a file with no assertions,
-/// which is the loop #194 closed by hand. `zmutation_gate ratchet` copies the
-/// command block verbatim into a batch manifest and edits only `<files>`, so it
-/// cannot satisfy rule 13 on its own: this set is what makes the duty a gate
+/// A directory token reaches every test beneath it — `test/core` grades
+/// `test/core/builder/factories/x_test.dart` without listing it. A file token
+/// that merely shares a prefix (`test/self_host_lockstep_test.dart`) is not a
+/// directory and must not stand in for `test/self_host`, so the ancestor walk
+/// matches whole path components, not string prefixes.
+bool commandCovers(Set<String> tokens, String paired) {
+  if (tokens.contains(paired)) return true;
+  var directory = paired.substring(0, paired.lastIndexOf('/'));
+  while (directory.startsWith('test/')) {
+    if (tokens.contains(directory)) return true;
+    if (directory == 'test') break;
+    directory = directory.substring(0, directory.lastIndexOf('/'));
+  }
+  return false;
+}
+
+/// Scoped `lib/src/**` files with measured mutants whose paired suite the
+/// declaring manifest's `<command>` never runs.
+///
+/// A mutant is judged by the suites its `<command>` names, so promoting a file
+/// without widening the command leaves every one of its mutants alive — and
+/// the sweep report then reads exactly like a file with no assertions, which
+/// is the loop #194 closed by hand. `zmutation_gate ratchet` copies the
+/// command block verbatim into a batch manifest and edits only `<files>`, so
+/// it cannot satisfy rule 13 on its own: this set is what makes the duty a gate
 /// instead of prose.
-Set<String> ungradedCliFiles({
-  required Set<String> scoped,
-  required List<String> commands,
+///
+/// Generalized from the cli-only check (#2201): every scoped `lib/src/**` file
+/// with a non-zero measured mass is judged by the manifest that declares it,
+/// not just the cli ones. Zero-mass rows (export barrels like
+/// `lib/src/cli/zfa_cli.dart`) carry no mutant and are skipped: nothing to
+/// grade, no suite to demand.
+Set<String> ungradedFiles({
+  required Map<String, Set<String>> scopedByManifest,
+  required Map<String, List<String>> commandsByManifest,
+  required Map<String, int> weights,
 }) {
-  final command = commands.join(' ');
-  return scoped
-      .where((path) => path.startsWith('lib/src/cli/'))
-      .where((path) => !zeroMutantCliBarrels.contains(path))
-      .where(
-        (path) => !command.contains(
-          'test/cli/${path.split('/').last.replaceAll('.dart', '_test.dart')}',
-        ),
-      )
-      .toSet();
+  final ungraded = <String>{};
+  for (final entry in scopedByManifest.entries) {
+    final tokens = commandTokens(
+      (commandsByManifest[entry.key] ?? const <String>[]).join(' '),
+    );
+    for (final path in entry.value) {
+      if (!path.startsWith('lib/src/')) continue;
+      if (generatedPart.hasMatch(path)) continue;
+      final weight = weights[path];
+      if (weight == null || weight == 0) continue;
+      if (commandCovers(tokens, pairedTestPath(path))) continue;
+      ungraded.add(path);
+    }
+  }
+  return ungraded;
 }
 
 /// The version this repo pins in every manifest header.
@@ -508,34 +551,105 @@ void main() {
       );
     });
 
-    test('every scoped cli file is graded by its own paired suite', () {
-      final cliTargets = scoped.where(
-        (path) =>
-            path.startsWith('lib/src/cli/') &&
-            !zeroMutantCliBarrels.contains(path),
-      );
+    test('every non-zero-weight scoped lib/src file is graded by its paired suite', () {
+      final weights = MutationWeights.parse(
+        File('mutation-weights.txt').readAsStringSync(),
+      ).byPath;
+      final scopedByManifest = <String, Set<String>>{
+        for (final manifest in manifests)
+          manifest: File(manifest).existsSync()
+              ? scopedTargets(File(manifest).readAsStringSync())
+              : const <String>{},
+      };
+      final commandsByManifest = <String, List<String>>{
+        for (final manifest in manifests)
+          manifest: manifestCommands(File(manifest).readAsStringSync()),
+      };
+      final checked = <String>{
+        for (final entries in scopedByManifest.values)
+          for (final path in entries)
+            if (path.startsWith('lib/src/') &&
+                !generatedPart.hasMatch(path) &&
+                (weights[path] ?? 0) != 0)
+              path,
+      };
       expect(
-        cliTargets,
+        checked,
         isNotEmpty,
         reason:
-            'No mutable `lib/src/cli/**` file is in scope, so this gate grades '
-            'nothing: a promotion that names its paired suite must keep at '
-            'least one file here.',
+            'No non-zero-weight scoped `lib/src/**` file is graded, so this '
+            'gate grades nothing: a promotion that names its paired suite must '
+            'keep at least one such file.',
+      );
+      expect(
+        checked.where((path) => path.startsWith('lib/src/cli/')),
+        isNotEmpty,
+        reason:
+            'No mutable `lib/src/cli/**` file is in the checked set, so a '
+            'promotion that names its paired suite could hide behind an empty '
+            'cli gate.',
       );
 
+      final ungraded = ungradedFiles(
+        scopedByManifest: scopedByManifest,
+        commandsByManifest: commandsByManifest,
+        weights: weights,
+      );
       expect(
-        ungradedCliFiles(
-          scoped: scoped,
-          commands: manifestCommands(File(_scopeManifests).readAsStringSync()),
-        ),
+        ungraded,
         isEmpty,
         reason:
-            'AGENTS.md rule 13: a `lib/src/cli/**` file in scope whose paired '
-            'suite `test/cli/<stem>_test.dart` the `<command>` never runs has '
-            'every mutant survive, and the sweep report cannot be told apart '
-            'from a file with no assertions (#194). Widen the command in the '
-            'PR that promotes the file; `lib/src/cli/zfa_cli.dart` is an '
-            'export barrel and carries no mutant.',
+            'AGENTS.md rule 13: a scoped `lib/src/**` file with measured '
+            'mutants whose paired suite its declaring manifest\'s `<command>` '
+            'never runs has every mutant survive, and the sweep report cannot '
+            'be told apart from a file with no assertions (#194). Widen the '
+            'command in the PR that moves or promotes the file. Ungraded:\n'
+            '${ungraded.join('\n')}',
+      );
+    });
+
+    test('the persistence CRUD emitters file is graded by its paired test', () {
+      // Issue #2201: this file sat in mutation-scope.xml, whose command never
+      // ran its paired suite, so its mutants survived with a green sweep. The
+      // fix moves it to the manifest whose command does; the regression pins
+      // the move AND the coverage, whichever manifest ends up hosting it.
+      const target = 'lib/src/self_host/persistence_adapter_crud_emitters.dart';
+      final owners = <String>[
+        for (final manifest in manifests)
+          if (scopedTargets(File(manifest).readAsStringSync()).contains(target))
+            manifest,
+      ];
+      expect(
+        owners,
+        isNotEmpty,
+        reason:
+            '$target is in no manifest — a scoped file must be graded '
+            'somewhere',
+      );
+      expect(
+        owners,
+        isNot(contains(_scopeManifests)),
+        reason:
+            '$target must leave mutation-scope.xml, whose command never '
+            'ran its paired suite (issue #2201); it is graded by the manifest '
+            'that does',
+      );
+      expect(
+        owners,
+        hasLength(1),
+        reason:
+            '$target must be declared by exactly one manifest, found in: '
+            '${owners.join(', ')}',
+      );
+      final command = manifestCommands(File(owners.single).readAsStringSync())
+          .join(' ');
+      expect(
+        commandCovers(commandTokens(command), pairedTestPath(target)),
+        isTrue,
+        reason:
+            '$owners.single must run ${pairedTestPath(target)} or a '
+            'directory above it; a manifest that does not run the paired '
+            'suite grades no mutant of this file (issue #2201)',
       );
     });
 
@@ -573,6 +687,130 @@ void main() {
             'A part outside mutation scope is covered only by its emitted '
             'contract suite. Re-run `dart run build_runner build '
             '--delete-conflicting-outputs`.',
+      );
+    });
+  });
+
+  // Issue #2201: the generalized coverage rule, pinned on synthetic inputs so
+  // a data change cannot mask a logic regression — and so the cli-only scope
+  // is shown to have widened to every non-zero-weight scoped lib/src file.
+  group('the generalized coverage rule (issue #2201)', () {
+    test('a paired test named in the command is graded', () {
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope.xml': {'lib/src/cli/app_command.dart'},
+          },
+          commandsByManifest: {
+            'mutation-scope.xml': const [
+              'dart test test/cli/app_command_test.dart',
+            ],
+          },
+          weights: const {'lib/src/cli/app_command.dart': 55},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a directory token grades the paired test beneath it', () {
+      // `test/core` is not the paired test; it is the directory above it.
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope.xml': {
+              'lib/src/core/builder/factories/durable_phase_call.dart',
+            },
+          },
+          commandsByManifest: {
+            'mutation-scope.xml': const ['dart test test/core'],
+          },
+          weights: const {
+            'lib/src/core/builder/factories/durable_phase_call.dart': 1,
+          },
+        ),
+        isEmpty,
+      );
+    });
+
+    test('an uncovered non-zero-weight file is ungraded, and a same-prefix FILE token is not a directory', () {
+      // Mirrors the #2201 defect exactly: the manifest runs a sibling file
+      // under test/self_host but neither the paired test nor the test/self_host
+      // directory, so the mutants survive with a green sweep.
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope.xml': {
+              'lib/src/self_host/persistence_adapter_crud_emitters.dart',
+            },
+          },
+          commandsByManifest: {
+            'mutation-scope.xml': const [
+              'dart test test/self_host/self_host_lockstep_test.dart',
+            ],
+          },
+          weights: const {
+            'lib/src/self_host/persistence_adapter_crud_emitters.dart': 15,
+          },
+        ),
+        {'lib/src/self_host/persistence_adapter_crud_emitters.dart'},
+      );
+    });
+
+    test('a directory token for the same parent does grade it', () {
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope.xml': {
+              'lib/src/self_host/persistence_adapter_crud_emitters.dart',
+            },
+          },
+          commandsByManifest: {
+            'mutation-scope.xml': const ['dart test test/self_host'],
+          },
+          weights: const {
+            'lib/src/self_host/persistence_adapter_crud_emitters.dart': 15,
+          },
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a zero-mass row (export barrel) is not ungraded', () {
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope.xml': {'lib/src/cli/zfa_cli.dart'},
+          },
+          commandsByManifest: {
+            'mutation-scope.xml': const [
+              'dart test test/cli/app_command_test.dart',
+            ],
+          },
+          weights: const {'lib/src/cli/zfa_cli.dart': 0},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a weightless manifest is outside the non-zero-weight scope', () {
+      // The issue scopes the generalization to non-zero-weight files; the
+      // moved file's own coverage is pinned by 'the persistence CRUD emitters
+      // file is graded by its paired test' instead.
+      expect(
+        ungradedFiles(
+          scopedByManifest: {
+            'mutation-scope-di-bootstrap.xml': {
+              'lib/src/self_host/persistence_adapter_crud_emitters.dart',
+            },
+          },
+          commandsByManifest: {
+            'mutation-scope-di-bootstrap.xml': const [
+              'dart test -j 2 test/self_host',
+            ],
+          },
+          weights: const {}, // no mass row: not a graded mutant set here
+        ),
+        isEmpty,
       );
     });
   });

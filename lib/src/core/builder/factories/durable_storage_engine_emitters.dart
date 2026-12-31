@@ -25,9 +25,21 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
-    _acquireOwnerMethod(className(backend)),
-    _ownerAnswersMethod(),
-    _releaseOwnerMethod(),
+    // The single-owner fence is backend-specific (#2097): SQLite claims it with
+    // a side-owner database exclusive lock (no socket/probe/token), JSONL
+    // keeps the loopback socket + `<lock>.owner.<port>` token arbiter (a
+    // JSON-lines file has no database). Routing here keeps the JSONL emission
+    // byte-identical while the SQLite emission carries the database arbiter.
+    ...(backend == DurableStorageBackend.sqlite
+        ? [
+            _acquireOwnerDatabaseMethod(className(backend)),
+            _releaseOwnerDatabaseMethod(),
+          ]
+        : [
+            _acquireOwnerMethod(className(backend)),
+            _ownerAnswersMethod(),
+            _releaseOwnerMethod(),
+          ]),
   ];
 
   /// Refuses a mutation while the shared connection carries an open

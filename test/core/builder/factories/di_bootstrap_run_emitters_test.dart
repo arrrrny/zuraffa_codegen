@@ -758,5 +758,42 @@ void main() {
       // unconditional even when the policy is preserveScheduled.
       expect(runBody, isNot(contains('switch (_backgroundShutdownPolicy)')));
     });
+    test('the due-recovery half times resumeDue on the context clock and '
+        'reports the measured elapsedMillis for a failed due outcome (#2136)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      final flat = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // The due half is timed on the context clock around the resumeDue call...
+      expect(
+        flat,
+        contains('final dueStartedAt = effectiveContext.clock.now;'),
+      );
+      expect(flat, contains('final dueElapsedRaw'));
+      expect(flat, contains('.difference(dueStartedAt)'));
+      expect(flat, contains('.inMilliseconds'));
+      // ...and the elapsed is clamped to >= 0 before it reaches the report.
+      expect(flat, contains('final dueElapsedMillis'));
+      expect(flat, contains('dueElapsedRaw < 0 ? 0 : dueElapsedRaw'));
+
+      // The dueOutcomes failure row reports the measured elapsed, not a
+      // literal 0 — the reported bug (#2136).
+      final dueLoopStart = source.indexOf(
+        'for (final outcome in dueOutcomes) {',
+      );
+      expect(dueLoopStart, isNonNegative);
+      final dueLoop = source
+          .substring(dueLoopStart)
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        dueLoop,
+        contains(
+          'durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis',
+        ),
+      );
+      // Negative control: the old literal-0 fallback is gone from the due path.
+      expect(dueLoop, isNot(contains('durationsMillis[outcome.taskId] ?? 0')));
+    });
   });
 }

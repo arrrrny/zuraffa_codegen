@@ -1194,9 +1194,14 @@ final class ZuraffaBootstrap {
             }),
         ],
       );
+      final dueStartedAt = effectiveContext.clock.now;
       final dueOutcomes = recovery is RecoverOnStartupPolicy
           ? await taskRunner.resumeDue(effectiveContext, pool: pool)
           : const <ZfaTaskResumeOutcome>[];
+      final dueElapsedRaw = effectiveContext.clock.now
+          .difference(dueStartedAt)
+          .inMilliseconds;
+      final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;
       if (recoveryPool == null) {
         await pool.close();
       }
@@ -1234,7 +1239,7 @@ final class ZuraffaBootstrap {
           ZfaTaskRecoveryOutcome.fromTrusted(
             taskId: outcome.taskId,
             taskName: outcome.taskName,
-            durationMillis: durationsMillis[outcome.taskId] ?? 0,
+            durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,
             failureWire: failure.toWire(),
           ),
         );
