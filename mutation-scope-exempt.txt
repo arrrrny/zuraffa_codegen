@@ -65,6 +65,8 @@ lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mu
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/generation_transaction.dart	widening backlog: 21 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/pre_commit_pipeline.dart	widening backlog: 27 measured mutants, unswept until they are killed (#184)
+lib/src/graphql/codegen/graphql_operation_emitter_helpers.dart	widening backlog: part of lib/src/graphql/codegen/graphql_operation_emitter.dart, unswept until they are killed (#184)
+lib/src/graphql/document/graphql_document_reader_helpers.dart	widening backlog: part of lib/src/graphql/document/graphql_document.dart, unswept until they are killed (#184)
 lib/src/make/chain_file.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/check_sandbox.dart	widening backlog: 20 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_builder.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
