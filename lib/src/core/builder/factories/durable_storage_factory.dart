@@ -38,6 +38,7 @@ part 'durable_storage_class_consts.dart';
 part 'durable_storage_class_emitters_jsonl.dart';
 part 'durable_storage_class_emitters_sqlite.dart';
 part 'durable_storage_task_emitters.dart';
+part 'durable_storage_task_emitters_extra.dart';
 part 'durable_storage_journal_emitters.dart';
 part 'durable_storage_engine_emitters.dart';
 part 'durable_storage_engine_apply_emitters.dart';

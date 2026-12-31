@@ -200,9 +200,11 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// --config`): `lib/src/cli/graphql_command.dart` and
 /// `lib/src/graphql/config/graphql_generate_config.dart` are new hand-written
 /// libraries with their paired suites, unswept pending mutant measurement, so
-/// they join the same survivor backlog as every other new file. Entry count
-/// 92 -> 94, the same backlog. Reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 99;
+/// they join the same survivor backlog as every other new file. The #2604
+/// file-length split added durable_storage_task_emitters_extra.dart as an exempt
+/// part (count 99 -> 100, the same backlog). Reviewed per AGENTS.md rule 13
+/// (decomposition precedent #1160/#2118/#2504, as in 32b94e06).
+const int mutationBacklogBudget = 100;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
