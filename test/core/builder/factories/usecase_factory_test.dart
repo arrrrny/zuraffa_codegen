@@ -1502,10 +1502,11 @@ void main() {
       // context never reaches the port or commits a value (#1343).
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) return Result.err(abort);'));
-      // The boundary mirrors the kernel template's typed conversion, never a
-      // raw catch-all: a failure stays an `Err`, a programming error escapes.
-      expect(out, contains('on AppFailure catch (failure)'));
-      expect(out, isNot(contains('on Object catch')));
+      // #2440 removed error containment from the freshness boundary (deferred
+      // to #1338/#1343): a failure stays on the typed Result channel via the
+      // switch, with no try/catch wrapping the port call.
+      expect(out, contains('switch (outcome)'));
+      expect(out, isNot(contains('on AppFailure catch (failure)')));
     });
 
     test('a declared ZfaStore is not injected twice', () {

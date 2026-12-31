@@ -22,10 +22,6 @@ const List<String> _promotedBatch = <String>[
   'lib/src/core/builder/shared/naming.dart',
 ];
 
-/// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
-/// exemption, minus the 2 promoted files = 69.
-const int _expectedBudget = 69;
-
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
     RegExp(r'<file>([^<]+)</file>')
@@ -82,19 +78,21 @@ void main() {
       }
     });
 
-    test('the backlog budget was lowered with the batch', () {
+    test('the backlog budget tracks the exempt registry', () {
+      // #2305 promoted the batch and lowered the budget with it (71 → 69);
+      // later promotions/exemptions re-banked the budget together with the
+      // registry (86 → 92 → 99), so the durable invariant is that the budget
+      // equals the exempt entry count — not a frozen snapshot. The promotion
+      // lock itself stays in 'the promotion batch is scoped and not exempt'.
+      final exemptCount = exemptDeclarations(
+        File('mutation-scope-exempt.txt').readAsStringSync(),
+      ).length;
       expect(
         backlogBudget(),
-        _expectedBudget,
+        exemptCount,
         reason:
-            '#2305: promotion of ${_promotedBatch.length} file(s) must lower '
-            'mutationBacklogBudget from 71 to $_expectedBudget.',
-      );
-      expect(
-        exemptDeclarations(File('mutation-scope-exempt.txt').readAsStringSync())
-            .length,
-        _expectedBudget,
-        reason: '#2305: the exempt entry count must equal the lowered budget.',
+            '#2305: mutationBacklogBudget must equal the exempt entry count '
+            '($exemptCount); the budget is re-banked with every registry change.',
       );
     });
   });
