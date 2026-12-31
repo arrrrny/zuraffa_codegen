@@ -105,14 +105,15 @@ void main() {
       expect(body, isNot(contains('removeRange(0, evictCount)')));
     });
 
-    test('compactExpired() evicts committed rows with null completedAt and keeps the rest (contract, #2226)', () {
-      // Contract guard on the emitted JSONL backend (the null-completion match
-      // already landed via #2226): the doomed filter is scoped to committed
-      // records and matches null or old completedAt. These three tokens are
-      // unique to compactExpired's filter in the emitted backend (compactExpired
-      // takes a NAMED parameter, so the body slice is taken from the whole
-      // emission rather than a brace slice).
-      expect(emitted, contains('completedAtMillis == null'));
+    test('compactExpired() keeps committed null-completedAt rows and evicts only non-null older ones (jsonl parity, #2610)', () {
+      // #2610/jsonl parity (supersedes #2226 fix 3): the doomed filter is
+      // scoped to committed records and matches only NON-null completedAt
+      // strictly older than beforeMillis — a committed null-completedAt row
+      // is KEPT. These tokens are unique to compactExpired's filter in the
+      // emitted JSONL backend (compactExpired takes a NAMED parameter, so the
+      // slice is taken from the whole emission rather than a brace slice).
+      expect(emitted, contains('record.completedAtMillis != null &&'));
+      expect(emitted, isNot(contains('completedAtMillis == null')));
       expect(
         emitted,
         contains('record.status == ZfaIdempotencyStatus.committed'),
