@@ -1,6 +1,7 @@
 // zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
@@ -406,5 +407,171 @@ void main() {
         );
       },
     );
+  });
+
+  group('issue 2079: the companion package', () {
+    Map<String, String> companionMap(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test(
+      'the companion pubspec is a dev-only package carrying the backends',
+      () {
+        final doc =
+            loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+        expect(doc['name'], 'zuraffa_flutter_testing');
+        final deps = doc['dependencies'] as YamlMap;
+        // The drivers' backends are regular dependencies of the companion: its
+        // lib/ imports them, and a consumer puts the companion in dev_dependencies
+        // and pays them there (issue 2079).
+        expect(deps.keys, containsAll(['flutter', 'zuraffa_core']));
+        expect(deps['flutter'], {'sdk': 'flutter'});
+        expect(
+          deps['flutter_test'],
+          {'sdk': 'flutter'},
+          reason:
+              'issue 2079: the companion pays flutter_test for the '
+              'in-process backend',
+        );
+        expect(
+          deps['vm_service'],
+          '^15.4.0',
+          reason:
+              'issue 2079: the companion pays vm_service for the live '
+              'backend',
+        );
+        expect(
+          deps.containsKey('zuraffa'),
+          isFalse,
+          reason: 'the companion depends on zuraffa_core, never the umbrella',
+        );
+        final dev = doc['dev_dependencies'] as YamlMap;
+        expect(
+          dev.keys,
+          containsAll([
+            'build_runner',
+            'zorphy',
+            'material_ui',
+            'flutter_lints',
+          ]),
+          reason:
+              'the companion builds the zfa_e2e_driver.zorphy.dart part '
+              '(#1998) and runs the material_ui suites (#1940)',
+        );
+        // No tool-time package is a runtime dependency of the companion.
+        for (final tool in ['analyzer', 'code_builder', 'dart_style', 'args']) {
+          expect(
+            deps.keys,
+            isNot(contains(tool)),
+            reason: 'the companion must not depend on tool-time package $tool',
+          );
+        }
+      },
+    );
+
+    test(
+      'the companion drivers import the companion barrel, not the facade',
+      () {
+        final files = companionMap(manifest);
+        final widget = files['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+        expect(
+          widget,
+          contains(
+            'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+          ),
+          reason:
+              'issue 2079: the widget driver must import the companion barrel',
+        );
+        expect(
+          widget,
+          isNot(
+            contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+          ),
+          reason:
+              'issue 2079: the widget driver must not import the facade barrel',
+        );
+        expect(
+          files['lib/zuraffa_flutter_testing.dart'],
+          contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+        );
+      },
+    );
+
+    test('every companion file is repointed to the companion identity', () {
+      final files = companionMap(manifest);
+      for (final entry in files.entries) {
+        if (!entry.key.endsWith('.dart')) continue;
+        if (entry.value.contains('part of ')) continue;
+        // Part files carry no proof.v2 header and no package URI of their own;
+        // the parent files carry the header and get repointed.
+        expect(
+          entry.value,
+          contains('package:zuraffa_flutter_testing'),
+          reason: '${entry.key} does not name the companion identity',
+        );
+        expect(
+          entry.value,
+          isNot(contains('package:zuraffa_flutter/')),
+          reason: '${entry.key} still imports the facade package',
+        );
+      }
+    });
+
+    test(
+      'the companion uses the #1998 codec and never the removed factory',
+      () {
+        final all = companionMap(manifest).values.join('\n');
+        expect(
+          all,
+          contains('ZfaE2eWireCodec.treeDiffBetween'),
+          reason: 'issue #1998: the companion must use the replacement codec',
+        );
+        expect(
+          all,
+          isNot(contains('ZfaE2eTreeDiff.between(')),
+          reason:
+              'issue #1998: the companion must not call the removed factory',
+        );
+      },
+    );
+
+    test('every companion runtime dependency is imported and every import is '
+        'declared', () {
+      final files = companionMap(manifest);
+      final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final runtimeDeps = (doc['dependencies'] as YamlMap).keys.cast<String>();
+      final declared = <String>{
+        ...runtimeDeps,
+        ...((doc['dev_dependencies'] as YamlMap).keys.cast<String>()),
+        doc['name'] as String,
+      };
+      final dartSources = files.entries
+          .where((e) => e.key.endsWith('.dart'))
+          .map((e) => e.value)
+          .join('\n');
+
+      for (final dep in runtimeDeps) {
+        expect(
+          dartSources.contains('package:$dep/'),
+          isTrue,
+          reason:
+              'companion runtime dependency "$dep" is declared but no '
+              'emitted file imports it (issue #417)',
+        );
+      }
+      for (final match in RegExp(
+        r'package:([a-z0-9_]+)/',
+      ).allMatches(dartSources)) {
+        expect(
+          declared,
+          contains(match.group(1)),
+          reason:
+              'companion imports package:${match.group(1)}/ but the pubspec '
+              'declares neither a dependency nor a dev dependency for it',
+        );
+      }
+    });
   });
 }
