@@ -1,3 +1,9 @@
+## [8.0.0-dev.73] - 2026-12-31
+
+### Fixed
+
+- Ship the `ZfaRouterDelegate` efficiency fix (#2547): a single `Uri.parse` in `_resolve` and O(1) literal-path destination lookup (`_buildLiteralMaps` with `_literalFirstAny`/`_literalFirstShell` static maps) replace the linear `_shellOf`/`_destinationFor` scans in the emitted `zuraffa_flutter` facade — closes zuraffa_flutter#188.
+
 ## [8.0.0-dev.72] - 2026-12-30
 
 ### Changed
