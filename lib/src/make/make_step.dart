@@ -8,6 +8,8 @@ library;
 
 import 'dart:convert';
 
+import '../core/transaction/file_operation.dart';
+
 /// A single `plugin[:target] [--spec <payload>]` step.
 class MakeStep {
   const MakeStep({required this.plugin, this.target, this.spec = const {}});
@@ -60,3 +62,45 @@ Map<String, Object?> decodeInlineSpec(String raw) {
   }
   return decoded;
 }
+
+/// What one `zfa make` run produced.
+class MakeOutcome {
+  const MakeOutcome({
+    required this.exitCode,
+    required this.lines,
+    this.operations = const [],
+    this.diagnostics = const [],
+  });
+
+  /// The exit code the CLI maps straight onto the process.
+  final int exitCode;
+
+  /// Human-readable report lines (empty under `--json`).
+  final List<String> lines;
+
+  /// The planned operations, in commit order.
+  final List<FileOperation> operations;
+
+  /// `info:`-grade notes: synthesized dependencies, empty plans.
+  final List<String> diagnostics;
+}
+
+/// The remediation hint for a failed make, shared by the text and `--json`
+/// paths so machine output carries the same fix line a human sees.
+String makeFixLine({required bool check}) => check
+    ? 'fix the emitter so the emitted slice compiles '
+          '(zuraffa_codegen#121, #122, #123)'
+    : 'inspect the errors above and re-run `zfa make --dry-run`';
+
+/// Renders a [MakeOutcome] as the machine-readable `--json` payload.
+String makeOutcomeJson(MakeOutcome outcome, {required bool check}) =>
+    const JsonEncoder.withIndent('  ').convert({
+      'success': outcome.exitCode == 0,
+      'exitCode': outcome.exitCode,
+      'operations': [
+        for (final operation in outcome.operations) operation.path,
+      ],
+      'diagnostics': outcome.diagnostics,
+      'report': outcome.lines,
+      if (outcome.exitCode != 0) 'fix': makeFixLine(check: check),
+    });
