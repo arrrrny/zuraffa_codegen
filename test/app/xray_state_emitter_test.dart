@@ -79,5 +79,13 @@ void main() {
         contains("const String kZfaXrayExtensionPrefix = 'ext.zuraffa.';"),
       );
     });
+
+    // zuraffa_codegen#2143 — the pending UI hook field carries a hook
+    // registered before zfaXrayInstall so the install can adopt it.
+    test('emits the pending UI hook field', () {
+      final source = seam();
+
+      expect(source, contains('ZfaXrayUiHook? _pendingUiHook;'));
+    });
   });
 }

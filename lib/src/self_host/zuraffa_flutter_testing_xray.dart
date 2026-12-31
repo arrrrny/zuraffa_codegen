@@ -94,10 +94,14 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
       throw StateError('no contract node "$contractId" in the live tree');
     }
     final pointer = _nextPointer++;
-    await _pointer(element, down: true, pointer: pointer);
-    await WidgetsBinding.instance.endOfFrame;
-    await _pointer(element, down: false, pointer: pointer);
-    await WidgetsBinding.instance.endOfFrame;''',
+    try {
+      await _pointer(element, down: true, pointer: pointer);
+      await WidgetsBinding.instance.endOfFrame;
+      await _pointer(element, down: false, pointer: pointer);
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _hitTests.remove(pointer);
+    }''',
             ),
             _method(
               'longPress',
@@ -115,10 +119,14 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
       throw StateError('no contract node "$contractId" in the live tree');
     }
     final pointer = _nextPointer++;
-    await _pointer(element, down: true, pointer: pointer);
-    await Future<void>.delayed(kLongPressTimeout);
-    await _pointer(element, down: false, pointer: pointer);
-    await WidgetsBinding.instance.endOfFrame;''',
+    try {
+      await _pointer(element, down: true, pointer: pointer);
+      await Future<void>.delayed(kLongPressTimeout);
+      await _pointer(element, down: false, pointer: pointer);
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _hitTests.remove(pointer);
+    }''',
             ),
             _method(
               'enterText',
@@ -257,7 +265,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               body: r'''
     final box = _renderBoxOf(element);
     ZfaE2eRect? bounds;
-    if (box != null) {
+    if (box != null && box.attached && box.hasSize) {
       final origin = box.localToGlobal(Offset.zero);
       bounds = ZfaE2eRect(
         left: origin.dx,
@@ -364,7 +372,7 @@ extension ZuraffaFlutterTestingXray on ZuraffaFlutterTestingEmitter {
               ],
               body: r'''
     final box = _renderBoxOf(element);
-    if (box == null) return;
+    if (box == null || !box.attached || !box.hasSize) return;
     final position = box.localToGlobal(box.size.center(Offset.zero));
     final event = down
         ? PointerDownEvent(

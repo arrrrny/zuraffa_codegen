@@ -6,6 +6,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/package_versions.dart';
+
 /// Layer 2 dependency-boundary gate (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The hand-written generator is Layer 2: it may depend on the kernel
@@ -50,10 +52,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.72',
+        '^$packageVersion',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.72 hosted release',
+            '$packageVersion hosted release',
       );
     },
   );
@@ -73,9 +75,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.72',
+      packageVersion,
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.72 '
+          'lock must pin the currently published zuraffa_core $packageVersion '
           'hosted release',
     );
   });
@@ -86,10 +88,10 @@ void main() {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
       // 3.11.8, the newest 3.x stable this release emits against. The lock
-      // also stays resolvable by the facade runtime half: zuraffa
-      // 8.0.0-dev.72 declares `zorphy_annotation ^3.11.4`, which 3.11.8
-      // satisfies — the facade moved onto the .72 line once zuraffa .72
-      // published (facade_lock_line_test holds no exception any more).
+      // also stays resolvable by the facade runtime half: the current release
+      // declares `zorphy_annotation ^3.11.4`, which 3.11.8 satisfies — the
+      // facade moved onto the current line once its release published
+      // (facade_lock_line_test holds no exception any more).
       const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       final doc = _pubspec(File('pubspec.yaml'));

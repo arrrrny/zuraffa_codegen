@@ -1,8 +1,42 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
 
 /// Mirror test for `module_plugin.dart` (TDD pairing, ZCG-010 / issue #44).
+
+/// Writes [relative] under [dir], creating parents, the way the repository's
+/// own fixture helpers do.
+void _write(Directory dir, String relative, String content) {
+  final file = File(p.join(dir.path, relative));
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(content);
+}
+
+/// Builds a throwaway app package [name] whose `lib/` holds [libFiles], with a
+/// valid `.dart_tool/package_config.json` so the `TypeLibraryResolver` can see
+/// it — the same shape `repository_plugin_test.dart` uses.
+Directory _fixtureApp(String name, Map<String, String> libFiles) {
+  final dir = Directory.systemTemp.createTempSync('zfa_mod_fix_');
+  _write(dir, 'pubspec.yaml', 'name: $name\n');
+  _write(
+    dir,
+    '.dart_tool/package_config.json',
+    jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {'name': name, 'rootUri': '../', 'packageUri': 'lib/'},
+      ],
+    }),
+  );
+  libFiles.forEach((relative, content) => _write(dir, relative, content));
+  return dir;
+}
+
 void main() {
   group('ModulePlugin', () {
     test('emits a deterministic micro-frontend module facade', () {
@@ -71,6 +105,90 @@ void main() {
           .emit();
       expect(source, isNot(contains('ZfaModule')));
       expect(source, isNot(contains('registerDescriptors')));
+    });
+
+    test(
+      'escapes a dollar sign and a backslash in a feature id (issue #2149)',
+      () {
+        // literalString(raw: false) left `$` and `\` unescaped, so a feature id
+        // carrying either interpolated or mis-escaped in the generated file.
+        const tricky =
+            'pr'
+            r'$od\uct'; // pr$od\uct
+        final source = ModulePlugin(
+          module: const ModuleSpec(name: 'Catalog', features: [tricky]),
+        ).emit();
+        expect(source, contains(r"'pr\$od\\uct'"));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
+  });
+
+  group('descriptor imports (issue #2165)', () {
+    late Directory app;
+
+    setUp(() {
+      app = _fixtureApp('mod_app', {
+        'lib/product.dart': 'class Product {}\n',
+        'lib/counter.dart': 'class Counter {}\n',
+      });
+    });
+
+    tearDown(() {
+      if (app.existsSync()) app.deleteSync(recursive: true);
+    });
+
+    test(
+      'emits an import for a descriptor receiver resolved from the root',
+      () async {
+        // The old emitter wrote `registry.register(Product.descriptor);` with
+        // no import for `Product`, so the facade did not compile
+        // (`undefined_identifier`). The receiver must be resolved against the
+        // session root and imported before the register line is emitted.
+        final plan = await ModulePlugin(
+          module: const ModuleSpec(
+            name: 'Catalog',
+            descriptors: ['Product.descriptor'],
+            lifecycle: true,
+          ),
+        ).plan(GenerationContext.create(root: app.path));
+        final content = plan.operations.single.content!;
+
+        expect(content, contains('registry.register(Product.descriptor);'));
+        expect(content, contains("import 'package:mod_app/product.dart';"));
+        expect(parseString(content: content).errors, isEmpty);
+      },
+    );
+
+    test('emits an import for every descriptor receiver', () async {
+      final plan = await ModulePlugin(
+        module: const ModuleSpec(
+          name: 'Catalog',
+          descriptors: ['Product.descriptor', 'Counter.descriptor'],
+          lifecycle: true,
+        ),
+      ).plan(GenerationContext.create(root: app.path));
+      final content = plan.operations.single.content!;
+
+      expect(content, contains("import 'package:mod_app/product.dart';"));
+      expect(content, contains("import 'package:mod_app/counter.dart';"));
+      expect(content, contains('registry.register(Product.descriptor);'));
+      expect(content, contains('registry.register(Counter.descriptor);'));
+    });
+
+    test('emit carries explicit ModuleSpec.imports for the receivers', () {
+      // Synchronous `emit` has no root to resolve against, so a caller passes
+      // the receiver imports explicitly via ModuleSpec.imports.
+      final source = ModulePlugin(
+        module: const ModuleSpec(
+          name: 'Catalog',
+          descriptors: ['Product.descriptor'],
+          imports: ['package:mod_app/product.dart'],
+          lifecycle: true,
+        ),
+      ).emit();
+      expect(source, contains("import 'package:mod_app/product.dart';"));
+      expect(source, contains('registry.register(Product.descriptor);'));
     });
   });
 }
