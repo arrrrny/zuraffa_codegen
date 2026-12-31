@@ -218,15 +218,18 @@ void main() {
   });
 
   group('issue 2540: sync status guarded refresh (citation)', () {
-    test('ZfaSyncStatusBuilder._refresh guards setState on (pending, conflicts)', () {
-      final source = emit('ZfaSyncStatusBuilder');
-      expect(source, contains('current is AsyncSliceReady<ZfaSyncStatus>'));
-      expect(source, contains('current.data.pending == pending'));
-      expect(source, contains('current.data.conflicts == conflicts'));
-      // The error path still sets a failed slice (a genuine change).
-      expect(source, contains('AsyncSlice.failed'));
-      // And the happy path still writes a ready slice when it changes.
-      expect(source, contains('isRefreshing: false'));
-    });
+    test(
+      'ZfaSyncStatusBuilder._refresh guards setState on (pending, conflicts)',
+      () {
+        final source = emit('ZfaSyncStatusBuilder');
+        expect(source, contains('current is AsyncSliceReady<ZfaSyncStatus>'));
+        expect(source, contains('current.data.pending == pending'));
+        expect(source, contains('current.data.conflicts == conflicts'));
+        // The error path still sets a failed slice (a genuine change).
+        expect(source, contains('AsyncSlice.failed'));
+        // And the happy path still writes a ready slice when it changes.
+        expect(source, contains('isRefreshing: false'));
+      },
+    );
   });
 }

@@ -13,7 +13,7 @@ void main() {
     try {
       final src = '${temp.path}/lib/src/ports/p.dart';
       Directory('${temp.path}/lib/src/ports').createSync(recursive: true);
-      File(src).writeAsString('''
+      File(src).writeAsStringSync('''
 abstract class P {
   String get value;
   Future<int> fetch(String id);

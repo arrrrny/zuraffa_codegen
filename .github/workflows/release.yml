@@ -78,6 +78,11 @@ jobs:
       - name: TDD pairing gate (whole tree)
         run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
 
+      - name: Example check (format, analyze, run)
+        # A release must not publish until the example/ package is green — the
+        # same check ci.yaml runs on every pull request (zuraffa_codegen#2220).
+        run: cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
+
       - name: Publish dry-run
         # BLOCKING: `zuraffa_core` is hosted (`8.0.0-dev.N` on pub.dev), so the
         # git-source deviation is retired. A publishable package must resolve

@@ -27,7 +27,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     // no longer call `_apply` (it only existed to rebuild the removed maps);
     // `_apply` is JSONL-only (its log-envelope replay). Zuraffa_codegen#2010
     // split the two; #2098 drops the sqlite one entirely.
-    if (backend == DurableStorageBackend.jsonl) _applyMethod(backend),
+    if (backend == DurableStorageBackend.jsonl) _applyMethod(),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
@@ -332,7 +332,7 @@ _db.execute(
       ..modifier = MethodModifier.async
       ..body = Code(r'''
 if (!await _file.exists()) return const Stream<String>.empty();
-return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
+return _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());
 '''),
   );
 

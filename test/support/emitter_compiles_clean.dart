@@ -33,6 +33,7 @@ Future<void> runsEmitterCompilesClean({
   required Map<String, String> partialFiles,
   required Map<String, String> analyzeExtraFiles,
   required Future<List<FileOperation>> Function(GenerationContext rooted) plan,
+
   /// The fixture pubspec the gate supplies for the analyzed app. A gate that
   /// writes its own fixture package passes it here so the gate file — not just
   /// the shared harness — shows the ingredient the inventory requires (the

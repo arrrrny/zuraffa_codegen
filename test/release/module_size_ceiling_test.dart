@@ -41,7 +41,9 @@ const int moduleSizeCeiling = 500;
 /// (`emission_helpers.dart`, `durable_storage_journal_emitters.dart`,
 /// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
 /// train accumulated; any decomposition lowers this constant in the same PR.
-const int moduleSizeBacklogBudget = 950;
+/// The base-repair format pass wrapped five lines across the journal (560→562)
+/// and task (658→661) emitters; the exact counts moved with it.
+const int moduleSizeBacklogBudget = 955;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

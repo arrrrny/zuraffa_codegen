@@ -37,9 +37,10 @@ void main() {
         .toString();
   }
 
-  test('emits conditional fields (directives/fragments) via the split helpers',
-      () {
-    final code = emit(r'''
+  test(
+    'emits conditional fields (directives/fragments) via the split helpers',
+    () {
+      final code = emit(r'''
       query Q($id: ID!, $take: Int) {
         product(id: $id) @include(if: true) {
           id
@@ -48,11 +49,12 @@ void main() {
         }
       }
     ''');
-    expect(code, contains('Product'));
-    // The conditional-field helpers (_withDirective/_isNarrowerSelection/
-    // _appliesTo/_FlattenedField) shaped the emitted DTO.
-    expect(code, contains('class '));
-  });
+      expect(code, contains('Product'));
+      // The conditional-field helpers (_withDirective/_isNarrowerSelection/
+      // _appliesTo/_FlattenedField) shaped the emitted DTO.
+      expect(code, contains('class '));
+    },
+  );
 
   test('emits generic/nullable type references via _parseTypeReference', () {
     final code = emit('query Q { product(id: "1") { variants { id } } }');
