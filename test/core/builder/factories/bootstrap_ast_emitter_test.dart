@@ -46,10 +46,10 @@ void main() {
         code,
         contains(
           'final runner = ZfaTaskRunner(\n'
-          '      storage: storage,\n'
-          '      registry: registry,\n'
-          '      ownerId: owner,\n'
-          '    );',
+          '        storage: storage,\n'
+          '        registry: registry,\n'
+          '        ownerId: owner,\n'
+          '      );',
         ),
       );
       // One owner for the process, supplied by the host: the runner never
@@ -63,11 +63,11 @@ void main() {
         code,
         contains(
           'return AppBootstrap._(\n'
-          '      storage,\n'
-          '      registry,\n'
-          '      runner,\n'
-          '      orderCheckoutUseCase,\n'
-          '      registerTasks: registerTasks,',
+          '        storage,\n'
+          '        registry,\n'
+          '        runner,\n'
+          '        orderCheckoutUseCase,\n'
+          '        registerTasks: registerTasks,',
         ),
       );
       // Exactly ONE runner is ever constructed — in `open`. The constructor
@@ -300,6 +300,207 @@ void main() {
       final firstDeclaration = embedded.indexOf('final class ');
       final lastDirective = embedded.lastIndexOf("import '");
       expect(lastDirective, lessThan(firstDeclaration));
+    });
+
+    group('durable bootstrap failure and collision guards', () {
+      test('closes storage and rethrows when a task factory throws', () {
+        final code = emitter.emit(
+          const BootstrapSpec(
+            className: 'AppBootstrap',
+            backend: BootstrapStorageBackend.sqlite,
+            tasks: [
+              BootstrapTaskRegistrationSpec(
+                taskName: 'OrderCheckout',
+                useCaseType: 'OrderCheckoutUseCase',
+                parameterName: 'orderCheckoutUseCase',
+                registerFunction: 'registerOrderCheckoutDurableTask',
+              ),
+            ],
+            imports: ['usecases/order_checkout_usecase.g.dart'],
+          ),
+        );
+
+        final storageOpen = code.indexOf(
+          'final storage = await SqliteDurableStorage.open(file);',
+        );
+        final tryBlock = code.indexOf('try {');
+        final factoryCall = code.indexOf(
+          'final orderCheckoutUseCase = createOrderCheckoutUseCase(runner);',
+        );
+        final constructorCall = code.indexOf('return AppBootstrap._(');
+        final catchBlock = code.indexOf('} on Object {');
+        final closeCall = code.indexOf('await storage.close();');
+        final rethrowIdx = code.indexOf('rethrow;');
+
+        expect(storageOpen, greaterThan(-1));
+        // The guard wraps post-open setup only: the storage open sits outside
+        // it, so a failure while opening never closes an unopened storage.
+        expect(tryBlock, greaterThan(storageOpen));
+        // Every post-open step that can throw is inside the guard, before the
+        // catch: the factory build and the bootstrap construction (whose
+        // registerTasks body registers the tasks and can throw too).
+        expect(factoryCall, greaterThan(tryBlock));
+        expect(constructorCall, greaterThan(tryBlock));
+        expect(catchBlock, greaterThan(constructorCall));
+        // The catch releases the single-owner lock and rethrows so the
+        // failure surfaces to the caller unchanged.
+        expect(closeCall, greaterThan(catchBlock));
+        expect(rethrowIdx, greaterThan(closeCall));
+        expectValidDart(code);
+      });
+
+      test(
+        'leaves the in-memory backend open unguarded (no file, no lock)',
+        () {
+          final code = emitter.emit(
+            const BootstrapSpec(
+              className: 'AppBootstrap',
+              backend: BootstrapStorageBackend.inMemory,
+            ),
+          );
+          // The in-memory storage holds no file lock, so the close-on-failure
+          // guard must not be emitted for it — existing behavior unchanged.
+          expect(code, isNot(contains('try {')));
+          expect(code, isNot(contains('on Object')));
+          expect(code, isNot(contains('await storage.close();')));
+          expectValidDart(code);
+        },
+      );
+
+      test('rejects two tasks sharing a parameter name', () {
+        expect(
+          () => emitter.emit(
+            BootstrapSpec(
+              className: 'AppBootstrap',
+              backend: BootstrapStorageBackend.sqlite,
+              tasks: [
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Alpha',
+                  useCaseType: 'AlphaUseCase',
+                  parameterName: 'shared',
+                  registerFunction: 'registerAlphaDurableTask',
+                ),
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Beta',
+                  useCaseType: 'BetaUseCase',
+                  parameterName: 'shared',
+                  registerFunction: 'registerBetaDurableTask',
+                ),
+              ],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('shared'),
+            ),
+          ),
+        );
+      });
+
+      test('rejects reserved parameter names that collide with emitted identifiers', () {
+        const reserved = <String>[
+          'storage',
+          'registry',
+          'runner',
+          'owner',
+          'ownerId',
+          'file',
+          'registerTasks',
+        ];
+        for (final name in reserved) {
+          expect(
+            () => emitter.emit(
+              BootstrapSpec(
+                className: 'AppBootstrap',
+                backend: BootstrapStorageBackend.sqlite,
+                tasks: [
+                  BootstrapTaskRegistrationSpec(
+                    taskName: 'OrderCheckout',
+                    useCaseType: 'OrderCheckoutUseCase',
+                    parameterName: name,
+                    registerFunction: 'registerOrderCheckoutDurableTask',
+                  ),
+                ],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains(name),
+              ),
+            ),
+            reason: 'reserved parameter "$name" must be rejected',
+          );
+        }
+      });
+
+      test(
+        'accepts distinct parameter and factory names (no over-rejection)',
+        () {
+          final code = emitter.emit(
+            const BootstrapSpec(
+              className: 'AppBootstrap',
+              backend: BootstrapStorageBackend.sqlite,
+              tasks: [
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Alpha',
+                  useCaseType: 'AlphaUseCase',
+                  parameterName: 'alphaUseCase',
+                  registerFunction: 'registerAlphaDurableTask',
+                ),
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Beta',
+                  useCaseType: 'BetaUseCase',
+                  parameterName: 'betaUseCase',
+                  registerFunction: 'registerBetaDurableTask',
+                ),
+              ],
+              imports: [
+                'usecases/alpha_usecase.g.dart',
+                'usecases/beta_usecase.g.dart',
+              ],
+            ),
+          );
+          expect(
+            code,
+            contains('final alphaUseCase = createAlphaUseCase(runner);'),
+          );
+          expect(
+            code,
+            contains('final betaUseCase = createBetaUseCase(runner);'),
+          );
+          expectValidDart(code);
+        },
+      );
+
+      test('still rejects duplicate task names', () {
+        expect(
+          () => emitter.emit(
+            const BootstrapSpec(
+              className: 'AppBootstrap',
+              backend: BootstrapStorageBackend.sqlite,
+              tasks: [
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Alpha',
+                  useCaseType: 'AlphaUseCase',
+                  parameterName: 'alphaUseCase',
+                  registerFunction: 'registerAlphaDurableTask',
+                ),
+                BootstrapTaskRegistrationSpec(
+                  taskName: 'Alpha',
+                  useCaseType: 'BetaUseCase',
+                  parameterName: 'betaUseCase',
+                  registerFunction: 'registerBetaDurableTask',
+                ),
+              ],
+            ),
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
     });
   });
 }

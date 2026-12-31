@@ -9,6 +9,8 @@ library;
 
 import 'dart:convert';
 
+import '../../core/errors/zfa_misuse_error.dart';
+
 /// One declarative dynamic-UI screen.
 class DynamicUiSpec {
   /// Creates a spec.
@@ -63,15 +65,32 @@ class DynamicUiSpec {
   /// The codec registry path.
   String get registryPath => '$directory/${fileStem}_ui_codec_registry.dart';
 
+  /// A Dart class identifier: a letter or underscore, then letters, digits or
+  /// underscores — the same shape the make step validates for `registryClass`.
+  static final RegExp _registryIdentifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
   /// The codec registry class name.
+  ///
+  /// Throws a [ZfaMisuseError] when the resolved name is not a valid Dart class
+  /// identifier: emitting one would produce a class that does not compile
+  /// (zuraffa_codegen#2156).
   String get registryClass {
     final override = registryClassName;
-    if (override != null) return override;
     final base = _pascal(fileStem);
     // A digit-leading screen id would otherwise emit invalid Dart
     // (`9livesUiCodecRegistry`); prefix a non-letter stem with `Screen`.
     final safe = RegExp('^[A-Za-z_]').hasMatch(base) ? base : 'Screen$base';
-    return '${safe}UiCodecRegistry';
+    final name = override ?? '${safe}UiCodecRegistry';
+    if (!_registryIdentifier.hasMatch(name)) {
+      throw ZfaMisuseError(
+        'dynamic_ui registryClass "$name" is not a valid Dart class identifier',
+        fixHint:
+            'pass a registryClassName of letters, digits and underscores '
+            '(not starting with a digit), or drop the override to take the '
+            'derived name',
+      );
+    }
+    return name;
   }
 
   /// The normalized UiScreenDocument wire map.

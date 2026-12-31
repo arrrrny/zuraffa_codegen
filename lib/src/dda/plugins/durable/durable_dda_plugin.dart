@@ -27,6 +27,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
@@ -320,50 +321,6 @@ class DurableDdaPlugin extends DdaPlugin {
     );
   }
 
-  /// The public generic function named by `phaseWrapper:` on
-  /// `@ZfaDurableTask`, or null when the task declares none.
-  ///
-  /// Accepts a string literal or a bare identifier, refuses a private name
-  /// (the generated library cannot call one) and any non-name value, so a
-  /// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
-  /// (issue #1760).
-  static String? _readPhaseWrapper(String task, Object? value) {
-    if (value == null) return null;
-    final String name;
-    if (value is String) {
-      name = value;
-    } else if (value is DecoratorIdentifier) {
-      name = value.name;
-    } else {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: $value, which is not a '
-        'function name',
-        fixHint:
-            'name a public generic function in the annotated library, e.g. '
-            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
-      );
-    }
-    if (name.startsWith('_')) {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: "$name", which is '
-        'library-private',
-        fixHint:
-            'the generated library cannot call a private name; use a public '
-            'top-level generic function',
-      );
-    }
-    if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: "$name", which is not a '
-        'valid public function name',
-        fixHint:
-            'name a public generic function in the annotated library, e.g. '
-            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
-      );
-    }
-    return name;
-  }
-
   /// The same-library wrapper that calls [methodName] when it is
   /// library-private, or null when it is public and callable directly.
   ///
@@ -477,6 +434,8 @@ class DurableDdaPlugin extends DdaPlugin {
         (phase.executeWrapper, phase.executeMethod),
         (phase.compensateWrapper, phase.compensateMethod),
         (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+        if (phase.fanOut != null)
+          (phase.fanOut!.childMapWrapper, phase.fanOut!.childMapMethod),
       ];
       for (final role in roles) {
         final wrapper = role.$1;
@@ -514,26 +473,4 @@ class DurableDdaPlugin extends DdaPlugin {
       ),
     ];
   }
-}
-
-/// Collects the identifiers an expression names as values.
-///
-/// A property name, a method name and a named-argument label are not
-/// references: `runtime.idempotencyKey('x')` names only `runtime`.
-final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
-  final Set<String> names = <String>{};
-
-  @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (_isReference(node)) names.add(node.name);
-    super.visitSimpleIdentifier(node);
-  }
-
-  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
-    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
-    PropertyAccess(:final propertyName) => !identical(propertyName, node),
-    MethodInvocation(:final methodName) => !identical(methodName, node),
-    Label() => false,
-    _ => true,
-  };
 }

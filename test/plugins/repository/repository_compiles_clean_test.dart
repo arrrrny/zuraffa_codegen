@@ -3,8 +3,12 @@ import 'package:zuraffa_codegen/src/version.dart';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/entity_key.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 import '../../support/zuraffa_core_gate.dart';
@@ -126,13 +130,18 @@ void main() {
       for (final MapEntry<String, String> emitted in _emittedFiles.entries) {
         _copyFixture(emitted.value, '${lib.path}/${emitted.key}');
       }
-      for (final MapEntry<String, String> emitted in _listingFiles.entries) {
-        _copyFixture(
-          emitted.value,
-          '${lib.path}/${emitted.key}',
-          from: _listingFixtures,
-        );
-      }
+      // The composite Listing repository interface (sync-independent — the
+      // interface does not change with --sync; the generator writes the data
+      // source / outbox codec / registration).
+      _copyFixture(
+        'src_domain_repositories_listing_repository.dart.golden',
+        '${lib.path}/src/domain/repositories/listing_repository.dart',
+        from: _listingFixtures,
+      );
+      // The composite Listing is emitted SYNCED here (not copied from the
+      // non-sync golden) so the runtime check drives the fixed composite
+      // save/patch outbox path through the real facade.
+      await _emitSyncedListing(app);
       File('${lib.path}/adapter_probe.dart').writeAsStringSync(_probe);
 
       // Analyzed with the rest, then run: the gate proves the bytes compile,
@@ -200,14 +209,103 @@ const Map<String, String> _emittedFiles = <String, String>{
       'src_sync_product_outbox_codec.dart.golden',
 };
 
-/// The composite-key emission the same gate analyzes (zuraffa_codegen#400).
-const Map<String, String> _listingFiles = <String, String>{
-  'src/domain/repositories/listing_repository.dart':
-      'src_domain_repositories_listing_repository.dart.golden',
-  'src/data/datasources/store_listing_data_source.dart':
-      'src_data_datasources_store_listing_data_source.dart.golden',
-  'src/di/listing_registration.dart': 'src_di_listing_registration.dart.golden',
-};
+/// The composite principal key the runtime check drives (issue #2146).
+final EntityKey _runtimeListingKey = EntityKey(
+  type: 'ListingKey',
+  components: <String>['sellerId', 'sku'],
+);
+
+/// Writes the synced composite Listing through the factories directly —
+/// data source (fixed composite save/patch + abort guard), outbox codec
+/// (descriptor-based encodeKey), and registration — with the import sets the
+/// checked-in goldens use, into [app].
+///
+/// The make CLI's `--sync` guard (`_requireWireExactKey`) rejects a record
+/// principal key before emission, but the emitters themselves handle composite
+/// keys; the runtime check drives those same emitters directly to prove the
+/// fixed bytes compile and behave against the real facade.
+Future<void> _emitSyncedListing(Directory app) async {
+  void write(String path, String content) {
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+
+  write(
+    '${app.path}/lib/src/data/datasources/store_listing_data_source.dart',
+    CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import('dart:async'),
+            Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+            Directive.import(
+              '../../domain/entities/listing/listing.dart',
+            ),
+            Directive.import('../../domain/repositories/listing_repository.dart'),
+          ])
+          ..body.add(
+            StoreBindingFactory().dataSource(
+              'Listing',
+              sync: true,
+              key: _runtimeListingKey,
+            ),
+          ),
+      ),
+      coreVersion: resolvedCoreVersion(),
+    ),
+  );
+
+  write(
+    '${app.path}/lib/src/sync/listing_outbox_codec.dart',
+    CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+            Directive.import('../domain/entities/listing/listing.dart'),
+          ])
+          ..body.add(
+            StoreBindingFactory().outboxCodec('Listing', _runtimeListingKey),
+          ),
+      ),
+      coreVersion: resolvedCoreVersion(),
+    ),
+  );
+
+  write(
+    '${app.path}/lib/src/di/listing_registration.dart',
+    CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import(
+              'package:zuraffa/zuraffa.dart',
+              show: [
+                'ZfaContainer',
+                'SqliteStoreDataSource',
+                'PersistentStoreRows',
+                'Result',
+                'AppFailure',
+                'ZfaSyncOutbox',
+              ],
+            ),
+            Directive.import('../domain/entities/listing/listing.dart'),
+            Directive.import('../sync/listing_outbox_codec.dart'),
+          ])
+          ..body.add(
+            StoreBindingFactory().registration(
+              'Listing',
+              StorePersistence.sqlite,
+              sync: true,
+              key: _runtimeListingKey,
+            ),
+          ),
+      ),
+      coreVersion: resolvedCoreVersion(),
+    ),
+  );
+}
 
 const String _fixtures = 'test/plugins/repository/fixtures/store_product';
 const String _listingFixtures =
@@ -360,6 +458,7 @@ import 'package:zcg_store_compiles/src/data/datasources/store_product_data_sourc
 import 'package:zcg_store_compiles/src/domain/entities/listing/listing.dart';
 import 'package:zcg_store_compiles/src/domain/entities/product/product.dart';
 import 'package:zcg_store_compiles/src/sync/product_outbox_codec.dart';
+import 'package:zcg_store_compiles/src/sync/listing_outbox_codec.dart';
 
 Future<void> main() async {
   final ctx = ZfaContext.root(traceId: 'behavior');
@@ -509,6 +608,96 @@ Future<void> main() async {
   _require(
     listingClaim.valueOrNull?.title == 'Claimed',
     'a composite CAS wrote the replacement',
+  );
+
+  // The synced composite save/patch (issue #2146): the outbox takes the typed
+  // record, and a cancelled ctx short-circuits before any adapter write.
+  //
+  // Proof shape: with the pre-fix emitter a synced composite save threw a
+  // TypeError casting the components Map to the key record, so it answered Err
+  // and wrote nothing; now it succeeds and enqueues. A cancelled ctx must
+  // answer Err and leave the row untouched — without the abort guard the write
+  // would have gone through.
+  final syncedListingAdapter = InMemoryStoreDataSource<Listing>(
+    store,
+    Listing.descriptor,
+  );
+  final syncedOutbox = ZfaSyncOutbox<Listing, ListingKey>(
+    storage: core.InMemoryOutboxStorage(),
+    codec: const ListingOutboxCodec(),
+  );
+  final syncedListing =
+      StoreListingDataSource(syncedListingAdapter, outbox: syncedOutbox);
+  final listingSeed = Listing.fromTrusted(
+    sellerId: 'acme',
+    sku: 'A1',
+    title: 'Seed',
+  );
+  final syncedSave = await syncedListing.save(listingSeed, ctx);
+  _require(syncedSave.isOk, 'a synced composite save succeeds');
+  _require(
+    await syncedOutbox.pendingCount == 1,
+    'a synced composite save enqueues one patch',
+  );
+  final savedRow =
+      await syncedListing.getByKey((sellerId: 'acme', sku: 'A1'), ctx);
+  _require(
+    savedRow.isOk && savedRow.valueOrNull?.title == 'Seed',
+    'the synced composite save wrote the row under the record key',
+  );
+
+  // A failed enqueue rolls the composite row back (delete under the record
+  // key); a failed patch reverts via the inverted delta (components map).
+  final failingListingOutbox = ZfaSyncOutbox<Listing, ListingKey>(
+    storage: _FailingOutboxStorage(),
+    codec: const ListingOutboxCodec(),
+  );
+  final guardedListing =
+      StoreListingDataSource(syncedListingAdapter, outbox: failingListingOutbox);
+  final failedCreate = await guardedListing.save(
+    const Listing.fromTrusted(sellerId: 'acme', sku: 'B2', title: 'Nope'),
+    ctx,
+  );
+  _require(failedCreate.isErr, 'a failed synced composite save answers Err');
+  final b2 = await syncedListing.getByKey((sellerId: 'acme', sku: 'B2'), ctx);
+  _require(b2.isErr, 'a failed synced composite save deletes the row');
+  final failedPatch = await guardedListing.patch(
+    (sellerId: 'acme', sku: 'A1'),
+    ListingPatch.diff(listingSeed, listingSeed.copyWith(title: 'Changed')),
+    ctx,
+  );
+  _require(failedPatch.isErr, 'a failed synced composite patch answers Err');
+  final reverted =
+      await syncedListing.getByKey((sellerId: 'acme', sku: 'A1'), ctx);
+  _require(
+    reverted.valueOrNull?.title == 'Seed',
+    'a failed synced composite patch reverts the delta',
+  );
+
+  // A cancelled ctx short-circuits save and patch before any adapter write:
+  // both answer Err and leave the rows untouched (without the guard they would
+  // have written).
+  final cancelledCtx = ZfaContext.root(
+    cancellation: core.CancellationToken()..cancel(),
+  );
+  final cancelledSave = await syncedListing.save(
+    const Listing.fromTrusted(sellerId: 'acme', sku: 'C3', title: 'Nope'),
+    cancelledCtx,
+  );
+  _require(cancelledSave.isErr, 'a cancelled save answers Err');
+  final c3 = await syncedListing.getByKey((sellerId: 'acme', sku: 'C3'), ctx);
+  _require(c3.isErr, 'a cancelled save wrote no row');
+  final cancelledPatch = await syncedListing.patch(
+    (sellerId: 'acme', sku: 'A1'),
+    ListingPatch.diff(listingSeed, listingSeed.copyWith(title: 'Nope')),
+    cancelledCtx,
+  );
+  _require(cancelledPatch.isErr, 'a cancelled patch answers Err');
+  final a1cancelled =
+      await syncedListing.getByKey((sellerId: 'acme', sku: 'A1'), ctx);
+  _require(
+    a1cancelled.valueOrNull?.title == 'Seed',
+    'a cancelled patch wrote no row',
   );
 }
 
