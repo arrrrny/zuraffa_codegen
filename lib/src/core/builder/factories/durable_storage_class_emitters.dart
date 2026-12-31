@@ -67,6 +67,15 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
   // Fields + constructor
   // ---------------------------------------------------------------------------
 
+  /// The process-wide owner field: a side-owner SQLite `Database` for the
+  /// sqlite backend (#2097 — no listening socket), or the bound loopback
+  /// `ServerSocket` for JSONL (a JSON-lines file has no database to hold an
+  /// exclusive lock). Exactly one is emitted, chosen by the backend.
+  List<Field> _ownerArbiterFields(DurableStorageBackend backend) =>
+      backend == DurableStorageBackend.sqlite
+      ? [_lateFinalField('_ownerDatabase', 'Database')]
+      : [_lateFinalField('_ownerSocket', 'ServerSocket')];
+
   List<Field> _fields(DurableStorageBackend backend) => [
     if (backend == DurableStorageBackend.jsonl)
       _lateFinalField('_file', 'File'),
@@ -100,9 +109,12 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
     _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
-    // The process-wide owner arbiter (#823): the bound loopback socket that
-    // outlives the OS record lock, which POSIX scopes per process.
-    _lateFinalField('_ownerSocket', 'ServerSocket'),
+    // The process-wide owner arbiter (#823): the bound loopback socket for
+    // JSONL (a JSON-lines file has no database to hold an exclusive lock),
+    // or the side-owner SQLite database for the sqlite backend (#2097 — a
+    // database exclusive lock needs no listening socket, so the store opens
+    // inside a macOS App Sandbox without the network-server entitlement).
+    ..._ownerArbiterFields(backend),
     // Mutations that passed the guard but have not finished their awaited
     // file I/O: [close] drains them before it releases the single-owner lock,
     // so no write or rename lands behind the next owner's replay (#825).
@@ -145,6 +157,16 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
 
   Method _openMethod(String className, DurableStorageBackend backend) {
     final lockMessage = _lockMessage(className);
+    // The owner handle: a side-owner SQLite database for the sqlite backend
+    // (#2097), the bound loopback socket for JSONL. The open prologue and
+    // both tails thread the same names so the fence claim and its release
+    // agree, and the emitted field is backend-conditional (_fields).
+    final ownerVar = backend == DurableStorageBackend.sqlite
+        ? 'ownerDatabase'
+        : 'ownerSocket';
+    final ownerField = backend == DurableStorageBackend.sqlite
+        ? '_ownerDatabase'
+        : '_ownerSocket';
     final openDocs = <String>[
       '/// Opens the single-owner durable store on [file].',
       if (backend == DurableStorageBackend.sqlite) ...<String>[
@@ -194,12 +216,12 @@ final lockFile = File('\${file.path}.lock');
 // closing ANY handle to the file drops it for the whole process. The
 // process-wide arbiter is acquired first, and it is the only thing that may
 // open a lock handle:
-final ownerSocket = await _acquireOwner(file);
+final $ownerVar = await _acquireOwner(file);
 final RandomAccessFile lockHandle;
 try {
   lockHandle = await lockFile.open(mode: FileMode.writeOnly);
 } on Object {
-  await _releaseOwner(lockFile, ownerSocket);
+  await _releaseOwner(lockFile, $ownerVar);
   rethrow;
 }
 try {
@@ -213,14 +235,14 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await _releaseOwner(lockFile, $ownerVar);
   }
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
   );
 }
-${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
+${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className, ownerVar, ownerField) : _jsonlOpenTail(className, ownerVar, ownerField)}
 '''),
     );
   }
@@ -232,13 +254,13 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlO
       "        '\$file --> fix: close the current handle before '\n"
       "        'opening another.'";
 
-  String _jsonlOpenTail(String className) =>
+  String _jsonlOpenTail(String className, String ownerVar, String ownerField) =>
       '''
 final storage = $className._();
 storage._file = file;
 storage._lockFile = lockFile;
 storage._lockHandle = lockHandle;
-storage._ownerSocket = ownerSocket;
+storage.$ownerField = $ownerVar;
 try {
   await storage._replay();
 } on Object {
@@ -248,13 +270,17 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await _releaseOwner(lockFile, $ownerVar);
   }
   rethrow;
 }
 return storage;''';
 
-  String _sqliteOpenTail(String className) =>
+  String _sqliteOpenTail(
+    String className,
+    String ownerVar,
+    String ownerField,
+  ) =>
       '''
 Database? db;
 final ownsDatabase = database == null;
@@ -263,7 +289,7 @@ try {
   final storage = $className._();
   storage._lockFile = lockFile;
   storage._lockHandle = lockHandle;
-  storage._ownerSocket = ownerSocket;
+  storage.$ownerField = $ownerVar;
   storage._db = db;
   storage._ownsDatabase = ownsDatabase;
   storage._requireAutocommit();
@@ -325,7 +351,7 @@ try {
     try {
       await lockHandle.close();
     } finally {
-      await _releaseOwner(lockFile, ownerSocket);
+      await _releaseOwner(lockFile, $ownerVar);
     }
   }
   rethrow;
@@ -453,7 +479,7 @@ try {
     try {
       await _lockHandle.close();
     } finally {
-      await _releaseOwner(_lockFile, _ownerSocket);
+      await _releaseOwner(_lockFile, _ownerDatabase);
     }
   }
 }
