@@ -3,7 +3,10 @@ import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/cli/scaffold.dart';
 import 'package:zuraffa_codegen/src/version.dart'
-    show packageZorphyAnnotationConstraint;
+    show
+        layerLine,
+        packageZuraffaCoreConstraint,
+        packageZorphyAnnotationConstraint;
 
 /// Unit tests for the greenfield scaffold templates (issue #62).
 ///
@@ -141,6 +144,27 @@ void main() {
         packageZorphyAnnotationConstraint,
       );
       expect(devDependencies['zorphy'], scaffoldZorphyConstraint);
+    });
+
+    test('the scaffolded pubspec pins zuraffa_core to the kernel floor', () {
+      for (final withFlutter in [false, true]) {
+        final pubspec = scaffoldFiles(
+          'demo_app',
+          withFlutter: withFlutter,
+        ).firstWhere((file) => file.path == 'pubspec.yaml').content;
+        final dependencies =
+            (loadYaml(pubspec) as YamlMap)['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zuraffa_core'],
+          packageZuraffaCoreConstraint,
+          reason:
+              'the scaffolded zuraffa_core floor is the '
+              'pubspec-mirrored kernel floor (issue #2216)',
+        );
+        // Negative control: the facade line is untouched by the core-floor pin.
+        expect(dependencies['zuraffa'], '^$layerLine');
+      }
     });
 
     test('every file carries non-empty content', () {

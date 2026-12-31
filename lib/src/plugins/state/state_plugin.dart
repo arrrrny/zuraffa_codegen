@@ -188,21 +188,27 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     final draftType = _nullable(_zorphyPatchOf(refer(entity)));
     final slices = feature.slices;
     final submitType = _asyncSliceOf(refer('void'));
+    // A slice named after a fixed getter owns that accessor; emitting the fixed
+    // default alongside it would duplicate_definition in the emitted consumer
+    // (issue #2162). The owning slice wins.
+    final sliceNames = slices.map((slice) => slice.name).toSet();
     return Class(
       (b) => b
         ..name = '\$${feature.uiStateClass}'
         ..abstract = true
         ..annotations.add(refer('ZorphyState').call([]))
         ..methods.addAll([
-          _getter('editDraft', draftType),
+          if (!sliceNames.contains('editDraft'))
+            _getter('editDraft', draftType),
           // The entity-typed active slice stays the default for a feature
           // that names no intent slice; an intent that settles `activeSlice`
           // declares it with its own result type below.
-          if (!slices.any((slice) => slice.name == 'activeSlice'))
+          if (!sliceNames.contains('activeSlice'))
             _getter('activeSlice', _asyncSliceOf(refer(entity))),
           for (final slice in slices)
             _getter(slice.name, _asyncSliceOf(refer(slice.type))),
-          _getter('submitSlice', submitType),
+          if (!sliceNames.contains('submitSlice'))
+            _getter('submitSlice', submitType),
         ]),
     );
   }
@@ -287,7 +293,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     String? coreVersion,
   }) {
     final entityLibrary = p.posix.relative(
-      entityPath ?? defaultEntityPath(feature.entity),
+      entityPath ?? feature.entityPath ?? defaultEntityPath(feature.entity),
       from: directory ?? featureDirectory(feature),
     );
     return Library(

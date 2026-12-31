@@ -255,6 +255,17 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
           ..named = true
           ..type = refer('ZfaBackgroundSchedulerPort?');
       }),
+    // The shutdown policy (#2100): optional and defaulting to cancelAll, so
+    // callers that pass nothing keep the #1452 behavior while durable
+    // OS-scheduler apps can ask dispose() to preserve the OS wakeups.
+    if (kernelShipsBackgroundSchedulerPort(coreVersion))
+      Parameter((p) {
+        p
+          ..name = 'backgroundShutdown'
+          ..named = true
+          ..type = refer('ZfaBackgroundShutdownPolicy')
+          ..defaultTo = Code('ZfaBackgroundShutdownPolicy.cancelAll');
+      }),
     Parameter((p) {
       p
         ..name = 'idempotencyTtl'
@@ -395,4 +406,22 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
     '  );',
     '  final registeredTaskNames = <String>{};',
   ];
+
+  /// The emitted `ZfaBackgroundShutdownPolicy` enum (issue #2100), gated on
+  /// the kernel shipping the background scheduler port. A policy value, never
+  /// a bool flag (ZFA007): the generated `dispose` switches exhaustively
+  /// between cancelling OS schedules and preserving them across shutdown.
+  Enum _backgroundShutdownPolicyEnum() => Enum((e) {
+    e
+      ..docs.add(
+        '/// How [ZuraffaBootstrap.dispose] treats OS-persisted background '
+        'schedules. `cancelAll` (the default) releases them on shutdown; '
+        '`preserveScheduled` leaves durable OS wakeups intact.',
+      )
+      ..name = 'ZfaBackgroundShutdownPolicy'
+      ..values.addAll(<EnumValue>[
+        EnumValue((v) => v..name = 'cancelAll'),
+        EnumValue((v) => v..name = 'preserveScheduled'),
+      ]);
+  });
 }

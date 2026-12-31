@@ -88,6 +88,18 @@ abstract final class CodeBuilderFactory {
     b.directives.addAll(directives);
   });
 
+  /// The single shared [DartFormatter] for every [emit] call (issue #2306),
+  /// formatted at the emitted SDK floor — [sdkLanguageVersion] of
+  /// [emittedSdkConstraint], the #2054 construction, NOT
+  /// [DartFormatter.latestLanguageVersion] (which would revert #2054 and move
+  /// the goldens). `sdkLanguageVersion` is a pure function of the const
+  /// [emittedSdkConstraint], so this is deterministic and equals the per-call
+  /// value the old code built; caching it satisfies "one instance reused"
+  /// without changing a single emitted byte.
+  static final DartFormatter _formatter = DartFormatter(
+    languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+  );
+
   /// Emits [spec] to deterministic Dart source text.
   ///
   /// When [coreVersion] re-exports the zorphy annotation surface (zuraffa_core
@@ -109,20 +121,26 @@ abstract final class CodeBuilderFactory {
   /// A [Library] that *also* declares an unprefixed `import` for a URI the
   /// allocator already emits — a hand-written directive left over from before
   /// imports were allocated — would emit that URI twice (`duplicate_import`).
-  /// A throwaway first pass collects the allocated URIs so the redundant
-  /// directive is dropped; prefixed (`as:`) imports, imports carrying a
-  /// `show`/`hide` combinator, and relative imports are kept, so a symbol the
-  /// body reaches through an alias or a combinator still resolves. Every other
-  /// library-level facet (`comments`, `docs`, `annotations`,
-  /// `generatedByComment`, `ignoreForFile`) is carried onto the rebuilt
-  /// library, so deduplication never silently drops metadata a caller attached.
+  /// The allocator's imports from the single emission pass below are checked
+  /// against the library's directives so the redundant one is dropped; prefixed
+  /// (`as:`) imports, imports carrying a `show`/`hide` combinator, and relative
+  /// imports are kept, so a symbol the body reaches through an alias or a
+  /// combinator still resolves. Every other library-level facet (`comments`,
+  /// `docs`, `annotations`, `generatedByComment`, `ignoreForFile`) is carried
+  /// onto the rebuilt library, so deduplication never silently drops metadata a
+  /// caller attached. On the default allocator path the single emission pass
+  /// below is the final output when nothing needs dropping — no second,
+  /// throwaway accept pass (issue #2306). The core-barrel allocator path still
+  /// runs one probe pass because colliding symbols must be aliased before any
+  /// reference is emitted (issue #2284).
   ///
-  /// The first pass runs on a FRESH probe allocator, never the emitter's, so
-  /// the real allocator starts pristine (issue #2055). A spec whose emitted
-  /// source does not parse is a generator defect: [FormatterException] is
-  /// rethrown rather than returning unformatted/broken Dart, and the output is
-  /// formatted at [sdkLanguageVersion] of [emittedSdkConstraint] — the emitted
-  /// pubspec's own SDK floor — not dart_style's ceiling.
+  /// When dropping is needed the deduped library is re-emitted once with a FRESH
+  /// allocator so the emitting allocator starts pristine (issue #2055). A spec
+  /// whose emitted source does not parse is a generator defect:
+  /// [FormatterException] is rethrown rather than returning unformatted/broken
+  /// Dart, and the output is formatted at [sdkLanguageVersion] of
+  /// [emittedSdkConstraint] — the emitted pubspec's own SDK floor — not
+  /// dart_style's ceiling, by the shared cached [DartFormatter] (issue #2306).
   static String emit(
     Spec spec, {
     String? coreVersion,
@@ -131,53 +149,83 @@ abstract final class CodeBuilderFactory {
     final unit = spec is Library ? spec : Library((b) => b..body.add(spec));
     final remap = kernelReexportsZorphyAnnotation(coreVersion);
     final working = remap ? _stripDirectZorroImports(unit) : unit;
-    final useCoreAllocator = remap || coreBarrelHide.isNotEmpty;
-    // The probe allocator is a FRESH instance that records every
-    // (effectiveUri, symbol) reference in allocation order and carries no
-    // aliasing, so the redundant-import drop sees exactly the URIs the emitter
-    // will use (issue #2055) while the record feeds the collision-aliases
-    // precomputation below (issue #2284).
-    final references = <(String uri, String symbol)>[];
-    final probeAllocator = useCoreAllocator
-        ? _CoreBarrelAllocator(
-            remapZorphy: remap,
-            coreImportHide: coreBarrelHide,
-            onReference: (uri, symbol) => references.add((uri, symbol)),
-          )
-        : Allocator();
-    final deduped = _dropRedundantImports(working, allocator: probeAllocator);
-    // Collision aliases are precomputed from the complete reference set before
-    // any reference is emitted: the emitter allocates streaming, so a prefix
-    // must be chosen before a URI's first reference or earlier unqualified
-    // references would dangle. Empty when no symbol collides, in which case
-    // the emission is byte-identical to the unprefixed behaviour.
-    final aliases = useCoreAllocator
-        ? _CoreBarrelAllocator._computeBarrelAliases(
-            references,
-            coreImportHide: coreBarrelHide,
-          )
-        : const <String, String>{};
-    final allocator = useCoreAllocator
-        ? _CoreBarrelAllocator(
-            remapZorphy: remap,
-            coreImportHide: coreBarrelHide,
-            aliases: aliases,
-          )
-        : Allocator();
+    // Collision aliases and dedup both need the precomputed state:
+    // the emitter allocates streaming, so a prefix must be chosen before a
+    // URI's first reference or earlier unqualified references would dangle
+    // (issue #2284). The probe allocator is a FRESH instance that records
+    // every (effectiveUri, symbol) reference in allocation order and carries
+    // no aliasing, so the emitter allocator starts pristine (issue #2055).
+    if (remap || coreBarrelHide.isNotEmpty) {
+      final references = <(String uri, String symbol)>[];
+      final probeAllocator = _CoreBarrelAllocator(
+        remapZorphy: remap,
+        coreImportHide: coreBarrelHide,
+        onReference: (uri, symbol) => references.add((uri, symbol)),
+      );
+      working.accept<StringSink>(
+        DartEmitter(allocator: probeAllocator, useNullSafetySyntax: true),
+      );
+      final deduped = _dropRedundantImports(
+        working,
+        probeAllocator.imports.map((d) => d.url),
+      );
+      final aliases = _CoreBarrelAllocator._computeBarrelAliases(
+        references,
+        coreImportHide: coreBarrelHide,
+      );
+      final allocator = _CoreBarrelAllocator(
+        remapZorphy: remap,
+        coreImportHide: coreBarrelHide,
+        aliases: aliases,
+      );
+      final emitter = DartEmitter(
+        allocator: allocator,
+        orderDirectives: true,
+        useNullSafetySyntax: true,
+      );
+      return _formatEmitted(deduped.accept<StringSink>(emitter).toString());
+    }
+
+    // Single allocation+emission pass (issue #2306): the real allocator collects
+    // every URI it allocates from [working]'s references while it writes the
+    // source, so the redundant-imports decision is computed from this one pass
+    // instead of a throwaway probe accept that re-emitted the whole library.
+    final allocator = Allocator();
     final emitter = DartEmitter(
       allocator: allocator,
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
-    final sink = deduped.accept<StringSink>(emitter);
-    final source = sink.toString();
+    final source = working.accept<StringSink>(emitter).toString();
+    final deduped = _dropRedundantImports(
+      working,
+      allocator.imports.map((d) => d.url),
+    );
+    if (identical(deduped, working)) {
+      // No plain import the allocator also emits (and no duplicate plain URI):
+      // the single pass above is the final output.
+      return _formatEmitted(source);
+    }
+    // Rare path: the library carries plain imports the allocator also emits (or
+    // duplicate plain URIs). Re-emit the deduped library once with a FRESH
+    // allocator so the emitting allocator starts pristine (issue #2055); the
+    // bytes are identical to the pre-fix deduped emission.
+    final reAllocator = Allocator();
+    final reEmitter = DartEmitter(
+      allocator: reAllocator,
+      orderDirectives: true,
+      useNullSafetySyntax: true,
+    );
+    return _formatEmitted(deduped.accept<StringSink>(reEmitter).toString());
+  }
+
+  /// Formats emitted [source], rethrowing a [FormatterException]: a spec whose
+  /// emitted source does not parse is a generator defect and fails loudly
+  /// instead of returning unformatted/broken Dart (issue #2055).
+  static String _formatEmitted(String source) {
     try {
-      return DartFormatter(
-        languageVersion: sdkLanguageVersion(emittedSdkConstraint),
-      ).format(source);
+      return _formatter.format(source);
     } on FormatterException {
-      // A spec whose emitted source does not parse is a generator defect: fail
-      // loudly instead of returning unformatted/broken Dart (issue #2055).
       rethrow;
     }
   }
@@ -216,34 +264,40 @@ abstract final class CodeBuilderFactory {
       d.show.isEmpty &&
       d.hide.isEmpty;
 
-  /// Removes any unprefixed `import` directive from [unit] whose URI the
-  /// [allocator] will emit on its own, so the same URI is not imported twice,
-  /// and collapses duplicate plain `import` directives of the same URI (a
-  /// `duplicate_import` finding under `dart analyze --fatal-infos`).
-  /// An import carrying a `show`/`hide` combinator is kept even when its URI is
-  /// allocated, so the combinator is not lost; every other library-level facet
-  /// is preserved on the rebuilt library.
-  static Library _dropRedundantImports(Library unit, {Allocator? allocator}) {
-    final probe = allocator ?? Allocator();
-    unit.accept<StringSink>(
-      DartEmitter(allocator: probe, useNullSafetySyntax: true),
-    );
-    final allocated = probe.imports
-        .where((d) => d.type == DirectiveType.import)
-        .map((d) => d.url)
-        .toSet();
+  /// Rebuilds [unit] without the plain, unprefixed `import` directives whose
+  /// URI [allocatedImports] also emits (the allocator allocated them from the
+  /// body's references during the single emission pass in [emit], issue #2306),
+  /// so the same URI is not imported twice, and collapses duplicate plain
+  /// `import` directives of the same URI (a `duplicate_import` finding under
+  /// `dart analyze --fatal-infos`). An import carrying a `show`/`hide`
+  /// combinator or an `as` prefix is kept even when its URI is allocated, so
+  /// the combinator/prefix is not lost; every other library-level facet is
+  /// preserved on the rebuilt library. Returns [unit] itself when nothing needs
+  /// dropping. The old implementation re-emitted the whole library into a
+  /// throwaway probe allocator to derive the imports; this takes them from the
+  /// single pass in [emit] and performs no second emission.
+  static Library _dropRedundantImports(
+    Library unit,
+    Iterable<String> allocatedImports,
+  ) {
+    final allocated = allocatedImports.toSet();
     final seenPlain = <String>{};
-    final kept = unit.directives
-        .where(
-          (d) =>
-              d.type != DirectiveType.import ||
-              d.as != null ||
-              d.show.isNotEmpty ||
-              d.hide.isNotEmpty ||
-              (!allocated.contains(d.url) && seenPlain.add(d.url)),
-        )
-        .toList();
-    if (kept.length == unit.directives.length) return unit;
+    final kept = <Directive>[];
+    var dropped = false;
+    for (final d in unit.directives) {
+      final keep =
+          d.type != DirectiveType.import ||
+          d.as != null ||
+          d.show.isNotEmpty ||
+          d.hide.isNotEmpty ||
+          (!allocated.contains(d.url) && seenPlain.add(d.url));
+      if (keep) {
+        kept.add(d);
+      } else {
+        dropped = true;
+      }
+    }
+    if (!dropped) return unit;
     return Library((b) {
       if (unit.name != null) b.name = unit.name;
       b.comments.addAll(unit.comments);

@@ -6,9 +6,9 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/cli/version_command.dart';
-import 'package:zuraffa_codegen/src/version.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/package_versions.dart';
 
 /// The `zfa --version` / `-v` surface (issue #130).
 ///

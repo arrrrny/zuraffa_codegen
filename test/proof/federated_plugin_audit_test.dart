@@ -1,12 +1,11 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/federated_plugin_audit.dart';
 
@@ -642,6 +641,224 @@ void main() {
 
       _expectFinding(root, 'the mutation gate is not wired');
     });
+
+    test('a sharded mutation workflow with a scope manifest is wired', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<?xml version="1.0"?>\n'
+        '<mutations version="1.2"><files><file>lib/src/a.dart</file></files></mutations>',
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a sharded mutation workflow without a scope is still reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst('mode: diff', 'mode: sharded'),
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
+
+    test('a sharded mutation workflow with an unusable scope is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      // Exists but declares no files: the sweep would grade nothing.
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<mutations version="1.2"><files></files></mutations>',
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
+  });
+
+  group('ZFA019 AST scans match names exactly, not substrings (#2302)', () {
+    test('a module calling a method named like dispose is still reported', () {
+      // The old text scan matched the substring `dispose(` inside any lowercase
+      // identifier such as `mydispose(`; the AST scan matches the method name
+      // exactly, so a module that never disposes the platform is still
+      // reported. Fails on the old lexer/text scans, passes on the AST.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void> stop() async {\n'
+            '    mydispose();\n'
+            '  }\n\n'
+            '  void mydispose() {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not dispose the platform contract');
+    });
+
+    test(
+      'an interface token merely named like verifyToken is not accepted',
+      () {
+        // The old text scan matched the substring `verifyToken` inside
+        // `myverifyToken`; the AST scan matches the identifier exactly, so the
+        // interface is correctly reported for lacking a verifyToken.
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          (_) =>
+              'abstract class SharePlatform {\n'
+              "  static const myverifyToken = 'share';\n"
+              '}\n',
+        );
+
+        _expectFinding(root, 'declares no verifyToken');
+      },
+    );
+
+    test('a stop() that is not exactly Future<void> is not an override', () {
+      // Pins the return-type precision of the stop() scan: a nullable
+      // `Future<void>? stop()` does not satisfy the override (parity with the
+      // old text scan, which required the exact non-nullable `Future<void>`).
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void>? stop() async {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a Future<void> helper that is not stop() is not the override', () {
+      // Kills a mutant that drops the method-name check from the stop() scan:
+      // only a method NAMED stop returning Future<void> is the override, so a
+      // module with an unrelated Future<void> helper and no stop() is still
+      // reported.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  Future<void> helper() async {}\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a declared dispose() counts as disposing the platform (parity)', () {
+      // The old text scan matched the `dispose(` inside a declaration; the AST
+      // scan counts a declaration OR an invocation, so a module that declares
+      // dispose is not flagged even when stop() does not call it — parity with
+      // the old scan, and it kills a mutant that kept invocations only.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  SharePlatform get platform => SharePlatform.instance;\n\n'
+            '  @override\n  Future<void> stop() async {}\n\n'
+            '  void dispose() {}\n'
+            '}\n',
+      );
+
+      expect(
+        _findings(root),
+        isNot(contains('does not dispose the platform contract')),
+      );
+    });
+
+    test('a module owning the platform only via a *PlatformPort name is graded', () {
+      // The port branch of _ownsPlatform: a module that mentions a v8 platform
+      // port type (no interface import, no contract name) owns the contract
+      // and is graded for stop(). Kills a mutant that broke the port
+      // predicate (it would stop reporting).
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  ZfaPlatformPort get port => throw UnimplementedError();\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test(
+      'an enum contract type in the interface still owns the contract (parity)',
+      () {
+        // Kills a mutant that drops the enum/typedef/extension-type branches of
+        // the contract-name collector: a contract type declared as an enum must
+        // still make a mentioning module own the contract and be graded. The
+        // enum name does not start with the class contract SharePlatform, so
+        // ownership here isolates the enum collection.
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          (source) => '$source\nenum ShareModePlatform { active }\n',
+        );
+        _edit(
+          root,
+          'packages/share/lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  ShareModePlatform get mode => ShareModePlatform.active;\n'
+              '}\n',
+        );
+
+        _expectFinding(root, 'does not override stop()');
+      },
+    );
   });
 
   group('issue #2309 — platform contract names are cached per module pass', () {
@@ -678,33 +895,6 @@ void main() {
       );
     });
   });
-
-  group('issue #2309 — scanner has no per-character String allocation', () {
-    test('_code contains no per-character String index', () {
-      // Regression: the old `_code` did `chunks.add(source[index])` per
-      // character — a per-character String allocation per source byte. The fix
-      // batches plain runs with `substring` and scans with `codeUnitAt`, so
-      // the scanner never indexes the source string per character. Allocation
-      // counts are not observable in-test (no allocation seam), so the
-      // structure is pinned: no IndexExpression inside `_code`.
-      final unit = parseString(
-        content: File('lib/src/proof/federated_plugin_audit_workspace.dart')
-            .readAsStringSync(),
-      ).unit;
-      expect(
-        _functionNamed(unit, '_code'),
-        isNotNull,
-        reason: '_code must exist',
-      );
-      expect(
-        _indexesInFunction(unit, '_code'),
-        0,
-        reason:
-            '_code must not index the source per character '
-            '(no per-character String allocation)',
-      );
-    });
-  });
 }
 
 /// The body of the class method named [name], or null.
@@ -732,37 +922,5 @@ int _invocations(AstNode body, String name) {
   }
 
   walk(body);
-  return count;
-}
-
-FunctionDeclaration? _functionNamed(CompilationUnit unit, String name) {
-  for (final member in unit.declarations) {
-    if (member case final FunctionDeclaration f) {
-      if (f.name.lexeme == name) return f;
-    }
-  }
-  return null;
-}
-
-/// How many `source[i]`-style string indexes appear inside the function
-/// [name], scoped by source range (analyzer 14.8 exposes no
-/// FunctionDeclaration.body, so the function is located by name and its
-/// subtree walked by offset).
-int _indexesInFunction(CompilationUnit unit, String name) {
-  final fn = _functionNamed(unit, name);
-  if (fn == null) return -1;
-  final start = fn.offset;
-  final end = fn.offset + fn.length;
-  var count = 0;
-  void walk(AstNode node) {
-    if (node is IndexExpression && node.offset >= start && node.offset < end) {
-      count++;
-    }
-    for (final child in node.childEntities.whereType<AstNode>()) {
-      walk(child);
-    }
-  }
-
-  walk(unit);
   return count;
 }

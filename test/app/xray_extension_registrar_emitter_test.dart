@@ -67,8 +67,32 @@ void main() {
         contains('void zfaXrayRegisterUiHook(ZfaXrayUiHook hook)'),
       );
       expect(source, contains('void zfaXrayClearUiHook()'));
-      expect(source, contains('_state?.ui = hook;'));
+      // installed: the hook attaches to the live state; release clears it.
+      expect(source, contains('state.ui = hook;'));
       expect(source, contains('_state?.ui = null;'));
+    });
+
+    // zuraffa_codegen#2143 — a hook registered BEFORE zfaXrayInstall runs must
+    // be buffered and adopted by the install, not silently dropped; and the
+    // install must adopt it when no explicit ui is passed.
+    test('a pre-install UI hook is buffered and adopted by the install', () {
+      final source = seam();
+
+      // register: buffer when there is no live state, attach when there is.
+      expect(source, contains('if (state == null) {'));
+      expect(source, contains('_pendingUiHook = hook;'));
+
+      // clear: drops the live hook AND any buffered one.
+      expect(source, contains('_pendingUiHook = null;'));
+
+      // install: adopts the pending hook when no explicit ui is given, and
+      // takes an explicit ui when one is passed.
+      final install = source.substring(
+        source.indexOf('void zfaXrayInstall'),
+        source.indexOf('void zfaXrayUninstall'),
+      );
+      expect(install, contains('ZfaXrayUiHook? ui'));
+      expect(install, contains('_pendingUiHook'));
     });
   });
 }
