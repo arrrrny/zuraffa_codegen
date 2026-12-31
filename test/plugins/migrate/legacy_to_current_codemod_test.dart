@@ -523,5 +523,133 @@ Widget build() => p.ProviderScope(child: const SizedBox.shrink());
         contains('ProviderScope'),
       );
     });
+
+    group('issue 2163 regressions', () {
+      test('inserts the flutter import on its own line after the last import (#2163)', () {
+        const source = '''
+import 'package:a/a.dart';
+import 'package:b/b.dart';
+
+Widget build(BuildContext context) => Provider.of<ClockService>(context);
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains(
+            "import 'package:b/b.dart';\n"
+            "import 'package:zuraffa_flutter/zuraffa_flutter.dart';",
+          ),
+        );
+        expect(
+          result.output,
+          isNot(contains("b.dart';import 'package:zuraffa_flutter")),
+        );
+        expect(result.output, contains('ZfaScope.of<ClockService>(context)'));
+      });
+
+      test('inserts the flutter import after the library directive when there are no imports (#2163)', () {
+        const source = '''
+library app;
+
+Widget build(BuildContext context) => Provider.of<ClockService>(context);
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains(
+            'library app;\n'
+            "import 'package:zuraffa_flutter/zuraffa_flutter.dart';",
+          ),
+        );
+        expect(
+          result.output,
+          isNot(
+            contains(
+              "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\nlibrary app;",
+            ),
+          ),
+        );
+        expect(result.output, contains('ZfaScope.of<ClockService>(context)'));
+      });
+
+      test('diagnoses a const hiveCe constructor as ZFA013 (#2163)', () {
+        const source = '''
+final d = const ZfaPersistenceDescriptor.hiveCe(directory: 'db');
+''';
+        final result = migrate(source);
+
+        expect(result.output, source);
+        expect(codes(result), contains('ZFA013'));
+      });
+
+      test(
+        'a const hiveCe inside a const list is still diagnosed once (#2163)',
+        () {
+          const source = '''
+const xs = [ZfaPersistenceDescriptor.hiveCe(directory: 'db')];
+''';
+          final result = migrate(source);
+
+          expect(result.output, source);
+          expect(codes(result), ['ZFA013']);
+        },
+      );
+
+      test(
+        'a const CancelToken constructor emits no duplicate edit (#2163)',
+        () {
+          const source = '''
+import 'package:zuraffa/zuraffa.dart';
+void main() {
+  final x = const CancelToken();
+  print(x);
+}
+''';
+          final result = migrate(source);
+
+          expect(result.output, contains('const CancellationToken()'));
+          expect(result.output, isNot(contains('CancelToken')));
+          _expectNoDuplicateSpans(result);
+        },
+      );
+
+      test('a non-const CancelToken constructor still rewrites without a duplicate (#2163)', () {
+        const source = '''
+import 'package:zuraffa/zuraffa.dart';
+void main() {
+  final token = CancelToken();
+  print(token);
+}
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('CancellationToken()'));
+        expect(result.output, isNot(contains('CancelToken')));
+        _expectNoDuplicateSpans(result);
+      });
+
+      test('a bare CancelToken type annotation still rewrites (#2163)', () {
+        const source = '''
+import 'package:zuraffa/zuraffa.dart';
+CancelToken? x;
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('CancellationToken? x;'));
+        expect(result.output, isNot(contains('CancelToken')));
+      });
+    });
   });
+}
+
+/// Fails when two edits share the same source span — the duplicate-edit
+/// defect (issue 2163).
+void _expectNoDuplicateSpans(LegacyToCurrentFileResult result) {
+  final spans = <String>{};
+  for (final edit in result.edits) {
+    final key = '${edit.offset}:${edit.length}';
+    expect(spans.add(key), isTrue, reason: 'duplicate edit on span $key');
+  }
 }

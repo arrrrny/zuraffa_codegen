@@ -66,7 +66,9 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     final base = root ?? this.root;
     return auditSource(
       source: source,
-      filePath: base == null ? file.path : p.relative(file.path, from: base),
+      filePath: base == null
+          ? normalizeRepoPath(file.path)
+          : normalizeRepoPath(p.relative(file.path, from: base)),
       selfHost: selfHost,
       kernel: kernel,
       flutterPlugin: flutterPlugin,
@@ -179,7 +181,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
           entity.path.endsWith('.zorphy.dart')) {
         continue;
       }
-      final relPath = p.relative(entity.path, from: root);
+      final relPath = normalizeRepoPath(p.relative(entity.path, from: root));
       violations.addAll(
         auditSource(
           source: entity.readAsStringSync(),
