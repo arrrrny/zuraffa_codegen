@@ -31,35 +31,51 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
     ];
     final topLevelStatics = <Method>[
       for (final m in engine)
-        if (_jsonlTopLevelStaticMethodNames.contains(m.name)) _asTopLevel(m),
+        if (_jsonlTopLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name))
+          _asTopLevel(m),
     ];
-    // The helpers bucket is everything that is neither the WAL path nor a
-    // static: the primitives every mixin calls. They live on the shared
-    // `_JsonlHelpers` mixin so the root stays a thin facade over the parts.
+    // The shared projection core and the shared arbiter statics are emitted
+    // ONCE in durable_shared.dart and mixed/imported by both facades; they
+    // must not also be emitted per-backend (zuraffa_codegen#2282).
+    final sharedProjection = <Method>[
+      for (final m in engine)
+        if (_sharedProjectionMethodNames.contains(m.name)) m,
+    ];
+    final sharedStatics = <Method>[
+      for (final m in engine)
+        if (_sharedTopLevelStaticNames.contains(m.name)) m,
+    ];
+    // The helpers bucket is everything that is neither the WAL path, nor a
+    // shared core member, nor a per-backend static: the primitives every
+    // mixin calls, including the backend-specific `_apply`.
     // `_leaveInFlight` is jsonl-only and lives here too (the WAL path calls
     // it; it is not part of the shared engine set).
     final helperMethods = <Method>[
       for (final m in engine)
         if (!_jsonlWalEngineMethodNames.contains(m.name) &&
-            !_jsonlTopLevelStaticMethodNames.contains(m.name))
+            !_jsonlTopLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name) &&
+            !_sharedProjectionMethodNames.contains(m.name))
           m,
       _leaveInFlightMethod(),
     ];
-    // Every engine method must be bucketed exactly once, and the two buckets
-    // are disjoint by construction (WAL / static / complement), so the guard
-    // is a total-count check: engine methods + the one jsonl-only helper.
+    // Every engine method must be bucketed exactly once across the WAL path,
+    // the per-backend statics, the helpers, and the shared core members.
     final bucketedNames = <String>{
       for (final m in engine)
         if (_jsonlWalEngineMethodNames.contains(m.name) ||
             _jsonlTopLevelStaticMethodNames.contains(m.name))
           m.name!,
       ...helperMethods.map((m) => m.name!),
+      ...sharedProjection.map((m) => m.name!),
+      ...sharedStatics.map((m) => m.name!),
     };
     if (bucketedNames.length != engine.length + 1) {
       throw StateError(
         'jsonl split: engine methods not bucketed exactly once '
         '(${engine.length} methods, ${bucketedNames.length - 1} bucketed '
-        'engine methods)',
+        'plus the jsonl-only _leaveInFlight)',
       );
     }
 
@@ -67,6 +83,8 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
         '${_header(DurableStorageBackend.jsonl, coreVersion)}\n\n$content';
 
     return <String, String>{
+      'durable_shared.dart':
+          '${_sharedLibraryHeader(coreVersion)}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
       'jsonl_durable_storage.dart': withHeader(
         CodeBuilderFactory.emit(_jsonlSplitRoot(coreVersion)),
       ),
@@ -92,7 +110,9 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       'jsonl_durable_storage/sync_outbox.dart': withHeader(
         CodeBuilderFactory.emit(
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
-            _jsonlOutboxPartMixin(outboxMethods: _outboxMethods()),
+            _jsonlOutboxPartMixin(
+              outboxMethods: _outboxMethods(DurableStorageBackend.jsonl),
+            ),
             // The single-owner arbiter statics move to library level (a mixin
             // cannot hold `static`); they live here to keep the journal part
             // under the 600-LOC ceiling.
@@ -140,6 +160,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
               .toList(growable: false),
         )
         ..directives.addAll(<Directive>[
+          Directive.import('durable_shared.dart'),
           Directive.part('jsonl_durable_storage/task_records.dart'),
           Directive.part('jsonl_durable_storage/wal_and_idempotency.dart'),
           Directive.part('jsonl_durable_storage/sync_outbox.dart'),
@@ -173,11 +194,15 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       ..docs.add(
         '/// The shared state of [JsonlDurableStorage], hoisted out of the '
         'facade so the emission splits into a root plus part files '
-        '(#1871). The mixins constrain on this base.',
+        '(#1871). The projection state and primitives come from the shared '
+        '`DurableProjectionCore` (durable_shared.dart, #2282); this base '
+        'carries only the backend-specific fields and mixes the core in. '
+        'The mixins constrain on this base.',
       )
+      ..mixins.addAll(<Reference>[refer('DurableProjectionCore')])
       ..fields.addAll(<Field>[
         for (final f in _fields(DurableStorageBackend.jsonl))
-          if (!f.static) f,
+          if (!f.static && !_sharedProjectionFields.contains(f.name)) f,
         _finalField('_cursorRecordId', 'String', "'pull'"),
       ]),
   );
@@ -313,9 +338,11 @@ const Set<String> _walEngineMethodNames = <String>{
 };
 
 /// The engine statics emitted as top-level functions (a mixin cannot hold
-/// `static`, so the single-owner arbiter moves to library level).
+/// `static`, so the single-owner arbiter and envelope helper move to library
+/// level).
 const Set<String> _topLevelStaticMethodNames = <String>{
-  '_checkpointKey',
+  '_encodeEnvelope',
+  'checkpointKey',
   '_acquireOwner',
   '_ownerAnswers',
   '_releaseOwner',

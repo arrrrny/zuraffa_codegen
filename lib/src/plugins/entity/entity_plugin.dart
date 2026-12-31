@@ -25,6 +25,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
+import '../../core/ast/type_reference_names.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
 import '../../core/builder/shared/kernel_barrels.dart';
@@ -106,9 +107,17 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     // ROOT's path owns the hierarchy.
     final byPath = <String, List<EntitySpec>>{};
     for (final entity in entities) {
-      byPath
-          .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
-          .add(entity);
+      // An intent-rooted group's path can arrive doubled through a durable
+      // resolution (issue #2499): the intent library and its reaction codec
+      // would both be emitted under a nonexistent `domain/domain` path. Normalise
+      // the key so they use the real single-domain path. Entity-rooted groups
+      // carry no codec and keep their path byte-for-byte.
+      final root = _hierarchyRoot(entity);
+      final path = _hierarchyPath(entity);
+      final key = root.archetype == ZorphyArchetype.intent
+          ? _normalizePath(path)
+          : path;
+      byPath.putIfAbsent(key, () => <EntitySpec>[]).add(entity);
     }
     final pubspec = context.pubspec;
     final packageName = GenerationContext.packageNameOf(pubspec);
@@ -388,28 +397,45 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       'package:$packageName/'
       '${p.posix.relative(path.replaceAll(r'\', '/'), from: 'lib')}';
 
+  /// Collapses a duplicated `domain` segment in an emitted library path.
+  ///
+  /// A durable-referenced single-intent intent can reach the codec root with a
+  /// doubled `domain` segment (`lib/src/domain/domain/intents/x.dart`), so the
+  /// emitted library and its codec must use the real single-domain path
+  /// (issue #2499). Only adjacent duplicate `domain` segments collapse; every
+  /// other path — including correct ones — is returned byte-identical, so the
+  /// change is a no-op for healthy input.
+  static String _normalizePath(String path) {
+    final parts = path.split('/');
+    final out = <String>[];
+    for (final part in parts) {
+      if (part == 'domain' &&
+          out.isNotEmpty &&
+          out[out.length - 1] == 'domain') {
+        continue;
+      }
+      out.add(part);
+    }
+    return out.join('/');
+  }
+
   /// Every type name the fields of [group] reference.
   ///
-  /// The type is read as written (`NavigationState?`,
-  /// `Map<String, NavigationState>`) and every identifier is kept:
-  /// [TypeLibraryResolver] answers which of them a library declares, so SDK
-  /// and package types simply stay unresolved and are not imported.
-  static Set<String> _referencedTypeNames(Iterable<EntitySpec> group) => {
-    for (final entity in group)
-      for (final field in [
-        ...entity.fields,
-        for (final intent in entity.intents) ...intent.fields,
-      ])
-        for (final match in _typeName.allMatches(field.type))
-          if (_isTypeName(match.group(0)!)) match.group(0)!,
-  };
-
-  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-  /// Whether [name] is a type identifier: Dart type names are capitalized,
-  /// so `int`, `bool` and `dynamic` never enter the resolution request.
-  static bool _isTypeName(String name) {
-    final code = name.codeUnitAt(0);
-    return code >= 0x41 && code <= 0x5A;
+  /// Extracted with the analyzer ([TypeReferenceNames]) so a `$Entity` Zorphy
+  /// archetype or a `_Private` type — ordinary identifiers there — is kept
+  /// instead of dropped by a leading-`$`/`_` filter, and `dart:core` built-ins
+  /// and generic type parameters (`T`, `K`) are not pulled into the resolution
+  /// request. [TypeLibraryResolver] answers which of the rest a library
+  /// declares, so package types simply stay unresolved and are not imported.
+  static Set<String> _referencedTypeNames(Iterable<EntitySpec> group) {
+    final known = <String>{for (final entity in group) entity.name};
+    return {
+      for (final entity in group)
+        for (final field in [
+          ...entity.fields,
+          for (final intent in entity.intents) ...intent.fields,
+        ])
+          ...TypeReferenceNames.extract(field.type, knownType: known),
+    };
   }
 }

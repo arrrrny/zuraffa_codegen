@@ -223,7 +223,6 @@ final class FederatedPluginAudit {
     final directory = workspace.appFacingDirectory;
     if (directory == null) return;
     final libPath = p.join(directory, 'lib');
-    final contractNames = _platformContractNames(workspace);
     final modules = <_UnitShape>[];
     for (final source in _dartSources(libPath)) {
       final shape = _UnitShape.of(_parseUnit(source));
@@ -238,6 +237,11 @@ final class FederatedPluginAudit {
       ));
       return;
     }
+    // Cache the platform contract names once per module pass: the old code
+    // re-read `platform_interface/lib/` for every module (O(M x P) disk
+    // reads, #2309). Computed after the empty-modules fast path so a tree
+    // with no modules never scans it, and at most once per workspace audit.
+    final contractNames = _platformContractNames(workspace);
     for (final module in modules) {
       // A module that never names the platform contract owns no platform
       // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing

@@ -21,7 +21,9 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -87,6 +89,8 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    _rejectNameCollisions();
+
     final operations = <FileOperation>[
       for (final entity in entities)
         generatedFile(
@@ -98,12 +102,80 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
           path: 'lib/src/di/${capability.snakeName}_module.dart',
           spec: _capabilityModule(capability),
         ),
-      generatedFile(
-        path: 'lib/src/di/app_composition.dart',
-        spec: _appComposition(context),
-      ),
     ];
+
+    // The shared composition is created the first time and updated after, so a
+    // sequential re-run merges the earlier modules instead of re-creating the
+    // path the transaction would reject; a composition already staged by a
+    // sibling step in this same run is not re-staged (the transaction rejects
+    // one path twice), and its merged content is carried in the store
+    // (arrrrny/zuraffa_codegen#2207).
+    final diskContent = context.fileSystem.existsSync(_compositionPath)
+        ? context.fileSystem.readSync(_compositionPath)
+        : null;
+    final stagedInRun =
+        context.store
+            .getOrNull<Set<String>>(plannedOutputPathsKey)
+            ?.contains(_compositionPath) ??
+        false;
+    final previous =
+        diskContent ??
+        (stagedInRun
+            ? context.store.getOrNull<String>(_compositionContentKey)
+            : null);
+    final composition = CodeBuilderFactory.emit(
+      _appComposition(context, previous),
+    );
+    if (diskContent != null) {
+      operations.add(
+        FileOperation.update(
+          path: _compositionPath,
+          content: composition,
+          previousContent: diskContent,
+        ),
+      );
+    } else if (!stagedInRun) {
+      operations.add(
+        FileOperation.create(path: _compositionPath, content: composition),
+      );
+    }
+    // Carry the composed content forward so a sibling step in the same run
+    // merges into it instead of staging a second operation on the shared path.
+    context.store.set(_compositionContentKey, composition);
+
     return GenerationPlan(operations: operations);
+  }
+
+  static const String _compositionPath = 'lib/src/di/app_composition.dart';
+
+  /// Store key carrying the composition content an earlier step of this run
+  /// staged, so a sibling step merges into it instead of re-creating the path.
+  static const String _compositionContentKey = 'di.appCompositionContent';
+
+  /// Rejects an entity/capability name collision: two modules would share a
+  /// path and a class name, emitting a duplicate file and a duplicate field in
+  /// the composition (arrrrny/zuraffa_codegen#2207).
+  void _rejectNameCollisions() {
+    final owners = <String, String>{};
+    void claim(String path, String owner) {
+      final prior = owners[path];
+      if (prior != null) {
+        throw ZfaMisuseError(
+          'DI module collision: "$prior" and "$owner" both emit $path',
+          fixHint:
+              'Rename one of the colliding entities/capabilities so their '
+              'module stems differ, then re-run.',
+        );
+      }
+      owners[path] = owner;
+    }
+
+    for (final entity in entities) {
+      claim('lib/src/di/${entity.snakeName}_module.dart', entity.name);
+    }
+    for (final capability in capabilities) {
+      claim('lib/src/di/${capability.snakeName}_module.dart', capability.name);
+    }
   }
 
   Library _entityModule(EntityDescriptor entity) {
@@ -190,11 +262,17 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       body: 'return provider;',
     );
 
+    /// The reaction wiring for the capability, emitted as a valid call to the
+    /// kernel's real signature `onSuccess<I, O>(toIntent, {reactionId})`:
+    /// two type arguments, the pass-through callback positional, and the stable
+    /// id named. The previous emission passed three type arguments, a
+    /// nonexistent `toIntent:` named parameter, no service/provider imports and
+    /// an unused facade alias, so the generated module did not compile
+    /// (arrrrny/zuraffa_codegen#2207).
     final reactionBody =
-        'bus.onSuccess<${capability.name}Intent, ${capability.name}Result, '
-        '${capability.name}Intent>('
-        'reactionId: \'${capability.snakeName}_then\', '
-        'toIntent: (intent, result) => intent);';
+        'bus.onSuccess<${capability.name}Intent, ${capability.name}Result>('
+        '(intent, result) => intent, '
+        "reactionId: '${capability.snakeName}_then');";
 
     final reactionMethod = method(
       name: 'wire${capability.name}Reactions',
@@ -210,8 +288,22 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
     );
 
     return Library((b) {
+      // The kernel runtime comes from the Layer 3 facade, unaliased: the
+      // generated body names `ZfaReactionBus` directly and the old `as zfa`
+      // alias was unused (an analyzer failure under --fatal-infos).
+      b.directives.add(Directive.import('package:zuraffa/zuraffa.dart'));
+      // The service contract and the driver provider the binding and the
+      // reaction reference, by the paths the provider/service plugins emit.
       b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
+        Directive.import(
+          '../domain/services/${snakeCase('${capability.name}Service')}.dart',
+        ),
+      );
+      b.directives.add(
+        Directive.import(
+          '../data/providers/'
+          '${snakeCase('${capability.driver}${capability.name}Provider')}.dart',
+        ),
       );
       b.body.add(
         finalClass(
@@ -231,33 +323,87 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
   /// composition is a real object an application constructs once and reads
   /// typed fields from, and [compose] is the one place module instances are
   /// built.
-  Library _appComposition(GenerationContext context) {
-    final moduleTypes = <String>[
-      for (final entity in entities) '${entity.name}Module',
-      for (final capability in capabilities) '${capability.name}Module',
-    ];
-    final moduleFields = <String>[
-      for (final entity in entities) '${_lowerFirst(entity.name)}Module',
-      for (final capability in capabilities)
-        '${_lowerFirst(capability.name)}Module',
-    ];
-    final registerCalls = <String>[
+  Library _appComposition(GenerationContext context, String? previousContent) {
+    // Merged lists: the current step's entries first, then any module or port
+    // an earlier run wired that this step does not know about, so a re-run or a
+    // second `di:` step preserves the earlier composition instead of replacing
+    // it (arrrrny/zuraffa_codegen#2207). Current entries win on a name clash.
+    final modules = <_CompositionModule>[
       for (final entity in entities)
-        '${_lowerFirst(entity.name)}Module.register${entity.name}Module('
-            'registry);',
+        _CompositionModule(
+          '${entity.name}Module',
+          '${_lowerFirst(entity.name)}Module',
+          true,
+          entity.snakeName,
+        ),
+      for (final capability in capabilities)
+        _CompositionModule(
+          '${capability.name}Module',
+          '${_lowerFirst(capability.name)}Module',
+          false,
+          capability.snakeName,
+        ),
     ];
-    final repositories = <({String field, String type, String importUri})>[
+    final repositories = <_CompositionRepository>[
       for (final entity in entities)
         if (_artifactExists(
           context,
           'lib/src/domain/repositories/${entity.snakeName}_repository.dart',
         ))
-          (
-            field: '${_lowerFirst(entity.name)}Repository',
-            type: entity.repositoryName,
-            importUri:
-                '../domain/repositories/${entity.snakeName}_repository.dart',
+          _CompositionRepository(
+            '${_lowerFirst(entity.name)}Repository',
+            entity.repositoryName,
+            '../domain/repositories/${entity.snakeName}_repository.dart',
           ),
+    ];
+    if (previousContent != null) {
+      final registeredClasses = <String>{};
+      for (final match in RegExp(
+        r'(\w+)\.register(\w+Module)\(registry\);',
+      ).allMatches(previousContent)) {
+        registeredClasses.add(match.group(2)!);
+      }
+      final seenClasses = {for (final m in modules) m.className};
+      final seenTypes = {for (final r in repositories) r.type};
+      for (final match in RegExp(
+        r'final (\w+Module) (\w+);',
+      ).allMatches(previousContent)) {
+        final className = match.group(1)!;
+        if (seenClasses.contains(className)) continue;
+        modules.add(
+          _CompositionModule(
+            className,
+            match.group(2)!,
+            registeredClasses.contains(className),
+            _stemFromClassName(className),
+          ),
+        );
+        seenClasses.add(className);
+      }
+      for (final match in RegExp(
+        r'final (\w+Repository) (\w+);',
+      ).allMatches(previousContent)) {
+        final type = match.group(1)!;
+        if (seenTypes.contains(type)) continue;
+        repositories.add(
+          _CompositionRepository(
+            match.group(2)!,
+            type,
+            '../domain/repositories/'
+            '${snakeCase(_entityNameFromRepository(type))}_repository.dart',
+          ),
+        );
+        seenTypes.add(type);
+      }
+    }
+
+    final moduleTypes = [for (final m in modules) m.className];
+    final moduleFields = [for (final m in modules) m.field];
+    final moduleStems = [for (final m in modules) m.stem];
+    final registerCalls = [
+      for (final m in modules)
+        if (m.isEntity)
+          '${m.field}.register${_entityName(m.className)}Module(registry);',
     ];
 
     final appBootstrap = _appBootstrapFile(context);
@@ -286,10 +432,7 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
             ),
           Directive.import('../app/$appBootstrap'),
         ],
-        for (final entity in entities)
-          Directive.import('${entity.snakeName}_module.dart'),
-        for (final capability in capabilities)
-          Directive.import('${capability.snakeName}_module.dart'),
+        for (final stem in moduleStems) Directive.import('${stem}_module.dart'),
         for (final repository in repositories)
           Directive.import(repository.importUri),
       ]);
@@ -403,3 +546,46 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       ..type = refer(type),
   );
 }
+
+/// One module the composition wires, in field order: its generated class, the
+/// field that holds it, whether it registers descriptors (an entity module) and
+/// the file stem its sibling import uses.
+class _CompositionModule {
+  const _CompositionModule(
+    this.className,
+    this.field,
+    this.isEntity,
+    this.stem,
+  );
+
+  final String className;
+
+  final String field;
+
+  final bool isEntity;
+
+  final String stem;
+}
+
+/// One repository port the composition holds, with the import that resolves it.
+class _CompositionRepository {
+  const _CompositionRepository(this.field, this.type, this.importUri);
+
+  final String field;
+
+  final String type;
+
+  final String importUri;
+}
+
+/// The module stem from a module class name: `ProductModule` → `product`.
+String _stemFromClassName(String className) =>
+    snakeCase(className.substring(0, className.length - 'Module'.length));
+
+/// The entity name from a repository type: `ProductRepository` → `Product`.
+String _entityNameFromRepository(String type) =>
+    type.substring(0, type.length - 'Repository'.length);
+
+/// The entity name from a module class name: `ProductModule` → `Product`.
+String _entityName(String className) =>
+    className.substring(0, className.length - 'Module'.length);

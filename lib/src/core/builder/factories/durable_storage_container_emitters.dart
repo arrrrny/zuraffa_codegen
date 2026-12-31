@@ -15,7 +15,7 @@ return records;
 
   Method _checkpointKeyMethod() => Method(
     (m) => m
-      ..name = '_checkpointKey'
+      ..name = 'checkpointKey'
       ..returns = refer('String')
       ..static = true
       ..requiredParameters.addAll([

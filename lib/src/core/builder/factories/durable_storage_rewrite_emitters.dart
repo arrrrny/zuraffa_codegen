@@ -4,7 +4,7 @@ extension _DurableStorageRewriteEmitters on DurableStorageFactory {
   /// Runs [body] as one queued mutation, so no other mutation or compaction
   /// interleaves with its eligibility check, durable write and cache update.
   Code _serializedBody(String body) => Code('''
-return _serialized(() async {
+return serialized(() async {
 $body
 });
 ''');
@@ -155,7 +155,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not JSON',
       code: 'storage.corrupt_record',
     );
@@ -169,7 +169,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not an envelope object',
       code: 'storage.corrupt_record',
     );
@@ -179,7 +179,7 @@ void applyLine(String line, int number, bool isLast) {
   final id = decoded['id'];
   if (kind is! String || op is! String || id is! String) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: envelope without kind/op/id',
       code: 'storage.corrupt_record',
     );
@@ -187,7 +187,7 @@ void applyLine(String line, int number, bool isLast) {
   final wire = decoded['wire'];
   if (wire is! Map<String, Object?>) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: envelope without a wire map',
       code: 'storage.corrupt_record',
     );
@@ -196,7 +196,7 @@ void applyLine(String line, int number, bool isLast) {
     _apply(kind, op, id, wire);
   } on Object catch (error) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: \$error',
       code: 'storage.corrupt_record',
     );
@@ -420,8 +420,8 @@ try {
   /// rewrite stays correct even when it runs inside a transaction the caller
   /// opened (a plain `BEGIN` there throws `cannot start a transaction within a
   /// transaction`). The caller-transaction precondition itself is enforced by
-  /// [_requireAutocommit] at every mutation. The close-guard is `_serialized`'s
-  /// `_closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
+  /// [_requireAutocommit] at every mutation. The close-guard is `serialized`'s
+  /// `closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
   String _sqliteRewriteBody() => r'''
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
@@ -476,9 +476,55 @@ try {
   }
   _db.execute('RELEASE durable_rewrite');
 } on Object {
-  _db.execute('ROLLBACK TO durable_rewrite');
-  _db.execute('RELEASE durable_rewrite');
+  try {
+    _db.execute('ROLLBACK TO durable_rewrite');
+    _db.execute('RELEASE durable_rewrite');
+  } on Object {
+    // The savepoint may already have been auto-rolled-back by SQLite on
+    // SQLITE_FULL/SQLITE_IOERR, so `ROLLBACK TO` throws `no such savepoint`
+    // and would mask the original failure. Swallow it so the original error
+    // propagates untouched (mirrors the guard _migrateMethod uses).
+  }
   rethrow;
 }
 ''';
+
+  /// Emits the targeted compaction delete the SQLite facade uses instead of
+  /// the six-table `_rewrite`: it removes only the given ids from one table
+  /// inside one savepoint, so compaction touches O(R_del) rows instead of
+  /// re-inserting every row of all six tables. The savepoint/rollback pair is
+  /// fail-safe: a savepoint SQLite auto-rolled back (SQLITE_FULL/IOERR) must
+  /// not mask the original storage failure.
+  Method _deleteRowsByIdMethod() => Method(
+    (m) => m
+      ..name = '_deleteRowsById'
+      ..returns = refer('void')
+      ..requiredParameters.addAll([
+        _param('table', 'String'),
+        _param('ids', 'Iterable<String>'),
+      ])
+      ..body = Code(r'''
+_requireAutocommit();
+final idList = ids.toList(growable: false);
+if (idList.isEmpty) return;
+_db.execute('SAVEPOINT durable_compact');
+try {
+  // Per-id DELETE through the statement API, matching the existing _append
+  // style: no prepared statement to dispose (Statement.dispose() is deprecated
+  // in current sqlite3), still O(R_del) and still atomic inside the savepoint.
+  for (final id in idList) {
+    _db.execute('DELETE FROM $table WHERE id = ?', <Object?>[id]);
+  }
+  _db.execute('RELEASE durable_compact');
+} on Object {
+  try {
+    _db.execute('ROLLBACK TO durable_compact');
+    _db.execute('RELEASE durable_compact');
+  } on Object {
+    // Preserve original failure if SQLite already auto-rolled back.
+  }
+  rethrow;
+}
+'''),
+  );
 }

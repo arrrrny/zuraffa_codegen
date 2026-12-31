@@ -31,15 +31,15 @@
 /// (issue #224).
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
-import 'cli_runner.dart';
+import '../core/errors/zfa_misuse_error.dart';
+import '../skew/package_config_reader.dart';
+import '../skew/pubspec_reader.dart';
+import '../version.dart';
 import 'exit_protocol.dart';
 import 'path_shadow.dart';
-import '../version.dart';
+import 'zfa_command.dart';
 
 /// Builds the `version` command.
 ///
@@ -71,72 +71,38 @@ String renderVersion({String? cwd}) {
       'zuraffa_core $core  zorphy $zorphy';
 }
 
-/// Resolves the bound layer versions from a project's package config.
+/// Resolves the bound layer versions from a project's package config via the
+/// shared [ZfaPackageConfig]/[ZfaPubspec] readers (issue #2222): the readers
+/// percent-decode relative `rootUri`s and parse the pubspec YAML, so a quoted
+/// or commented version is read correctly and no line scanning happens.
 Map<String, String> _boundVersions(String root) {
-  final config = File(p.join(root, '.dart_tool', 'package_config.json'));
+  final config = _loadConfig(root);
+  if (config == null) return const <String, String>{};
   final resolved = <String, String>{};
-  if (!config.existsSync()) return resolved;
-  try {
-    final decoded = jsonDecode(config.readAsStringSync());
-    if (decoded is! Map) return resolved;
-    final packages = decoded['packages'];
-    if (packages is! List) return resolved;
-    final configDir = p.dirname(config.absolute.path);
-    for (final entry in packages) {
-      if (entry is! Map) continue;
-      final name = entry['name'];
-      if (name is! String) continue;
-      if (name != 'zuraffa_core' && name != 'zorphy') continue;
-      final rootUri = entry['rootUri'];
-      if (rootUri is! String) continue;
-      final version = _readVersion(_resolveRoot(rootUri, configDir));
-      if (version != null) resolved[name] = version;
+  for (final name in const ['zuraffa_core', 'zorphy']) {
+    final packageRoot = config.rootOf(name);
+    if (packageRoot == null) continue;
+    try {
+      final version = ZfaPubspec.load(packageRoot).version;
+      if (version != null) resolved[name] = version.toString();
+    } on ZfaMisuseError {
+      // A malformed layer pubspec is skipped; the report degrades to
+      // 'unknown' rather than failing the probe (unchanged contract).
+    } on FileSystemException {
+      // Unreadable pubspec: skip, same soft-degrade as before.
     }
-  } on Object {
-    return resolved;
   }
   return resolved;
 }
 
-String _resolveRoot(String rootUri, String configDir) {
-  if (rootUri.startsWith('file://')) {
-    final path = Uri.file(
-      Uri.decodeComponent(rootUri.substring('file://'.length)),
-    ).toFilePath();
-    return p.isAbsolute(path) ? path : p.join(configDir, path);
-  }
-  return p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri);
-}
-
-String? _readVersion(String packageRoot) {
-  final pubspec = File(p.join(packageRoot, 'pubspec.yaml'));
-  if (!pubspec.existsSync()) return null;
+/// Loads [root]'s package config, or null when it cannot be read. The version
+/// probe degrades to 'unknown' rather than failing (unchanged contract).
+ZfaPackageConfig? _loadConfig(String root) {
   try {
-    for (final line in pubspec.readAsStringSync().split('\n')) {
-      // Only the top-level `version:` key (no leading indentation) is the
-      // package's own version; a nested `version:` under a `dependencies:`
-      // block is a constraint and must not be mistaken for it.
-      if (line.isEmpty || line[0] == ' ' || line[0] == '\t') continue;
-      if (!line.startsWith('version:')) continue;
-      final value = trimmedVersion(line.substring('version:'.length));
-      if (value.isNotEmpty) return value;
-    }
-  } on IOException {
+    return ZfaPackageConfig.load(root);
+  } on ZfaMisuseError {
+    return null;
+  } on FileSystemException {
     return null;
   }
-  return null;
-}
-
-/// Trims a `version:` value and strips a single pair of surrounding quotes
-/// (`version: "1.2.3"` → `1.2.3`, `version: '1.2.3'` → `1.2.3`).
-String trimmedVersion(String raw) {
-  var value = raw.trim();
-  if (value.length >= 2) {
-    final first = value[0];
-    final last = value[value.length - 1];
-    if ((first == '"' && last == '"') || (first == "'" && last == "'")) {
-      value = value.substring(1, value.length - 1).trim();
-    }
-  }
-  return value;
 }

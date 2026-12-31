@@ -1,6 +1,6 @@
 part of 'persistence_adapter_stream_emitters.dart';
 
-extension PersistenceAdapterStreamEmitters on PersistenceFactory {
+extension PersistenceAdapterStreamEmitters on PersistenceFactoryTarget {
   /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
   /// store's typed query, so a consumer translates its predicate through the
   /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
@@ -101,8 +101,16 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       )
       ..body = Code(
         'final controller = StreamController<List<T>>();\n'
-        'late final StreamSubscription<void> subscription;\n'
+        'StreamSubscription<void>? subscription;\n'
+        'void detach() {\n'
+        '  subscription?.cancel();\n'
+        '  _watches.remove(controller);\n'
+        '}\n'
         'controller.onListen = () {\n'
+        '  if (_disposed || _changes.isClosed) {\n'
+        '    unawaited(controller.close());\n'
+        '    return;\n'
+        '  }\n'
         '  subscription = _changes.stream.listen(\n'
         '    (_) {\n'
         '      try {\n'
@@ -113,9 +121,17 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         '    },\n'
         '    onDone: () => controller.close(),\n'
         '  );\n'
-        '  controller.add(_snapshot(where));\n'
+        '  _watches[controller] = detach;\n'
+        '  try {\n'
+        '    controller.add(_snapshot(where));\n'
+        '  } on Object catch (error, stackTrace) {\n'
+        '    controller.addError(error, stackTrace);\n'
+        '  }\n'
         '};\n'
-        'controller.onCancel = () => subscription.cancel();\n'
+        'controller.onCancel = () {\n'
+        '  _watches.remove(controller);\n'
+        '  subscription?.cancel();\n'
+        '};\n'
         'return controller.stream;',
       ),
   );

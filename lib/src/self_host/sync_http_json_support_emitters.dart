@@ -4,9 +4,9 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 
-extension SyncHttpJsonSupportEmitters on SyncFactory {
+extension SyncHttpJsonSupportEmitters on SyncFactoryTarget {
   /// The transport's private helpers: header resolution, the timed send,
   /// the status mapping and the wire decoders.
   List<Method> httpJsonSupportMethods() => [

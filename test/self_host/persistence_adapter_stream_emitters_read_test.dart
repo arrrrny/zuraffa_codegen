@@ -44,4 +44,35 @@ void main() {
       isNotNull,
     );
   });
+
+  test('watch guards disposal, tracks its controller and guards the initial '
+      'snapshot (issue #2219)', () {
+    final source = factory.watchMethod('8.0.0-dev.67').body.toString();
+    // Closes at once when the adapter is disposed or the change stream is
+    // closed, instead of emitting a stale initial snapshot first.
+    expect(
+      source,
+      contains('if (_disposed || _changes.isClosed) {'),
+      reason: 'watch must refuse to establish on a disposed adapter',
+    );
+    // Tracked in _watches so dispose closes it like every other watcher.
+    expect(source, contains('_watches[controller] = detach;'));
+    expect(source, contains('void detach() {'));
+    // The initial snapshot is inside a try/catch: a throwing filter or a
+    // failing store read surfaces on the watcher stream via addError rather
+    // than throwing out of the listen (the notify path already did).
+    expect(
+      RegExp(r'controller\.add\(_snapshot\(where\)\);')
+          .allMatches(source)
+          .length,
+      2,
+      reason: 'watch must snapshot once on listen and once per notification',
+    );
+    expect(
+      RegExp(r'on Object catch').allMatches(source).length,
+      2,
+      reason: 'both the initial snapshot and the notify path must be guarded',
+    );
+    expect(source, contains('StreamSubscription<void>? subscription;'));
+  });
 }

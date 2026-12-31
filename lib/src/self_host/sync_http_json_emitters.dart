@@ -6,28 +6,13 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/core/ast/emission_helpers.dart';
+
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_support_emitters.dart';
-import 'package:zuraffa_codegen/src/self_host/sync_pull_envelope.dart';
 
-const String _httpPullKeySetup =
-    '  final key = entry[\'key\'];\n'
-    '  final K? decodedKey;\n'
-    '  try {\n'
-    '    decodedKey = _keyFromWire(key);\n'
-    '  } on Object {\n'
-    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-    '      _keyFailure(key),\n'
-    '    );\n'
-    '  }\n'
-    '  if (decodedKey == null) {\n'
-    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-    '      _keyFailure(key),\n'
-    '    );\n'
-    '  }\n';
-
-extension SyncHttpJsonEmitters on SyncFactory {
+extension SyncHttpJsonEmitters on SyncFactoryTarget {
   /// The HTTP-JSON transport module.
   Library httpJsonLibrary() => Library(
     (b) => b
@@ -323,61 +308,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..type = refer('String?'),
               ),
             )
-            ..body = Code(
-              'final target = cursor == null\n'
-              '    ? _endpoint\n'
-              '    : _endpoint.replace(\n'
-              '        queryParameters: <String, Object>{\n'
-              '          ..._endpoint.queryParametersAll,\n'
-              '          \'cursor\': <String>[cursor],\n'
-              '        },\n'
-              '      );\n'
-              'final http.Response response;\n'
-              'try {\n'
-              '  response = await _send(\n'
-              '    (headers) => _dispatch(\n'
-              '      http.Request(\'GET\', target),\n'
-              '      headers: headers,\n'
-              '    ),\n'
-              '  );\n'
-              '} on TimeoutException {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.timeout(\n'
-              '      message: \'sync pull timed out after \${_timeout.inSeconds}s\',\n'
-              '    ),\n'
-              '  );\n'
-              '} on Object catch (error, stackTrace) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.from(error, stackTrace),\n'
-              '  );\n'
-              '}\n'
-              'final failure = _statusFailure(response);\n'
-              'if (failure != null) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(failure);\n'
-              '}\n'
-              'final Object? decoded;\n'
-              'try {\n'
-              '  decoded = jsonDecode(utf8.decode(response.bodyBytes));\n'
-              '} on FormatException catch (error) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered invalid JSON: \$error\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'if (decoded is! Map) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered a non-object body\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              "${pullEnvelopeCode(payloadVar: 'decoded', messagePrefix: 'sync pull', codePrefix: 'sync.pull', entriesErrorCode: 'sync.pull.body', entriesVar: 'elements', keySetup: _httpPullKeySetup, keyVar: 'decodedKey')}",
-            ),
+            ..body = EmissionPatterns.syncRemotePatchesBody(),
         ),
         Method(
           (m) => m
@@ -401,61 +332,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..type = refer('String'),
               ),
             )
-            ..body = Code(
-              'final body = <Map<String, Object?>>[];\n'
-              'for (final entry in patches.entries) {\n'
-              '  final Object? encodedKey;\n'
-              '  try {\n'
-              '    encodedKey = _encodeKey(entry.key);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<void, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync push key could not be encoded: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.push.key\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  final Object? encodedPatch;\n'
-              '  try {\n'
-              '    encodedPatch = _encodePatch(entry.value);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<void, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync push patch could not be encoded: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.push.patch\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  body.add(<String, Object?>{\'key\': encodedKey, \'patch\': encodedPatch});\n'
-              '}\n'
-              'final http.Response response;\n'
-              'try {\n'
-              '  response = await _send(\n'
-              '    (headers) => _dispatch(\n'
-              '      http.Request(\'POST\', _endpoint)\n'
-              '        ..headers.addAll(<String, String>{\n'
-              '          \'content-type\': \'application/json\',\n'
-              '          \'idempotency-key\': idempotencyKey,\n'
-              '        })\n'
-              '        ..body = jsonEncode(body),\n'
-              '      headers: headers,\n'
-              '    ),\n'
-              '  );\n'
-              '} on TimeoutException {\n'
-              '  return Err<void, AppFailure>(\n'
-              '    AppFailure.timeout(\n'
-              '      message: \'sync push timed out after \${_timeout.inSeconds}s\',\n'
-              '    ),\n'
-              '  );\n'
-              '} on Object catch (error, stackTrace) {\n'
-              '  return Err<void, AppFailure>(AppFailure.from(error, stackTrace));\n'
-              '}\n'
-              'final failure = _statusFailure(response);\n'
-              'if (failure != null) return Err<void, AppFailure>(failure);\n'
-              'return const Ok<void, AppFailure>(null);',
-            ),
+            ..body = EmissionPatterns.syncPushBody(),
         ),
         ...httpJsonSupportMethods(),
       ]),

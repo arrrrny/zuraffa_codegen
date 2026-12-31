@@ -84,6 +84,7 @@
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/builder/shared/emitter_imports.dart</file>
     <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/kernel_barrels.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
@@ -97,6 +98,7 @@
     <file>lib/src/core/plugin_system/default_registry.dart</file>
     <file>lib/src/core/plugin_system/zfa_plugin_contract.dart</file>
     <file>lib/src/core/transaction/conflict_detector.dart</file>
+    <file>lib/src/core/transaction/content_hash.dart</file>
     <file>lib/src/core/transaction/file_operation.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
@@ -226,8 +228,14 @@
     <file>lib/src/cli/zfa_runner.dart</file>
     <file>lib/src/core/ast/append_executor.dart</file>
     <file>lib/src/core/ast/file_parser.dart</file>
+    <!-- The #2295 shared NamedType extractor (fix/issue-2295 @ 066322f9).
+         Graded by `test/core/ast/type_reference_names_test.dart`, which the
+         manifest's `test/core` command runs — its paired suite is what kills
+         its mutants, so it sweeps rather than exempts (exempt is shrink-only). -->
+    <file>lib/src/core/ast/type_reference_names.dart</file>
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
     <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
+    <file>lib/src/core/ast/emission_helpers.dart</file>
     <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
     <file>lib/src/core/builder/patterns/theme_patterns.dart</file>
     <file>lib/src/core/errors/zfa_misuse_error.dart</file>
@@ -297,6 +305,8 @@
     <file>lib/src/self_host/flutter_bridge_screens.dart</file>
     <file>lib/src/self_host/flutter_bridge_shortcuts.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_emitters.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_emitters_compute.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites_group.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_suites.dart</file>
     <file>lib/src/self_host/flutter_bridge_test_suites_tail.dart</file>
     <file>lib/src/self_host/flutter_bridge_widgets.dart</file>
@@ -325,6 +335,7 @@
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_reconcile_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>

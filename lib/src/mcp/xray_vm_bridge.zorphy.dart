@@ -224,6 +224,7 @@ final class XrayIntentOutcome
     required this.accepted,
     this.data,
     this.rejection,
+    this.pending,
   });
 
   XrayIntentOutcome.fromTrusted({
@@ -231,6 +232,7 @@ final class XrayIntentOutcome
     required this.accepted,
     Map<String, Object?>? data,
     this.rejection,
+    this.pending,
   }) : data = data == null ? null : Map<String, Object?>.unmodifiable(data);
 
   final String intent;
@@ -240,6 +242,8 @@ final class XrayIntentOutcome
   final Map<String, Object?>? data;
 
   final String? rejection;
+
+  final bool? pending;
 
   static const XrayIntentOutcomeLenses lenses = XrayIntentOutcomeLenses();
 
@@ -254,6 +258,8 @@ final class XrayIntentOutcome
 
   static const String rejectionPointer = '/rejection';
 
+  static const String pendingPointer = '/pending';
+
   XrayIntentOutcomeCopyWith get copyWith => _XrayIntentOutcomeCopyWith(this);
 
   @override
@@ -263,7 +269,8 @@ final class XrayIntentOutcome
         this.intent == other.intent &&
         this.accepted == other.accepted &&
         ZorphyCollections.equals(this.data, other.data) &&
-        this.rejection == other.rejection;
+        this.rejection == other.rejection &&
+        this.pending == other.pending;
   }
 
   @override
@@ -272,11 +279,12 @@ final class XrayIntentOutcome
     accepted,
     ZorphyCollections.hash(data),
     rejection,
+    pending,
   ]);
 
   @override
   String toString() =>
-      'XrayIntentOutcome(intent: ${intent}, accepted: ${accepted}, data: ${data}, rejection: ${rejection})';
+      'XrayIntentOutcome(intent: ${intent}, accepted: ${accepted}, data: ${data}, rejection: ${rejection}, pending: ${pending})';
 
   static ZorphyBoundaryResult<XrayIntentOutcome> fromWire(
     Map<String, Object?> raw, {
@@ -329,6 +337,7 @@ final class XrayIntentOutcome
           'accepted',
           'data',
           'rejection',
+          'pending',
         }.contains(key)) {
           violations.add(
             FieldViolation(
@@ -387,6 +396,11 @@ final class XrayIntentOutcome
         violations,
       );
     }
+    final Object? raw_pending = rawMap['pending'];
+    bool? _pending;
+    if (raw_pending != null) {
+      _pending = _boundaryAs<bool>(raw_pending, pendingPointer, violations);
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<XrayIntentOutcome>(
         targetType: 'XrayIntentOutcome',
@@ -399,6 +413,7 @@ final class XrayIntentOutcome
         accepted: _accepted!,
         data: _data,
         rejection: _rejection,
+        pending: _pending,
       ),
     );
   }
@@ -419,6 +434,10 @@ final class XrayIntentOutcome
     final _rejection = this.rejection;
     if (_rejection != null) {
       map['rejection'] = _rejection;
+    }
+    final _pending = this.pending;
+    if (_pending != null) {
+      map['pending'] = _pending;
     }
     return map;
   }
@@ -462,6 +481,11 @@ final class XrayIntentOutcome
         get: (root) => root.rejection,
         set: (root, value) => root.copyWith(rejection: value as String?),
       ),
+      pendingPointer => ZorphyLens<XrayIntentOutcome, Object?>(
+        path: pendingPointer,
+        get: (root) => root.pending,
+        set: (root, value) => root.copyWith(pending: value as bool?),
+      ),
       _ => null,
     };
   }
@@ -473,6 +497,7 @@ abstract interface class XrayIntentOutcomeCopyWith {
     bool? accepted,
     Object? data = _sentinel,
     Object? rejection = _sentinel,
+    Object? pending = _sentinel,
   });
 }
 
@@ -487,6 +512,7 @@ final class _XrayIntentOutcomeCopyWith implements XrayIntentOutcomeCopyWith {
     Object? accepted,
     Object? data = _sentinel,
     Object? rejection = _sentinel,
+    Object? pending = _sentinel,
   }) {
     _value;
     return XrayIntentOutcome.fromTrusted(
@@ -498,6 +524,9 @@ final class _XrayIntentOutcomeCopyWith implements XrayIntentOutcomeCopyWith {
       rejection: _zorphyCopyWithIdentical(rejection, _sentinel)
           ? _value.rejection
           : rejection as String?,
+      pending: _zorphyCopyWithIdentical(pending, _sentinel)
+          ? _value.pending
+          : pending as bool?,
     );
   }
 }
@@ -511,6 +540,7 @@ class XrayIntentOutcomeMockData {
       accepted: (seed + 55) % 2 == 0,
       data: {},
       rejection: 'rejection-${seed}',
+      pending: (seed + 351) % 2 == 0,
     );
   }
 
@@ -661,6 +691,18 @@ final class XrayIntentOutcomeLenses {
     XrayIntentOutcome root,
     String? value,
   ) => root.copyWith(rejection: value);
+
+  ZorphyLens<XrayIntentOutcome, bool?> get pending =>
+      const ZorphyLens<XrayIntentOutcome, bool?>(
+        path: XrayIntentOutcome.pendingPointer,
+        get: _getPending,
+        set: _setPending,
+      );
+
+  static bool? _getPending(XrayIntentOutcome root) => root.pending;
+
+  static XrayIntentOutcome _setPending(XrayIntentOutcome root, bool? value) =>
+      root.copyWith(pending: value);
 }
 
 /// Typed field descriptors over [XrayVmLibrary] — one
@@ -747,12 +789,22 @@ abstract final class XrayIntentOutcomeFields {
         set: _setRejection,
       );
 
+  static const ZorphyField<XrayIntentOutcome, bool?> pending =
+      ZorphyField<XrayIntentOutcome, bool?>(
+        name: 'pending',
+        jsonKey: 'pending',
+        pointer: XrayIntentOutcome.pendingPointer,
+        get: _getPending,
+        set: _setPending,
+      );
+
   static final List<ZorphyField<XrayIntentOutcome, Object?>> all =
       List.unmodifiable([
         intent.asObject,
         accepted.asObject,
         data.asObject,
         rejection.asObject,
+        pending.asObject,
       ]);
 
   static String _getIntent(XrayIntentOutcome root) => root.intent;
@@ -778,6 +830,11 @@ abstract final class XrayIntentOutcomeFields {
     XrayIntentOutcome root,
     String? value,
   ) => root.copyWith(rejection: value);
+
+  static bool? _getPending(XrayIntentOutcome root) => root.pending;
+
+  static XrayIntentOutcome _setPending(XrayIntentOutcome root, bool? value) =>
+      root.copyWith(pending: value);
 }
 
 /// The reflection-free value descriptor for [XrayVmLibrary] (arrrrny/zorphy#1167).
@@ -857,6 +914,11 @@ final class _XrayIntentOutcomeDescriptor
         'rejection',
         (entity) => entity.rejection,
         (entity, value) => entity.copyWith(rejection: value as String?),
+      ),
+      Field<XrayIntentOutcome, Object?>(
+        'pending',
+        (entity) => entity.pending,
+        (entity, value) => entity.copyWith(pending: value as bool?),
       ),
     ];
   }

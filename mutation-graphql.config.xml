@@ -7,12 +7,11 @@
   breaking-change differ, the type mapping and the error-mapping config. Every
   file is listed literally: a `*` glob (or a `<target>` directory) lets a new
   file enter the sweep without a line changing in any diff (AGENTS.md rule
-  13). The graded report feeds:
-
-      dart run tool/mutation_gate.dart
-
-  with `<report.xunit.xml>` as its config, in strict mode, and the gate exits
-  non-zero unless survivedCount == 0 (a timeout is not a kill).
+  13). The graded report feeds: run the repo's thin adapter around the
+  fleet's one gate, `zuraffa_mutation_gate` (`tool/mutation_gate.dart` is
+  pairing-only now), pointed at this manifest with a report required and
+  strict mode on; the gate exits non-zero unless survivedCount == 0 (a
+  timeout is not a kill).
 -->
 <mutations version="1.2">
   <files>
