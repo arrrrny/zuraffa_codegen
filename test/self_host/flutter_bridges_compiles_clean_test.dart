@@ -243,7 +243,9 @@ void main() {
     );
     // Every emitted companion file except the pubspec (the fixture owns that:
     // it needs the zuraffa_core path override).
-    for (final op in const ZuraffaFlutterTestingEmitter().emit(manifest)) {
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
       if (op.path == 'pubspec.yaml') continue;
       final file = File('${app.path}/${op.path}');
       file.parent.createSync(recursive: true);
