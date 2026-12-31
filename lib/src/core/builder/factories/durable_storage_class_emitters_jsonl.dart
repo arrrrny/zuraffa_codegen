@@ -84,7 +84,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
             _jsonlJournalWalPartMixin(
               walEngine,
               idempotencyMethods: _idempotencyMethods(),
-              journalMethods: _journalMethods(),
+              journalMethods: _journalMethods(DurableStorageBackend.jsonl),
             ),
           ]),
         ),

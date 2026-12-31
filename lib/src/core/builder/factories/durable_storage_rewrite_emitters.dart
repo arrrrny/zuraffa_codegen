@@ -368,8 +368,19 @@ try {
   for (final e in _idempotency.entries) {
     lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
   }
+  // Prune metadata for records compaction removed, so a reused id can never
+  // be re-emitted with a stale commit envelope (#2093).
+  _commitMetadata.removeWhere((key, _) => !_journal.containsKey(key));
   for (final e in _journal.entries) {
     lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+    final metadata = _commitMetadata[e.key];
+    if (metadata != null) {
+      lines.add(
+        _encodeEnvelope('wal', 'commit', e.key, <String, Object?>{
+          'commitMetadata': metadata,
+        }),
+      );
+    }
   }
   for (final e in _outbox.entries) {
     lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
