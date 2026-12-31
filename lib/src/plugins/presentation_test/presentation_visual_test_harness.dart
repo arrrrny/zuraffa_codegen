@@ -100,12 +100,18 @@ Future<void> _pumpUiScreen(
   TextDirection textDirection = TextDirection.ltr,
   MediaQueryData? mediaQuery,
 }) {
-  final themeData = ShadThemeData();
+  // Inherit the ambient view instead of defaulting to Size.zero, which would
+  // shadow tester.view (#2157), and carry the brightness into the theme so a
+  // dark cell renders dark instead of light.
+  final effective = mediaQuery ?? MediaQueryData.fromView(tester.view);
+  final themeData = ShadThemeData(
+    brightness: effective.platformBrightness,
+  );
   return tester.pumpWidget(
     Directionality(
       textDirection: textDirection,
       child: MediaQuery(
-        data: mediaQuery ?? const MediaQueryData(),
+        data: effective,
         child: ShadTheme(
           data: themeData,
           child: ZfaThemeScope(
@@ -153,7 +159,7 @@ Future<void> _pumpWorkspace(
     controller: _RecordingController(),
     store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
     textDirection: textDirection,
-    mediaQuery: MediaQueryData(
+    mediaQuery: MediaQueryData.fromView(tester.view).copyWith(
       textScaler: TextScaler.linear(textScale),
       platformBrightness: brightness,
       disableAnimations: disableAnimations,

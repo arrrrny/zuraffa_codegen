@@ -6,10 +6,10 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 
-extension SyncReportEmitters on SyncFactory {
+extension SyncReportEmitters on SyncFactoryTarget {
   /// The report module: the per-entity outcome of one tick.
   ///
   /// These types never cross a wire — they are folded from a tick's in-process
@@ -110,11 +110,10 @@ extension SyncReportEmitters on SyncFactory {
               '///',
               '/// Counted per outcome: `ZfaSyncOutcome.flushed` reports the',
               '/// merged batch\'s keys, and a `ZfaSyncOutcome.conflicted` tick',
-              '/// reports the keys the queue no longer holds after the tick',
-              '/// (the clean keys it still pushed before the conflict',
-              '/// surfaced). The kernel answers a mixed drain with the',
-              '/// conflict `Err` alone, so the coordinator counts retired',
-              '/// keys rather than trusting that answer.',
+              '/// reports the patches the tick still pushed before the conflict',
+              '/// surfaced (`ZfaSyncTick.pushed.length`). A',
+              '/// `ZfaSyncOutcome.deferred` tick reports `0`: the drain moved',
+              '/// nothing, so every entry is still queued.',
             ]),
         ),
         Field(

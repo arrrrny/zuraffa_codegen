@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 
+import '../support/package_root.dart';
+
 /// The real `bin/zfa.dart` entrypoint, driven as a subprocess (issue #164).
 ///
 /// The in-process tests pin the funnel's formatting; this one pins that the
@@ -22,11 +24,13 @@ void main() {
     if (scratch.existsSync()) scratch.deleteSync(recursive: true);
   });
 
-  Future<ProcessResult> runZfa(List<String> args) => Process.run(
-    Platform.resolvedExecutable,
-    [p.join('bin', 'zfa.dart'), ...args],
-    workingDirectory: Directory.current.path,
-  );
+  Future<ProcessResult> runZfa(List<String> args) {
+    final root = packageRoot();
+    return Process.run(Platform.resolvedExecutable, [
+      p.join(root.path, 'bin', 'zfa.dart'),
+      ...args,
+    ], workingDirectory: root.path);
+  }
 
   List<String> nonEmptyLines(Object? text) => const LineSplitter()
       .convert(text! as String)

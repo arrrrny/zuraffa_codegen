@@ -290,6 +290,54 @@ void main() {
     );
   });
 
+  test(
+    'a doubled domain segment in a durable-referenced single-intent path is '
+    'normalized before the codec URI and the library path (issue #2499)',
+    () async {
+      const doubledPath =
+          'lib/src/domain/domain/intents/place_order_intent.dart';
+      const correctPath = 'lib/src/domain/intents/place_order_intent.dart';
+      final fileSystem = InMemoryFileSystem()
+        ..seed('pubspec.yaml', 'name: demo_app\n');
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'PlaceOrderIntent',
+            archetype: ZorphyArchetype.intent,
+            path: doubledPath,
+            discriminator: 'kind',
+            intentName: 'place_order',
+          ),
+        ],
+      );
+      final plan = await plugin.plan(
+        GenerationContext.create(fileSystem: fileSystem),
+      );
+      // The intent library is emitted at the real single-domain path, not the
+      // doubled one the durable resolution handed the codec root.
+      final library = plan.operations.singleWhere(
+        (operation) => operation.path == correctPath,
+      );
+      expect(library.content, contains(r'abstract class $PlaceOrderIntent'));
+      // The codec imports the intent at the corrected single-domain path, and
+      // never at the doubled path that does not exist.
+      final codec = plan.operations.singleWhere(
+        (operation) =>
+            operation.path ==
+            'lib/src/data/reaction/'
+                'place_order_intent_reaction_intent_codec.dart',
+      );
+      expect(
+        codec.content,
+        contains(
+          "import 'package:demo_app/src/domain/intents/"
+          'place_order_intent.dart\'',
+        ),
+      );
+      expect(codec.content, isNot(contains('domain/domain')));
+    },
+  );
+
   test('an empty entity list plans no operations', () async {
     final plan = await EntityPlugin(entities: const []).plan(context());
     expect(plan.operations, isEmpty);
@@ -1064,6 +1112,21 @@ void main() {
         content,
         contains('package:zorphy_annotation/zorphy_annotation.dart'),
       );
+    });
+  });
+
+  group('an empty principalKey is a misuse, not a crash (issue #2164)', () {
+    test('plan throws ZfaMisuseError for principalKey: const []', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Broken',
+            principalKey: const [],
+            fields: const [PatternField(name: 'id', type: 'String')],
+          ),
+        ],
+      );
+      await expectLater(plugin.plan(context()), throwsA(isA<ZfaMisuseError>()));
     });
   });
 }

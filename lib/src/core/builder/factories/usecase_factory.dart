@@ -81,6 +81,12 @@ abstract final class UseCaseFactory {
         fixHint: 'declare one template per use case',
       );
     }
+    if ((streaming != null || storeFreshness != null) && phases.isNotEmpty) {
+      throw ZfaMisuseError(
+        'phases cannot be combined with the streaming/storeFreshness templates',
+        fixHint: 'drop the phases, or declare one template',
+      );
+    }
     if (bodyExtension) {
       final owned = [
         if (phases.isNotEmpty) 'phases',
@@ -364,75 +370,14 @@ abstract final class UseCaseFactory {
     ].join('\n');
   }
 
-  /// The wired ephemeral body: call each declared phase's port method in
-  /// order and unwrap its [Result] into the archetype's plain return
-  /// (zuraffa_codegen#574, #1249).
-  ///
-  /// This is the throwing shape the sync archetype needs (`ZfaSyncUseCase.call`
-  /// answers `O`, not a `Result`). The async archetype goes through
-  /// [UseCaseResultBoundary.resultBoundary] instead (zuraffa_codegen#1338).
-  ///
-  /// The phase call is addressed like the durable one, with `ctx` standing in
-  /// for the phase runtime: a `*Repository` phase is context-last, every other
-  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. Unlike the
-  /// durable runtime's `idempotencyKey(...)`, the ephemeral `requestId` is
-  /// correlation-only: it is the trace id shared by every call in one trace,
-  /// so a port must not treat it as a per-call idempotency key
-  /// (zuraffa_codegen#576). Phase `arguments` are evaluated in the ephemeral
-  /// scope: `stepInput` is `intent` in the first phase and the previous
-  /// phase's unwrapped output afterwards, and `ctx` is available. Every
-  /// injected dependency no phase calls is touched, so the emitted file has
-  /// no `unused_field` warning. Each phase's method must return a
-  /// `Result<Output, AppFailure>`; a failure is rethrown as its typed
-  /// [AppFailure], which the archetype's `call` converts back to an `Err`.
+  /// The wired ephemeral body: the throwing chain shared with the `Result`
+  /// boundary in [UseCaseResultBoundary.ephemeralThrowingBody]
+  /// (zuraffa_codegen#2303); see there for the full contract.
   static String _wiredBody(
     UseCaseKind kind,
     List<String> dependencies,
     List<DurablePhase> phases,
-  ) {
-    if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
-      throw ZfaMisuseError(
-        'an ephemeral use case wires phases only for kind "use" or "sync"',
-        fixHint: 'drop the phases, or declare kind "use" or "sync"',
-      );
-    }
-    final injected = UseCaseResultBoundary.wiredInjected(dependencies, phases);
-    final called = {for (final phase in phases) phase.serviceField};
-    final body = <String>[];
-    for (var index = 0; index < phases.length; index++) {
-      final phase = phases[index];
-      final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
-      // The first phase consumes the intent; every later phase consumes the
-      // previous phase's unwrapped value.
-      final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
-      final leading = [
-        for (final argument in resolved.arguments)
-          argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
-      ];
-      final tail = UseCaseResultBoundary.ephemeralTail(resolved.call, phase);
-      final call =
-          '${phase.serviceField}.${phase.executeMethod}('
-          '${[...leading, ...tail].join(', ')})';
-      final awaited = kind == UseCaseKind.use ? 'await ' : '';
-      body.add('  final outcome$index = $awaited$call;');
-      final fold =
-          'outcome$index.fold((value) => value, (failure) => throw failure)';
-      if (index == phases.length - 1) {
-        body.add('  return $fold;');
-      } else {
-        body.add('  final step$index = $fold;');
-      }
-    }
-    // Touch every dependency no phase calls: an unread private field is an
-    // `unused_field` warning, and `dart analyze --fatal-infos` fails on it
-    // (zuraffa_codegen#576). Same shape as `_stubBody`.
-    final untouched = [
-      for (final dependency in dependencies)
-        if (!called.contains(dependencyFieldName(dependency)))
-          '  final _ = ${dependencyFieldName(dependency)};',
-    ];
-    return [...untouched, ...body].join('\n');
-  }
+  ) => UseCaseResultBoundary.ephemeralThrowingBody(kind, dependencies, phases);
 
   /// The pooled-stream body (zuraffa_codegen#1167).
   ///

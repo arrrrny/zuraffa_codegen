@@ -1,6 +1,6 @@
 part of 'persistence_file_wal_rows_emitters.dart';
 
-extension PersistenceFileWalRowsSegments on PersistenceFactory {
+extension PersistenceFileWalRowsSegments on PersistenceFactoryTarget {
   List<Method> fileWalRowsSegmentMethods() => [
     Method(
       (m) => m
@@ -67,7 +67,7 @@ extension PersistenceFileWalRowsSegments on PersistenceFactory {
           '    corruptOffset = offset;\n'
           '    return true;\n'
           '  }\n'
-          '  if (_canonicalJson(record[\'key\']) != slot) return false;\n'
+          '  if (_canonicalKeySlot(record[\'key\']) != slot) return false;\n'
           '  live = row is Map;\n'
           '  return true;\n'
           '});\n'

@@ -33,6 +33,10 @@ final class PresentationMatrixTestEmitter {
             Directive.import('dart:io'),
             if (spec.goldens) Directive.import('dart:ui', as: 'ui'),
             Directive.import('package:flutter/widgets.dart'),
+            // The emitted golden test reads the root layer as OffsetLayer,
+            // which lives in rendering.dart, not widgets.dart (#2157).
+            if (spec.goldens)
+              Directive.import('package:flutter/rendering.dart'),
             Directive.import('package:flutter_test/flutter_test.dart'),
             Directive.import(
               'package:zorphy_annotation/zorphy_annotation.dart',

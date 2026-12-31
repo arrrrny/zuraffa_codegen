@@ -40,7 +40,7 @@ final class FederatedWorkspaceEmitter {
     ...workspaceFiles(),
     ...FederatedAppEmitter(spec: spec).files(),
     ...FederatedPlatformInterfaceEmitter(spec: spec).files(),
-    for (final platform in spec.platforms)
+    for (final platform in spec.dedupedPlatforms)
       ...FederatedPlatformEmitter(spec: spec, platform: platform).files(),
   ];
 
@@ -70,7 +70,7 @@ final class FederatedWorkspaceEmitter {
     'pubspec.yaml',
     _yaml([
       'name: ${spec.packageName}_workspace',
-      'description: ${spec.resolvedDescription}',
+      'description: ${_quoted(spec.resolvedDescription)}',
       'publish_to: none',
       'version: ${spec.version}',
       'environment:',
@@ -79,9 +79,9 @@ final class FederatedWorkspaceEmitter {
       for (final directory in spec.memberDirectories) '  - $directory',
       'dev_dependencies:',
       '  hooksman: ^3.3.0',
-      '  zuraffa_mutation_test: ^2.0.1',
+      '  zuraffa_mutation_test: $mutationTestConstraint',
       '  sip_cli: ^0.20.0',
-      '  zuraffa_ci: ^1.5.1',
+      '  zuraffa_ci: $zuraffaCiConstraint',
       '  zuraffa_mutation_gate: $zuraffaMutationGateConstraint',
     ]),
   );
@@ -94,8 +94,8 @@ final class FederatedWorkspaceEmitter {
       'format: dart format .',
       'analyze: dart analyze --fatal-infos',
       'test:',
-      '  (command): dart test -j 2 packages',
-      '  workspace: dart test -j 2 packages',
+      '  (command): ${spec.flutter ? 'flutter test' : 'dart test -j 2 packages'}',
+      '  workspace: ${spec.flutter ? 'flutter test' : 'dart test -j 2 packages'}',
       'verify: zfa plugin verify',
       'manifest: dart run zuraffa_ci:zci manifest-check --profile ecosystem-dart',
       'coverage: dart run zuraffa_ci:zci coverage',
@@ -155,7 +155,7 @@ final class FederatedWorkspaceEmitter {
                 'return PrePushHook(tasks: [\n'
                 '  ShellTask.always(\n'
                 "    name: 'Full workspace suite',\n"
-                "    commands: (_) => ['dart test -j 2 packages'],\n"
+                "    commands: (_) => ['${spec.flutter ? 'flutter test' : 'dart test -j 2 packages'}'],\n"
                 '  ),\n'
                 ']);',
               ),
@@ -189,7 +189,7 @@ final class FederatedWorkspaceEmitter {
           '${spec.packageName}_platform.dart</file>',
       '  </files>',
       '  <commands>',
-      '    <command group="test">dart test -j 2 packages</command>',
+      '    <command group="test">${spec.flutter ? 'flutter test' : 'dart test -j 2 packages/${spec.interfacePackage}'}</command>',
       '  </commands>',
       '</mutations>',
     ]),
@@ -288,4 +288,11 @@ golden.writeAsStringSync('${expected.join('\n')}\n');
 
   /// YAML lines with a trailing newline.
   static String _yaml(List<String> lines) => '${lines.join('\n')}\n';
+
+  /// A YAML double-quoted scalar, escaping `\` and `"` so any description
+  /// survives a round-trip through a YAML parser (issue #2159).
+  static String _quoted(String value) {
+    final escaped = value.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    return '"$escaped"';
+  }
 }

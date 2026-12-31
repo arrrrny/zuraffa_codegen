@@ -2,11 +2,14 @@
 /// implementation of a capability service for each requested driver.
 library;
 
+import 'package:code_builder/code_builder.dart';
+
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/service_factory.dart';
 import '../../core/builder/patterns/service_patterns.dart';
 import '../../core/builder/shared/emitter_imports.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
@@ -69,16 +72,11 @@ class ProviderPlugin extends ZuraffaCodegenPlugin {
         FileOperation.create(
           path: _path(spec),
           content: useImports
-              ? emitEmitterClass(
-                  ServiceFactory.provider(
-                    spec.driver,
-                    spec.capability,
-                    spec.methods,
-                  ),
-                  _referencedTypesFor(spec),
-                  imports,
-                  usesAsync: spec.methods.any(
-                    (method) => method.kind == ServiceReturnKind.stream,
+              ? CodeBuilderFactory.emit(
+                  _providerLibraryWithResolvedImports(
+                    spec,
+                    imports,
+                    context.lockedCoreVersion,
                   ),
                   coreVersion: context.lockedCoreVersion,
                 )
@@ -92,6 +90,32 @@ class ProviderPlugin extends ZuraffaCodegenPlugin {
         ),
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// Builds a provider library with resolved imports merged in.
+  Library _providerLibraryWithResolvedImports(
+    ProviderSpec spec,
+    Map<String, String> imports,
+    String? coreVersion,
+  ) {
+    final factory = ServiceFactory.provider(
+      spec.driver,
+      spec.capability,
+      spec.methods,
+    );
+    final directives = <Directive>[
+      Directive.import(SpecUrls.zuraffaCore),
+      if (spec.methods.any((m) => m.kind == ServiceReturnKind.stream))
+        Directive.import('dart:async'),
+      for (final name in _referencedTypesFor(spec))
+        Directive.import(imports[name]!),
+    ];
+    return Library(
+      (b) => b
+        ..comments.addAll(factory.comments)
+        ..directives.addAll(directives)
+        ..body.addAll(factory.body),
+    );
   }
 
   /// The lib-relative directory the providers emit to.

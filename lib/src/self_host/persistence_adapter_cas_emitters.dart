@@ -1,6 +1,6 @@
 part of 'persistence_adapter_emitters.dart';
 
-extension PersistenceAdapterCasEmitters on PersistenceFactory {
+extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
   /// The `compareAndSet` arm of [emitAdapter] — the kernel's atomic
   /// conditional write (`ZfaStoreAdapter.compareAndSet`, zuraffa_core#374).
   ///
@@ -51,154 +51,10 @@ extension PersistenceAdapterCasEmitters on PersistenceFactory {
             ..type = refer('T Function(T? current)'),
         ),
       ])
-      ..body = Code(
-        mechanism == PersistenceMechanism.inMemory
-            ? _inMemoryCasBody
-            : _persistentCasBody,
-      ),
+      ..body = mechanism == PersistenceMechanism.inMemory
+          ? EmissionPatterns.casInMemoryBody()
+          : EmissionPatterns.casPersistentBody(),
   );
-
-  /// The `compareAndSet` body of the in-memory adapter: one synchronous
-  /// section, and a pre-image restore that cannot race because nothing can
-  /// interleave with it.
-  static const String _inMemoryCasBody =
-      'final T? current;\n'
-      'final String keyDigest;\n'
-      'try {\n'
-      '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-      '  current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.unsupported',\n"
-      '    ),\n'
-      '  );\n'
-      '}\n'
-      'final T replacement;\n'
-      'try {\n'
-      '  if (!predicate(current)) {\n'
-      '    return Result<T?, AppFailure>.ok(null);\n'
-      '  }\n'
-      '  replacement = next(current);\n'
-      '  if (keyDigest !=\n'
-      '      zfaPrincipalKeyDigest(\n'
-      '        _descriptor,\n'
-      '        _descriptor.zfaPrincipalKeyOf(replacement),\n'
-      '      )) {\n'
-      '    return Result<T?, AppFailure>.err(\n'
-      '      AppFailure.storage(\n'
-      '        message: '
-      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
-      "        code: 'store.cas.key',\n"
-      '      ),\n'
-      '    );\n'
-      '  }\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.invalid',\n"
-      '    ),\n'
-      '  );\n'
-      '}\n'
-      'try {\n'
-      '  _store.upsert<T>(_descriptor, replacement);\n'
-      '  _notify();\n'
-      '  return Result<T?, AppFailure>.ok(replacement);\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  // Restore the pre-image: RAM must never hold a change the write\n'
-      '  // refused. Nothing can interleave here, so the pre-image is exact.\n'
-      '  if (current == null) {\n'
-      '    _store.delete<T>(_descriptor, key);\n'
-      '  } else {\n'
-      '    _store.upsert<T>(_descriptor, current);\n'
-      '  }\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.failed',\n"
-      '    ),\n'
-      '  );\n'
-      '}';
-
-  /// The `compareAndSet` body of a mechanism-backed adapter: the whole
-  /// read-check-write runs as one chained mutation, and the durable write is
-  /// ordered before the publish so a refused write has nothing to restore.
-  static const String _persistentCasBody =
-      'try {\n'
-      '  return await _serialized(key, () async {\n'
-      '    final T? current;\n'
-      '    final String keyDigest;\n'
-      '    try {\n'
-      '      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-      '      current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.unsupported',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    final T replacement;\n'
-      '    try {\n'
-      '      if (!predicate(current)) {\n'
-      '        return Result<T?, AppFailure>.ok(null);\n'
-      '      }\n'
-      '      replacement = next(current);\n'
-      '      if (keyDigest !=\n'
-      '          zfaPrincipalKeyDigest(\n'
-      '            _descriptor,\n'
-      '            _descriptor.zfaPrincipalKeyOf(replacement),\n'
-      '          )) {\n'
-      '        return Result<T?, AppFailure>.err(\n'
-      '          AppFailure.storage(\n'
-      '            message: '
-      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
-      "            code: 'store.cas.key',\n"
-      '          ),\n'
-      '        );\n'
-      '      }\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.invalid',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    try {\n'
-      '      // Durable first: a refused write leaves the mirror untouched,\n'
-      '      // so there is no pre-image to restore over a newer value.\n'
-      '      await _persist(replacement);\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.failed',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    _store.upsert<T>(_descriptor, replacement);\n'
-      '    _notify();\n'
-      '    return Result<T?, AppFailure>.ok(replacement);\n'
-      '  });\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.failed',\n"
-      '    ),\n'
-      '  );\n'
-      '}';
 
   /// The reconciliation a mechanism-backed `patch` runs when the store did
   /// not publish the row the durable write committed.
@@ -232,7 +88,10 @@ extension PersistenceAdapterCasEmitters on PersistenceFactory {
         'try {\n'
         '  await _rows.erase(\n'
         '    _descriptor.typeName,\n'
-        '    _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    zfaPrincipalKeyDigest(\n'
+        '      _descriptor,\n'
+        '      _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    ),\n'
         '  );\n'
         '  final T? mirror = _store.read<T>(_descriptor, key);\n'
         '  if (mirror != null) await _persist(mirror);\n'

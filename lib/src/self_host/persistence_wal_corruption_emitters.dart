@@ -3,9 +3,9 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 
-extension PersistenceWalCorruptionEmitters on PersistenceFactory {
+extension PersistenceWalCorruptionEmitters on PersistenceFactoryTarget {
   /// The typed failure a corrupt segment line raises (issue #418): a torn
   /// tail is reported, never silently skipped.
   Class walCorruption() => Class(

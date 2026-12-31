@@ -170,8 +170,11 @@ class GraphqlOperationEmitter {
     }
 
     void walk(GraphQLType type, GraphqlSelectionSet selection) {
-      for (final field in _flattenFields(type, selection, fragments)) {
-        if (field.responseKey == '__typename') continue;
+      for (final entry in _flattenFields(type, selection, fragments)) {
+        final field = entry.node;
+        // `__typename` is an introspection scalar, never a named generated
+        // type; aliased or not it contributes no import (#2193).
+        if (field.name == '__typename') continue;
         final inner = _fieldOf(type, field.name).type.innerType;
         final nested = field.selection;
         if (nested == null) {
@@ -237,20 +240,43 @@ class GraphqlOperationEmitter {
       GraphqlSelectionSet selection,
       String className,
     ) {
-      final fields = _flattenFields(type, selection, fragments);
       final getters = <_Getter>[];
       final nested = <(String, GraphQLType, GraphqlSelectionSet)>[];
-      for (final field in fields) {
+      for (final entry in _flattenFields(type, selection, fragments)) {
+        final field = entry.node;
+        final conditional = entry.conditional;
         // `__typename` is not a schema field of the typed class: a getter
         // named `__typename` makes zorphy derive a private `_$__typename`
         // named parameter, which no constructor can declare. The wire map
-        // keeps it for the union discriminator, which reads it directly.
-        if (field.responseKey == '__typename') continue;
+        // keeps it for the union discriminator, which reads it directly. An
+        // unaliased `__typename` is skipped; an aliased one (`kind:
+        // __typename`) is a real `String` in the response and is synthesized
+        // as a non-null getter (#2193).
+        if (field.name == '__typename') {
+          if (field.responseKey == '__typename') continue;
+          getters.add(
+            _Getter(
+              TypeMapper.fieldName(field.responseKey),
+              // #2193: an aliased __typename behind a conditional selection
+              // may be absent for a non-matching runtime type, so it is
+              // nullable there; unconditional stays non-null.
+              conditional ? 'String?' : 'String',
+              wireName: TypeMapper.wireName(field.responseKey),
+            ),
+          );
+          continue;
+        }
         final declared = _fieldOf(type, field.name);
         final fieldType = declared.type;
+        // A conditional selection may be omitted by the server, so unwrap a
+        // non-null schema type to a nullable getter (#2193).
+        final effectiveType = (conditional && fieldType is GraphQLNonNullType)
+            ? fieldType.ofType
+            : fieldType;
         final selectionSet = field.selection;
-        final inner = fieldType.innerType;
+        final inner = effectiveType.innerType;
         final dartName = TypeMapper.fieldName(field.responseKey);
+        final wireName = TypeMapper.wireName(field.responseKey);
         if (selectionSet == null) {
           if (inner is GraphQLObjectType ||
               inner is GraphQLInterfaceType ||
@@ -261,11 +287,7 @@ class GraphqlOperationEmitter {
             );
           }
           getters.add(
-            _Getter(
-              dartName,
-              _dartType(fieldType),
-              wireName: TypeMapper.wireName(field.responseKey),
-            ),
+            _Getter(dartName, _dartType(effectiveType), wireName: wireName),
           );
           continue;
         }
@@ -276,8 +298,8 @@ class GraphqlOperationEmitter {
           getters.add(
             _Getter(
               dartName,
-              _wrap(fieldType, TypeMapper.className(inner.name)),
-              wireName: TypeMapper.wireName(field.responseKey),
+              _wrap(effectiveType, TypeMapper.className(inner.name)),
+              wireName: wireName,
             ),
           );
           continue;
@@ -288,8 +310,8 @@ class GraphqlOperationEmitter {
           getters.add(
             _Getter(
               dartName,
-              _wrap(fieldType, nestedName),
-              wireName: TypeMapper.wireName(field.responseKey),
+              _wrap(effectiveType, nestedName),
+              wireName: wireName,
             ),
           );
           nested.add((nestedName, inner, selectionSet));
@@ -311,38 +333,104 @@ class GraphqlOperationEmitter {
   }
 
   /// Flattens fragment spreads and inline fragments into the field list that
-  /// applies to [type], merged by response key.
+  /// applies to [type], merged by response key, each tagged with whether its
+  /// selection is conditional.
+  ///
+  /// A field is conditional when it carries an `@include`/`@skip` directive or
+  /// was collected inside a fragment/inline fragment on a *narrower* type than
+  /// [type] (an interface/union possible type, or a subtype), because the
+  /// server may omit it — such a field must emit a nullable getter even when
+  /// the schema declares it non-null (#2193).
   ///
   /// [activeFragments] tracks the spreads currently being expanded so a cycle
   /// (A spreads B, B spreads A) fails with a [FormatException] instead of
   /// recursing until [StackOverflowError].
-  static List<GraphqlFieldNode> _flattenFields(
+  static List<_FlattenedField> _flattenFields(
     GraphQLType type,
     GraphqlSelectionSet selection,
     Map<String, GraphqlFragmentNode> fragments, {
     Set<String>? activeFragments,
   }) {
     final active = activeFragments ?? <String>{};
-    final byKey = <String, GraphqlFieldNode>{};
-    void collect(GraphqlSelectionSet set) {
+    final byKey = <String, _FlattenedField>{};
+    void collect(GraphqlSelectionSet set, {required bool conditional}) {
       for (final node in set.selections) {
         switch (node) {
           case GraphqlFieldNode():
+            final fieldConditional =
+                conditional || _hasConditionalDirective(node);
             final prior = byKey[node.responseKey];
             if (prior == null) {
-              byKey[node.responseKey] = node;
-            } else if (prior.selection != null && node.selection != null) {
-              // GraphQL merges duplicate response keys: `{ p { id } p { name } }`
-              // selects both fields of `p`, not only the first selection set.
-              byKey[node.responseKey] = GraphqlFieldNode(
-                name: prior.name,
-                alias: prior.alias,
-                arguments: prior.arguments,
-                directives: prior.directives,
-                selection: GraphqlSelectionSet([
-                  ...prior.selection!.selections,
-                  ...node.selection!.selections,
-                ]),
+              byKey[node.responseKey] = _FlattenedField(node, fieldConditional);
+            } else {
+              final bothHaveSub =
+                  prior.node.selection != null && node.selection != null;
+              GraphqlFieldNode merged;
+              if (bothHaveSub && prior.conditional != fieldConditional) {
+                // Mixed conditional: the merged field is unconditional (AND is
+                // false) but the conditional occurrence's sub-fields may be
+                // omitted by the server, so they must be tagged nullable
+                // (#2193 finding 1). Rebuild the merged sub-selection with the
+                // conditional occurrence's plain fields carrying the directive,
+                // in the original prior-then-node order; the field itself takes
+                // the unconditional occurrence's directives.
+                final condField = prior.conditional ? prior.node : node;
+                final condDirective = _conditionalDirective(
+                  condField.directives,
+                );
+                GraphqlSelectionSet tagCond(GraphqlSelectionSet sel) =>
+                    GraphqlSelectionSet([
+                      for (final s in sel.selections)
+                        s is GraphqlFieldNode
+                            ? GraphqlFieldNode(
+                                name: s.name,
+                                alias: s.alias,
+                                arguments: s.arguments,
+                                directives: _withDirective(
+                                  s.directives,
+                                  condDirective,
+                                ),
+                                selection: s.selection,
+                              )
+                            : s,
+                    ]);
+                final mergedPrior = prior.conditional
+                    ? tagCond(prior.node.selection!)
+                    : prior.node.selection!;
+                final mergedNodeSel = fieldConditional
+                    ? tagCond(node.selection!)
+                    : node.selection!;
+                merged = GraphqlFieldNode(
+                  name: prior.node.name,
+                  alias: prior.node.alias,
+                  arguments: prior.node.arguments,
+                  directives: prior.conditional
+                      ? node.directives
+                      : prior.node.directives,
+                  selection: GraphqlSelectionSet([
+                    ...mergedPrior.selections,
+                    ...mergedNodeSel.selections,
+                  ]),
+                );
+              } else if (bothHaveSub) {
+                merged = GraphqlFieldNode(
+                  name: prior.node.name,
+                  alias: prior.node.alias,
+                  arguments: prior.node.arguments,
+                  directives: prior.node.directives,
+                  selection: GraphqlSelectionSet([
+                    ...prior.node.selection!.selections,
+                    ...node.selection!.selections,
+                  ]),
+                );
+              } else {
+                merged = prior.node;
+              }
+              // An unconditional occurrence guarantees presence, so the merged
+              // field is unconditional unless every occurrence was conditional.
+              byKey[node.responseKey] = _FlattenedField(
+                merged,
+                prior.conditional && fieldConditional,
               );
             }
           case GraphqlFragmentSpreadNode():
@@ -357,19 +445,71 @@ class GraphqlOperationEmitter {
             }
             if (_appliesTo(type, fragment.onType)) {
               active.add(node.name);
-              collect(fragment.selection);
+              collect(
+                fragment.selection,
+                conditional:
+                    conditional || _isNarrowerSelection(type, fragment.onType),
+              );
               active.remove(node.name);
             }
           case GraphqlInlineFragmentNode():
             if (node.onType.isEmpty || _appliesTo(type, node.onType)) {
-              collect(node.selection);
+              collect(
+                node.selection,
+                conditional:
+                    conditional ||
+                    (node.onType.isNotEmpty &&
+                        _isNarrowerSelection(type, node.onType)),
+              );
             }
         }
       }
     }
 
-    collect(selection);
+    collect(selection, conditional: false);
     return byKey.values.toList();
+  }
+
+  /// Whether [node] carries an `@include` or `@skip` directive, which lets the
+  /// server omit the field from the response.
+  static bool _hasConditionalDirective(GraphqlFieldNode node) =>
+      node.directives.any(_isConditionalDirective);
+
+  static bool _isConditionalDirective(String directive) {
+    final open = directive.indexOf('(');
+    final name = open < 0
+        ? directive.substring(1)
+        : directive.substring(1, open);
+    return name == 'include' || name == 'skip';
+  }
+
+  /// The first `@include`/`@skip` directive in [directives], or null when the
+  /// node carries none — e.g. a field made conditional by a narrower fragment
+  /// rather than by a directive.
+  static String? _conditionalDirective(List<String> directives) {
+    for (final d in directives) {
+      if (_isConditionalDirective(d)) return d;
+    }
+    return null;
+  }
+
+  /// [directives] with [directive] appended, or [directives] unchanged when it
+  /// is null — tags a merged duplicate field's conditional sub-fields (#2193).
+  static List<String> _withDirective(
+    List<String> directives,
+    String? directive,
+  ) => directive == null ? directives : [...directives, directive];
+
+  /// Whether a selection on [onType] is conditional relative to a selection
+  /// over [type]: it is guaranteed only when [type] is exactly [onType] or a
+  /// concrete type implementing [onType]; otherwise the runtime value may be a
+  /// different possible type and the fields are absent (#2193).
+  static bool _isNarrowerSelection(GraphQLType type, String onType) {
+    if (type.name == onType) return false;
+    if (type is GraphQLObjectType && type.interfaces.contains(onType)) {
+      return false;
+    }
+    return true;
   }
 
   /// Whether a fragment conditioned on [onType] contributes fields to a
@@ -464,6 +604,16 @@ class GraphqlOperationEmitter {
     }
     return result;
   }
+}
+
+/// One flattened field with whether its selection is conditional (the server
+/// may omit it), so the emitter can unwrap a non-null schema type to a
+/// nullable getter (#2193).
+class _FlattenedField {
+  const _FlattenedField(this.node, this.conditional);
+
+  final GraphqlFieldNode node;
+  final bool conditional;
 }
 
 /// One emitted DTO getter: its Dart name, Dart type and, when the Dart name

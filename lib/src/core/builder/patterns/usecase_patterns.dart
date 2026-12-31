@@ -8,11 +8,12 @@
 /// the kernel base's `call`, so the emitter never hand-rolls the guard.
 library;
 
+import 'package:analyzer/dart/analysis/features.dart';
+import 'package:analyzer/dart/analysis/utilities.dart' as analysis;
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:code_builder/code_builder.dart';
 
-import '../../ast/file_parser.dart';
 import '../../errors/zfa_misuse_error.dart';
 import '../code_builder_factory.dart';
 import '../shared/spec_library.dart';
@@ -57,7 +58,9 @@ abstract final class UseCasePatterns {
     UseCaseKind kind, {
     Map<String, String> typeImports = const <String, String>{},
   }) {
-    final output = refer(outputType, typeImports[outputType]);
+    // Parsed, not referenced raw: a composite or nullable token (`List<Product>`,
+    // `String?`) allocates each inner named type's import (zuraffa_codegen#2211).
+    final output = typeReference(outputType, typeImports);
     return switch (kind) {
       UseCaseKind.watch => ZfaReferences.stream(output),
       UseCaseKind.sync => output,
@@ -87,8 +90,8 @@ abstract final class UseCasePatterns {
         ..symbol = symbol
         ..url = SpecUrls.zuraffaCore
         ..types.addAll([
-          refer(intentType, typeImports[intentType]),
-          refer(outputType, typeImports[outputType]),
+          typeReference(intentType, typeImports),
+          typeReference(outputType, typeImports),
         ]),
     );
   }
@@ -108,7 +111,7 @@ abstract final class UseCasePatterns {
         Parameter(
           (b) => b
             ..name = 'intent'
-            ..type = refer(intentType, typeImports[intentType]),
+            ..type = typeReference(intentType, typeImports),
         ),
         Parameter(
           (b) => b
@@ -141,8 +144,25 @@ abstract final class UseCasePatterns {
         fixHint: 'write a type, e.g. "Cart" or "void Function(Event event)"',
       );
     }
-    final unit = FileParser.parseString('typedef _T = $normalized;');
-    final aliases = unit.declarations.whereType<GenericTypeAlias>().toList();
+    final parsed = analysis.parseString(
+      content: 'typedef _T = $normalized;',
+      featureSet: FeatureSet.latestLanguageVersion(),
+      throwIfDiagnostics: false,
+    );
+    if (parsed.errors.isNotEmpty) {
+      // Fail closed: a recovery AST would silently yield a wrong reference
+      // (zuraffa_codegen#2166 — e.g. `Foo Bar` parsed as a bogus type).
+      throw ZfaMisuseError(
+        '"$source" is not a Dart type the analyzer accepts: '
+        '${parsed.errors.first.message}',
+        fixHint:
+            'write a type, e.g. "Cart", "Future<Result<T, E>>" or '
+            '"void Function(Event event)"',
+      );
+    }
+    final aliases = parsed.unit.declarations
+        .whereType<GenericTypeAlias>()
+        .toList();
     final annotation = aliases.isEmpty ? null : aliases.first.type;
     if (annotation == null) {
       throw ZfaMisuseError(
@@ -163,33 +183,67 @@ abstract final class UseCasePatterns {
   /// names stay in the set and the resolver skips them.
   static Set<String> namedTypesIn(String source) {
     final found = <String>{};
-    void walk(Reference reference) {
+    void walk(Reference reference, Set<String> typeParameters) {
       switch (reference) {
         case TypeReference():
           final symbol = reference.symbol;
+          // A type parameter is not an import to resolve; skip it.
+          if (typeParameters.contains(symbol)) break;
           if (!_structuralTypeNames.contains(symbol)) {
-            found.add(symbol);
+            if (symbol.contains('.')) {
+              // A prefixed type (`pkg.Foo`): the prefix resolves through the
+              // consumer's own imports, so the simple name is the importable
+              // one. (Dart type names cannot contain a dot otherwise, so a
+              // dotted symbol always means a prefix.)
+              final dot = symbol.lastIndexOf('.');
+              found.add(symbol.substring(dot + 1));
+            } else {
+              found.add(symbol);
+            }
           }
           for (final argument in reference.types) {
-            walk(argument);
+            walk(argument, typeParameters);
           }
+          break;
         case FunctionType():
+          // The function's own type parameters are not imports; their bounds
+          // name real types and must be collected.
+          final own = <String>{
+            for (final typeParameter in reference.types)
+              if (typeParameter is TypeReference) typeParameter.symbol,
+          };
+          final scope = {...typeParameters, ...own};
           final returns = reference.returnType;
-          if (returns != null) walk(returns);
+          if (returns != null) walk(returns, scope);
           for (final parameter in [
             ...reference.requiredParameters,
             ...reference.optionalParameters,
             ...reference.namedRequiredParameters.values,
             ...reference.namedParameters.values,
           ]) {
-            walk(parameter);
+            walk(parameter, scope);
           }
+          for (final typeParameter in reference.types) {
+            if (typeParameter is TypeReference) {
+              final bound = typeParameter.bound;
+              if (bound != null) walk(bound, scope);
+            }
+          }
+          break;
+        case RecordType():
+          for (final field in reference.positionalFieldTypes) {
+            walk(field, typeParameters);
+          }
+          for (final field in reference.namedFieldTypes.values) {
+            walk(field, typeParameters);
+          }
+          break;
         default:
           break;
       }
     }
 
-    walk(typeReference(source, const <String, String>{}));
+    walk(typeReference(source, const <String, String>{}), const <String>{});
     return found;
   }
 
@@ -212,12 +266,16 @@ abstract final class UseCasePatterns {
     switch (annotation) {
       case NamedType():
         final name = annotation.name.lexeme;
+        final prefix = annotation.importPrefix?.name.lexeme;
         final arguments =
             annotation.typeArguments?.arguments ?? const <TypeAnnotation>[];
         return TypeReference(
           (b) => b
-            ..symbol = name
-            ..url = typeImports[name]
+            // A prefixed type is emitted as written (`pkg.Foo`) and carries no
+            // extra import: the consumer's own prefix import resolves it, and
+            // adding a plain import here would go unused.
+            ..symbol = prefix == null ? name : '$prefix.$name'
+            ..url = prefix == null ? typeImports[name] : null
             ..isNullable = annotation.question != null
             ..types.addAll(
               arguments.map((argument) => _referenceOf(argument, typeImports)),
@@ -225,48 +283,74 @@ abstract final class UseCasePatterns {
         );
       case GenericFunctionType():
         final returns = annotation.returnType;
+        final objectRef = TypeReference(
+          (b) => b
+            ..symbol = 'Object'
+            ..isNullable = true,
+        );
+        // An untyped parameter keeps its slot as `Object?` instead of being
+        // dropped, which would silently change the function arity.
+        Reference ref(FormalParameter parameter) => parameter.type == null
+            ? objectRef
+            : _referenceOf(parameter.type!, typeImports);
         return FunctionType(
           (b) => b
             ..returnType = returns == null
                 ? null
                 : _referenceOf(returns, typeImports)
             ..isNullable = annotation.question != null
+            ..types.addAll([
+              for (final typeParameter
+                  in annotation.typeParameters?.typeParameters ??
+                      const <TypeParameter>[])
+                TypeReference(
+                  (b) => b
+                    ..symbol = typeParameter.name.lexeme
+                    ..bound = typeParameter.bound == null
+                        ? null
+                        : _referenceOf(typeParameter.bound!, typeImports),
+                ),
+            ])
             ..requiredParameters.addAll([
               for (final parameter in annotation.parameters.parameters)
-                if (parameter.type != null &&
-                    !parameter.isNamed &&
-                    !parameter.isOptionalPositional)
-                  _referenceOf(parameter.type!, typeImports),
+                if (!parameter.isNamed && !parameter.isOptionalPositional)
+                  ref(parameter),
             ])
             ..optionalParameters.addAll([
               for (final parameter in annotation.parameters.parameters)
-                if (parameter.type != null && parameter.isOptionalPositional)
-                  _referenceOf(parameter.type!, typeImports),
+                if (parameter.isOptionalPositional) ref(parameter),
             ])
             ..namedRequiredParameters.addAll({
               for (final parameter in annotation.parameters.parameters)
-                if (parameter.type != null && parameter.isRequiredNamed)
-                  parameter.name!.lexeme: _referenceOf(
-                    parameter.type!,
-                    typeImports,
-                  ),
+                if (parameter.isRequiredNamed)
+                  parameter.name!.lexeme: ref(parameter),
             })
             ..namedParameters.addAll({
               for (final parameter in annotation.parameters.parameters)
-                if (parameter.type != null &&
-                    parameter.isNamed &&
-                    !parameter.isRequiredNamed)
-                  parameter.name!.lexeme: _referenceOf(
-                    parameter.type!,
-                    typeImports,
-                  ),
+                if (parameter.isNamed && !parameter.isRequiredNamed)
+                  parameter.name!.lexeme: ref(parameter),
             }),
         );
-      default:
-        throw ZfaMisuseError(
-          '"$annotation" is not a supported Dart type',
-          fixHint: 'use a named, generic or function type',
+      case RecordTypeAnnotation():
+        return RecordType(
+          (b) => b
+            ..positionalFieldTypes.addAll([
+              for (final field in annotation.positionalFields)
+                _referenceOf(field.type, typeImports),
+            ])
+            ..namedFieldTypes.addAll({
+              for (final field
+                  in annotation.namedFields?.fields ??
+                      const <RecordTypeAnnotationNamedField>[])
+                field.name.lexeme: _referenceOf(field.type, typeImports),
+            })
+            ..isNullable = annotation.question != null,
         );
+      // TypeAnnotation is sealed with exactly these three cases (named,
+      // generic function, record), so the switch is exhaustive and the
+      // compiler enforces that every annotation shape is handled — a new
+      // analyzer subtype fails compilation here rather than silently
+      // falling through (zuraffa_codegen#2166).
     }
   }
 }

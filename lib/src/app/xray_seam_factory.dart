@@ -32,9 +32,11 @@
 /// Each part is a `part of` the root and declares no imports, so the emitted
 /// public API is identical to the single-file seam the split replaces.
 ///
-///  * `lib/src/xray/xray_test_client.dart` — `XrayTestClient`, the typed E2E
+///  * `test/xray/xray_test_client.dart` — `XrayTestClient`, the typed E2E
 ///    harness both a headless `dart test` and a live Flutter VM-service
-///    attachment drive through one transport interface.
+///    attachment drive through one transport interface. It is test-only: the
+///    client and its VM-service dependency live in the consumer's `test/` and
+///    `dev_dependencies`, never in production `lib/` (issue #2221).
 ///  * `test/xray/zfa_xray_test.dart` — the Day-1 E2E suite: it installs the
 ///    seam over an in-memory store and a fake navigation port, asserts every
 ///    probe's answer, and pins the release guard (every registration lives
@@ -78,7 +80,7 @@ final class XraySeamFactory {
 
   /// The emitted E2E test client both a headless run and a live VM-service
   /// attachment drive.
-  static const String testClientPath = 'lib/src/xray/xray_test_client.dart';
+  static const String testClientPath = 'test/xray/xray_test_client.dart';
 
   /// The emitted Day-1 E2E suite.
   static const String testPath = 'test/xray/zfa_xray_test.dart';
@@ -202,6 +204,7 @@ final class XraySeamFactory {
       _streamStateClass(),
       _stateClass(),
       _stateField(),
+      _pendingUiHookField(),
       _extensionsRegisteredField(),
     ],
     seamPartPaths[2]: [

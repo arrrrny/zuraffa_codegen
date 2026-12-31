@@ -100,7 +100,11 @@ class ZfaMcpServer {
            [
              ArchCapability(registry: registry),
              CodeCapability(),
-             TestCapability(),
+             // The proof/mutation capability must walk the directory the server
+             // was built with (so `-C` reaches it), not the process cwd.
+             TestCapability(
+               repoRoot: (workingDirectory ?? Directory.current).path,
+             ),
              XrayCapability(bridge: xray),
            ] {
     for (final capability in _capabilities) {

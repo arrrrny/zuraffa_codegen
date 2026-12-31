@@ -1,6 +1,6 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-extension PersistenceAdapterReconcileEmitters on PersistenceFactory {
+extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   /// Reconciles the mirror to the durable rows for every bucket in [typeNames],
   /// not only this adapter's own entity type: a batch that spans entity types
   /// must revert every bucket it committed, or the sibling buckets stay
@@ -176,10 +176,10 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactory {
         '    }\n'
         '  }\n'
         '  for (final key in currentKeys) {\n'
-        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, key);\n'
+        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key));\n'
         '  }\n'
         '  for (final keyed in byKey.entries) {\n'
-        '    await _rows.put(typeName, keyed.key, keyed.value);\n'
+        '    await _rows.put(typeName, zfaPrincipalKeyDigest(descriptor, keyed.key), keyed.value);\n'
         '  }\n'
         '}',
       ),

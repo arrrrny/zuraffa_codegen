@@ -55,6 +55,21 @@ String _manifest({
     '</commands>\n'
     '</mutations>\n';
 
+/// The same manifest plus one judged element outside `<files>`/`<commands>` —
+/// the shape the canonical digest covers (package, engine, directory, include,
+/// exclude) and the plain fixture above never emits.
+String _manifestWithPackage({String package = 'zuraffa_codegen'}) =>
+    '<mutations version="1.2">\n'
+    '<files>\n'
+    '<file>lib/src/aaa.dart</file>\n'
+    '<file>lib/src/mmm.dart</file>\n'
+    '</files>\n'
+    '<package>$package</package>\n'
+    '<commands>\n'
+    '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+    '</commands>\n'
+    '</mutations>\n';
+
 void main() {
   group('mutation scope delta (scripts/mutation_scope_delta.sh)', () {
     late Directory root;
@@ -156,6 +171,37 @@ void main() {
       expect(result.exitCode, 0);
       expect((result.stdout as String).trim(), 'required=true');
       expect(result.stderr as String, contains('different file set'));
+    });
+
+    test('a manifest deleted in the diff requires the sweep', () {
+      // The old script read the worktree manifest's content and answered
+      // "unchanged" for a manifest the diff removed — exactly the PR that
+      // dropped the sweep's scope (review finding on #1530).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      _git(root, ['rm', '-q', 'mutation-scope.xml']);
+      _git(root, ['commit', '-q', '-m', 'manifest removed']);
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('was added or removed'));
+    });
+
+    test('a manifest that gains a judged package element requires the sweep', () {
+      // The canonical digest judges the elements outside `<files>`/`<commands>`
+      // too (package, engine, directory, include, exclude) — the fixture above
+      // only ever emits the two classic blocks, so this input was untested.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'mutation-scope.xml': _manifestWithPackage(),
+      }, 'manifest gains a package');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('different scope or command'));
     });
 
     test(
