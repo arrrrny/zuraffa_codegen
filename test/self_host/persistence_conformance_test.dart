@@ -430,6 +430,39 @@ final class SqliteRows implements PersistentStoreRows {
   void dispose() => _db.dispose();
 }
 
+/// A descriptor whose principal key is a [DateTime] derived from the id, so
+/// the adapter is exercised with a key kind `jsonEncode` cannot represent at
+/// the rows boundary (issue #2186).
+class DateTimeKeyDescriptor extends WidgetDescriptor {
+  Object keyFor(Widget entity) =>
+      DateTime.utc(2026, 1, 1).add(Duration(microseconds: entity.id.hashCode));
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => {'id': keyFor(entity)};
+}
+
+/// The enum the [EnumKeyDescriptor] uses as a principal key.
+enum StatusKind { active, archived }
+
+/// A descriptor whose principal key is an [Enum] derived from the id.
+class EnumKeyDescriptor extends WidgetDescriptor {
+  Object keyFor(Widget entity) =>
+      entity.id.codeUnitAt(0).isEven ? StatusKind.active : StatusKind.archived;
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => {'id': keyFor(entity)};
+}
+
+/// A descriptor whose principal key is a composite [Map] derived from the id;
+/// erasing with the same entries in a different insertion order must still
+/// erase the row (issue #2186).
+class MapKeyDescriptor extends WidgetDescriptor {
+  Object keyFor(Widget entity) => {'a': entity.id.length, 'b': entity.id};
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => {'id': keyFor(entity)};
+}
+
 /// A second entity type, so a batch can span buckets: the #2279 regression
 /// needs a batch whose flush fails on a type the adapter is NOT parameterized
 /// by, which is what the single-type reconcile could never revert.
@@ -1248,6 +1281,82 @@ void main() {
       reason: 'the chained delete runs last, after the swap',
     );
   });
+
+  group('typed principal keys survive a reload and erase cleanly (issue #2186)', () {
+    Future<void> assertTypedKeyRoundTrips(
+      ZorphyEntityDescriptor<Widget> descriptor,
+      Object Function(Widget entity) keyFor, {
+      bool reorderMap = false,
+    }) async {
+      final dir = Directory.systemTemp.createTempSync('zfa_typed_key_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      ZfaStore store() => ZfaStore(
+            registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+          );
+      FileWalStoreDataSource<Widget> open() => FileWalStoreDataSource<Widget>(
+            store(),
+            descriptor,
+            rows: FileWalRows(directoryPath: dir.path),
+          );
+      final entity = widgetEntity(7);
+      final writer = open();
+      addTearDown(writer.dispose);
+      expect(
+        await writer.upsert(entity),
+        isNot(isA<Err<Widget, AppFailure>>()),
+        reason: 'upsert under a ${descriptor.runtimeType} principal key '
+            'must succeed',
+      );
+      final Object key = keyFor(entity);
+      final Object eraseKey = reorderMap && key is Map<String, Object?>
+          ? Map<String, Object?>.fromEntries(key.entries.toList().reversed)
+          : key;
+      final cold = open();
+      addTearDown(cold.dispose);
+      await cold.load();
+      expect(
+        (await cold.read(key)).valueOrNull?.name,
+        entity.name,
+        reason: 'the row must survive a reload before the erase',
+      );
+      await writer.delete(eraseKey);
+      final cold2 = open();
+      addTearDown(cold2.dispose);
+      await cold2.load();
+      expect(
+        (await cold2.read(eraseKey)).valueOrNull,
+        isNull,
+        reason: 'the typed key must erase cleanly — the row is gone after a '
+            'reload — including a reordered composite Map',
+      );
+    }
+
+    test('a DateTime principal key persists, reloads, and erases', () async {
+      final descriptor = DateTimeKeyDescriptor();
+      await assertTypedKeyRoundTrips(
+        descriptor,
+        (entity) => descriptor.keyFor(entity),
+      );
+    });
+
+    test('an Enum principal key persists, reloads, and erases', () async {
+      final descriptor = EnumKeyDescriptor();
+      await assertTypedKeyRoundTrips(
+        descriptor,
+        (entity) => descriptor.keyFor(entity),
+      );
+    });
+
+    test('a reordered composite Map principal key erases the same row',
+        () async {
+      final descriptor = MapKeyDescriptor();
+      await assertTypedKeyRoundTrips(
+        descriptor,
+        (entity) => descriptor.keyFor(entity),
+        reorderMap: true,
+      );
+    });
+  });
 }
 
 /// An adapter that answers `Ok` from `upsert` without writing anything: the
@@ -1399,11 +1508,13 @@ final class BlockingRows implements PersistentStoreRows {
       _inner.erase(collection, key);
 }
 
-/// A [PersistentStoreRows] that fails every write whose key string is
+/// A [PersistentStoreRows] that fails every write whose ROW is the entity
 /// [badKey], to exercise the adapter's flush-failure path (#1912): the batch
 /// dirties the mirror with the entity before [_flush] persists it, so a
 /// failing put leaves the mirror ahead of the durable rows and the reconcile
-/// must pull the un-flushed entity back out.
+/// must pull the un-flushed entity back out. Matched on the row (not the rows
+/// key) because the adapter persists under the principal-key digest, not the
+/// raw key.
 final class KeyFailingRows implements PersistentStoreRows {
   KeyFailingRows(this._inner, this.badKey);
 
@@ -1421,7 +1532,7 @@ final class KeyFailingRows implements PersistentStoreRows {
     Object key,
     Map<String, Object?> row,
   ) async {
-    if (key.toString() == badKey) {
+    if (row['id'] == badKey) {
       failedPuts++;
       throw StateError('injected flush failure for $badKey');
     }

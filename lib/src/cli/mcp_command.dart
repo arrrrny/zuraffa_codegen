@@ -44,7 +44,12 @@ CliCommand mcpCommand({
     final xray = dartUri == null
         ? null
         : XrayVmBridge(connection: openConnection(dartUri: dartUri));
-    await serve(input: input, output: output, xray: xray);
+    await serve(
+      input: input,
+      output: output,
+      xray: xray,
+      workingDirectory: context.cwd == null ? null : Directory(context.cwd!),
+    );
     return 0;
   },
 );

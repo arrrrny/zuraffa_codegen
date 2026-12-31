@@ -28,8 +28,14 @@ ProofReceipt proofReceiptFromJson(
   Map<String, Object?> json,
   String receiptPath,
 ) {
+  final rawArtifact = json['artifact'] as String? ?? '';
   return ProofReceipt.fromTrusted(
-    artifact: json['artifact'] as String? ?? '',
+    // An absent artifact stays empty; a present one folds to POSIX so the
+    // proof chain pairs it with the normalized generated-artifact keys
+    // (zuraffa_codegen#2293).
+    artifact: rawArtifact.isEmpty
+        ? ''
+        : ReceiptWriter.normalizeArtifact(rawArtifact),
     sha256: json['sha256'] as String? ?? '',
     version: json['version'] as String?,
     receiptPath: receiptPath,

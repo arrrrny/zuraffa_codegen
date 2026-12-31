@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/core/transaction/pre_commit_pipeline.dart';
 import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
+import 'package:zuraffa_codegen/src/proof/receipt_verifier.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// Gates 1–4 of the pre-commit pipeline (zuraffa_codegen#126): a generation
 /// batch is validated before a byte reaches the tree. These pin the fail-closed
@@ -200,7 +204,7 @@ void main() {
         plan: PlanBatch(
           pluginLabel: 'entity',
           operations: [
-            PlannedFile(path: 'lib/a.dart', content: 'void a() {}\n'),
+            PlannedFile(path: 'lib/a.zfa.dart', content: 'void a() {}\n'),
           ],
         ),
         fileSystem: fs,
@@ -210,7 +214,8 @@ void main() {
       final receipt = fs.files[outcome.receiptPath!];
       expect(receipt, isNotNull);
       expect(receipt, contains('sha256'));
-      expect(receipt, contains('lib/a.dart'));
+      expect(receipt, contains('lib/a.zfa.dart'));
+      expect(receipt, contains('"version"'));
     });
 
     test(
@@ -334,25 +339,153 @@ void main() {
       );
     });
   });
+
+  group('Gate 4 — rollback of creates and receipt schema (zuraffa_codegen#2073)', () {
+    test('a newly created file is deleted when a later write fails', () async {
+      final fs = _MemoryFileSystem()
+        ..files['lib/a.dart'] = 'original a\n'
+        ..failWriteOn = 'lib/c.dart';
+      final before = Map.of(fs.files);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/a.dart', content: 'void a() {}\n'),
+            PlannedFile(path: 'lib/b.dart', content: 'void b() {}\n'),
+            PlannedFile(path: 'lib/c.dart', content: 'void c() {}\n'),
+          ],
+        ),
+        fileSystem: fs,
+      );
+      expect(outcome.success, isFalse);
+      expect(outcome.gate, 'commit');
+      expect(
+        fs.files.containsKey('lib/b.dart'),
+        isFalse,
+        reason:
+            'a newly created file must be deleted on rollback, not left behind',
+      );
+      expect(
+        fs.files,
+        before,
+        reason: 'the tree is restored to its prior state',
+      );
+    });
+
+    test(
+      'a receipt write failure rolls back the artifacts and earlier receipts',
+      () async {
+        final fs = _MemoryFileSystem();
+        final pipeline = PreCommitPipeline(
+          archetypeValidator: _AcceptingArchetypeValidator(),
+        );
+        fs.failWritePrefix = '.zfa/receipts/';
+        final outcome = await pipeline.run(
+          plan: PlanBatch(
+            pluginLabel: 'entity',
+            operations: [
+              PlannedFile(path: 'lib/a.zfa.dart', content: 'void a() {}\n'),
+              PlannedFile(path: 'lib/b.zfa.dart', content: 'void b() {}\n'),
+            ],
+          ),
+          fileSystem: fs,
+        );
+        expect(outcome.success, isFalse);
+        expect(outcome.gate, 'commit');
+        expect(
+          fs.files,
+          isEmpty,
+          reason: 'artifacts and every earlier receipt roll back',
+        );
+      },
+    );
+
+    test('emitted receipts match ReceiptWriter.plan byte-for-byte (version + '
+        'normalized path)', () async {
+      final root = Directory.systemTemp.createTempSync(
+        'zfa_pipeline_receipt_schema_',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      final fs = _DiskFileSystem(root);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final content = 'void a() {}\n';
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [PlannedFile(path: 'lib/a.zfa.dart', content: content)],
+        ),
+        fileSystem: fs,
+      );
+      expect(outcome.success, isTrue);
+
+      // ReceiptWriter.plan over the committed artifact, on the committed tree.
+      final repoFs = FileSystem.create(root: root.path);
+      final committed = await repoFs.read('lib/a.zfa.dart');
+      final expected = await ReceiptWriter.plan(repoFs, [
+        FileOperation.create(path: 'lib/a.zfa.dart', content: committed),
+      ]);
+      expect(expected, hasLength(1));
+      final expectedPath = expected.single.path;
+      final expectedBody = expected.single.content;
+
+      final onDisk = File(p.join(root.path, expectedPath)).readAsStringSync();
+      expect(
+        onDisk,
+        expectedBody,
+        reason: 'receipt bytes equal ReceiptWriter.plan output',
+      );
+      final receipt = jsonDecode(onDisk) as Map<String, Object?>;
+      expect(
+        receipt['version'],
+        packageVersion,
+        reason: 'receipt carries packageVersion',
+      );
+      expect(
+        receipt['artifact'],
+        'lib/a.zfa.dart',
+        reason: 'receipt names the normalized artifact path',
+      );
+      expect(
+        receipt['sha256'],
+        sha256.convert(utf8.encode(committed)).toString(),
+      );
+    });
+  });
 }
 
 /// A minimal in-memory [PipelineFileSystem] for the gate tests.
 class _MemoryFileSystem implements PipelineFileSystem {
   final Map<String, String> files = {};
 
-  /// When set, [write] throws for this path, simulating a mid-batch I/O error.
+  /// When set, [write] throws for this exact path, simulating a mid-batch I/O
+  /// error.
   String? failWriteOn;
+
+  /// When set, [write] throws for any path with this prefix — used to fail a
+  /// receipt write by directory (zuraffa_codegen#2073).
+  String? failWritePrefix;
 
   @override
   Future<String?> read(String path) async => files[path];
 
   @override
   Future<void> write(String path, String content) async {
-    if (path == failWriteOn) {
+    if (path == failWriteOn ||
+        (failWritePrefix != null && path.startsWith(failWritePrefix!))) {
       throw StateError('simulated write failure for $path');
     }
     files[path] = content;
   }
+
+  @override
+  Future<void> delete(String path) async => files.remove(path);
 }
 
 /// A real-disk [PipelineFileSystem], so a committed batch can be handed to the
@@ -375,6 +508,12 @@ class _DiskFileSystem implements PipelineFileSystem {
     final file = _file(path);
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(content);
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    final file = _file(path);
+    if (file.existsSync()) file.deleteSync();
   }
 }
 
