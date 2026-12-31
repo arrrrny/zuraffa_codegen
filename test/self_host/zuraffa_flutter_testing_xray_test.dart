@@ -160,17 +160,20 @@ void main() {
   });
 
   test('the dispatch error context carries the X-Ray pointer message '
-      '(mutation-survivor #2482: the builtin.function.arg4 mutant rewrote it '
-      'as ErrorDescription(), leaving the message stranded outside the '
-      'constructor and dropping it from the reported error)', () {
+      '(kills the arg4_0 stranded-message variant; arg4_1 / #2482 is a '
+      'whitespace-only re-indent of the closing parens — equivalent for the '
+      'formatted driver, not killable by this formatted assertion; #2482 '
+      'stays open)', () {
     final driver =
         emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
     // Collapse whitespace so the assertion does not depend on formatter layout.
     final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
     // The message must sit INSIDE the context ErrorDescription(...) — the
-    // arg4 mutant empties it (`ErrorDescription(),` then a stray string), so
-    // this fails while the mutant is in place and passes on the correct
-    // emitter (issue #2482, builtin.function.arg4_1).
+    // arg4_0 mutant empties it (`ErrorDescription(),` then a stray string), so
+    // this fails while arg4_0 is in place and passes on the correct
+    // emitter. (arg4_1 / #2482 is a whitespace-only re-indentation of the
+    // closing parens — equivalent for the formatted driver, not killable by
+    // this assertion; see the PR and #2482.)
     expect(
       flat,
       contains(
@@ -179,7 +182,7 @@ void main() {
       ),
       reason:
           'the X-Ray dispatch error lost its ErrorDescription message '
-          '(#2482 builtin.function.arg4_1 mutant)',
+          '(arg4_0 stranded-message mutant; arg4_1/#2482 is whitespace-equivalent)',
     );
   });
 
