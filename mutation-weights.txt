@@ -126,6 +126,7 @@ lib/src/make/plugin_from_step.dart 0
 lib/src/make/port_spec_resolver.dart 88
 lib/src/make/type_import_resolution.dart 1
 lib/src/make/type_library_resolver.dart 54
+lib/src/make/type_library_resolver_part.dart 57
 lib/src/migration/legacy_symbol_migration.dart 24
 lib/src/mutation/mutation_gate.dart 8
 lib/src/plugins/agent_tools/agent_tool_command_emitters.dart 1
@@ -1078,6 +1079,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/make/type_library_resolver.dart 427 1
 # mutant-line lib/src/make/type_library_resolver.dart 429 4
 # mutant-line lib/src/make/type_library_resolver.dart 449 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 14 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 33 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 37 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 40 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 65 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 88 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 90 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 96 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 104 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 105 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 106 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 107 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 108 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 122 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 137 7
+# mutant-line lib/src/make/type_library_resolver_part.dart 173 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 192 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 221 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 231 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 232 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 244 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 259 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 260 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 264 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 291 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 293 4
+# mutant-line lib/src/make/type_library_resolver_part.dart 305 2
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 139 1
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 140 2
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 141 3
@@ -2813,6 +2841,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/make/type_library_resolver.dart 427 427
 # mutant-span lib/src/make/type_library_resolver.dart 429 429
 # mutant-span lib/src/make/type_library_resolver.dart 449 450
+# mutant-span lib/src/make/type_library_resolver_part.dart 14 14
+# mutant-span lib/src/make/type_library_resolver_part.dart 33 33
+# mutant-span lib/src/make/type_library_resolver_part.dart 37 38
+# mutant-span lib/src/make/type_library_resolver_part.dart 40 41
+# mutant-span lib/src/make/type_library_resolver_part.dart 65 65
+# mutant-span lib/src/make/type_library_resolver_part.dart 88 88
+# mutant-span lib/src/make/type_library_resolver_part.dart 90 90
+# mutant-span lib/src/make/type_library_resolver_part.dart 96 97
+# mutant-span lib/src/make/type_library_resolver_part.dart 104 105
+# mutant-span lib/src/make/type_library_resolver_part.dart 105 106
+# mutant-span lib/src/make/type_library_resolver_part.dart 106 107
+# mutant-span lib/src/make/type_library_resolver_part.dart 107 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 108 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 122 122
+# mutant-span lib/src/make/type_library_resolver_part.dart 137 137
+# mutant-span lib/src/make/type_library_resolver_part.dart 173 175
+# mutant-span lib/src/make/type_library_resolver_part.dart 192 192
+# mutant-span lib/src/make/type_library_resolver_part.dart 221 221
+# mutant-span lib/src/make/type_library_resolver_part.dart 231 231
+# mutant-span lib/src/make/type_library_resolver_part.dart 232 235
+# mutant-span lib/src/make/type_library_resolver_part.dart 244 245
+# mutant-span lib/src/make/type_library_resolver_part.dart 259 259
+# mutant-span lib/src/make/type_library_resolver_part.dart 260 260
+# mutant-span lib/src/make/type_library_resolver_part.dart 264 264
+# mutant-span lib/src/make/type_library_resolver_part.dart 291 291
+# mutant-span lib/src/make/type_library_resolver_part.dart 293 293
+# mutant-span lib/src/make/type_library_resolver_part.dart 305 306
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 139 139
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 140 141
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 141 142
