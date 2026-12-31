@@ -270,7 +270,7 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
     if (value is List) {
       return literalConstList([for (final item in value) _literalJson(item)]);
     }
-    if (value is String) return literalString(value);
+    if (value is String) return SpecLibrary.dartStringLiteral(value);
     if (value is bool) return literalBool(value);
     if (value is num) return literal(value);
     return literalNull;
