@@ -116,6 +116,43 @@ void main() {
     });
   });
 
+  group('PresenterPlugin — Layer-1 import (issue #2162)', () {
+    test(
+      'imports zuraffa_core, never the Layer-3 umbrella, when it has intents',
+      () {
+        final source = PresenterPlugin().emitPresenter(feature);
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+        );
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa/zuraffa.dart';")),
+        );
+      },
+    );
+
+    test(
+      'omits the core import when there are no intents (no unused import)',
+      () {
+        const bare = VpcFeature(entity: 'Empty', feature: 'empty');
+        final source = PresenterPlugin().emitPresenter(bare);
+        // With no forwarders the presenter names no Layer-1 symbol, so both the
+        // core import and the umbrella would be unused (issue #2162).
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa_core/zuraffa_core.dart';")),
+        );
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa/zuraffa.dart';")),
+        );
+        expect(source, contains('class EmptyPresenter'));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
+  });
+
   group('VpcFactory — presenter shell', () {
     test('builds the presenter class with its controller field', () {
       final spec = VpcFactory().presenterClass(

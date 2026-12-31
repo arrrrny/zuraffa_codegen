@@ -46,6 +46,11 @@ void main() {
     test('the reaction and compute suites retain their behavior markers', () {
       expect(emit('ZfaReactionListener'), contains('uses an updated context'));
       expect(
+        emit('ZfaReactionListener'),
+        contains('re-delivers the current intent when the bus changes'),
+        reason: 'issue #187: the re-subscribe regression test is emitted',
+      );
+      expect(
         emit('ZfaComputeBuilder'),
         contains('does not rerun identical work'),
       );
