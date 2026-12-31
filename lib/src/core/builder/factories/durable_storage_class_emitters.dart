@@ -26,7 +26,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
             ..._journalMethods(backend),
-            ..._outboxMethods(),
+            ..._outboxMethods(backend),
             ..._engineMethods(backend),
           ]);
       });
