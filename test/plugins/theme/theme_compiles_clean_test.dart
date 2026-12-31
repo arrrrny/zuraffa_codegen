@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
 import 'dart:convert';
@@ -13,15 +15,15 @@ import 'package:zuraffa_codegen/src/plugins/theme/theme_plugin.dart';
 /// The per-plugin suite asserts substrings and `parseString(...).errors.isEmpty`
 /// — syntax, never semantics — so an emitted service that references an
 /// undeclared member or a mistyped getter would still pass green. This gate
-/// writes the emitted `zfa_theme_spec.dart` + `theme_service.dart` into a real
-/// package and runs `dart analyze` over them.
+/// writes every planned emission (`theme/zfa_theme_spec.dart`,
+/// `domain/services/theme_service.dart`, `data/providers/theme_providers.dart`)
+/// into a real package at its real paths and runs `dart analyze` over them.
 ///
-/// The service imports its colocated spec relatively and references the concrete
-/// `ZfaThemeSpec` that zorphy generates from the `$ZfaThemeSpec` root, so the
-/// fixture appends a minimal concrete stub to the spec file — the one symbol the
-/// generator expects a sibling generator to provide.
+/// The spec imports its colocated part; the fixture appends a minimal concrete
+/// stub to the spec file — the one symbol the generator expects a sibling
+/// generator (zorphy) to provide.
 void main() {
-  test('theme spec and service emit compilable Dart', () {
+  test('theme spec, service and providers emit compilable Dart', () async {
     final zuraffaRoot = _zuraffaPackageRoot();
     if (zuraffaRoot == null) {
       markTestSkipped(
@@ -36,7 +38,6 @@ void main() {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
     });
 
-    final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
     File('${temp.path}/pubspec.yaml').writeAsStringSync(
       'name: zcg_theme_compiles\n'
       'environment:\n'
@@ -47,14 +48,19 @@ void main() {
     );
 
     final plugin = ThemePlugin(spec: _spec);
-    File('${lib.path}/zfa_theme_spec.dart')
-        .writeAsStringSync(plugin.emitThemeSpec());
+    final generation = GenerationContext.create(
+      fileSystem: InMemoryFileSystem(),
+    );
+    final plan = await plugin.plan(generation);
+    for (final op in plan.operations) {
+      final file = File('${temp.path}/${op.path}');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(op.content!);
+    }
     // The emitted spec declares `part 'zfa_theme_spec.zorphy.dart';`; the
-    // fixture supplies the part zorphy would generate.
-    File('${lib.path}/zfa_theme_spec.zorphy.dart')
+    // fixture supplies the part zorphy would generate, beside the library.
+    File('${temp.path}/lib/src/theme/zfa_theme_spec.zorphy.dart')
         .writeAsStringSync(_concreteStub);
-    File('${lib.path}/theme_service.dart')
-        .writeAsStringSync(plugin.emitThemeService());
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(

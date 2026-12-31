@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../support/file_matchers.dart';
+import '../support/package_versions.dart';
 
 /// `example/pubspec.lock` must record the version this package is at.
 ///
@@ -48,18 +49,13 @@ void main() {
   }
 
   test('example/pubspec.lock records this package version', () {
-    final String versionLine = RegExp(
-      r'^version:\s*(\S+)$',
-      multiLine: true,
-    ).firstMatch(read('pubspec.yaml'))!.group(1)!;
-
     final String lock = read('example/pubspec.lock');
     expect(
       lockVersion(lock, 'zuraffa_codegen'),
-      versionLine,
+      packageVersion,
       reason:
-          'example/pubspec.lock pins zuraffa_codegen at a different version than '
-          'pubspec.yaml ($versionLine). CI runs '
+          'example/pubspec.lock pins zuraffa_codegen at a different version '
+          'than pubspec.yaml ($packageVersion). CI runs '
           '`cd example && dart pub get --enforce-lockfile`, which cannot rewrite '
           'it, so the job dies with "Unable to satisfy `pubspec.yaml` using '
           '`pubspec.lock`" before it formats, analyzes or tests anything. '

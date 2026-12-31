@@ -23,6 +23,18 @@ void main() {
       expect(source, contains('dispose'));
     });
 
+    // Issue #2102: the version gate must defer a setState that lands while the
+    // tree is building, like ZfaSignalBuilder and ControlledWidget do.
+    test(
+      'the version gate defers setState out of the build phase (issue #2102)',
+      () {
+        final source = emit('ZfaAppVersionGate');
+        expect(source, contains('SchedulerPhase.persistentCallbacks'));
+        expect(source, contains('addPostFrameCallback'));
+        expect(source, contains('_rebuild();'));
+      },
+    );
+
     test('the flight recorder trigger records Flutter errors', () {
       final source = emit('ZfaFlightRecorderTrigger');
       expect(source, contains('ZfaFlightRecorder'));

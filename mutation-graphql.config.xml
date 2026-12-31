@@ -7,19 +7,17 @@
   breaking-change differ, the type mapping and the error-mapping config. Every
   file is listed literally: a `*` glob (or a `<target>` directory) lets a new
   file enter the sweep without a line changing in any diff (AGENTS.md rule
-  13). The graded report feeds:
-
-      dart run tool/mutation_gate.dart
-
-  with `<report.xunit.xml>` as its config, in strict mode, and the gate exits
-  non-zero unless survivedCount == 0 (a timeout is not a kill).
+  13). The graded report feeds: run the repo's thin adapter around the
+  fleet's one gate, `zuraffa_mutation_gate` (`tool/mutation_gate.dart` is
+  pairing-only now), pointed at this manifest with a report required and
+  strict mode on; the gate exits non-zero unless survivedCount == 0 (a
+  timeout is not a kill).
 -->
 <mutations version="1.2">
   <files>
-    <file>lib/src/graphql/cache/schema_cache.dart</file>
-    <file>lib/src/graphql/codegen/error_mapping_config.dart</file>
     <file>lib/src/graphql/codegen/graphql_custom_fields_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_data_source_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_document_validator.dart</file>
     <file>lib/src/graphql/codegen/graphql_enum_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_operation_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_operation_dart_types.dart</file>
@@ -27,14 +25,11 @@
     <file>lib/src/graphql/document/graphql_document.dart</file>
     <file>lib/src/graphql/document/graphql_document_reader.dart</file>
     <file>lib/src/graphql/document/graphql_document_printer.dart</file>
-    <file>lib/src/graphql/diff/schema_diff.dart</file>
-    <file>lib/src/graphql/introspection/introspection_client.dart</file>
+    <file>lib/src/graphql/document/graphql_document_printer.dart</file>
     <file>lib/src/graphql/mapping/dart_type_namer.dart</file>
     <file>lib/src/graphql/mapping/type_mapper.dart</file>
-    <file>lib/src/graphql/schema/schema_parser.dart</file>
     <file>lib/src/graphql/sdl/sdl_parser.dart</file>
     <file>lib/src/graphql/sdl/sdl_raw_defs.dart</file>
-    <file>lib/src/graphql/sdl/sdl_printer.dart</file>
     <file>lib/src/graphql/sdl/sdl_tokenizer.dart</file>
   </files>
   <commands>

@@ -4,6 +4,8 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/package_versions.dart';
+
 /// Gate for the `zuraffa` facade lock (issue #408).
 ///
 /// `zuraffa`, `zuraffa_core` and this generator publish on one lockstep
@@ -103,13 +105,17 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-// Empty: no hold is sanctioned. The .70 facade hold was dropped once zuraffa
-// .72 published and the facade lock moved onto the kernel's .72 line.
+// Empty: no hold is sanctioned; the earlier facade hold was dropped once
+// the facade caught up to the kernel line.
 const _heldFacadeVersions = <String, String>{};
 
-final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
+final _devLinePattern = RegExp(
+  '^${RegExp.escape(packageVersionLine)}'
+  r'-dev\.(\d+)$',
+);
 
-/// The `N` of an `8.0.0-dev.N` version, asserting the version is on the line.
+/// The `N` of a `<package line>.dev.N` version, asserting the version is on
+/// the line this package publishes on (AGENTS.md version policy).
 int _devLine(String version) {
   final match = _devLinePattern.firstMatch(version);
   expect(

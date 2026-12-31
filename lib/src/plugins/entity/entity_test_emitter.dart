@@ -28,6 +28,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/builder/patterns/common_patterns.dart';
+import '../../core/builder/shared/spec_library.dart';
 import 'intent_test_emitter.dart';
 
 /// One domain entity the paired test pins.
@@ -158,7 +159,7 @@ class EntityTestEmitter {
       if (required != null) _corruptWireTest(entity, required),
     ];
     return _ref('group')
-        .call([literalString(entity.name), _closure(tests)])
+        .call([SpecLibrary.dartStringLiteral(entity.name), _closure(tests)])
         .statement;
   }
 
@@ -177,17 +178,17 @@ class EntityTestEmitter {
       if (keys.length == 1)
         _expect(
           fields.property('single').property('name'),
-          literalString(keys.single),
+          SpecLibrary.dartStringLiteral(keys.single),
         )
       else ...[
         _expect(fields.property('length'), literalNum(keys.length)),
         _expect(
           fields.property('first').property('name'),
-          literalString(keys.first),
+          SpecLibrary.dartStringLiteral(keys.first),
         ),
         _expect(
           fields.property('last').property('name'),
-          literalString(keys.last),
+          SpecLibrary.dartStringLiteral(keys.last),
         ),
       ],
       if (keys.length == 1)
@@ -210,7 +211,7 @@ class EntityTestEmitter {
       _expect(
         _invoke(descriptor, 'keyComponent', [
           baseline,
-          literalString(keys.first),
+          SpecLibrary.dartStringLiteral(keys.first),
         ]),
         baseline.property(keys.first),
       ),
@@ -270,7 +271,10 @@ class EntityTestEmitter {
       _declare('baseline', _mockSingle(name)),
       _declare('other', _mockSingle(name, seed: 1)),
       _declare('lens', refer(name).property('lenses').property(field)),
-      _expect(refer('lens').property('path'), literalString('/$field')),
+      _expect(
+        refer('lens').property('path'),
+        SpecLibrary.dartStringLiteral('/$field'),
+      ),
       _expect(
         _invoke(refer('lens'), 'get', [baseline]),
         baseline.property(field),
@@ -285,10 +289,12 @@ class EntityTestEmitter {
       ),
       _expect(
         refer('${name}Fields').property(field).property('pointer'),
-        literalString('/$field'),
+        SpecLibrary.dartStringLiteral('/$field'),
       ),
       _expect(
-        _invoke(refer(name), 'resolvePath', [literalString('/$field')]),
+        _invoke(refer(name), 'resolvePath', [
+          SpecLibrary.dartStringLiteral('/$field'),
+        ]),
         _matcher('isNotNull'),
       ),
     ]);
@@ -329,7 +335,7 @@ class EntityTestEmitter {
       ),
       _declare('wire', _invoke(_mockSingle(name), 'toWire')),
       wire
-          .index(literalString('schemaVersion'))
+          .index(SpecLibrary.dartStringLiteral('schemaVersion'))
           .assign(literalNum(version + 1))
           .statement,
       _expect(
@@ -354,7 +360,7 @@ class EntityTestEmitter {
       if (version > 1) ...[
         _declare('wire', _invoke(_mockSingle(name), 'toWire')),
         wire
-            .index(literalString('schemaVersion'))
+            .index(SpecLibrary.dartStringLiteral('schemaVersion'))
             .assign(literalNum(version - 1))
             .statement,
         _expect(
@@ -372,7 +378,9 @@ class EntityTestEmitter {
     final wire = refer('wire');
     return _test('fromWire rejects a corrupt map', [
       _declare('wire', _invoke(_mockSingle(name), 'toWire')),
-      wire.property('remove').call([literalString(field)]).statement,
+      wire.property('remove').call([
+        SpecLibrary.dartStringLiteral(field),
+      ]).statement,
       _expect(
         _invoke(refer(name), 'fromWire', [wire]).property('isOk'),
         _matcher('isFalse'),
@@ -433,7 +441,9 @@ class EntityTestEmitter {
 
   /// `test('<name>', () { <statements> });`.
   Code _test(String name, List<Code> statements) =>
-      _ref('test').call([literalString(name), _closure(statements)]).statement;
+      _ref('test')
+          .call([SpecLibrary.dartStringLiteral(name), _closure(statements)])
+          .statement;
 
   /// `refer(<name>)`, kept as one seam so every emitted symbol is built the
   /// same way.
