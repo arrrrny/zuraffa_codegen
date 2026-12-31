@@ -151,7 +151,8 @@ void main() {
       );
       expect(source, contains('final redirected = await _redirect('));
       expect(source, contains("_resolve('\$location\$query').state,"));
-      expect(source, contains('        context,'));
+      expect(source, contains('context.withoutCancellation()'));
+      expect(source, isNot(contains('        context,')));
       expect(
         source,
         contains(

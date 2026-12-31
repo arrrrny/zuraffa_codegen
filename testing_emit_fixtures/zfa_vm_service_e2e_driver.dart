@@ -261,6 +261,22 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
               'and must be revalidated before retrying',
         );
       }
+      // Issue 2112: never replay a mutating extension — a replayed
+      // store.seed/dispatch/ui.act/navigate would double-apply state. On the
+      // same isolate only the idempotent read-only extensions may replay;
+      // everything else rethrows with its outcome unknown after the error.
+      if (!const {
+        'describe',
+        'tree',
+        'query',
+        'ui.query',
+      }.contains(extension)) {
+        throw ZfaE2eUnavailable(
+          'call',
+          '$extension is not idempotent; after an RPCError on the same '
+              'isolate the command outcome is unknown and must not be replayed',
+        );
+      }
       _isolateId = discovered;
       return _client.callExtension(
         discovered,
@@ -341,20 +357,23 @@ Uri? zfaVmServiceUriFromFlutterRunOutput(String line) {
 /// The main Flutter isolate of [isolates], or `null` when there is none.
 ///
 /// The order is the app's own declarations first, the runtime's last:
-/// a `main`-named isolate, then one registering `ext.zuraffa.*`, then
+/// one registering `ext.zuraffa.*`, then a `main`-named isolate, then
 /// one registering `ext.flutter.*`, then the first isolate that is not
 /// a known service isolate. Deterministic: the input order decides ties.
 String? selectMainFlutterIsolate(Iterable<ZfaVmIsolate> isolates) {
   final list = isolates.toList(growable: false);
   if (list.isEmpty) return null;
   for (final isolate in list) {
+    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.zuraffa.'))) {
+      return isolate.id;
+    }
+  }
+  for (final isolate in list) {
     if (isolate.name == 'main') return isolate.id;
   }
-  for (final prefix in const <String>['ext.zuraffa.', 'ext.flutter.']) {
-    for (final isolate in list) {
-      if (isolate.extensionRPCs.any((name) => name.startsWith(prefix))) {
-        return isolate.id;
-      }
+  for (final isolate in list) {
+    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.flutter.'))) {
+      return isolate.id;
     }
   }
   const serviceNames = <String>{

@@ -74,7 +74,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ])
         ..body = Code(
           'return _serialized(collection, () async {\n'
-          '  if (!await _isLive(collection, jsonEncode(key))) return false;\n'
+          '  if (!await _isLive(collection, _canonicalJson(key))) return false;\n'
           '  await _append(collection, <String, Object?>{\n'
           "    'key': key,\n"
           "    'erased': true,\n"
@@ -351,12 +351,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  }\n'
           "  final row = record['row'];\n"
           '  if (row is Map) {\n'
-          "    latest[jsonEncode(record['key'])] = <String, Object?>{\n"
+          "    latest[_canonicalJson(record['key'])] = <String, Object?>{\n"
           '      for (final entry in record.entries)\n'
           "        '\${entry.key}': entry.value,\n"
           '    };\n'
           "  } else if (record['erased'] == true && !record.containsKey('row')) {\n"
-          '    latest.remove(jsonEncode(record[\'key\']));\n'
+          '    latest.remove(_canonicalJson(record[\'key\']));\n'
           '  } else {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
@@ -457,6 +457,41 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'final random = Random();\n'
           'return random.nextInt(1 << 30) * (1 << 30) +\n'
           '    random.nextInt(1 << 30);',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_canonicalJson'
+        ..static = true
+        ..returns = refer('String')
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'value'
+              ..type = refer('Object?'),
+          ),
+        )
+        ..docs.add(
+          '/// Canonical JSON: object keys are sorted lexicographically and\n'
+          '/// nested containers keep that order, so equal values always\n'
+          '/// produce equal strings; this is the slot key for unordered Maps.\n',
+        )
+        ..body = Code(
+          'if (value is Map) {\n'
+          '  final entries = value.entries.toList()\n'
+          '    ..sort((a, b) => jsonEncode(a.key).compareTo(jsonEncode(b.key)));\n'
+          '  final parts = <String>[\n'
+          '    for (final entry in entries) jsonEncode(entry.key) + ":" + _canonicalJson(entry.value),\n'
+          '  ];\n'
+          '  return "{" + parts.join(",") + "}";\n'
+          '}\n'
+          'if (value is List) {\n'
+          '  final parts = <String>[\n'
+          '    for (final element in value) _canonicalJson(element),\n'
+          '  ];\n'
+          '  return "[" + parts.join(",") + "]";\n'
+          '}\n'
+          'return jsonEncode(value);',
         ),
     ),
   ];

@@ -45,15 +45,11 @@ extension _TestingFactoryWorld on TestingFactory {
       ..modifier = FieldModifier.constant
       ..type = refer('List<String>')
       ..docs.add(
-        '/// The four storage worlds a self-host proof runs, in canonical '
+        '/// The three storage worlds a self-host proof runs, in canonical '
         'order.',
       )
-      ..assignment = literalList(<String>[
-        'InMemory',
-        'Hive',
-        'SQLite',
-        'FileWal',
-      ]).code,
+      ..assignment = literalList(<String>['InMemory', 'SQLite', 'FileWal'])
+          .code,
   );
 
   /// The `run` method: one behavior program across every world binding.
