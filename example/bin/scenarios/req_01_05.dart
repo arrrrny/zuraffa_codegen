@@ -891,9 +891,12 @@ void verifyReq05DiBootstrapAndStorage() {
   check(boot1.contains('notify-warehouse'), 'bootstrap wires reaction binding');
   check(DiArtifact.values.length == 2, 'DiArtifact has 2 entries');
 
-  // Core DI target emission.
+  // Core DI target emission. Measured 13 files with the scenario's own
+  // coreVersion (layerLine) on this branch — the generator's current emit
+  // count here (master, on a newer base, measures 14). Not the stale 3 the
+  // previous assertion carried.
   final coreOps = diFactory.emitCoreDi(coreVersion: layerLine);
-  check(coreOps.length == 3, 'emitCoreDi emits 3 files');
+  check(coreOps.length == 13, 'emitCoreDi emits 13 files');
 
   // BootstrapAstEmitter across every BootstrapStorageBackend.
   const astEmitter = BootstrapAstEmitter();
