@@ -1,0 +1,16 @@
+# Every artifact the durable_sqlite chain must have emitted; see ui/expected.txt.
+# The dda.durable step scans lib/src for the @ZfaDurableTask and emits the use
+# case beside it; the intent step emits the multi-intent library + reaction
+# codec; sqlite:Order emits the typed data source.
+lib/src/domain/entities/order/order.dart
+test/domain/entities/order/order_test.dart
+lib/src/domain/intents/place_orders.dart
+test/domain/intents/place_orders_test.dart
+lib/src/data/reaction/place_order_intent_reaction_intent_codec.dart
+test/data/reaction/place_order_intent_reaction_intent_codec_test.dart
+lib/src/di/order_module.dart
+lib/src/di/app_composition.dart
+lib/src/modules/order_module.dart
+lib/src/domain/repositories/order_repository.dart
+lib/src/data/datasources/sqlite_order_data_source.dart
+lib/src/domain/tasks/place_order_usecase.dart

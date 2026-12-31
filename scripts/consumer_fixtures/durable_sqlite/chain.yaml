@@ -1,0 +1,33 @@
+# zuraffa_codegen durable/sqlite consumer fixture (zuraffa_codegen#2082).
+#
+# The shape this fixture pins, distinct from the pure-Dart ui/agent chains:
+#   - a durable use case: a hand-written @ZfaDurableTask declaration in the
+#     fixture's minimal lib/src, emitted by the tree-scanning dda.durable step
+#     as <task>_usecase.dart beside its declaration
+#   - its input is a generated intent (ZorphyIntentBase — the durable bound)
+#     in a multi-intent file and its output the generated Order entity
+#   - sqlite persistence: a typed Sqlite<Entity>DataSource for the entity
+#   - module and DI slices over the same entity
+steps:
+  - step: entity:Order
+    spec:
+      fields:
+        id: String
+        status: String
+        amount: double
+  - repository:Order
+  - sqlite:Order
+  - step: entity:PlaceOrderIntent
+    spec:
+      archetype: intent
+      path: lib/src/domain/intents/place_orders.dart
+      fields:
+        orderId: String
+        amount: double
+      intents:
+        - name: CancelOrderIntent
+          fields:
+            orderId: String
+  - step: dda.durable
+  - module:Order
+  - di:Order

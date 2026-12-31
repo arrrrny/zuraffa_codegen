@@ -140,6 +140,19 @@ void main() {
         isFalse,
         reason: 'dda.durable takes no --spec',
       );
+
+      // The durable input must be a generated intent: ZfaDurableUseCase's I is
+      // bounded by ZorphyIntentBase, and an entity is not one.
+      final hasIntentInput = steps.any((step) {
+        final spec = _spec(step);
+        return spec?['archetype'] == 'intent';
+      });
+      expect(
+        hasIntentInput,
+        isTrue,
+        reason: 'durable_sqlite chain needs a generated intent as the durable '
+            'input (the ZfaDurableUseCase I bound is ZorphyIntentBase)',
+      );
     });
 
     test('each chain exercises the slice its consumer shape declares', () {
@@ -202,6 +215,35 @@ void main() {
       final dynamicUi = _specOf(agent, 'dynamic_ui:');
       expect(dynamicUi['directory'], isNotNull);
       expect(dynamicUi['screenId'], isNotNull);
+    });
+
+    test('the constraint reader is YAML-based and typo-free', () {
+      final source = file('scripts/verify_consumer_fixtures.sh')
+          .readAsStringSync();
+      // The ZURAUFA_CORE typo is fixed (ZURAFFA_CORE) and the fragile sed
+      // extraction replaced by a python3 YAML parse of the manifest.
+      expect(
+        source,
+        isNot(contains('ZURAUFA_CORE')),
+        reason: 'the ZURAUFA_CORE typo must be fixed',
+      );
+      expect(
+        source,
+        contains('ZURAFFA_CORE'),
+        reason: 'the core constraint is read as ZURAFFA_CORE',
+      );
+      expect(
+        source,
+        contains('python3'),
+        reason: 'constraints come from a YAML parse, not a frozen copy',
+      );
+      expect(
+        source,
+        isNot(contains('sed -n -E')),
+        reason:
+            'no fragile sed constraint extraction (sed -n -E over an '
+            'indented line also matched comments and the wrong section)',
+      );
     });
 
     test('the gate is merge- and release-blocking', () {

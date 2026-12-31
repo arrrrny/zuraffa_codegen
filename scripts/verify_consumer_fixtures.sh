@@ -14,6 +14,10 @@
 #   dart analyze --fatal-infos
 #   dart test -j 2
 #
+# The fixtures cover a zuraffa_ui-shaped and a zuraffa_agent-shaped package
+# plus the durable/sqlite shape (a @ZfaDurableTask over a generated entity and
+# a typed sqlite data source) — (zuraffa_codegen#2082).
+#
 # Any compile error, analyzer warning/info or failing test exits non-zero, so
 # the same script blocks a PR merge (ci.yaml) and a pub.dev release
 # (release.yml, before the publish dry-run).
@@ -42,9 +46,9 @@ FIXTURES=()
 
 usage() {
   sed -n 's/^# \{0,1\}//p' <<'USAGE'
-# Usage: scripts/verify_consumer_fixtures.sh [--fixture ui|agent]... [--keep]
+# Usage: scripts/verify_consumer_fixtures.sh [--fixture ui|agent|durable_sqlite]... [--keep]
 #                                           [--workspace <dir>] [--zfa <path>]
-#   --fixture <name>  run only this fixture (repeatable; default: ui agent)
+#   --fixture <name>  run only this fixture (repeatable; default: ui agent durable_sqlite)
 #   --keep            keep the temp workspace (its path is printed)
 #   --workspace <d>   use this empty directory instead of a fresh mktemp one
 #   --zfa <path>      the zfa entrypoint to drive (default: bin/zfa.dart)
@@ -85,7 +89,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "${#FIXTURES[@]}" -eq 0 ]; then
-  FIXTURES=(ui agent)
+  FIXTURES=(ui agent durable_sqlite)
 fi
 
 for fixture in "${FIXTURES[@]}"; do
@@ -107,10 +111,31 @@ fi
 # One constraint source: this checkout's own manifest. A copy of a version
 # string here would drift exactly like every gate that hardcoded one (#405).
 constraint_of() { # <pubspec> <dependency name>
-  sed -n -E "s/^  $2: (.*)$/\1/p" "$1" | head -n 1
+  # One YAML parse of the manifest via python3+PyYAML. The old sed extraction
+  # over an indented line also matched comments and the wrong section, and
+  # its typo'd variable leaked the wrong name (#2082).
+  python3 - "$1" "$2" <<'PY'
+import sys
+import yaml
+
+with open(sys.argv[1]) as fh:
+    pubspec = yaml.safe_load(fh) or {}
+name = sys.argv[2]
+sections = (
+    pubspec.get("environment") or {},
+    pubspec.get("dependencies") or {},
+    pubspec.get("dev_dependencies") or {},
+)
+for section in sections:
+    if name in section:
+        print(section[name])
+        break
+else:
+    sys.exit(f"constraint for {name!r} not found in {sys.argv[1]}")
+PY
 }
 SDK_CONSTRAINT="$(constraint_of "$ROOT/pubspec.yaml" sdk)"
-ZURAUFA_CORE="$(constraint_of "$ROOT/pubspec.yaml" zuraffa_core)"
+ZURAFFA_CORE="$(constraint_of "$ROOT/pubspec.yaml" zuraffa_core)"
 ZORPHY="$(constraint_of "$ROOT/pubspec.yaml" zorphy)"
 ZORPHY_ANNOTATION="$(constraint_of "$ROOT/pubspec.yaml" zorphy_annotation)"
 BUILD_RUNNER="$(constraint_of "$ROOT/pubspec.yaml" build_runner)"
@@ -118,7 +143,7 @@ LINTS="$(constraint_of "$ROOT/pubspec.yaml" lints)"
 TEST_PACKAGE="$(constraint_of "$ROOT/pubspec.yaml" test)"
 for pair in \
   "SDK_CONSTRAINT:$SDK_CONSTRAINT" \
-  "zuraffa_core:$ZURAUFA_CORE" \
+  "zuraffa_core:$ZURAFFA_CORE" \
   "zorphy:$ZORPHY" \
   "zorphy_annotation:$ZORPHY_ANNOTATION" \
   "build_runner:$BUILD_RUNNER" \
@@ -197,7 +222,7 @@ environment:
 dependencies:
   zuraffa:
     path: ../facade/zuraffa
-  zuraffa_core: $ZURAUFA_CORE
+  zuraffa_core: $ZURAFFA_CORE
   zorphy_annotation: $ZORPHY_ANNOTATION
 dev_dependencies:
   zorphy: $ZORPHY
