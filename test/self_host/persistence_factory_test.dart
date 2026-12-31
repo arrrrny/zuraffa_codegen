@@ -171,15 +171,53 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
+    final descriptor = _descriptor;
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
-      (input) =>
-          _store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict),
+      (input) => _decodeStrict<T>(descriptor, input),
     );
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
     );
+  }
+
+  /// Pure strict decode mirroring [ZfaStore.decode]: applies [ZorphyEntityDescriptor.migrateWire] for older schemas, wrapping a throw in [AppFailure.boundaryViolation], then decodes with [ZorphyWireMode.strict]. Static and descriptor-parameterised so the `computePool` closure captures only the descriptor (issue #2123).
+  static Result<E, AppFailure> _decodeStrict<
+    E extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<E> descriptor, Map<String, Object?> raw) {
+    final current = descriptor.schemaVersion;
+    final rawVersion = raw['schemaVersion'];
+    final fromVersion = rawVersion is int ? rawVersion : 1;
+    final migrate = descriptor.migrateWire;
+    var effective = raw;
+    if (migrate != null && fromVersion < current) {
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<E, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
+    }
+    return descriptor
+        .fromWire(effective, mode: ZorphyWireMode.strict)
+        .fold(
+          (value) => Result<E, AppFailure>.ok(value),
+          (error) => Result<E, AppFailure>.err(
+            AppFailure.boundaryViolation(
+              message: 'decode failed for ${descriptor.typeName}',
+              violations: error.violations,
+            ),
+          ),
+        );
   }
 
   @override
@@ -2044,15 +2082,53 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
+    final descriptor = _descriptor;
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
-      (input) =>
-          _store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict),
+      (input) => _decodeStrict<T>(descriptor, input),
     );
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
     );
+  }
+
+  /// Pure strict decode mirroring [ZfaStore.decode]: applies [ZorphyEntityDescriptor.migrateWire] for older schemas, wrapping a throw in [AppFailure.boundaryViolation], then decodes with [ZorphyWireMode.strict]. Static and descriptor-parameterised so the `computePool` closure captures only the descriptor (issue #2123).
+  static Result<E, AppFailure> _decodeStrict<
+    E extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<E> descriptor, Map<String, Object?> raw) {
+    final current = descriptor.schemaVersion;
+    final rawVersion = raw['schemaVersion'];
+    final fromVersion = rawVersion is int ? rawVersion : 1;
+    final migrate = descriptor.migrateWire;
+    var effective = raw;
+    if (migrate != null && fromVersion < current) {
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<E, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
+    }
+    return descriptor
+        .fromWire(effective, mode: ZorphyWireMode.strict)
+        .fold(
+          (value) => Result<E, AppFailure>.ok(value),
+          (error) => Result<E, AppFailure>.err(
+            AppFailure.boundaryViolation(
+              message: 'decode failed for ${descriptor.typeName}',
+              violations: error.violations,
+            ),
+          ),
+        );
   }
 
   @override

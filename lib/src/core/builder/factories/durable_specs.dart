@@ -2,6 +2,10 @@
 /// constructor invocations as source.
 library;
 
+import 'package:analyzer/dart/ast/ast.dart' as ast;
+import 'package:analyzer/dart/ast/visitor.dart' as astv;
+
+import '../../ast/file_parser.dart';
 import '../../errors/zfa_misuse_error.dart';
 import '../patterns/repository_patterns.dart';
 import 'durable_phase_call.dart';
@@ -292,6 +296,103 @@ PhaseCall resolvedPhaseCall(
     return (call: call, arguments: ['stepInput.${identityFields.single}']);
   }
   return (call: call, arguments: const ['stepInput']);
+}
+
+/// Resolves an ephemeral (non-durable) phase call and returns its leading
+/// arguments with every unqualified `stepInput` rewritten to [scopeInput]
+/// (zuraffa_codegen#2285).
+///
+/// `stepInput` is `intent` in the first phase and the previous phase's
+/// unwrapped output afterwards. Each argument is parsed with the `analyzer`
+/// and only unqualified `SimpleIdentifier` nodes named `stepInput` are
+/// replaced, so a string literal (`'stepInput'`), a property access
+/// (`obj.stepInput`) and comments are preserved verbatim — the textual
+/// `replaceAll` the two wired bodies shared corrupted all three.
+({DurablePhaseCall call, List<String> leading}) resolveEphemeralPhaseCall(
+  DurablePhase phase,
+  Map<String, String> injected,
+  String scopeInput,
+) {
+  final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
+  final leading = [
+    for (final argument in resolved.arguments)
+      _rewriteEphemeralStepInput(argument, scopeInput),
+  ];
+  return (call: resolved.call, leading: leading);
+}
+
+/// One replaced identifier's span [start, end) in [argument] coordinates.
+class _ArgumentSpan {
+  const _ArgumentSpan(this.start, this.end);
+
+  final int start;
+  final int end;
+}
+
+/// Rewrites the unqualified `stepInput` identifiers in [argument] to
+/// [scopeInput], returning [argument] unchanged when it names none.
+///
+/// Parsing with the analyzer and splicing the identifier offsets keeps every
+/// other byte — string literals, property accesses, comments, formatting —
+/// intact (zuraffa_codegen#2285).
+String _rewriteEphemeralStepInput(String argument, String scopeInput) {
+  // Parse the argument as an initializer in a synthetic function so the
+  // analyzer yields real identifiers with offsets; the wrapper prefix maps
+  // those offsets back onto [argument]. The initializer form keeps map and
+  // record literals unambiguous (a bare `{` would otherwise start a block).
+  const prefix = 'void __zfaEphemeralArg(Object? __a) { final __v = ';
+  final unit = FileParser.parseString('$prefix$argument; }');
+  final spans = <_ArgumentSpan>[];
+  unit.accept(_StepInputSpanCollector(spans, prefix.length));
+  if (spans.isEmpty) return argument; // no-op: byte-identical output
+  var result = argument;
+  // Splice right-to-left so earlier offsets stay valid in [result].
+  spans.sort((a, b) => b.start.compareTo(a.start));
+  for (final span in spans) {
+    result = result.replaceRange(span.start, span.end, scopeInput);
+  }
+  return result;
+}
+
+/// Collects the offset spans of unqualified `stepInput` identifiers, in
+/// coordinates relative to the argument (the synthetic unit's argument starts
+/// at [origin]).
+class _StepInputSpanCollector extends astv.RecursiveAstVisitor<void> {
+  _StepInputSpanCollector(this.spans, this.origin);
+
+  final List<_ArgumentSpan> spans;
+  final int origin;
+
+  @override
+  void visitSimpleIdentifier(ast.SimpleIdentifier node) {
+    if (node.name == 'stepInput' && !_isFieldAccess(node)) {
+      final start = node.offset - origin;
+      spans.add(_ArgumentSpan(start, start + node.length));
+    }
+    super.visitSimpleIdentifier(node);
+  }
+
+  /// Whether [node] is the property being accessed (`obj.stepInput`) rather
+  /// than the value the call passes — the value rewrites, the property
+  /// preserves (zuraffa_codegen#2285).
+  static bool _isFieldAccess(ast.SimpleIdentifier node) {
+    final parent = node.parent;
+    if (parent is ast.PropertyAccess) {
+      // `obj.stepInput`: the propertyName is the right/last segment.
+      return identical(parent.propertyName, node);
+    }
+    if (parent is ast.PrefixedIdentifier) {
+      // A two-part `left.right` access; the property is the right/last
+      // segment (the later-offset child) and the base (the value) is the
+      // left/earlier one. Compared by offset so the discriminator does not
+      // depend on which child the analyzer names `identifier` vs `prefix`.
+      final property = parent.prefix.offset > parent.identifier.offset
+          ? parent.prefix
+          : parent.identifier;
+      return identical(property, node);
+    }
+    return false;
+  }
 }
 
 /// Resolves a phase's explicitly named leading arguments.

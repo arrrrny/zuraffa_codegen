@@ -337,106 +337,146 @@ void main() {
       final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
       final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
 
-      for (final source in <String>[jsonl, sqlite]) {
-        // A static Set is per-ISOLATE and the fcntl lock is per-PROCESS, so
-        // neither is a single-owner fence on its own: the second isolate of
-        // one process passed both.
-        expect(source, isNot(contains('_lockedPaths')));
-        // The arbiter is a bound loopback socket: exclusive even inside one
-        // process, and released by the OS when the process dies.
-        expect(
-          source,
-          contains('ServerSocket.bind(InternetAddress.loopbackIPv4, 0)'),
-        );
-        // The token prefix derives from the NORMALIZED lock path: File.absolute
-        // does not normalize, so './store.db' and 'store.db' would mint two
-        // different prefixes and each claimant would see no rival.
-        expect(
-          source,
-          contains(
-            'final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();',
-          ),
-        );
-        expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
-        expect(source, contains('await token.create(exclusive: true);'));
-        // A token is reclaimed only when its port cannot prove it is the
-        // claimant, and a live rival is resolved by claim age (oldest wins);
-        // an equal timestamp is retried with jitter, never decided in one
-        // pass, so a returned owner and a mid-scan rival cannot both win.
-        expect(source, contains('await _ownerAnswers(port, lockPath)'));
-        expect(source, contains('rivalStat = await entity.stat();'));
-        expect(source, contains('claimStat = await token.stat();'));
-        expect(
-          source,
-          contains(
-            'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
-          ),
-        );
-        expect(
-          source,
-          contains('if (claimStat.type == FileSystemEntityType.notFound) {'),
-        );
-        expect(
-          source,
-          contains('final age = rivalCreated.compareTo(claimCreated);'),
-        );
-        expect(source, contains('if (age < 0) {'));
-        expect(source, contains('retryAfter = Duration('));
-        expect(
-          source,
-          contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
-        );
-        expect(source, contains('await Future<void>.delayed(retryAfter);'));
-        expect(source, contains('if (retryAfter != null) {'));
-        // A rival that vanishes between list() and stat() is skipped, never
-        // an abort, and every scan exit releases the claim.
-        expect(
-          source,
-          contains(
-            '// The rival token vanished between list() and stat(): it was',
-          ),
-        );
-        expect(source, contains('var acquired = false;'));
-        expect(source, contains('if (!acquired) {'));
-        // A probe that destroys its socket early must not surface an
-        // unhandled async error in the owner's zone.
-        expect(source, contains('onError: (Object _) {'));
-        expect(source, contains('client.close().ignore();'));
-        // A stalled listener cannot hang open() forever.
-        expect(source, contains('timeout: const Duration(seconds: 2),'));
-        // The arbiter is the ONLY thing that opens a lock handle: a second
-        // handle in this process could close and drop the owner's fcntl lock.
-        expect(
-          source,
-          contains('final ownerSocket = await _acquireOwner(file);'),
-        );
-        expect(source, contains('await lockHandle.lock();'));
-        // No pid probe: liveness is the socket, never `kill -0`.
-        expect(source, isNot(contains('_pidAlive')));
-        expect(source, isNot(contains("Process.runSync('kill'")));
-        // Nothing is written through the lock handle: the pid write was the
-        // post-acquisition step outside the cleanup that leaked the lock.
-        expect(source, isNot(contains('lockHandle.writeString')));
-        expect(source, isNot(contains('lockHandle.flush')));
-        expect(source, isNot(contains('lockHandle.setPosition')));
-        expect(source, isNot(contains('lockHandle.truncate')));
-        // Every refusal and close path releases the arbiter.
-        expect(source, contains('await _releaseOwner(lockFile, ownerSocket);'));
-        expect(
-          source,
-          contains('await _releaseOwner(_lockFile, _ownerSocket);'),
-        );
-      }
+      // JSONL keeps the process-wide socket arbiter: a JSON-lines file has no
+      // database to hold an exclusive lock, so the bound loopback socket and
+      // its `<lock>.owner.<port>` token is its fence (unchanged, out of
+      // scope). A static Set is per-ISOLATE and the fcntl lock is per-PROCESS,
+      // so neither is a single-owner fence on its own: the second isolate of
+      // one process passed both.
+      expect(jsonl, isNot(contains('_lockedPaths')));
+      // The arbiter is a bound loopback socket: exclusive even inside one
+      // process, and released by the OS when the process dies.
+      expect(
+        jsonl,
+        contains('ServerSocket.bind(InternetAddress.loopbackIPv4, 0)'),
+      );
+      // The token prefix derives from the NORMALIZED lock path: File.absolute
+      // does not normalize, so './store.db' and 'store.db' would mint two
+      // different prefixes and each claimant would see no rival.
+      expect(
+        jsonl,
+        contains(
+          'final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();',
+        ),
+      );
+      expect(jsonl, contains("final tokenPrefix = '\$lockPath.owner.';"));
+      expect(jsonl, contains('await token.create(exclusive: true);'));
+      // A token is reclaimed only when its port cannot prove it is the
+      // claimant, and a live rival is resolved by claim age (oldest wins);
+      // an equal timestamp is retried with jitter, never decided in one
+      // pass, so a returned owner and a mid-scan rival cannot both win.
+      expect(jsonl, contains('await _ownerAnswers(port, lockPath)'));
+      expect(jsonl, contains('rivalStat = await entity.stat();'));
+      expect(jsonl, contains('claimStat = await token.stat();'));
+      expect(
+        jsonl,
+        contains(
+          'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
+        ),
+      );
+      expect(
+        jsonl,
+        contains('if (claimStat.type == FileSystemEntityType.notFound) {'),
+      );
+      expect(
+        jsonl,
+        contains('final age = rivalCreated.compareTo(claimCreated);'),
+      );
+      expect(jsonl, contains('if (age < 0) {'));
+      expect(jsonl, contains('retryAfter = Duration('));
+      expect(
+        jsonl,
+        contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
+      );
+      expect(jsonl, contains('await Future<void>.delayed(retryAfter);'));
+      expect(jsonl, contains('if (retryAfter != null) {'));
+      // A rival that vanishes between list() and stat() is skipped, never
+      // an abort, and every scan exit releases the claim.
+      expect(
+        jsonl,
+        contains(
+          '// The rival token vanished between list() and stat(): it was',
+        ),
+      );
+      expect(jsonl, contains('var acquired = false;'));
+      expect(jsonl, contains('if (!acquired) {'));
+      // A probe that destroys its socket early must not surface an
+      // unhandled async error in the owner's zone.
+      expect(jsonl, contains('onError: (Object _) {'));
+      expect(jsonl, contains('client.close().ignore();'));
+      // A stalled listener cannot hang open() forever.
+      expect(jsonl, contains('timeout: const Duration(seconds: 2),'));
+      // The arbiter is the ONLY thing that opens a lock handle: a second
+      // handle in this process could close and drop the owner's fcntl lock.
+      expect(jsonl, contains('final ownerSocket = await _acquireOwner(file);'));
+      expect(jsonl, contains('await lockHandle.lock();'));
+      // No pid probe: liveness is the socket, never `kill -0`.
+      expect(jsonl, isNot(contains('_pidAlive')));
+      expect(jsonl, isNot(contains("Process.runSync('kill'")));
+      // Nothing is written through the lock handle: the pid write was the
+      // post-acquisition step outside the cleanup that leaked the lock.
+      expect(jsonl, isNot(contains('lockHandle.writeString')));
+      expect(jsonl, isNot(contains('lockHandle.flush')));
+      expect(jsonl, isNot(contains('lockHandle.setPosition')));
+      expect(jsonl, isNot(contains('lockHandle.truncate')));
+      // Every refusal and close path releases the arbiter.
+      expect(jsonl, contains('await _releaseOwner(lockFile, ownerSocket);'));
+      expect(jsonl, contains('await _releaseOwner(_lockFile, _ownerSocket);'));
+
+      // #2097: the SQLite emitter claims its fence with a SQLite exclusive
+      // lock on a separate owner database (`<file>.lock.owner`) held under
+      // `PRAGMA locking_mode = EXCLUSIVE` + `BEGIN EXCLUSIVE` — no socket,
+      // no probe, no token file — so it opens inside a macOS App Sandbox
+      // without the network-server entitlement and never triggers the
+      // firewall prompt, while keeping the cross-isolate/cross-process
+      // single-owner guarantee the socket provided.
+      expect(sqlite, isNot(contains('_lockedPaths')));
+      expect(sqlite, isNot(contains('ServerSocket')));
+      expect(sqlite, isNot(contains('Socket.connect')));
+      expect(sqlite, isNot(contains('.owner.')));
+      expect(sqlite, isNot(contains('_ownerAnswers')));
+      expect(sqlite, isNot(contains('_pidAlive')));
+      expect(sqlite, isNot(contains("Process.runSync('kill'")));
+      expect(sqlite, isNot(contains('lockHandle.writeString')));
+      expect(sqlite, isNot(contains('lockHandle.flush')));
+      expect(sqlite, isNot(contains('lockHandle.setPosition')));
+      expect(sqlite, isNot(contains('lockHandle.truncate')));
+      expect(sqlite, contains('final ownerPath = \'\$lockPath.owner\';'));
+      expect(sqlite, contains('final owner = sqlite3.open(ownerPath);'));
+      expect(sqlite, contains('PRAGMA locking_mode = EXCLUSIVE'));
+      expect(sqlite, contains('BEGIN EXCLUSIVE'));
+      // The owner database is rolled back and disposed on release, and the
+      // OS reclaims the lock when the holder crashes — no token sweep.
+      expect(sqlite, contains("owner.execute('ROLLBACK')"));
+      expect(sqlite, contains('owner.close();'));
+      expect(
+        sqlite,
+        contains('final ownerDatabase = await _acquireOwner(file);'),
+      );
+      expect(sqlite, contains('storage._ownerDatabase = ownerDatabase;'));
+      expect(sqlite, contains('await _releaseOwner(lockFile, ownerDatabase);'));
+      expect(
+        sqlite,
+        contains('await _releaseOwner(_lockFile, _ownerDatabase);'),
+      );
+      expect(sqlite, isNot(contains('_ownerSocket')));
+      expect(sqlite, contains('await lockHandle.lock();'));
 
       // The OS handle is closed before the arbiter is released: closing any
       // handle drops this process's record lock, so a new owner must not be
       // able to claim while a stale handle of ours could still be closed.
-      final closeHandle = jsonl.indexOf('await _lockHandle.close();');
-      final releaseOwner = jsonl.indexOf(
+      final jsonlCloseHandle = jsonl.indexOf('await _lockHandle.close();');
+      final jsonlReleaseOwner = jsonl.indexOf(
         'await _releaseOwner(_lockFile, _ownerSocket);',
       );
-      expect(closeHandle, isNonNegative);
-      expect(releaseOwner, greaterThan(closeHandle));
+      expect(jsonlCloseHandle, isNonNegative);
+      expect(jsonlReleaseOwner, greaterThan(jsonlCloseHandle));
+      final sqliteCloseHandle = sqlite.indexOf('await _lockHandle.close();');
+      final sqliteReleaseOwner = sqlite.indexOf(
+        'await _releaseOwner(_lockFile, _ownerDatabase);',
+      );
+      expect(sqliteCloseHandle, isNonNegative);
+      expect(sqliteReleaseOwner, greaterThan(sqliteCloseHandle));
     });
 
     test('SQLite waits for a busy database, enforces FKs and migrates '
@@ -559,31 +599,41 @@ void main() {
       }
     }
 
-    test('both write paths guard on close before their first side effect', () {
-      const factory = DurableStorageFactory();
-      final jsonlSource = factory.emitJsonlDurableStorage();
-      final sqliteSource = factory.emitSqliteDurableStorage();
-      for (final source in <String>[jsonlSource, sqliteSource]) {
-        expect(source, contains('void _requireOpen()'));
-        expect(source, contains('storage.closed'));
-        expectGuardFirst(source);
-      }
+    test(
+      'both backends refuse a write after close before any side effect (#825)',
+      () {
+        const factory = DurableStorageFactory();
+        final jsonlSource = factory.emitJsonlDurableStorage();
+        final sqliteSource = factory.emitSqliteDurableStorage();
 
-      // A closed database is reported as closed, never as a host
-      // transaction: the autocommit probe on a closed handle is not a
-      // verdict about the caller's transaction.
-      final sqlite = sqliteSource;
-      final append = sqlite.indexOf('Future<void> _append(');
-      final rewrite = sqlite.indexOf('Future<void> _rewrite(');
-      expect(
-        sqlite.indexOf('_requireOpen();', append),
-        lessThan(sqlite.indexOf('_requireAutocommit();', append)),
-      );
-      expect(
-        sqlite.indexOf('_requireOpen();', rewrite),
-        lessThan(sqlite.indexOf('_requireAutocommit();', rewrite)),
-      );
-    });
+        // JSONL: the explicit _requireOpen close-guard is the first statement
+        // of both write paths, before any side effect.
+        expect(jsonlSource, contains('void _requireOpen()'));
+        expect(jsonlSource, contains('storage.closed'));
+        expectGuardFirst(
+          jsonlSource,
+        ); // jsonl _append/_rewrite lead with _requireOpen
+
+        // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
+        // _closed refusal, and the public write methods enter through it, so a
+        // write after close is refused before it reaches _append/_rewrite.
+        expect(sqliteSource, isNot(contains('_requireOpen')));
+        expect(sqliteSource, contains('if (_closed)'));
+        expect(sqliteSource, contains('storage.closed'));
+        // The public mutation methods route through _serialized (the guard is
+        // the first thing each public write does), and _serialized refuses
+        // _closed before running its action.
+        expect(sqliteSource, contains('_serialized(() async'));
+        final serialized = sqliteSource.indexOf('Future<T> _serialized');
+        expect(sqliteSource.indexOf('if (_closed)', serialized), isNonNegative);
+        // The sqlite write paths themselves carry no close-guard call; the
+        // _serialized wrapper supplies it (zuraffa_codegen#2119).
+        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+        final sqliteRewrite = sqliteSource.indexOf('Future<void> _rewrite(');
+        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+        expect(sqliteSource.indexOf('_requireOpen', sqliteRewrite), equals(-1));
+      },
+    );
 
     test('an in-flight JSONL mutation drains before close() releases the '
         'lock', () {
@@ -961,10 +1011,12 @@ void main() {
         contains('mixin _OutboxPart on _JournalWalPart'),
       );
       // The arbiter statics are top-level functions (not static methods) in
-      // sync_outbox.dart.
+      // sync_outbox.dart. #2097: the SQLite arbiter claims the fence with a
+      // SQLite exclusive lock, so the top-level `_acquireOwner` returns a
+      // `Database` owner (no socket, no probe, no token file).
       expect(
         split['sqlite_durable_storage/sync_outbox.dart'],
-        contains('Future<ServerSocket> _acquireOwner('),
+        contains('Future<Database> _acquireOwner('),
       );
       // The constants are instance finals on the base (in the root), not
       // top-level consts and not statics.
@@ -1040,6 +1092,114 @@ void main() {
         );
       },
     );
+  });
+
+  // ---------------------------------------------------------------------------
+  // Issue #2097: a SIGKILLed holder releases the SQLite owner database fence
+  // with no token reclamation — the OS drops the exclusive lock when the
+  // process dies, so the next open succeeds. This is the crash-release proof
+  // for the new fence (the socket arbiter had a token to sweep; the database
+  // fence has none).
+  // ---------------------------------------------------------------------------
+  group('#2097 SIGKILL child releases the SQLite owner database', () {
+    test('subprocess: SIGKILLed holder -> reopen succeeds, no token cleanup', () async {
+      final sandbox = await Directory.systemTemp.createTemp(
+        'zfa_2097_sigkill_',
+      );
+      addTearDown(() async {
+        if (await sandbox.exists()) await sandbox.delete(recursive: true);
+      });
+      await File(
+        p.join(sandbox.path, 'jsonl_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
+      await File(
+        p.join(sandbox.path, 'sqlite_durable_storage.dart'),
+      ).writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
+      await _materializeSandbox(sandbox);
+
+      // The holder opens the SQLite store (claiming the database fence) and
+      // drops a ready file, then holds until the parent SIGKILLs it — it never
+      // closes voluntarily, so the only way the fence can go is the OS.
+      await File(p.join(sandbox.path, 'holder.dart')).writeAsString('''
+import 'dart:io';
+import 'package:zfa_durable_storage_gate/sqlite_durable_storage.dart';
+
+Future<void> main(List<String> args) async {
+  final storage = await SqliteDurableStorage.open(File(args[0]));
+  File(args[1]).writeAsString('ready');
+  // Hold the fence until the parent kills us; never close voluntarily.
+  await Future<void>.delayed(const Duration(minutes: 5));
+}
+''');
+      // The reopen tries to take the same fence and reports the outcome.
+      await File(p.join(sandbox.path, 'reopen.dart')).writeAsString('''
+import 'dart:io';
+import 'package:zfa_durable_storage_gate/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<void> main(List<String> args) async {
+  try {
+    final storage = await SqliteDurableStorage.open(File(args[0]));
+    await storage.close();
+    stdout.writeln('REOPEN_OPENED');
+  } on StorageFailure catch (e) {
+    stdout.writeln('REOPEN_REFUSED:\${e.code}');
+    exit(1);
+  }
+}
+''');
+
+      final backing = p.join(sandbox.path, 'durable.db');
+      final readyFile = p.join(sandbox.path, 'holder.ready');
+      final holder = await Process.start(Platform.resolvedExecutable, [
+        'run',
+        'holder.dart',
+        backing,
+        readyFile,
+      ], workingDirectory: sandbox.path);
+      unawaited(holder.stderr.transform(utf8.decoder).join());
+
+      // Wait until the holder has actually acquired the fence (open returned).
+      var waited = Duration.zero;
+      while (!File(readyFile).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        waited += const Duration(milliseconds: 100);
+        expect(
+          waited,
+          lessThan(const Duration(seconds: 30)),
+          reason: 'the holder never opened the SQLite store to claim the fence',
+        );
+      }
+      expect(
+        holder.exitCode,
+        isNot(0),
+        reason: 'the holder must still be running',
+      );
+
+      // SIGKILL the holder: the OS must drop the SQLite exclusive lock with no
+      // token reclamation, then a reopen must take the fence.
+      holder.kill(ProcessSignal.sigkill);
+      await holder.exitCode;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      final reopen = await Process.start(Platform.resolvedExecutable, [
+        'run',
+        'reopen.dart',
+        backing,
+      ], workingDirectory: sandbox.path);
+      final out = await reopen.stdout.transform(utf8.decoder).join();
+      final err = await reopen.stderr.transform(utf8.decoder).join();
+      final code = await reopen.exitCode.timeout(const Duration(seconds: 60));
+      expect(
+        code,
+        0,
+        reason:
+            'after the holder was SIGKILLed the fence must be released by the OS '
+            'and a reopen must succeed with no token reclamation. '
+            'STDOUT:\n$out\nSTDERR:\n$err',
+      );
+      expect(out, contains('REOPEN_OPENED'));
+    });
   });
 
   group('#1964 subprocess exit regression (undrained accepted socket)', () {
@@ -1784,7 +1944,10 @@ void main() {
       //     file must mean nothing. This is what makes crash recovery
       //     possible at all — a store whose dead owner blocks every reopen
       //     could never resume.
-      test(
+      // JSONL-only: stale-pid reclaim is the socket arbiter's token
+      // mechanism; SQLite reclaims via the OS releasing its database lock
+      // (#2097 test d).
+      if (backend.name == 'JsonlDurableStorage') test(
         'reclaims a lock file left by a crashed holder and ignores its stale '
         'pid content',
         () async {
@@ -1823,7 +1986,9 @@ void main() {
       //      socket its owner bound, so a token whose port no longer answers
       //      belongs to a crashed holder: the next open reclaims it instead
       //      of refusing the store forever.
-      test(
+      // JSONL-only: token reclamation is the socket arbiter's mechanism;
+      // SQLite holds the fence in a database and needs no token file.
+      if (backend.name == 'JsonlDurableStorage') test(
         'reclaims a stale owner token whose port no longer answers',
         () async {
           final dir = await _freshDir('zfa_stale_owner_${backend.name}_');
@@ -1886,7 +2051,9 @@ void main() {
       //      crash any unrelated listener can reuse the port, and a bare
       //      connect would read it as the oldest live claim and refuse every
       //      later open forever. The probe proves identity, not a listener.
-      test(
+      // JSONL-only: the stranger-port token reclaim is the socket arbiter's
+      // probe-identity mechanism; SQLite has no token file to reclaim.
+      if (backend.name == 'JsonlDurableStorage') test(
         'reclaims a stale owner token whose port was reused by a stranger',
         () async {
           final dir = await _freshDir('zfa_port_reuse_${backend.name}_');
@@ -2035,6 +2202,94 @@ void main() {
             reason:
                 'an evicted task is gone: its checkpoint rows must not '
                 'resurrect from the store on reopen',
+          );
+          await backend.closeStorage(second);
+        },
+      );
+
+      // 2e2. The eviction match is the exact task id, not a `$taskId|` key
+      //     prefix: a task id legitimately embeds `|` (the canonical JSON
+      //     embeds it), so evicting 'a' must not wipe the checkpoints of
+      //     'a|b'. The checkpoint key is `$taskId|$phaseIndex`, so a prefix
+      //     match on the key collides: 'a|b|0' starts with 'a|'.
+      test(
+        "compactCompletedBefore evicts only the exact task id, leaving a "
+        "'-prefixed sibling task's checkpoints intact in memory and after a "
+        'reopen',
+        () async {
+          final dir = await _freshDir('zfa_evict_prefix_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final first = await backend.openStorage(backingFile);
+          final tasks = first as ZfaTaskStorage;
+          const owner = 'owner-1';
+
+          Future<void> completeWithCheckpoints(String taskId) async {
+            await tasks.upsertTask(
+              ZfaTaskRecord(
+                taskId: taskId,
+                taskName: 'CheckoutOrder',
+                taskVersion: 1,
+                status: ZfaTaskStatus.completed,
+                initialWireInput: <String, Object?>{},
+                ownerId: owner,
+                leaseExpiresAtMillis: 0,
+              ),
+            );
+            for (final phaseIndex in <int>[0, 1]) {
+              expect(
+                await tasks.saveCheckpoint(
+                  ZfaTaskCheckpoint(
+                    taskId: taskId,
+                    taskName: 'CheckoutOrder',
+                    taskVersion: 1,
+                    phaseName: 'phase_$phaseIndex',
+                    phaseIndex: phaseIndex,
+                    status: ZfaCheckpointStatus.committed,
+                    wireInput: <String, Object?>{},
+                  ),
+                  ownerId: owner,
+                ),
+                isTrue,
+              );
+            }
+          }
+
+          // 'a' is the compacted-away task; 'a|b' is the sibling whose
+          // checkpoints a key-prefix eviction would silently drop.
+          await completeWithCheckpoints('a');
+          await completeWithCheckpoints('a|b');
+
+          await tasks.compactCompletedBefore(1);
+
+          expect(await tasks.loadTask('a'), isNull);
+          expect(await tasks.loadCheckpoints('a'), isEmpty);
+          expect(await tasks.loadTask('a|b'), isNotNull);
+          expect(
+            (await tasks.loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "evicting 'a' must leave 'a|b' checkpoints intact in memory",
+          );
+
+          await backend.closeStorage(first);
+
+          final second = await backend.openStorage(backingFile);
+          expect(await (second as ZfaTaskStorage).loadTask('a'), isNull);
+          expect(
+            await (second as ZfaTaskStorage).loadCheckpoints('a'),
+            isEmpty,
+          );
+          expect(await (second as ZfaTaskStorage).loadTask('a|b'), isNotNull);
+          expect(
+            (await (second as ZfaTaskStorage).loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "after a reopen, evicting 'a' must still leave 'a|b' "
+                'checkpoints intact',
           );
           await backend.closeStorage(second);
         },
@@ -3189,6 +3444,7 @@ void main() {
   });
 
   for (final backend in backends) {
+    if (backend.name == 'JsonlDurableStorage')
     group('${backend.name} single-owner arbiter', () {
       String lockPathOf(File file) =>
           File('${file.path}.lock').absolute.uri.normalizePath().toFilePath();

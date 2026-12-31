@@ -309,5 +309,34 @@ void main() {
         );
       },
     );
+
+    test(
+      'resolves a pure acronym capability to one stem in the part path',
+      () async {
+        Future<String> plannedPath(String capability) async {
+          final plan = await MockPlugin(
+            entities: const [],
+            capabilities: [capability],
+          ).plan(generation);
+          return plan.operations.single.path;
+        }
+
+        // A contiguous acronym run collapses to a single stem: `APIKey` is
+        // `api_key`, never `a_p_i_k_e_y` — the provider path matches the
+        // entity-side stem and stays importable.
+        expect(
+          await plannedPath('APIKey'),
+          'lib/src/data/providers/mock_api_key_provider.dart',
+        );
+        expect(
+          await plannedPath('HTTPRequest'),
+          'lib/src/data/providers/mock_http_request_provider.dart',
+        );
+        expect(
+          await plannedPath('UserID'),
+          'lib/src/data/providers/mock_user_id_provider.dart',
+        );
+      },
+    );
   });
 }

@@ -836,4 +836,92 @@ void main() {
       );
     });
   });
+
+  group('issue #2297 — a failed pre-publish gate rolls the version bump back',
+      () {
+    /// Runs a development release with a bump, under a `dart` stub that fails
+    /// the GATE (format/analyze/test) but lets the resolves through — so the
+    /// release dies inside step 2, after the version rewrite and before the
+    /// release commit. Returns the result plus the stub's call log.
+    ({ProcessResult result, String log}) runWithFailingGate() {
+      final bin = Directory.systemTemp.createTempSync('zcg2297_gate');
+      addTearDown(() => bin.deleteSync(recursive: true));
+      final log = File('${bin.path}/dart.log')..createSync();
+      final stub = File('${bin.path}/dart')
+        ..writeAsStringSync(
+          '#!/bin/sh\n'
+          'printf "%s\\n" "\$*" >> "${log.path}"\n'
+          'case "\$1" in format|analyze|test) exit 1;; esac\n'
+          'exit 0\n',
+        );
+      Process.runSync('chmod', ['+x', stub.path]);
+      final r = runScript(
+        ['development', '--version', '8.0.0-dev.9', '--root', root.path],
+        env: {
+          'PATH': '${bin.path}:${Platform.environment['PATH'] ?? ''}',
+          'DART_LOG': log.path,
+        },
+      );
+      return (result: r, log: log.path);
+    }
+
+    test('a failing pre-publish gate restores the bumped version files', () {
+      seedPkg('8.0.0-dev.2');
+      File('${root.path}/example/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: example\nversion: 1.0.0\n');
+      final r = runWithFailingGate();
+      expect(
+        r.result.exitCode,
+        isNot(0),
+        reason: 'the stubbed gate must fail the release:\n'
+            '${r.result.stdout}\n${r.result.stderr}',
+      );
+      final calls = File(r.log).readAsStringSync();
+      expect(
+        calls,
+        contains('format'),
+        reason: 'the gate must be reached before the rollback:\n$calls',
+      );
+      expect(
+        calls,
+        isNot(contains('publish')),
+        reason: 'the gate failure precedes the publish:\n$calls',
+      );
+      final pubspec = File('${root.path}/pubspec.yaml').readAsStringSync();
+      expect(
+        pubspec,
+        contains('version: 8.0.0-dev.2'),
+        reason: 'the bump must be rolled back when the gate fails:\n$pubspec',
+      );
+      expect(
+        File('${root.path}/lib/src/version.dart').readAsStringSync(),
+        contains("packageVersion = '8.0.0-dev.2'"),
+        reason: 'version.dart must be rolled back too',
+      );
+    });
+
+    test('a successful release keeps the bump (no rollback on success)', () {
+      seedPkg('8.0.0-dev.2');
+      File('${root.path}/example/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: example\nversion: 1.0.0\n');
+      // --skip skips the gate steps but not the bump; the stub publishes
+      // dry-run successfully, so the script exits 0 with the bump applied.
+      final r = runScript(
+        ['development', '--skip', '--version', '8.0.0-dev.9', '--root', root.path],
+        env: stubDart(),
+      );
+      expect(r.exitCode, 0, reason: 'release succeeds:\n${r.stdout}\n${r.stderr}');
+      expect(
+        File('${root.path}/pubspec.yaml').readAsStringSync(),
+        contains('version: 8.0.0-dev.9'),
+        reason: 'a successful release must NOT roll the bump back',
+      );
+      expect(
+        File('${root.path}/lib/src/version.dart').readAsStringSync(),
+        contains("packageVersion = '8.0.0-dev.9'"),
+      );
+    });
+  });
 }
