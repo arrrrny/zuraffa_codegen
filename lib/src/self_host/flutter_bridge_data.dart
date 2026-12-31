@@ -22,7 +22,7 @@ Library _storeQueryBuilder() {
   final slice = _zfa('AsyncSlice', [rows]);
 
   return _library(
-    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [_dartAsyncImport, _flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -217,6 +217,14 @@ super.dispose();
 '''),
           ),
           _method(
+            '_setSlice',
+            returns: refer('void'),
+            required: [_param('update', _function(_type('void'), const []))],
+            body: Code(
+              'if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) { setState(update); } }); return; } setState(update);',
+            ),
+          ),
+          _method(
             '_subscribe',
             returns: refer('void'),
             body: Code('''
@@ -227,7 +235,7 @@ _subscription = widget.adapter.watch(where: widget.where).listen(
     if (!mounted) {
       return;
     }
-    setState(() {
+    _setSlice(() {
       _slice = AsyncSlice.ready(data: entities, isRefreshing: false);
     });
   },
@@ -235,10 +243,11 @@ _subscription = widget.adapter.watch(where: widget.where).listen(
     if (!mounted) {
       return;
     }
-    setState(() {
+    _setSlice(() {
       _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
     });
   },
+  onDone: () { if (!mounted || _slice is! AsyncSliceLoading<List<T>>) { return; } _setSlice(() { _slice = const AsyncSliceIdle(); }); },
 );
 '''),
           ),
@@ -400,7 +409,7 @@ Library _taskProgressBuilder() {
             override: true,
             body: Code('''
 super.initState();
-assert(widget.interval > Duration.zero, 'interval must be greater than zero');
+if (widget.interval <= Duration.zero) { throw ArgumentError.value(widget.interval, 'interval', 'must be greater than zero'); }
 unawaited(_refresh());
 _timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
 '''),
@@ -412,7 +421,7 @@ _timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
-assert(widget.interval > Duration.zero, 'interval must be greater than zero');
+if (widget.interval <= Duration.zero) { throw ArgumentError.value(widget.interval, 'interval', 'must be greater than zero'); }
 if (identical(oldWidget.storage, widget.storage) &&
     identical(oldWidget.clock, widget.clock) &&
     oldWidget.interval == widget.interval) {
@@ -452,6 +461,11 @@ try {
   if (!mounted || generation != _generation) {
     return;
   }
+  final current = _slice;
+  if (current is AsyncSliceReady<ZfaTaskProgress> &&
+      _sameRecords(current.data.records, records)) {
+    return;
+  }
   setState(() {
     _slice = AsyncSlice.ready(
       data: $progress(
@@ -477,6 +491,29 @@ try {
     }
   }
 }
+'''),
+          ),
+          _method(
+            '_sameRecords',
+            returns: refer('bool'),
+            types: [refer('T')],
+            required: [
+              _param('a', _type('List', [refer('T')])),
+              _param('b', _type('List', [refer('T')])),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a.length != b.length) {
+  return false;
+}
+for (var index = 0; index < a.length; index++) {
+  if (a[index] != b[index]) {
+    return false;
+  }
+}
+return true;
 '''),
           ),
           _method(

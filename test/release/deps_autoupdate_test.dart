@@ -141,6 +141,8 @@ dependencies:
   beta: ^2.0.0
   gamma:
     path: ../gamma
+dependency_overrides:
+  zeta: ^1.2.2
 ''');
 
     final result = runScript({
@@ -156,6 +158,11 @@ dependencies:
       out,
       contains('  zeta: ^1.2.4\n'),
       reason: 'non-breaking floor bump applies',
+    );
+    expect(
+      out,
+      contains('  zeta: ^1.2.2\n'),
+      reason: 'the rewrite is scoped to dependencies — an override pin is untouched',
     );
     expect(
       out,

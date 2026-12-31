@@ -7,11 +7,10 @@
 /// transactions), not an implicit catch-all. Tightening the gate to
 /// `on Object` would first need a recorded exemption list for those sites.
 ///
-/// `ZFA011` already forbids `dynamic` in audited project sources, but it is
-/// exempt on the generator's own self-host tree (issue #143 scoping ruling), so
-/// nothing stopped the exemption from growing into permanent debt. The
-/// exemption is a migration window, not a verdict: this gate keeps the tree at
-/// zero so lifting the exemption later needs no second cleanup.
+/// `ZFA011` no longer exempts the generator's own self-host tree — the
+/// exemption was lifted in #2200 now that the tree is free of `dynamic` — and
+/// this gate independently keeps `lib/`, `bin/` and `tool/` at zero so the
+/// lifted rule cannot silently regrow into debt.
 ///
 /// Generated parts (`*.g.dart`, `*.zfa.dart`, `*.zorphy.dart`) are builder
 /// output and exempt, exactly as they are from the boundary audit.
@@ -63,11 +62,13 @@ final class _HygieneVisitor extends RecursiveAstVisitor<void> {
 }
 
 void main() {
-  test(
-    'no dynamic annotations or bare catches in hand-written lib sources',
-    () {
-      final findings = <String>[];
-      for (final entity in Directory('lib').listSync(recursive: true)) {
+  test('no dynamic annotations or bare catches in hand-written lib, bin and tool sources', () {
+    final findings = <String>[];
+    // #2200: bin/ and tool/ are hand-written too — the AST scan now covers
+    // every hand-written source root, not just lib/ (previously the gate
+    // skipped both, so a `dynamic` or bare catch there went unseen).
+    for (final root in const <String>['lib', 'bin', 'tool']) {
+      for (final entity in Directory(root).listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         if (_generatedPart.hasMatch(entity.path)) continue;
         final parsed = parseString(
@@ -83,9 +84,9 @@ void main() {
           ),
         );
       }
-      expect(findings, isEmpty, reason: findings.join('\n'));
-    },
-  );
+    }
+    expect(findings, isEmpty, reason: findings.join('\n'));
+  });
 
   test('no template emits an untyped catch clause', () {
     final offenders = <String>[];

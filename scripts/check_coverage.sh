@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PATH="${PUB_CACHE:-$HOME/.pub-cache}/bin:$PATH"
 export PATH
-: "${ZURAFFA_CI_VERSION:=^1.5.1}"
+: "${ZURAFFA_CI_VERSION:=^1.5.14}"
 export ZURAFFA_CI_VERSION
 
 MIN=100

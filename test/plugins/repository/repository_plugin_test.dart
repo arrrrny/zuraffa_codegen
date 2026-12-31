@@ -616,6 +616,68 @@ void main() {
       },
     );
   });
+  group('a root entity at a custom path keeps its package URI (issue #2164)', () {
+    late Directory app;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('zfa_repo_custom_');
+      addTearDown(() => app.deleteSync(recursive: true));
+      _write(app, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        app,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          ],
+        }),
+      );
+      // The entity lives OFF the default
+      // src/domain/entities/<snake>/<snake>.dart path, inside the root package.
+      _write(
+        app,
+        'lib/src/domain/models/custom/store_product.dart',
+        'final class StoreProduct {}\n'
+            'final class StoreProductPatch {}\n',
+      );
+    });
+
+    test(
+      'the repository imports the custom package URI, not a default path',
+      () async {
+        final step = MakeStep(
+          plugin: 'repository',
+          target: 'StoreProduct',
+          spec: const <String, Object?>{
+            'fields': <String, Object?>{'id': 'String'},
+            'store': true,
+          },
+        );
+        final plan = await pluginFromStep(
+          step,
+          root: app.path,
+        ).plan(GenerationContext.create(root: app.path));
+        final contract = plan.operations
+            .firstWhere((op) => op.path.contains('repositories'))
+            .content!;
+        // The entity is not at the default entity path, so the package-local
+        // relative fallback must not be used: the resolved package URI is.
+        expect(
+          contract,
+          contains(
+            'package:shop_app/src/domain/models/custom/store_product.dart',
+          ),
+        );
+        expect(
+          contract,
+          isNot(
+            contains("import '../entities/store_product/store_product.dart';"),
+          ),
+        );
+      },
+    );
+  });
 }
 
 void _write(Directory root, String path, String content) {

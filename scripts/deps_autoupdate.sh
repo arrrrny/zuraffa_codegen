@@ -18,6 +18,16 @@
 # Exit: 0 success (updates applied or nothing to do), 1 a real failure.
 set -euo pipefail
 
+# Temp cleanup on every exit: the issue-body file below must not leak when
+# the mint fails or the run is interrupted. The EXIT trap covers normal exits
+# and `exit` from the INT/TERM traps, which an untrapped signal would otherwise
+# skip.
+BODY=""
+cleanup() { if [ -n "$BODY" ]; then rm -f "$BODY"; fi; return 0; }
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
 DRY=0; NO_ISSUE=0
 for arg in "$@"; do
   case "$arg" in
@@ -182,14 +192,20 @@ pubspec = sys.argv[1]
 bumps = dict(a.split(':', 1) for a in sys.argv[2:])
 lines = open(pubspec).read().splitlines(keepends=True)
 out = []
+in_scope = False
 for line in lines:
+    if re.match(r'^[A-Za-z0-9_-]+:[ \t]*$', line):
+        # A top-level section header: scope the rewrite to the two dependency
+        # blocks the plan reads — never dependency_overrides or any other
+        # section (the unscoped rewrite could change an override's pin).
+        in_scope = line.split(':', 1)[0] in ('dependencies', 'dev_dependencies')
     # Group 3 is the full caret constraint including any prerelease/build
     # suffix; the bump replaces it whole. Appending the old line's suffix (the
     # old group 4) corrupted ^8.0.0-dev.69 -> 8.0.1 into ^8.0.1-dev.69.
     m = re.match(
         r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(\s*)$',
         line.rstrip('\n'),
-    )
+    ) if in_scope else None
     if m and m.group(1) in bumps:
         nl = '\n' if line.endswith('\n') else ''
         out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}')

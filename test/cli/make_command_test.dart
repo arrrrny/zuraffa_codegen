@@ -52,6 +52,7 @@ void main() {
   tearDown(() => temp.deleteSync(recursive: true));
 
   storeAxisTests();
+  argvWalkTests();
 
   group('parseStepToken', () {
     test('splits plugin and target', () {
@@ -786,5 +787,80 @@ void storeAxisTests() {
         contains('FileWalStoreDataSource<Order>'),
       );
     });
+  });
+}
+
+/// The `zfa make` argv walk (#2181): everything after `--` is positional, and
+/// a dangling option value is a [CliUsageException], never an uncaught
+/// [RangeError]. Pre-fix, `entity:Product -- --spec` crashed the process with
+/// `RangeError (length): Invalid value: Not in inclusive range 0..2: 3` because
+/// the manual walk re-read `results.arguments` (which still carries the `--`
+/// terminator) and treated the post-`--` `--spec` as an option with no value.
+void argvWalkTests() {
+  group('double-dash terminator and dangling values (issue 2181)', () {
+    late Directory root;
+    late StringBuffer err;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('zfa_make_ddash_');
+      err = StringBuffer();
+    });
+    tearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    Future<int> invokeViaRunner(List<String> args) {
+      final runner = CliRunner()..add(makeCommand(root: root.path));
+      return runner.run(
+        <String>['make', ...args, '-C', root.path],
+        out: StringBuffer(),
+        err: err,
+      );
+    }
+
+    test(
+      'entity:Product -- --spec is a usage error, not a RangeError',
+      () async {
+        final code = await invokeViaRunner(['entity:Product', '--', '--spec']);
+
+        expect(code, ExitProtocol.usage);
+        expect(
+          err.toString(),
+          isNot(contains('RangeError')),
+          reason:
+              'a dangling option after -- must be a clean usage error, '
+              'not an uncaught RangeError that kills the process',
+        );
+        expect(err.toString(), contains('--> fix:'));
+      },
+    );
+
+    test(
+      'a --spec with no value at the end is a usage error, not a RangeError',
+      () async {
+        final code = await invokeViaRunner(['entity:Product', '--spec']);
+
+        expect(code, ExitProtocol.usage);
+        expect(err.toString(), isNot(contains('RangeError')));
+      },
+    );
+
+    test(
+      'everything after -- stays positional: a step after it still chains',
+      () async {
+        // The terminator must not swallow or reinterpret a real step: a dry run
+        // planning entity:Product then entity:Other after `--` succeeds and
+        // writes nothing.
+        final code = await invokeViaRunner([
+          'entity:Product',
+          '--dry-run',
+          '--',
+          'entity:Other',
+        ]);
+
+        expect(code, ExitProtocol.success, reason: err.toString());
+        expect(err.toString(), isNot(contains('--> fix:')));
+      },
+    );
   });
 }
