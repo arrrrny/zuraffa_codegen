@@ -186,7 +186,10 @@ final toEvict = _terminalOrder.sublist(0, evictCount);
 for (final taskId in toEvict) {
   await _append('task', 'evict', taskId, const <String, Object?>{});
   _tasks.remove(taskId);
-  _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
+  // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+  // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
+  // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
+  _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
 }
 _terminalOrder.removeRange(0, evictCount);
 '''),

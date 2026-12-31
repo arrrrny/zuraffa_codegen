@@ -67,7 +67,7 @@ extension PersistenceFileWalRowsSegments on PersistenceFactory {
           '    corruptOffset = offset;\n'
           '    return true;\n'
           '  }\n'
-          '  if (_canonicalJson(record[\'key\']) != slot) return false;\n'
+          '  if (_canonicalKeySlot(record[\'key\']) != slot) return false;\n'
           '  live = row is Map;\n'
           '  return true;\n'
           '});\n'
