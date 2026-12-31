@@ -136,10 +136,12 @@ final class _ExtractIdentityFinder extends RecursiveAstVisitor<void> {
 ///  * `ZFA011` — every `dynamic` type annotation. A `Map<String, dynamic>`
 ///    value position is the canonical offence, so it is named in the message.
 ///  * `ZFA012` — `fromJson` / `toJson` as a declared method, a named
-///    constructor, an invocation or a constructor creation.
-///  * `ZFA013` — a `HiveCePersistenceDescriptor` type reference, or a
-///    `.hiveCe(...)` call on `ZfaPersistenceDescriptor` (or an unresolvable
-///    target, which is reported rather than guessed at).
+///    constructor, an invocation, a constructor creation or a bare tear-off
+///    (`items.map(Order.fromJson)`).
+///  * `ZFA013` — a `HiveCePersistenceDescriptor` type reference, a
+///    `.hiveCe(...)` call on `ZfaPersistenceDescriptor`, or a bare
+///    `ZfaPersistenceDescriptor.hiveCe` tear-off (or an unresolvable target,
+///    which is reported rather than guessed at).
 ///  * `ZFA014` — `// ignore:` and `// ignore_for_file:` comments, found by
 ///    walking the token stream's leading comment trivia (a regex over the
 ///    source would also match a suppression quoted inside a string literal).
@@ -160,8 +162,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   final List<BoundaryViolation> out;
 
   /// Whether the audited tree is the generator's own self-host tree. On it
-  /// ZFA011 / ZFA012 are exempt (issue #143 scoping ruling); ZFA013 / ZFA014
-  /// still apply.
+  /// ZFA012 is exempt (issue #143 scoping ruling) while ZFA011 now applies
+  /// too — the self-host exemption was lifted in #2200 now that the tree is
+  /// free of `dynamic` — and ZFA013 / ZFA014 still apply.
   final bool selfHost;
 
   /// Whether the unit is builder output: a generated file name carrying a
@@ -184,10 +187,11 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitCompilationUnit(node);
   }
 
-  // ZFA011 — `dynamic` type annotations (project sources only).
+  // ZFA011 — `dynamic` type annotations (project sources and the generator's
+  // own tree; builder output is the only exemption, #2200).
   @override
   void visitNamedType(NamedType node) {
-    if (!selfHost && !builderOutput && node.name.lexeme == 'dynamic') {
+    if (!builderOutput && node.name.lexeme == 'dynamic') {
       final parent = node.parent;
       final isMapValueDynamic =
           parent is TypeArgumentList &&
@@ -232,7 +236,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitConstructorDeclaration(node);
   }
 
-  // ZFA012 — `x.fromJson(...)` / `x.toJson()` invocations.
+  // ZFA012 — `SomeType.fromJson(...)` / `.toJson()` invocations.
   // ZFA013 — `ZfaPersistenceDescriptor.hiveCe(...)`.
   @override
   void visitMethodInvocation(MethodInvocation node) {
@@ -314,6 +318,45 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     r'^[A-Za-z_$][A-Za-z0-9_$]*$',
   );
 
+  // ZFA012 — a bare `Order.fromJson` / `Order.toJson` tear-off (a value
+  // passed to `map(...)` etc.): a [PrefixedIdentifier], not an invocation
+  // (#2085). ZFA013 — a bare `ZfaPersistenceDescriptor.hiveCe` tear-off: same
+  // shape, and still specific to the descriptor target.
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    // A callee is reported by visitMethodInvocation; a bare tear-off is not a
+    // MethodInvocation and must not be skipped.
+    if (_isInvocationCallee(node)) {
+      super.visitPrefixedIdentifier(node);
+      return;
+    }
+    if (selfHost || builderOutput) {
+      super.visitPrefixedIdentifier(node);
+      return;
+    }
+    final name = node.identifier.name;
+    if (_legacyJsonNames.contains(name)) {
+      _reportOffset(
+        node.offset,
+        BoundaryRule.noLegacyJson,
+        'Forbidden legacy JSON tear-off `$name`; use strict Zorphy wire '
+        'codecs instead',
+      );
+    } else if (name == 'hiveCe' &&
+        _isPersistenceDescriptorTarget(node.prefix)) {
+      // Located at the receiver (`ZfaPersistenceDescriptor`), not the trailing
+      // `.hiveCe` token: the whole qualified expression is the offence, and
+      // the type start is where the fix — swapping in `.sqlite(...)` — lands.
+      _reportOffset(
+        node.prefix.offset,
+        BoundaryRule.noHivePersistence,
+        'Forbidden `ZfaPersistenceDescriptor.hiveCe` tear-off; the Hive '
+        'backend is out of scope',
+      );
+    }
+    super.visitPrefixedIdentifier(node);
+  }
+
   void _checkLegacyJsonMember({
     required Token token,
     required String memberKind,
@@ -375,6 +418,25 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   }
 }
 
+/// Whether [node] is the callee of a [MethodInvocation], which the
+/// invocation visitor already reports on its own — the bare-tear-off checks
+/// must not double-report a call the parser folds into a callee node.
+bool _isInvocationCallee(AstNode node) {
+  final parent = node.parent;
+  return parent is MethodInvocation && identical(parent.methodName, node);
+}
+
+/// Whether [expression] is the `ZfaPersistenceDescriptor` type reference (or a
+/// qualified chain ending in it) that a `hiveCe` member must sit on — the same
+/// target shape the call-form check accepts.
+bool _isPersistenceDescriptorTarget(Expression expression) =>
+    (expression is SimpleIdentifier &&
+        expression.name ==
+            _AdditiveHygieneVisitor._persistenceDescriptorTypeName) ||
+    (expression is PrefixedIdentifier &&
+        expression.identifier.name ==
+            _AdditiveHygieneVisitor._persistenceDescriptorTypeName);
+
 final class _FromWireVisitor extends RecursiveAstVisitor<void> {
   final List<String> names = [];
 
@@ -384,17 +446,79 @@ final class _FromWireVisitor extends RecursiveAstVisitor<void> {
     if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
     super.visitMethodInvocation(node);
   }
+
+  // ZFA004 — a bare `Order.fromWire` / `Order.fromTrusted` tear-off is a
+  // [PrefixedIdentifier], not an invocation: it still hands the wire codec
+  // to the pure layer as a value (#2085).
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (_isInvocationCallee(node)) {
+      super.visitPrefixedIdentifier(node);
+      return;
+    }
+    final name = node.identifier.name;
+    if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    super.visitPrefixedIdentifier(node);
+  }
+
+  // ZFA004 — `new Order.fromWire(...)` is an [InstanceCreationExpression]
+  // with a named constructor, not a [MethodInvocation] (#2085).
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final name =
+        node.constructorName.name?.name ??
+        _AdditiveHygieneVisitor._namedConstructorFromType(
+          node.constructorName.type,
+        );
+    if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    super.visitInstanceCreationExpression(node);
+  }
 }
 
-/// Collects `fromWire` / `toWire` invocations in a `buildTask` body (ZFA004).
+/// One hand-written wire use found in a `buildTask` body: where it sits and
+/// the codec name, so the ZFA004 report points at the exact token (#2085 —
+/// tear-offs and named-constructor constructions are collected alongside
+/// plain invocations).
+typedef _WireUse = ({int offset, String name});
+
+/// Collects `fromWire` / `toWire` invocations AND tear-offs in a `buildTask`
+/// body (ZFA004): a bare `Order.fromWire` is a [PrefixedIdentifier] and
+/// `new Order.fromWire(...)` an [InstanceCreationExpression], neither of which
+/// the invocation-only walk saw (#2085).
 final class _WireCodecVisitor extends RecursiveAstVisitor<void> {
-  final List<MethodInvocation> invocations = <MethodInvocation>[];
+  final List<_WireUse> uses = <_WireUse>[];
+
+  void _maybeRecord(String name, int offset) {
+    if (name == 'fromWire' || name == 'toWire') {
+      uses.add((offset: offset, name: name));
+    }
+  }
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    final name = node.methodName.name;
-    if (name == 'fromWire' || name == 'toWire') invocations.add(node);
+    _maybeRecord(node.methodName.name, node.offset);
     super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (_isInvocationCallee(node)) {
+      super.visitPrefixedIdentifier(node);
+      return;
+    }
+    _maybeRecord(node.identifier.name, node.offset);
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final name =
+        node.constructorName.name?.name ??
+        _AdditiveHygieneVisitor._namedConstructorFromType(
+          node.constructorName.type,
+        );
+    _maybeRecord(name, node.offset);
+    super.visitInstanceCreationExpression(node);
   }
 }
 
