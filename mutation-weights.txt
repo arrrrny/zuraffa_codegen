@@ -254,7 +254,9 @@ lib/src/self_host/flutter_bridge_runtime.dart 0
 lib/src/self_host/flutter_bridge_screens.dart 0
 lib/src/self_host/flutter_bridge_shortcuts.dart 0
 lib/src/self_host/flutter_bridge_test_emitters.dart 15
+lib/src/self_host/flutter_bridge_test_emitters_compute.dart 0
 lib/src/self_host/flutter_bridge_test_suites.dart 0
+lib/src/self_host/flutter_bridge_test_suites_group.dart 0
 lib/src/self_host/flutter_bridge_test_suites_tail.dart 0
 lib/src/self_host/flutter_bridge_widgets.dart 0
 lib/src/self_host/flutter_bridges.dart 16

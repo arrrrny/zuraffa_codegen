@@ -503,5 +503,5 @@ testWidgets('ZfaReactionListener re-delivers the current intent when the bus cha
   );
 });
 ''',
-  _ => _bridgeSmokeTestTail(widget),
+  _ => _bridgeSmokeTestGroup(widget) ?? _bridgeSmokeTestTail(widget),
 };
