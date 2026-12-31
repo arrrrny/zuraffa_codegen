@@ -221,34 +221,50 @@ void main() {
     expect(result.report, isNot(contains('ZFA_RECEIPT_SKEW')));
   });
 
-  test('a malformed receipt and a retained v1 receipt do not mask a real drift', () {
+  test(
+    'a malformed receipt and a retained v1 receipt do not mask a real drift',
+    () {
+      receiptFor('lib/generated/product.zfa.dart');
+      receiptFor('lib/generated/clean.zfa.dart');
+      // Malformed JSON receipt: still drift, reported by its receipt path.
+      File('${receipts.path}/broken.json').writeAsStringSync('{ not json');
+      // Retained v1 record: history, never drift and never skew.
+      File('${receipts.path}/2026-09-08T21-32-42.123096Z-tdd_plan.json')
+          .writeAsStringSync(
+            jsonEncode(<String, Object?>{
+              'command': 'zfa tdd plan',
+              'repro': <String, Object?>{'zuraffa_codegen': '6.2.2'},
+              'files': <String, Object?>{
+                'lib/generated/legacy.zfa.dart': 'legacy-digest',
+              },
+            }),
+          );
+      // One real drift, on a receipt the single pass must still grade.
+      File('${root.path}/lib/generated/clean.zfa.dart')
+          .writeAsStringSync('tampered\n');
+
+      final result = run();
+
+      expect(result.exitCode, ProofChainRunner.exitDrift);
+      expect(result.report, contains('clean.zfa.dart'));
+      // The malformed receipt is reported by its own path, not as an artifact.
+      expect(result.report, contains('broken.json'));
+      // The retained v1 record stays history: it never appears in the drift.
+      expect(result.report, isNot(contains('legacy.zfa.dart')));
+      expect(result.report, isNot(contains('tdd_plan.json')));
+    },
+  );
+
+  test('a valid-JSON non-object receipt is drift, not a crash or a skip', () {
     receiptFor('lib/generated/product.zfa.dart');
-    receiptFor('lib/generated/clean.zfa.dart');
-    // Malformed JSON receipt: still drift, reported by its receipt path.
-    File('${receipts.path}/broken.json').writeAsStringSync('{ not json');
-    // Retained v1 record: history, never drift and never skew.
-    File('${receipts.path}/2026-09-08T21-32-42.123096Z-tdd_plan.json')
-        .writeAsStringSync(
-          jsonEncode(<String, Object?>{
-            'command': 'zfa tdd plan',
-            'repro': <String, Object?>{'zuraffa_codegen': '6.2.2'},
-            'files': <String, Object?>{
-              'lib/generated/legacy.zfa.dart': 'legacy-digest',
-            },
-          }),
-        );
-    // One real drift, on a receipt the single pass must still grade.
-    File('${root.path}/lib/generated/clean.zfa.dart')
-        .writeAsStringSync('tampered\n');
+    // Valid JSON that is not an object: the single pass must carry it to
+    // the drift phase (checkParsed reports 'not a JSON object'), never
+    // skip it and never throw.
+    File('${receipts.path}/null_receipt.json').writeAsStringSync('null');
 
     final result = run();
 
     expect(result.exitCode, ProofChainRunner.exitDrift);
-    expect(result.report, contains('clean.zfa.dart'));
-    // The malformed receipt is reported by its own path, not as an artifact.
-    expect(result.report, contains('broken.json'));
-    // The retained v1 record stays history: it never appears in the drift.
-    expect(result.report, isNot(contains('legacy.zfa.dart')));
-    expect(result.report, isNot(contains('tdd_plan.json')));
+    expect(result.report, contains('null_receipt.json'));
   });
 }
