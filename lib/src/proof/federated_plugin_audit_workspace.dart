@@ -191,27 +191,27 @@ final class _Workspace {
 String _code(String source, {bool keepStrings = false}) {
   final chunks = <String>[];
   var index = 0;
+  var plainStart = 0;
   while (index < source.length) {
-    final char = source[index];
-    if (char == '/' && source.startsWith('//', index)) {
+    final code = source.codeUnitAt(index);
+    String? special;
+    var next = index;
+    if (code == 0x2F /* / */ && source.startsWith('//', index)) {
       final end = source.indexOf('\n', index);
-      index = end < 0 ? source.length : end;
-      continue;
-    }
-    if (char == '/' && source.startsWith('/*', index)) {
+      next = end < 0 ? source.length : end;
+      special = ' ';
+    } else if (code == 0x2F && source.startsWith('/*', index)) {
       final end = source.indexOf('*/', index + 2);
-      index = end < 0 ? source.length : end + 2;
-      chunks.add(' ');
-      continue;
-    }
-    if (char == "'" || char == '"') {
+      next = end < 0 ? source.length : end + 2;
+      special = ' ';
+    } else if (code == 0x27 || code == 0x22) {
       final start = index;
-      final raw = index > 0 && source[index - 1] == 'r';
-      final triple = source.startsWith(char + char + char, index);
-      final delimiter = triple ? char + char + char : char;
+      final raw = index > 0 && source.codeUnitAt(index - 1) == 0x72 /* r */;
+      final quote = code == 0x27 ? '\'' : '"';
+      final delimiter = source.startsWith(quote * 3, index) ? quote * 3 : quote;
       var cursor = index + delimiter.length;
       while (cursor < source.length) {
-        if (!raw && source[cursor] == r'\') {
+        if (!raw && source.codeUnitAt(cursor) == 0x5C /* \ */ ) {
           cursor += 2;
           continue;
         }
@@ -221,13 +221,18 @@ String _code(String source, {bool keepStrings = false}) {
         }
         cursor++;
       }
-      index = cursor > source.length ? source.length : cursor;
-      chunks.add(keepStrings ? source.substring(start, index) : ' ');
+      next = cursor > source.length ? source.length : cursor;
+      special = keepStrings ? source.substring(start, next) : ' ';
+    } else {
+      index++;
       continue;
     }
-    chunks.add(char);
-    index++;
+    if (index > plainStart) chunks.add(source.substring(plainStart, index));
+    chunks.add(special);
+    index = next;
+    plainStart = next;
   }
+  if (plainStart < source.length) chunks.add(source.substring(plainStart));
   return chunks.join();
 }
 

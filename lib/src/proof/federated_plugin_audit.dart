@@ -229,12 +229,17 @@ final class FederatedPluginAudit {
       ));
       return;
     }
+    // Cache the platform contract names once per module pass: the old code
+    // re-read `platform_interface/lib/` for every module (O(M x P) disk
+    // reads, #2309). Computed after the empty-modules fast path so a tree
+    // with no modules never scans it, and at most once per workspace audit.
+    final contractNames = _platformContractNames(workspace);
     for (final source in modules) {
       // A module that never names the platform contract owns no platform
       // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing
       // to override or dispose (zuraffa_agent's package module registers
       // descriptors and reactions only, #1267).
-      if (!_ownsPlatform(workspace, source)) continue;
+      if (!_ownsPlatform(workspace, source, contractNames)) continue;
       // Code, not prose: a comment or a string naming stop()/dispose( must
       // not satisfy the lifecycle checks (#2086).
       final code = _code(source);
@@ -427,14 +432,19 @@ final class FederatedPluginAudit {
   /// that package declares (`SharePlatform`, `SharePlatformFailure`), or names
   /// a v8 platform port (`ZuraffaAgentPlatformPort`). Only a module that owns
   /// the contract has a platform lifecycle to dispose.
-  static bool _ownsPlatform(_Workspace workspace, String source) {
+  static bool _ownsPlatform(
+    _Workspace workspace,
+    String source,
+    Set<String> contractNames,
+  ) {
     if (_platformImport(workspace).hasMatch(_code(source, keepStrings: true))) {
       return true;
     }
     final code = _code(source);
     if (_platformPort.hasMatch(code)) return true;
-    return _platformContractNames(workspace)
-        .any((name) => RegExp('\\b${RegExp.escape(name)}\\w*').hasMatch(code));
+    return contractNames.any(
+      (name) => RegExp('\\b${RegExp.escape(name)}\\w*').hasMatch(code),
+    );
   }
 
   /// The import (or export) of the workspace's platform interface package.
