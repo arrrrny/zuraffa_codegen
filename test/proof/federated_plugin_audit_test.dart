@@ -759,5 +759,53 @@ void main() {
         isNot(contains('does not dispose the platform contract')),
       );
     });
+
+    test('a module owning the platform only via a *PlatformPort name is graded', () {
+      // The port branch of _ownsPlatform: a module that mentions a v8 platform
+      // port type (no interface import, no contract name) owns the contract
+      // and is graded for stop(). Kills a mutant that broke the port
+      // predicate (it would stop reporting).
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  ZfaPlatformPort get port => throw UnimplementedError();\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('an enum contract type in the interface still owns the contract (parity)', () {
+      // Kills a mutant that drops the enum/typedef/extension-type branches of
+      // the contract-name collector: a contract type declared as an enum must
+      // still make a mentioning module own the contract and be graded. The
+      // enum name does not start with the class contract SharePlatform, so
+      // ownership here isolates the enum collection.
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_platform_interface/lib/src/share_platform.dart',
+        (source) => '$source\nenum ShareModePlatform { active }\n',
+      );
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  ShareModePlatform get mode => ShareModePlatform.active;\n'
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
   });
 }

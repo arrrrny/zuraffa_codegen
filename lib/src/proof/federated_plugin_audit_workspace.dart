@@ -263,6 +263,16 @@ class _UnitCollector extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitNamedType(NamedType node) {
+    // A type name (`ZfaPlatformPort` in `ZfaPlatformPort get port`) is an
+    // Identifier, not a SimpleIdentifier, so visitSimpleIdentifier misses it;
+    // collect it or a type-only mention would not be seen (regression vs the
+    // old text scan, which saw every name in the source).
+    identifiers.add(node.name.lexeme);
+    super.visitNamedType(node);
+  }
+
+  @override
   void visitMethodDeclaration(MethodDeclaration node) {
     methods.add((
       name: node.name.lexeme,
