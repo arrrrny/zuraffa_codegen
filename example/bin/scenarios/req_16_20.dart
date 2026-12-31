@@ -535,9 +535,9 @@ final class Bad {
 Future<void> verifyReq20StandaloneTddVerifyCli() async {
   final tddDill = await _compileKernel('../bin/tdd_verify.dart');
   try {
-    // Zero args -> exit 64 + usage on stderr.
+    // Zero args -> usage exit (ExitProtocol.usage = 2) + usage on stderr.
     final noArgs = await _runCompiled(tddDill, const []);
-    checkEq(noArgs.exitCode, 64, 'tdd_verify with no args exits 64');
+    checkEq(noArgs.exitCode, 2, 'tdd_verify with no args exits 2 (usage)');
     check(
       '${noArgs.stderr}'.contains('usage: tdd_verify'),
       'tdd_verify prints usage on stderr',
