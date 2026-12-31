@@ -76,7 +76,7 @@ Library _connectivityBanner() {
   const state = '_ZfaConnectivityBannerState';
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -190,7 +190,7 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
 '''),
@@ -222,6 +222,11 @@ return ColoredBox(
 );
 '''),
           ),
+          _rebuild(
+            'A connectivity change written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
+          ),
         ],
       ),
     ],
@@ -234,7 +239,7 @@ Library _featureFlagBuilder() {
   const state = '_ZfaFeatureFlagBuilderState';
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -345,10 +350,9 @@ final next = widget.service
 if (!mounted) {
   return;
 }
+_value = next;
 if (_started) {
-  setState(() => _value = next);
-} else {
-  _value = next;
+  _rebuild();
 }
 _started = true;
 '''),
@@ -359,6 +363,11 @@ _started = true;
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('return widget.builder(context, _value);'),
+          ),
+          _rebuild(
+            'A feature-flag change written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),

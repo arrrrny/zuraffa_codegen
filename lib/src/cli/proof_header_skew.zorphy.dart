@@ -492,7 +492,7 @@ final class ProofHeaderSkewReport
 abstract interface class ProofHeaderSkewReportCopyWith {
   ProofHeaderSkewReport call({
     List<String>? generatedPaths,
-    String? lockedVersion,
+    Object? lockedVersion = _sentinel,
     List<ProofHeaderSkew>? skews,
   });
 }

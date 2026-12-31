@@ -369,9 +369,9 @@ abstract interface class UiNodeCopyWith {
   UiNode call({
     String? name,
     UiNodeKind? kind,
-    String? contractId,
-    String? semanticsLabel,
-    UiSemanticsRole? semanticsRole,
+    Object? contractId = _sentinel,
+    Object? semanticsLabel = _sentinel,
+    Object? semanticsRole = _sentinel,
     bool? excludeFromSemantics,
     List<UiNode>? children,
   });

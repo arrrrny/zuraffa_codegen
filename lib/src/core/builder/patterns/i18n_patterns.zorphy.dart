@@ -654,9 +654,9 @@ final class I18nMessage implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 abstract interface class I18nMessageCopyWith {
   I18nMessage call({
     String? key,
-    String? value,
-    IcuPlural? plural,
-    IcuGender? gender,
+    Object? value = _sentinel,
+    Object? plural = _sentinel,
+    Object? gender = _sentinel,
   });
 }
 

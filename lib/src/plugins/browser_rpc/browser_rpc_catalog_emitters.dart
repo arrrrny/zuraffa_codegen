@@ -23,15 +23,15 @@ extension _BrowserRpcCatalogEmitters on _BrowserRpcEmitter {
               ..assignment = literalConstList([
                 for (final method in spec.methods)
                   refer(descriptorName).call([], {
-                    'name': literalString(method.name),
-                    'description': literalString(method.description),
+                    'name': SpecLibrary.dartStringLiteral(method.name),
+                    'description': SpecLibrary.dartStringLiteral(method.description),
                     'inputSchema': _literalJson(method.resolvedInputSchema),
                     'mutability': refer('$mutabilityName.${method.mutability}'),
                     'risk': refer('$riskName.${method.risk}'),
                     'requiredCapabilities': literalConstSet(
                       method.requiredCapabilities.toSet(),
                     ),
-                    'resultContract': literalString(method.resultContract),
+                    'resultContract': SpecLibrary.dartStringLiteral(method.resultContract),
                   }),
               ]).code,
           ),
@@ -203,7 +203,7 @@ extension _BrowserRpcCatalogEmitters on _BrowserRpcEmitter {
                   ..name = 'platform'
                   ..named = true
                   ..type = refer('String')
-                  ..defaultTo = literalString('').code,
+                  ..defaultTo = SpecLibrary.dartStringLiteral('').code,
               ),
               Parameter(
                 (q) => q
