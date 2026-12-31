@@ -158,16 +158,13 @@ void main() {
 
       test('opens the single-owner backends the switch arms name', () {
         final source = _bootstrap(_spec());
-        expect(
-          source,
-          contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
-        );
+        expect(source, contains(':final schemaVersion'));
         expect(source, contains('await JsonlDurableStorage.open(jsonlFile);'));
         expect(
           source,
           contains(r"File('$directoryPath/zuraffa_durable.jsonl')"),
         );
-        expect(source, contains('case SqlitePersistenceDescriptor():'));
+        expect(source, contains(':final tasksTable'));
         expect(source, contains('File(sqliteDatabasePath)'));
         expect(source, contains('database: sqliteDatabase,'));
         expect(
@@ -393,51 +390,59 @@ void main() {
         },
       );
 
-      test('dispose is idempotent and retryable after a failed drain', () {
+      test('dispose memoizes the shutdown and releases the owned store before the lock', () {
         final source = _bootstrap(_spec());
-        expect(source, contains('bool _disposed = false;'));
-        expect(source, contains('bool _disposing = false;'));
-        expect(source, contains('if (_disposed || _disposing) {'));
 
-        // The guard precedes the teardown, the in-flight flag makes an
-        // overlapping call a no-op, the modules and the transport are released
-        // once, and `_disposed` is set only AFTER storage closed: a retry of a
-        // failed container drain must still reach `_closeStorage()`.
-        final dispose = source.indexOf('Future<void> dispose() async {');
-        final guard = source.indexOf('if (_disposed || _disposing) {', dispose);
-        final inFlight = source.indexOf('_disposing = true;', dispose);
+        // issue #2227: the shutdown is memoized in _disposeFuture, so a
+        // concurrent or repeated dispose awaits the SAME future instead of
+        // returning early, and a failed shutdown clears it so the bootstrap
+        // stays retryable. The bootstrap-owned store is released after the
+        // container and before the storage lock.
+        expect(source, contains('Future<void>? _disposeFuture;'));
+        expect(source, contains('final pending = _disposeFuture;'));
+        expect(source, contains('if (pending != null) {'));
+        expect(source, contains('final future = _shutdown();'));
+        expect(source, contains('_disposeFuture = future;'));
+        // The bootstrap dispose wrapper must not use the old in-flight flag
+        // (the emitted ZfaContainer legitimately has its own _disposing).
+        final wrapperStart = source.indexOf('final pending = _disposeFuture;');
+        expect(wrapperStart, greaterThanOrEqualTo(0));
+        expect(
+          source.substring(wrapperStart - 40, wrapperStart + 400),
+          isNot(contains('_disposing')),
+        );
+
+        final shutdown = source.indexOf('Future<void> _shutdown()');
+        expect(shutdown, greaterThanOrEqualTo(0));
         final modules = source.indexOf(
           'for (final module in _startedModules.reversed) {',
-          dispose,
+          shutdown,
         );
         final modulesCleared = source.indexOf(
           '_startedModules.clear();',
-          dispose,
+          shutdown,
         );
         final transport = source.indexOf(
           '_closeSyncTransport = null;',
-          dispose,
+          shutdown,
         );
         final container = source.indexOf(
           'await _container.dispose();',
-          dispose,
+          shutdown,
         );
-        final thrown = source.indexOf('Error.throwWithStackTrace', dispose);
-        final storage = source.indexOf('await _closeStorage();', dispose);
-        final disposed = source.indexOf('_disposed = true;', storage);
-        final reset = source.indexOf('_disposing = false;', disposed);
+        final owned = source.indexOf('_ownedStore?.dispose();', shutdown);
+        final storage = source.indexOf('await _closeStorage();', shutdown);
+        final reset = source.indexOf('_disposeFuture = null;', shutdown);
 
-        expect(dispose, greaterThanOrEqualTo(0));
-        expect(guard, greaterThan(dispose));
-        expect(inFlight, greaterThan(guard));
-        expect(modules, greaterThan(inFlight));
+        expect(modules, greaterThan(shutdown));
         expect(modulesCleared, greaterThan(modules));
         expect(transport, greaterThan(modulesCleared));
         expect(container, greaterThan(transport));
-        expect(thrown, greaterThan(container));
-        expect(storage, greaterThan(thrown));
-        expect(disposed, greaterThan(storage));
-        expect(reset, greaterThan(disposed));
+        // The owned store is released after the container, before the lock.
+        expect(owned, greaterThan(container));
+        expect(storage, greaterThan(owned));
+        // A failed shutdown clears the memo so a retry re-runs the shutdown.
+        expect(reset, greaterThan(storage));
       });
 
       test('the composition root binds the container through the outbox handle', () {
@@ -814,7 +819,7 @@ final class ZfaContainer {
         if (c != null) splitApi.addAll(bootstrapMembersOfClass(c));
       }
 
-      // The pre-refactor single-file golden is the trusted reference: the
+      // The single-file golden (regenerated for #2227) is the trusted reference: the
       // split must expose exactly the same public API, nothing added, none
       // lost. Constructors are excluded — the single full ctor and the split
       // forwarding ctor carry the same parameters by construction, and the
@@ -860,8 +865,10 @@ final class ZuraffaBootstrap {
     required this.syncTransport,
     required this.cachePolicy,
     required this.drainTimeout,
+    ZfaStore? ownedStore,
   }) : _container = container,
-       _registry = registry;
+       _registry = registry,
+       _ownedStore = ownedStore;
 
   static const List<String> expectedDurableTaskNames = <String>[];
 
@@ -901,9 +908,9 @@ final class ZuraffaBootstrap {
 
   Future<void> Function()? _closeSyncTransport;
 
-  bool _disposed = false;
+  Future<void>? _disposeFuture;
 
-  bool _disposing = false;
+  final ZfaStore? _ownedStore;
 
   /// Whether the last [dispose] hit [drainTimeout] with durable
   /// work still in flight. The storage close proceeds unless the
@@ -978,8 +985,14 @@ final class ZuraffaBootstrap {
     for (final descriptor in descriptors) {
       registry.register(descriptor);
     }
-    for (final module in orderedModules) {
-      module.registerDescriptors(registry);
+    try {
+      for (final module in orderedModules) {
+        module.registerDescriptors(registry);
+      }
+    } on Object catch (error, stackTrace) {
+      return Err<ZuraffaBootstrap, AppFailure>(
+        AppFailure.from(error, stackTrace),
+      );
     }
     late final ZfaTaskStorage taskStorage;
     late final ZfaIdempotencyStorage idempotencyStorage;
@@ -988,7 +1001,16 @@ final class ZuraffaBootstrap {
     Future<void> Function() closeStorage = () async {};
     try {
       switch (persistence) {
-        case FileWalPersistenceDescriptor(:final directoryPath):
+        case FileWalPersistenceDescriptor(
+          :final directoryPath,
+          :final schemaVersion,
+        ):
+          if (schemaVersion != 1) {
+            throw AppFailure.policyDenied(
+              message: 'FileWalPersistenceDescriptor.schemaVersion is not forwarded by the jsonl facade --> fix: use the default schemaVersion (1) or select a persistence backend that forwards it.',
+              code: 'bootstrap.persistence_schema_version',
+            );
+          }
           final jsonlFile = File('$directoryPath/zuraffa_durable.jsonl');
           final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);
           taskStorage = jsonlStorage;
@@ -996,7 +1018,23 @@ final class ZuraffaBootstrap {
           journalStorage = jsonlStorage;
           outboxStorage = jsonlStorage;
           closeStorage = jsonlStorage.close;
-        case SqlitePersistenceDescriptor():
+        case SqlitePersistenceDescriptor(
+          :final tasksTable,
+          :final checkpointsTable,
+          :final idempotencyTable,
+          :final journalTable,
+          :final outboxTable,
+        ):
+          if (tasksTable != 'zfa_tasks' ||
+              checkpointsTable != 'zfa_task_checkpoints' ||
+              idempotencyTable != 'zfa_idempotency' ||
+              journalTable != 'zfa_wal_journal' ||
+              outboxTable != 'zfa_sync_outbox') {
+            throw AppFailure.policyDenied(
+              message: 'SqlitePersistenceDescriptor carries custom table names, which this facade does not forward --> fix: use the default table names (zfa_tasks, zfa_task_checkpoints, zfa_idempotency, zfa_wal_journal, zfa_sync_outbox) or select a persistence backend that forwards them.',
+              code: 'bootstrap.persistence_table_names',
+            );
+          }
           final dbFile = File(sqliteDatabasePath);
           final sqliteStorage = await SqliteDurableStorage.open(
             dbFile,
@@ -1022,6 +1060,9 @@ final class ZuraffaBootstrap {
     final startedModules = <ZfaModule>[];
     final hydratedAdapters = <ZfaStoreAdapter>[];
     ZfaTaskRunner? taskRunnerForTeardown;
+    final bootstrapStore = singletons is EagerSingletonPolicy && store == null
+        ? ZfaStore(registry: registry)
+        : null;
     try {
       final processOwnerId =
           ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;
@@ -1064,10 +1105,7 @@ final class ZuraffaBootstrap {
         hydratedEntities += loaded.valueOrNull?.length ?? 0;
         hydratedAdapters.add(adapter);
       }
-      final containerStore = switch (singletons) {
-        EagerSingletonPolicy() => store ?? ZfaStore(registry: registry),
-        LazySingletonPolicy() => store,
-      };
+      final containerStore = store ?? bootstrapStore;
       final reactionBus = ZfaReactionBus();
       final container = ZfaContainer(
         registry: registry,
@@ -1087,11 +1125,13 @@ final class ZuraffaBootstrap {
           }
         } on Object catch (error, stackTrace) {
           final failure = AppFailure.from(error, stackTrace);
+          taskRunnerForTeardown.dispose();
           await _teardownModules(
             startedModules,
             hydratedAdapters,
             closeStorage,
           );
+          bootstrapStore?.dispose();
           return Err<ZuraffaBootstrap, AppFailure>(failure);
         }
       }
@@ -1185,10 +1225,7 @@ final class ZuraffaBootstrap {
             taskId: outcome?.taskId ?? record.taskId,
             taskName: outcome?.taskName ?? record.taskName,
             durationMillis: durationsMillis[record.taskId] ?? 0,
-            failureWire: <String, Object?>{
-              'message': failure.message,
-              'code': failure.code,
-            },
+            failureWire: failure.toWire(),
           ),
         );
       }
@@ -1203,10 +1240,7 @@ final class ZuraffaBootstrap {
             taskId: outcome.taskId,
             taskName: outcome.taskName,
             durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,
-            failureWire: <String, Object?>{
-              'message': failure.message,
-              'code': failure.code,
-            },
+            failureWire: failure.toWire(),
           ),
         );
       }
@@ -1253,6 +1287,7 @@ final class ZuraffaBootstrap {
           syncTransport: sync,
           cachePolicy: cache,
           drainTimeout: drainTimeout,
+          ownedStore: bootstrapStore,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -1264,6 +1299,7 @@ final class ZuraffaBootstrap {
         // teardown failure must not replace it with a raw error outside
         // the Err contract.
       }
+      bootstrapStore?.dispose();
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
       );
@@ -1342,13 +1378,20 @@ final class ZuraffaBootstrap {
 
   /// Orders [modules] so every dependency starts before its dependents.
   ///
-  /// A duplicate id, a `dependsOn` naming no declared module, or a
-  /// dependency cycle is a typed [AppFailure], never a raw throw.
+  /// An empty id, a duplicate id, a `dependsOn` naming no declared
+  /// module, or a dependency cycle is a typed [AppFailure], never a
+  /// raw throw. Dependencies are visited in sorted order so the
+  /// emitted order is deterministic (issue #2227).
   static Result<List<ZfaModule>, AppFailure> _sortModules(
     List<ZfaModule> modules,
   ) {
     final byId = <String, ZfaModule>{};
     for (final module in modules) {
+      if (module.id.isEmpty) {
+        return Err<List<ZfaModule>, AppFailure>(
+          _moduleFailure('ZfaModule id is empty', 'bootstrap.module_empty_id'),
+        );
+      }
       if (byId.containsKey(module.id)) {
         return Err<List<ZfaModule>, AppFailure>(
           _moduleFailure(
@@ -1360,7 +1403,7 @@ final class ZuraffaBootstrap {
       byId[module.id] = module;
     }
     for (final module in modules) {
-      for (final dependency in module.dependsOn) {
+      for (final dependency in module.dependsOn.toList()..sort()) {
         if (!byId.containsKey(dependency)) {
           return Err<List<ZfaModule>, AppFailure>(
             _moduleFailure(
@@ -1386,7 +1429,7 @@ final class ZuraffaBootstrap {
           ),
         );
       }
-      for (final dependency in module.dependsOn) {
+      for (final dependency in module.dependsOn.toList()..sort()) {
         final failure = visit(byId[dependency]!).errorOrNull;
         if (failure != null) {
           return Err<void, AppFailure>(failure);
@@ -1444,10 +1487,17 @@ final class ZuraffaBootstrap {
   }
 
   Future<void> dispose() async {
-    if (_disposed || _disposing) {
+    final pending = _disposeFuture;
+    if (pending != null) {
+      await pending;
       return;
     }
-    _disposing = true;
+    final future = _shutdown();
+    _disposeFuture = future;
+    await future;
+  }
+
+  Future<void> _shutdown() async {
     try {
       for (final module in _startedModules.reversed) {
         try {
@@ -1482,14 +1532,22 @@ final class ZuraffaBootstrap {
         // let the caller retry the container.
         Error.throwWithStackTrace(containerError, containerStack!);
       }
+      try {
+        _ownedStore?.dispose();
+      } on Object {
+        // Isolated: a store that fails to dispose must not skip the
+        // storage lock release.
+      }
       await _closeStorage();
       final closeStorageOverride = _closeStorageOverride;
       if (closeStorageOverride != null) {
         await closeStorageOverride();
       }
-      _disposed = true;
-    } finally {
-      _disposing = false;
+    } catch (error, stackTrace) {
+      // issue #2227: a failed shutdown clears the memo so a retry can
+      // re-run it; in-flight callers still observe this failure.
+      _disposeFuture = null;
+      Error.throwWithStackTrace(error, stackTrace);
     }
   }
 }
@@ -1553,10 +1611,11 @@ final class ZfaStartupReport {
       expect(splitApi, singleApi);
       // Byte pin on the single-file view (#1884 review 🟡): the split is a
       // pure move, so `emitBootstrap`'s merged single output must stay
-      // byte-identical to the pre-#1878 single file. The package path
+      // byte-identical to the single golden, regenerated for #2227 (the run
+      // body changed). The package path
       // (`emit`/`emitBootstrapFiles`) carries the proof.v2 header; the
       // app-composition `emitBootstrap` view is the headerless body and is
-      // pinned here against the same pre-refactor bytes.
+      // pinned here against the same bytes.
       const singleHeader =
           '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
           '// proof.v2 | package:zuraffa | layer:3 | '
@@ -1581,7 +1640,7 @@ final class ZfaStartupReport {
         singleBody,
         reason:
             'emitBootstrap single output must stay byte-identical to the '
-            'pre-#1878 single file (the split is a pure move)',
+            'single golden regenerated for #2227 (the split is a pure move)',
       );
       expect(
         root.content!.split('\n').length,
