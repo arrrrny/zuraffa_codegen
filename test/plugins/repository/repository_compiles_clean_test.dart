@@ -239,10 +239,10 @@ Future<void> _emitSyncedListing(Directory app) async {
           ..directives.addAll([
             Directive.import('dart:async'),
             Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+            Directive.import('../../domain/entities/listing/listing.dart'),
             Directive.import(
-              '../../domain/entities/listing/listing.dart',
+              '../../domain/repositories/listing_repository.dart',
             ),
-            Directive.import('../../domain/repositories/listing_repository.dart'),
           ])
           ..body.add(
             StoreBindingFactory().dataSource(

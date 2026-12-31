@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The self-host byte-determinism verifier (ZCG-011 / issue #45).
@@ -39,6 +40,16 @@ void main() {
     }
     for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
       final file = File('${zuraffaFlutterDir.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+    }
+    // Issue 2079: the dev-only companion travels beside the facade.
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      final file = File(
+        '${zuraffaFlutterDir.path}/zuraffa_flutter_testing/${op.path}',
+      );
       await file.parent.create(recursive: true);
       await file.writeAsString(op.content!);
     }
@@ -318,6 +329,17 @@ void main() {
         await file.parent.create(recursive: true);
         await file.writeAsString(op.content!);
       }
+      // Issue 2079: the dev-only companion travels beside the facade.
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+            manifest,
+          )) {
+        final file = File(
+          '${zuraffaFlutterDir.path}/zuraffa_flutter_testing/${op.path}',
+        );
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
     }
 
     const capabilityOnly = <SelfHostAxis>{SelfHostAxis.capability};
@@ -465,6 +487,17 @@ void main() {
       }
       for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
         final file = File('${zuraffaFlutterDir.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      // Issue 2079: the dev-only companion travels beside the facade.
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+            manifest,
+          )) {
+        final file = File(
+          '${zuraffaFlutterDir.path}/zuraffa_flutter_testing/${op.path}',
+        );
         await file.parent.create(recursive: true);
         await file.writeAsString(op.content!);
       }

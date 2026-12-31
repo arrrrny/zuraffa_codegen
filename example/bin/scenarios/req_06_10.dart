@@ -259,9 +259,7 @@ void verifyReq07AppCompositionAndManifests() {
 }
 
 /// REQ-08: Built-in emitter plugins — domain, data & infrastructure.
-Future<void> verifyReq08DomainDataInfraPlugins({
-  required void Function(String issueRef, String summary) onWorkaround,
-}) async {
+Future<void> verifyReq08DomainDataInfraPlugins() async {
   final ctx = GenerationContext.create(fileSystem: InMemoryFileSystem());
   const entitySpec = EntitySpec(
     name: 'Product',

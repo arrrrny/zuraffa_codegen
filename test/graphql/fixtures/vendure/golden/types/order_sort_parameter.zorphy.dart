@@ -509,19 +509,19 @@ final class OrderSortParameter
 
 abstract interface class OrderSortParameterCopyWith {
   OrderSortParameter call({
-    SortOrder? code,
-    SortOrder? createdAt,
-    SortOrder? id,
-    SortOrder? orderPlacedAt,
-    SortOrder? shipping,
-    SortOrder? shippingWithTax,
-    SortOrder? state,
-    SortOrder? subTotal,
-    SortOrder? subTotalWithTax,
-    SortOrder? total,
-    SortOrder? totalQuantity,
-    SortOrder? totalWithTax,
-    SortOrder? updatedAt,
+    Object? code = _sentinel,
+    Object? createdAt = _sentinel,
+    Object? id = _sentinel,
+    Object? orderPlacedAt = _sentinel,
+    Object? shipping = _sentinel,
+    Object? shippingWithTax = _sentinel,
+    Object? state = _sentinel,
+    Object? subTotal = _sentinel,
+    Object? subTotalWithTax = _sentinel,
+    Object? total = _sentinel,
+    Object? totalQuantity = _sentinel,
+    Object? totalWithTax = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 

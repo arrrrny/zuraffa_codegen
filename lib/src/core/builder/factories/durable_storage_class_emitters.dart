@@ -25,8 +25,8 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             ..._taskMethods(),
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
-            ..._journalMethods(),
-            ..._outboxMethods(),
+            ..._journalMethods(backend),
+            ..._outboxMethods(backend),
             ..._engineMethods(backend),
           ]);
       });
@@ -132,6 +132,12 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      // commitId -> commitMetadata, restored from a `commit` envelope and
+      // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
+      // The SQLite row store has no log envelope; its metadata persistence is
+      // a separate schema change, so the field is JSONL-only.
+      _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
@@ -406,6 +412,7 @@ if (drained != null && !drained.isCompleted) drained.complete();
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'close'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
@@ -531,7 +538,7 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
   String _jsonlFsyncBody() => r'''
-final handle = await _file.open(mode: FileMode.read);
+final handle = await _file.open();
 try {
   await handle.flush();
 } finally {

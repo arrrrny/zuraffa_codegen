@@ -57,4 +57,41 @@ void main() {
     const type = GraphQLEnumType(name: 'SortOrder', values: ['ASC', 'DESC']);
     expect(emit(type), emit(type));
   });
+
+  test('members colliding with the emitter own members are escaped', () {
+    final code = emit(
+      const GraphQLEnumType(
+        name: 'Wirey',
+        values: ['wire', 'fromWire', 'toWire'],
+      ),
+    );
+    // These collide with the enum's own `wire` field and `fromWire` /
+    // `toWire` methods, so the constants must be escaped, not emitted raw.
+    expect(code, contains(r"wire$('wire')"));
+    expect(code, contains(r"fromWire$('fromWire')"));
+    expect(code, contains(r"toWire$('toWire')"));
+  });
+
+  test(
+    'members colliding with implicit Enum members and leading _ are escaped',
+    () {
+      final code = emit(
+        const GraphQLEnumType(
+          name: 'Implicit',
+          values: ['values', 'index', '_private'],
+        ),
+      );
+      expect(code, contains(r"values$('values')"));
+      expect(code, contains(r"index$('index')"));
+      expect(code, contains(r"private$('_private')"));
+    },
+  );
+
+  test('ordinary wire tokens stay verbatim and keywords stay escaped', () {
+    final code = emit(
+      const GraphQLEnumType(name: 'Mixed', values: ['USD', 'class']),
+    );
+    expect(code, contains(r"USD('USD')"));
+    expect(code, contains(r"class$('class')"));
+  });
 }

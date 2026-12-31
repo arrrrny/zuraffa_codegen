@@ -23,6 +23,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../plugins/federated/federated_plugin_spec.dart';
+import 'mutation_gate_wiring.dart';
 
 part 'federated_plugin_audit_workspace.dart';
 
@@ -222,7 +223,6 @@ final class FederatedPluginAudit {
     final directory = workspace.appFacingDirectory;
     if (directory == null) return;
     final libPath = p.join(directory, 'lib');
-    final contractNames = _platformContractNames(workspace);
     final modules = <_UnitShape>[];
     for (final source in _dartSources(libPath)) {
       final shape = _UnitShape.of(_parseUnit(source));
@@ -237,6 +237,11 @@ final class FederatedPluginAudit {
       ));
       return;
     }
+    // Cache the platform contract names once per module pass: the old code
+    // re-read `platform_interface/lib/` for every module (O(M x P) disk
+    // reads, #2309). Computed after the empty-modules fast path so a tree
+    // with no modules never scans it, and at most once per workspace audit.
+    final contractNames = _platformContractNames(workspace);
     for (final module in modules) {
       // A module that never names the platform contract owns no platform
       // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing
@@ -309,7 +314,11 @@ final class FederatedPluginAudit {
         )) {
           mutationMissing.add('a SHA-pinned mutation caller');
         }
-        if (!_hasModeDiff(mutationYaml)) mutationMissing.add('mode: diff');
+        final modeGap = mutationGateWiringGap(
+          mutationYaml,
+          root: workspace.root,
+        );
+        if (modeGap != null) mutationMissing.add(modeGap);
       }
     }
     if (mutationMissing.isNotEmpty) {
@@ -409,26 +418,6 @@ final class FederatedPluginAudit {
       }
     }
     return refs;
-  }
-
-  /// Whether the parsed workflow [node] sets `mode: diff` anywhere — the
-  /// mutation gate's diff-mode switch, read from the AST so a commented-out
-  /// `# mode: diff` does not satisfy it (#2086).
-  static bool _hasModeDiff(Object? node) {
-    if (node is YamlMap) {
-      for (final entry in node.entries) {
-        final value = entry.value;
-        if (entry.key == 'mode' && value is String && value == 'diff') {
-          return true;
-        }
-        if (_hasModeDiff(value)) return true;
-      }
-    } else if (node is YamlList) {
-      for (final item in node) {
-        if (_hasModeDiff(item)) return true;
-      }
-    }
-    return false;
   }
 
   /// Whether the parsed [module] participates in the workspace's platform

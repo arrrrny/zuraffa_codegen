@@ -169,7 +169,20 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           // the set collapses to one directive when both resolve to the same
           // file (zuraffa_codegen#646).
           if (feature.intents.isNotEmpty)
-            for (final uri in {feature.entityImport, feature.intentsImport})
+            for (final uri in {
+              // The entity library is named only when an intent result type
+              // refers to it (a composite type counts); otherwise the entity
+              // import would be an unused_import (issue #2162). The set
+              // collapses to one directive when both resolve to the same file
+              // (zuraffa_codegen#646).
+              if (feature.intents.any(
+                (intent) => intent.resultType
+                    .split(RegExp(r'[^A-Za-z0-9_]+'))
+                    .contains(feature.entity),
+              ))
+                feature.entityImport,
+              feature.intentsImport,
+            })
               Directive.import(uri),
           for (final uri in {
             for (final intent in feature.intents) feature.usecaseImport(intent),

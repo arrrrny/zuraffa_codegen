@@ -576,7 +576,7 @@ Future<void> main() async {
       expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
     });
 
-    test('a newline-terminated corrupt final line reports tornTail false, a torn one true', () async {
+    test('a newline-terminated corrupt final line throws, a torn one recovers (issues #2038/#2225)', () async {
       final run = await runWalDriverScript(r'''
 import 'dart:io';
 
@@ -590,8 +590,10 @@ Future<void> main() async {
     );
     final outcome = <String, Object?>{};
     try {
-      await FileWalRows(directoryPath: dir.path).rows('C');
-      outcome['VERDICT'] = 'NO-THROW';
+      final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+      outcome['VERDICT'] = 'RECOVERED';
+      outcome['COUNT'] = rows.length;
+      outcome['HAS_OK'] = rows.any((row) => row['v'] == 1);
     } on WalCorruption catch (error) {
       outcome['VERDICT'] = 'WAL_CORRUPTION';
       outcome['LINE'] = error.lineNumber;
@@ -607,13 +609,13 @@ Future<void> main() async {
   );
   final torn = await runCase('');
   stdout.writeln(
-    'TORNONLY=${torn['VERDICT']}/line${torn['LINE']}/torn${torn['TORN']}',
+    'TORNONLY=${torn['VERDICT']}/count${torn['COUNT']}/ok${torn['HAS_OK']}',
   );
 }
 ''');
       expect(walLinesOf(run), <String>[
         'TERMINATED=WAL_CORRUPTION/line2/tornfalse',
-        'TORNONLY=WAL_CORRUPTION/line2/torntrue',
+        'TORNONLY=RECOVERED/count1/oktrue',
       ], reason: '${run.stdout}');
     });
   });
@@ -682,4 +684,260 @@ Future<void> main() async {
       );
     },
   );
+
+  group(
+    'the emitted driver canonicalizes composite Map slot keys (issue #2286)',
+    () {
+      test(
+        'put with one key order erases with a different order, zero live rows',
+        () async {
+          final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', {'a': 1, 'b': 2}, <String, Object?>{'v': 1});
+  final erased = await driver.erase('C', {'b': 2, 'a': 1});
+  final rows = await driver.rows('C');
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+          expect(walLinesOf(run), <String>[
+            'ERASED=true',
+            'COUNT=0',
+          ], reason: 'reordered composite keys must address the same slot');
+        },
+      );
+
+      test('a nested Map key with reordered inner keys still erases', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_nested_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', {'a': {'b': 1, 'c': 2}, 'd': 3}, <String, Object?>{'v': 1});
+  final erased = await driver.erase('C', {'d': 3, 'a': {'c': 2, 'b': 1}});
+  final rows = await driver.rows('C');
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'ERASED=true',
+          'COUNT=0',
+        ], reason: 'nested Map keys canonicalize recursively');
+      });
+
+      test('a corrupt line newer than the key raises WalCorruption instead of returning false', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_livecorrupt_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  // A corrupt line NEWER than k1's record: _isLive must surface
+  // WalCorruption instead of silently skipping it and erasing.
+  File('${dir.path}/C.wal').writeAsStringSync('not json\n', mode: FileMode.append);
+  var verdict = 'NO-THROW';
+  try {
+    await driver.erase('C', 'k1');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  } on Object catch (error) {
+    verdict = 'OTHER:${error.runtimeType}';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'VERDICT=WAL_CORRUPTION',
+        ], reason: '_isLive must report corruption like _fold does');
+      });
+
+      test('an invalid-UTF-8 line is skipped leniently while a valid-UTF-8 corrupt line throws', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  // Invalid-UTF-8 (torn/prefix byte artifact) newer than the key: skipped
+  // leniently, so erasing the older key still answers bool (#192/#418).
+  final dir = Directory.systemTemp.createTempSync('wal_live_utf8_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  await File('${dir.path}/C.wal')
+      .writeAsBytes(<int>[0xFF, 0xFE, 0x0A], mode: FileMode.append);
+  var older = '';
+  try {
+    older = '${await driver.erase('C', 'k1')}';
+  } on Object catch (error) {
+    older = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('OLDER=$older');
+  // Valid-UTF-8 corrupt line newer than the key: throws WalCorruption (#2286c).
+  final dir2 = Directory.systemTemp.createTempSync('wal_live_utf8b_');
+  final driver2 = FileWalRows(directoryPath: dir2.path);
+  await driver2.put('C', 'k2', <String, Object?>{'v': 2});
+  File('${dir2.path}/C.wal').writeAsStringSync('not json\n', mode: FileMode.append);
+  var verdict = 'NO-THROW';
+  try {
+    await driver2.erase('C', 'k2');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  } on Object catch (error) {
+    verdict = 'OTHER:${error.runtimeType}';
+  }
+  stdout.writeln('VALID_CORRUPT=$verdict');
+  dir.deleteSync(recursive: true);
+  dir2.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'OLDER=true',
+          'VALID_CORRUPT=WAL_CORRUPTION',
+        ], reason: 'invalid-UTF-8 skipped, valid-UTF-8 corruption throws');
+      });
+    },
+  );
+
+  group(
+    'the emitted fold buckets a reordered composite Map key by canonical slot',
+    () {
+      test(
+        'writing a reordered composite Map overwrites the same row',
+        () async {
+          final run = await runWalDriverScript(r'''
+import 'dart:io';
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_reordered_map_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  // Same composite key, two insertion orders: the fold must bucket both to
+  // one row, the last write winning — not two rows under order-sensitive
+  // jsonEncode slots (issue #2186).
+  await driver.put('C', {'a': 1, 'b': 2}, <String, Object?>{'v': 1});
+  await driver.put('C', {'b': 2, 'a': 1}, <String, Object?>{'v': 2});
+  final rows = await driver.rows('C');
+  stdout.writeln('ROWS=${rows.length}');
+  stdout.writeln('V=${rows.first['v']}');
+  dir.deleteSync(recursive: true);
+}
+''');
+          expect(
+            walLinesOf(run),
+            <String>['ROWS=1', 'V=2'],
+            reason:
+                'a reordered composite Map key must fold to the same row: '
+                '${run.stdout}',
+          );
+        },
+      );
+    },
+  );
+
+  /// Issue #2225: `_fold` must truncate/recover a crash-torn final line
+  /// instead of throwing `WalCorruption` (which bricked `adapter.load()` and
+  /// `ZuraffaBootstrap.run()` after a crash mid-append), while still throwing
+  /// for non-final corrupt lines and complete lines missing `'key'`.
+  group('the emitted fold recovers a crash-torn final line (issue #2225)', () {
+    test('a torn corrupt final line is truncated and the load succeeds (issue #2225)', () async {
+      final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_torn_recover_');
+  // A complete valid record followed by a crash-torn, incomplete JSON line
+  // with no trailing newline: a crash mid-append must not brick the load.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\n{"key":"half","ro',
+  );
+  final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+  stdout.writeln('COUNT=${rows.length}');
+  stdout.writeln('HAS_OK=${rows.any((row) => row['v'] == 1)}');
+  stdout.writeln(
+    'TAIL_CLEAN='
+    '${!File('${dir.path}/C.wal').readAsStringSync().contains('half')}',
+  );
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(walLinesOf(run), <String>[
+        'COUNT=1',
+        'HAS_OK=true',
+        'TAIL_CLEAN=true',
+      ], reason: '${run.stdout}');
+    });
+
+    test(
+      'a corrupt non-final line still throws WalCorruption (issue #2225)',
+      () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_nonfinal_');
+  // The corrupt line is not the final one: it must still raise.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\nnot json\n{"key":"ok2","row":{"v":2}}\n',
+  );
+  var verdict = 'NO-THROW';
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
+      },
+    );
+
+    test('a complete final line missing key still throws WalCorruption (issue #2225)', () async {
+      final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_missingkey_');
+  // Newline-terminated (complete) final line with no 'key': must still throw.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\n{"row":{"v":2}}\n',
+  );
+  var verdict = 'NO-THROW';
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
+    });
+  });
+>>>>>>> origin/master
 }

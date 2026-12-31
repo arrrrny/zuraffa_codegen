@@ -32,4 +32,21 @@ void main() {
     expect(factory.batchMethod(PersistenceMechanism.sqlite).name, 'batch');
     expect(factory.flushMethod().name, '_flush');
   });
+
+  test('the reconcile arm is emitted for mechanism-backed adapters', () {
+    expect(
+      factory.reconcileMirrorToDurableMethod().name,
+      '_reconcileMirrorToDurable',
+    );
+  });
+
+  test('reconciliation preflights strict decode before mutating the mirror', () {
+    final emitted = CodeBuilderFactory.emit(
+      factory.reconcileMirrorToDurableMethod(),
+    );
+    expect(emitted, contains('ZorphyWireMode.strict'));
+    expect(emitted, contains('Preflight'));
+    expect(emitted, contains('_store.delete<T>(_descriptor, key)'));
+    expect(emitted, contains('_store.upsert<T>(_descriptor, entity)'));
+  });
 }

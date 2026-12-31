@@ -11,43 +11,205 @@ import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import '../support/fake_zfa_process_manager.dart';
 import '../support/file_matchers.dart';
 
-/// A fake compiler that "succeeds" by writing the `dart build cli` bundle
-/// (`<output>/bundle/bin/<target stem>`) with [bytes], so the cache/rename
-/// path can run without a real `dart build cli`.
+/// A fake that answers BOTH `start` and `run` so a test exercises the compile
+/// whether [ZfaExecutable._compileCached] spawns a live child or runs it to
+/// completion — the seam has two shapes and the code must not depend on which.
 ///
-/// The handler rebuilds the argv the manager splits (`[executable, …args]`),
-/// because that is what these tests assert on.
+/// Both paths "succeed" by writing the `dart build cli` bundle
+/// (`<output>/bundle/bin/<target stem>`) with [bytes], and record the argv
+/// via [onArgv]. The `run` path mirrors the documented seam contract for
+/// timeouts (see [hangingCompiler]).
 FakeZfaProcessManager argvCompiler({
   String bytes = 'binary',
   int exitCode = 0,
   bool writeArtifact = true,
   void Function()? onCall,
   void Function(List<String> argv)? onArgv,
-}) => FakeZfaProcessManager(
-  onStart: (executable, arguments, workingDirectory) {
-    final argv = [executable, ...arguments];
+}) {
+  List<String> argvOf(String executable, List<String> arguments) => [
+    executable,
+    ...arguments,
+  ];
+
+  void recordAndWrite(String executable, List<String> arguments) {
     onCall?.call();
-    onArgv?.call(argv);
-    if (writeArtifact) {
-      final outputIndex = argv.indexOf('--output');
-      final targetIndex = argv.indexOf('--target');
-      if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
-        final stem = targetIndex >= 0 && targetIndex + 1 < argv.length
-            ? p.basenameWithoutExtension(argv[targetIndex + 1])
-            : 'zfa';
-        final artifact = File(
-          p.join(argv[outputIndex + 1], 'bundle', 'bin', stem),
-        );
-        artifact.parent.createSync(recursive: true);
-        artifact.writeAsStringSync(bytes);
-      }
+    onArgv?.call(argvOf(executable, arguments));
+    if (!writeArtifact) return;
+    final argv = argvOf(executable, arguments);
+    final outputIndex = argv.indexOf('--output');
+    final targetIndex = argv.indexOf('--target');
+    if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
+      final stem = targetIndex >= 0 && targetIndex + 1 < argv.length
+          ? p.basenameWithoutExtension(argv[targetIndex + 1])
+          : 'zfa';
+      final artifact = File(
+        p.join(argv[outputIndex + 1], 'bundle', 'bin', stem),
+      );
+      artifact.parent.createSync(recursive: true);
+      artifact.writeAsStringSync(bytes);
     }
-    return scriptedProcess(
-      exitCode: exitCode,
-      stderr: exitCode == 0 ? '' : 'compile failed',
+  }
+
+  return FakeZfaProcessManager(
+    onStart: (executable, arguments, workingDirectory) {
+      recordAndWrite(executable, arguments);
+      return scriptedProcess(
+        exitCode: exitCode,
+        stderr: exitCode == 0 ? '' : 'compile failed',
+      );
+    },
+    onRun: (executable, arguments, workingDirectory) async {
+      recordAndWrite(executable, arguments);
+      return ZfaProcessResult(exitCode: exitCode);
+    },
+  );
+}
+
+/// A compile child that is a REAL process trapping SIGTERM (only SIGKILL
+/// ends it). The fake answers both seam shapes (`start` and `run`) with that
+/// one child; `run` enforces the budget with the documented
+/// SIGTERM→SIGKILL escalation and throws [TimeoutException]. The test asserts
+/// the child was reaped — the unfixed `start` path only SIGTERMs it and
+/// orphaned it, which is the defect.
+class HogManager implements ZfaProcessManager {
+  HogManager();
+
+  Future<Process>? _childFuture;
+  Future<Process> get child =>
+      _childFuture ??= Process.start('sh', ['-c', 'trap "" TERM; sleep 30']);
+
+  @override
+  Future<ZfaProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+    Duration? timeout,
+  }) async {
+    final process = await child;
+    try {
+      final exitCode = await process.exitCode.timeout(
+        timeout ?? const Duration(minutes: 5),
+      );
+      return ZfaProcessResult(exitCode: exitCode);
+    } on TimeoutException {
+      process.kill(); // SIGTERM — ignored by the trap
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        process.kill(ProcessSignal.sigkill); // escalate
+        await process.exitCode;
+      }
+      throw TimeoutException('compile did not exit within budget');
+    }
+  }
+
+  @override
+  Future<ZfaProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) async {
+    final process = await child;
+    return ZfaProcess(
+      pid: process.pid,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      exitCode: process.exitCode,
+      writeLine: (_) async {},
+      closeStdin: () async {},
+      kill: () =>
+          process.kill(), // SIGTERM — ignored; the compile must escalate
     );
-  },
-);
+  }
+
+  @override
+  ZfaProcessResult runSync(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) => throw StateError('HogManager.runSync is not used by the compile path');
+
+  @override
+  bool canRun(String executable) => true;
+}
+
+/// A compile child that never exits on its own. `run` enforces the budget,
+/// kills the child (firing [onKill]) and throws [TimeoutException] —
+/// mirroring the seam's documented timeout contract; `start` hands back a
+/// never-exiting scripted process so the test works on either seam shape.
+class HangBudgetManager implements ZfaProcessManager {
+  HangBudgetManager(this.onKill);
+
+  final void Function() onKill;
+  bool killed = false;
+
+  @override
+  Future<ZfaProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+    Duration? timeout,
+  }) async {
+    final child = await Process.start('sh', ['-c', 'sleep 30']);
+    try {
+      final exitCode = await child.exitCode.timeout(
+        timeout ?? const Duration(minutes: 5),
+      );
+      return ZfaProcessResult(exitCode: exitCode);
+    } on TimeoutException {
+      child.kill(); // SIGTERM — this child dies
+      await child.exitCode;
+      killed = true;
+      onKill();
+      throw TimeoutException('compile did not exit within budget');
+    }
+  }
+
+  @override
+  Future<ZfaProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) async {
+    return scriptedProcess(
+      neverExits: true,
+      onKill: () {
+        killed = true;
+        onKill();
+      },
+    );
+  }
+
+  @override
+  ZfaProcessResult runSync(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) => throw StateError(
+    'HangBudgetManager.runSync is not used by the compile path',
+  );
+
+  @override
+  bool canRun(String executable) => true;
+}
 
 /// A live child whose exit code only settles when scripted, or when [kill]
 /// ends it, so a timeout test can prove the child was actually terminated.
@@ -344,10 +506,7 @@ void main() {
       final failing = ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        processManager: FakeZfaProcessManager(
-          onStart: (_, _, _) =>
-              scriptedProcess(neverExits: true, onKill: () => killed = true),
-        ),
+        processManager: HangBudgetManager(() => killed = true),
         environment: const {},
         compileTimeout: const Duration(milliseconds: 100),
       );
@@ -393,6 +552,130 @@ void main() {
         expect(seen, contains(entry.path));
         expect(seen, contains('--output'));
         expect(seen.last, endsWith('zfa_exe.tmp'));
+      },
+    );
+
+    test('a relative candidate and sourceRoot are canonicalized on the compile argv', () async {
+      final root = Directory.systemTemp.createTempSync('zcg-rel-');
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+      // Relative to the process cwd: the unfixed code passed them straight
+      // to the compiler with a relative workingDirectory, double-prefixing
+      // them (bin/zfa.dart under <root>/bin/...).
+      final relRoot = p.relative(root.path);
+      final relCandidate = p.join(relRoot, 'bin/zfa.dart');
+      late List<String> argv;
+      late String? workingDirectory;
+
+      // Dual fake: answers both `start` (the unfixed path) and `run` (the
+      // fixed path) so this test is red before the fix and green after,
+      // capturing the argv and working directory the compile is handed.
+      FakeZfaProcessManager capturingCompiler() {
+        void recordAndWrite(
+          String executable,
+          List<String> arguments,
+          String? wd,
+        ) {
+          argv = [executable, ...arguments];
+          workingDirectory = wd;
+          final outputIndex = argv.indexOf('--output');
+          final targetIndex = argv.indexOf('--target');
+          final stem = p.basenameWithoutExtension(argv[targetIndex + 1]);
+          File(p.join(argv[outputIndex + 1], 'bundle', 'bin', stem))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('binary');
+        }
+
+        return FakeZfaProcessManager(
+          onStart: (executable, arguments, wd) {
+            recordAndWrite(executable, arguments, wd);
+            return scriptedProcess(exitCode: 0);
+          },
+          onRun: (executable, arguments, wd) async {
+            recordAndWrite(executable, arguments, wd);
+            return const ZfaProcessResult(exitCode: 0);
+          },
+        );
+      }
+
+      await ZfaExecutable.ensureCompiled(
+        relCandidate,
+        sourceRoot: relRoot,
+        processManager: capturingCompiler(),
+        environment: const {},
+      );
+
+      final target = argv[argv.indexOf('--target') + 1];
+      final output = argv[argv.indexOf('--output') + 1];
+      expect(p.isAbsolute(target), isTrue, reason: '--target must be absolute');
+      expect(p.isAbsolute(output), isTrue, reason: '--output must be absolute');
+      expect(
+        workingDirectory,
+        isNotNull,
+        reason: 'the compile must carry a working directory',
+      );
+      expect(p.isAbsolute(workingDirectory!), isTrue);
+      expect(target, p.normalize(p.absolute(relCandidate)));
+      expect(
+        output,
+        startsWith(
+          p.normalize(p.absolute(p.join(relRoot, '.dart_tool/zfa_cli_bin'))),
+        ),
+      );
+      expect(output, endsWith('zfa_exe.tmp'));
+    });
+
+    test(
+      'a compile timeout on a child that ignores SIGTERM escalates to SIGKILL',
+      () async {
+        final root = Directory.systemTemp.createTempSync('zcg-sigkill-');
+        addTearDown(() {
+          if (root.existsSync()) root.deleteSync(recursive: true);
+        });
+        File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+        Directory('${root.path}/bin').createSync();
+        File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+        // A real child that traps SIGTERM: only SIGKILL can end it. The fake
+        // answers both seam shapes with that child and `run` enforces the
+        // budget with the documented escalation.
+        final manager = HogManager();
+        addTearDown(() async {
+          try {
+            (await manager.child).kill(ProcessSignal.sigkill);
+          } on ProcessException {
+            // Already reaped.
+          }
+        });
+
+        await expectLater(
+          ZfaExecutable.ensureCompiled(
+            '${root.path}/bin/zfa.dart',
+            sourceRoot: root.path,
+            processManager: manager,
+            environment: const {},
+            compileTimeout: const Duration(milliseconds: 300),
+          ),
+          throwsA(
+            isA<ZfaCompilationException>().having(
+              (e) => e.reason,
+              'reason',
+              contains('budget'),
+            ),
+          ),
+        );
+
+        // SIGTERM was ignored, so the child only exits if SIGKILL was sent
+        // and reaped it; the unfixed start-based path left it running and this
+        // times out.
+        await (await manager.child).exitCode.timeout(
+          const Duration(seconds: 15),
+        );
       },
     );
 
@@ -449,25 +732,34 @@ void main() {
       required String otherDir,
     }) {
       var redirected = false;
+      void redirectAndWrite(List<String> argv) {
+        final outputIndex = argv.indexOf('--output');
+        final targetIndex = argv.indexOf('--target');
+        final tmpDir = argv[outputIndex + 1];
+        final attemptDir = p.dirname(tmpDir);
+        final stem = p.basenameWithoutExtension(argv[targetIndex + 1]);
+        if (!redirected) {
+          redirected = true;
+          // The attempt tree does not exist yet; the code only creates the
+          // cache dir. Symlink it onto the other filesystem so everything
+          // under it (the bundle) lives there.
+          Link(attemptDir).createSync(otherDir);
+        }
+        final artifact = File(p.join(tmpDir, 'bundle', 'bin', stem));
+        artifact.parent.createSync(recursive: true);
+        artifact.writeAsStringSync(bytes);
+      }
+
+      // Dual: answers both `start` (unfixed) and `run` (fixed) so this test
+      // stays green across the seam-shape change.
       return FakeZfaProcessManager(
         onStart: (executable, arguments, workingDirectory) {
-          final argv = [executable, ...arguments];
-          final outputIndex = argv.indexOf('--output');
-          final targetIndex = argv.indexOf('--target');
-          final tmpDir = argv[outputIndex + 1];
-          final attemptDir = p.dirname(tmpDir);
-          final stem = p.basenameWithoutExtension(argv[targetIndex + 1]);
-          if (!redirected) {
-            redirected = true;
-            // The attempt tree does not exist yet; the code only creates the
-            // cache dir. Symlink it onto the other filesystem so everything
-            // under it (the bundle) lives there.
-            Link(attemptDir).createSync(otherDir);
-          }
-          final artifact = File(p.join(tmpDir, 'bundle', 'bin', stem));
-          artifact.parent.createSync(recursive: true);
-          artifact.writeAsStringSync(bytes);
+          redirectAndWrite([executable, ...arguments]);
           return scriptedProcess(exitCode: 0);
+        },
+        onRun: (executable, arguments, workingDirectory) async {
+          redirectAndWrite([executable, ...arguments]);
+          return const ZfaProcessResult(exitCode: 0);
         },
       );
     }

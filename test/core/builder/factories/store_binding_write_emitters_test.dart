@@ -210,7 +210,10 @@ void main() {
     // the key argument, not the pre-patch entity.
     expect(normalized, contains('final storeKey = _storeKey(id);'));
     expect(normalized, contains('adapter.patch(storeKey, delta)'));
-    expect(normalized, contains('adapter.patch(storeKey, delta.invert(prior))'));
+    expect(
+      normalized,
+      contains('adapter.patch(storeKey, delta.invert(prior))'),
+    );
   });
 
   test('save and patch prepend the abortFailure guard before any work', () {
@@ -230,16 +233,20 @@ void main() {
     // key is an Err, never a throw; then the adapter read.
     expect(
       normalized,
-      contains('$guard final Object key; try { key = '
-          'Listing.descriptor.zfaPrincipalKeyOf(entity); }'),
+      contains(
+        '$guard final Object key; try { key = '
+        'Listing.descriptor.zfaPrincipalKeyOf(entity); }',
+      ),
     );
     expect(normalized, contains('on AppFailure catch (error, stackTrace)'));
     expect(normalized, contains('final previous = await adapter.read(key);'));
     // patch: the guard precedes the key normalization and the adapter patch.
     expect(
       normalized,
-      contains('$guard final storeKey = _storeKey(id); '
-          'final previous = await adapter.read(storeKey);'),
+      contains(
+        '$guard final storeKey = _storeKey(id); '
+        'final previous = await adapter.read(storeKey);',
+      ),
     );
   });
 
@@ -257,11 +264,13 @@ void main() {
     // Err instead of a throw escaping the repository call.
     expect(
       normalized,
-      contains('final Object key; try { key = '
-          'Listing.descriptor.zfaPrincipalKeyOf(entity); } '
-          'on AppFailure catch (error, stackTrace) { '
-          'return Result<Listing, AppFailure>.err( '
-          'AppFailure.from(error, stackTrace), ); }'),
+      contains(
+        'final Object key; try { key = '
+        'Listing.descriptor.zfaPrincipalKeyOf(entity); } '
+        'on AppFailure catch (error, stackTrace) { '
+        'return Result<Listing, AppFailure>.err( '
+        'AppFailure.from(error, stackTrace), ); }',
+      ),
     );
   });
 
@@ -279,28 +288,30 @@ void main() {
     expect(normalized, isNot(contains('zfaPrincipalKeyOf(entity)')));
   });
 
-  test('a non-sync composite save and patch guard before the adapter write', () {
-    final source = emit(
-      StoreBindingFactory().dataSource(
-        'Listing',
-        key: _compositeListingKey,
-      ),
-    );
-    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+  test(
+    'a non-sync composite save and patch guard before the adapter write',
+    () {
+      final source = emit(
+        StoreBindingFactory().dataSource('Listing', key: _compositeListingKey),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
-    const guard =
-        'final abort = ctx.abortFailure; if (abort != null) '
-        'return Result.err(abort);';
-    expect(
-      normalized,
-      contains('$guard final saved = await adapter.upsert(entity);'),
-    );
-    expect(
-      normalized,
-      contains('$guard final storeKey = _storeKey(id); '
-          'final result = await adapter.patch(storeKey, delta);'),
-    );
-  });
+      const guard =
+          'final abort = ctx.abortFailure; if (abort != null) '
+          'return Result.err(abort);';
+      expect(
+        normalized,
+        contains('$guard final saved = await adapter.upsert(entity);'),
+      );
+      expect(
+        normalized,
+        contains(
+          '$guard final storeKey = _storeKey(id); '
+          'final result = await adapter.patch(storeKey, delta);',
+        ),
+      );
+    },
+  );
 
   test('negative control: a scalar save still enqueues the cast key', () {
     final source = emit(

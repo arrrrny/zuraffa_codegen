@@ -80,11 +80,11 @@ void main() {
       }
     });
 
-    test('Error.fromWire uses is checks, not unsafe as casts (#2209 group 4)',
-        () async {
+    test('Error.fromWire uses is checks, not unsafe as casts (#2209 group 4)', () async {
       // Regression: unchecked `as String?`/`as Map<...>?` casts threw TypeError
       // on malformed wire maps; they must degrade to defaults.
-      final plan = await BrowserRpcPlugin(spec: demoSpec).plan(browserRpcContext());
+      final plan = await BrowserRpcPlugin(spec: demoSpec)
+          .plan(browserRpcContext());
       final client = plan.operations
           .singleWhere(
             (operation) =>
@@ -94,7 +94,10 @@ void main() {
           .content!;
 
       expect(client, isNot(contains("wire['message'] as String?")));
-      expect(client, isNot(contains("wire['details'] as Map<String, Object?>?")));
+      expect(
+        client,
+        isNot(contains("wire['details'] as Map<String, Object?>?")),
+      );
       expect(client, contains('is String'));
     });
   });

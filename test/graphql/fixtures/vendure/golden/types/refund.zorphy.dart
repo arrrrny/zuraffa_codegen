@@ -535,14 +535,14 @@ abstract interface class RefundCopyWith {
     String? id,
     ZfaMoney? items,
     List<RefundLine>? lines,
-    Object? metadata,
-    String? method,
+    Object? metadata = _sentinel,
+    Object? method = _sentinel,
     String? paymentId,
-    String? reason,
+    Object? reason = _sentinel,
     ZfaMoney? shipping,
     String? state,
     ZfaMoney? total,
-    String? transactionId,
+    Object? transactionId = _sentinel,
     DateTime? updatedAt,
   });
 }

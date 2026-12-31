@@ -88,9 +88,13 @@ final class McpOutputWriter {
     final type = FileSystemEntity.typeSync(normalized, followLinks: false);
     if (type == FileSystemEntityType.link) {
       final linkTarget = Link(normalized).targetSync();
+      // Resolve the parent first: joining a relative link target against the
+      // unresolved parent would lexically collapse `sub/../x` when `sub` is
+      // itself a symlink, escaping confinement (or landing on the wrong path).
+      final parentReal = await _realPath(p.dirname(normalized), depth: depth);
       final next = p.isAbsolute(linkTarget)
           ? linkTarget
-          : p.join(p.dirname(normalized), linkTarget);
+          : p.join(parentReal, linkTarget);
       return _realPath(next, depth: depth + 1);
     }
     if (type == FileSystemEntityType.notFound) {
@@ -158,9 +162,15 @@ String _resolveConfinedReal(String path, {int depth = 0}) {
   final type = FileSystemEntity.typeSync(normalized, followLinks: false);
   if (type == FileSystemEntityType.link) {
     final linkTarget = Link(normalized).targetSync();
+    // Same fix as McpOutputWriter._realPath: resolve the parent first so a
+    // relative link target under a symlinked parent cannot collapse lexically.
+    final parentReal = _resolveConfinedReal(
+      p.dirname(normalized),
+      depth: depth,
+    );
     final next = p.isAbsolute(linkTarget)
         ? linkTarget
-        : p.join(p.dirname(normalized), linkTarget);
+        : p.join(parentReal, linkTarget);
     return _resolveConfinedReal(next, depth: depth + 1);
   }
   if (type == FileSystemEntityType.notFound) {

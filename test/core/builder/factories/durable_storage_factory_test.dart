@@ -501,12 +501,21 @@ void main() {
       expect(sqlite, contains('void _requireAutocommit()'));
       expect(sqlite, contains('if (!_db.autocommit) {'));
       expect(sqlite, contains('storage.host_transaction'));
-      // The rewrite is a SAVEPOINT, which nests in a caller transaction,
-      // not a BEGIN that throws `cannot start a transaction within a
-      // transaction`.
-      expect(sqlite, contains('SAVEPOINT durable_rewrite'));
-      expect(sqlite, contains('RELEASE durable_rewrite'));
-      expect(sqlite, contains('ROLLBACK TO durable_rewrite'));
+      // The compaction delete is a SAVEPOINT, which nests in a caller
+      // transaction, not a BEGIN that throws `cannot start a transaction
+      // within a transaction`. Since #2283 the sqlite compaction is a
+      // targeted per-table delete (`durable_compact`), not the six-table
+      // rewrite, and the savepoint/rollback pair is fail-safe when SQLite
+      // auto-rolls it back.
+      expect(sqlite, contains('SAVEPOINT durable_compact'));
+      expect(sqlite, contains('ROLLBACK TO durable_compact'));
+      expect(
+        sqlite,
+        contains(
+          'Preserve original failure if SQLite already auto-rolled back',
+        ),
+      );
+      expect(sqlite, isNot(contains('durable_rewrite')));
       expect(sqlite, isNot(contains('BEGIN IMMEDIATE')));
     });
 
@@ -564,10 +573,10 @@ void main() {
     // not "the guard appears exactly twice in the text": a future third
     // guarded entry point is strictly safer, and indexOf cannot prove the
     // guard precedes the first side effect. Assert on the parsed AST.
-    void expectGuardFirst(String source) {
+    void expectGuardFirst(String source, List<String> writePaths) {
       final unit = parseString(content: source).unit;
       final storage = unit.declarations.whereType<ClassDeclaration>().single;
-      for (final name in <String>['_append', '_rewrite']) {
+      for (final name in writePaths) {
         final method = storage.body.members
             .whereType<MethodDeclaration>()
             .singleWhere((member) => member.name.lexeme == name);
@@ -612,11 +621,12 @@ void main() {
         expect(jsonlSource, contains('storage.closed'));
         expectGuardFirst(
           jsonlSource,
+          ['_append', '_rewrite'],
         ); // jsonl _append/_rewrite lead with _requireOpen
 
         // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
         // _closed refusal, and the public write methods enter through it, so a
-        // write after close is refused before it reaches _append/_rewrite.
+        // write after close is refused before it reaches _append/_deleteRowsById.
         expect(sqliteSource, isNot(contains('_requireOpen')));
         expect(sqliteSource, contains('if (_closed)'));
         expect(sqliteSource, contains('storage.closed'));
@@ -629,11 +639,93 @@ void main() {
         // The sqlite write paths themselves carry no close-guard call; the
         // _serialized wrapper supplies it (zuraffa_codegen#2119).
         final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
-        final sqliteRewrite = sqliteSource.indexOf('Future<void> _rewrite(');
+        final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
         expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
-        expect(sqliteSource.indexOf('_requireOpen', sqliteRewrite), equals(-1));
+        expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
       },
     );
+
+    test('sqlite compaction deletes only the compacted rows via '
+        '_deleteRowsById and never the six-table _rewrite (#2283)', () {
+      const factory = DurableStorageFactory();
+      String method(String source, String name) {
+        final unit = parseString(content: source).unit;
+        final storage = unit.declarations.whereType<ClassDeclaration>().single;
+        return storage.body.members
+            .whereType<MethodDeclaration>()
+            .singleWhere((m) => m.name.lexeme == name)
+            .toSource();
+      }
+
+      final sqlite = factory.emitSqliteDurableStorage();
+      final wal = method(sqlite, 'compactThrough');
+      final outbox = method(sqlite, 'compactDelivered');
+
+      // compactThrough touches only durable_journal, by id, never the
+      // six-table rewrite and never the four unaffected tables.
+      expect(wal, contains("_deleteRowsById('durable_journal', doomed)"));
+      expect(wal, isNot(contains('await _rewrite()')));
+      for (final table in [
+        'durable_tasks',
+        'durable_checkpoints',
+        'durable_idempotency',
+        'durable_cursor',
+      ]) {
+        expect(wal, isNot(contains('DELETE FROM $table')));
+      }
+
+      // compactDelivered touches only durable_outbox, by id.
+      expect(
+        outbox,
+        contains("_deleteRowsById('durable_outbox', deliveredIds)"),
+      );
+      expect(outbox, isNot(contains('await _rewrite()')));
+      for (final table in [
+        'durable_tasks',
+        'durable_checkpoints',
+        'durable_idempotency',
+        'durable_cursor',
+        'durable_journal',
+      ]) {
+        expect(outbox, isNot(contains('DELETE FROM $table')));
+      }
+
+      // The helper is emitted once, fail-safe, in a savepoint, and is the
+      // sqlite-only compaction primitive. Asserted on the raw emitted source:
+      // an AST round-trip would re-print the body on one line and drop the
+      // comment.
+      expect(
+        sqlite,
+        contains('void _deleteRowsById(String table, Iterable<String> ids)'),
+      );
+      expect(sqlite, contains('SAVEPOINT durable_compact'));
+      expect(sqlite, contains('ROLLBACK TO durable_compact'));
+      // No prepared statement: Statement.dispose() is deprecated in current
+      // sqlite3 and would fail the emitted --fatal-infos gate.
+      expect(sqlite, isNot(contains('stmt.dispose()')));
+      expect(sqlite, isNot(contains('_db.prepare(')));
+      expect(
+        sqlite,
+        contains(
+          'Preserve original failure if SQLite already auto-rolled back',
+        ),
+      );
+
+      // The regenerated split parts carry the same targeted deletes.
+      final files = factory.emitSqliteDurableStorageFiles();
+      final splitWal =
+          files['sqlite_durable_storage/wal_and_idempotency.dart']!;
+      final splitOutbox = files['sqlite_durable_storage/sync_outbox.dart']!;
+      expect(splitWal, contains("_deleteRowsById('durable_journal'"));
+      expect(splitWal, isNot(contains('await _rewrite()')));
+      expect(splitOutbox, contains("_deleteRowsById('durable_outbox'"));
+      expect(splitOutbox, isNot(contains('await _rewrite()')));
+
+      // JSONL is out of scope and unchanged: it still rewrites the file.
+      final jsonlWal = factory.emitJsonlDurableStorage();
+      expect(method(jsonlWal, 'compactThrough'), contains('await _rewrite()'));
+      expect(jsonlWal, isNot(contains('_deleteRowsById')));
+    });
 
     test('an in-flight JSONL mutation drains before close() releases the '
         'lock', () {
@@ -2202,6 +2294,94 @@ void main() {
             reason:
                 'an evicted task is gone: its checkpoint rows must not '
                 'resurrect from the store on reopen',
+          );
+          await backend.closeStorage(second);
+        },
+      );
+
+      // 2e2. The eviction match is the exact task id, not a `$taskId|` key
+      //     prefix: a task id legitimately embeds `|` (the canonical JSON
+      //     embeds it), so evicting 'a' must not wipe the checkpoints of
+      //     'a|b'. The checkpoint key is `$taskId|$phaseIndex`, so a prefix
+      //     match on the key collides: 'a|b|0' starts with 'a|'.
+      test(
+        "compactCompletedBefore evicts only the exact task id, leaving a "
+        "'-prefixed sibling task's checkpoints intact in memory and after a "
+        'reopen',
+        () async {
+          final dir = await _freshDir('zfa_evict_prefix_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final first = await backend.openStorage(backingFile);
+          final tasks = first as ZfaTaskStorage;
+          const owner = 'owner-1';
+
+          Future<void> completeWithCheckpoints(String taskId) async {
+            await tasks.upsertTask(
+              ZfaTaskRecord(
+                taskId: taskId,
+                taskName: 'CheckoutOrder',
+                taskVersion: 1,
+                status: ZfaTaskStatus.completed,
+                initialWireInput: <String, Object?>{},
+                ownerId: owner,
+                leaseExpiresAtMillis: 0,
+              ),
+            );
+            for (final phaseIndex in <int>[0, 1]) {
+              expect(
+                await tasks.saveCheckpoint(
+                  ZfaTaskCheckpoint(
+                    taskId: taskId,
+                    taskName: 'CheckoutOrder',
+                    taskVersion: 1,
+                    phaseName: 'phase_$phaseIndex',
+                    phaseIndex: phaseIndex,
+                    status: ZfaCheckpointStatus.committed,
+                    wireInput: <String, Object?>{},
+                  ),
+                  ownerId: owner,
+                ),
+                isTrue,
+              );
+            }
+          }
+
+          // 'a' is the compacted-away task; 'a|b' is the sibling whose
+          // checkpoints a key-prefix eviction would silently drop.
+          await completeWithCheckpoints('a');
+          await completeWithCheckpoints('a|b');
+
+          await tasks.compactCompletedBefore(1);
+
+          expect(await tasks.loadTask('a'), isNull);
+          expect(await tasks.loadCheckpoints('a'), isEmpty);
+          expect(await tasks.loadTask('a|b'), isNotNull);
+          expect(
+            (await tasks.loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "evicting 'a' must leave 'a|b' checkpoints intact in memory",
+          );
+
+          await backend.closeStorage(first);
+
+          final second = await backend.openStorage(backingFile);
+          expect(await (second as ZfaTaskStorage).loadTask('a'), isNull);
+          expect(
+            await (second as ZfaTaskStorage).loadCheckpoints('a'),
+            isEmpty,
+          );
+          expect(await (second as ZfaTaskStorage).loadTask('a|b'), isNotNull);
+          expect(
+            (await (second as ZfaTaskStorage).loadCheckpoints('a|b'))
+                .map((checkpoint) => checkpoint.phaseIndex)
+                .toList(),
+            <int>[0, 1],
+            reason:
+                "after a reopen, evicting 'a' must still leave 'a|b' "
+                'checkpoints intact',
           );
           await backend.closeStorage(second);
         },

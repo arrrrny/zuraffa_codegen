@@ -324,6 +324,248 @@ test('onUnauthorized fires once between the 401 and the retry authorize',
 }
 ''';
 
+/// The #2129 bug reproduction, executed against the emitted transport: a
+/// non-primitive key round-trips when decodeKey is supplied; a decodeKey
+/// that answers null or throws becomes a typed sync.pull.key failure (never
+/// a raw throw); omitting decodeKey keeps the `key is K` behavior in both
+/// directions (a String key still pulls, a Map key still fails).
+const String _decodeKeySuite = r'''
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:l3_sync_behavior/src/sync/http_json_sync_transport.dart';
+
+/// A composite key: the wire form is a Map, so `key is K` is false on the
+/// wire and only decodeKey can rebuild it.
+final class AccountKey {
+  const AccountKey(this.id, this.region);
+  final String id;
+  final String region;
+  @override
+  bool operator ==(Object other) =>
+      other is AccountKey && other.id == id && other.region == region;
+  @override
+  int get hashCode => Object.hash(id, region);
+  @override
+  String toString() => 'AccountKey($id/$region)';
+
+  static Object? toWire(AccountKey key) =>
+      <String, Object?>{'id': key.id, 'region': key.region};
+
+  static AccountKey? fromWire(Object? json) {
+    if (json is! Map) return null;
+    final map = Map<String, Object?>.from(json);
+    final id = map['id'];
+    final region = map['region'];
+    if (id is! String || region is! String) return null;
+    return AccountKey(id, region);
+  }
+}
+
+final class Doc implements ZorphyEntityBase<AccountKey> {
+  const Doc(this.id);
+  final AccountKey id;
+  @override
+  bool operator ==(Object other) => other is Doc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'Doc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': AccountKey.toWire(id)};
+}
+
+final class DocPatch implements ZorphyPatch<Doc> {
+  const DocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  @override
+  Doc apply(Doc target) => target;
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => this;
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+final class StringDoc implements ZorphyEntityBase<String> {
+  const StringDoc(this.id);
+  final String id;
+  @override
+  bool operator ==(Object other) => other is StringDoc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'StringDoc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+}
+
+final class StringDocPatch implements ZorphyPatch<StringDoc> {
+  const StringDocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  @override
+  StringDoc apply(StringDoc target) => target;
+  @override
+  ZorphyPatch<StringDoc> compose(covariant ZorphyPatch<StringDoc> next) => this;
+  @override
+  ZorphyPatch<StringDoc> invert(StringDoc before) =>
+      const StringDocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+/// Answers one canned 200 pull envelope.
+final class PullClient extends http.BaseClient {
+  PullClient(this.body);
+  final String body;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      http.StreamedResponse(
+        Stream<List<int>>.value(utf8.encode(body)),
+        200,
+        request: request,
+      );
+  @override
+  void close() {}
+}
+
+HttpJsonSyncTransport<Doc, AccountKey> _accountTransport(
+  http.Client client, {
+  AccountKey? Function(Object? json)? decodeKey,
+}) =>
+    HttpJsonSyncTransport<Doc, AccountKey>(
+      Uri.parse('https://example.test'),
+      '/items',
+      client: client,
+      encodeKey: AccountKey.toWire,
+      encodePatch: (patch) => patch.toWire(),
+      decodePatch: (json) => DocPatch(Map<String, Object?>.from(json as Map)),
+      decodeKey: decodeKey,
+    );
+
+HttpJsonSyncTransport<StringDoc, String> _stringTransport(http.Client client) =>
+    HttpJsonSyncTransport<StringDoc, String>(
+      Uri.parse('https://example.test'),
+      '/items',
+      client: client,
+      encodeKey: (key) => key,
+      encodePatch: (patch) => patch.toWire(),
+      decodePatch: (json) =>
+          StringDocPatch(Map<String, Object?>.from(json as Map)),
+    );
+
+String _envelope(Object? keyWire) => jsonEncode(<String, Object?>{
+      'cursor': null,
+      'entries': <Object?>[
+        <String, Object?>{
+          'key': keyWire,
+          'patch': <String, Object?>{'id': keyWire},
+        },
+      ],
+    });
+
+void main() {
+  test('a non-primitive key round-trips through decodeKey', () async {
+    final transport = _accountTransport(
+      PullClient(_envelope(<String, Object?>{'id': 'a1', 'region': 'eu'})),
+      decodeKey: AccountKey.fromWire,
+    );
+    final result = await transport.remotePatches();
+    expect(
+      result is Ok<ZfaSyncPull<Doc, AccountKey>, AppFailure>,
+      isTrue,
+      reason: 'a key decoded by decodeKey must pull',
+    );
+    final patches =
+        (result as Ok<ZfaSyncPull<Doc, AccountKey>, AppFailure>).value.patches;
+    expect(patches.keys, <AccountKey>[const AccountKey('a1', 'eu')]);
+  });
+
+  test('a decodeKey that answers null answers sync.pull.key', () async {
+    final transport = _accountTransport(
+      PullClient(_envelope(<String, Object?>{'id': 'a1', 'region': 'eu'})),
+      decodeKey: (json) => null,
+    );
+    final result = await transport.remotePatches();
+    expect(
+      result is Ok<ZfaSyncPull<Doc, AccountKey>, AppFailure>,
+      isFalse,
+      reason: 'a null decode must not yield a patch',
+    );
+    final failure = result.errorOrNull;
+    expect(failure, isNotNull);
+    expect(failure!.code, 'sync.pull.key');
+  });
+
+  test('a throwing decodeKey never escapes remotePatches: sync.pull.key',
+      () async {
+    final transport = _accountTransport(
+      PullClient(_envelope(<String, Object?>{'id': 'a1', 'region': 'eu'})),
+      decodeKey: (json) => throw StateError('boom'),
+    );
+    Result<ZfaSyncPull<Doc, AccountKey>, AppFailure> result;
+    try {
+      result = await transport.remotePatches();
+    } catch (error) {
+      fail('a throwing decodeKey escaped remotePatches: $error');
+    }
+    final failure = result.errorOrNull;
+    expect(failure, isNotNull);
+    expect(failure!.code, 'sync.pull.key');
+  });
+
+  test('omitting decodeKey still decodes a key that is already a K',
+      () async {
+    final transport = _stringTransport(
+      PullClient(_envelope('doc-1')),
+    );
+    final result = await transport.remotePatches();
+    expect(
+      result is Ok<ZfaSyncPull<StringDoc, String>, AppFailure>,
+      isTrue,
+      reason: 'a wire key that is a K must still pull without decodeKey',
+    );
+    final patches =
+        (result as Ok<ZfaSyncPull<StringDoc, String>, AppFailure>).value.patches;
+    expect(patches.keys, <String>['doc-1']);
+  });
+
+  test('omitting decodeKey still rejects a non-K wire key with sync.pull.key',
+      () async {
+    final transport = _stringTransport(
+      PullClient(_envelope(<String, Object?>{'id': 'a1'})),
+    );
+    final result = await transport.remotePatches();
+    expect(
+      result is Ok<ZfaSyncPull<StringDoc, String>, AppFailure>,
+      isFalse,
+      reason: 'a non-K wire key must still fail without decodeKey',
+    );
+    final failure = result.errorOrNull;
+    expect(failure, isNotNull);
+    expect(failure!.code, 'sync.pull.key');
+  });
+}
+''';
+
 /// Pairing test for [SyncHttpJsonSupportEmitters] (AGENTS.md rule 11): the
 /// extension holds the transport's private helpers, and the module must render
 /// every one of them.
@@ -518,4 +760,33 @@ void main() {
       );
     },
   );
+
+  // #2129: _keyFromWire prefers the optional decodeKey hook; without it the
+  // key must already be a K (the old `key is K ? key : null` behavior).
+  test('_keyFromWire prefers the optional decodeKey hook', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('final decodeKey = _decodeKey'));
+    expect(body, contains('if (decodeKey != null) return decodeKey(key);'));
+    expect(body, contains('return key is K ? key : null;'));
+  });
+
+  // #2129 bug reproduction, executed against the emitted transport: a
+  // non-primitive key round-trips when decodeKey is supplied; a decodeKey
+  // that answers null or throws becomes a typed sync.pull.key failure (never
+  // a raw throw); omitting decodeKey keeps the `key is K` behavior in both
+  // directions (a String key still pulls, a Map key still fails).
+  test('the emitted transport honours decodeKey and keeps the default key behavior', () async {
+    final result = await _runEmittedSuite(
+      'decode_key_test.dart',
+      _decodeKeySuite,
+    );
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'the emitted transport must decode keys through decodeKey and '
+          'preserve the default key is K behavior\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
 }

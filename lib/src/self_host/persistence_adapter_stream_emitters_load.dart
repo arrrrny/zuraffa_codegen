@@ -106,6 +106,78 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
       ),
   );
 
+  /// The pure static strict decode the emitted `decode(computePool:)` closure
+  /// calls (issue #2123): mirrors `ZfaStore.decode` but is static and takes
+  /// the descriptor as a parameter, so the isolate closure captures only the
+  /// descriptor and never `this` or the mutable store.
+  Method decodeStrictHelperMethod() => Method(
+    (m) => m
+      ..name = '_decodeStrict'
+      ..static = true
+      ..docs.add(
+        '/// Pure strict decode mirroring [ZfaStore.decode]: applies '
+        '[ZorphyEntityDescriptor.migrateWire] for older schemas, wrapping a '
+        'throw in [AppFailure.boundaryViolation], then decodes with '
+        '[ZorphyWireMode.strict]. Static and descriptor-parameterised so the '
+        '`computePool` closure captures only the descriptor (issue #2123).',
+      )
+      ..returns = refer('Result<E, AppFailure>')
+      ..types.add(
+        TypeReference(
+          (t) => t
+            ..symbol = 'E'
+            ..bound = refer('ZorphyEntityBase<Object?>'),
+        ),
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'descriptor'
+            ..type = refer('ZorphyEntityDescriptor<E>'),
+        ),
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'raw'
+            ..type = refer('Map<String, Object?>'),
+        ),
+      )
+      ..body = Code(
+        'final current = descriptor.schemaVersion;\n'
+        "final rawVersion = raw['schemaVersion'];\n"
+        'final fromVersion = rawVersion is int ? rawVersion : 1;\n'
+        'final migrate = descriptor.migrateWire;\n'
+        'var effective = raw;\n'
+        'if (migrate != null && fromVersion < current) {\n'
+        '  try {\n'
+        '    effective = <String, Object?>{\n'
+        '      ...migrate(raw, fromVersion),\n'
+        "      'schemaVersion': current,\n"
+        '    };\n'
+        '  } on Object catch (error) {\n'
+        '    return Result<E, AppFailure>.err(\n'
+        '      AppFailure.boundaryViolation(\n'
+        "        message: 'decode failed for \${descriptor.typeName}: migrateWire threw \$error',\n"
+        '        violations: <FieldViolation>[],\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '}\n'
+        'return descriptor\n'
+        '    .fromWire(effective, mode: ZorphyWireMode.strict)\n'
+        '    .fold(\n'
+        '      (value) => Result<E, AppFailure>.ok(value),\n'
+        '      (error) => Result<E, AppFailure>.err(\n'
+        '        AppFailure.boundaryViolation(\n'
+        "          message: 'decode failed for \${descriptor.typeName}',\n"
+        '          violations: error.violations,\n'
+        '        ),\n'
+        '      ),\n'
+        '    );\n',
+      ),
+  );
+
   Method decodeMethod() => Method(
     (m) => m
       ..name = 'decode'
@@ -157,6 +229,7 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
               ),
             ),
         ),
+        declareFinal('descriptor').assign(refer('_descriptor')).statement,
         declareFinal('outcome')
             .assign(
               refer('pool')
@@ -170,14 +243,13 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
                             Parameter((p) => p..name = 'input'),
                           )
                           ..lambda = true
-                          ..body = refer('_store').property('decode').call(
-                            [refer('_descriptor'), refer('input')],
-                            {
-                              'mode': refer('ZorphyWireMode')
-                                  .property('strict'),
-                            },
-                            [refer('T')],
-                          ).code,
+                          ..body = refer('_decodeStrict')
+                              .call(
+                                [refer('descriptor'), refer('input')],
+                                {},
+                                [refer('T')],
+                              )
+                              .code,
                       ).closure,
                     ],
                     {},

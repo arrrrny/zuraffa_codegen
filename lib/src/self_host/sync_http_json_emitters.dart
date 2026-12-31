@@ -13,7 +13,14 @@ import 'package:zuraffa_codegen/src/self_host/sync_pull_envelope.dart';
 
 const String _httpPullKeySetup =
     '  final key = entry[\'key\'];\n'
-    '  final decodedKey = _keyFromWire(key);\n'
+    '  final K? decodedKey;\n'
+    '  try {\n'
+    '    decodedKey = _keyFromWire(key);\n'
+    '  } on Object {\n'
+    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+    '      _keyFailure(key),\n'
+    '    );\n'
+    '  }\n'
     '  if (decodedKey == null) {\n'
     '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
     '      _keyFailure(key),\n'
@@ -140,6 +147,12 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
               ),
               Parameter(
                 (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
+              ),
+              Parameter(
+                (p) => p
                   ..name = 'encodePatch'
                   ..named = true
                   ..required = true
@@ -163,6 +176,7 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
               Code('_authorize = authorize'),
               Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
+              Code('_decodeKey = decodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
             ]),
@@ -222,6 +236,12 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
             ..name = '_encodeKey'
             ..modifier = FieldModifier.final$
             ..type = refer('Object? Function(K key)'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_decodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f

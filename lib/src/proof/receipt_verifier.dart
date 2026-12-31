@@ -66,7 +66,10 @@ final class ReceiptVerifier {
   /// Returns a [ReceiptCheck] with [ReceiptCheck.ok] false and a [reason] when
   /// the receipt is unreadable, names no artifact, names an artifact that
   /// escapes [root] (an absolute or `../` path), or the digest drifts. The
-  /// artifact is resolved inside [root] and never read outside it.
+  /// artifact is resolved inside [root] and never read outside it. The bytes
+  /// are decoded here and graded by [checkParsed], which is also the entry
+  /// point the proof chain's single-pass drift phase uses, so a receipt can
+  /// be read and decoded exactly once per run (issue #2308).
   ReceiptCheck check(String receiptPath) {
     final file = File(
       p.isAbsolute(receiptPath) ? receiptPath : p.join(root, receiptPath),
@@ -88,6 +91,19 @@ final class ReceiptVerifier {
         reason: 'receipt is not valid JSON',
       );
     }
+    return checkParsed(decoded, receiptPath);
+  }
+
+  /// Verifies a receipt whose JSON is already [decoded], without re-reading or
+  /// re-decoding the file.
+  ///
+  /// The proof chain's drift phase passes the decoded receipt its single pass
+  /// over `.zfa/receipts/*.json` produced, so every receipt file is read and
+  /// jsonDecode'd exactly once per [ProofChainRunner] run (issue #2308).
+  /// [receiptPath] is the receipt's own path: it names the artifact in the
+  /// verdicts of a receipt that names none, and it is what a non-object
+  /// document is reported against.
+  ReceiptCheck checkParsed(Object? decoded, String receiptPath) {
     if (decoded is! Map) {
       return ReceiptCheck.fromTrusted(
         artifact: receiptPath,

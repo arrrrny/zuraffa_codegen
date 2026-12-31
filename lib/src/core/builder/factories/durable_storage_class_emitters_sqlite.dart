@@ -76,7 +76,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
             _journalWalPartMixin(
               walEngine,
               idempotencyMethods: _idempotencyMethods(),
-              journalMethods: _journalMethods(),
+              journalMethods: _journalMethods(DurableStorageBackend.sqlite),
             ),
           ]),
         ),
@@ -84,7 +84,9 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       'sqlite_durable_storage/sync_outbox.dart': withHeader(
         CodeBuilderFactory.emit(
           _splitPart('../sqlite_durable_storage.dart', [
-            _outboxPartMixin(outboxMethods: _outboxMethods()),
+            _outboxPartMixin(
+              outboxMethods: _outboxMethods(DurableStorageBackend.sqlite),
+            ),
             // The single-owner arbiter statics move to library level (a mixin
             // cannot hold `static`); they live here to keep the journal part
             // under the 600-LOC ceiling.
