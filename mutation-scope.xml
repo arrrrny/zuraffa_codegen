@@ -84,6 +84,8 @@
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
     <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/kernel_barrels.dart</file>
+    <file>lib/src/core/builder/shared/naming.dart</file>
+    <file>lib/src/core/builder/shared/spec_library.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
     <file>lib/src/core/context/context_store.dart</file>
     <file>lib/src/core/context/file_system.dart</file>

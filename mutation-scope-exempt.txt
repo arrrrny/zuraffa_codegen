@@ -54,8 +54,6 @@ lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart	widening ba
 lib/src/core/builder/factories/durable_storage_task_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/patterns/repository_patterns.dart	widening backlog: 25 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/patterns/skin_patterns.dart	widening backlog: 31 measured mutants, unswept until they are killed (#184)
-lib/src/core/builder/shared/naming.dart	widening backlog: 7 measured mutants, unswept until they are killed (#184)
-lib/src/core/builder/shared/spec_library.dart	widening backlog: 10 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/external_plugin_loader.dart	widening backlog: 77 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
