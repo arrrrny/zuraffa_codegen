@@ -6,10 +6,10 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 
-extension SyncInMemoryEmitters on SyncFactory {
+extension SyncInMemoryEmitters on SyncFactoryTarget {
   /// The in-memory transport module.
   Library inMemoryLibrary() => Library(
     (b) => b

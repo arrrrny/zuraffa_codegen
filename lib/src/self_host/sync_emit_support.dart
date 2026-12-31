@@ -7,9 +7,9 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 
-extension SyncEmitSupport on SyncFactory {
+extension SyncEmitSupport on SyncFactoryTarget {
   /// The erased registration bound a coordinator map stores, so one map holds
   /// a registration of any entity type without `dynamic` (ZFA011).
   String get erasedRegistration =>

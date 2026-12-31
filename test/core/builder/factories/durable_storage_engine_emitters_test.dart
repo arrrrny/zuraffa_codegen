@@ -259,13 +259,13 @@ void main() {
       },
     );
 
-    test('the SQLite facade carries no _requireOpen; its close-guard is _serialized refusing _closed (#2119)', () {
+    test('the SQLite facade carries no _requireOpen; its close-guard is serialized refusing closed (#2119)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
       final sqliteTaskRecords =
           sqliteFiles['sqlite_durable_storage/task_records.dart']!;
       // #2119: the _lockReleased _requireOpen is unreachable on SQLite — the
-      // close-guard is _serialized's _closed refusal (the #825 guarantee), so
+      // close-guard is serialized's closed refusal (the #825 guarantee), so
       // the method, the _lockReleased field and the sqlite close setter are
       // all JSONL-only. The #2010 _apply op-split (SQLite _apply carries only
       // replayable ops) is enforced by the dedicated lean-ops test above.
@@ -273,9 +273,10 @@ void main() {
       // The _lockReleased field is JSONL-only too (#2119) — leaving it in the
       // SQLite facade would be an unused field (--fatal-infos gate).
       expect(sqliteTaskRecords, isNot(contains('_lockReleased')));
-      // The #825 close-guard survives as _serialized's _closed refusal.
-      expect(sqliteTaskRecords, contains('_serialized'));
-      expect(sqliteTaskRecords, contains('if (_closed)'));
+      // The #825 close-guard survives as serialized's closed refusal, emitted
+      // once in the shared projection core (zuraffa_codegen#2282).
+      expect(sqliteTaskRecords, contains('serialized('));
+      expect(sqliteFiles['durable_shared.dart']!, contains('if (closed)'));
 
       final jsonlFiles = const DurableStorageFactory()
           .emitJsonlDurableStorageFiles();
