@@ -1,5 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 
+import '../builder/code_builder_factory.dart';
+
 /// Shared `code_builder` AST builders for the recurring emitted patterns that
 /// issue #2299 found as raw `Code(...)` source strings in `self_host` and the
 /// core factories.
@@ -19,7 +21,10 @@ import 'package:code_builder/code_builder.dart';
 class EmissionPatterns {
   /// `return Err<typeArgs>(failure);`
   static Code returnErr(List<Reference> typeArgs, Expression failure) =>
-      _return(refer('Err').newInstance([failure], const <String, Expression>{}, typeArgs));
+      _return(
+        refer('Err')
+            .newInstance([failure], const <String, Expression>{}, typeArgs),
+      );
 
   /// `return Result<typeArgs>.ok(value);`
   static Code resultOk(List<Reference> typeArgs, Expression value) =>
@@ -31,10 +36,7 @@ class EmissionPatterns {
 
   /// `if (condition) { return <returnExpression>; }` — the boundary-guard
   /// shape.
-  static Conditional guardReturn(
-    Expression condition,
-    Code returnExpression,
-  ) =>
+  static Conditional guardReturn(Expression condition, Code returnExpression) =>
       Conditional(
         (b) => b.branches.add(
           Branch(
@@ -53,22 +55,22 @@ class EmissionPatterns {
     required Block body,
     required List<CatchSpec> catches,
   }) => Block.of([
-        Try(
-          (t) => t
-            ..body = body
-            ..catches.addAll(
-              catches.map(
-                (c) => Catch(
-                  (cbu) => cbu
-                    ..on = c.on
-                    ..exception = c.exception
-                    ..stackTrace = c.stackTrace
-                    ..body = c.body,
-                ),
-              ),
+    Try(
+      (t) => t
+        ..body = body
+        ..catches.addAll(
+          catches.map(
+            (c) => Catch(
+              (cbu) => cbu
+                ..on = c.on
+                ..exception = c.exception
+                ..stackTrace = c.stackTrace
+                ..body = c.body,
             ),
+          ),
         ),
-      ]);
+    ),
+  ]);
 
   /// The JSON-envelope decode:
   ///
@@ -87,30 +89,31 @@ class EmissionPatterns {
     required String decodedVar,
     required Code nonObjectReturn,
     required String envelopeVar,
-  }) =>
-      Block.of([
-        declareFinal(decodedVar).assign(refer('jsonDecode').call([bodyExpression])).statement,
-        Conditional(
-          (b) => b.branches.add(
-            Branch(
-              (br) => br
-                ..condition = Condition.expression(
-                  refer(decodedVar).isNotA(refer('Map')),
-                )
-                ..body = Block.of([nonObjectReturn]),
-            ),
-          ),
-        ),
-        declareFinal(envelopeVar)
-            .assign(
-              TypeReference((b) => b
-                    ..symbol = 'Map'
-                    ..types.addAll([refer('String'), refer('Object?')]))
-                  .property('from')
-                  .call([refer(decodedVar)]),
+  }) => Block.of([
+    declareFinal(decodedVar)
+        .assign(refer('jsonDecode').call([bodyExpression]))
+        .statement,
+    Conditional(
+      (b) => b.branches.add(
+        Branch(
+          (br) => br
+            ..condition = Condition.expression(
+              refer(decodedVar).isNotA(refer('Map')),
             )
-            .statement,
-      ]);
+            ..body = Block.of([nonObjectReturn]),
+        ),
+      ),
+    ),
+    declareFinal(envelopeVar)
+        .assign(
+          TypeReference(
+            (b) => b
+              ..symbol = 'Map'
+              ..types.addAll([refer('String'), refer('Object?')]),
+          ).property('from').call([refer(decodedVar)]),
+        )
+        .statement,
+  ]);
 
   /// The DI `require` shape:
   ///
@@ -129,22 +132,21 @@ class EmissionPatterns {
     required Expression resolveExpression,
     required Expression throwExpression,
     required Expression returnExpression,
-  }) =>
-      Block.of([
-        declareFinal(variable).assign(resolveExpression).statement,
-        Conditional(
-          (b) => b.branches.add(
-            Branch(
-              (br) => br
-                ..condition = Condition.expression(
-                  refer(variable).equalTo(literalNull),
-                )
-                ..body = Block.of([throwExpression.thrown.statement]),
-            ),
-          ),
+  }) => Block.of([
+    declareFinal(variable).assign(resolveExpression).statement,
+    Conditional(
+      (b) => b.branches.add(
+        Branch(
+          (br) => br
+            ..condition = Condition.expression(
+              refer(variable).equalTo(literalNull),
+            )
+            ..body = Block.of([throwExpression.thrown.statement]),
         ),
-        _return(returnExpression),
-      ]);
+      ),
+    ),
+    _return(returnExpression),
+  ]);
 
   // --- internals ---------------------------------------------------------
 
@@ -157,20 +159,98 @@ class EmissionPatterns {
     String selector,
     List<Reference> typeArgs,
     List<Expression> arguments,
-  ) =>
-      TypeReference((b) => b
-            ..symbol = 'Result'
-            ..types.addAll(typeArgs))
-          .property(selector)
-          .call(arguments);
+  ) => TypeReference(
+    (b) => b
+      ..symbol = 'Result'
+      ..types.addAll(typeArgs),
+  ).property(selector).call(arguments);
 
   // --- null-aware builders (code_builder 4.13 has no `?.`/`??` nodes) ---
-  // STUBS for the red commit; the green commit implements these and migrates
-  // the di_bootstrap null-aware hotspots to them.
-  static Code storeGetterBody() => const Code('');
+  // The null-aware call/coalesce/getter constructs cannot be expressed as AST
+  // in code_builder 4.13 (no null-aware call node, no `??` operator builder),
+  // so they are built as exact Code leaves here, with subexpressions rendered
+  // through the repo emitter, and proven byte-identical by
+  // test/core/ast/emission_helpers_nullaware_test.dart.
 
-  static Block registerStoreAdapterBody() => Block.of([]);
+  /// Renders a single expression to its exact source text via the repo emitter.
+  static String _renderExpr(Expression e) {
+    final lib = Library(
+      (b) => b.body.add(
+        Method(
+          (m) => m
+            ..name = '__expr'
+            ..returns = refer('dynamic')
+            ..body = Block.of([e.returned.statement]),
+        ),
+      ),
+    );
+    final out = CodeBuilderFactory.emit(lib);
+    final start = out.indexOf('return ');
+    if (start < 0) throw StateError('no return in render:\n$out');
+    final bodyStart = start + 'return '.length;
+    final end = out.lastIndexOf(';');
+    if (end < bodyStart) throw StateError('no terminator in render:\n$out');
+    return out.substring(bodyStart, end).trim();
+  }
 
+  static String _typeRefSource(Reference t) {
+    final sym = t.symbol ?? '';
+    if (t is TypeReference && t.types.isNotEmpty) {
+      return '$sym<${t.types.map(_typeRefSource).join(', ')}>';
+    }
+    return sym;
+  }
+
+  static String _typeArgsSource(List<TypeReference> targs) =>
+      targs.isEmpty ? '' : '<${targs.map(_typeRefSource).join(', ')}>';
+
+  static TypeReference _tRef() => TypeReference((b) => b..symbol = 'T');
+
+  /// The source of a null-aware method call: `<target>?.<method><typeArgs>(<args>)`.
+  static String nullAwareCallSource(
+    Expression target,
+    String method,
+    List<TypeReference> typeArgs,
+    List<Expression> args,
+  ) =>
+      '${_renderExpr(target)}?.$method${_typeArgsSource(typeArgs)}'
+      '(${args.map(_renderExpr).join(', ')})';
+
+  /// `return <target>?.<method><typeArgs>(<args>);` — the null-aware call as a
+  /// return statement (4.13 has no null-aware call node, so this is the exact
+  /// alternative, proven by the equivalence test).
+  static Code nullAwareReturn(
+    Expression target,
+    String method,
+    List<TypeReference> typeArgs,
+    List<Expression> args,
+  ) => Code('return ${nullAwareCallSource(target, method, typeArgs, args)};');
+
+  /// `return <left> ?? <right>;` — the null-coalesce fallback (4.13 has no `??`
+  /// operator builder; exact alternative, proven by the equivalence test).
+  static Code nullCoalesceReturn(Expression left, Expression right) =>
+      Code('return ${_renderExpr(left)} ?? ${_renderExpr(right)};');
+
+  /// The `store` getter: `return _store ?? parent?.store;` — a null-coalesce
+  /// over a null-aware getter (neither AST-expressible in 4.13).
+  static Code storeGetterBody() => Code(
+    'return ${_renderExpr(refer('_store'))} ?? '
+    '${_renderExpr(refer('parent'))}?.store;',
+  );
+
+  /// The ancestor-fallback body shared by `resolve`, `storeAdapter` and
+  /// `syncOutbox`:
+  ///
+  /// ```
+  /// final <variable> = <initializer>;
+  /// if (<variable> is <guardType>) {
+  ///   return <variable>;
+  /// }
+  /// return parent?.<method><typeArgs>(<args>);
+  /// ```
+  ///
+  /// The guard and the local are AST; the trailing null-aware return is an
+  /// exact Code leaf (4.13 has no null-aware call node).
   static Block ancestorFallbackBody({
     required String variable,
     required Expression initializer,
@@ -178,7 +258,71 @@ class EmissionPatterns {
     required String fallbackMethod,
     required List<TypeReference> fallbackTypeArgs,
     required List<Expression> fallbackArgs,
-  }) => Block.of([]);
+  }) => Block.of([
+    declareFinal(variable).assign(initializer).statement,
+    Conditional(
+      (b) => b.branches.add(
+        Branch(
+          (br) => br
+            ..condition = Condition.expression(refer(variable).isA(guardType))
+            ..body = Block.of([refer(variable).returned.statement]),
+        ),
+      ),
+    ),
+    nullAwareReturn(
+      refer('parent'),
+      fallbackMethod,
+      fallbackTypeArgs,
+      fallbackArgs,
+    ),
+  ]);
+
+  /// The `_registerStoreAdapter` body. Its second `if` tests
+  /// `identical(parent?.storeAdapter<T>(adapter.descriptor), adapter)` — a
+  /// null-aware call inside a condition, which 4.13 cannot split into an
+  /// Expression — so the whole method body is assembled as an exact Code leaf
+  /// with that call rendered through [nullAwareCallSource]; the rest is
+  /// literal emitted source (not null-aware). Proven byte-identical by the
+  /// equivalence test.
+  static Block registerStoreAdapterBody() {
+    // The null-aware call in the borrow condition, rendered through the builder
+    // (not a literal) so the alternative is genuinely constructed.
+    final borrowCall = nullAwareCallSource(
+      refer('parent'),
+      'storeAdapter',
+      [_tRef()],
+      [refer('adapter').property('descriptor')],
+    );
+    return Block.of([
+      Code(
+        'if (_disposing) {\n'
+        '  throw ZfaMisuseError(\n'
+        "    'ZfaContainer.registerStoreAdapter during dispose',\n"
+        "    fixHint: 'Register adapters before dispose, not while it drains',\n"
+        '  );\n'
+        '}\n'
+        'final previous = _storeAdapters[adapter.descriptor.typeName];\n'
+        'if (identical(previous, adapter)) {\n'
+        '  return;\n'
+        '}\n'
+        'if (identical($borrowCall, adapter)) {\n'
+        '  // The ancestor owns this adapter: borrow it and drop any adapter\n'
+        '  // this scope bound for the same descriptor. The displaced adapter\n'
+        '  // stays owned by this scope (its disposal stays queued here), and\n'
+        '  // the parent-owned adapter is not enqueued for disposal here.\n'
+        '  _storeAdapters.remove(adapter.descriptor.typeName);\n'
+        '  return;\n'
+        '}\n'
+        '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
+        '// A re-registration of an adapter already queued (for example restoring\n'
+        '// one the borrow path displaced) must not queue it twice: one drain\n'
+        '// disposes it once, in reverse registration order.\n'
+        'if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {\n'
+        '  _storeAdapterDisposals.add(adapter);\n'
+        '}',
+      ),
+    ]);
+  }
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
