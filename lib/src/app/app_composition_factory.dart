@@ -456,14 +456,15 @@ dependencies:
 ${declaresZuraffaFlutter ? '' : '  zuraffa: ^$layerLine\n'}  zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
   zorphy_annotation: $packageZorphyAnnotationConstraint
-  # The emitted X-Ray test client's live transport speaks the VM service
-  # protocol (XrayVmServiceTransport), so the client library needs it.
-  vm_service: ^15.4.0
 dev_dependencies:
   zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0
+  # The emitted X-Ray E2E client lives under the consumer's test/ tree and
+  # speaks the VM service protocol (XrayVmServiceTransport), so the transport
+  # package is a dev dependency, never a runtime dependency (issue #2221).
+  vm_service: ^15.4.0
 $ciDevDeps
 ''';
   }

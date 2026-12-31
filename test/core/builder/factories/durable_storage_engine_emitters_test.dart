@@ -229,7 +229,12 @@ void main() {
       expect(apply, contains('ZfaTaskCheckpoint.fromWire(wire)'));
       expect(apply, contains('ZfaIdempotencyRecord.fromWire(wire)'));
       expect(apply, contains('ZfaWalRecord.fromWire(wire)'));
-      expect(apply, contains('ZfaOutboxEntry.fromWire(wire)'));
+      // #2168: outbox rows decode via the tolerant decoder on the SQLite arm
+      // too, so a legacy row lacking attemptCount replays instead of bricking
+      // open(); the strict raw fromWire must be gone (sibling: both-arms test
+      // in durable_storage_engine_apply_emitters_test.dart).
+      expect(apply, contains('zfaDecodeOutboxEntry(wire)'));
+      expect(apply, isNot(contains('ZfaOutboxEntry.fromWire(wire)')));
       expect(apply, contains("wire['cursor']! as String"));
     });
 

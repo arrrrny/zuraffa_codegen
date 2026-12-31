@@ -270,6 +270,7 @@ final class MapI18nProvider implements I18nService {
   final StreamController<Map<String, String>> _overlayUpdates =
       StreamController<Map<String, String>>.broadcast();
 
+  @override
   List<String> get fallbackChain {
     return I18nService.fallbackChainFor(
       activeLocale,
@@ -287,10 +288,12 @@ final class MapI18nProvider implements I18nService {
     return _interpolate(_messages[key] ?? key, params);
   }
 
+  @override
   String? resolve(String key) {
     return _messages[key];
   }
 
+  @override
   String plural(String key, num count, [Map<String, Object?>? params]) {
     final category = _pluralCategory(count);
     final template =
@@ -304,6 +307,7 @@ final class MapI18nProvider implements I18nService {
     });
   }
 
+  @override
   Future<void> applyOverlay(Map<String, String> messages) async {
     _messages.addAll(messages);
     if (!_overlayUpdates.isClosed) {
@@ -312,16 +316,15 @@ final class MapI18nProvider implements I18nService {
   }
 
   String _interpolate(String template, Map<String, Object?>? params) {
-    var result = template;
-    for (final entry in (params ?? const <String, Object?>{}).entries) {
-      result = result.replaceAll('{${entry.key}}', '${entry.value}');
-    }
-    return result;
+    final resolved = params ?? const <String, Object?>{};
+    return template.replaceAllMapped(
+      RegExp(r'\{([^}]+)\}'),
+      (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
+    );
   }
 
   String _pluralCategory(num count) {
-    if (count == 1) return 'one';
-    return 'other';
+    return I18nService.pluralCategoryFor(activeLocale, count);
   }
 
   /// Closes the [overlayUpdates] broadcast stream.

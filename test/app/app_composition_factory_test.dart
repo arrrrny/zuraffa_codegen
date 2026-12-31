@@ -302,11 +302,20 @@ void main() {
       );
       expect(dependencies['zorphy_annotation'], isNotNull);
       expect(
-        dependencies['vm_service'],
+        dependencies.containsKey('vm_service'),
+        isFalse,
+        reason:
+            'the emitted X-Ray test client is test-only; the transport package '
+            'is a dev dependency, not a runtime dependency of the app '
+            '(issue #2221)',
+      );
+      expect(
+        devDependencies['vm_service'],
         isNotNull,
         reason:
-            'the emitted X-Ray test client connects to a live VM service, so '
-            'the transport package is a runtime dependency of the app',
+            'the emitted X-Ray test client speaks the VM service '
+            'protocol, so the transport package is a dev dependency of the '
+            'app',
       );
       expect(devDependencies['zorphy'], isNotNull);
     });
@@ -653,7 +662,7 @@ void main() {
             'lib/src/app/demo_app_bootstrap.dart',
             'lib/src/app/demo_app.dart',
             'lib/src/xray/zfa_xray.dart',
-            'lib/src/xray/xray_test_client.dart',
+            'test/xray/xray_test_client.dart',
             'test/xray/zfa_xray_test.dart',
           ]) {
             expect(

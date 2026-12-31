@@ -476,8 +476,15 @@ try {
   }
   _db.execute('RELEASE durable_rewrite');
 } on Object {
-  _db.execute('ROLLBACK TO durable_rewrite');
-  _db.execute('RELEASE durable_rewrite');
+  try {
+    _db.execute('ROLLBACK TO durable_rewrite');
+    _db.execute('RELEASE durable_rewrite');
+  } on Object {
+    // The savepoint may already have been auto-rolled-back by SQLite on
+    // SQLITE_FULL/SQLITE_IOERR, so `ROLLBACK TO` throws `no such savepoint`
+    // and would mask the original failure. Swallow it so the original error
+    // propagates untouched (mirrors the guard _migrateMethod uses).
+  }
   rethrow;
 }
 ''';

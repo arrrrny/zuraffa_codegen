@@ -711,6 +711,72 @@ void main() {
     );
   });
 
+  group('XrayVmBridge._decode failure envelope (#2144)', () {
+    test(
+      'surfaces the structured failure payload with its code and message',
+      () async {
+        // The emitted seam answers every escape as {"failure": <toWire>} with a
+        // code and a message; the bridge must render that, not demand "error".
+        final vm = _FakeXrayVm(
+          answer: (_, _) => jsonEncode({
+            'failure': {
+              'code': 'xray.ui.unavailable',
+              'message': 'No zuraffa_ui tree/diff hook is attached',
+              'fixHint': 'attach the zuraffa_ui tree/diff hook',
+            },
+          }),
+        );
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'zfaXrayQueryStoreJson in package:app/src/zfa_xray.dart '
+                      'refused: No zuraffa_ui tree/diff hook is attached '
+                      '[xray.ui.unavailable]',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'attach the zuraffa_ui tree/diff hook',
+                ),
+          ),
+        );
+      },
+    );
+
+    test('falls back to the generic hint when the structured failure carries none', () async {
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'failure': {'code': 'xray.internal', 'message': 'boom'},
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'zfaXrayQueryStoreJson in package:app/src/zfa_xray.dart '
+                    'refused: boom [xray.internal]',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'fix the app-side probe failure the message names, then retry',
+              ),
+        ),
+      );
+    });
+  });
+
   group('XrayVmBridge.dispatchIntent (#63)', () {
     test('dispatches the intent and returns the accepted outcome', () async {
       final vm = _FakeXrayVm(
@@ -792,7 +858,47 @@ void main() {
     });
   });
 
-  // The sweep grades this file operator by operator (`mutation-scope.xml`),
+  group('XrayVmBridge.dispatchIntent pending (#2144)', () {
+    test('propagates the pending marker of an asynchronous dispatch', () async {
+      // The emitted seam answers {"accepted":true,"pending":true} for an
+      // asynchronous use case; the bridge must carry it through to the tool
+      // JSON instead of dropping it.
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'intent': 'SyncCart',
+          'accepted': true,
+          'pending': true,
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      final outcome = await bridge.dispatchIntent(intent: 'SyncCart');
+
+      expect(outcome.accepted, isTrue);
+      expect(outcome.pending, isTrue);
+      expect(outcome.toToolJson()['pending'], isTrue);
+    });
+
+    test('omits pending for a synchronous dispatch', () async {
+      // Negative control: a synchronous answer carries no "pending" key, so
+      // the tool JSON must not invent one.
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'intent': 'AddToCart',
+          'accepted': true,
+          'data': {'cartId': 'c-1'},
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      final outcome = await bridge.dispatchIntent(intent: 'AddToCart');
+
+      expect(outcome.pending, isNull);
+      expect(outcome.toToolJson().containsKey('pending'), isFalse);
+    });
+  });
+
+  // The sweep grades this file operator by operator (`mutation-scope-catalog.xml`),
   // so each of these surfaces is pinned whole: a `contains` fragment leaves every
   // character outside it free for a mutant to change, and a diagnostic that
   // nobody reads back is the shape rule 14 calls a finding rather than an

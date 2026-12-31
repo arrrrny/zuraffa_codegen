@@ -30,7 +30,9 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
             Directive.import(kernelImport),
             Directive.import('package:$name/src/app/$name.dart'),
             Directive.import('package:$name/src/xray/zfa_xray.dart'),
-            Directive.import('package:$name/src/xray/xray_test_client.dart'),
+            // The client is emitted beside this suite under test/xray/, so the
+            // import is relative — not into the consumer's production lib/.
+            Directive.import('xray_test_client.dart'),
           ])
           ..body.addAll([
             _fakeNavigationClass(),
