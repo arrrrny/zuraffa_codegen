@@ -30,15 +30,18 @@ List<Method> _routerDelegateMovedMethods() => <Method>[
   lookupMethod(),
   replayDeepLinksMethod(),
   _buildLiteralMapsMethod(),
+  shellOfMethod(),
+  destinationForMethod(),
 ];
 
-/// The private extension carrying the six largest `ZfaRouterDelegate`
-/// methods (issue #1865): they exceed the 600-LOC per-file ceiling as one
-/// class, so they move to a same-library private extension — privacy is
-/// library-wide, so they keep access to the delegate's private state, and the
-/// public API is unchanged (the members are private). The class body calls
-/// them through `this.`; the extension calls them and the class's other
-/// members unqualified (both resolve inside the extension).
+/// The private extension carrying the delegate's largest private methods
+/// (issue #1865): they exceed the 600-LOC per-file ceiling as one class, so
+/// they move to a same-library private extension — privacy is library-wide,
+/// so they keep access to the delegate's private state, and the public API is
+/// unchanged (the members are private). The class body and the extension call
+/// each other unqualified — both resolve inside the one library. This list is
+/// the single source of truth: the class excludes exactly these names and the
+/// extension emits exactly these methods.
 Extension _routerDelegateActionsExtension() => Extension(
   (e) => e
     ..name = '_ZfaRouterDelegateActions'
