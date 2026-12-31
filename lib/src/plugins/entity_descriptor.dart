@@ -9,6 +9,7 @@
 library;
 
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 
 /// One entity a v8 plugin emits wiring for.
 class EntityDescriptor {
@@ -60,17 +61,5 @@ class EntityDescriptor {
   String get mockDataName => '${name}MockData';
 
   /// The snake_case module/part stem, e.g. `'product'`.
-  String get snakeName => _snake(name);
-
-  static String _snake(String pascal) {
-    final chars = <String>[];
-    for (var i = 0; i < pascal.length; i++) {
-      final char = pascal[i];
-      final code = char.codeUnitAt(0);
-      final isUpper = code >= 0x41 && code <= 0x5A;
-      if (i > 0 && isUpper) chars.add('_');
-      chars.add(char.toLowerCase());
-    }
-    return chars.join();
-  }
+  String get snakeName => snakeCase(name);
 }
