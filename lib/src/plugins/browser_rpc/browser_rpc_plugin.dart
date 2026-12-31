@@ -421,7 +421,7 @@ String _nullableType(String type) {
   final trimmed = type.trim();
   // dynamic/Null/void must not gain a '?': dynamic is already nullable and a
   // '?' on them is unnecessary (or invalid) under --fatal-infos.
-  if (trimmed == 'dynamic' || trimmed == 'Null' || trimmed == 'void') {
+  if (trimmed == dynamicTypeName || trimmed == 'Null' || trimmed == 'void') {
     return trimmed;
   }
   return trimmed.endsWith('?') ? trimmed : '$trimmed?';

@@ -14,7 +14,11 @@ String flutterWrapperName() => Platform.isWindows ? 'dart.bat' : 'dart';
 /// A fake Flutter checkout: `<root>/bin/<wrapper>` is a shell wrapper, not an
 /// SDK root, and the SDK it launches sits at `<root>/bin/cache/dart-sdk`.
 Directory fakeFlutterWithBundledSdk() {
-  final flutter = Directory.systemTemp.createTempSync('zfa_flutter_wrapper_');
+  final flutter = Directory(
+    Directory.systemTemp
+        .createTempSync('zfa_flutter_wrapper_')
+        .resolveSymbolicLinksSync(),
+  );
   Directory(p.join(flutter.path, 'bin')).createSync(recursive: true);
   File(p.join(flutter.path, 'bin', flutterWrapperName()))
       .writeAsStringSync('#!/bin/sh\nexec true\n');
@@ -31,7 +35,9 @@ Directory fakeFlutterWithBundledSdk() {
 /// A plain Dart SDK root: `bin/dart[.exe]` plus the `lib/libraries.json`
 /// marker `isDartSdk` recognises.
 Directory fakeDartSdk() {
-  final sdk = Directory.systemTemp.createTempSync('zfa_sdk_');
+  final sdk = Directory(
+    Directory.systemTemp.createTempSync('zfa_sdk_').resolveSymbolicLinksSync(),
+  );
   final executable = Platform.isWindows ? 'dart.exe' : 'dart';
   Directory(p.join(sdk.path, 'bin')).createSync(recursive: true);
   File(p.join(sdk.path, 'bin', executable))

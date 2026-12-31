@@ -8,6 +8,10 @@
 /// cannot is a compile error.
 library;
 
+/// The `dynamic` type keyword, shared by the emitter helpers that compare a
+/// declared type name against it.
+const String dynamicTypeName = 'dynamic';
+
 /// Dart's reserved words and built-in identifiers.
 const Set<String> dartReservedWords = {
   'Function',

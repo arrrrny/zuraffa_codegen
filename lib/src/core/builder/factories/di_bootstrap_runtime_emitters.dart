@@ -214,7 +214,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '  if (closeStorageOverride != null) {',
           '    await closeStorageOverride();',
           '  }',
-          '} catch (error, stackTrace) {',
+          '} on Object catch (error, stackTrace) {',
           '  // issue #2227: a failed shutdown clears the memo so a retry can',
           '  // re-run it; in-flight callers still observe this failure.',
           '  _disposeFuture = null;',

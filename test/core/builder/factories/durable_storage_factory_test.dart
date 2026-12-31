@@ -2166,7 +2166,7 @@ void main() {
               taskId: taskId,
               taskName: 'CheckoutOrder',
               taskVersion: 1,
-              status: ZfaTaskStatus.completed,
+              status: ZfaTaskStatus.running,
               initialWireInput: <String, Object?>{},
               ownerId: owner,
               leaseExpiresAtMillis: 0,
@@ -2183,6 +2183,14 @@ void main() {
                 status: ZfaCheckpointStatus.committed,
                 wireInput: <String, Object?>{},
               ),
+              ownerId: owner,
+            ),
+            isTrue,
+          );
+          expect(
+            await tasks.updateTaskStatus(
+              taskId,
+              ZfaTaskStatus.completed,
               ownerId: owner,
             ),
             isTrue,
@@ -2229,7 +2237,7 @@ void main() {
                 taskId: taskId,
                 taskName: 'CheckoutOrder',
                 taskVersion: 1,
-                status: ZfaTaskStatus.completed,
+                status: ZfaTaskStatus.running,
                 initialWireInput: <String, Object?>{},
                 ownerId: owner,
                 leaseExpiresAtMillis: 0,
@@ -2252,6 +2260,14 @@ void main() {
                 isTrue,
               );
             }
+            expect(
+              await tasks.updateTaskStatus(
+                taskId,
+                ZfaTaskStatus.completed,
+                ownerId: owner,
+              ),
+              isTrue,
+            );
           }
 
           // 'a' is the compacted-away task; 'a|b' is the sibling whose

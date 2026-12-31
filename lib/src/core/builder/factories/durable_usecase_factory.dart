@@ -472,7 +472,6 @@ const Set<String> _nonWireTypeNames = <String>{
   'StreamSubscription',
   'Completer',
   'void',
-  'dynamic',
 };
 
 /// Refuses a wire type the generated default codec cannot call.

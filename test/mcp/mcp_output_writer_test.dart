@@ -13,7 +13,11 @@ void main() {
   late McpOutputWriter writer;
 
   setUp(() async {
-    root = await Directory.systemTemp.createTemp('mcp-output-writer-');
+    // Canonicalize the temp root: on macOS `Directory.systemTemp` may sit
+    // under a symlink (e.g. `/tmp` -> `/private/tmp`), while the writer
+    // answers resolved paths.
+    final created = await Directory.systemTemp.createTemp('mcp-output-writer-');
+    root = Directory(created.resolveSymbolicLinksSync());
     writer = McpOutputWriter(root);
   });
 

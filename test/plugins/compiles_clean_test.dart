@@ -8,7 +8,6 @@ import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
-import '../core/builder/factories/locked_zorphy_annotation.dart';
 import '../support/compiles_clean_gate.dart';
 import '../support/emitted_facade_gate.dart';
 import '../support/fake_zfa_process_manager.dart';
@@ -503,10 +502,6 @@ CompilesCleanFixture _combinedUnit(
       name: 'zcg_compiles_clean',
       emitted: emitted,
       coreRoot: coreRoot,
-      // The state and controller parts import the zorphy annotations
-      // directly (the kernel barrel does not re-export them), so the merged
-      // unit's consumer declares it (zuraffa_codegen#775).
-      extraDependencies: {'zorphy_annotation': lockedZorphyAnnotation()},
     ),
     // The state parts are colocated under the feature directory, and their
     // entity import is relative to it (arrrrny/zuraffa_codegen#509): analyzing
@@ -570,6 +565,16 @@ String _fixtureSource() {
       line.contains('.zorphy.dart') ||
       line.contains('domain/usecases/get_product_use_case.dart');
   imports.removeWhere(mergedAway);
+
+  // The kernel barrel re-exports the zorphy surface from dev.68
+  // (zuraffa_core#564), so a merged unit that already imports zuraffa_core
+  // does not need the narrower direct import.
+  const kernel = "import 'package:zuraffa_core/zuraffa_core.dart';";
+  if (imports.contains(kernel)) {
+    imports.remove(
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+    );
+  }
 
   // One file, several parts: when the set carries the Layer-3 umbrella (the
   // view part's import), the narrower Layer-1 imports it re-exports read as
