@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/make_command.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 /// A staleness probe that never has anything to say — keeps the CLI tests
@@ -451,6 +452,45 @@ void main() {
 
     test('defaultCwd is the process working directory', () {
       expect(CliRunner.defaultCwd(), Directory.current.path);
+    });
+  });
+
+  group('CliRunner malformed make input', () {
+    test('a make step referencing an undeclared type fails closed: '
+        'Failure (exit 1) with a non-empty diagnostic, never a silent success '
+        'or a masked usage error', () async {
+      // Real boundary: the actual `zfa make` command and registry, driven
+      // through the runner under test. A usecase for a type that exists in no
+      // library, with capability closure denied, is malformed make input — the
+      // planner cannot resolve its types and must fail closed.
+      final runner = CliRunner()..add(makeCommand());
+      final out = StringBuffer();
+      final err = StringBuffer();
+
+      final code = await runner.run(
+        ['make', 'usecase:ZzNoSuchTargetEntity', '--only', '--dry-run'],
+        out: out,
+        err: err,
+      );
+
+      expect(
+        code,
+        ExitProtocol.failure,
+        reason:
+            'an unsatisfiable make step is a runtime Failure (exit 1), '
+            'not a usage error (2) and never a success (0)',
+      );
+      final diagnostic = '$out$err';
+      expect(
+        diagnostic.trim(),
+        isNotEmpty,
+        reason: 'the Failure must carry a non-empty diagnostic',
+      );
+      expect(
+        diagnostic,
+        contains('--> fix:'),
+        reason: 'every non-zero exit carries a remediation line',
+      );
     });
   });
 
