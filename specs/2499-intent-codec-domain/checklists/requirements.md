@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before planning
 **Created**: 2026-12-31
-**Feature**: specs/1436-intent-codec-domain/spec.md
+**Feature**: specs/2499-intent-codec-domain/spec.md
 
 ## Content Quality
 
