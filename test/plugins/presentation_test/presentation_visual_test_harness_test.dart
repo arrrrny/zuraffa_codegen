@@ -31,4 +31,23 @@ void main() {
     expect(visualTestHarness, isNot(contains('void main()')));
     expect(visualTestHarness, isNot(contains('group(')));
   });
+
+  test('reads the media query from the live view and threads the brightness '
+      'into the shad theme', () {
+    expect(
+      visualTestHarness,
+      contains('MediaQueryData.fromView(tester.view)'),
+      reason:
+          'the harness builds MediaQueryData from scratch instead of '
+          'inheriting the test view size (#2157)',
+    );
+    expect(visualTestHarness, contains('.copyWith('));
+    expect(
+      visualTestHarness,
+      contains('brightness: effective.platformBrightness'),
+      reason:
+          'the shad theme stays light-only and ignores the brightness '
+          'axis (#2157)',
+    );
+  });
 }

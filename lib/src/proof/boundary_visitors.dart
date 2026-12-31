@@ -160,8 +160,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   final List<BoundaryViolation> out;
 
   /// Whether the audited tree is the generator's own self-host tree. On it
-  /// ZFA011 / ZFA012 are exempt (issue #143 scoping ruling); ZFA013 / ZFA014
-  /// still apply.
+  /// ZFA012 is exempt (issue #143 scoping ruling) while ZFA011 now applies
+  /// too — the self-host exemption was lifted in #2200 now that the tree is
+  /// free of `dynamic` — and ZFA013 / ZFA014 still apply.
   final bool selfHost;
 
   /// Whether the unit is builder output: a generated file name carrying a
@@ -184,10 +185,11 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitCompilationUnit(node);
   }
 
-  // ZFA011 — `dynamic` type annotations (project sources only).
+  // ZFA011 — `dynamic` type annotations (project sources and the generator's
+  // own tree; builder output is the only exemption, #2200).
   @override
   void visitNamedType(NamedType node) {
-    if (!selfHost && !builderOutput && node.name.lexeme == 'dynamic') {
+    if (!builderOutput && node.name.lexeme == 'dynamic') {
       final parent = node.parent;
       final isMapValueDynamic =
           parent is TypeArgumentList &&

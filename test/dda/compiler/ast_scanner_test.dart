@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
@@ -343,6 +344,97 @@ class Codec {
         isTrue,
       );
     });
+
+    test('strips the import prefix from a prefixed annotation', () {
+      const source = '''
+import 'package:zuraffa/zuraffa.dart' as zfa;
+
+@zfa.ZfaDurableTask(name: 'Prefixed', identity: [#id])
+class Prefixed {}
+''';
+
+      final nodes = scanner.scan(source);
+
+      expect(nodes, hasLength(1));
+      expect(nodes.single.name, 'Prefixed');
+      expect(nodes.single.hasAnnotation('ZfaDurableTask'), isTrue);
+    });
+
+    test('decodes a bare identifier argument as a DecoratorIdentifier', () {
+      const source = '''
+@ZfaDurableTask(name: 'X', phaseWrapper: trackPhase)
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(
+        arguments['phaseWrapper'],
+        const DecoratorIdentifier('trackPhase'),
+      );
+    });
+
+    test('decodes a unary negative numeric literal', () {
+      const source = '''
+@ZfaDurableTask(name: 'X', version: -1)
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['version'], -1);
+    });
+
+    test('decodes a positive numeric literal unchanged (negative control)', () {
+      const source = '''
+@ZfaDurableTask(name: 'X', concurrency: 2)
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['concurrency'], 2);
+    });
+
+    test('keeps a single positional argument (negative control)', () {
+      const source = '''
+@ZfaDurableTask('only')
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['positional'], 'only');
+    });
+
+    test('an untyped field has an empty type, matching methods', () {
+      const source = '''
+@Repository()
+class X {
+  final inferred = 5;
+}
+''';
+
+      final node = scanner.scan(source).single;
+
+      expect(node.fields.single.type, '');
+    });
   });
 
   group('AstScanner.scanFile / scanDirectory', () {
@@ -424,6 +516,133 @@ class Codec {
       );
 
       expect(nodes.single.origin, 'lib/tasks/refresh.dart');
+    });
+  });
+
+  group('AstScanner #2288 gaps', () {
+    const scanner = AstScanner();
+
+    test(
+      'recognizes a prefixed annotation identically to an unprefixed one',
+      () {
+        const source = '''
+import 'package:zuraffa/zuraffa.dart' as zfa;
+
+@zfa.ZfaRoute(path: '/orders')
+class OrdersController {}
+''';
+
+        final nodes = scanner.scan(source);
+
+        expect(nodes, hasLength(1));
+        expect(nodes.single.hasAnnotation('ZfaRoute'), isTrue);
+        expect(
+          nodes.single.annotation('ZfaRoute')!.arguments['path'],
+          '/orders',
+        );
+      },
+    );
+
+    test(
+      'decodes a negative numeric literal and a prefixed identifier argument',
+      () {
+        const source = '''
+@ZfaRoute(offset: -1, rate: -0.5, lifetime: Duration.zero)
+class B {}
+''';
+
+        final args = scanner
+            .scan(source)
+            .single
+            .annotation('ZfaRoute')!
+            .arguments;
+
+        expect(args['offset'], -1);
+        expect(args['rate'], -0.5);
+        expect(args['lifetime'], const DecoratorIdentifier('Duration.zero'));
+      },
+    );
+
+    test('keeps multiple positional arguments from overwriting each other', () {
+      const source = '''
+@Repository(1, 2, 3)
+class Repo {}
+''';
+
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('Repository')!
+          .arguments;
+
+      expect(args.values.whereType<int>().toList(), [1, 2, 3]);
+    });
+
+    test('keeps multiple positional arguments of a nested invocation', () {
+      const source = '''
+@ZfaRoute(window: Duration(1, 2))
+class B {}
+''';
+
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaRoute')!
+          .arguments;
+      final window = args['window']! as DecoratorInvocation;
+
+      expect(window.arguments.values.whereType<int>().toList(), [1, 2]);
+    });
+
+    test('diagnoses a DDA-annotated enum instead of silently skipping it', () {
+      const source = '''
+@ZfaRoute(path: '/x')
+enum E { a }
+''';
+
+      expect(() => scanner.scan(source), throwsA(isA<ZfaMisuseError>()));
+    });
+
+    test(
+      'a single positional keeps the canonical key the durable guard reads',
+      () {
+        const source = '''
+@Repository(42)
+class Repo {}
+''';
+
+        final annotation = scanner
+            .scan(source)
+            .single
+            .annotation('Repository')!;
+        final args = annotation.arguments;
+
+        // The durable policy guard refuses a nested positional by the
+        // `positional` key, so a single positional must stay under it (and the
+        // new accessors must agree with it).
+        expect(args[DecoratorAnnotation.positionalKey], 42);
+        expect(annotation.positional, 42);
+        expect(annotation.positionals, [42]);
+      },
+    );
+
+    test('keeps a non-minus or non-numeric prefix null (fail-closed)', () {
+      const source = '''
+@ZfaRoute(bit: ~5, negated: -someConst)
+class B {}
+''';
+
+      final args = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaRoute')!
+          .arguments;
+
+      // Only a unary MINUS over a numeric literal decodes; `~5` (bitwise not)
+      // and `-someConst` (non-numeric operand) stay null so the fail-closed
+      // rule holds (issue #2288).
+      expect(args['bit'], isNull);
+      expect(args['negated'], isNull);
     });
   });
 }

@@ -223,9 +223,9 @@ final class HistoryEntrySortParameter
 
 abstract interface class HistoryEntrySortParameterCopyWith {
   HistoryEntrySortParameter call({
-    SortOrder? createdAt,
-    SortOrder? id,
-    SortOrder? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? id = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 
