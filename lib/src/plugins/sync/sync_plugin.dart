@@ -46,6 +46,13 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
         generatedFile(
           path: 'lib/src/sync/${entity.snakeName}_sync_adapter.dart',
           spec: _syncAdapter(entity),
+          // Thread the consumer's locked kernel so the emission routes through
+          // CodeBuilderFactory's re-export stripping: when it re-exports the
+          // zorphy annotation surface (dev.68+) the redundant direct
+          // zorphy_annotation import is dropped and ZorphyPatch resolves
+          // against the umbrella (zuraffa_codegen#2477). A null or older lock
+          // keeps the historical direct import.
+          coreVersion: context.lockedCoreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
