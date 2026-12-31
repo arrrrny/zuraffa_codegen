@@ -184,7 +184,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
     (m) => m
       ..name = 'requireStore'
       ..returns = refer('ZfaStore')
-      ..body = Code(_requireStoreBody().join('\n')),
+      ..body = EmissionPatterns.requireStoreBody(),
   );
 
   /// `register` binds any service under its static type (ZFA016's general DI
@@ -197,14 +197,9 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..returns = refer('void')
       ..docs.add('/// Binds [service] under its static type [T] in this scope.')
       ..requiredParameters.add(_param('service', 'T'))
-      ..body = const Code(
-        'if (_disposed) {\n'
-        '  throw const ZfaMisuseError(\n'
-        "    'ZfaContainer has been disposed',\n"
-        '    fixHint: \'Register bindings before dispose, or create a new container\',\n'
-        '  );\n'
-        '}\n'
-        '_services[T] = service;',
+      ..body = EmissionPatterns.diRegisterBody(
+        refer('_services').index(refer('T')),
+        refer('service'),
       ),
   );
 
@@ -346,14 +341,9 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
         _param('outbox', 'ZfaSyncOutbox<T, K>'),
       ])
-      ..body = const Code(
-        'if (_disposed) {\n'
-        '  throw const ZfaMisuseError(\n'
-        "    'ZfaContainer has been disposed',\n"
-        '    fixHint: \'Register bindings before dispose, or create a new container\',\n'
-        '  );\n'
-        '}\n'
-        '_syncOutboxes[descriptor.typeName] = outbox;',
+      ..body = EmissionPatterns.diRegisterBody(
+        refer('_syncOutboxes').index(refer('descriptor').property('typeName')),
+        refer('outbox'),
       ),
   );
 
@@ -430,43 +420,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// is disposed, including one a later registration replaced, in\n'
         '/// reverse registration order. An ancestor scope is untouched.',
       )
-      ..body = const Code(
-        'if (_disposed || _disposing) {\n'
-        '  return;\n'
-        '}\n'
-        '_disposing = true;\n'
-        'try {\n'
-        '  final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];\n'
-        '  final failures = <Object>[];\n'
-        '  for (final adapter in _storeAdapterDisposals.reversed) {\n'
-        '    try {\n'
-        '      await adapter.dispose();\n'
-        '    } on Object catch (error) {\n'
-        '      failed.add(adapter);\n'
-        '      failures.add(error);\n'
-        '    }\n'
-        '  }\n'
-        '  _storeAdapterDisposals\n'
-        '    ..clear()\n'
-        '    ..addAll(failed.reversed);\n'
-        '  if (failures.isNotEmpty) {\n'
-        '    throw AppFailure.storage(\n'
-        "      message: 'ZfaContainer.dispose could not drain \${failures.length} store '\n"
-        "          'adapter(s); they stay registered for a retry: '\n"
-        '          "\${failures.join(\'; \')}",\n'
-        '    );\n'
-        '  }\n'
-        '  _disposed = true;\n'
-        '  _storeAdapters.clear();\n'
-        '  _syncOutboxes.clear();\n'
-        '  _services.clear();\n'
-        '} finally {\n'
-        '  // Reset the in-flight guard unconditionally: a drain that threw an\n'
-        '  // unexpected error must not leave the container disabled, and the\n'
-        '  // failed adapters stay queued for a retry.\n'
-        '  _disposing = false;\n'
-        '}\n',
-      ),
+      ..body = EmissionPatterns.disposeBody(),
   );
 
   /// A required positional parameter of [type].

@@ -84,20 +84,6 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
         '/// Makes the durable row agree with the mirror after a patch whose\n'
         '/// publication did not match the row it wrote.\n',
       )
-      ..body = Code(
-        'try {\n'
-        '  await _rows.erase(\n'
-        '    _descriptor.typeName,\n'
-        '    zfaPrincipalKeyDigest(\n'
-        '      _descriptor,\n'
-        '      _descriptor.zfaPrincipalKeyOf(written),\n'
-        '    ),\n'
-        '  );\n'
-        '  final T? mirror = _store.read<T>(_descriptor, key);\n'
-        '  if (mirror != null) await _persist(mirror);\n'
-        '} on Object catch (_) {\n'
-        '  // Best effort: the caller answers the patch failure it saw.\n'
-        '}',
-      ),
+      ..body = EmissionPatterns.reconcilePatchBody(),
   );
 }
