@@ -893,7 +893,7 @@ void verifyReq05DiBootstrapAndStorage() {
 
   // Core DI target emission.
   final coreOps = diFactory.emitCoreDi(coreVersion: layerLine);
-  check(coreOps.length == 3, 'emitCoreDi emits 3 files');
+  check(coreOps.length == 14, 'emitCoreDi emits 14 files');
 
   // BootstrapAstEmitter across every BootstrapStorageBackend.
   const astEmitter = BootstrapAstEmitter();
