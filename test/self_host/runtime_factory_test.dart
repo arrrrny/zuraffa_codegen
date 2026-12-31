@@ -122,6 +122,63 @@ void main() {
       );
     });
 
+    test('the feature flag provider stages the snapshot under an isolate-unique temp name', () {
+      final source = {
+        for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
+          op.path: op.content!,
+      }[RuntimeFactory.featureFlagPath]!;
+
+      expect(
+        source,
+        contains('_isolateTag'),
+        reason: 'the emitted provider must tag staging files with its isolate',
+      );
+      expect(
+        source,
+        contains('_tempSeq'),
+        reason: 'the emitted provider must number temp files per isolate',
+      );
+      expect(
+        source,
+        contains(r'.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp'),
+        reason: 'the staging name must carry pid, isolate tag and a sequence',
+      );
+      expect(
+        source,
+        isNot(contains(r'${file.path}.tmp')),
+        reason: 'the shared sibling temp name must be gone',
+      );
+    });
+
+    test('the feature flag write cleans the temp file in a finally block', () {
+      final source = {
+        for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
+          op.path: op.content!,
+      }[RuntimeFactory.featureFlagPath]!;
+
+      final writeIdx = source.indexOf('temp.writeAsStringSync(');
+      final renameIdx = source.indexOf('temp.renameSync(file.path)');
+      expect(writeIdx, isNot(-1));
+      expect(renameIdx, greaterThan(writeIdx));
+
+      final finallyIdx = source.indexOf('} finally {', renameIdx);
+      expect(
+        finallyIdx,
+        greaterThan(renameIdx),
+        reason: 'write and rename must be wrapped in try/finally',
+      );
+      expect(
+        source,
+        contains('temp.deleteSync()'),
+        reason: 'a failed write/rename must delete the staged temp file',
+      );
+      expect(
+        source,
+        contains('on FileSystemException'),
+        reason: 'cleanup must not mask the original write/rename failure',
+      );
+    });
+
     /// Survivors filed by the secondary mutation sweep
     /// (`mutation-scope-di-bootstrap.xml`), pinned by their emitted fragment.
     test('the connectivity and feature-flag providers pin their guards', () {

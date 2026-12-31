@@ -25,6 +25,21 @@ void main() {
       expect(method.optionalParameters.first.type?.symbol, 'String?');
       expect(method.optionalParameters.last.type?.symbol, 'int?');
     });
+
+    test('an already-nullable field is not double-optional', () {
+      final method = CommonPatterns.copyWithMethod(
+        returnType: 'User',
+        fields: const [
+          PatternField(name: 'note', type: 'String?'),
+          PatternField(name: 'id', type: 'String'),
+        ],
+      );
+      expect(
+        method.optionalParameters.first.type?.symbol,
+        'String?',
+      ); // not 'String??'
+      expect(method.optionalParameters.last.type?.symbol, 'String?');
+    });
   });
 
   group('CommonPatterns.fieldsClass', () {

@@ -34,6 +34,14 @@ void main() {
   test('every emitted bridge analyzes clean in a real Flutter package', () async {
     final flutterRoot = _flutterRoot();
     if (flutterRoot == null) {
+      if (Platform.environment['CI'] == 'true') {
+        fail(
+          'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) '
+          'while CI=true — the compiles-clean gate must fail closed instead of '
+          'marking itself skipped, or a Flutter job would pass without ever '
+          'compiling the emitted bridges (issue #2197).',
+        );
+      }
       markTestSkipped(
         'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) — '
         'the compiles-clean gate resolves package:flutter from the SDK',
@@ -394,6 +402,132 @@ void main() {
           'package:\n${analyze.stdout}',
     );
   }, timeout: toolchainTimeout);
+
+  // Issue #2197: the mutation-gate, mutation-secondary, mutation-ratchet and
+  // deps-autoupdate workflows omitted subosito/flutter-action, so every run of
+  // the gate above marked itself skipped on a machine with no Flutter SDK and
+  // the mutation sweeps and dependency-bump PRs passed without ever compiling
+  // the emitted bridges. These three tests are the failing-first pair for that
+  // defect and its boundary.
+  test('the four mutation/deps workflows install the pinned Flutter SDK before setup-dart', () {
+    final root = _repoRoot();
+    const pinned =
+        'subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc';
+    const workflows = [
+      '.github/workflows/mutation-gate.yaml',
+      '.github/workflows/mutation-secondary.yaml',
+      '.github/workflows/mutation-ratchet.yaml',
+      '.github/workflows/deps-autoupdate.yml',
+    ];
+    for (final relative in workflows) {
+      final text = File('${root.path}/$relative').readAsStringSync();
+
+      // Primary fix: the SHA-pinned action is present, at the issue's Flutter
+      // version, and installed BEFORE the Dart SDK so the `dart` every repo
+      // command runs is the pinned one (the ci.yaml pattern).
+      expect(
+        text,
+        contains(pinned),
+        reason: '$relative lacks the pinned flutter-action',
+      );
+      expect(
+        text,
+        contains('flutter-version: "3.50.1"'),
+        reason: '$relative lacks flutter-version 3.50.1',
+      );
+      final actionAt = text.indexOf(pinned);
+      final dartAt = text.indexOf('uses: dart-lang/setup-dart@');
+      expect(
+        dartAt,
+        greaterThan(actionAt),
+        reason: '$relative installs the Flutter SDK after setup-dart',
+      );
+
+      // Negative control: the Dart SDK setup and dependency resolution are
+      // intact — the fix added a step, it did not replace the Dart setup or
+      // the pub get those jobs depend on.
+      expect(
+        text,
+        contains('uses: dart-lang/setup-dart@'),
+        reason: '$relative lost its Dart setup step',
+      );
+      expect(
+        text,
+        contains('dart pub get'),
+        reason: '$relative lost its dependency resolution',
+      );
+    }
+  });
+
+  test('fails closed when CI=true and Flutter is missing', () async {
+    if (Platform.environment['ZCG_INNER'] == '1') {
+      markTestSkipped('child process of the fail-closed test');
+      return;
+    }
+    // The real gate, in a child with the Flutter SDK scrubbed and CI=true: it
+    // must FAIL (non-zero, naming the missing SDK) instead of skipping — a
+    // skip here is exactly the silent-pass defect. Before the fix the gate
+    // skipped, so this test goes red on the unfixed tree.
+    final child = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        'test',
+        'test/self_host/flutter_bridges_compiles_clean_test.dart',
+        '--plain-name',
+        'every emitted bridge analyzes clean',
+      ],
+      workingDirectory: _repoRoot().path,
+      environment: _flutterlessEnv(ci: 'true'),
+    );
+    expect(
+      child.exitCode,
+      isNot(0),
+      reason:
+          'CI=true with no Flutter SDK must fail closed, not skip; '
+          'stdout:\n${child.stdout}\nstderr:\n${child.stderr}',
+    );
+    final output = '${child.stdout}${child.stderr}';
+    expect(
+      output,
+      contains('Flutter SDK not found'),
+      reason:
+          'the fail-closed reason must name the missing SDK; '
+          'stdout:\n${child.stdout}\nstderr:\n${child.stderr}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('still skips (not fails) when not CI and Flutter is missing', () async {
+    if (Platform.environment['ZCG_INNER'] == '1') {
+      markTestSkipped('child process of the negative-control test');
+      return;
+    }
+    // Negative control for the fail-closed change: outside CI the gate keeps
+    // its unchanged behavior — a skip, not a failure — so local/offline runs
+    // are not broken by the #2197 fix. Passes before and after it.
+    final child = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        'test',
+        'test/self_host/flutter_bridges_compiles_clean_test.dart',
+        '--plain-name',
+        'every emitted bridge analyzes clean',
+      ],
+      workingDirectory: _repoRoot().path,
+      environment: _flutterlessEnv(ci: null),
+    );
+    expect(
+      child.exitCode,
+      0,
+      reason:
+          'outside CI a missing Flutter SDK must still skip, not fail; '
+          'stdout:\n${child.stdout}\nstderr:\n${child.stderr}',
+    );
+    expect(
+      '${child.stdout}${child.stderr}',
+      contains('Flutter SDK not found'),
+      reason: 'the skip reason must still name the missing SDK',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// The Flutter SDK root, from `FLUTTER_ROOT` or the `flutter` on `PATH`, or
@@ -415,4 +549,44 @@ Directory? _flutterRoot() {
     }
   }
   return null;
+}
+
+/// The repository root, found by walking up from the cwd to the nearest
+/// directory holding `.github/workflows` — the same resolution
+/// `test/release/workflow_cron_test.dart` uses, so the contract test does not
+/// depend on the cwd.
+Directory _repoRoot() {
+  var directory = Directory.current;
+  while (!Directory('${directory.path}/.github/workflows').existsSync()) {
+    if (directory.parent.path == directory.path) {
+      fail('no .github/workflows above ${Directory.current.path}');
+    }
+    directory = directory.parent;
+  }
+  return directory;
+}
+
+/// A child environment with the Flutter SDK removed — `FLUTTER_ROOT` unset and
+/// every `PATH` entry that carries a `flutter` executable dropped — so the
+/// gate under test sees "Flutter missing". The rest of `PATH` (and the normal
+/// toolchain) is kept so the child runner behaves normally; the child is
+/// launched by absolute path, so it does not need the real `dart` on `PATH`
+/// either. `ci` sets `CI` to the given value, or removes it when null.
+/// `ZCG_INNER` marks the child so the fail-closed/negative-control tests do
+/// not re-enter themselves.
+Map<String, String> _flutterlessEnv({required String? ci}) {
+  final env = Map<String, String>.of(Platform.environment);
+  // Process.run MERGES the given environment over the parent's, so removing a
+  // key does NOT remove it — the parent's value survives. Override instead:
+  // an empty FLUTTER_ROOT is treated as unset by the gate (`isNotEmpty` check)
+  // and an empty CI is not 'true', which is what makes the child see "Flutter
+  // missing" and "not CI" respectively. The PATH scrub below overrides too.
+  env['FLUTTER_ROOT'] = '';
+  env['PATH'] = (Platform.environment['PATH'] ?? '')
+      .split(':')
+      .where((entry) => entry.isEmpty || !File('$entry/flutter').existsSync())
+      .join(':');
+  env['CI'] = ci ?? '';
+  env['ZCG_INNER'] = '1';
+  return env;
 }
