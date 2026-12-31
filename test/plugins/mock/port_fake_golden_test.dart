@@ -172,6 +172,41 @@ final class MockScenarioDriver {
         );
     }
   }
+
+  T runSync<T>({
+    required String port,
+    required T Function() nominal,
+    required T Function(AppFailure) onFailure,
+    T Function()? onEmpty,
+  }) {
+    switch (policy) {
+      case MockScenarioPolicy.happyPath:
+        return nominal();
+      case MockScenarioPolicy.empty:
+        return onEmpty?.call() ?? nominal();
+      case MockScenarioPolicy.failure:
+        return onFailure(
+          AppFailure.network(
+            message: 'scenario failing',
+            code: 'port.unavailable',
+          ),
+        );
+      case MockScenarioPolicy.timeout:
+        return onFailure(
+          AppFailure.timeout(
+            message: 'scenario timed out',
+            code: 'port.timeout',
+          ),
+        );
+      case MockScenarioPolicy.cancelled:
+        return onFailure(
+          AppFailure.cancelled(
+            message: 'scenario cancelled',
+            code: 'port.cancelled',
+          ),
+        );
+    }
+  }
 }
 ''';
 
@@ -196,6 +231,7 @@ final class FakeHttpTransport implements HttpTransport {
              steps: const [],
            );
 
+  @override
   final Set<HttpCapability> capabilities;
 
   final MockCallLog calls = MockCallLog();

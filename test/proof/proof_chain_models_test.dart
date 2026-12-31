@@ -32,5 +32,21 @@ void main() {
       expect(decoded.version, receipt.version);
       expect(decoded, receipt);
     });
+
+    test(
+      'proofReceiptFromJson folds a backslash artifact and keeps empty empty',
+      () {
+        final folded = proofReceiptFromJson({
+          'artifact': r'lib\src\a.zfa.dart',
+          'sha256': 'abc',
+        }, '.zfa/receipts/x.json');
+        expect(folded.artifact, 'lib/src/a.zfa.dart');
+
+        // An absent artifact stays empty, not '.': p.posix.normalize('') is '.'
+        // and the empty case must not be folded (zuraffa_codegen#2293).
+        final empty = proofReceiptFromJson(const {}, '.zfa/receipts/x.json');
+        expect(empty.artifact, isEmpty);
+      },
+    );
   });
 }
