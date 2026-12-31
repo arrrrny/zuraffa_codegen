@@ -23,7 +23,6 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
-import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
 final class ZuraffaFlutterPackageEmitter {
@@ -57,12 +56,9 @@ final class ZuraffaFlutterPackageEmitter {
         bridge,
       );
     }
-    // The testing entrypoint (issue #1431): the backend-agnostic E2E driver,
-    // its in-process widget backend, its live VM-service backend and the
-    // generated suite that runs one E2E function against both.
-    for (final testing in const ZuraffaFlutterTestingEmitter().emit(manifest)) {
-      files[testing.path] = testing.content!;
-    }
+    // Issue 2079: the testing entrypoint (the E2E drivers and their suites)
+    // moved to the dev-only zuraffa_flutter_testing companion package — it is
+    // not part of the facade's emission.
     // The zero-`go_router` Navigator 2.0 engine (issue #769): the runtime and
     // its root suite, emitted beside the bridge widgets. Issue #1865 splits the
     // facade into a parent plus part siblings, each <=600 LOC; the parent carries
@@ -93,8 +89,10 @@ final class ZuraffaFlutterPackageEmitter {
 
   /// The `zuraffa_flutter` pubspec: Flutter + `zuraffa_core` (issue #1959)
   /// + `zorphy_annotation` (the facade parent imports it directly for the
-  /// archetype annotation, issue #1998) plus the zorphy build toolchain in
-  /// dev_dependencies that generates the `*.zorphy.dart` parts (issue #1998).
+  /// archetype annotation, issue #1998) — strictly those three runtime
+  /// dependencies (issue 2079: the E2E drivers live in the dev-only
+  /// companion package) — plus the zorphy build toolchain in dev_dependencies
+  /// that generates the `*.zorphy.dart` parts (issue #1998).
   ///
   /// The archetype specs are emitted in the facade parent with a
   /// `part '...zorphy.dart'` directive; the part itself is a ZORPHY build
@@ -141,22 +139,20 @@ final class ZuraffaFlutterPackageEmitter {
     // same intersection policy as the `zuraffa` pubspec (never below the
     // kernel's pin nor the generator's floor).
     lines.add('  zorphy_annotation: ${_zorphyAnnotationConstraint(manifest)}');
+    // Issue 2079: the E2E drivers — the in-process flutter_test backend and
+    // the live vm_service backend — moved to the dev-only
+    // `zuraffa_flutter_testing` companion package, so the facade runtime
+    // dependencies stop at flutter / zuraffa_core / zorphy_annotation.
+    // flutter_test stays in dev_dependencies for the facade's own bridge
+    // suites; the companion carries flutter_test + vm_service for the drivers
+    // it ships.
     lines.addAll([
-      // The VM-service backend of the E2E driver speaks to a live app
-      // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
-      // is a regular dependency, not a dev one: a dev dependency is not part
-      // of the package a consumer resolves.
-      '  vm_service: ^15.4.0',
-      // Issue 2001: the in-process flutter_test backend lives in
-      // lib/src/testing/ and the barrel re-exports it, so the facade's
-      // `lib/` imports `package:flutter_test` — flutter_test is a production
-      // dependency, not a dev one (the dev.63/65 trade-off restored; the
-      // dev.66 re-emit moved the backend under test/ and dropped the export).
+      'dev_dependencies:',
+      // The facade's own bridge suites (issue #740) are widget tests.
       '  flutter_test:',
       '    sdk: flutter',
-      'dev_dependencies:',
       // Flutter 3.50 deprecates `package:flutter/material.dart` in favor of
-      // `package:material_ui/material_ui.dart`; the emitted testing suites
+      // `package:material_ui/material_ui.dart`; the emitted bridge suites
       // import the current Material API (issue #1940).
       '  material_ui: ^1.14.0',
       // Issue 1998: the facade emits Zorphy archetypes, so the generated
@@ -165,12 +161,6 @@ final class ZuraffaFlutterPackageEmitter {
       // output — never emitter-emitted, never hand-written.
       '  build_runner: ^2.16.1',
       '  zorphy: $packageZorphyConstraint',
-      // Issue 2001: the flutter_test-based WidgetTester backend lives in
-      // `lib/src/testing/` — restored from the dev.66 re-emit that moved it
-      // under test/ and dropped the public export — so it is a production
-      // dependency above: flutter_test is paid in `dependencies`, not
-      // `dev_dependencies`.
-      //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).

@@ -27,7 +27,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
-import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// The emitted facade files that form the self-contained E2E driver library
 /// (the parent and its `part of` siblings) — enough to compile and exercise
@@ -40,7 +40,7 @@ const String _driverCorePrefix = 'lib/src/testing/zfa_e2e_driver';
 /// literal in the generated file.
 const String _probe = r'''
 import 'dart:io';
-import 'package:zuraffa_flutter/src/testing/zfa_e2e_driver.dart';
+import 'package:zuraffa_flutter_testing/src/testing/zfa_e2e_driver.dart';
 
 Map<String, Object?> oldRectToJson(ZfaE2eRect r) => {'left': r.left, 'top': r.top, 'width': r.width, 'height': r.height};
 Map<String, Object?> oldNodeToJson(ZfaE2eNode n) => {
@@ -217,10 +217,12 @@ void main() {
       if (workspace.existsSync()) workspace.deleteSync(recursive: true);
     });
 
-    // 1. Emit the driver-core facade (parent + part siblings) via the real
-    //    emitter and assert the archetypes / no legacy codec / part directive.
-    final emitted = ZuraffaFlutterPackageEmitter()
-        .emit(manifest)
+    // 1. Emit the driver-core companion package (parent + part siblings) via
+    //    the real companion emitter and assert the archetypes / no legacy
+    //    codec / part directive. Issue 2079: the E2E driver core lives in the
+    //    dev-only zuraffa_flutter_testing companion, not the facade.
+    final emitted = const ZuraffaFlutterTestingEmitter()
+        .emitCompanionPackage(manifest)
         .where(
           (op) =>
               op.path.startsWith(_driverCorePrefix) &&
@@ -248,10 +250,10 @@ void main() {
     expect(parent, isNot(contains('factory ZfaE2eRect.fromJson(')));
     expect(parent, isNot(contains("name: 'toJson'")));
 
-    // 2. Pubspec: the facade plus the ZORPHY build toolchain the emitter
-    //    declares (mirrors the emitted zuraffa_flutter pubspec).
+    // 2. Pubspec: the companion plus the ZORPHY build toolchain the emitter
+    //    declares (mirrors the emitted zuraffa_flutter_testing pubspec).
     File('${workspace.path}/pubspec.yaml').writeAsStringSync(
-      'name: zuraffa_flutter\n'
+      'name: zuraffa_flutter_testing\n'
       'publish_to: none\n'
       'environment:\n'
       '  sdk: ^3.13.0\n'

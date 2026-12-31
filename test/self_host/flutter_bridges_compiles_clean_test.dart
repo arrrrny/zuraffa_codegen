@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 import '../support/zuraffa_core_gate.dart';
@@ -77,20 +78,18 @@ void main() {
       'dependencies:\n'
       '  flutter:\n'
       '    sdk: flutter\n'
-      '  vm_service: ^15.4.0\n'
       '  zorphy_annotation: ^3.11.6\n'
       '  zuraffa:\n'
       '    path: ../zuraffa\n'
-      '  # Issue 2001: the in-process flutter_test backend lives in\n'
-      '  # lib/src/testing/ and the barrel re-exports it, so the emitted lib/\n'
-      '  # imports flutter_test — it is a production dependency, matching the\n'
-      '  # emitted pubspec (the dev.63/65 trade-off restored).\n'
-      '  flutter_test:\n'
-      '    sdk: flutter\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n'
       'dev_dependencies:\n'
-      '  # Issue #1940: the emitted testing suites import the current Material\n'
+      '  # Issue 2079: the facade keeps flutter_test as a dev dependency for '
+      'its own bridge suites; the E2E drivers live in the dev-only '
+      'zuraffa_flutter_testing companion, not in the facade runtime.\n'
+      '  flutter_test:\n'
+      '    sdk: flutter\n'
+      '  # Issue #1940: the emitted bridge suites import the current Material\n'
       '  # API (`package:material_ui/material_ui.dart`) instead of the\n'
       '  # deprecated `package:flutter/material.dart`.\n'
       '  material_ui: ^1.14.0\n'
@@ -174,6 +173,113 @@ void main() {
       reason:
           'the emitted bridges do not analyze clean against the real '
           'Flutter and zuraffa facade:\n${analyze.stdout}',
+    );
+  }, timeout: toolchainTimeout);
+
+  test('the emitted companion package analyzes clean as a dev-only package', () async {
+    final flutterRoot = _flutterRoot();
+    if (flutterRoot == null) {
+      markTestSkipped(
+        'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) — '
+        'the compiles-clean gate resolves package:flutter from the SDK',
+      );
+      return;
+    }
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json — '
+        'the compiles-clean gate needs the resolved zuraffa_core dependency',
+      );
+      return;
+    }
+
+    final workspace = await Directory.systemTemp.createTemp('zcg_companion_');
+    addTearDown(() {
+      if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    });
+
+    final manifest = ManifestReader(
+      coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+    ).read();
+    // Issue 2079: the drivers live in the dev-only companion. This gate proves
+    // the companion — with flutter_test/vm_service as its runtime backends —
+    // compiles clean in a real Flutter package, so the facade's slim runtime
+    // does not cost the drivers their build.
+    final app = Directory('${workspace.path}/zuraffa_flutter_testing')
+      ..createSync();
+    File('${app.path}/pubspec.yaml').writeAsStringSync(
+      'name: zuraffa_flutter_testing\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: ^3.13.0\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n'
+      '  zorphy_annotation: ^3.11.6\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      '  flutter_test:\n'
+      '    sdk: flutter\n'
+      '  vm_service: ^15.4.0\n'
+      'dev_dependencies:\n'
+      '  build_runner: ^2.16.1\n'
+      '  zorphy: ^3.11.6\n'
+      '  material_ui: ^1.14.0\n'
+      '  flutter_lints: ^6.0.0\n'
+      'dependency_overrides:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+    // Every emitted companion file except the pubspec (the fixture owns that:
+    // it needs the zuraffa_core path override).
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      if (op.path == 'pubspec.yaml') continue;
+      final file = File('${app.path}/${op.path}');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(op.content!);
+    }
+    File('${app.path}/analysis_options.yaml').writeAsStringSync(
+      File('test/self_host/fixtures/zuraffa_flutter_analysis_options.yaml')
+          .readAsStringSync(),
+    );
+
+    final pubCache = Platform.environment['PUB_CACHE'];
+    Future<ProcessResult> runInApp(List<String> args) => Process.run(
+      Platform.resolvedExecutable,
+      args,
+      workingDirectory: app.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+
+    final get = await runInApp(const ['pub', 'get']);
+    expect(
+      get.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+    // The companion carries the zfa_e2e_driver.zorphy.dart archetype part
+    // (#1998); the zorphy build produces it before analyze.
+    final build = await runInApp(const ['run', 'zorphy:zorphy_cli', 'build']);
+    expect(
+      build.exitCode,
+      0,
+      reason:
+          'zorphy build failed to generate the companion\'s '
+          '*.zorphy.dart parts:\n${build.stdout}\n${build.stderr}',
+    );
+    final analyze = await runInApp(const ['analyze', '--fatal-infos']);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted companion does not analyze clean as a dev-only '
+          'package:\n${analyze.stdout}',
     );
   }, timeout: toolchainTimeout);
 }

@@ -30,6 +30,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/skew/pubspec_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The verdict of one verification pass.
@@ -260,6 +261,14 @@ final class SelfHostVerifier {
     }
     for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
       emitted['zuraffa_flutter/${op.path}'] = op.content!;
+    }
+    // Issue 2079: the E2E drivers live in the dev-only companion package,
+    // emitted beside the facade under zuraffa_flutter_testing/.
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      emitted['zuraffa_flutter/zuraffa_flutter_testing/${op.path}'] =
+          op.content!;
     }
     return emitted;
   }
