@@ -178,7 +178,7 @@ generator script.
 - `documents` — optional executable documents, each parsed with its own fragment
   scope; every type an operation references must exist in the merged schema.
 - `out` — required; the output directory (relative paths resolve against the
-  config's directory, or `-C`); `--out` overrides it.
+  working directory, or `-C`); `--out` overrides it.
 - `customScalars` — optional map of scalar name to Dart type for scalars the
   schema defines without a built-in mapping.
 - `emitDataSources` — optional boolean, default `false`; set it to emit the
