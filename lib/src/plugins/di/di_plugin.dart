@@ -118,15 +118,31 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
             .getOrNull<Set<String>>(plannedOutputPathsKey)
             ?.contains(_compositionPath) ??
         false;
-    final previous =
-        diskContent ??
-        (stagedInRun
-            ? context.store.getOrNull<String>(_compositionContentKey)
-            : null);
+    // When the composition is already staged in this run the on-disk file is
+    // still the pre-batch content (the run commits once), so the store — not
+    // the stale disk copy — carries the merged-so-far composition a sibling
+    // step builds on.
+    final previous = stagedInRun
+        ? (context.store.getOrNull<String>(_compositionContentKey) ??
+              diskContent)
+        : diskContent;
     final composition = CodeBuilderFactory.emit(
       _appComposition(context, previous),
     );
-    if (diskContent != null) {
+    if (stagedInRun) {
+      // Supersede the staged composition operation with the fully merged
+      // content: the batch commits once, so a second operation on the path
+      // would be a duplicate the transaction rejects. The runner replaces the
+      // staged operation with this content before it commits (arrrrny/
+      // zuraffa_codegen#2207, review finding 1).
+      final replacements = <String, String>{
+        ...?context.store.getOrNull<Map<String, String>>(
+          pendingPathReplacementsKey,
+        ),
+        _compositionPath: composition,
+      };
+      context.store.set(pendingPathReplacementsKey, replacements);
+    } else if (diskContent != null) {
       operations.add(
         FileOperation.update(
           path: _compositionPath,
@@ -134,7 +150,7 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
           previousContent: diskContent,
         ),
       );
-    } else if (!stagedInRun) {
+    } else {
       operations.add(
         FileOperation.create(path: _compositionPath, content: composition),
       );

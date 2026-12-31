@@ -1,9 +1,14 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
+import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
 import '../../support/zuraffa_core_gate.dart';
@@ -141,6 +146,123 @@ void main() {
       _expectAnalyzesClean(app);
     },
   );
+
+  test('a capability (di + service + provider) compiles with its contract '
+      're-exported — review finding 2', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    final layerRoots = resolvedLayerLineRoots();
+    if (coreRoot == null || layerRoots == null) {
+      markTestSkipped(
+        'zuraffa_core/zuraffa package root not resolvable from '
+        'package_config.json — the compiles-clean gate needs the resolved '
+        'zuraffa_core dependency',
+      );
+      return;
+    }
+
+    final app = Directory('${project.path}/capability')..createSync();
+    File('${app.path}/pubspec.yaml').writeAsStringSync(
+      'name: zcg_di_capability_compiles\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zorphy: ^3.6.0\n'
+      '  zorphy_annotation: ^3.6.0\n'
+      '  zuraffa: any\n'
+      '  zuraffa_core: any\n',
+    );
+    overrideCore(app, coreRoot);
+    overrideLayerLine(
+      app,
+      zuraffaRoot: layerRoots.zuraffa,
+      zuraffaCoreRoot: layerRoots.zuraffaCore,
+    );
+    final zorphyRoots = resolvedZorphyRoots();
+    if (zorphyRoots != null) {
+      overrideZorphyPair(
+        app,
+        zorphyRoot: zorphyRoots.zorphy,
+        zorphyAnnotationRoot: zorphyRoots.zorphyAnnotation,
+      );
+    }
+
+    // The capability contract: the intent/result types the service method
+    // signatures and the DI reaction reference. The service re-exports it,
+    // so the DI module and provider resolve it through their service import.
+    File('${app.path}/lib/src/domain/services/pricing_contract.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        'class PricingIntent {\n'
+        '  const PricingIntent(this.amount);\n'
+        '  final int amount;\n'
+        '}\n'
+        '\n'
+        'class PricingResult {\n'
+        '  const PricingResult(this.total);\n'
+        '  final int total;\n'
+        '}\n',
+      );
+    // The driver backend the provider injects.
+    File('${app.path}/lib/src/data/providers/stripe_backend.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        "import '../../domain/services/pricing_contract.dart';\n"
+        '\n'
+        'class StripeBackend {\n'
+        '  Future<PricingResult> quote(PricingIntent intent) async =>\n'
+        '      PricingResult(intent.amount);\n'
+        '}\n',
+      );
+
+    final context = GenerationContext.create(root: app.path);
+    final methods = [
+      ServiceMethodSpec(
+        name: 'quote',
+        inputs: [const PatternField(name: 'intent', type: 'PricingIntent')],
+        outputType: 'PricingResult',
+        kind: ServiceReturnKind.future,
+      ),
+    ];
+    final di = DiPlugin(
+      entities: const [],
+      capabilities: const [
+        CapabilityBinding(name: 'Pricing', driver: 'Stripe'),
+      ],
+    );
+    final service = ServicePlugin(
+      services: [
+        ServiceSpec(
+          capability: 'Pricing',
+          contractImportUri: 'pricing_contract.dart',
+          methods: methods,
+        ),
+      ],
+    );
+    final provider = ProviderPlugin(
+      providers: [
+        ProviderSpec(
+          driver: 'Stripe',
+          capability: 'Pricing',
+          backendImportUri: 'stripe_backend.dart',
+          methods: methods,
+        ),
+      ],
+    );
+
+    for (final plugin in <ZuraffaCodegenPlugin>[di, service, provider]) {
+      for (final operation in (await plugin.plan(context)).operations) {
+        final target = File('${app.path}/${operation.path}')
+          ..parent.createSync(recursive: true);
+        target.writeAsStringSync(operation.content!);
+      }
+    }
+
+    // The DI capability reaction, the service contract re-export and the
+    // provider backend must all resolve — the exact class of bug #2207
+    // fixed in the emission, now compile-verified for a capability.
+    _expectAnalyzesClean(app);
+  });
 }
 
 const String _fixtures = 'test/plugins/repository/fixtures/store_product';

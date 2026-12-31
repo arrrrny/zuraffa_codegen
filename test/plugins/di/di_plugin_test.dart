@@ -503,13 +503,16 @@ void main() {
     });
 
     test(
-      'stages the shared composition once per run — no duplicate path',
+      'stages the shared composition once per run and supersedes it with the '
+      'merged content — no duplicate path',
       () async {
         // One run, two di steps: the composition is staged exactly once (the
         // first plan's create), so the batch has no duplicate path for the
-        // transaction to reject. A composition already staged in-run is not
-        // re-staged; the sequential disk case (covered separately) merges the
-        // earlier modules into the update.
+        // transaction to reject. The second step does not re-stage it — it
+        // supersedes the staged create with the fully merged content, which
+        // the runner applies as a pending replacement before commit. Asserting
+        // the merge (not just the op count) closes the mask where the old test
+        // passed on step 1's Product-only create (review finding 1).
         final run = GenerationContext.create();
         final step1 = await DiPlugin(entities: [_product()]).plan(run);
         run.store.set(
@@ -528,6 +531,15 @@ void main() {
           reason: 'the shared composition is staged once per run, not twice',
         );
         expect(compositions.single.type, FileOperationType.create);
+
+        final compositionPath = compositions.single.path;
+        final replacements = run.store.getOrNull<Map<String, String>>(
+          pendingPathReplacementsKey,
+        );
+        expect(replacements, isNotNull);
+        final merged = replacements![compositionPath]!;
+        expect(merged, contains('ProductModule'));
+        expect(merged, contains('OrderModule'));
       },
     );
 

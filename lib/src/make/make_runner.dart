@@ -175,9 +175,17 @@ Future<MakeOutcome> runMake({
         ? await _forceExistingCreates(plannedOperations, context.fileSystem)
         : plannedOperations;
     operations.addAll(staged);
-    for (final operation in staged) {
-      transaction.add(operation);
-    }
+  }
+
+  // A plugin may supersede an operation it staged in an earlier step of this
+  // same run (the DI composition: step 1 creates it, step 2 merges into it;
+  // the batch commits once, so the runner swaps the staged operation for the
+  // fully merged content before the transaction validates — a second operation
+  // on the path would be a duplicate it rejects). Applies per-run from the
+  // store; a run with no pending replacements is a no-op.
+  _applyPendingReplacements(context, operations);
+  for (final operation in operations) {
+    transaction.add(operation);
   }
 
   if (check) {
@@ -472,6 +480,48 @@ Future<List<FileOperation>> _forceExistingCreates(
     }
   }
   return forced;
+}
+
+/// Replaces each staged operation the store registered as superseded, keeping
+/// the operation's position and type: a pending create becomes a create with
+/// the merged content, a pending update an update with the same rollback
+/// baseline. A path with no staged operation gets the content as a create.
+/// This is what lets the DI composition merge into the single staged create
+/// the batch commits (review finding 1 on PR 2563).
+void _applyPendingReplacements(
+  GenerationContext context,
+  List<FileOperation> operations,
+) {
+  final replacements = context.store.getOrNull<Map<String, String>>(
+    pendingPathReplacementsKey,
+  );
+  if (replacements == null || replacements.isEmpty) return;
+  for (final entry in replacements.entries) {
+    final index = operations.indexWhere((op) => op.path == entry.key);
+    if (index == -1) {
+      operations.add(
+        FileOperation.create(path: entry.key, content: entry.value),
+      );
+      continue;
+    }
+    final existing = operations[index];
+    operations[index] = switch (existing.type) {
+      FileOperationType.create => FileOperation.create(
+        path: entry.key,
+        content: entry.value,
+      ),
+      FileOperationType.update => FileOperation.update(
+        path: entry.key,
+        content: entry.value,
+        // Every update op carries a non-null previousContent by construction
+        // (the factory requires it), so this is a sound downcast: the
+        // replacement keeps the same rollback baseline.
+        previousContent: existing.previousContent!,
+      ),
+      FileOperationType.append => existing,
+      FileOperationType.delete => existing,
+    };
+  }
 }
 
 /// Orders [steps] by the registry's topological order.

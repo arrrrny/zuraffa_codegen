@@ -44,10 +44,13 @@ EntityDescriptor _entityDescriptor(MakeStep step) {
 }
 
 /// The service one `service:` step declares: the target is the capability, and
-/// the optional `methods` payload lists its typed methods.
+/// the optional `methods` payload lists its typed methods. An optional
+/// `contractImportUri` names the intent/result contract library the emitted
+/// service re-exports (arrrrny/zuraffa_codegen#2563 review finding 2).
 ServiceSpec _serviceSpec(MakeStep step) => ServiceSpec(
   capability: _requireTarget(step),
   methods: _serviceMethods(step),
+  contractImportUri: _trimmed(step.spec['contractImportUri']),
 );
 
 /// The provider one `provider:` step declares.
@@ -59,6 +62,7 @@ ProviderSpec _providerSpec(MakeStep step) => ProviderSpec(
   driver: _trimmed(step.spec['driver']) ?? 'Default',
   capability: _trimmed(step.spec['capability']) ?? _requireTarget(step),
   methods: _serviceMethods(step),
+  backendImportUri: _trimmed(step.spec['backendImportUri']),
 );
 
 /// The `methods` payload of a capability step, in declaration order.

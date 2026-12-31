@@ -1428,6 +1428,94 @@ final class Listing {}
       expect(plain!.force, isFalse);
     });
   });
+
+  test('two di steps in one run commit the merged composition '
+      '(both modules wired)', () async {
+    // A single `zfa make di:Product di:Order` batches both steps and
+    // commits once. The second step must MERGE its module into the shared
+    // composition instead of dropping it — the in-run merge is computed
+    // but was never committed (review finding 1 on PR 2563).
+    final outcome = await runMake(
+      steps: [parseStepToken('di:Product'), parseStepToken('di:Order')],
+      root: temp.path,
+      withDeps: false,
+    );
+    expect(
+      outcome.exitCode,
+      ExitProtocol.success,
+      reason: [...outcome.lines, ...outcome.diagnostics].join('\n'),
+    );
+    final composition = File('${temp.path}/lib/src/di/app_composition.dart');
+    expect(composition.existsSync(), isTrue);
+    final content = composition.readAsStringSync();
+    expect(
+      content,
+      contains('ProductModule'),
+      reason: 'the first di step module must be in the composition',
+    );
+    expect(
+      content,
+      contains('OrderModule'),
+      reason:
+          'the second di step module must be merged into the same '
+          'composition — a single run must not drop it',
+    );
+  });
+
+  test('two di steps in one run over an existing composition merge all three '
+      'modules (update replacement, no duplicate path)', () async {
+    // The composition already exists on disk (a prior run). One run with two
+    // more di steps must UPDATE it and merge both new modules in — the
+    // replacement swaps the pending update for the fully merged update
+    // instead of adding a duplicate the transaction would reject, and the
+    // earlier modules are preserved (review finding 1, update path).
+    Directory('${temp.path}/lib/src/di').createSync(recursive: true);
+    File('${temp.path}/lib/src/di/app_composition.dart').writeAsStringSync(
+      'import \'package:zuraffa/zuraffa.dart\';\n'
+      'import \'product_module.dart\';\n'
+      '\n'
+      'final class AppComposition {\n'
+      '  final ZuraffaBootstrap bootstrap;\n'
+      '  final ProductModule productModule;\n'
+      '\n'
+      '  AppComposition({\n'
+      '    required this.bootstrap,\n'
+      '    required this.productModule,\n'
+      '  });\n'
+      '\n'
+      '  void registerDescriptors(ZfaTypeRegistry registry) {\n'
+      '    productModule.registerProductModule(registry);\n'
+      '  }\n'
+      '}\n',
+    );
+    final outcome = await runMake(
+      steps: [parseStepToken('di:Order'), parseStepToken('di:Invoice')],
+      root: temp.path,
+      withDeps: false,
+    );
+    expect(
+      outcome.exitCode,
+      ExitProtocol.success,
+      reason: [...outcome.lines, ...outcome.diagnostics].join('\n'),
+    );
+    final content = File('${temp.path}/lib/src/di/app_composition.dart')
+        .readAsStringSync();
+    expect(
+      content,
+      contains('ProductModule'),
+      reason: 'the earlier module is preserved',
+    );
+    expect(
+      content,
+      contains('OrderModule'),
+      reason: 'the first new module is merged',
+    );
+    expect(
+      content,
+      contains('InvoiceModule'),
+      reason: 'the second new module is merged',
+    );
+  });
 }
 
 /// Resolves the real plugins except for `entity`, which answers [plan].

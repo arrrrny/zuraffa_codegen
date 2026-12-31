@@ -43,6 +43,18 @@ class GenerationOptions {
 /// binding, zuraffa_codegen#500) reads this together with the filesystem.
 const String plannedOutputPathsKey = 'make.plannedOutputPaths';
 
+/// Store key carrying a pending `path → content` replacement the make runner
+/// applies to the staged batch before it commits.
+///
+/// A plugin may stage an operation for a shared artifact in an early step and
+/// supersede it in a later step of the SAME run (the DI composition: step 1
+/// creates it, step 2 merges into it and the batch commits once — a second
+/// operation on the path would be a duplicate the transaction rejects). The
+/// plugin records the final content here instead of adding a second operation;
+/// `runMake` replaces the staged operation with it before the transaction
+/// validates. Per-run: the store is fresh for every `runMake` call.
+const String pendingPathReplacementsKey = 'make.pendingPathReplacements';
+
 /// State and dependencies for a single generation session.
 class GenerationContext {
   GenerationContext({
