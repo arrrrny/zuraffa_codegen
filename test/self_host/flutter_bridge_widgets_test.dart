@@ -26,4 +26,18 @@ void main() {
       );
     });
   });
+
+  group('issue 2540: signal builder single read (citation)', () {
+    test('ZfaSignalBuilder._onChanged has no discarded widget._read()', () {
+      final source = emit('ZfaSignalBuilder');
+      // build still reads once per rebuild (the fix removed the duplicate
+      // read in _onChanged, not the read in build).
+      expect(source, contains('widget.builder(context, widget._read())'));
+      // The discarded read in _onChanged is gone: no standalone
+      // `widget._read();` statement remains (the only `_read()` calls are
+      // build's argument and the constructor initializer, neither a bare
+      // statement).
+      expect(source, isNot(contains('widget._read();')));
+    });
+  });
 }

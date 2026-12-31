@@ -80,4 +80,13 @@ void main() {
       }
     });
   });
+
+  group('issue 2540: feature flag guarded change (citation)', () {
+    test('ZfaFeatureFlagBuilder._onChanged guards setState with next != _value', () {
+      final source = emit('ZfaFeatureFlagBuilder');
+      expect(source, contains('if (next != _value) {'));
+      // The guarded setState still assigns the value when it differs.
+      expect(source, contains('setState(() => _value = next);'));
+    });
+  });
 }
