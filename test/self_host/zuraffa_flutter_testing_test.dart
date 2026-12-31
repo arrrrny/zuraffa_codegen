@@ -376,5 +376,28 @@ void main() {
         );
       }
     });
+
+    test('issue #2423: the E2E API parent is emitted at apiPath, never a '
+        'duplicated literal', () {
+      // #2423: `apiPath` is the single source of truth for the E2E API parent
+      // and the emitter must read it, so a mutation of the constant cannot
+      // pass silently (builtin.arith.div_0 survivor). Assert both the constant
+      // contract and the emitted path it drives.
+      expect(
+        ZuraffaFlutterTestingEmitter.apiPath,
+        'lib/src/testing/zfa_e2e_driver.dart',
+        reason: '#2423: apiPath is the documented E2E API parent path',
+      );
+      final emitted = emitMap(manifest);
+      final parent = emitted['lib/src/testing/zfa_e2e_driver.dart'];
+      expect(
+        parent,
+        isNotNull,
+        reason: '#2423: the parent is emitted at apiPath',
+      );
+      expect(parent, contains("part 'zfa_e2e_driver_channel.dart';"));
+      expect(parent, contains("part 'zfa_e2e_driver.zorphy.dart';"));
+      expect(parent, contains('ZfaE2eRect'));
+    });
   });
 }
