@@ -154,24 +154,33 @@ void main() {
       expect(files.single.testPath, 'test/navigation/zfa_navigation_test.dart');
     });
 
-    test('every emitted part carries its full package-relative path (issue #2330)', () {
-      // The mutation gate's builtin.arith.div_0 survivor (issue #2330) changed
-      // the engine part's path to 'lib*src/navigation/zfa_navigation_engine.dart';
-      // nothing asserted the full paths, so the mutant passed. The emitter
-      // writes each part to part.path verbatim (zuraffa_flutter_package_emitter),
-      // so the full path is the emitted file location contract.
-      expect(
-        [for (final part in navigationFile().split.parts) part.path],
-        equals(<String>[
-          'lib/src/navigation/zfa_navigation_engine.dart',
-          'lib/src/navigation/zfa_navigation_router.dart',
-          'lib/src/navigation/zfa_navigation_router_two.dart',
-          'lib/src/navigation/zfa_navigation_shell.dart',
-        ]),
-        reason:
-            'an emitted part path drifted — the emitter would write the '
-            'file somewhere other than its package path',
+    test('every part path is the exact package-relative emitted file (issue #2331)', () {
+      // The full paths, not the basenames: the package emitter keys the emitted
+      // zuraffa_flutter file map by these strings (zuraffa_flutter_package_emitter
+      // .dart writes files[part.path]), so a directory-segment change must not
+      // pass — the golden only pins each part's body, never the path.
+      final parts = navigationFile().split.parts;
+      expect(parts.map((p) => p.path), [
+        'lib/src/navigation/zfa_navigation_engine.dart',
+        'lib/src/navigation/zfa_navigation_router.dart',
+        'lib/src/navigation/zfa_navigation_router_two.dart',
+        'lib/src/navigation/zfa_navigation_shell.dart',
+      ]);
+      // every part lives beside the parent, as the emitted layout keeps one
+      // directory; a stray segment (e.g. 'lib/src*navigation/…') breaks this
+      final parentPath = navigationFile().path;
+      final parentDir = parentPath.substring(
+        0,
+        parentPath.lastIndexOf('/') + 1,
       );
+      for (final part in parts) {
+        expect(
+          part.path.startsWith(parentDir),
+          isTrue,
+          reason: 'part ${part.path} drifted out of the parent directory',
+        );
+        expect(part.path.endsWith('.dart'), isTrue);
+      }
     });
 
     test('every emitted library parses', () {
