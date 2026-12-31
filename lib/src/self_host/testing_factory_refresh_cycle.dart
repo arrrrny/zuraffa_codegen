@@ -82,8 +82,9 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
             )
             ..body = Code(
               'clock.advance(interval);\n'
+              'final firedAt = clock.nowMillis;\n'
               'await onRefresh(clock);\n'
-              '_firedAtMillis.add(clock.nowMillis);',
+              '_firedAtMillis.add(firedAt);',
             ),
         ),
         Method(

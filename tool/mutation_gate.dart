@@ -24,6 +24,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 
 Future<void> main(List<String> args) async {
@@ -37,7 +38,7 @@ Future<void> main(List<String> args) async {
       '`scripts/mutation_gate.sh` (--list-scope, --emit-shard-config, --run,\n'
       '--report, --shard).',
     );
-    exit(64);
+    exit(ExitProtocol.usage);
   }
   exit(
     await _checkPairing(

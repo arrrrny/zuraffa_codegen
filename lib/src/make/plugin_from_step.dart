@@ -16,7 +16,12 @@ import 'dart:io';
 import '../core/context/file_system.dart';
 
 import 'package:analyzer/dart/ast/ast.dart'
-    show ClassDeclaration, CompilationUnit, MethodDeclaration, PartDirective;
+    show
+        ClassDeclaration,
+        CompilationUnit,
+        FieldDeclaration,
+        MethodDeclaration,
+        PartDirective;
 import 'package:path/path.dart' as p;
 
 import '../cli/cli_runner.dart';

@@ -46,19 +46,30 @@ class AgentToolSpec {
       'lib/src/domain/usecases/${snakeCase(useCaseName)}.dart';
 
   /// Every reason this spec cannot be emitted, in the order checked.
-  List<String> get problems => [
-    if (!_identifier.hasMatch(name))
-      '"$name" is not a valid tool name (expected a letter followed by '
-          'letters, digits or "_")',
-    if (description.trim().isEmpty) '"$name" declares no description',
-    for (final argument in arguments)
-      if (!_identifier.hasMatch(argument.name))
-        '"$name" declares argument "${argument.name}", which is not a valid '
-            'identifier',
-    for (final argument in arguments)
-      if (argument.type.trim().isEmpty)
-        '"$name" declares argument "${argument.name}" with no type',
-  ];
+  List<String> get problems {
+    final seenArguments = <String>{};
+    return [
+      if (!_identifier.hasMatch(name))
+        '"$name" is not a valid tool name (expected a letter followed by '
+            'letters, digits or "_")',
+      if (description.trim().isEmpty) '"$name" declares no description',
+      if (outputType.trim().isEmpty) '"$name" declares outputType with no type',
+      for (final argument in arguments)
+        if (!_identifier.hasMatch(argument.name))
+          '"$name" declares argument "${argument.name}", which is not a valid '
+              'identifier',
+      for (final argument in arguments)
+        if (dartReservedWords.contains(argument.name))
+          '"$name" declares argument "${argument.name}", which is a Dart '
+              'reserved word',
+      for (final argument in arguments)
+        if (!seenArguments.add(argument.name))
+          '"$name" declares argument "${argument.name}" more than once',
+      for (final argument in arguments)
+        if (argument.type.trim().isEmpty)
+          '"$name" declares argument "${argument.name}" with no type',
+    ];
+  }
 }
 
 /// One neutral agent tool pack.
@@ -89,8 +100,9 @@ class AgentToolPackSpec {
 
   /// Every reason this pack cannot be emitted, in the order checked.
   List<String> get problems {
-    final seen = <String>{};
-    return [
+    final seenIntentByTool = <String, String>{};
+    final seenUseCaseByTool = <String, String>{};
+    final reasons = <String>[
       if (!_identifier.hasMatch(name)) 'pack "$name" is not a valid class name',
       if (!_identifier.hasMatch(agent))
         'pack "$name" declares agent id "$agent", which is not a valid '
@@ -98,10 +110,30 @@ class AgentToolPackSpec {
       if (description.trim().isEmpty) 'pack "$name" declares no description',
       if (tools.isEmpty) 'pack "$name" declares no tools',
       for (final tool in tools) ...tool.problems,
-      for (final tool in tools)
-        if (!seen.add(tool.name))
-          'pack "$name" declares tool "${tool.name}" more than once',
     ];
+    for (final tool in tools) {
+      final firstIntent = seenIntentByTool[tool.intentName];
+      if (firstIntent == null) {
+        seenIntentByTool[tool.intentName] = tool.name;
+      } else if (firstIntent == tool.name) {
+        reasons.add('pack "$name" declares tool "${tool.name}" more than once');
+      } else {
+        reasons.add(
+          'pack "$name" declares tools "$firstIntent" and "${tool.name}" '
+          'with the same intent ${tool.intentName}',
+        );
+      }
+      final firstUseCase = seenUseCaseByTool[tool.useCaseName];
+      if (firstUseCase == null) {
+        seenUseCaseByTool[tool.useCaseName] = tool.name;
+      } else if (firstUseCase != tool.name) {
+        reasons.add(
+          'pack "$name" declares tools "$firstUseCase" and "${tool.name}" '
+          'with the same use case ${tool.useCaseName}',
+        );
+      }
+    }
+    return reasons;
   }
 }
 
@@ -115,4 +147,51 @@ String _pascal(String value) {
       .where((part) => part.isNotEmpty);
   return [for (final part in parts) part[0].toUpperCase() + part.substring(1)]
       .join();
+}
+
+/// Cross-pack problems: a pack name or path, or a tool intent/use-case name,
+/// declared more than once across [packs]. Within-pack duplicates are reported
+/// by [AgentToolPackSpec.problems]; this only flags a collision with an
+/// earlier pack, so a single pack with an internal duplicate is not
+/// double-reported.
+List<String> crossPackProblems(List<AgentToolPackSpec> packs) {
+  final reasons = <String>[];
+  final seenPackNames = <String>{};
+  final seenPackPaths = <String>{};
+  final seenIntents = <String>{};
+  final seenUseCases = <String>{};
+  for (final pack in packs) {
+    if (seenPackNames.contains(pack.name)) {
+      reasons.add(
+        'pack "${pack.name}" is declared more than once across packs',
+      );
+    }
+    if (seenPackPaths.contains(pack.path)) {
+      reasons.add(
+        'pack "${pack.name}" writes path "${pack.path}" '
+        'more than once across packs',
+      );
+    }
+    for (final tool in pack.tools) {
+      if (seenIntents.contains(tool.intentName)) {
+        reasons.add(
+          'tool "${tool.name}" intent ${tool.intentName} '
+          'collides with a tool in an earlier pack',
+        );
+      }
+      if (seenUseCases.contains(tool.useCaseName)) {
+        reasons.add(
+          'tool "${tool.name}" use case ${tool.useCaseName} '
+          'collides with a tool in an earlier pack',
+        );
+      }
+    }
+    seenPackNames.add(pack.name);
+    seenPackPaths.add(pack.path);
+    for (final tool in pack.tools) {
+      seenIntents.add(tool.intentName);
+      seenUseCases.add(tool.useCaseName);
+    }
+  }
+  return reasons;
 }

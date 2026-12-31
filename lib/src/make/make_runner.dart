@@ -12,6 +12,7 @@
 library;
 
 import '../cli/cli_runner.dart';
+import '../cli/exit_protocol.dart';
 import '../core/context/file_system.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
@@ -147,7 +148,7 @@ Future<MakeOutcome> runMake({
 
   final context = GenerationContext.create(
     root: root,
-    options: GenerationOptions(dryRun: dryRun),
+    options: GenerationOptions(dryRun: dryRun, force: force),
   );
   // Resolve capability ports once: the closure and the wiring both read the
   // verdict (a port must not synthesize an entity dependency).
@@ -326,7 +327,11 @@ Future<MakeOutcome> runMake({
     lines.add('error: $error');
   }
   return MakeOutcome(
-    exitCode: result.success ? 0 : 1,
+    exitCode: result.success
+        ? ExitProtocol.success
+        : result.conflicts.isNotEmpty && result.errors.isEmpty
+        ? ExitProtocol.conflict
+        : ExitProtocol.failure,
     lines: lines,
     operations: result.operations,
     diagnostics: diagnostics,
@@ -481,6 +486,12 @@ _withCapabilityClosure(
         spec: {
           ...synthesizedSpecFor(added),
           if (provider == 'entity') ...declaredPayload,
+          // The operator's own principalKey/fields are the entity's real
+          // surface when nothing was declared to recover; forwarding them keeps
+          // a closure-synthesized entity the one the operator described instead
+          // of the `id` defaults (issue #2215: the closure dropped them).
+          if (provider == 'entity' && declaredPayload.isEmpty)
+            ..._forwardedEntityPayload(step),
           ...carried,
         },
       );
@@ -495,6 +506,20 @@ _withCapabilityClosure(
     synthesized: synthesizedPlugins,
     declaredTypes: declaredTypes,
   );
+}
+
+/// The `principalKey`/`fields` an operator-named step declares for the entity
+/// its capability closure synthesizes, or an empty map when the step declares
+/// neither (the entity plugin's `id` defaults then apply). Forwarded only when
+/// no declaration was recovered, so an existing entity's real surface wins
+/// (issue #2215).
+Map<String, Object?> _forwardedEntityPayload(MakeStep step) {
+  final forwarded = <String, Object?>{};
+  final principalKey = step.spec['principalKey'];
+  final fields = step.spec['fields'];
+  if (principalKey != null) forwarded['principalKey'] = principalKey;
+  if (fields != null) forwarded['fields'] = fields;
+  return forwarded;
 }
 
 /// Whether [operations] write the library [declaredUri] names.
@@ -565,6 +590,11 @@ Future<List<FileOperation>> _forceExistingCreates(
 }
 
 /// Orders [steps] by the registry's topological order.
+///
+/// The whole-tree `dda.durable` scanner plans last, after every generator in
+/// the chain: it reads the sibling steps' planned libraries through the
+/// planned-output overlay (#2470), so an entity planned later is invisible to
+/// it and its emitted use case misses the import.
 List<MakeStep> _order(
   List<MakeStep> steps, {
   required PluginRegistry registry,
@@ -574,12 +604,15 @@ List<MakeStep> _order(
   for (var i = 0; i < ordered.length; i++) {
     rank[ordered[i].id] = i;
   }
+  int stepRank(MakeStep step) => step.plugin == 'dda.durable'
+      ? 1 << 21
+      : rank[step.plugin] ?? 1 << 20;
   final indexed = [
     for (var i = 0; i < steps.length; i++) (index: i, step: steps[i]),
   ];
   indexed.sort((a, b) {
-    final ra = rank[a.step.plugin] ?? 1 << 20;
-    final rb = rank[b.step.plugin] ?? 1 << 20;
+    final ra = stepRank(a.step);
+    final rb = stepRank(b.step);
     if (ra != rb) return ra.compareTo(rb);
     return a.index.compareTo(b.index);
   });

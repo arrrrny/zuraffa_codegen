@@ -100,7 +100,12 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
+          // Layer 1 only: the forwarders name `ZfaContext`, `Result`,
+          // `AppFailure` and the intent classes — no Layer-3 symbol — so the
+          // runtime barrel is the right import, and it is omitted entirely
+          // when there are no intents, or it would be unused (issue #2162).
+          if (feature.intents.isNotEmpty)
+            Directive.import(SpecUrls.zuraffaCore),
           Directive.import('${feature.feature}_controller.zfa.dart'),
           // The intent command classes live in the declared intents library,
           // or in the entity library when the step names none.

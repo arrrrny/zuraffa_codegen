@@ -1332,4 +1332,210 @@ void main() {
       expect(operations, isNotEmpty);
     });
   });
+
+  test(
+    'a durable spec with a shell merges its imports and parts without nesting',
+    () async {
+      final plugin = UseCasePlugin(
+        usecases: [
+          UseCaseSpec(
+            name: 'DurableShelled',
+            outputType: 'DurableShellOutput',
+            intentType: 'DurableShellIntent',
+            kind: UseCaseKind.use,
+            dependencies: const ['PaymentGatewayService'],
+            durable: true,
+            version: 1,
+            identityFields: const ['orderId'],
+            phases: [
+              DurablePhase(
+                name: 'capture',
+                inputType: 'DurableShellIntent',
+                outputType: 'DurableShellOutput',
+                serviceField: '_paymentGatewayService',
+                executeMethod: 'capture',
+              ),
+            ],
+            shell: const UseCaseShellSpec(
+              imports: ['dart:async'],
+              parts: ['durable_shelled.zorphy.dart'],
+            ),
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      // The factory Library is flattened, not nested: the shell import and part
+      // each appear exactly once, not duplicated by an inner library.
+      expect(RegExp("import 'dart:async';").allMatches(content), hasLength(1));
+      expect(
+        RegExp("part 'durable_shelled.zorphy.dart';").allMatches(content),
+        hasLength(1),
+      );
+      // The durable shape survives the merge.
+      expect(content, contains('class DurableShelledUseCase'));
+      expect(content, contains('extends ZfaDurableUseCase'));
+    },
+  );
+
+  test(
+    'a durable spec with shell fields is refused, not silently dropped',
+    () async {
+      final plugin = UseCasePlugin(
+        usecases: [
+          UseCaseSpec(
+            name: 'DurableShelled',
+            outputType: 'DurableShellOutput',
+            intentType: 'DurableShellIntent',
+            kind: UseCaseKind.use,
+            dependencies: const ['PaymentGatewayService'],
+            durable: true,
+            version: 1,
+            identityFields: const ['orderId'],
+            phases: [
+              DurablePhase(
+                name: 'capture',
+                inputType: 'DurableShellIntent',
+                outputType: 'DurableShellOutput',
+                serviceField: '_paymentGatewayService',
+                executeMethod: 'capture',
+              ),
+            ],
+            shell: const UseCaseShellSpec(
+              fields: [
+                UseCaseShellField(
+                  name: '_retries',
+                  type: 'int',
+                  parameter: UseCaseFieldParameter.requiredNamed,
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      await expectLater(
+        plugin.plan(context()),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('shell.fields'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'unaffected specs with no shell still emit through the refactored library',
+    () async {
+      // Negative control: the shell-free paths the refactor touched still emit.
+      // Durable with no shell: the factory Library passes through unwrapped.
+      final durableContent = (await UseCasePlugin(
+        usecases: [_durableSpec],
+      ).plan(context())).operations.first.content!;
+      expect(durableContent, contains('class CheckoutOrderUseCase'));
+      expect(durableContent, contains('extends ZfaDurableUseCase'));
+      expect(durableContent, contains('buildTask('));
+      // Ephemeral with no shell: the factory Class passes through unwrapped.
+      final ephemeralContent = (await UseCasePlugin(
+        usecases: [
+          UseCaseSpec(
+            name: 'FetchListing',
+            outputType: 'Listing',
+            intentType: 'FetchListingIntent',
+            kind: UseCaseKind.use,
+            dependencies: const ['ListingRepository'],
+            phases: [
+              DurablePhase(
+                name: 'fetch',
+                inputType: 'FetchListingIntent',
+                outputType: 'Listing',
+                serviceField: '_listingRepository',
+                executeMethod: 'fetch',
+              ),
+            ],
+          ),
+        ],
+      ).plan(context())).operations.first.content!;
+      expect(ephemeralContent, contains('class FetchListingUseCase'));
+      expect(ephemeralContent, contains('extends ZfaUseCase'));
+      expect(ephemeralContent, contains('Future<Listing>'));
+    },
+  );
+
+  test(
+    'a generic output type resolves to an import instead of throwing',
+    () async {
+      final project = Directory.systemTemp.createTempSync(
+        'zfa_usecase_generic_',
+      );
+      addTearDown(() => project.deleteSync(recursive: true));
+      seedConsumerPackage(
+        project,
+        types: ['RecordScanTelemetryIntent', 'TelemetryEvent', 'TelemetrySink'],
+      );
+      final plugin = UseCasePlugin(
+        usecases: [
+          UseCaseSpec(
+            name: 'RecordScanTelemetry',
+            outputType: 'List<TelemetryEvent>',
+            intentType: 'RecordScanTelemetryIntent',
+            kind: UseCaseKind.use,
+            dependencies: const ['TelemetrySink'],
+            phases: [
+              DurablePhase(
+                name: 'fetch',
+                inputType: 'RecordScanTelemetryIntent',
+                outputType: 'List<TelemetryEvent>',
+                serviceField: '_telemetrySink',
+                executeMethod: 'fetch',
+              ),
+            ],
+          ),
+        ],
+        root: project.path,
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      expect(content, contains('List<TelemetryEvent>'));
+      expect(
+        RegExp("import 'package:consumer_app/src/domain/consumer_types.dart';")
+            .allMatches(content),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('a nullable output type resolves instead of throwing', () async {
+    final project = Directory.systemTemp.createTempSync(
+      'zfa_usecase_nullable_',
+    );
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(
+      project,
+      types: ['RecordScanTelemetryIntent', 'TelemetrySink'],
+    );
+    final plugin = UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'RecordScanTelemetry',
+          outputType: 'String?',
+          intentType: 'RecordScanTelemetryIntent',
+          kind: UseCaseKind.use,
+          dependencies: const ['TelemetrySink'],
+          phases: [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'RecordScanTelemetryIntent',
+              outputType: 'String?',
+              serviceField: '_telemetrySink',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+      ],
+      root: project.path,
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    expect(content, contains('String?'));
+  });
 }

@@ -77,7 +77,7 @@ void main() {
     write('scripts/mutation_gate.sh', r'''#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$(dirname "$0")/../gate-args.txt"
-exit 0
+exit "${GATE_EXIT:-0}"
 ''');
 
     // The sweep stub: `dart run zuraffa_mutation_test -f all -o <out> <manifest>`.
@@ -99,7 +99,12 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$out"
 cp "$manifest" "$(dirname "$0")/../captured-manifest.xml"
+if [ "${ZERO_EMPTY:-}" = "1" ]; then
+    # A clean zero-mutant sweep runs green (exit 0) but writes no xunit report.
+    exit 0
+fi
 if [ "${NO_REPORT:-}" = "1" ]; then
+    # The sweep died: no report AND a non-zero exit is a crash, not a clean run.
     exit 1
 fi
 cat > "$out/mutation-test.xunit.xml" <<'XML'
@@ -409,5 +414,41 @@ esac
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     expect(read('dart-args.txt'), isNot(contains('issues')));
     expect(result.stdout, contains('not filed'));
+  });
+
+  group('zero-mutant reports and the grading verdict', () {
+    test('a clean zero-mutant sweep synthesizes an empty 0/0 report and still exits 0', () {
+      seedFixture();
+
+      final result = runScript(
+        ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
+        env: {'ZERO_EMPTY': '1'},
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      // A green sweep that wrote no report is zero mutants, not a crash: the
+      // script synthesizes the 0/0 evidence and grades it instead of exiting 1.
+      final report = read('out/mutation-test.xunit.xml');
+      expect(report, contains('tests="0"'), reason: report);
+      expect(report, contains('failures="0"'), reason: report);
+      // The gate was handed the synthesized report, so the absence was not read
+      // as a crash.
+      expect(read('gate-args.txt'), contains('out/mutation-test.xunit.xml'));
+    });
+
+    test('a grading gate that exits 2 fails the run instead of exiting 0', () {
+      seedFixture();
+
+      final result = runScript(
+        ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
+        env: {'GATE_EXIT': '2'},
+      );
+
+      // A grading gate exit outside {0,1} is a hard error (usage/config), not a
+      // normal grade; the script must fail non-zero rather than report success.
+      expect(result.exitCode, isNot(0));
+      expect(result.exitCode, 2);
+      expect(result.stdout, contains('gate verdict exit 2'));
+    });
   });
 }

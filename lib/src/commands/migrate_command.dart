@@ -19,6 +19,10 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/migration/legacy_symbol_migration.dart';
 import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 
+import '../core/errors/zfa_misuse_error.dart';
+import '../skew/package_config_reader.dart';
+import '../skew/pubspec_reader.dart';
+
 /// Builds the `migrate` command.
 CliCommand migrateCommand() => CliCommand(
   name: 'migrate',
@@ -32,7 +36,7 @@ CliCommand migrateCommand() => CliCommand(
       help: 'print the findings as a JSON array',
     ),
   execute: (results, context) async {
-    final root = results['path'] as String? ?? context.cwd ?? '.';
+    final root = _scanRoot(results.rest, results['path'] as String?, context);
     final findings = const LegacyMigrationScanner().scanDirectory(root);
     final asJson = results['json'] == true;
     if (asJson) {
@@ -95,7 +99,7 @@ CliCommand v7ToV8Command() => CliCommand(
       help: 'print the report as a JSON array',
     ),
   execute: (results, context) async {
-    final root = results['path'] as String? ?? context.cwd ?? '.';
+    final root = _scanRoot(results.rest, results['path'] as String?, context);
     final apply = results['apply'] == true;
     final asJson = results['json'] == true;
     final codemod = LegacyToCurrentCodemod(
@@ -164,7 +168,40 @@ CliCommand v7ToV8Command() => CliCommand(
   },
 );
 
+/// The directory a migrate command scans: at most one positional path,
+/// mutually exclusive with `--path`, so a stray path can never silently fall
+/// back to the cwd.
+String _scanRoot(
+  List<String> positional,
+  String? pathOption,
+  CliRunContext context,
+) {
+  if (positional.length > 1) {
+    throw CliUsageException(
+      'expected at most one path, got ${positional.length}: '
+      '${positional.join(' ')}',
+    );
+  }
+  if (positional.isNotEmpty && pathOption != null) {
+    throw CliUsageException(
+      'give the directory either as the positional path or with --path, '
+      'not both',
+    );
+  }
+  // Resolve an explicit relative path (positional or --path) against the run
+  // context (-C), never the process cwd; with no explicit path the root is
+  // the run context itself (issue #2217).
+  final base = context.cwd ?? Directory.current.path;
+  final explicit = positional.isNotEmpty ? positional.first : pathOption;
+  if (explicit == null) return p.absolute(base);
+  return p.isAbsolute(explicit) ? explicit : p.join(base, explicit);
+}
+
 /// Every `.dart` file under [root], sorted, skipping hidden trees and build/.
+///
+/// Ignore is decided on the path RELATIVE to [root] — only the segments inside
+/// the scanned root — so a root that is `.` or sits under a `.worktrees/`/
+/// `build/` ancestor does not mark every file ignored.
 List<String> _dartFilesUnder(String root) {
   final directory = Directory(root);
   if (!directory.existsSync()) return const <String>[];
@@ -174,14 +211,10 @@ List<String> _dartFilesUnder(String root) {
           .whereType<File>()
           .map((file) => file.path)
           .where((path) => path.endsWith('.dart'))
-          .where((path) {
-            final segments = p.split(path);
-            return !segments
-                .take(segments.length - 1)
-                .any(
-                  (segment) => segment.startsWith('.') || segment == 'build',
-                );
-          })
+          .where(
+            (path) =>
+                !isIgnoredRelativePath(p.relative(path, from: directory.path)),
+          )
           .toList()
         ..sort();
   return paths;
@@ -190,36 +223,26 @@ List<String> _dartFilesUnder(String root) {
 /// The major version of the `zuraffa` package [root] resolves, or `null`.
 ///
 /// Read from `.dart_tool/package_config.json` (the one declaration of what a
-/// migrated app actually resolves) and the package's own `pubspec.yaml`; a
+/// migrated app actually resolves) and the package's own `pubspec.yaml`
+/// through the shared [ZfaPackageConfig]/[ZfaPubspec] readers (issue #2222),
+/// which percent-decode a relative `rootUri` and parse the version as YAML; a
 /// tree that has not run `pub get` reports nothing.
 int? _resolvedZuraffaMajor(String root) {
-  final config = File(p.join(root, '.dart_tool', 'package_config.json'));
-  if (!config.existsSync()) return null;
+  final ZfaPackageConfig config;
   try {
-    final decoded = jsonDecode(config.readAsStringSync());
-    if (decoded is! Map) return null;
-    final packages = decoded['packages'];
-    if (packages is! List) return null;
-    for (final entry in packages) {
-      if (entry is! Map || entry['name'] != 'zuraffa') continue;
-      final rootUri = entry['rootUri'];
-      if (rootUri is! String) return null;
-      final uri = Uri.parse(rootUri);
-      final directory = uri.isAbsolute
-          ? uri.toFilePath()
-          : p.normalize(p.join(p.dirname(config.path), uri.path));
-      final pubspec = File(p.join(directory, 'pubspec.yaml'));
-      if (!pubspec.existsSync()) return null;
-      for (final line in pubspec.readAsLinesSync()) {
-        if (!line.startsWith('version:')) continue;
-        return int.tryParse(
-          line.substring('version:'.length).trim().split('.').first,
-        );
-      }
-      return null;
-    }
-  } on FormatException {
+    config = ZfaPackageConfig.load(root);
+  } on ZfaMisuseError {
+    return null;
+  } on FileSystemException {
     return null;
   }
-  return null;
+  final zuraffaRoot = config.rootOf('zuraffa');
+  if (zuraffaRoot == null) return null;
+  try {
+    return ZfaPubspec.load(zuraffaRoot).version?.major;
+  } on ZfaMisuseError {
+    return null;
+  } on FileSystemException {
+    return null;
+  }
 }

@@ -5,6 +5,8 @@ import 'package:yaml/yaml.dart';
 
 import '../support/file_matchers.dart';
 
+import '../support/package_root.dart';
+
 /// The compiled-consumer gate is not advisory (zuraffa_codegen#700).
 ///
 /// Golden string diffs cannot see that emitted code does not compile: four
@@ -23,7 +25,7 @@ import '../support/file_matchers.dart';
 /// - the gate stays wired into both CI and the release workflow, because an
 ///   unwired gate is a script nobody runs.
 void main() {
-  File file(String path) => File('${Directory.current.path}/$path');
+  File file(String path) => File('${packageRoot().path}/$path');
 
   group('compiled-consumer gate inventory', () {
     test('the script runs the whole consumer proof', () {
