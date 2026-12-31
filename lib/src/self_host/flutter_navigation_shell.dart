@@ -150,14 +150,12 @@ Class _routeInformationProviderClass() => Class(
       '/// pushes a location in through [setRouteInformation].',
       '///',
       '/// [routerReportsNewRouteInformation] is how the router echoes its own',
-      '/// current configuration back. Echoing the same route with no delegate',
-      '/// change used to notify on every re-report, which made the router',
-      '/// reprocess and re-report forever and never idle the frame queue',
-      '/// (issue #1969: `pumpAndSettle` timed out). Sustained repeats of the',
-      '/// same route with no intervening delegate notify are applied silently,',
-      '/// while the first few bootstrap reports and every report after a',
-      '/// delegate change still notify, so real navigation and tab shells are',
-      '/// unaffected.',
+      '/// current configuration back. A report that repeats the last one with',
+      '/// the same uri, state and epoch is redundant and dropped without',
+      '/// notifying (issue #2109: the old counter still notified for the first',
+      '/// few repeats). Any report after an epoch bump, a uri/state change, or',
+      '/// an explicit [setRouteInformation] notifies, so real navigation and',
+      '/// tab shells are unaffected.',
     ])
     ..constructors.add(
       Constructor(
@@ -215,12 +213,6 @@ Class _routeInformationProviderClass() => Class(
         navNullable(navType('RouteInformation')),
         finalField: false,
       ),
-      navField(
-        '_sameRun',
-        refer('int'),
-        assignment: const Code('0'),
-        finalField: false,
-      ),
     ])
     ..methods.addAll([
       navGetter(
@@ -249,10 +241,9 @@ Class _routeInformationProviderClass() => Class(
         required: [navParam('routeInformation', navType('RouteInformation'))],
         body: const Code(
           '_current = routeInformation;\n'
-          '_notifier.value++;\n'
           '_lastReported = routeInformation;\n'
           '_lastEpoch = _epochSource?.call();\n'
-          '_sameRun = 0;',
+          '_notifier.value++;',
         ),
         docs: ['/// Pushes an OS location into the router.'],
       ),
@@ -274,31 +265,20 @@ Class _routeInformationProviderClass() => Class(
         override: true,
         body: const Code(
           'final last = _lastReported;\n'
-          'final epochSource = _epochSource;\n'
+          'final epoch = _epochSource?.call();\n'
           'final redundant = last != null &&\n'
           '    last.uri == routeInformation.uri &&\n'
-          '    last.uri.query == routeInformation.uri.query &&\n'
           '    last.state == routeInformation.state &&\n'
-          '    epochSource != null &&\n'
-          '    epochSource() == _lastEpoch;\n'
+          '    epoch != null &&\n'
+          '    epoch == _lastEpoch;\n'
           'if (redundant) {\n'
-          '  _sameRun++;\n'
-          '  if (_sameRun > 3) {\n'
-          '    // Sustained re-report of the same route with no delegate change: '
-          'the #1969 loop.\n'
-          '    // Apply the value silently (no notify/reprocess) to break the\n'
-          '    // never-idle frame queue; real navigation and tab shells notify\n'
-          '    // on their bootstrap and post-commit reports.\n'
-          '    _current = routeInformation;\n'
-          '    return;\n'
-          '  }\n'
-          '} else {\n'
-          '  _sameRun = 1;\n'
+          '  _current = routeInformation;\n'
+          '  return;\n'
           '}\n'
           '_current = routeInformation;\n'
-          '_notifier.value++;\n'
           '_lastReported = routeInformation;\n'
-          '_lastEpoch = _epochSource?.call();',
+          '_lastEpoch = epoch;\n'
+          '_notifier.value++;',
         ),
       ),
       navMethod(
