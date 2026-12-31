@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -277,4 +278,41 @@ void main() {
   test('emission is deterministic', () {
     expect(emit([root, started, ended]), emit([root, started, ended]));
   });
+
+  test('a root with no local leaf still gets a non-empty codec test (issue #2164)', () {
+    const dispatchRoot = IntentTestTarget(
+      name: 'AgentSessionIntent',
+      root: 'AgentSessionIntent',
+      discriminator: 'kind',
+      intentName: 'agentSession',
+      declaresSubTypes: true,
+    );
+    final content = emitCodec(dispatchRoot, [dispatchRoot]);
+    // Non-empty: a constructibility row, not an empty group.
+    expect(content, contains('expect('));
+    expect(content, contains('ReactionIntentCodec'));
+    // The unused intent import is dropped; the codec import stays and is used.
+    expect(content, isNot(contains("import 'intents.dart';")));
+    expect(content, contains("import 'reaction_codec.dart';"));
+    expect(content, contains("group('AgentSessionIntent'"));
+  });
+
+  test(
+    'escapes a dollar sign and a backslash in a discriminator (issue #2149)',
+    () {
+      // literalString(raw: false) on the discriminator (line 205) left `$` and
+      // `\` unescaped in the emitted contract assertion.
+      const disc =
+          'k'
+          r'$nd\te'; // k$nd\te
+      const trickyRoot = IntentTestTarget(
+        name: 'Root',
+        root: 'Root',
+        discriminator: disc,
+      );
+      final content = emit([trickyRoot]);
+      expect(content, contains(r"'k\$nd\\te'"));
+      expect(parseString(content: content).errors, isEmpty);
+    },
+  );
 }

@@ -1,5 +1,37 @@
 part of 'boundary_hygiene_auditor.dart';
 
+/// Whether [uri] names the Flutter SDK itself — `package:flutter` or
+/// `package:flutter_test`, matched by prefix or exact — so an unrelated
+/// package whose name merely contains `package:flutter` (`package:flutter_lints`)
+/// is not a flutter import (#2085). The old `uri.contains('package:flutter')`
+/// substring did false-positive on those.
+bool _isFlutterUri(String uri) =>
+    uri == 'package:flutter' ||
+    uri.startsWith('package:flutter/') ||
+    uri == 'package:flutter_test' ||
+    uri.startsWith('package:flutter_test/');
+
+/// Whether [uri] or its resolution against [sourcePath] names the data layer:
+/// a `/data/datasources/` or `/data/providers/` path segment. Relative URIs
+/// are resolved against the file's own directory first, so a relative
+/// `../datasources/x.dart` inside `lib/src/data/domain/` is caught by the
+/// path it resolves to, not the path it spells (#2085).
+bool _namesDataLayer(String uri, String sourcePath) {
+  if (uri.contains('/data/datasources/') || uri.contains('/data/providers/')) {
+    return true;
+  }
+  final resolved = _resolveRelativeUri(sourcePath, uri);
+  return resolved.contains('/data/datasources/') ||
+      resolved.contains('/data/providers/');
+}
+
+/// Resolves a relative import/export URI against [sourcePath] (POSIX) and
+/// normalizes it; a `package:` URI is returned unchanged.
+String _resolveRelativeUri(String sourcePath, String uri) =>
+    uri.startsWith('package:')
+    ? uri
+    : p.posix.normalize(p.posix.join(p.posix.dirname(sourcePath), uri));
+
 extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
   void _auditFile(
     String relPath,
@@ -58,36 +90,53 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
       );
     }
 
-    // ZFA004 — imports.
+    // ZFA004 — imports AND exports. A re-export (`export
+    // 'package:flutter/material.dart'`, `export '../data/datasources/x.dart'`)
+    // pulls the same dependency into the pure layer, so ExportDirective is
+    // graded like ImportDirective (#2085).
     //
     // A Flutter plugin's presentation layer is Flutter widget code by design
     // (#756): on a tree whose pubspec pins `sdk: flutter` the flutter import
     // is sanctioned there. The Flutter *test* SDK is test-only, so it stays
     // graded even there (#759 review). Domain stays pure on every tree, and
-    // the data-layer import rule is unchanged.
+    // the data-layer rule is unchanged.
     final flutterUiLayer = inPresentation && !inDomain && flutterPlugin;
     for (final directive in unit.directives) {
-      if (directive is! ImportDirective) continue;
-      final uri = directive.uri.stringValue ?? '';
+      final String uri;
+      final bool isExport;
+      if (directive is ImportDirective) {
+        uri = directive.uri.stringValue ?? '';
+        isExport = false;
+      } else if (directive is ExportDirective) {
+        uri = directive.uri.stringValue ?? '';
+        isExport = true;
+      } else {
+        continue;
+      }
       if (inDomain || inPresentation) {
+        final verb = isExport ? 'exports' : 'imports';
         final exemptFlutterImport =
             flutterUiLayer && !_isFlutterTestImport(uri);
-        if (uri.contains('package:flutter') && !exemptFlutterImport) {
+        if (_isFlutterUri(uri) && !exemptFlutterImport) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
               path: relPath,
-              message: 'imports "$uri" (flutter) in a pure layer',
+              message: '$verb "$uri" (flutter) in a pure layer',
             ),
           );
         }
-        if (uri.contains('/data/datasources/') ||
-            uri.contains('/data/providers/')) {
+        // A relative URI is resolved against the file's own path before the
+        // data-layer check: '../datasources/x.dart' inside a `data/domain/`
+        // segment resolves to lib/src/data/datasources/x.dart, a path the raw
+        // URI never spelled (#2085). The raw spelling is still checked so a
+        // package: URI and an already-absolute relative path behave as before.
+        if (_namesDataLayer(uri, posixPath)) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
               path: relPath,
-              message: 'imports "$uri" (data layer) in a pure layer',
+              message: '$verb "$uri" (data layer) in a pure layer',
             ),
           );
         }
@@ -164,14 +213,23 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
           BoundaryViolation(
             rule: BoundaryRule.purity,
             path: relPath,
-            message: 'calls .$name(...) in a pure layer',
+            message: 'uses .$name in a pure layer',
           ),
         );
       }
     }
 
     // ZFA004 (durable half) — no hand-written wire plumbing in buildTask.
-    _auditDurableBuildTaskWire(unit, relPath, out);
+    // The general check above already reports fromWire/fromTrusted in a
+    // domain/presentation file, so the durable half must not double-report
+    // those (one defect -> one violation); toWire is not in the general
+    // visitor's set and is still reported here. (#2085 follow-up — dedupe)
+    _auditDurableBuildTaskWire(
+      unit,
+      relPath,
+      out,
+      generalCheckActive: inDomain || inPresentation,
+    );
 
     // ZFA009 — deterministic durable task identity.
     _auditDurableTaskIdentity(unit, relPath, out);
@@ -286,11 +344,22 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
   /// file whose leading comments carry the generator's `GENERATED` provenance
   /// header is exempt by definition: [_auditFile] returns before reaching here,
   /// so this helper is only ever reached for hand-written sources.
+  ///
+  /// [generalCheckActive] is the domain/presentation flag [_auditFile] already
+  /// computed for the general `_FromWireVisitor`. That visitor reports
+  /// `fromWire`/`fromTrusted` for the whole file, so in a domain/presentation
+  /// path the durable half would double-report a `fromWire` in `buildTask`
+  /// (one defect, two violations). The durable half therefore skips `fromWire`
+  /// when the general check is active but still reports `toWire` — the general
+  /// visitor's set does not include `toWire`, so it must keep grading it.
+  /// Outside domain/presentation the general check is inactive and the durable
+  /// half reports `fromWire` as before. (#2085 follow-up — dedupe)
   void _auditDurableBuildTaskWire(
     CompilationUnit unit,
     String filePath,
-    List<BoundaryViolation> out,
-  ) {
+    List<BoundaryViolation> out, {
+    bool generalCheckActive = false,
+  }) {
     for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
       if (!_extendsDurableUseCase(declaration)) continue;
       for (final member in declaration.body.members) {
@@ -299,8 +368,13 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
         }
         final visitor = _WireCodecVisitor();
         member.body.accept(visitor);
-        for (final invocation in visitor.invocations) {
-          final location = unit.lineInfo.getLocation(invocation.offset);
+        for (final use in visitor.uses) {
+          // Dedupe: the general check already reports `fromWire` in a
+          // domain/presentation file, so the durable half must not report it
+          // again. `toWire` is not in the general visitor's set, so it is
+          // always reported here.
+          if (generalCheckActive && use.name == 'fromWire') continue;
+          final location = unit.lineInfo.getLocation(use.offset);
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
@@ -308,7 +382,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
               line: location.lineNumber,
               column: location.columnNumber,
               message:
-                  'calls .${invocation.methodName.name}(...) inside '
+                  'uses .${use.name} inside '
                   '${declaration.namePart.typeName.lexeme}.buildTask; durable '
                   'wire plumbing is generated, never hand-written',
             ),

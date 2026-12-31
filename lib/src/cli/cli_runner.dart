@@ -161,7 +161,12 @@ final class CliRunner {
       return ExitProtocol.usage;
     }
 
-    await _warnIfStale(extracted.cwd, stderrSink);
+    // --json must keep stderr pure (issue #2294): the staleness warning is a
+    // human diagnostic and must not leak onto stderr when the wire form is
+    // requested. Every other invocation still prints it.
+    if (!extracted.args.contains('--json')) {
+      await _warnIfStale(extracted.cwd, stderrSink);
+    }
 
     final runner = ZfaCommandRunner(
       out: stdoutSink,

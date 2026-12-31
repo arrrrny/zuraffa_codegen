@@ -23,7 +23,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
-import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
+import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
 final class ZuraffaFlutterPackageEmitter {
@@ -45,6 +45,13 @@ final class ZuraffaFlutterPackageEmitter {
     final files = <String, String>{
       'pubspec.yaml': _pubspec(manifest),
       'lib/zuraffa_flutter.dart': _barrel(manifest),
+      // Issue 2530: the deprecation barrel — the OLD public path
+      // `package:zuraffa_flutter/zuraffa_flutter_testing.dart` now re-exports
+      // the dev-only companion package (the in-facade `lib/src/testing/`
+      // surface stayed behind in the companion, #2079/#2521).
+      'lib/zuraffa_flutter_testing.dart': _companionBarrel(manifest),
+      // Issue 2530: the migration note for the deprecation window.
+      'CHANGELOG.md': _changelog(),
     };
     for (final bridge in manifest.bridges) {
       final path = 'lib/src/bridges/${bridge.moduleStem}.dart';
@@ -57,12 +64,9 @@ final class ZuraffaFlutterPackageEmitter {
         bridge,
       );
     }
-    // The testing entrypoint (issue #1431): the backend-agnostic E2E driver,
-    // its in-process widget backend, its live VM-service backend and the
-    // generated suite that runs one E2E function against both.
-    for (final testing in const ZuraffaFlutterTestingEmitter().emit(manifest)) {
-      files[testing.path] = testing.content!;
-    }
+    // Issue 2079: the testing entrypoint (the E2E drivers and their suites)
+    // moved to the dev-only zuraffa_flutter_testing companion package — it is
+    // not part of the facade's emission.
     // The zero-`go_router` Navigator 2.0 engine (issue #769): the runtime and
     // its root suite, emitted beside the bridge widgets. Issue #1865 splits the
     // facade into a parent plus part siblings, each <=600 LOC; the parent carries
@@ -93,8 +97,10 @@ final class ZuraffaFlutterPackageEmitter {
 
   /// The `zuraffa_flutter` pubspec: Flutter + `zuraffa_core` (issue #1959)
   /// + `zorphy_annotation` (the facade parent imports it directly for the
-  /// archetype annotation, issue #1998) plus the zorphy build toolchain in
-  /// dev_dependencies that generates the `*.zorphy.dart` parts (issue #1998).
+  /// archetype annotation, issue #1998) — strictly those three runtime
+  /// dependencies (issue 2079: the E2E drivers live in the dev-only
+  /// companion package) — plus the zorphy build toolchain in dev_dependencies
+  /// that generates the `*.zorphy.dart` parts (issue #1998).
   ///
   /// The archetype specs are emitted in the facade parent with a
   /// `part '...zorphy.dart'` directive; the part itself is a ZORPHY build
@@ -141,22 +147,20 @@ final class ZuraffaFlutterPackageEmitter {
     // same intersection policy as the `zuraffa` pubspec (never below the
     // kernel's pin nor the generator's floor).
     lines.add('  zorphy_annotation: ${_zorphyAnnotationConstraint(manifest)}');
+    // Issue 2079: the E2E drivers — the in-process flutter_test backend and
+    // the live vm_service backend — moved to the dev-only
+    // `zuraffa_flutter_testing` companion package, so the facade runtime
+    // dependencies stop at flutter / zuraffa_core / zorphy_annotation.
+    // flutter_test stays in dev_dependencies for the facade's own bridge
+    // suites; the companion carries flutter_test + vm_service for the drivers
+    // it ships.
     lines.addAll([
-      // The VM-service backend of the E2E driver speaks to a live app
-      // through `package:vm_service` (issue #1431) and lives in `lib/`, so it
-      // is a regular dependency, not a dev one: a dev dependency is not part
-      // of the package a consumer resolves.
-      '  vm_service: ^15.4.0',
-      // Issue 2001: the in-process flutter_test backend lives in
-      // lib/src/testing/ and the barrel re-exports it, so the facade's
-      // `lib/` imports `package:flutter_test` — flutter_test is a production
-      // dependency, not a dev one (the dev.63/65 trade-off restored; the
-      // dev.66 re-emit moved the backend under test/ and dropped the export).
+      'dev_dependencies:',
+      // The facade's own bridge suites (issue #740) are widget tests.
       '  flutter_test:',
       '    sdk: flutter',
-      'dev_dependencies:',
       // Flutter 3.50 deprecates `package:flutter/material.dart` in favor of
-      // `package:material_ui/material_ui.dart`; the emitted testing suites
+      // `package:material_ui/material_ui.dart`; the emitted bridge suites
       // import the current Material API (issue #1940).
       '  material_ui: ^1.14.0',
       // Issue 1998: the facade emits Zorphy archetypes, so the generated
@@ -165,12 +169,6 @@ final class ZuraffaFlutterPackageEmitter {
       // output — never emitter-emitted, never hand-written.
       '  build_runner: ^2.16.1',
       '  zorphy: $packageZorphyConstraint',
-      // Issue 2001: the flutter_test-based WidgetTester backend lives in
-      // `lib/src/testing/` — restored from the dev.66 re-emit that moved it
-      // under test/ and dropped the public export — so it is a production
-      // dependency above: flutter_test is paid in `dependencies`, not
-      // `dev_dependencies`.
-      //
       // The facade's lint rule set is package:flutter_lints: declaring it here
       // is what lets the root `analysis_options.yaml` include it instead of
       // hand-maintaining a copy of its rules (issue #773).
@@ -185,6 +183,12 @@ final class ZuraffaFlutterPackageEmitter {
       // `dart run zuraffa_ci:zci manifest-check` / `workspace all` from this
       // package's own resolution, so the engine must be declared here.
       '  zuraffa_ci: ^1.5.12',
+      // Issue 2530: the deprecation barrel re-exports the dev-only
+      // zuraffa_flutter_testing companion, so the facade dev-depends on it by
+      // path (the facade dev path). It stays out of `dependencies:` — the
+      // companion adds no production dependency (issue #2079).
+      '  zuraffa_flutter_testing:',
+      '    path: ../zuraffa_flutter_testing',
       '',
       // Workspace: the zuraffa_background* federated-plugin family and the
       // verification harness resolve as workspace members so the root `dart pub get`
@@ -224,12 +228,32 @@ final class ZuraffaFlutterPackageEmitter {
     return selected.startsWith('^') ? selected : "'$selected'";
   }
 
+  /// The compiler-only `Zfa*Descriptor` symbols hidden from the
+  /// `zuraffa_core` umbrella export of the `lib/zuraffa_flutter.dart` barrel.
+  ///
+  /// Derived from `ZfaLayerSpec.hiddenExports` — the single owner of the
+  /// facade's public surface — so the flutter barrel cannot drift from the
+  /// core facade's hide list. The umbrella re-exports exactly `runtime.dart`
+  /// and `durable.dart` (ZFC-024) and every hidden name lives in one of them,
+  /// so hiding the spec's hidden names from the umbrella is equivalent to the
+  /// core facade's curated hide (issue #2189).
+  static List<String> _coreHiddenSymbols() {
+    final names = <String>{
+      for (final hidden in ZfaLayerSpec.fromTrusted().hiddenExports.values)
+        ...hidden,
+    };
+    return names.toList()..sort();
+  }
+
   /// The `zuraffa_flutter` barrel: the `zuraffa_core` surface plus each
   /// bridge.
   String _barrel(Manifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        Directive.export(SpecUrls.zuraffaCore),
+        // The core surface is exported with the compiler-only
+        // `Zfa*Descriptor` specs hidden, via `ZfaLayerSpec` — the bare
+        // umbrella export leaked them (issue #2189).
+        Directive.export(SpecUrls.zuraffaCore, hide: _coreHiddenSymbols()),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
         for (final navigation in flutterNavigationFiles())
@@ -238,6 +262,53 @@ final class ZuraffaFlutterPackageEmitter {
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
   }
+
+  /// Issue 2530: the deprecation barrel — a thin re-export of the dev-only
+  /// `zuraffa_flutter_testing` companion at the OLD public path, so #2001
+  /// consumers keep compiling during the migration window. It re-exports the
+  /// companion package (not the in-facade `lib/src/testing/` surface, which
+  /// stayed behind in the companion, #2079/#2521) and adds no production
+  /// dependency: the facade dev-depends on the companion by path (see
+  /// `_pubspec`) and consumers add it to their own `dev_dependencies`.
+  String _companionBarrel(Manifest manifest) {
+    final library = CodeBuilderFactory.buildLibrary(
+      directives: [
+        Directive.export(
+          'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+        ),
+      ],
+    );
+    return _withHeader(manifest, CodeBuilderFactory.emit(library));
+  }
+
+  /// Issue 2530: the facade `CHANGELOG.md` migration note — the old import
+  /// path now re-exports the companion, the exact consumer `dev_dependencies:`
+  /// edit, and the later-major removal policy.
+  String _changelog() => '''
+# Changelog
+
+## Unreleased — deprecation window for the `zuraffa_flutter_testing` import path
+
+The E2E testing drivers moved to the dev-only `zuraffa_flutter_testing`
+companion package (issues #2079 / #2521). During the deprecation window the
+legacy import path keeps working:
+
+- Old path: `package:zuraffa_flutter/zuraffa_flutter_testing.dart`
+- Companion path: `package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart`
+
+`lib/zuraffa_flutter_testing.dart` is a thin re-export of the companion, so
+existing #2001 consumers keep compiling.
+
+Consumers add the companion to their dev dependencies:
+
+```yaml
+dev_dependencies:
+  zuraffa_flutter_testing: <companion version>
+```
+
+The legacy barrel is removed in a later major, after the window has been
+announced and consumers have migrated (issue #2530).
+''';
 
   /// One Flutter bridge widget, e.g. `CleanView`.
   ///
