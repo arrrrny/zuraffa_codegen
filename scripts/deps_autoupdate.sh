@@ -42,16 +42,6 @@ PUBSPEC="$ROOT/pubspec.yaml"
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "need python3" >&2; exit 1; }
 
-# latest_version <pkg> — the newest published version on pub.dev, or empty.
-latest_version() {
-  curl -s --max-time 20 "https://pub.dev/api/packages/$1" 2>/dev/null \
-    | "$PYTHON" -c 'import sys,json
-try:
-    d=json.load(sys.stdin); print(d.get("latest",{}).get("version",""))
-except Exception:
-    print("")'
-}
-
 # The plan is computed in python (robust pubspec parsing + semver compare) and
 # emitted as tab-separated rows: name<TAB>current<TAB>latest<TAB>kind
 # where kind is one of: keep | nonbreaking | breaking | skip

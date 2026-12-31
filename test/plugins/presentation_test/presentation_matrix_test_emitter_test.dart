@@ -89,6 +89,22 @@ void main() {
       );
     });
 
+    test('adds the flutter/rendering import only for the goldens scenario', () {
+      // OffsetLayer appears in the emitted golden test, so a goldens matrix
+      // needs the rendering import; a non-goldens matrix must not gain an
+      // unused one (#2157).
+      expect(
+        emit(),
+        isNot(contains("import 'package:flutter/rendering.dart';")),
+      );
+      expect(
+        emitter.emit(
+          const PresentationMatrixSpec(test: presentation, goldens: true),
+        ),
+        contains("import 'package:flutter/rendering.dart';"),
+      );
+    });
+
     test('emits no golden scenario unless asked', () {
       expect(emit(), isNot(contains('matches its golden')));
       expect(emit(), isNot(contains('UPDATE_GOLDENS')));

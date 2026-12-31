@@ -69,10 +69,10 @@ void main() {
     );
 
     // Not vacuous: the before sha must still be bound, through the environment.
-    final envLines = yaml.split('\n').where((l) => l.contains('BEFORE_SHA'));
-    expect(envLines, isNotEmpty, reason: 'BEFORE_SHA must be bound via env:');
-    expect(yaml, contains(r'base="${BEFORE_SHA}"'),
-        reason: 'the run must read BEFORE_SHA from the environment');
+    final envLines = yaml.split('\n').where((l) => l.contains('EVENT_BEFORE'));
+    expect(envLines, isNotEmpty, reason: 'EVENT_BEFORE must be bound via env:');
+    expect(yaml, contains(r'base="$EVENT_BEFORE"'),
+        reason: 'the run must read EVENT_BEFORE from the environment');
   });
 
   // --- deps_autoupdate.sh integration (real script, stubbed boundaries) ---
