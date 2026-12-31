@@ -2,7 +2,7 @@
 schema_version: 1
 repo: arrrrny/zuraffa_codegen
 layout: cli-dart
-primary_package: zuraffa_codegen@8.0.0-dev.68
+primary_package: zuraffa_codegen@8.0.0-dev.72
 generated_from_commit: 49fe262f
 existing_example_status: stub
 packages:
@@ -21,7 +21,7 @@ total_requirements: 20
 - **Mission**: `zuraffa_codegen` is the Layer 2 hand-written code generator and `zfa` CLI of the Zuraffa v8 framework. It reads `zuraffa_core` descriptor types via the Dart analyzer and emits deterministic, 100% `package:code_builder` Dart output for `zuraffa`, `zuraffa_flutter`, apps, and plugins — plus boundary hygiene auditing (`zfa proof`), self-hosting (`zfa self-host`), MCP/X-Ray tooling (`zfa mcp`), DDA decorator plugins, and TDD evidence auditing (`tdd_verify`).
 - **Ecosystem role**: Layer 2 generator (`arrrrny/zuraffa#2259`). Dev-time-only dependency in consumer apps; sole owner of the `zfa` and `zfa_codegen` executables (and ships `bin/tdd_verify.dart`). Dependencies include `zuraffa_core: ^8.0.0-dev.67`, `zorphy: ^3.11.4`, `analyzer`, `code_builder`, `dart_style`, `build`, `vm_service`, `yaml`, `stack_trace`, `pub_semver`, `args`, `cli_completion`.
 - **Package & barrel inventory**:
-  - Package: `zuraffa_codegen@8.0.0-dev.68` (path `.`, SDK `^3.14.0`)
+  - Package: `zuraffa_codegen@8.0.0-dev.72` (path `.`, SDK `^3.14.0`)
   - Public barrels (8):
     - `lib/zuraffa_codegen.dart` (508 total symbols: 348 primary, 160 Zorphy companions across 40 parents)
     - `lib/builder.dart` (3 primary symbols)
@@ -83,12 +83,12 @@ dart run
 | REQ-05 | `zuraffa_codegen` / `zuraffa_codegen.dart` | DI Bootstrap & Durable Storage Emitters | `DiArtifact`, `DiBootstrap*`, `DurableUseCaseBinding*`, `Bootstrap*`, `SupervisedIntentBindingSpec`, `ReactionBindingSpec`, `DurableStorageBackend`, `DurableStorageFactory` | Emitted bootstrap wires descriptors, storage backend, tasks, reactions | PASS |
 | REQ-06 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Route, VPC, UI Node, Skin, Theme, i18n & Semantics | `RouteFactory`, `VpcFactory`, `UiNode*`, `Skin*`, `ThemeSpec`, `Icu*`, `I18n*`, `Vpc*`, `RouteSpec*`, `RouterSpec`, `ZfaDiagnostic*`, `SemanticsAudit` | Skin constant naming, ICU plural/gender, semantics audit flags gaps | PASS |
 | REQ-07 | `zuraffa_codegen` / `zuraffa_codegen.dart` | App Composition & Manifests | `AppComposition`, `AppCompositionFactory`, `AppManifest`, `AppTaskSpec*`, `AppReactionSpec*`, `AppRouteSpec`, `appManifestFileName` | Manifest round-trip and composed app emission in memory | PASS |
-| REQ-08 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Emitter Plugins — Domain, Data & Infra | `EntityPlugin`, `IntentSpec`, `MockSeed`, `EntitySpec`, `MockPlugin`, `EntityDescriptor`, `DataSource*`, `RepositoryPlugin`, `CachePlugin`, `SqlitePlugin`, `StrategyPlugin`, `SyncPlugin`, `Service*`, `Provider*`, `UseCasePlugin`, `UnresolvedTypeException`, `UseCaseTestRunner`, `UseCaseSpec` | Each plugin emits deterministic files from descriptors without disk I/O | PASS (#1960 closed — barrel exports ResolvedField, SyncPlugin throws ZfaMisuseError) |
+| REQ-08 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Emitter Plugins — Domain, Data & Infra | `EntityPlugin`, `IntentSpec`, `MockSeed`, `EntitySpec`, `MockPlugin`, `EntityDescriptor`, `DataSource*`, `RepositoryPlugin`, `CachePlugin`, `SqlitePlugin`, `StrategyPlugin`, `SyncPlugin`, `Service*`, `Provider*`, `UseCasePlugin`, `UnresolvedTypeException`, `UseCaseTestRunner`, `UseCaseSpec` | Each plugin emits deterministic files from descriptors without disk I/O | PASS |
 | REQ-09 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Emitter Plugins — UI, DI, Module, Package, Skin/Theme/TUI & DSL | `ControllerPlugin`, `PresenterPlugin`, `RoutePlugin`, `StatePlugin`, `ViewPlugin`, `CapabilityBinding`, `DiPlugin`, `I18nPlugin`, `Module*`, `Package*`, `Skeleton*`, `CompositeScaffolder`, `UiPayload*`, `UiNodeRegistry`, `UiNodeContract`, `VocabularySchemaExporter`, `uiVocabularySchemaPath`, `Skin*`, `PubspecAssetScanner`, `ThemePlugin`, `Tui*`, DSL helpers | Payload validation, vocabulary export, asset scan, DSL AST helpers | PASS |
 | REQ-10 | `zuraffa_codegen` / `zuraffa_codegen.dart` | DDA Scanner, Pipeline & Decorator Plugins | `AstScanner`, `BuildPlan`, `PipelineResult`, `BuildPipeline`, `DdaPlugin`, `DdaEmitResult`, `DispatchResult`, `DecoratorDispatcher`, `PluginDiscovery`, `ZorphyDecoratorPlugin`, `Decorator*`, `CacheDdaPlugin`, `DIDdaPlugin`, `MiddlewareDdaPlugin`, `RouteDdaPlugin` | Scan fixture AST, dispatch all 4 built-in decorator plugins | PASS |
 | REQ-11 | `zuraffa_codegen` / `builder.dart` + `zuraffa_codegen.dart` | `make` Chain Engine & Builder | `MakeRunnerCall`, `MakeBuilder`, `makeBuilder`, `CheckOutcome`, `runCheckSandbox`, `parseChainYaml`, `chainToYaml`, `MakeOutcome`, `MakePluginResolver`, `runMake`, `makeFixLine`, `makeOutcomeJson`, `MakeStep`, `parseStepToken`, `decodeInlineSpec`, `pluginFromStep`, `defaultSpecFor`, `synthesizedSpecFor`, `declaredEntityPayload`, `dependencyTargetFor` | YAML chain round-trip, step parsing, inline spec decode, builder extensions | PASS |
 | REQ-12 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Boundary Hygiene Auditor & Proof Chain | `BoundaryHygieneAuditor`, `BoundaryRule`, `BoundaryViolation`, `BoundaryViolationReport`, `BoundaryAuditEntryPoints`, `ProofChainRunner`, `ProofReceipt`, `ProofChainResult`, `proofReceiptFromJson`, `ProofSeverity`, `ProofReport`, `ProofDiagnostic`, `ProofDiagnosticForms`, `ReceiptCheck` | Detects `ZFA010`/`ZFA014` violations, clean fixture passes, receipt JSON round-trip | PASS |
-| REQ-13 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Self-Host Manifest, Verifier & Layer 3 Emitters | `ManifestReader`, `CapabilityDescriptor*`, `WidgetBridgeDescriptor*`, `Manifest*`, `VerifyResult`, `VerifyOutcome`, `SelfHostVerifier`, `ZuraffaFlutterPackageEmitter`, `ZuraffaPackageEmitter`, `ZuraffaPackagePubspecEmitter`, `ZuraffaPackageSmokeTestEmitter` | Reads manifest, emits Layer 3 packages deterministically in temp dir | WORKAROUND(#1961) |
+| REQ-13 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Self-Host Manifest, Verifier & Layer 3 Emitters | `ManifestReader`, `CapabilityDescriptor*`, `WidgetBridgeDescriptor*`, `Manifest*`, `VerifyResult`, `VerifyOutcome`, `SelfHostVerifier`, `ZuraffaFlutterPackageEmitter`, `ZuraffaPackageEmitter`, `ZuraffaPackagePubspecEmitter`, `ZuraffaPackageSmokeTestEmitter` | Reads manifest, emits Layer 3 packages deterministically in temp dir | PASS |
 | REQ-14 | `zuraffa_codegen` / `zuraffa_codegen.dart` | MCP Server & VM-Service X-Ray Bridge | `VmServiceXrayConnection`, `xray*`, `XrayVm*`, `XrayIntentOutcome*`, `kXray*`, `XrayStore*`, `ZfaMcpServer`, `kZfaMcp*ProtocolVersion*` | URI/eval helpers, fake VM bridge query/dispatch, MCP protocol constants | PASS |
 | REQ-15 | `zuraffa_codegen` / `zuraffa_codegen.dart` | Mutation Pairing Helpers | `normalizeSeparators`, `isGeneratedPart`, `pairedTestPath`, `findUnpairedSources` | Cross-platform separators, generated part detection, unpaired audit | PASS |
 | REQ-16 | `zuraffa_codegen` / `zuraffa_codegen.dart` | CLI Framework, Scaffolding, Staleness & Formatting | `appCommand`, `catalogCommand`, `initCommand`, `makeCommand`, `verifyCommand`, `selfHostCommand`, `ZfaProcess*`, `LocalZfaProcessManager`, `kLocalZfaProcessManager`, `ScaffoldFile`, `App`, `seedEntity`, `seedChainYaml`, `scaffold*`, `isValidAppName`, `isFlutterProject`, `resolve*Executable`, `Staleness*`, `zfaBuildCommitMarker`, `isVmExecutableName`, `CausalFailureFormatter`, `Cli*`, `ExitProtocol`, `ZfaCompilationException`, `ZfaExecutable`, `kZfa*` | Command wiring, app name validation, scaffold output, staleness verdict, causal formatting | PASS |
@@ -106,7 +106,7 @@ dart run
 - **Assertions Required**:
   - `ZfaCatalog.fromSymbols` yields byte-identical JSON across repeated calls.
   - `ZfaFieldSymbol`, `ZfaEntitySymbol`, `ZfaServiceSymbol`, `ZfaProviderSymbol`, and `ZfaRouteSymbol` survive JSON round-trips.
-  - `packageVersion == '8.0.0-dev.68'` and all constraint constants parse as valid pub constraints.
+  - `packageVersion == '8.0.0-dev.72'` and all constraint constants parse as valid pub constraints.
 - **Battle-Test Probes (Likely Real Gaps)**:
   - `emittedSdkConstraint` or `packageZorphyConstraint` drifting behind `pubspec.yaml`.
 
@@ -314,7 +314,7 @@ dart run
   - `catalog --json` exits 0 and parses cleanly as valid JSON matching the default registry.
   - Unknown subcommand exits with code `2` (`CliUsageException`).
 - **Battle-Test Probes (Likely Real Gaps)**:
-  - `zfa --version` failing to report `zuraffa_codegen 8.0.0-dev.68` or throwing when run outside a git checkout.
+  - `zfa --version` failing to report `zuraffa_codegen 8.0.0-dev.72` or throwing when run outside a git checkout.
 
 ### REQ-19: CLI Subprocess — `zfa` Secondary Subcommands
 
@@ -360,5 +360,5 @@ Note: `tdd_verify.dart` re-exports the 13 symbols from `tdd_verify_audit.dart`, 
 
 | Req ID | Owning Repo | Misfire Summary | Issue (`/oracle-create-issue`) | Workaround / Status |
 | ------ | ----------- | --------------- | ------------------------------ | ------------------- |
-| REQ-08 | `arrrrny/zuraffa_codegen` | Public barrel omits `ResolvedField` (plus `EntityIntrospection`, `EntityFieldResolver`, `ZorphyArchetype`, `PatternField`, `ServiceMethodSpec`, `ServiceReturnKind`, `StorePersistence`); `SyncPlugin.plan()` throws raw `StateError` on empty `EntityDescriptor.fields` | https://github.com/arrrrny/zuraffa_codegen/issues/1960 | Fixed (#1960 closed 2026-12-27): barrel exports `ResolvedField` (`lib/zuraffa_codegen.dart:21`) and `SyncPlugin` throws typed `ZfaMisuseError` with fixHint (`sync_plugin.dart:61`); `.workarounds/missing-barrel-exports-resolved-field` retired |
-| REQ-13 | `arrrrny/zuraffa_codegen` | `ZuraffaPackagePubspecEmitter` emits duplicate `zuraffa_ci` mapping key in `dev_dependencies` (`^1.5.7` and `^1.5.9`), failing strict `loadYaml()` | https://github.com/arrrrny/zuraffa_codegen/issues/1961 | `WORKAROUND(#1961)` — `.workarounds/duplicate-zuraffa-ci-pubspec-key/workaround.md`; catches `YamlException` and continues verifying determinism & `SelfHostVerifier` |
+| REQ-08 | `arrrrny/zuraffa_codegen` | Public barrel omits `ResolvedField` (plus `EntityIntrospection`, `EntityFieldResolver`, `ZorphyArchetype`, `PatternField`, `ServiceMethodSpec`, `ServiceReturnKind`, `StorePersistence`); `SyncPlugin.plan()` throws raw `StateError` on empty `EntityDescriptor.fields` | https://github.com/arrrrny/zuraffa_codegen/issues/1960 | PASS — #1960 closed; workaround deleted; barrel exports `ResolvedField`, `SyncPlugin` raises typed `ZfaMisuseError` with `fixHint` |
+| REQ-13 | `arrrrny/zuraffa_codegen` | `ZuraffaPackagePubspecEmitter` emits duplicate `zuraffa_ci` mapping key in `dev_dependencies` (`^1.5.7` and `^1.5.9`), failing strict `loadYaml()` | https://github.com/arrrrny/zuraffa_codegen/issues/1961 | PASS — #1961 closed; workaround deleted; emitted pubspec parses strictly with `zuraffa_ci` once (`^1.5.9`) |

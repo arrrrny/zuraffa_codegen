@@ -319,14 +319,44 @@ Future<void> verifyReq08DomainDataInfraPlugins() async {
     }
   }
 
-  // #1960 closed: ResolvedField is exported from the public barrel and
-  // SyncPlugin throws a typed ZfaMisuseError (with fixHint) instead of the
-  // raw StateError the workaround papered over.
-  final syncPlugin = SyncPlugin(entities: const [descriptor]);
-  await checkThrowsAsync<ZfaMisuseError>(
-    () => syncPlugin.plan(ctx),
-    'SyncPlugin throws ZfaMisuseError for an unknown principalKey',
+  // #1960 is closed: `ResolvedField` is exported from the public barrel and
+  // `SyncPlugin.plan()` raises a typed `ZfaMisuseError` (carrying a `fixHint`),
+  // never a raw `StateError`. Build the descriptor through the public barrel
+  // and assert deterministic plan output, then assert the empty-fields
+  // descriptor raises the typed misuse error.
+  const resolvedId = ResolvedField(
+    name: 'id',
+    valueType: 'String',
+    pointer: '/id',
   );
+  const fullDescriptor = EntityDescriptor(
+    name: 'Product',
+    principalKey: 'id',
+    fields: [resolvedId],
+  );
+  final syncPlugin = SyncPlugin(entities: const [fullDescriptor]);
+  final syncPlan1 = await syncPlugin.plan(ctx);
+  final syncPlan2 = await syncPlugin.plan(ctx);
+  check(syncPlan1.operations.isNotEmpty, 'SyncPlugin emits non-empty plan');
+  for (var i = 0; i < syncPlan1.operations.length; i++) {
+    final a = syncPlan1.operations[i].content ?? '';
+    final b = syncPlan2.operations[i].content ?? '';
+    checkEq(a, b, 'SyncPlugin deterministic output #${i + 1}');
+    check(!a.contains('StringBuffer'), 'SyncPlugin zero StringBuffer');
+  }
+
+  // An empty field list has no principal-key field: a caller error, reported
+  // as a typed ZfaMisuseError with its remediation (not a raw StateError).
+  const emptyDescriptor = EntityDescriptor(
+    name: 'Product',
+    principalKey: 'id',
+    fields: [],
+  );
+  final misuse = await checkThrowsAsync<ZfaMisuseError>(
+    () => SyncPlugin(entities: const [emptyDescriptor]).plan(ctx),
+    'SyncPlugin throws ZfaMisuseError on empty fields',
+  );
+  check(misuse.fixHint.isNotEmpty, 'ZfaMisuseError carries a fixHint');
 
   // Trigger UnresolvedTypeException on UseCasePlugin when root has no matching
   // type declaration.

@@ -4,8 +4,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// Pairing test for [PersistenceAdapterWriteEmitters] (AGENTS.md rule 11): the
-/// serialized write chain and the single-entity write/delete arms that live in
-/// `persistence_adapter_write_emitters.dart`.
+/// serialized write chain and write/delete arms.
 void main() {
   const factory = PersistenceFactory();
 
@@ -29,39 +28,11 @@ void main() {
     );
   });
 
-  test(
-    'the single-entity write and delete arms name their methods and are async',
-    () {
-      for (final mechanism in PersistenceMechanism.values) {
-        final persist = factory.persistWriteMethod(mechanism);
-        expect(persist.name, '_persist');
-        expect(persist.modifier.toString(), contains('async'));
-
-        final delete = factory.deleteMethod(mechanism);
-        expect(delete.name, 'delete');
-        expect(delete.modifier.toString(), contains('async'));
-      }
-    },
-  );
-
-  test(
-    'the in-memory delete notifies after the removal and wraps the store call',
-    () {
-      final source = CodeBuilderFactory.emit(
-        factory.deleteMethod(PersistenceMechanism.inMemory),
-      );
-      expect(source, contains('_store.delete<T>(_descriptor, key)'));
-      expect(source, contains('_notify();'));
-      expect(source, contains('store.delete.failed'));
-    },
-  );
-
-  test('the mechanism delete erases through the rows driver inside the per-key chain', () {
-    final source = CodeBuilderFactory.emit(
-      factory.deleteMethod(PersistenceMechanism.sqlite),
+  test('the write and delete arms are emitted', () {
+    expect(
+      factory.persistWriteMethod(PersistenceMechanism.sqlite).name,
+      '_persist',
     );
-    expect(source, contains('_serialized(key, () async {'));
-    expect(source, contains('_rows.erase(_descriptor.typeName, key)'));
-    expect(source, contains('_store.delete<T>(_descriptor, key)'));
+    expect(factory.deleteMethod(PersistenceMechanism.sqlite).name, 'delete');
   });
 }

@@ -157,6 +157,33 @@ void main() {
       },
     );
 
+    test(
+      'guards the semantics read with a disposed ensureSemantics handle',
+      () {
+        final source = emitter.emit(spec);
+        final guardStart = source.indexOf('tester.ensureSemantics()');
+        final readIdx = source.indexOf('tester.getSemantics(rendered.first)');
+        final disposeIdx = source.indexOf('semanticsHandle.dispose();');
+        expect(
+          guardStart,
+          greaterThan(-1),
+          reason:
+              'the emitted suite never calls tester.ensureSemantics(), '
+              'so the semantics read throws StateError on an unguarded tree',
+        );
+        expect(
+          readIdx,
+          greaterThan(guardStart),
+          reason: 'the semantics read is outside the ensureSemantics guard',
+        );
+        expect(
+          disposeIdx,
+          greaterThan(readIdx),
+          reason: 'the semantics handle is never disposed after the read',
+        );
+      },
+    );
+
     test('refuses a registry class that is not a Dart identifier', () {
       const malformed = PresentationTestSpec(
         groupName: 'AgentWorkspaceUi',

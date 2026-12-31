@@ -35,7 +35,11 @@ _noteTerminal(record);
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
-if (existing == null || existing.ownerId != ownerId) return false;
+if (existing == null ||
+    _isTerminal(existing.status) ||
+    existing.ownerId != ownerId) {
+  return false;
+}
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
@@ -131,7 +135,11 @@ return List<ZfaTaskRecord>.unmodifiable(due);
         ])
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
-if (existing == null || existing.ownerId != ownerId) return false;
+if (existing == null ||
+    _isTerminal(existing.status) ||
+    existing.ownerId != ownerId) {
+  return false;
+}
 final parked = nextAttemptAtMillis != null;
 final recorded = existing.copyWith(
   attemptCount: attemptCount,
@@ -155,7 +163,9 @@ return true;
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = _serializedBody('''
 final task = _tasks[checkpoint.taskId];
-if (task == null || task.ownerId != ownerId) return false;
+if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
+  return false;
+}
 final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
@@ -328,8 +338,8 @@ final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
   if (record.status == ZfaIdempotencyStatus.committed &&
-      record.completedAtMillis != null &&
-      record.completedAtMillis! < beforeMillis) {
+      (record.completedAtMillis == null ||
+       record.completedAtMillis! < beforeMillis)) {
     doomed.add(entry.key);
   }
 }

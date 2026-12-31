@@ -1,8 +1,5 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-/// The `batch` / `_flush` arms of the emitted adapter and the two batch
-/// bodies they run — split out of `PersistenceAdapterWriteEmitters` when the
-/// write emitters crossed the 500-line module ceiling (#2497).
 extension PersistenceAdapterBatchEmitters on PersistenceFactory {
   /// The `batch` arm of [emitAdapter] — the kernel's `ZfaStoreAdapter.batch`
   /// (ZFC-012), which the four adapters owed and none implemented.
@@ -57,8 +54,8 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       '} on Object catch (error, stackTrace) {\n'
       '  return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '    AppFailure.storage(\n'
-      "      message: 'batch failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.batch.failed',\n"
+      '      message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '      code: \'store.batch.failed\',\n'
       '    ),\n'
       '  );\n'
       '}\n'
@@ -88,8 +85,8 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       '    } on Object catch (error, stackTrace) {\n'
       '      return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '        AppFailure.storage(\n'
-      "          message: 'batch failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.batch.failed',\n"
+      '          message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '          code: \'store.batch.failed\',\n'
       '        ),\n'
       '      );\n'
       '    }\n'
@@ -121,8 +118,8 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       '          }\n'
       '          return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '            AppFailure.storage(\n'
-      "              message: 'batch failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "              code: 'store.batch.failed',\n"
+      '              message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '              code: \'store.batch.failed\',\n'
       '            ),\n'
       '          );\n'
       '        }\n'
@@ -133,8 +130,8 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       '} on Object catch (error, stackTrace) {\n'
       '  return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '    AppFailure.storage(\n'
-      "      message: 'batch failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.batch.failed',\n"
+      '      message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '      code: \'store.batch.failed\',\n'
       '    ),\n'
       '  );\n'
       '}';
@@ -162,16 +159,20 @@ extension PersistenceAdapterBatchEmitters on PersistenceFactory {
       )
       ..body = Code(
         'for (final entry in mutation.entries) {\n'
+        '  final descriptor = _store.registry.require(entry.typeName);\n'
         '  if (entry.kind == ZfaStoreMutationKind.delete) {\n'
-        '    await _rows.erase(entry.typeName, entry.key);\n'
+        '    await _rows.erase(\n'
+        '      entry.typeName,\n'
+        '      zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    );\n'
         '    continue;\n'
         '  }\n'
         '  final entity = entry.entity;\n'
         '  if (entity == null) continue;\n'
         '  await _rows.put(\n'
         '    entry.typeName,\n'
-        '    entry.key,\n'
-        '    _store.registry.require(entry.typeName).toWire(entity),\n'
+        '    zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    descriptor.toWire(entity),\n'
         '  );\n'
         '}',
       ),

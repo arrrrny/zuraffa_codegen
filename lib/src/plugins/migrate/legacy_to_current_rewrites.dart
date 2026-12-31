@@ -39,12 +39,17 @@ extension _LegacyToCurrentRewrites on _LegacyToCurrentVisitor {
     if (node.methodName.name != 'get') return false;
     final typeArguments = node.typeArguments?.arguments;
     if (typeArguments == null || typeArguments.length != 1) return false;
-    if (!_hasContextParameter(node)) return false;
+    // A named lookup (`GetIt.I.get<T>(instanceName: 'x')`) resolves a
+    // different service and is not equivalent to a scope read; only a bare
+    // default read migrates.
+    if (node.argumentList.arguments.isNotEmpty) return false;
+    final contextName = _buildContextParameterName(node);
+    if (contextName == null) return false;
     final type = _span(typeArguments.single);
     _rewrite(
       node,
-      'ZfaScope.of<$type>(context)',
-      'GetIt read<$type>() -> ZfaScope.of<$type>(context)',
+      'ZfaScope.of<$type>($contextName)',
+      'GetIt read<$type>() -> ZfaScope.of<$type>($contextName)',
     );
     _usesZfaScope = true;
     _getItMigrated++;
@@ -52,8 +57,14 @@ extension _LegacyToCurrentRewrites on _LegacyToCurrentVisitor {
     return true;
   }
 
-  /// Whether the enclosing method or function declares a `context` parameter.
-  bool _hasContextParameter(AstNode node) {
+  /// The name of the enclosing method/function's `BuildContext`-typed
+  /// parameter, or null when no enclosing scope declares one (walking up past
+  /// closures).
+  ///
+  /// The parameter's TYPE decides — a pure-Dart `ZfaContext context` is not a
+  /// Flutter build context and must not trigger a `ZfaScope` rewrite — and the
+  /// parameter's NAME is spliced into the replacement.
+  String? _buildContextParameterName(AstNode node) {
     AstNode? current = node.parent;
     while (current != null) {
       final parameters = switch (current) {
@@ -62,14 +73,17 @@ extension _LegacyToCurrentRewrites on _LegacyToCurrentVisitor {
         _ => null,
       };
       if (parameters != null) {
-        return parameters.parameters.any(
-          (parameter) => parameter.name?.lexeme == 'context',
-        );
+        for (final parameter in parameters.parameters) {
+          final type = parameter.type;
+          if (type is NamedType && type.name.lexeme == 'BuildContext') {
+            return parameter.name?.lexeme;
+          }
+        }
       }
-      if (current is CompilationUnit) return false;
+      if (current is CompilationUnit) return null;
       current = current.parent;
     }
-    return false;
+    return null;
   }
 
   /// Whether [offset] sits inside a span this codemod rewrites.
@@ -107,27 +121,45 @@ extension _LegacyToCurrentRewrites on _LegacyToCurrentVisitor {
     }
     final type = _span(typeArguments.single);
     final args = node.argumentList.arguments;
-    final nonListening = args.any(
-      (argument) =>
-          argument is NamedArgument &&
-          argument.name.lexeme == 'listen' &&
-          _span(argument.argumentExpression) == 'false',
-    );
-    if (args.length > 1 && !nonListening) {
+    // v7's `Provider.of<T>(context, {listen})` takes the context positionally
+    // and one named `listen` (true|false). The context is spliced from the
+    // source rather than assumed to be named `context`, and `listen: true`
+    // (the default) is accepted like its absence; anything else is not
+    // mechanically migratable.
+    final positional = [
+      for (final argument in args)
+        if (argument is! NamedArgument) argument,
+    ];
+    final named = [
+      for (final argument in args)
+        if (argument is NamedArgument) argument,
+    ];
+    final listen = named.length == 1 ? named.single : null;
+    final listenValue = listen == null
+        ? null
+        : _span(listen.argumentExpression);
+    if (positional.length != 1 ||
+        named.length > 1 ||
+        (listen != null && listen.name.lexeme != 'listen') ||
+        (listenValue != null &&
+            listenValue != 'true' &&
+            listenValue != 'false')) {
       _providerFlagged++;
       _diagnose(
         BoundaryRule.v7Locator,
         node.offset,
-        'Provider.of with extra arguments cannot be migrated',
+        'Provider.of with unsupported arguments cannot be migrated',
       );
       return;
     }
+    final ctxExpr = _span(positional.single);
+    final listening = listenValue == null || listenValue == 'true';
     _rewrite(
       node,
-      nonListening
-          ? 'context.getInheritedWidgetOfExactType<ZfaScope<$type>>()!.value'
-          : 'ZfaScope.of<$type>(context)',
-      'Provider.of<$type>(context) -> ZfaScope',
+      listening
+          ? 'ZfaScope.of<$type>($ctxExpr)'
+          : '$ctxExpr.getInheritedWidgetOfExactType<ZfaScope<$type>>()!.value',
+      'Provider.of<$type>($ctxExpr) -> ZfaScope',
     );
     _usesZfaScope = true;
   }
@@ -304,13 +336,28 @@ final class _TokenReceiverCollector extends RecursiveAstVisitor<void> {
 
   @override
   void visitVariableDeclaration(VariableDeclaration node) {
-    final type = node.parent is VariableDeclarationList
-        ? (node.parent as VariableDeclarationList).type
-        : null;
-    if (type is NamedType && _isTokenName(type.name.lexeme)) {
+    final list = node.parent;
+    final type = list is VariableDeclarationList ? list.type : null;
+    final explicitTokenType =
+        type is NamedType && _isTokenName(type.name.lexeme);
+    // `final token = CancelToken();` infers the type from the initializer;
+    // track it so the member rewrites still apply to it. The analyzer parses a
+    // bare `CancelToken()` either as an instance creation or as a receiver-less
+    // method invocation, so both shapes are checked.
+    final inferredToken = _isTokenInitializer(node.initializer);
+    if (explicitTokenType || inferredToken) {
       names.add(node.name.lexeme);
     }
     super.visitVariableDeclaration(node);
+  }
+
+  static bool _isTokenInitializer(Expression? expression) {
+    if (expression is InstanceCreationExpression) {
+      return _isTokenName(expression.constructorName.type.name.lexeme);
+    }
+    return expression is MethodInvocation &&
+        expression.target == null &&
+        _isTokenName(expression.methodName.name);
   }
 
   @override
