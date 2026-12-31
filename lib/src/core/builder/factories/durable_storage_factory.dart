@@ -40,6 +40,7 @@ part 'durable_storage_engine_emitters.dart';
 part 'durable_storage_engine_apply_emitters.dart';
 part 'durable_storage_rewrite_emitters.dart';
 part 'durable_storage_container_emitters.dart';
+part 'durable_storage_shared_emitters.dart';
 
 /// The two durable-runtime storage backends the factory emits.
 enum DurableStorageBackend {
