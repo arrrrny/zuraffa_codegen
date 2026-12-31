@@ -382,7 +382,8 @@ void main() {
           reason: 'the restorable file was rolled back',
         );
       },
-    );  });
+    );
+  });
 
   group('Gate 4 — rollback of creates and receipt schema (zuraffa_codegen#2073)', () {
     test('a newly created file is deleted when a later write fails', () async {
