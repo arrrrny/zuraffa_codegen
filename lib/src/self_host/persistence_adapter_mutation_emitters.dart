@@ -14,7 +14,8 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
-part 'persistence_adapter_write_emitters.dart';
+part 'persistence_adapter_write_emitters_mutation.dart';
+part 'persistence_adapter_write_emitters_reconcile.dart';
 
 extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(
