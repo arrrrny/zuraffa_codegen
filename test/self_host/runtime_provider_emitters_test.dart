@@ -113,6 +113,39 @@ void main() {
       expect(source, contains('file.parent.createSync(recursive: true);'));
     });
 
+    test(
+      'the flight recorder archive writes its JSONL atomically via temp+rename',
+      () {
+        final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+        expect(
+          source,
+          contains(
+            r"temp.writeAsStringSync(content.isEmpty ? '' : '$content\n');",
+          ),
+          reason:
+              'the archive must stage its JSONL through the temp writer, '
+              'writing a trailing newline for non-empty content',
+        );
+        expect(
+          source,
+          contains('temp.renameSync(file.path);'),
+          reason:
+              'the archive write must rename the temp into place; dropping the '
+              'rename leaves the destination unwritten (the temp is deleted in '
+              'finally), so the archive silently stops recording',
+        );
+        expect(source, contains('} finally {'));
+        expect(source, contains('temp.deleteSync();'));
+        expect(
+          source,
+          isNot(contains('file.writeAsStringSync(content')),
+          reason:
+              'the archive must never write the JSONL directly to the '
+              'destination outside the temp+rename path',
+        );
+      },
+    );
+
     test('the flight recorder provider pins its constructor defaults', () {
       final source = emitted()[RuntimeFactory.flightRecorderPath]!;
       expect(

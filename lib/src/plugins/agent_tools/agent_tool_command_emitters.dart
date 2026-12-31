@@ -195,6 +195,7 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
     return Library(
       (b) => b
         ..directives.add(Directive.import(seamUri))
+        ..directives.add(Directive.import(zorphyRootAnnotationUri(coreVersion)))
         ..directives.addAll([
           for (final uri in intentUris.values.toSet()) Directive.import(uri),
         ])
@@ -219,7 +220,9 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
                     ..static = true
                     ..modifier = FieldModifier.constant
                     ..type = refer('String')
-                    ..assignment = literalString(pack.description).code,
+                    ..assignment = SpecLibrary.dartStringLiteral(
+                      pack.description,
+                    ).code,
                 ),
                 Field(
                   (f) => f
@@ -235,7 +238,9 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
                       for (final tool in pack.tools)
                         refer('ZfaAgentToolDescriptor').call([], {
                           'name': literalString(tool.name),
-                          'description': literalString(tool.description),
+                          'description': SpecLibrary.dartStringLiteral(
+                            tool.description,
+                          ),
                           'decode': Method(
                             (m) => m
                               ..lambda = true
@@ -247,8 +252,8 @@ extension _AgentToolCommandEmitters on _AgentToolEmitter {
                                 ),
                               )
                               ..body = Code(
-                                '${tool.intentName}.fromWire(arguments)'
-                                '.getOrThrow()',
+                                '${tool.intentName}.fromWire(arguments, '
+                                'mode: ZorphyWireMode.strict).getOrThrow()',
                               ),
                           ).closure,
                         }),

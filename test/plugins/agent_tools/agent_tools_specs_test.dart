@@ -93,4 +93,80 @@ void main() {
       'pack "Pack" declares no tools',
     ]);
   });
+
+  test('an empty outputType is a problem', () {
+    const tool = AgentToolSpec(
+      name: 'open',
+      description: 'Open.',
+      outputType: '   ',
+    );
+    expect(tool.problems, contains('"open" declares outputType with no type'));
+  });
+
+  test('a reserved-word argument name is a problem', () {
+    const tool = AgentToolSpec(
+      name: 'open',
+      description: 'Open.',
+      arguments: [PatternField(name: 'class', type: 'String')],
+    );
+    expect(
+      tool.problems,
+      contains(
+        '"open" declares argument "class", which is a Dart reserved word',
+      ),
+    );
+  });
+
+  test('duplicate argument names are a problem', () {
+    const tool = AgentToolSpec(
+      name: 'open',
+      description: 'Open.',
+      arguments: [
+        PatternField(name: 'url', type: 'String'),
+        PatternField(name: 'url', type: 'Int'),
+      ],
+    );
+    expect(
+      tool.problems,
+      contains('"open" declares argument "url" more than once'),
+    );
+  });
+
+  test('a normalized tool-name collision within a pack is a problem', () {
+    const pack = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: 'd',
+      tools: [
+        AgentToolSpec(name: 'browser_open', description: 'Open.'),
+        AgentToolSpec(name: 'browserOpen', description: 'Open again.'),
+      ],
+    );
+    expect(
+      pack.problems,
+      contains(
+        'pack "Pack" declares tools "browser_open" and "browserOpen" '
+        'with the same intent BrowserOpenIntent',
+      ),
+    );
+  });
+
+  test('a useCase-name collision within a pack is a problem', () {
+    const pack = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: 'd',
+      tools: [
+        AgentToolSpec(name: 'Foo', description: 'One'),
+        AgentToolSpec(name: 'FooUseCase', description: 'Two'),
+      ],
+    );
+    expect(
+      pack.problems,
+      contains(
+        'pack "Pack" declares tools "Foo" and "FooUseCase" '
+        'with the same use case FooUseCase',
+      ),
+    );
+  });
 }

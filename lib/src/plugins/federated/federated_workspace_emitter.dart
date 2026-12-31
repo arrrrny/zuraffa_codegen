@@ -79,9 +79,9 @@ final class FederatedWorkspaceEmitter {
       for (final directory in spec.memberDirectories) '  - $directory',
       'dev_dependencies:',
       '  hooksman: ^3.3.0',
-      '  zuraffa_mutation_test: ^2.0.1',
+      '  zuraffa_mutation_test: $mutationTestConstraint',
       '  sip_cli: ^0.20.0',
-      '  zuraffa_ci: ^1.5.1',
+      '  zuraffa_ci: $zuraffaCiConstraint',
       '  zuraffa_mutation_gate: $zuraffaMutationGateConstraint',
     ]),
   );

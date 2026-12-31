@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
@@ -81,6 +82,24 @@ void main() {
 
     expect(code, ExitProtocol.drift);
     expect(out, contains('CancelToken'));
+  });
+
+  test('--path relative resolves against the run context', () async {
+    write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+    final (code, out, _) = await run(['--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken'));
+  });
+
+  test('v7-to-v8 --path relative resolves against the run context', () async {
+    write('app/lib/token.dart', 'void main(CancelToken token) {}\n');
+
+    final (code, out, _) = await run(['v7-to-v8', '--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken -> CancellationToken'));
   });
 
   test('--json prints the findings as a machine-readable array', () async {
@@ -198,5 +217,149 @@ void main() {
       expect(out, contains('ZFA017'));
       expect(out, contains('resolves from a 7.x zuraffa package'));
     });
+  });
+
+  group('migrate --path with a dot-ancestor root (parent scanner)', () {
+    test('migrate --path <dir with a hidden ancestor> scans it', () async {
+      write('.worktrees/proj/lib/legacy.dart', 'PackageModule? m;\n');
+
+      final (code, out, _) = await run([
+        '--path',
+        '${root.path}/.worktrees/proj',
+      ]);
+
+      expect(code, ExitProtocol.drift);
+      expect(out, contains('PackageModule'));
+    });
+  });
+
+  group('positional arguments', () {
+    test('v7-to-v8 <positional> scans that directory, not the cwd', () async {
+      final target = Directory.systemTemp.createTempSync('zcg_migrate_tgt_');
+      addTearDown(() {
+        if (target.existsSync()) target.deleteSync(recursive: true);
+      });
+      write('lib/clean.dart', '// clean, no v7 symbols\n');
+      File('${target.path}/lib/token.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('void main(CancelToken token) {}\n');
+
+      final (code, out, _) = await run(['v7-to-v8', target.path]);
+
+      expect(code, ExitProtocol.drift);
+      expect(out, contains('CancelToken -> CancellationToken'));
+    });
+
+    test('v7-to-v8 --apply <positional> rewrites that directory', () async {
+      final target = Directory.systemTemp.createTempSync('zcg_migrate_tgt_');
+      addTearDown(() {
+        if (target.existsSync()) target.deleteSync(recursive: true);
+      });
+      write('lib/clean.dart', '// clean, no v7 symbols\n');
+      File('${target.path}/lib/token.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('void main(CancelToken token) {}\n');
+
+      final (code, out, _) = await run(['v7-to-v8', '--apply', target.path]);
+
+      expect(code, ExitProtocol.success);
+      expect(out, contains('1 file(s) rewritten'));
+      expect(
+        File('${target.path}/lib/token.dart').readAsStringSync(),
+        contains('CancellationToken token'),
+      );
+    });
+
+    test('v7-to-v8 rejects two positionals', () async {
+      await expectLater(
+        run(['v7-to-v8', 'a', 'b']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('v7-to-v8 rejects --path together with a positional', () async {
+      await expectLater(
+        run(['v7-to-v8', '--path', 'x', 'y']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    group('migrate positional contract (direct execute seam)', () {
+      // The parent routes any non-child first token to its child dispatch in
+      // `CliCommand.run`, so its positional rule is exercised at the execute
+      // seam the rule lives in.
+      ArgResults parentResults(List<String> args) {
+        final parser = ArgParser()
+          ..addOption('path')
+          ..addFlag('json', negatable: false);
+        return parser.parse(args);
+      }
+
+      CliRunContext ctx() => CliRunContext(
+        stdout: StringBuffer(),
+        stderr: StringBuffer(),
+        cwd: root.path,
+      );
+
+      test('migrate accepts one positional path and scans it', () async {
+        final target = Directory.systemTemp.createTempSync('zcg_migrate_tgt_');
+        addTearDown(() {
+          if (target.existsSync()) target.deleteSync(recursive: true);
+        });
+        write('lib/clean.dart', '// clean, no v7 symbols\n');
+        File('${target.path}/lib/token.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void main(CancelToken token) {}\n');
+
+        final code = await migrateCommand().execute(
+          parentResults([target.path]),
+          ctx(),
+        );
+
+        expect(code, ExitProtocol.drift);
+      });
+
+      test('migrate accepts one relative positional and resolves it against the run context', () async {
+        write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+        final code = await migrateCommand().execute(
+          parentResults(['app']),
+          ctx(),
+        );
+
+        expect(code, ExitProtocol.drift);
+      });
+
+      test('migrate rejects two positionals', () async {
+        await expectLater(
+          migrateCommand().execute(parentResults(['a', 'b']), ctx()),
+          throwsA(isA<CliUsageException>()),
+        );
+      });
+
+      test('migrate rejects --path together with a positional', () async {
+        await expectLater(
+          migrateCommand().execute(parentResults(['--path', 'x', 'y']), ctx()),
+          throwsA(isA<CliUsageException>()),
+        );
+      });
+    });
+  });
+
+  test('zfa migrate v7-to-v8 --path . scans the cwd (end to end)', () async {
+    write('lib/legacy.dart', 'void main(CancelToken token) {}\n');
+    final script = File('bin/zfa.dart').absolute.path;
+    final ProcessResult result = await Process.run(
+      Platform.resolvedExecutable,
+      ['run', script, 'migrate', 'v7-to-v8', '--path', '.'],
+      workingDirectory: root.path,
+    );
+
+    expect(
+      result.exitCode,
+      ExitProtocol.drift,
+      reason: 'v7-to-v8 --path . should scan the cwd',
+    );
+    expect(result.stdout, contains('CancelToken'));
   });
 }

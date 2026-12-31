@@ -162,4 +162,44 @@ void main() {
   test('xray emission is byte-deterministic', () {
     expect(emitTesting(), emitTesting());
   });
+
+  test('#2110 the emitted driver guards unlaid-out boxes and releases '
+      '_hitTests on a failed tap/longPress', () {
+    final driver =
+        emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+    final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
+
+    // _nodeFor must not touch localToGlobal/size on an unlaid-out box
+    // (issue 2110: the `if (box != null)` guard threw on unlaid-out boxes).
+    expect(
+      flat,
+      contains('if (box != null && box.attached && box.hasSize) {'),
+      reason:
+          '#2110: _nodeFor must check box.attached && box.hasSize '
+          'before localToGlobal/size',
+    );
+
+    // _pointer must bail out on a box that is not attached or unlaid-out.
+    expect(
+      flat,
+      contains('if (box == null || !box.attached || !box.hasSize) return;'),
+      reason:
+          '#2110: _pointer must check box.attached && box.hasSize '
+          'before localToGlobal/size',
+    );
+
+    // tap/longPress release _hitTests[pointer] through try/finally, so a throw
+    // between pointer-down and pointer-up cannot leak the entry forever.
+    expect(
+      flat,
+      contains('try { await _pointer(element, down: true, pointer: pointer);'),
+      reason: '#2110: tap/longPress must wrap the pointer-down in try/finally',
+    );
+    expect(
+      flat,
+      contains('finally { _hitTests.remove(pointer); }'),
+      reason:
+          '#2110: tap/longPress must remove _hitTests[pointer] in a finally',
+    );
+  });
 }

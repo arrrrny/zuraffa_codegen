@@ -68,7 +68,7 @@ abstract final class UseCaseResultBoundary {
       );
     }
     final body = storeFreshness != null
-        ? Code(boundaryTry(freshnessBoundaryBody(outputType, storeFreshness)))
+        ? freshnessBoundaryBody(outputType, storeFreshness, typeImports)
         : wiredBoundaryBody(dependencies, phases, typeImports);
     final parameters = [
       Parameter(
@@ -137,15 +137,14 @@ abstract final class UseCaseResultBoundary {
     ];
     for (var index = 0; index < phases.length; index++) {
       final phase = phases[index];
-      final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
+      // Shared with the throwing wired body: resolves the call and rewrites
+      // each leading argument's unqualified `stepInput` to `scopeInput` with
+      // the analyzer (zuraffa_codegen#2285).
       final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
-      final leading = [
-        for (final argument in resolved.arguments)
-          argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
-      ];
+      final resolved = resolveEphemeralPhaseCall(phase, injected, scopeInput);
       final call =
           '${phase.serviceField}.${phase.executeMethod}('
-          '${[...leading, ...ephemeralTail(resolved.call, phase)].join(', ')})';
+          '${[...resolved.leading, ...ephemeralTail(resolved.call, phase)].join(', ')})';
       body.add('  final outcome$index = await $call;');
       if (index == phases.length - 1) {
         body.add('  return outcome$index;');
@@ -177,6 +176,73 @@ abstract final class UseCaseResultBoundary {
     ]);
   }
 
+  /// The throwing shape of an ephemeral wired chain: one port call per phase
+  /// in order, each outcome folded into the next phase's input or rethrown as
+  /// its typed [AppFailure]. Shared by `UseCaseFactory._wiredBody`
+  /// (zuraffa_codegen#2303); the `Result` boundary keeps its own channel
+  /// above.
+  ///
+  /// The phase call is addressed like the durable one, with `ctx` standing in
+  /// for the phase runtime: a `*Repository` phase is context-last, every other
+  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. Unlike the
+  /// durable runtime's `idempotencyKey(...)`, the ephemeral `requestId` is
+  /// correlation-only: it is the trace id shared by every call in one trace,
+  /// so a port must not treat it as a per-call idempotency key
+  /// (zuraffa_codegen#576). Phase `arguments` are evaluated in the ephemeral
+  /// scope: `stepInput` is `intent` in the first phase and the previous
+  /// phase's unwrapped output afterwards, and `ctx` is available. Every
+  /// injected dependency no phase calls is touched, so the emitted file has
+  /// no `unused_field` warning (zuraffa_codegen#576). Each phase's method must
+  /// return a `Result<Output, AppFailure>`; a failure is rethrown as its
+  /// typed [AppFailure], which the archetype's `call` converts back to an
+  /// `Err`.
+  static String ephemeralThrowingBody(
+    UseCaseKind kind,
+    List<String> dependencies,
+    List<DurablePhase> phases,
+  ) {
+    if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
+      throw ZfaMisuseError(
+        'an ephemeral use case wires phases only for kind "use" or "sync"',
+        fixHint: 'drop the phases, or declare kind "use" or "sync"',
+      );
+    }
+    final injected = wiredInjected(dependencies, phases);
+    final called = {for (final phase in phases) phase.serviceField};
+    final body = <String>[];
+    for (var index = 0; index < phases.length; index++) {
+      final phase = phases[index];
+      // The first phase consumes the intent; every later phase consumes the
+      // previous phase's unwrapped value. The shared helper resolves the call
+      // and rewrites each leading argument's unqualified `stepInput` to
+      // `scopeInput` with the analyzer (zuraffa_codegen#2285).
+      final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
+      final resolved = resolveEphemeralPhaseCall(phase, injected, scopeInput);
+      final tail = ephemeralTail(resolved.call, phase);
+      final call =
+          '${phase.serviceField}.${phase.executeMethod}('
+          '${[...resolved.leading, ...tail].join(', ')})';
+      final awaited = kind == UseCaseKind.use ? 'await ' : '';
+      body.add('  final outcome$index = $awaited$call;');
+      final fold =
+          'outcome$index.fold((value) => value, (failure) => throw failure)';
+      if (index == phases.length - 1) {
+        body.add('  return $fold;');
+      } else {
+        body.add('  final step$index = $fold;');
+      }
+    }
+    // Touch every dependency no phase calls: an unread private field is an
+    // `unused_field` warning, and `dart analyze --fatal-infos` fails on it
+    // (zuraffa_codegen#576). Same shape as `_stubBody`.
+    final untouched = [
+      for (final dependency in dependencies)
+        if (!called.contains(dependencyFieldName(dependency)))
+          '  final _ = ${dependencyFieldName(dependency)};',
+    ];
+    return [...untouched, ...body].join('\n');
+  }
+
   /// Wraps a boundary body in the kernel's typed try/catch: a context abort
   /// and a typed [AppFailure] both answer `Err`, and a raw error still
   /// escapes (normalizing it is the controller boundary's job).
@@ -189,11 +255,20 @@ abstract final class UseCaseResultBoundary {
       '  return Result.err(failure);\n'
       '}';
 
-  /// The store-freshness body in `Result` space: the cached row answers `Ok`,
-  /// the port's failure answers `Err`, and only an `Ok` is committed back.
-  static String freshnessBoundaryBody(
+  /// The store-freshness body in `Result` space, as a `code_builder` block.
+  ///
+  /// The cache read is a real typed reference, so the emitter's allocator
+  /// imports [spec.storeType] when it is a distinct type; interpolating it
+  /// into a raw string left the emitted library without its import
+  /// (zuraffa_codegen#2167). The switch keeps its pattern text verbatim and
+  /// resolves through that import. The explicit `abortFailure` checkpoint
+  /// short-circuits an already-cancelled context before the port; port
+  /// failures are not contained here — containment is out of #2167's scope
+  /// (zuraffa_codegen#1338, #1343) and stays with their own issue.
+  static Block freshnessBoundaryBody(
     String outputType,
     UseCaseStoreFreshnessSpec spec,
+    Map<String, String> typeImports,
   ) {
     final storeType = spec.storeType ?? outputType;
     final storeField = dependencyFieldName('ZfaStore');
@@ -201,23 +276,31 @@ abstract final class UseCaseResultBoundary {
     final call =
         '${spec.serviceField}.${spec.portMethod}(intent'
         '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
-    // The kernel's `call` runs this checkpoint before the body; the boundary
-    // override owns it now, so a cancelled, expired or over-budget context
-    // never reaches the port or commits a value (zuraffa_codegen#1338, #1343).
-    return '''
-  final abort = ctx.abortFailure;
-  if (abort != null) return Result.err(abort);
-  final key = ${spec.keyExpression};
-  final cached = $storeField.read<$storeType>($storeType.descriptor, key);
-  if (cached != null &&
-      ctx.clock.now.difference(cached.${spec.freshField}) <=
-          const Duration(
-            milliseconds: ${spec.freshnessWindow.inMilliseconds},
-          )) {
-    return Result.ok(cached);
-  }
-  final outcome = await $call;
-  switch (outcome) {
+    final storeTypeRef = refer(storeType, typeImports[storeType]);
+    final read = refer(storeField).call(
+      [storeTypeRef.property('descriptor'), refer('key')],
+      const <String, Expression>{},
+      <Reference>[storeTypeRef],
+    );
+    return Block.of([
+      Code('  final abort = ctx.abortFailure;'),
+      Code('  if (abort != null) return Result.err(abort);'),
+      Code('  final key = ${spec.keyExpression};'),
+      // The typed cache read allocates the storeType import (#2167).
+      declareFinal('cached').assign(read).statement,
+      Code(
+        '  if (cached != null &&\n'
+        '      ctx.clock.now.difference(cached.${spec.freshField}) <=\n'
+        '          const Duration(\n'
+        '            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n'
+        '          )) {\n'
+        '    return Result.ok(cached);\n'
+        '  }',
+      ),
+      Code('  final outcome = await $call;'),
+      // The switch keeps its pattern text verbatim; its storeType references
+      // resolve through the import the cached read above allocates.
+      Code('''  switch (outcome) {
     case Err(:final failure):
       return Result.err(failure);
     case Ok(:final value):
@@ -235,7 +318,8 @@ abstract final class UseCaseResultBoundary {
         );
       }
       return Result.ok(value);
-  }''';
+  }'''),
+    ]);
   }
 
   /// The injection map of a wired chain, validating that every phase names an

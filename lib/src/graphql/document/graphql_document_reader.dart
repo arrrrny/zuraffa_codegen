@@ -98,12 +98,13 @@ final class _DocumentReader {
     final variables = _checkPunctuation('(')
         ? _parseVariables()
         : const <GraphqlVariableNode>[];
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlOperationNode(
       name: name,
       kind: kind,
       variables: variables,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -120,9 +121,14 @@ final class _DocumentReader {
         _advance();
         defaultValue = _parseValue();
       }
-      _skipDirectives();
+      final directives = _skipDirectives();
       variables.add(
-        GraphqlVariableNode(name: name, type: type, defaultValue: defaultValue),
+        GraphqlVariableNode(
+          name: name,
+          type: type,
+          defaultValue: defaultValue,
+          directives: directives,
+        ),
       );
     }
     _expectPunctuation(')');
@@ -158,11 +164,12 @@ final class _DocumentReader {
     }
     _advance();
     final onType = _expectName();
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlFragmentNode(
       name: name,
       onType: onType,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -183,10 +190,20 @@ final class _DocumentReader {
       if (_checkName('on')) {
         _advance();
         final onType = _expectName();
-        _skipDirectives();
+        final directives = _skipDirectives();
         return GraphqlInlineFragmentNode(
           onType: onType,
           selection: _descend(_parseSelectionSet),
+          directives: directives,
+        );
+      }
+      if (_checkPunctuation('@')) {
+        // Typeless inline fragment with directives: `... @skip(if: $x) { }`.
+        final directives = _skipDirectives();
+        return GraphqlInlineFragmentNode(
+          onType: '',
+          selection: _descend(_parseSelectionSet),
+          directives: directives,
         );
       }
       if (_checkPunctuation('{')) {
@@ -195,7 +212,9 @@ final class _DocumentReader {
           selection: _descend(_parseSelectionSet),
         );
       }
-      return GraphqlFragmentSpreadNode(_expectName());
+      final name = _expectName();
+      final directives = _skipDirectives();
+      return GraphqlFragmentSpreadNode(name, directives: directives);
     }
 
     final first = _expectName();
@@ -333,6 +352,30 @@ final class _DocumentReader {
   }
 }
 
+/// True when [code] is an ASCII digit (`0`-`9`).
+bool _isDigit(int code) => code >= 0x30 && code <= 0x39;
+
+/// True when [code] can start a number token: a digit or a leading `-`.
+bool _isNumberStart(int code) => _isDigit(code) || code == 0x2D; // '-'
+
+/// True when [code] can continue a number token: digit, `.`, `e`, `E`, `+`, `-`.
+bool _isNumberPart(int code) =>
+    _isDigit(code) ||
+    code == 0x2E || // .
+    code == 0x65 || // e
+    code == 0x45 || // E
+    code == 0x2B || // +
+    code == 0x2D; // -
+
+/// True when [code] can start an identifier: `A`-`Z`, `a`-`z` or `_`.
+bool _isIdentStart(int code) =>
+    (code >= 0x41 && code <= 0x5A) || // A-Z
+    (code >= 0x61 && code <= 0x7A) || // a-z
+    code == 0x5F; // _
+
+/// True when [code] can continue an identifier: an ident start or a digit.
+bool _isIdentPart(int code) => _isIdentStart(code) || _isDigit(code);
+
 /// Splits [source] into tokens, dropping whitespace, commas and comments.
 ///
 /// A number token is validated against the GraphQL number grammar (Spec
@@ -418,10 +461,10 @@ List<_Token> _tokenize(String source) {
       index = cursor + 1;
       continue;
     }
-    if (RegExp(r'[0-9-]').hasMatch(char)) {
+    if (_isNumberStart(source.codeUnitAt(index))) {
       var cursor = index + 1;
       while (cursor < source.length &&
-          RegExp(r'[0-9.eE+-]').hasMatch(source[cursor])) {
+          _isNumberPart(source.codeUnitAt(cursor))) {
         cursor += 1;
       }
       final value = source.substring(index, cursor);
@@ -432,10 +475,10 @@ List<_Token> _tokenize(String source) {
       index = cursor;
       continue;
     }
-    if (RegExp(r'[_A-Za-z]').hasMatch(char)) {
+    if (_isIdentStart(source.codeUnitAt(index))) {
       var cursor = index + 1;
       while (cursor < source.length &&
-          RegExp(r'[_0-9A-Za-z]').hasMatch(source[cursor])) {
+          _isIdentPart(source.codeUnitAt(cursor))) {
         cursor += 1;
       }
       add(_TokenKind.name, source.substring(index, cursor), line);

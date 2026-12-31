@@ -82,6 +82,9 @@ final class _SdlReader {
   // ---------------------------------------------------------------- schema
 
   void _parseSchemaHeader(Map<String, String> roots) {
+    // Federation headers carry directives before the root block:
+    // `schema @link(...) { query: Query }`.
+    _skipDirectives();
     final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
       _expectNotAtEnd('{', openedAt);

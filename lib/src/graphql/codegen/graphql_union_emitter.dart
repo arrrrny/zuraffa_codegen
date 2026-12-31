@@ -262,7 +262,7 @@ class GraphqlUnionEmitter {
             (m) => m
               ..name = DartTypeNamer.fieldName(member)
               ..type = MethodType.getter
-              ..returns = refer('\$$member'),
+              ..returns = refer('\$${TypeMapper.className(member)}'),
           ),
         ),
     );

@@ -303,4 +303,59 @@ void main() {
       reason: 'each sibling library is imported once',
     );
   });
+
+  test('a deprecated id does not key the object as an entity', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'LegacyProduct',
+          fields: [
+            GraphQLField(
+              name: 'id',
+              type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'ID')),
+              isDeprecated: true,
+            ),
+            GraphQLField(
+              name: 'title',
+              type: GraphQLNonNullType(
+                ofType: GraphQLScalarType(name: 'String'),
+              ),
+            ),
+          ],
+        ),
+        partName: 'legacy_product.zorphy.dart',
+      ),
+    );
+
+    // The deprecated id is omitted from the members, so it must not be the
+    // principalKey either: the object is a value DTO, not an entity keyed on
+    // a getter that is not emitted (the omitted-getter compile error).
+    expect(code, contains('@ZorphyValue()'));
+    expect(code, isNot(contains('@ZorphyEntity(principalKey: #id)')));
+    expect(code, isNot(contains('String get id;')));
+  });
+
+  test('a typeOverride on a composite replaces the generated spec type', () {
+    final emitter = GraphqlEntityEmitter(
+      typeMapper: TypeMapper(typeOverrides: {'Product': 'CustomProduct'}),
+    );
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Order',
+          fields: [
+            GraphQLField(
+              name: 'product',
+              type: GraphQLObjectType(name: 'Product', fields: []),
+            ),
+          ],
+        ),
+        partName: 'order.zorphy.dart',
+      ),
+    );
+
+    expect(code, contains('CustomProduct? get product;'));
+    expect(code, isNot(contains(r'$Product? get product;')));
+  });
 }

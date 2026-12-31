@@ -48,7 +48,7 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Install dependencies
-        run: dart pub get --no-example
+        run: dart pub get --enforce-lockfile --no-example
 
       - name: Dependency boundary (no flutter/get_it/hive_ce, zuraffa_core present)
         run: dart test test/release/dependency_boundary_test.dart
