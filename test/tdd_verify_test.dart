@@ -1485,6 +1485,169 @@ void main() {
         expect(file.testCommit, firstSha);
         expect(file.evidence, BranchEvidence.testFirst);
       });
+
+      test('the resolved order is the sorted test-file order, not index '
+          'insertion order', () {
+        // Neither covering test lands after base, so the chosen test is the
+        // first existing one in resolved order; a scrambled index would pick
+        // zzz instead of mmm.
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/mmm_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: foo and its covering tests');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order is [mirror (absent), test/mmm_test.dart,
+        // test/zzz_test.dart]; no covering test landed after base, so the
+        // pick is the first in that order — testFiles sorted order.
+        expect(file.test, 'test/mmm_test.dart');
+      });
+
+      test('a part with no mirror is covered by its owner suites in sorted '
+          'order', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(
+          repo,
+          'test/zzz_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/aaa_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: owner and its suites');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _commit(repo, 'feat: owner part');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+
+        // The part has no mirror; both suites reach it through the owner. No
+        // suite landed after base, so the pick is the first covering test in
+        // sorted order — aaa, not zzz — and not the missing mirror.
+        expect(file.test, 'test/aaa_owner_test.dart');
+      });
+
+      test('an umbrella barrel does not cover a part, but a single-export '
+          'facade does', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(repo, 'lib/src/other.dart', 'int other() => 1;\n');
+        _write(repo, 'lib/src/facade_owner.dart', 'int facadeOwner() => 1;\n');
+        _write(
+          repo,
+          'lib/umbrella.dart',
+          "export 'src/owner.dart';\n"
+              "export 'src/other.dart';\n",
+        );
+        _write(repo, 'lib/facade.dart', "export 'src/facade_owner.dart';\n");
+        final base = _commit(repo, 'chore: sources, umbrella and facade');
+        _write(
+          repo,
+          'test/umbrella_test.dart',
+          "import 'package:app/umbrella.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/facade_test.dart',
+          "import 'package:app/facade.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        _commit(repo, 'test: barrels');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _write(
+          repo,
+          'lib/src/facade_part.dart',
+          "part of 'facade_owner.dart';\n"
+              '\n'
+              'int facadePart() => 3;\n',
+        );
+        _commit(repo, 'feat: parts');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final part = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+        final facadePart = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/facade_part.dart',
+        );
+
+        // Two-export umbrella: its exports are not traversed, so its part has
+        // no covering test. Single-export facade: traversed, so its part is
+        // covered by the facade suite — the sibling distinction survives.
+        expect(part.evidence, BranchEvidence.noTest);
+        expect(facadePart.evidence, BranchEvidence.testFirst);
+        expect(facadePart.test, 'test/facade_test.dart');
+      });
+
+      test('the mirror is the first resolved candidate and wins the '
+          'untouched degenerate pick', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/src/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(
+          repo,
+          'chore: foo with its mirror and a second suite',
+        );
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order = [mirror, test/zzz_test.dart]; neither test landed
+        // after base, so the pick is the mirror — first in resolved order.
+        expect(file.test, 'test/src/foo_test.dart');
+      });
     });
 
     group('flutter test layouts', () {
@@ -1671,6 +1834,192 @@ void main() {
       );
     });
   });
+
+  group('issue 2148: commit-scoped waivers (#2148)', () {
+    late Directory repo;
+
+    setUp(() {
+      repo = Directory.systemTemp.createTempSync('zfa-2148-');
+      _git(repo, ['init', '-q', '-b', 'main']);
+      _git(repo, ['config', 'user.email', 'test@example.com']);
+      _git(repo, ['config', 'user.name', 'Test']);
+      _write(repo, 'README.md', '# fixture\n');
+    });
+
+    tearDown(() {
+      if (repo.existsSync()) repo.deleteSync(recursive: true);
+    });
+
+    /// commit0 is the audited base; lib/a.dart is TEST_AFTER in base..head
+    /// (source commit2 before test commit3). [outOfRange] is a commit that is
+    /// NOT in base..head, [inRange] one that is.
+    ({String base, String outOfRange, String inRange}) shaFixture() {
+      final outOfRange = _commit(repo, 'chore: before base');
+      _write(repo, 'BASE.txt', 'base\n');
+      final base = _commit(repo, 'chore: base');
+      _write(repo, 'lib/a.dart', 'int a() => 1;\n');
+      final inRange = _commit(repo, 'feat: a');
+      _write(repo, 'test/a_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin a');
+      return (base: base, outOfRange: outOfRange, inRange: inRange);
+    }
+
+    test('a waiver scoped to a commit inside base..head waives the row', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: scoped to the source commit '
+            'commit=${f.inRange}\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      expect(audit.passed, isTrue);
+      expect(audit.files.single.waived, isTrue);
+    });
+
+    test('a waiver scoped to a commit outside base..head does NOT waive the '
+        'row (the permanent-exemption defect)', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: stale scope from a merged commit '
+            'commit=${f.outOfRange}\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      // The scoped waiver must not apply outside its range, so the TEST_AFTER
+      // row blocks the branch. Unfixed code treated the row as an unscoped
+      // waiver and passed this fixture.
+      expect(audit.files.single.waived, isFalse);
+      expect(audit.passed, isFalse);
+      expect(audit.verdict, Verdict.fail);
+    });
+
+    test(
+      'a malformed commit= token is a misuse error, never a silent waiver',
+      () {
+        final f = shaFixture();
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          'lib/a.dart accepted commit=not-a-sha\n',
+        );
+        expect(
+          () => runBranchAudit(repoRoot: repo.path, base: f.base),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      },
+    );
+
+    test('an unscoped waiver still waives (backwards-compatible negative '
+        'control)', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: no commit scope\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      expect(audit.passed, isTrue);
+      expect(audit.files.single.waived, isTrue);
+    });
+  });
+
+  group('scripts/tdd_verify_ci.sh PR-body waiver gate (#2148)', () {
+    late Directory stubBin;
+    late String bodyFile;
+    late String script;
+
+    setUp(() {
+      script = p.join(Directory.current.path, 'scripts', 'tdd_verify_ci.sh');
+      stubBin = Directory.systemTemp.createTempSync('zfa-ci-stubs-');
+      bodyFile = p.join(stubBin.path, 'body.md');
+      _writeExe(stubBin, 'dart', r'''
+#!/usr/bin/env bash
+if [ "${STUB_DART_EXIT:-1}" = "0" ]; then
+  printf 'zfa tdd verify --branch: PASS (1/1 lib file(s) test-first, base origin/master, head deadbeef)\\n'
+  exit 0
+fi
+printf 'zfa tdd verify --branch: FAIL (0/1 lib file(s) test-first, base origin/master, head deadbeef)\\n'
+exit 1
+''');
+      _writeExe(stubBin, 'gh', r'''
+#!/usr/bin/env bash
+case "$*" in
+  *"pr view"*"--json body"*) cat "$STUB_BODY_FILE" ;;
+  *"pr list"*) echo 7 ;;
+  *) exit 0 ;;
+esac
+''');
+      _writeExe(stubBin, 'git', r'''
+#!/usr/bin/env bash
+case "$1" in
+  branch) echo "test-branch" ;;
+  fetch) exit 0 ;;
+  *) exit 0 ;;
+esac
+''');
+    });
+
+    tearDown(() {
+      if (stubBin.existsSync()) stubBin.deleteSync(recursive: true);
+    });
+
+    Future<int> runGate(String body, {int dartExit = 1}) async {
+      File(bodyFile).writeAsStringSync(body);
+      final env = <String, String>{
+        ...Platform.environment,
+        'PATH':
+            '${stubBin.path}:${Platform.environment['PATH'] ?? '/usr/bin:/bin'}',
+        'GITHUB_BASE_REF': 'master',
+        'STUB_BODY_FILE': bodyFile,
+        'STUB_DART_EXIT': '$dartExit',
+      }..remove('GITHUB_EVENT_PATH');
+      final r = await Process.run('bash', [script], environment: env);
+      return r.exitCode;
+    }
+
+    test(
+      'a real, non-fenced waiver line waives a red verdict (control)',
+      () async {
+        expect(await runGate('test-after waiver: real reason\n'), 0);
+      },
+    );
+
+    test(
+      'a blank-reason waiver line does not waive a red verdict (#2148)',
+      () async {
+        // Unfixed: the grep honoured the blank line and exited 0.
+        expect(await runGate('test-after waiver:\n'), isNot(0));
+      },
+    );
+
+    test('a waiver line inside a fenced block does not waive a red verdict '
+        '(#2148)', () async {
+      // Unfixed: the grep honoured the fenced line and exited 0.
+      expect(
+        await runGate('```\ntest-after waiver: faked reason\n```\n'),
+        isNot(0),
+      );
+    });
+
+    test(
+      'a real waiver line beside a fenced one still waives (edge)',
+      () async {
+        expect(
+          await runGate(
+            '```\ntest-after waiver: faked\n```\n'
+            'test-after waiver: real reason\n',
+          ),
+          0,
+        );
+      },
+    );
+
+    test('a green verdict passes without any waiver (control)', () async {
+      expect(await runGate('no waiver here\n', dartExit: 0), 0);
+    });
+  });
 }
 
 void _copyTree(Directory src, String dest) {
@@ -1832,3 +2181,8 @@ FakeZfaProcessManager _gitFakeOrdered({
     return const ZfaProcessResult(exitCode: 0);
   },
 );
+
+void _writeExe(Directory dir, String name, String content) {
+  final f = File(p.join(dir.path, name))..writeAsStringSync(content);
+  Process.runSync('chmod', ['+x', f.path]);
+}

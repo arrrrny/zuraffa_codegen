@@ -387,6 +387,29 @@ void main() {
       expect(err.toString().trim(), 'stale!');
     });
 
+    test(
+      'issue #2294: --json suppresses the staleness warning on stderr',
+      () async {
+        final err = StringBuffer();
+        final out = StringBuffer();
+        final runner = CliRunner(staleness: quietStaleness(warning: 'stale!'))
+          ..add(
+            CliCommand(
+              name: 'make',
+              usage: 'generate a feature',
+              acceptsPositionals: true,
+              configure: (parser) => parser.addFlag('json'),
+              execute: (results, context) async => ExitProtocol.success,
+            ),
+          );
+
+        final code = await runner.run(['make', '--json'], out: out, err: err);
+
+        expect(code, ExitProtocol.success);
+        expect(err.toString(), isEmpty); // --json: zero bytes on stderr
+      },
+    );
+
     test('a command may not be registered twice', () {
       final runner = CliRunner(staleness: quietStaleness())
         ..add(

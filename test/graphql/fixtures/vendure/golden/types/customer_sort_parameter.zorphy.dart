@@ -371,14 +371,14 @@ final class CustomerSortParameter
 
 abstract interface class CustomerSortParameterCopyWith {
   CustomerSortParameter call({
-    SortOrder? createdAt,
-    SortOrder? emailAddress,
-    SortOrder? firstName,
-    SortOrder? id,
-    SortOrder? lastName,
-    SortOrder? phoneNumber,
-    SortOrder? title,
-    SortOrder? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? emailAddress = _sentinel,
+    Object? firstName = _sentinel,
+    Object? id = _sentinel,
+    Object? lastName = _sentinel,
+    Object? phoneNumber = _sentinel,
+    Object? title = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 

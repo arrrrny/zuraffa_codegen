@@ -35,6 +35,34 @@ void main() {
       expect(source, contains('dispose'));
     });
 
+    // Issue #2102: both bridges must defer a setState that lands while the tree
+    // is building, like ZfaSignalBuilder and ControlledWidget do.
+    test('the connectivity banner defers setState out of the build phase (issue #2102)', () {
+      final source = emit('ZfaConnectivityBanner');
+      expect(source, contains('SchedulerPhase.persistentCallbacks'));
+      expect(source, contains('addPostFrameCallback'));
+      expect(source, contains('_rebuild();'));
+    });
+
+    test('the feature-flag builder assigns the value before deferring (issue #2102)', () {
+      final source = emit('ZfaFeatureFlagBuilder');
+      expect(source, contains('SchedulerPhase.persistentCallbacks'));
+      expect(source, contains('addPostFrameCallback'));
+      expect(source, contains('_rebuild();'));
+      // The value must be assigned BEFORE the deferred rebuild so the
+      // post-frame build renders the latest flag, not a stale one.
+      expect(
+        source.indexOf('_value = next;'),
+        greaterThanOrEqualTo(0),
+        reason: 'the bridge must keep the latest value in its field',
+      );
+      expect(
+        source.indexOf('_value = next;'),
+        lessThan(source.indexOf('_rebuild();')),
+        reason: '_value = next must precede the deferred _rebuild() call',
+      );
+    });
+
     /// Issue #1159: the banner's copy is the app's to localize; the English
     /// defaults are fallbacks, never the only option.
     test('the connectivity banner lets the app localize its copy', () {

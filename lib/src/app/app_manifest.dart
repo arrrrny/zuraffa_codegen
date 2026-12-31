@@ -340,12 +340,28 @@ final class AppManifest {
       }
     }
     final seenTasks = <String>{};
+    final tasksByField = <String, String>{};
     for (final task in tasks) {
       if (!seenTasks.add(task.name)) {
         throw FormatException(
           '$source: duplicate task name "${task.name}" in "app.tasks"',
         );
       }
+      final fieldName = task.resolvedFieldName;
+      if (!_isDartIdentifier(fieldName)) {
+        throw FormatException(
+          '$source: task "${task.name}" derives an empty or invalid field '
+          'name "$fieldName" from useCase "${task.useCase}"',
+        );
+      }
+      final firstTask = tasksByField[fieldName];
+      if (firstTask != null) {
+        throw FormatException(
+          '$source: duplicate derived field name "$fieldName" for tasks '
+          '"$firstTask" and "${task.name}" in "app.tasks"',
+        );
+      }
+      tasksByField[fieldName] = task.name;
     }
     final seenReactions = <String>{};
     for (final reaction in reactions) {

@@ -130,9 +130,25 @@ BranchAudit runBranchAudit({
   // audit (an unresolvable base, no git repository) throws above this line, so
   // it can never be waived.
   final waivers = _readTddWaivers(root);
+  // Full shas in base..HEAD: a commit-scoped waiver applies only while its
+  // commit is in this range, so an already-merged waiver cannot exempt a file
+  // in a later PR (#2148). Unscoped rows ignore the set (backwards compatible).
+  final rangeShas = <String>{
+    for (final line in _git(root, [
+      'rev-list',
+      '$resolvedBase..HEAD',
+    ], processes).split('\n'))
+      if (line.trim().isNotEmpty) line.trim(),
+  };
   for (var i = 0; i < files.length; i++) {
     if (!files[i].evidence.blocks) continue;
-    final waiver = _matchingWaiver(waivers, files[i].source);
+    final waiver = _matchingWaiver(
+      waivers,
+      files[i].source,
+      root: root,
+      processes: processes,
+      rangeShas: rangeShas,
+    );
     if (waiver != null) files[i] = files[i].withWaiver(waiver.reason);
   }
   return BranchAudit(base: resolvedBase, head: head, files: files);
