@@ -1206,9 +1206,16 @@ final class Listing {}
 /// emitter can produce the diagnostics / empty-reason shapes the runner must
 /// handle on a fully-reused step (zuraffa_codegen#547).
 MakePluginResolver _stubEntityResolver(GenerationPlan plan) =>
-    (step, {root, ports = const {}}) => step.plugin == 'entity'
-    ? _StubPlugin(plan: plan)
-    : pluginFromStep(step, root: root, ports: ports);
+    (step, {root, ports = const {}, fileSystem, coreVersion}) =>
+        step.plugin == 'entity'
+        ? _StubPlugin(plan: plan)
+        : pluginFromStep(
+            step,
+            root: root,
+            ports: ports,
+            fileSystem: fileSystem,
+            coreVersion: coreVersion,
+          );
 
 /// A plugin with a fixed plan.
 class _StubPlugin extends ZuraffaCodegenPlugin {
