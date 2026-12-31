@@ -76,7 +76,10 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
   /// emitted part is <=600 LOC and the reassembled single library is
   /// byte-identical to the pre-split facade.
   Map<String, String> _apiFiles(String coreVersion) {
-    const parent = 'lib/src/testing/zfa_e2e_driver.dart';
+    // #2423: apiPath is the single source of truth for the E2E API parent;
+    // reading it (not a duplicated literal) makes the constant live, so a
+    // mutation of it cannot pass silently.
+    const parent = ZuraffaFlutterTestingEmitter.apiPath;
     final imports = <Directive>[
       Directive.import('dart:async'),
       // The library names only zorphy surfaces (`@ZorphyValue`, and `Field`
