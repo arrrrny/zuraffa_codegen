@@ -20,3 +20,15 @@ lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #201
 # red-then-green (force-push forbidden), so the file is waived test-after.
 # The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
 lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8
+
+# #2484: commit 815a90df is a single `dart format` pass over 22 files that
+# current master leaves unformatted (the format gate is red on origin/master
+# without it). Three lib/ files with paired tests were flagged by tdd verify
+# as SAME_COMMIT/EXISTING_TEST, but the pass is semantics-preserving — the
+# whitespace-insensitive diffs contain only line-wraps, indentation and
+# trailing-comma changes dart format introduces, no logic or identifier change
+# (verified with `git diff -w`). Each is waived test-after with its paired
+# test green.
+lib/src/core/builder/code_builder_factory.dart accepted test-after: #2484 format-only in 815a90df (dart format, line-wrap/trailing-comma/indent only, semantics-preserving); paired test test/core/builder/factories/store_binding_write_emitters_test.dart green commit=815a90df
+lib/src/dda/compiler/build_pipeline.dart accepted test-after: #2484 format-only in 815a90df (dart format, line-wrap/trailing-comma/indent only, semantics-preserving); paired test test/dda/compiler/build_pipeline_test.dart untouched and green commit=815a90df
+lib/src/plugins/browser_rpc/browser_rpc_catalog_emitters.dart accepted test-after: #2484 format-only in 815a90df (dart format, line-wrap/trailing-comma/indent only, semantics-preserving); paired test test/plugins/browser_rpc/browser_rpc_client_emitters_test.dart green commit=815a90df
