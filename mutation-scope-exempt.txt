@@ -66,6 +66,8 @@ lib/src/make/make_runner.dart	widening backlog: 38 measured mutants, unswept unt
 lib/src/make/plugin_from_step_agents.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_dependencies.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_entities.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
+lib/src/make/plugin_from_step_names.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
+lib/src/make/plugin_from_step_phase_args.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_specs.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_ui_specs.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_wiring.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
