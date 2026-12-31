@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -10,6 +9,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_facto
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 import 'locked_zorphy_annotation.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Compiles-clean gate for [DiBootstrapFactory] (AGENTS.md rule 4, #106/#233).
 ///
@@ -48,14 +48,8 @@ Map<String, String> bootstrapSplit(
 );
 
 void main() {
-  final coreRoot = _packageRoot('zuraffa_core');
-  if (coreRoot == null) {
-    markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the compiles-clean gate needs the resolved runtime dependency',
-    );
-    return;
-  }
+  final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+  if (coreRoot == null) return;
 
   /// The hand-written types the emitted code names: the durable use case's
   /// input and output on the generated wire surface, the supervised intent,
@@ -2077,27 +2071,4 @@ String _packageVersion(Directory root) {
     File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
   ) as YamlMap;
   return doc['version'] as String;
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-/// The resolved package root for [name] from this package's package_config.
-Directory? _packageRoot(String name) {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == name) {
-      final uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
-      return dir.existsSync() ? dir : null;
-    }
-  }
-  return null;
 }
