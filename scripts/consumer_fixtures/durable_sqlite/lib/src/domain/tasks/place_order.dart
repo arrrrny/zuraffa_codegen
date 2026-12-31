@@ -1,7 +1,7 @@
 import 'package:zuraffa_core/zuraffa_core.dart';
 
-import '../domain/entities/order/order.dart';
-import '../domain/intents/place_order_intent.dart';
+import '../entities/order/order.dart';
+import '../intents/place_order_intent.dart';
 
 /// Places an order: a durable task taking a generated intent and producing the
 /// generated `Order` entity. The emitted use case must import the entity library
