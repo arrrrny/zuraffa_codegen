@@ -3,14 +3,10 @@
   mutation-scope-catalog.xml — the symbol-catalog mutation scope (issue #60).
 
   The `zfa catalog` JSON output / `zuraffa_catalog` surface is mutated operator
-  by operator (true<->false, ==<->!=) and every mutant must die. Run the gate
-  with
-
-      bash scripts/mutation_gate.sh --scope mutation-scope-catalog.xml \
-        --report <report.xunit.xml> --require-report --strict
-
-  — the repo's thin adapter around the fleet's one gate,
-  `zuraffa_mutation_gate`; `tool/mutation_gate.dart` is pairing-only now. The
+  by operator (true<->false, ==<->!=) and every mutant must die. The graded
+  report feeds: run the repo's thin adapter around the fleet's one gate,
+  `zuraffa_mutation_gate` (`tool/mutation_gate.dart` is pairing-only now),
+  pointed at this manifest with a report required and strict mode on. The
   test command covers the paired tests of every targeted file, so a surviving
   mutant means a behaviour no test asserts.
 -->
