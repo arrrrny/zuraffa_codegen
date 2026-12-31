@@ -244,10 +244,14 @@ if (discardedTornTail) await _rewrite();
   /// it instead of quietly losing the record.
   String _sqliteReplayBody() => r'''
 // _sqliteReplayBody — replay committed rows via _apply with replay ops only.
+// Issue #2098: every row read here is materialised into a record map and
+// counted in rowsMaterialisedOnOpen; once the maps are gone this replay no
+// longer materialises them and the counter stays 0.
 final skipped = <String>[];
 for (final row in _db.select(
   'SELECT id, wire FROM durable_tasks ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   try {
     _apply(
       'task',
@@ -262,6 +266,7 @@ for (final row in _db.select(
 for (final row in _db.select(
   'SELECT id, wire FROM durable_checkpoints ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   try {
     _apply(
       'cp',
@@ -276,6 +281,7 @@ for (final row in _db.select(
 for (final row in _db.select(
   'SELECT id, wire FROM durable_idempotency ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   try {
     _apply(
       'idem',
@@ -290,6 +296,7 @@ for (final row in _db.select(
 for (final row in _db.select(
   'SELECT id, wire FROM durable_journal ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   try {
     _apply(
       'wal',
@@ -304,6 +311,7 @@ for (final row in _db.select(
 for (final row in _db.select(
   'SELECT id, wire, delivered FROM durable_outbox ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   final id = row['id']! as String;
   try {
     _apply('out', 'upsert', id, _decodeWire(row['wire']! as String));
@@ -318,6 +326,7 @@ for (final row in _db.select(
 for (final row in _db.select(
   'SELECT id, wire FROM durable_cursor ORDER BY rowid',
 )) {
+  rowsMaterialisedOnOpen++;
   try {
     _apply(
       'cursor',

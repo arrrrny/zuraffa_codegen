@@ -157,6 +157,13 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
 
     _mutableField('_walMaxSequence', 'int', '0'),
     _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+    if (backend == DurableStorageBackend.sqlite)
+      // Issue #2098 instrumentation: counts the rows the sqlite open-time
+      // replay materialises into the record maps. It stays 0 once the maps
+      // are gone and the store reads through indexed SQL; the budget test
+      // asserts 0 after reopening a 100k-row store. JSONL keeps its maps and
+      // does not carry this field.
+      _mutableField('rowsMaterialisedOnOpen', 'int', '0'),
   ];
 
   Constructor _privateConstructor() => Constructor((c) => c..name = '_');
