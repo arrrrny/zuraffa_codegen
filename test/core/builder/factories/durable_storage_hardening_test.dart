@@ -18,8 +18,10 @@ import '../../../support/zuraffa_core_gate.dart';
 ///     PRAGMAs untouched (it must refuse before it reconfigures the host DB).
 ///  2. a non-integer `durable_meta.schema_version` is refused with
 ///     `storage.corrupt_record` (not a raw `FormatException`).
-///  3. `compactExpired` evicts a committed idempotency row whose
-///     `completedAtMillis` is null (on both backends).
+///  3. `compactExpired` KEEPS a committed idempotency row whose
+///     `completedAtMillis` is null and EVICTS a non-null one older than
+///     `beforeMillis` (jsonl parity per #2610; supersedes #2226 fix 3, which
+///     asserted the over-ejecting evict).
 ///  4. both facades implement `ZfaJournalStorageDurability` and answer
 ///     `fsync`/`close`.
 ///
@@ -244,33 +246,50 @@ Future<void> main() async {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario 3 — #2226 fix 3: compactExpired evicts a committed idempotency
-  // row with completedAtMillis == null, on both backends.
+  // Scenario 3 — #2610/jsonl parity (supersedes #2226 fix 3): compactExpired
+  // KEEPS a committed idempotency row with completedAtMillis == null and
+  // EVICTS a non-null-completedAt row older than beforeMillis, on both
+  // backends. The #2226 assertion (evict the null-completedAt row) was the
+  // over-ejection bug #2610 corrects: the JSONL facade keeps it
+  // (`completedAtMillis != null && < beforeMillis`), so the emitted SQLite
+  // facade must too.
   // -------------------------------------------------------------------------
   Future<void> compactSqlite() async {
     final file = File('${dir.path}/compact_sqlite');
     final storage = await SqliteDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final nullCompleted = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-sqlite',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
         status: ZfaIdempotencyStatus.committed,
         replayPolicy: ZfaReplayPolicy.safe,
-        // The leaked row: committed but with no completion timestamp.
+        // The row that must SURVIVE compaction: committed with no completion
+        // timestamp (jsonl parity per #2610 — the over-ejection bug).
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      final oldCompleted = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-sqlite',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: 1,
+      );
+      await storage.commit(nullCompleted);
+      await storage.commit(oldCompleted);
       final evicted = await storage.compactExpired(
         beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
       );
-      final loaded = await storage.load('req-null-sqlite');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'sqlite evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final nullLoaded = await storage.load('req-null-sqlite');
+      final oldLoaded = await storage.load('req-old-sqlite');
+      if (nullLoaded != null && oldLoaded == null && evicted == 1) {
+        _ok('3', 'sqlite kept the null-completedAtMillis row and evicted the '
+            'non-null old row ($evicted evicted, null=kept, old=evicted)');
       } else {
-        _bad('3', 'sqlite retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'sqlite compactExpired parity wrong '
+            '(null kept=${nullLoaded != null}, old evicted=${oldLoaded == null}, '
+            'evicted=$evicted; expected null kept, old evicted, 1 evicted)');
       }
     } finally {
       await storage.close();
@@ -281,26 +300,38 @@ Future<void> main() async {
     final file = File('${dir.path}/compact_jsonl');
     final storage = await JsonlDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final nullCompleted = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-jsonl',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
         status: ZfaIdempotencyStatus.committed,
         replayPolicy: ZfaReplayPolicy.safe,
-        // The leaked row: committed but with no completion timestamp.
+        // The row that must SURVIVE compaction: committed with no completion
+        // timestamp (jsonl parity per #2610 — the over-ejection bug).
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      final oldCompleted = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-jsonl',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: 1,
+      );
+      await storage.commit(nullCompleted);
+      await storage.commit(oldCompleted);
       final evicted = await storage.compactExpired(
         beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
       );
-      final loaded = await storage.load('req-null-jsonl');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'jsonl evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final nullLoaded = await storage.load('req-null-jsonl');
+      final oldLoaded = await storage.load('req-old-jsonl');
+      if (nullLoaded != null && oldLoaded == null && evicted == 1) {
+        _ok('3', 'jsonl kept the null-completedAtMillis row and evicted the '
+            'non-null old row ($evicted evicted, null=kept, old=evicted)');
       } else {
-        _bad('3', 'jsonl retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'jsonl compactExpired parity wrong '
+            '(null kept=${nullLoaded != null}, old evicted=${oldLoaded == null}, '
+            'evicted=$evicted; expected null kept, old evicted, 1 evicted)');
       }
     } finally {
       await storage.close();
