@@ -28,6 +28,7 @@ List<Method> _routerDelegateMovedMethods() => <Method>[
   withMatchMethod(),
   branchStateMethod(),
   lookupMethod(),
+  replayDeepLinksMethod(),
 ];
 
 /// The private extension carrying the six largest `ZfaRouterDelegate`

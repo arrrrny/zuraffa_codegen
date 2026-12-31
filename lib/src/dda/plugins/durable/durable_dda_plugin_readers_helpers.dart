@@ -141,11 +141,109 @@ bool _partialFailures(Object? value, String phase) {
   return value;
 }
 
-DecoratorSymbol? _symbol(Object? value) =>
-    value is DecoratorSymbol ? value : null;
+/// The single method a `compensate` / `compensatePending` argument names,
+/// or null when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a [DecoratorSymbol] is a
+/// declared compensation the generator cannot honour, so it throws rather
+/// than being dropped silently (which would emit the phase without its
+/// compensation).
+DecoratorSymbol? _symbol(Object? value) {
+  if (value == null) return null;
+  if (value is DecoratorSymbol) return value;
+  throw _notASymbol(value, 'compensate or compensatePending');
+}
 
-List<DecoratorSymbol> _symbols(Object? value) => <DecoratorSymbol>[
-  if (value is List)
-    for (final element in value)
-      if (element is DecoratorSymbol) element,
-];
+/// The child-map method symbols a `children` argument lists, or an empty
+/// list when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a list of [DecoratorSymbol]
+/// (a bare value, or a list holding a non-symbol element) would otherwise be
+/// filtered out silently and the phase treated as a non-fan-out.
+List<DecoratorSymbol> _symbols(Object? value) {
+  if (value == null) return const <DecoratorSymbol>[];
+  if (value is! List) throw _notASymbol(value, 'children');
+  final symbols = <DecoratorSymbol>[];
+  for (final element in value) {
+    if (element is DecoratorSymbol) {
+      symbols.add(element);
+    } else {
+      throw _notASymbol(element, 'children');
+    }
+  }
+  return symbols;
+}
+
+ZfaMisuseError _notASymbol(Object? value, String argument) => ZfaMisuseError(
+  'a durable phase declares $argument: $value, which is not a method '
+  'symbol (pass `#methodName`)',
+  fixHint:
+      'pass `#methodName` naming a method on the annotated class, or '
+      'drop the argument',
+);
+
+/// The public generic function named by `phaseWrapper:` on
+/// `@ZfaDurableTask`, or null when the task declares none.
+///
+/// Accepts a string literal or a bare identifier, refuses a private name
+/// (the generated library cannot call one) and any non-name value, so a
+/// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
+/// (issue #1760).
+String? _readPhaseWrapper(String task, Object? value) {
+  if (value == null) return null;
+  final String name;
+  if (value is String) {
+    name = value;
+  } else if (value is DecoratorIdentifier) {
+    name = value.name;
+  } else {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: $value, which is not a '
+      'function name',
+      fixHint:
+          'name a public generic function in the annotated library, e.g. '
+          "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+    );
+  }
+  if (name.startsWith('_')) {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: "$name", which is '
+      'library-private',
+      fixHint:
+          'the generated library cannot call a private name; use a public '
+          'top-level generic function',
+    );
+  }
+  if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: "$name", which is not a '
+      'valid public function name',
+      fixHint:
+          'name a public generic function in the annotated library, e.g. '
+          "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+    );
+  }
+  return name;
+}
+
+/// Collects the identifiers an expression names as values.
+///
+/// A property name, a method name and a named-argument label are not
+/// references: `runtime.idempotencyKey('x')` names only `runtime`.
+final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_isReference(node)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
+    PropertyAccess(:final propertyName) => !identical(propertyName, node),
+    MethodInvocation(:final methodName) => !identical(methodName, node),
+    Label() => false,
+    _ => true,
+  };
+}
