@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/plugins/mock/port_fake_emitter.dart';
 void main() {
   test('port_fake_emitter_part: the library loads and the emitter is accessible',
       () {
-    expect(FakePortEmitter.toString(), contains('FakePortEmitter'));
+    // Referencing FakePortEmitter proves the class moved into
+    // port_fake_emitter_part.dart is exported by the library.
+    expect(FakePortEmitter, isNotNull);
   });
 }

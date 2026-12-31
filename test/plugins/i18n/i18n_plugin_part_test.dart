@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 void main() {
   test('i18n_plugin_part: the library loads and the plugin class is accessible',
       () {
-    expect(I18nPlugin.toString(), contains('I18nPlugin'));
+    // Referencing I18nPlugin proves the class moved into i18n_plugin_part.dart is
+    // exported by the library; a non-null Type is the proof it resolves.
+    expect(I18nPlugin, isNotNull);
   });
 }

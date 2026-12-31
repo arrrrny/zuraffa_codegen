@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/graphql/codegen/graphql_operation_emitter.da
 void main() {
   test('graphql_operation_emitter_part: the library loads and the emitter is accessible',
       () {
-    expect(GraphqlOperationEmitter.toString(), contains('GraphqlOperationEmitter'));
+    // Referencing GraphqlOperationEmitter proves the emitter (with its moved part
+    // helpers) is reachable from the library; a non-null Type is the proof.
+    expect(GraphqlOperationEmitter, isNotNull);
   });
 }

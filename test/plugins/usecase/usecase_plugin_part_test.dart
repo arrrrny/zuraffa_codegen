@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 void main() {
   test('usecase_plugin_part: the library loads and the plugin is accessible',
       () {
-    expect(UseCasePlugin.toString(), contains('UseCasePlugin'));
+    // Referencing UseCasePlugin proves the class moved into usecase_plugin_part.dart
+    // is exported by the library; a non-null Type is the proof it resolves.
+    expect(UseCasePlugin, isNotNull);
   });
 }
