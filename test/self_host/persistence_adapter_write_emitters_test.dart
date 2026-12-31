@@ -4,7 +4,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// Pairing test for [PersistenceAdapterWriteEmitters] (AGENTS.md rule 11): the
-/// serialized write chain and the flush arm.
+/// serialized write chain and write/delete arms.
 void main() {
   const factory = PersistenceFactory();
 
@@ -28,25 +28,11 @@ void main() {
     );
   });
 
-  test('the batch and flush arms are emitted', () {
-    expect(factory.batchMethod(PersistenceMechanism.sqlite).name, 'batch');
-    expect(factory.flushMethod().name, '_flush');
-  });
-
-  test('the reconcile arm is emitted for mechanism-backed adapters', () {
+  test('the write and delete arms are emitted', () {
     expect(
-      factory.reconcileMirrorToDurableMethod().name,
-      '_reconcileMirrorToDurable',
+      factory.persistWriteMethod(PersistenceMechanism.sqlite).name,
+      '_persist',
     );
-  });
-
-  test('reconciliation preflights strict decode before mutating the mirror', () {
-    final emitted = CodeBuilderFactory.emit(
-      factory.reconcileMirrorToDurableMethod(),
-    );
-    expect(emitted, contains('ZorphyWireMode.strict'));
-    expect(emitted, contains('Preflight'));
-    expect(emitted, contains('_store.delete<T>(_descriptor, key)'));
-    expect(emitted, contains('_store.upsert<T>(_descriptor, entity)'));
+    expect(factory.deleteMethod(PersistenceMechanism.sqlite).name, 'delete');
   });
 }

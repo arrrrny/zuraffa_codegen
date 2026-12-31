@@ -91,7 +91,7 @@ switch (kind) {
     if (previousEntry != null) {
       _dropOutboxKey(previousEntry);
     }
-    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    final appliedEntry = zfaDecodeOutboxEntry(wire).getOrThrow();
     _outbox[id] = appliedEntry;
     _delivered.remove(id);
     _indexOutboxEntry(appliedEntry);
@@ -126,7 +126,7 @@ switch (kind) {
       }
       return;
     }
-    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    final appliedEntry = zfaDecodeOutboxEntry(wire).getOrThrow();
     _outbox[id] = appliedEntry;
     _delivered.remove(id);
     _indexOutboxEntry(appliedEntry);

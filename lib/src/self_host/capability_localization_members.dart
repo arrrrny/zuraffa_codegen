@@ -84,7 +84,6 @@ extension CapabilityLocalizationMembers on ClassBuilder {
               ');',
           returnType: 'List<String>',
           getter: true,
-          override: false,
         ),
         capabilityMethod(
           'overlayUpdates',
@@ -104,7 +103,6 @@ extension CapabilityLocalizationMembers on ClassBuilder {
           r'return _messages[key];',
           returnType: 'String?',
           params: [(name: 'key', type: 'String')],
-          override: false,
         ),
         capabilityMethod(
           'plural',
@@ -120,7 +118,6 @@ return _interpolate(
           returnType: 'String',
           params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
-          override: false,
         ),
         capabilityMethod(
           'applyOverlay',
@@ -131,15 +128,14 @@ if (!_overlayUpdates.isClosed) {
           returnType: 'Future<void>',
           params: [(name: 'messages', type: 'Map<String, String>')],
           modifier: MethodModifier.async,
-          override: false,
         ),
         capabilityMethod(
           '_interpolate',
-          r'''var result = template;
-for (final entry in (params ?? const <String, Object?>{}).entries) {
-  result = result.replaceAll('{${entry.key}}', '${entry.value}');
-}
-return result;''',
+          r'''final resolved = params ?? const <String, Object?>{};
+return template.replaceAllMapped(
+  RegExp(r'\{([^}]+)\}'),
+  (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
+);''',
           returnType: 'String',
           params: [
             (name: 'template', type: 'String'),
@@ -149,8 +145,7 @@ return result;''',
         ),
         capabilityMethod(
           '_pluralCategory',
-          r'''if (count == 1) return 'one';
-return 'other';''',
+          r'''return I18nService.pluralCategoryFor(activeLocale, count);''',
           returnType: 'String',
           params: [(name: 'count', type: 'num')],
           override: false,

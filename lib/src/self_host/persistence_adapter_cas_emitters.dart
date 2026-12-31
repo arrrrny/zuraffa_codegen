@@ -61,20 +61,55 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
   /// The `compareAndSet` body of the in-memory adapter: one synchronous
   /// section, and a pre-image restore that cannot race because nothing can
   /// interleave with it.
-  static const String _inMemoryCasBody =
+  static String get _inMemoryCasBody =>
+      _casPrecondition(0) + _casWriteInMemory(0);
+
+  /// The `compareAndSet` body of a mechanism-backed adapter: the whole
+  /// read-check-write runs as one chained mutation, and the durable write is
+  /// ordered before the publish so a refused write has nothing to restore.
+  static String get _persistentCasBody =>
+      _casPersistentOpen +
+      _casPrecondition(4) +
+      _casWritePersistent(4) +
+      _casPersistentClose;
+
+  /// Indents every line of [text] by [n] spaces. The two mechanisms run the
+  /// same emitted sections, one nesting level deeper inside the mutation
+  /// chain, so each section is written once and offset per mechanism.
+  static String _indent(String text, int n) {
+    if (n == 0) return text;
+    final pad = ' ' * n;
+    return text
+        .split('\n')
+        .map((line) => line.isEmpty ? line : '$pad$line')
+        .join('\n');
+  }
+
+  /// The emitted `compareAndSet` failure return for [code] at indent 0: the
+  /// wrapped `compareAndSet failed: …` message and the typed reason code.
+  /// Both mechanisms run this same block for their refused write; the caller
+  /// offsets it into place with [_indent].
+  static String _casFailureBase(String code) =>
+      'return Result<T?, AppFailure>.err(\n'
+      '  AppFailure.storage(\n'
+      "    message: 'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "    code: '$code',\n"
+      '  ),\n'
+      ');';
+
+  /// The shared CAS precondition both mechanisms run, at indent 0: the key
+  /// digest, the read, the predicate/build and the principal-key refusal,
+  /// with the unsupported and invalid failures. The in-memory and
+  /// mechanism-backed adapters run this identical section — only the wrapper
+  /// around it and the write that follows differ.
+  static String _casPreconditionBase() =>
       'final T? current;\n'
       'final String keyDigest;\n'
       'try {\n'
       '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
       '  current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
       '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.unsupported',\n"
-      '    ),\n'
-      '  );\n'
+      "${_indent(_casFailureBase('store.cas.unsupported'), 2)}\n"
       '}\n'
       'final T replacement;\n'
       'try {\n'
@@ -89,21 +124,26 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
       '      )) {\n'
       '    return Result<T?, AppFailure>.err(\n'
       '      AppFailure.storage(\n'
-      '        message: '
-      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
+      "        message: 'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
       "        code: 'store.cas.key',\n"
       '      ),\n'
       '    );\n'
       '  }\n'
       '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.invalid',\n"
-      '    ),\n'
-      '  );\n'
-      '}\n'
+      "${_indent(_casFailureBase('store.cas.invalid'), 2)}\n"
+      '}\n';
+
+  /// The shared precondition at [indent].
+  static String _casPrecondition(int indent) =>
+      _indent(_casPreconditionBase(), indent);
+
+  /// The in-memory write section at [indent]: the in-memory upsert and the
+  /// pre-image restore a refused write cannot race.
+  static String _casWriteInMemory(int indent) =>
+      _indent(_casWriteInMemoryBase(), indent);
+
+  /// The in-memory write body at indent 0.
+  static String _casWriteInMemoryBase() =>
       'try {\n'
       '  _store.upsert<T>(_descriptor, replacement);\n'
       '  _notify();\n'
@@ -116,88 +156,39 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
       '  } else {\n'
       '    _store.upsert<T>(_descriptor, current);\n'
       '  }\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.failed',\n"
-      '    ),\n'
-      '  );\n'
+      "${_indent(_casFailureBase('store.cas.failed'), 2)}\n"
       '}';
 
-  /// The `compareAndSet` body of a mechanism-backed adapter: the whole
-  /// read-check-write runs as one chained mutation, and the durable write is
-  /// ordered before the publish so a refused write has nothing to restore.
-  static const String _persistentCasBody =
+  /// The mechanism-backed write section at [indent]: the durable write before
+  /// the publish, with nothing to restore.
+  static String _casWritePersistent(int indent) =>
+      _indent(_casWritePersistentBase(), indent);
+
+  /// The mechanism-backed write body at indent 0.
+  static String _casWritePersistentBase() =>
       'try {\n'
-      '  return await _serialized(key, () async {\n'
-      '    final T? current;\n'
-      '    final String keyDigest;\n'
-      '    try {\n'
-      '      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-      '      current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.unsupported',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    final T replacement;\n'
-      '    try {\n'
-      '      if (!predicate(current)) {\n'
-      '        return Result<T?, AppFailure>.ok(null);\n'
-      '      }\n'
-      '      replacement = next(current);\n'
-      '      if (keyDigest !=\n'
-      '          zfaPrincipalKeyDigest(\n'
-      '            _descriptor,\n'
-      '            _descriptor.zfaPrincipalKeyOf(replacement),\n'
-      '          )) {\n'
-      '        return Result<T?, AppFailure>.err(\n'
-      '          AppFailure.storage(\n'
-      '            message: '
-      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
-      "            code: 'store.cas.key',\n"
-      '          ),\n'
-      '        );\n'
-      '      }\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.invalid',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    try {\n'
-      '      // Durable first: a refused write leaves the mirror untouched,\n'
-      '      // so there is no pre-image to restore over a newer value.\n'
-      '      await _persist(replacement);\n'
-      '    } on Object catch (error, stackTrace) {\n'
-      '      return Result<T?, AppFailure>.err(\n'
-      '        AppFailure.storage(\n'
-      '          message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "          code: 'store.cas.failed',\n"
-      '        ),\n'
-      '      );\n'
-      '    }\n'
-      '    _store.upsert<T>(_descriptor, replacement);\n'
-      '    _notify();\n'
-      '    return Result<T?, AppFailure>.ok(replacement);\n'
+      '  // Durable first: a refused write leaves the mirror untouched,\n'
+      '  // so there is no pre-image to restore over a newer value.\n'
+      '  await _persist(replacement);\n'
+      '} on Object catch (error, stackTrace) {\n'
+      "${_indent(_casFailureBase('store.cas.failed'), 2)}\n"
+      '}\n'
+      '_store.upsert<T>(_descriptor, replacement);\n'
+      '_notify();\n'
+      'return Result<T?, AppFailure>.ok(replacement);\n';
+
+  /// The mechanism-backed wrapper opening: the whole body runs as one chained
+  /// mutation so no other mutation of the key can interleave.
+  static const String _casPersistentOpen =
+      'try {\n'
+      '  return await _serialized(key, () async {\n';
+
+  /// The mechanism-backed wrapper closing: the mutation chain closes, and a
+  /// throw out of it answers the typed failure.
+  static String get _casPersistentClose =>
       '  });\n'
       '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T?, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: '
-      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-      "      code: 'store.cas.failed',\n"
-      '    ),\n'
-      '  );\n'
+      "${_indent(_casFailureBase('store.cas.failed'), 2)}\n"
       '}';
 
   /// The reconciliation a mechanism-backed `patch` runs when the store did
@@ -232,7 +223,10 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
         'try {\n'
         '  await _rows.erase(\n'
         '    _descriptor.typeName,\n'
-        '    _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    zfaPrincipalKeyDigest(\n'
+        '      _descriptor,\n'
+        '      _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    ),\n'
         '  );\n'
         '  final T? mirror = _store.read<T>(_descriptor, key);\n'
         '  if (mirror != null) await _persist(mirror);\n'

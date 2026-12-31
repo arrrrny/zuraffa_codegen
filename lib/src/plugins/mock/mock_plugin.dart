@@ -2,9 +2,12 @@
 ///
 /// For every [EntityDescriptor] it plans a
 /// `data/datasources/mock_<entity>_data_source.dart` whose
-/// `Mock<Entity>DataSource` delegates CRUD, typed [ZfaQuery] filtering and
-/// reactive watches to `ZfaStore.backend<Entity>()` seeded from
-/// `<Entity>MockData` — there is no standalone entity map and no `mockito`.
+/// `Mock<Entity>DataSource` holds an `InMemoryZfaStore<Entity>` over the
+/// consumer's `ZfaStore` (constructed from `<Entity>.descriptor`) and
+/// delegates `seed`/`read`/`upsert`/`query({ZorphyFilter<Entity>? where})` /
+/// `watch({ZorphyFilter<Entity>? where})` to it, seeded from the generated
+/// `<Entity>MockData.single` — no standalone entity map, no `mockito`,
+/// no backend seam.
 ///
 /// For every configured capability it plans a
 /// `data/providers/mock_<capability>_provider.dart` whose
@@ -118,96 +121,117 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
   }
 
   Library _mockDataSource(EntityDescriptor entity) {
-    final backendType = TypeReference(
-      (b) => b
-        ..symbol = 'ZfaBackend'
-        ..types.add(refer(entity.name)),
-    );
-
-    final queryMethod = method(
-      name: 'query',
-      returns: refer('List<ZfaDocument<${entity.name}>>'),
-      parameters: [
-        Parameter(
-          (b) => b
-            ..name = 'query'
-            ..type = TypeReference(
-              (b) => b
-                ..symbol = 'ZfaQuery'
-                ..types.add(refer(entity.name)),
+    // The data source holds the real in-memory adapter over the consumer's
+    // ZfaStore and seeds it from the generated `<Entity>MockData.single`
+    // tear-off. Every operation delegates to the adapter's failure-carrying
+    // surface (read/upsert/query/watch) — no standalone entity map, no
+    // backend seam, no mockito, and no nonexistent `ZfaBackend`/`get`.
+    final dataSource = finalClass(
+      name: entity.mockDataSourceName,
+      fields: [
+        finalField(
+          name: '_dataSource',
+          type: _generic('InMemoryZfaStore', [refer(entity.name)]),
+        ),
+      ],
+      constructors: [
+        Constructor((c) {
+          c.requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'store'
+                ..type = core('ZfaStore'),
             ),
-        ),
+          );
+          c.initializers.add(
+            Code(
+              '_dataSource = InMemoryZfaStore<${entity.name}>('
+              'store: store, descriptor: ${entity.name}.descriptor)',
+            ),
+          );
+        }),
       ],
-      body: 'return _backend.query(query);',
-    );
-
-    final upsertMethod = method(
-      name: 'upsert',
-      returns: refer('ZfaDocument<${entity.name}>'),
-      parameters: [
-        Parameter(
-          (b) => b
-            ..name = 'value'
-            ..type = refer(entity.name),
+      methods: [
+        method(
+          name: 'seed',
+          returns: _generic('Future', [
+            _generic('Result', [
+              _generic('List', [refer(entity.name)]),
+              core('AppFailure'),
+            ]),
+          ]),
+          body: 'return _dataSource.seedMocks(${entity.mockDataName}.single);',
         ),
-      ],
-      body: 'return _backend.upsert(value);',
-    );
-
-    final watchMethod = method(
-      name: 'watch',
-      returns: refer('Stream<ZfaDocument<${entity.name}>>'),
-      parameters: [
-        Parameter(
-          (b) => b
-            ..name = 'key'
-            ..type = refer('Object'),
+        method(
+          name: 'read',
+          returns: _generic('Future', [
+            _generic('Result', [_nullable(entity.name), core('AppFailure')]),
+          ]),
+          parameters: [
+            Parameter(
+              (b) => b
+                ..name = 'key'
+                ..type = refer('Object'),
+            ),
+          ],
+          body: 'return _dataSource.read(key);',
         ),
+        method(
+          name: 'upsert',
+          returns: _generic('Future', [
+            _generic('Result', [refer(entity.name), core('AppFailure')]),
+          ]),
+          parameters: [
+            Parameter(
+              (b) => b
+                ..name = 'value'
+                ..type = refer(entity.name),
+            ),
+          ],
+          body: 'return _dataSource.upsert(value);',
+        ),
+        Method((b) {
+          b.name = 'query';
+          b.returns = _generic('ZfaQuery', [refer(entity.name)]);
+          b.optionalParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'where'
+                ..type = _nullableGeneric('ZorphyFilter', [refer(entity.name)])
+                ..named = true,
+            ),
+          );
+          b.body = Code('return _dataSource.query(where: where);');
+        }),
+        Method((b) {
+          b.name = 'watch';
+          b.returns = _generic('Stream', [
+            _generic('List', [refer(entity.name)]),
+          ]);
+          b.optionalParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'where'
+                ..type = _nullableGeneric('ZorphyFilter', [refer(entity.name)])
+                ..named = true,
+            ),
+          );
+          b.body = Code('return _dataSource.watch(where: where);');
+        }),
       ],
-      body:
-          'return _store.watch<${entity.name}>(key, () {}).map((_) => '
-          '_store.get<${entity.name}>(key)!);',
-    );
-
-    final seedMethod = method(
-      name: 'seed',
-      returns: refer('void'),
-      body: '_backend.seed(${entity.mockDataName}.list(count: 10));',
     );
 
     return Library((b) {
+      b.directives.add(Directive.import('dart:async'));
       b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
+        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
       );
-      b.body.add(
-        finalClass(
-          name: entity.mockDataSourceName,
-          fields: [
-            finalField(name: '_store', type: core('ZfaStore')),
-            Field((f) {
-              f.name = '_backend';
-              f.late = true;
-              f.modifier = FieldModifier.final$;
-              f.type = backendType;
-            }),
-          ],
-          methods: [seedMethod, queryMethod, upsertMethod, watchMethod],
-          constructors: [
-            Constructor((c) {
-              c.requiredParameters.add(
-                Parameter(
-                  (p) => p
-                    ..name = '_store'
-                    ..toThis = true,
-                ),
-              );
-              c.initializers.add(
-                Code('_backend = _store.backend<${entity.name}>()'),
-              );
-            }),
-          ],
+      b.directives.add(
+        Directive.import(
+          '../../domain/entities/${entity.snakeName}/${entity.snakeName}.dart',
         ),
       );
+      b.body.add(dataSource);
     });
   }
 
@@ -301,6 +325,15 @@ return switch (policy) {
       // testing surface (`MockScenarioPolicy`, `VirtualClock`) directly.
       b.directives.add(Directive.import(SpecUrls.zuraffa));
       b.directives.add(Directive.import(SpecUrls.zuraffaCoreTesting));
+      // The app's `<Capability>Service` contract the provider implements —
+      // without this import the `implements` names an unresolvable type
+      // (zuraffa_codegen#2206). Emitted from the provider's directory, the
+      // service lives at `../../domain/services/<snake>_service.dart`.
+      b.directives.add(
+        Directive.import(
+          '../../domain/services/${snakeCase(capability)}_service.dart',
+        ),
+      );
       b.body.add(
         finalClass(
           name: 'Mock${capability}Provider',
@@ -343,3 +376,28 @@ return switch (policy) {
     });
   }
 }
+
+/// `Symbol<A, B>` as a structured type reference — the emitter's generic
+/// seam (mirrors `MockScriptEmitter._generic`).
+TypeReference _generic(String symbol, List<Reference> types) => TypeReference(
+  (b) => b
+    ..symbol = symbol
+    ..types.addAll(types),
+);
+
+/// `Symbol?` as a structured nullable type reference.
+TypeReference _nullable(String symbol) => TypeReference(
+  (b) => b
+    ..symbol = symbol
+    ..isNullable = true,
+);
+
+/// `List<Symbol>?` as a structured nullable generic type reference — the
+/// optional `where` filter the adapter's query/watch take.
+TypeReference _nullableGeneric(String symbol, List<Reference> types) =>
+    TypeReference(
+      (b) => b
+        ..symbol = symbol
+        ..types.addAll(types)
+        ..isNullable = true,
+    );

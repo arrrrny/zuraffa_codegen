@@ -392,4 +392,241 @@ void main() {
       expect(CiHealth.findRepositoryRoot(package.path), root.path);
     });
   });
+
+  group('structural YAML parsing (issue #2183)', () {
+    /// A wired ci.yml whose only mention of the zuraffa_ci caller is a
+    /// comment — the comment must not satisfy the wiring.
+    String commentedCiCaller() =>
+        'name: CI\n'
+        'on:\n'
+        '  pull_request:\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  ci:\n'
+        '    runs-on: ubuntu-latest\n'
+        '    # previously: uses: arrrrny/zuraffa_ci/.github/workflows/'
+        'reusable-dart.yml${pinnedRef()}\n'
+        '    steps:\n'
+        '      - uses: actions/checkout@${'b' * 40}\n';
+
+    test('a commented-out zuraffa_ci caller does not satisfy the wiring', () {
+      writeWiring();
+      write('.github/workflows/ci.yml', commentedCiCaller());
+
+      expect(
+        findings().join('\n'),
+        contains('does not call a zuraffa_ci reusable workflow'),
+      );
+      // The finding keeps its path: message order (the constructor is not
+      // swappable) — an exact ordered assertion, not a loose contains.
+      expect(
+        findings().join('\n'),
+        contains(
+          '.github/workflows/ci.yml: does not call a zuraffa_ci '
+          'reusable workflow',
+        ),
+      );
+    });
+
+    test('a quoted pinned step action is not reported unpinned', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'on:\n'
+            '  pull_request:\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  test:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    steps:\n'
+            '      - uses: "actions/checkout@${'b' * 40}"\n'
+            '        with:\n'
+            '          ref: main\n',
+      );
+
+      expect(findings(), isEmpty);
+    });
+
+    test('a uses line inside a run block scalar is not an action ref', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  lint:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    steps:\n'
+            '      - run: |\n'
+            '          uses: actions/checkout@v4\n'
+            '      - uses: actions/checkout@${'b' * 40}\n',
+      );
+
+      expect(findings(), isEmpty);
+    });
+
+    test('a quoted diff mode counts as a wired mutation caller', () {
+      writeWiring();
+      write(
+        '.github/workflows/mutation.yml',
+        'name: mutation\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  mutation:\n'
+            '    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml${pinnedRef()}\n'
+            '    with:\n'
+            "      mode: 'diff'\n",
+      );
+
+      expect(findings(), isEmpty);
+    });
+
+    test('a commented-out mutation caller is not wired', () {
+      writeWiring();
+      write(
+        '.github/workflows/mutation.yml',
+        'name: mutation\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  mutation:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    # uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml${pinnedRef()}\n'
+            '    with:\n'
+            '      mode: diff\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        contains('does not call the reusable mutation gate'),
+      );
+    });
+
+    test('an unpinned step action is reported', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  test:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    steps:\n'
+            '      - uses: actions/checkout@v4\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        contains('unpinned action "actions/checkout@v4"'),
+      );
+    });
+
+    test(
+      'a local composite action or docker image is not a repository ref',
+      () {
+        writeWiring();
+        write(
+          '.github/workflows/ci.yml',
+          'name: CI\n'
+              'permissions:\n'
+              '  contents: read\n'
+              'jobs:\n'
+              '  ci:\n'
+              '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+              '${pinnedRef()}\n'
+              '  test:\n'
+              '    runs-on: ubuntu-latest\n'
+              '    steps:\n'
+              '      - uses: ./.github/actions/local\n'
+              '      - uses: docker://alpine:3.19\n',
+        );
+
+        expect(findings(), isEmpty);
+      },
+    );
+
+    test('a job-level write-all is not least privilege', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  deploy:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    permissions: write-all\n'
+            '    steps:\n'
+            '      - run: echo hi\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        contains('`permissions: write-all` is not least privilege'),
+      );
+    });
+
+    test('the text fallback skips local actions and docker images', () {
+      writeWiring();
+      // Invalid YAML (unclosed flow mapping) so the text checks run; the
+      // local action line must not be reported unpinned by them (#2183).
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci: [\n'
+            '    uses: ./.github/actions/local\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        isNot(contains('unpinned action "./.github/actions/local"')),
+      );
+    });
+
+    test(
+      'a file that is not a YAML mapping still reports text-visible pins',
+      () {
+        writeWiring();
+        // Unclosed flow mapping: invalid YAML, so only the text checks can see
+        // the pin. The caller check still fails closed on it.
+        write(
+          '.github/workflows/ci.yml',
+          'name: CI\n'
+              'permissions:\n'
+              '  contents: read\n'
+              'jobs:\n'
+              '  ci: [\n'
+              '    uses: actions/checkout@v4\n',
+        );
+
+        expect(
+          findings().join('\n'),
+          contains('unpinned action "actions/checkout@v4"'),
+        );
+      },
+    );
+  });
 }

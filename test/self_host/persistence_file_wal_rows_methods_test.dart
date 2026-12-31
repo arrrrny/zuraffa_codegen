@@ -939,5 +939,4 @@ Future<void> main() async {
       expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
     });
   });
->>>>>>> origin/master
 }

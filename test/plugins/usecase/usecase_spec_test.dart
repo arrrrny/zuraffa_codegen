@@ -372,4 +372,49 @@ void main() {
       expect(spec.problems.single, contains('has testRoot'));
     });
   });
+
+  group('UseCaseSpec.problems validation hardening (issue 2211)', () {
+    test('an empty name is a problem, not a raw RangeError', () {
+      final spec = const UseCaseSpec(
+        name: '',
+        outputType: 'Listing',
+        intentType: 'FetchListingIntent',
+        kind: UseCaseKind.use,
+        dependencies: ['ListingRepository'],
+      );
+      expect(() => spec.problems, returnsNormally);
+      expect(spec.problems.join('\n'), contains('name'));
+    });
+
+    test('an empty dependency entry is a problem, not a raw RangeError', () {
+      final spec = const UseCaseSpec(
+        name: 'FetchListing',
+        outputType: 'Listing',
+        intentType: 'FetchListingIntent',
+        kind: UseCaseKind.use,
+        dependencies: [''],
+      );
+      expect(() => spec.problems, returnsNormally);
+      expect(spec.problems.join('\n'), contains('dependenc'));
+    });
+
+    test('a *DataSource or *Provider dependency is rejected (ZFA005)', () {
+      final dataSource = const UseCaseSpec(
+        name: 'FetchListing',
+        outputType: 'Listing',
+        intentType: 'FetchListingIntent',
+        kind: UseCaseKind.use,
+        dependencies: ['ListingDataSource'],
+      );
+      final provider = const UseCaseSpec(
+        name: 'FetchListing',
+        outputType: 'Listing',
+        intentType: 'FetchListingIntent',
+        kind: UseCaseKind.use,
+        dependencies: ['ListingProvider'],
+      );
+      expect(dataSource.problems.join('\n'), contains('DataSource'));
+      expect(provider.problems.join('\n'), contains('Provider'));
+    });
+  });
 }
