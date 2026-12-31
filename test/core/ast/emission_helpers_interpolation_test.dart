@@ -34,7 +34,7 @@ void main() {
       final s = EmissionPatterns.interpolatedStringSource("'", [
         'compareAndSet under "',
         refer('key'),
-        ' built a ',
+        '" built a ',
         refer('_descriptor').property('typeName'),
         ' keyed elsewhere',
       ]);
