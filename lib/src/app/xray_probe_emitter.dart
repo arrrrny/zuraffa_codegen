@@ -189,9 +189,14 @@ extension XrayProbeEmitter on XraySeamFactory {
         '    );\n'
         '  }\n'
         "  final raw = request['arguments'];\n"
-        '  final wire = raw is Map<String, Object?>\n'
-        '      ? raw\n'
-        '      : const <String, Object?>{};\n'
+        '  if (raw != null && raw is! Map<String, Object?>) {\n'
+        '    return <String, Object?>{\n'
+        "      'intent': name,\n"
+        "      'accepted': false,\n"
+        "      'rejection': 'arguments must be a JSON object',\n"
+        '    };\n'
+        '  }\n'
+        '  final wire = raw is Map<String, Object?> ? raw : const <String, Object?>{};\n'
         '  final ZorphyIntentBase intent;\n'
         '  try {\n'
         '    intent = binding.decode(wire);\n'
@@ -212,9 +217,16 @@ extension XrayProbeEmitter on XraySeamFactory {
         '  if (outcome is Future<Object?>) {\n'
         '    unawaited(\n'
         '      outcome.then<void>(\n'
-        '        (_) {},\n'
+        '        (result) {\n'
+        '          if (result is Result<Object?, AppFailure> && result.isErr) {\n'
+        '            final failure = result.errorOrNull;\n'
+        '            if (failure != null) {\n'
+        "              state.lastDispatchFailure = '\${failure.code}: \${failure.message}';\n"
+        '            }\n'
+        '          }\n'
+        '        },\n'
         '        onError: (Object error, StackTrace stack) {\n'
-        '          state.lastDispatchFailure = \'\$error\';\n'
+        "          state.lastDispatchFailure = '\$error';\n"
         '        },\n'
         '      ),\n'
         '    );\n'
@@ -222,6 +234,22 @@ extension XrayProbeEmitter on XraySeamFactory {
         "      'intent': name,\n"
         "      'accepted': true,\n"
         "      'pending': true,\n"
+        '    };\n'
+        '  }\n'
+        '  if (outcome is Result<Object?, AppFailure>) {\n'
+        '    final failure = outcome.errorOrNull;\n'
+        '    if (failure != null) {\n'
+        '      return <String, Object?>{\n'
+        "        'intent': name,\n"
+        "        'accepted': false,\n"
+        "        'failure': failure.toWire(),\n"
+        '      };\n'
+        '    }\n'
+        '    final value = outcome.valueOrNull;\n'
+        '    return <String, Object?>{\n'
+        "      'intent': name,\n"
+        "      'accepted': true,\n"
+        "      'data': value,\n"
         '    };\n'
         '  }\n'
         '  return <String, Object?>{\n'

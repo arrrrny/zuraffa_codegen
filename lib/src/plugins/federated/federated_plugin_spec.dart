@@ -89,6 +89,9 @@ final class FederatedPluginSpec {
   /// The platforms to emit an implementation package for.
   final List<FederatedPlatform> platforms;
 
+  /// [platforms] with duplicates removed, first-seen order preserved.
+  List<FederatedPlatform> get dedupedPlatforms => platforms.toSet().toList();
+
   /// Whether the plugin is a Flutter plugin (endorsed platform packages) or a
   /// pure-Dart one (runtime platform selection).
   final bool flutter;
@@ -135,7 +138,7 @@ final class FederatedPluginSpec {
   List<String> get memberDirectories => [
     'packages/$packageName',
     'packages/$interfacePackage',
-    for (final platform in platforms) 'packages/${platformPackage(platform)}',
+    for (final platform in dedupedPlatforms) 'packages/${platformPackage(platform)}',
   ];
 
   /// The resolved pub.dev description.

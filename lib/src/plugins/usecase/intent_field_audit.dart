@@ -16,6 +16,7 @@ library;
 import 'dart:io';
 
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/ast/file_parser.dart';
@@ -39,12 +40,23 @@ final class IntentFieldUsage {
 /// Cross-checks a use case's intent fields against what its mapping reads.
 abstract final class IntentFieldAudit {
   /// Members every generated intent carries that are not payload fields: the
-  /// archetype's own surface, never something a phase has to consume.
+  /// archetype's own surface, never something a phase has to consume. Private
+  /// members are excluded too — the generated mapping lives in another library
+  /// and cannot read them (zuraffa_codegen#2211).
   static const Set<String> _frameworkGetters = {
     'intentName',
     'replaySafe',
     'kind',
+    'hashCode',
+    'copyWith',
+    'runtimeType',
+    'principalKey',
   };
+
+  /// Whether [name] is payload a phase must consume: public and not a
+  /// framework member.
+  static bool _isPayload(String name) =>
+      !name.startsWith('_') && !_frameworkGetters.contains(name);
 
   /// What [useCase] reads from its intent.
   ///
@@ -68,19 +80,31 @@ abstract final class IntentFieldAudit {
       }
       for (final argument in arguments) {
         final expression = argument.expression;
+        final unit = _parseExpressionProbe(expression);
+        // An expression the parser rejects falls back to the textual scan, so
+        // a malformed argument reads exactly as before (zuraffa_codegen#2303).
+        ({bool whole, Set<String> fields}) read(String scope) => unit == null
+            ? (
+                whole: _referencesWhole(expression, scope),
+                fields: _referencedFields(expression, scope),
+              )
+            : _scopeUse(unit, scope);
         if (!useCase.durable) {
           // `intent` stays in scope for every phase of an ephemeral use case.
-          if (_referencesWhole(expression, 'intent')) wholeIntent = true;
-          named.addAll(_referencedFields(expression, 'intent'));
+          final intent = read('intent');
+          wholeIntent |= intent.whole;
+          named.addAll(intent.fields);
           // The wired body rewrites `stepInput` to `intent` in the first
           // phase, so it reads the same fields there (zuraffa_codegen#1338).
           if (index == 0) {
-            if (_referencesWhole(expression, 'stepInput')) wholeIntent = true;
-            named.addAll(_referencedFields(expression, 'stepInput'));
+            final stepInput = read('stepInput');
+            wholeIntent |= stepInput.whole;
+            named.addAll(stepInput.fields);
           }
         } else if (index == 0) {
-          if (_referencesWhole(expression, 'stepInput')) wholeIntent = true;
-          named.addAll(_referencedFields(expression, 'stepInput'));
+          final stepInput = read('stepInput');
+          wholeIntent |= stepInput.whole;
+          named.addAll(stepInput.fields);
         }
       }
     }
@@ -187,19 +211,22 @@ abstract final class IntentFieldAudit {
         if (member is FieldDeclaration && !member.isStatic) {
           for (final variable in member.fields.variables) {
             final field = variable.name.lexeme;
-            if (!_frameworkGetters.contains(field)) fields.add(field);
+            if (_isPayload(field)) fields.add(field);
           }
         } else if (member is MethodDeclaration &&
             member.isGetter &&
             !member.isStatic) {
           final getter = member.name.lexeme;
-          if (!_frameworkGetters.contains(getter)) fields.add(getter);
+          if (_isPayload(getter)) fields.add(getter);
         }
       }
     }
     return fields;
   }
 
+  /// The textual scan, used only when [expression] is not valid Dart (the
+  /// parser probe rejects it), so a malformed argument reads exactly as
+  /// before instead of silently reading nothing.
   static bool _referencesWhole(String expression, String scope) =>
       RegExp('\\b$scope\\b(?![.\\w])').hasMatch(expression);
 
@@ -209,4 +236,73 @@ abstract final class IntentFieldAudit {
     ).allMatches(expression))
       match.group(1)!,
   };
+
+  /// What [expression] references through [scope], read from the analyzer AST.
+  ///
+  /// A `scope` word inside a string literal or comment is not a reference,
+  /// and `scope.<field>` is a property access rather than a whole-value
+  /// read (zuraffa_codegen#2303). [unit] is the parsed expression; the caller
+  /// falls back to the textual scan when it is null.
+  static ({bool whole, Set<String> fields}) _scopeUse(
+    CompilationUnit unit,
+    String scope,
+  ) {
+    final collector = _ScopeCollector(scope);
+    unit.accept(collector);
+    return (whole: collector.whole, fields: collector.fields);
+  }
+
+  /// Parses [expression] as a Dart expression by wrapping it in a synthetic
+  /// method body; null when it does not parse, so the caller falls back.
+  /// The semicolon on its own line keeps a trailing line comment from
+  /// swallowing it.
+  static CompilationUnit? _parseExpressionProbe(String expression) {
+    try {
+      return FileParser.parseStrict(
+        'void _zfaExpressionProbe() {\n'
+        '$expression\n'
+        ';\n'
+        '}\n',
+      );
+    } on FileParserException {
+      return null;
+    }
+  }
+}
+
+/// Collects the [scope] references of one parsed expression (zuraffa_codegen#2303):
+/// a bare reference marks the whole intent, a `scope.<field>` property access
+/// adds the field, and a `scope` that is only a call target / method name / property
+/// prefix is not a reference.
+class _ScopeCollector extends RecursiveAstVisitor<void> {
+  _ScopeCollector(this.scope);
+
+  final String scope;
+  bool whole = false;
+  final fields = <String>{};
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (node.prefix.name == scope) {
+      fields.add(node.identifier.name);
+    }
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (node.name != scope) {
+      return;
+    }
+    final parent = node.parent;
+    if (parent is PrefixedIdentifier && parent.prefix == node) {
+      return;
+    }
+    if (parent is MethodInvocation &&
+        (node == parent.target || node == parent.methodName)) {
+      return;
+    }
+    whole = true;
+    super.visitSimpleIdentifier(node);
+  }
 }

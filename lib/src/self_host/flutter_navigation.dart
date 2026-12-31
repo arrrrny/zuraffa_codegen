@@ -93,6 +93,12 @@ List<FlutterNavigationFile> flutterNavigationFiles() {
   final imports = <Directive>[
     Directive.import('dart:async'),
     Directive.import('package:flutter/widgets.dart'),
+    // The router defers an in-build-phase page removal out of the build
+    // phase (issue #2541, defect B); parts share the parent's imports.
+    Directive.import(
+      'package:flutter/scheduler.dart',
+      show: ['SchedulerBinding', 'SchedulerPhase'],
+    ),
     Directive.import('package:zuraffa_core/zuraffa_core.dart'),
   ];
   const parentPath = 'lib/src/navigation/zfa_navigation.dart';

@@ -24,6 +24,50 @@ void main() {
     return rest.substring(0, next?.start ?? rest.length);
   }
 
+  String stepBlock(String jobText, String id) {
+    final start = RegExp(
+      r'^      - id: ' + RegExp.escape(id) + r'\s*$',
+      multiLine: true,
+    ).firstMatch(jobText);
+    expect(start, isNotNull, reason: 'missing step $id');
+    final rest = jobText.substring(start!.end);
+    final next = RegExp(r'^      - id: ', multiLine: true).firstMatch(rest);
+    return rest.substring(0, next?.start ?? rest.length);
+  }
+
+  List<String> runBlocks(String source) {
+    final blocks = <String>[];
+    final lines = source.split('\n');
+    var i = 0;
+    while (i < lines.length) {
+      final runMatch = RegExp(r'^(\s*)run: \|\s*$').firstMatch(lines[i]);
+      if (runMatch == null) {
+        i++;
+        continue;
+      }
+      final indent = runMatch.group(1)!.length;
+      final block = <String>[];
+      i++;
+      while (i < lines.length) {
+        final line = lines[i];
+        if (line.trim().isEmpty) {
+          block.add(line);
+          i++;
+          continue;
+        }
+        final lineIndent = line.length - line.trimLeft().length;
+        if (lineIndent > indent) {
+          block.add(line);
+          i++;
+        } else {
+          break;
+        }
+      }
+      blocks.add(block.join('\n'));
+    }
+    return blocks;
+  }
+
   void chmod(String path) {
     final result = Process.runSync('chmod', ['+x', path]);
     expect(result.exitCode, 0, reason: result.stderr.toString());
@@ -107,7 +151,12 @@ exit 0
       root.resolveSymbolicLinksSync(),
     );
     expect(args, containsAll(['--plan', '--job', 'verify']));
-    expect(File(version).readAsStringSync(), '^1.5.1');
+    final pubspec = read('pubspec.yaml');
+    final floor = RegExp(
+      r'^\s*zuraffa_ci:\s*(\S+)\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1)!;
+    expect(File(version).readAsStringSync(), floor);
     expect(read('scripts/local_ci.sh'), contains('zci_engine_guard'));
     expect(File('scripts/zci_engine.sh').existsSync(), isTrue);
   });
@@ -273,6 +322,47 @@ exit 0
     expect(shards, contains('shard-out/'));
     expect(aggregate, contains('mutation-report.txt'));
     expect(aggregate, contains('name: mutation-report'));
+  });
+
+  test(
+    'the mutation scope step feeds untrusted SHAs through the environment',
+    () {
+      final workflow = active(read('.github/workflows/mutation-gate.yaml'));
+      final step = stepBlock(job(workflow, 'mutation-scope-check'), 'scope');
+      final run = runBlocks(step).single;
+
+      // The run: script carries no raw github interpolation: untrusted input
+      // reaches the shell only through the environment, as the step's own env
+      // comment requires. This is the defect at mutation-gate.yaml:146.
+      expect(
+        run,
+        isNot(contains(r'${{')),
+        reason: 'raw expression interpolation in run:',
+      );
+      expect(run, contains(r'base="$EVENT_BEFORE"'));
+
+      // The bindings themselves live in env:, where they belong.
+      expect(step, contains(r'EVENT_BEFORE: ${{ github.event.before }}'));
+      expect(step, contains(r'BASE_REF: ${{ github.base_ref }}'));
+
+      // Negative control: the step's behaviour is unchanged — it still exports
+      // base/sweep and keeps the zeros-SHA and HEAD~1 fallbacks.
+      expect(run, contains(r'echo "base=$base" >> "$GITHUB_OUTPUT"'));
+      expect(run, contains(r'echo "sweep=true" >> "$GITHUB_OUTPUT"'));
+      expect(run, contains('0000000000000000000000000000000000000000'));
+      expect(run, contains('HEAD~1'));
+    },
+  );
+
+  test('ci.yaml never interpolates github contexts into run: scripts', () {
+    final workflow = active(read('.github/workflows/ci.yaml'));
+    for (final block in runBlocks(workflow)) {
+      expect(
+        block,
+        isNot(contains(r'${{ github.')),
+        reason: 'raw github interpolation in a ci.yaml run: script',
+      );
+    }
   });
 
   test('secondary sweeps use the maintained engine executable', () {

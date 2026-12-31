@@ -71,8 +71,11 @@ String _fanOutExecute(
             committed,
             runtime,
           )''';
+  final childMapCall = fanOut.childMapWrapper != null
+      ? '${fanOut.childMapWrapper}(${phase.serviceField}, stepInput)'
+      : '${phase.serviceField}.${fanOut.childMapMethod}(stepInput)';
   final open = '''(stepInput, runtime) async {
-          final children = ${phase.serviceField}.${fanOut.childMapMethod}(stepInput);''';
+          final children = $childMapCall;''';
 
   if (fanOut.concurrency == 1) {
     final declarations = fanOut.partialFailures

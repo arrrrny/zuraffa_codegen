@@ -25,6 +25,7 @@ import '../core/transaction/file_operation.dart';
 import '../core/builder/factories/di_bootstrap_factory.dart';
 import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/shared/kernel_barrels.dart';
+import '../core/builder/shared/spec_library.dart';
 import '../core/builder/factories/durable_storage_factory.dart';
 import '../version.dart';
 import 'app_manifest.dart';
@@ -55,9 +56,12 @@ final class AppCompositionFactory {
 
   /// Plans every application file for [manifest].
   ///
-  /// [coreVersion] is the kernel this emission targets. It defaults to the
-  /// hosted [layerLine] the emitted pubspec pins, and it decides which kernel
-  /// barrels the generated smoke test imports. `ZfaVirtualClock` is testing-only
+  /// [coreVersion] is the kernel this emission targets. It defaults to
+  /// [emittedCoreVersion], the kernel floor mirrored from `pubspec.yaml`, so
+  /// the emitted `zuraffa_core` dependency never admits a kernel older than
+  /// the generated code needs; `zuraffa` stays on [layerLine] (the facade
+  /// line). It decides which kernel barrels the generated smoke test imports.
+  /// `ZfaVirtualClock` is testing-only
   /// from dev.34 through dev.52 (kernel #294/#302) and returns to the runtime
   /// barrel in dev.53 (kernel #421).
   ///
@@ -71,7 +75,7 @@ final class AppCompositionFactory {
     String? coreVersion,
     Set<String> declaredDependencies = const <String>{},
   }) {
-    final target = coreVersion ?? layerLine;
+    final target = coreVersion ?? emittedCoreVersion;
     const kernelImport = kernelBarrelUrl;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
@@ -194,7 +198,7 @@ final class AppCompositionFactory {
               ..modifier = FieldModifier.constant
               ..name = 'appName'
               ..type = refer('String')
-              ..assignment = literalString(manifest.name).code,
+              ..assignment = SpecLibrary.dartStringLiteral(manifest.name).code,
           ),
           Field(
             (f) => f
@@ -222,7 +226,9 @@ final class AppCompositionFactory {
               ..modifier = FieldModifier.constant
               ..name = 'appSyncTransport'
               ..type = refer('String')
-              ..assignment = literalString(manifest.syncTransport).code,
+              ..assignment = SpecLibrary.dartStringLiteral(
+                manifest.syncTransport,
+              ).code,
           ),
           Field(
             (f) => f
@@ -367,13 +373,14 @@ final class AppCompositionFactory {
       DartFormatter(languageVersion: sdkLanguageVersion(emittedSdkConstraint))
           .format(source);
 
-  /// The route literals, escaped so a path with `$` or a quote cannot change
-  /// the emitted source.
+  /// The route literals, escaped through [SpecLibrary.dartStringLiteral] so a
+  /// path or name with `$`, a quote, `\r` or `\n` cannot change the emitted
+  /// source.
   static String _routeLiterals(List<AppRouteSpec> routes) {
     final entries = [
       for (final route in routes)
-        'ZfaRoute(path: ${_dartString(route.path)}, '
-            'name: ${_dartString(route.name)})',
+        'ZfaRoute(path: ${SpecLibrary.dartStringLiteral(route.path).code}, '
+            'name: ${SpecLibrary.dartStringLiteral(route.name).code})',
     ];
     return '<ZfaRoute>[${entries.join(', ')}]';
   }
@@ -411,14 +418,13 @@ final class AppCompositionFactory {
       };
 
   /// [value] as a single-quoted Dart string literal.
-  static String _dartString(String value) {
-    final escaped = value
-        .replaceAll(r'\', r'\\')
-        .replaceAll("'", r"\'")
-        .replaceAll(r'$', r'\$')
-        .replaceAll('\n', r'\n');
-    return "'$escaped'";
-  }
+  ///
+  /// Thin adapter over [SpecLibrary.dartStringLiteral] so there is ONE escaping
+  /// implementation (including `\r`); retained because
+  /// `app_composition_smoke_emitter.dart` calls it and that file is outside
+  /// this fix's scope, so it is not edited here.
+  static String _dartString(String value) =>
+      SpecLibrary.dartStringLiteral(value).code.toString();
 
   /// The composed application manifest.
   ///
@@ -450,14 +456,15 @@ dependencies:
 ${declaresZuraffaFlutter ? '' : '  zuraffa: ^$layerLine\n'}  zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
   zorphy_annotation: $packageZorphyAnnotationConstraint
-  # The emitted X-Ray test client's live transport speaks the VM service
-  # protocol (XrayVmServiceTransport), so the client library needs it.
-  vm_service: ^15.4.0
 dev_dependencies:
   zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0
+  # The emitted X-Ray E2E client lives under the consumer's test/ tree and
+  # speaks the VM service protocol (XrayVmServiceTransport), so the transport
+  # package is a dev dependency, never a runtime dependency (issue #2221).
+  vm_service: ^15.4.0
 $ciDevDeps
 ''';
   }

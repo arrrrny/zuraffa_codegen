@@ -43,7 +43,9 @@ part 'flutter_bridge_data.dart';
 part 'flutter_bridge_reactions.dart';
 part 'flutter_bridge_forms.dart';
 part 'flutter_bridge_test_emitters.dart';
+part 'flutter_bridge_test_emitters_compute.dart';
 part 'flutter_bridge_test_suites.dart';
+part 'flutter_bridge_test_suites_group.dart';
 part 'flutter_bridge_test_suites_tail.dart';
 part 'flutter_bridge_shortcuts.dart';
 

@@ -280,6 +280,28 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
       _replaying = false;
     }
   }
+
+  void _buildLiteralMaps() {
+    final literalPaths = <String>{};
+    for (final destination in _destinations) {
+      if (!destination.path.contains(":")) literalPaths.add(destination.path);
+      for (final tab in destination.tabs) {
+        if (!tab.path.contains(":")) literalPaths.add(tab.path);
+      }
+    }
+    _literalFirstAny = <String, ZfaDestination>{};
+    _literalFirstShell = <String, ZfaDestination>{};
+    for (final path in literalPaths) {
+      for (final destination in _destinations) {
+        final matches =
+            _destinationPatterns[destination]!.match(path) != null ||
+            destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);
+        if (matches) _literalFirstAny.putIfAbsent(path, () => destination);
+        if (destination.isTabShell && matches)
+          _literalFirstShell.putIfAbsent(path, () => destination);
+      }
+    }
+  }
 }
 
 /// The navigation modes a [ZfaNavigationPort] call maps to.

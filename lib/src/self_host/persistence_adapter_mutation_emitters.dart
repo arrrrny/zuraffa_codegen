@@ -1,7 +1,7 @@
 /// The adapter mutation emitters: the serialized write chain — `upsert`,
 /// `patch`, the rows write with its store-key preflight, the per-key and bulk
 /// chains those ride, and the `delete` / `batch` / `flush` arms (split out of
-/// `PersistenceFactory`).
+/// `PersistenceFactory` into write, batch, and reconciliation parts).
 ///
 /// The write arms live in four parts — the serialized chains, the
 /// single-entity write arms, the batch commit and flush, and the reconciliation
@@ -18,10 +18,7 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
-part 'persistence_adapter_write_chain.dart';
-part 'persistence_adapter_write_mutate.dart';
-part 'persistence_adapter_write_batch.dart';
-part 'persistence_adapter_write_reconcile.dart';
+part 'persistence_adapter_write_emitters.dart';
 
 extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(

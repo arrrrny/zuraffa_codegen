@@ -1,7 +1,7 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageJournalEmitters on DurableStorageFactory {
-  List<Method> _journalMethods() => [
+  List<Method> _journalMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'append'
@@ -30,13 +30,11 @@ _journal[record.recordId] = record;
               ..type = refer('Map<String, Object?>?'),
           ),
         )
-        ..body = _serializedBody('''
-final existing = _journal[recordId];
-if (existing == null) return;
-final committed = existing.copyWith(status: ZfaWalStatus.committed);
-await _append('wal', 'upsert', recordId, committed.toWire());
-_journal[recordId] = committed;
-'''),
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.jsonl
+              ? _jsonlMarkCommittedBody()
+              : _sqliteMarkCommittedBody(),
+        ),
     ),
     Method(
       (m) => m
@@ -66,9 +64,26 @@ _journal[recordId] = committed;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('sequenceNumber', 'int'))
-        ..body = _serializedBody('''
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.sqlite
+              ? _sqliteCompactThroughBody()
+              : _jsonlCompactThroughBody(),
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = 'maxSequence'
+        ..returns = refer('Future<int>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('return _walMaxSequence;'),
+    ),
+  ];
+
+  String _jsonlCompactThroughBody() => '''
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) =>
+        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -86,23 +101,80 @@ try {
   _journal.addAll(removed);
   rethrow;
 }
-'''),
-    ),
-    Method(
-      (m) => m
-        ..name = 'maxSequence'
-        ..returns = refer('Future<int>')
-        ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
-        ..body = Code('return _walMaxSequence;'),
-    ),
-  ];
+''';
+
+  String _sqliteCompactThroughBody() => '''
+final doomed = _journal.values
+    .where((r) => r.sequence <= sequenceNumber)
+    .map((r) => r.recordId)
+    .toList();
+final removed = <String, ZfaWalRecord>{};
+for (final recordId in doomed) {
+  final record = _journal.remove(recordId);
+  if (record != null) {
+    removed[recordId] = record;
+  }
+}
+try {
+  _deleteRowsById('durable_journal', doomed);
+} on Object {
+  // The delete is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _journal.addAll(removed);
+  rethrow;
+}
+''';
+
+  /// JSONL `markCommitted`: appends a dedicated `commit` envelope carrying
+  /// [commitMetadata] when it is non-null (and records it in the in-memory
+  /// map), so the metadata survives a rewrite/replay instead of being dropped
+  /// into a record upsert — the bug this replaces (zuraffa_codegen#2093). With
+  /// no metadata it appends a commit envelope carrying explicit null metadata
+  /// so replay can observe the clear — a plain upsert would leave any stale
+  /// metadata replay (the review finding on #2335).
+  String _jsonlMarkCommittedBody() => '''
+final existing = _journal[recordId];
+if (existing == null) return;
+final committed = existing.copyWith(status: ZfaWalStatus.committed);
+if (commitMetadata == null) {
+  _commitMetadata.remove(recordId);
+  await _append(
+    'wal',
+    'commit',
+    recordId,
+    <String, Object?>{'commitMetadata': null},
+  );
+  _journal[recordId] = committed;
+  return;
+}
+await _append(
+  'wal',
+  'commit',
+  recordId,
+  <String, Object?>{'commitMetadata': commitMetadata},
+);
+_commitMetadata[recordId] = commitMetadata;
+_journal[recordId] = committed;
+''';
+
+  /// SQLite `markCommitted`: the row store has no log envelope to attach
+  /// metadata to, so it keeps the previous committed upsert. Persisting
+  /// metadata here needs a `durable_journal` schema change and is a separate
+  /// concern (zuraffa_codegen#2093 follows up on the JSONL log backend, whose
+  /// commit envelope carries it).
+  String _sqliteMarkCommittedBody() => '''
+final existing = _journal[recordId];
+if (existing == null) return;
+final committed = existing.copyWith(status: ZfaWalStatus.committed);
+await _append('wal', 'upsert', recordId, committed.toWire());
+_journal[recordId] = committed;
+''';
 
   // ---------------------------------------------------------------------------
   // ZfaOutboxStorage
   // ---------------------------------------------------------------------------
 
-  List<Method> _outboxMethods() => [
+  List<Method> _outboxMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'enqueue'
@@ -257,7 +329,16 @@ for (final entryId in entryIds) {
         ..name = 'compactDelivered'
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
-        ..body = _serializedBody('''
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.sqlite
+              ? _sqliteCompactDeliveredBody()
+              : _jsonlCompactDeliveredBody(),
+        ),
+    ),
+    ..._cursorMethods(),
+  ];
+
+  String _jsonlCompactDeliveredBody() => '''
 final removed = <String, ZfaOutboxEntry>{
   for (final id in _delivered) id: ?_outbox[id],
 };
@@ -272,10 +353,25 @@ try {
   _delivered.addAll(removed.keys);
   rethrow;
 }
-'''),
-    ),
-    ..._cursorMethods(),
-  ];
+''';
+
+  String _sqliteCompactDeliveredBody() => '''
+final removed = <String, ZfaOutboxEntry>{
+  for (final id in _delivered) id: ?_outbox[id],
+};
+final deliveredIds = _delivered.toList();
+_outbox.removeWhere((id, _) => _delivered.contains(id));
+_delivered.clear();
+try {
+  _deleteRowsById('durable_outbox', deliveredIds);
+} on Object {
+  // The delete is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _outbox.addAll(removed);
+  _delivered.addAll(removed.keys);
+  rethrow;
+}
+''';
 
   // ---------------------------------------------------------------------------
   // ZfaOutboxStorage.cursor — the sync pull base
@@ -289,8 +385,9 @@ try {
   /// backend that answered `loadCursor()` from a warmed-up field would report a
   /// base a crash had already lost and skip every delta the base hides. It is
   /// therefore persisted as one more engine record — `_append('cursor', …)` —
-  /// replayed by [_applyMethod], re-emitted by [_rewriteMethod], and held in a
-  /// table of its own on the SQLite backend.
+  /// replayed by [_applyMethod] and re-emitted by [_rewriteMethod] on the JSONL
+  /// backend; held in a table of its own on the SQLite backend (the SQLite
+  /// cursor row is never removed by compaction).
   ///
   /// The id is fixed because the interface carries exactly one cursor: the base
   /// the next pull advances from is a property of the outbox, not of an entry.

@@ -51,7 +51,7 @@ extension _EntityPluginSpecs on EntityPlugin {
           'name': literalString(entity.intentName!, raw: true),
       },
       if (entity.discriminator != null)
-        'discriminator': literalString(entity.discriminator!),
+        'discriminator': SpecLibrary.dartStringLiteral(entity.discriminator!),
       if (entity.explicitSubTypes.isNotEmpty &&
           entity.archetype != ZorphyArchetype.union)
         'explicitSubTypes': literalList([
@@ -108,7 +108,8 @@ extension _EntityPluginSpecs on EntityPlugin {
   /// explicit `null`, and a nullable field's seed may legitimately be `null`.
   Expression _mockAnnotation(MockSeed seed, String annotationUri) =>
       refer('ZorphyMock', annotationUri).call([], {
-        if (seed.preset != null) 'preset': literalString(seed.preset!),
+        if (seed.preset != null)
+          'preset': SpecLibrary.dartStringLiteral(seed.preset!),
         if (seed.hasExample) 'example': _exampleExpression(seed.example),
       });
 
