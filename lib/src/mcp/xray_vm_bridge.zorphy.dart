@@ -471,8 +471,8 @@ abstract interface class XrayIntentOutcomeCopyWith {
   XrayIntentOutcome call({
     String? intent,
     bool? accepted,
-    Map<String, Object?>? data,
-    String? rejection,
+    Object? data = _sentinel,
+    Object? rejection = _sentinel,
   });
 }
 

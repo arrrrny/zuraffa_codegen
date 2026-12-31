@@ -4,6 +4,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/service_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
@@ -39,12 +40,20 @@ void main() {
       expect(out, isNot(contains('Impl')));
     });
 
-    test('provider checks cancellation before doing work', () {
-      final out = emit(
-        ServiceFactory.provider('AvFoundation', 'Camera', methods),
-      );
-      expect(out, contains('ctx.throwIfCancelled()'));
-    });
+    test(
+      'provider checks cancellation before doing work as a value, not a throw',
+      () {
+        final out = emit(
+          ServiceFactory.provider('AvFoundation', 'Camera', methods),
+        );
+        // The cancellation checkpoint is the value form: it answers
+        // Result.err(abort) instead of throwing ZfaContextAbortedException out
+        // of Future<Result> (zuraffa_codegen#2153).
+        expect(out, contains('final abort = ctx.abortFailure'));
+        expect(out, contains('return Result.err(abort)'));
+        expect(out, isNot(contains('throwIfCancelled')));
+      },
+    );
 
     test('provider injects a final backend seam and runs async', () {
       final out = emit(
@@ -62,23 +71,24 @@ void main() {
       expect(out, contains('AppFailure.from(error, stackTrace)'));
     });
 
-    test(
-      'the stream provider path also funnels SDK exceptions into AppFailure',
-      () {
-        final streamMethods = [
-          ServiceMethodSpec(
-            name: 'observe',
-            inputs: [const PatternField(name: 'photoId', type: 'String')],
-            outputType: 'Photo',
-            kind: ServiceReturnKind.stream,
-          ),
-        ];
-        final out = emit(
-          ServiceFactory.provider('AvFoundation', 'Camera', streamMethods),
-        );
-        expect(out, contains('Stream.error(_failure(error, stackTrace))'));
-      },
-    );
+    test('the stream provider path bridges the backend stream and yields Result.err', () {
+      final streamMethods = [
+        ServiceMethodSpec(
+          name: 'observe',
+          inputs: [const PatternField(name: 'photoId', type: 'String')],
+          outputType: 'Photo',
+          kind: ServiceReturnKind.stream,
+        ),
+      ];
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', streamMethods),
+      );
+      // An async* bridge over the backend stream: a backend throw is caught
+      // and yielded as Result.err(_failure(...)), never a thrown Stream.error.
+      expect(out, contains('async*'));
+      expect(out, isNot(contains('Stream.error')));
+      expect(out, contains('yield Result.err(_failure(error, stackTrace))'));
+    });
 
     test('a second provider does not change the service file', () {
       final first = emit(
@@ -124,6 +134,114 @@ void main() {
       String make() =>
           emit(ServiceFactory.provider('AvFoundation', 'Camera', methods));
       expect(make(), equals(make()));
+    });
+  });
+
+  group('issue 2153 — cancellation as Result, stream bridge, header/imports, bool rejection', () {
+    ServiceMethodSpec boolMethod() => ServiceMethodSpec(
+      name: 'setEnabled',
+      inputs: [const PatternField(name: 'enabled', type: 'bool')],
+      outputType: 'Photo',
+      kind: ServiceReturnKind.future,
+    );
+
+    test('a stream provider bridges the backend stream and yields Result.err, never Stream.error', () {
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', [
+          ServiceMethodSpec(
+            name: 'observe',
+            inputs: [const PatternField(name: 'photoId', type: 'String')],
+            outputType: 'Photo',
+            kind: ServiceReturnKind.stream,
+          ),
+        ]),
+      );
+      // The stream is an async* bridge over the backend stream, not a throwing
+      // Stream.error.
+      expect(out, contains('async*'));
+      expect(out, isNot(contains('Stream.error')));
+      // Abort is checked as a value before the listen and per item.
+      expect(out, contains('ctx.abortFailure'));
+      expect(out, contains('final itemAbort = ctx.abortFailure'));
+      // A backend throw is caught and yielded as Result.err(_failure(...)).
+      expect(out, contains('yield Result.err(_failure(error, stackTrace))'));
+      // Per-item abort yields Result.err(abort) and returns, cancelling the
+      // backend subscription instead of leaving it open on a done context.
+      expect(out, contains('yield Result.err(itemAbort)'));
+    });
+
+    test('a future provider returns Result.err(abort) instead of throwing throwIfCancelled', () {
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', [
+          ServiceMethodSpec(
+            name: 'capture',
+            inputs: [const PatternField(name: 'photoId', type: 'String')],
+            outputType: 'Photo',
+            kind: ServiceReturnKind.future,
+          ),
+        ]),
+      );
+      expect(out, contains('final abort = ctx.abortFailure'));
+      expect(out, contains('return Result.err(abort)'));
+      // The synchronous throwIfCancelled leak out of Future<Result> is gone.
+      expect(out, isNot(contains('throwIfCancelled')));
+      // Negative control: the happy path still returns Result.ok and maps
+      // exceptions through _failure/AppFailure.from.
+      expect(out, contains('return Result.ok(value)'));
+      expect(out, contains('AppFailure.from(error, stackTrace)'));
+    });
+
+    test('a provider with no methods omits the dead _failure mapper', () {
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', const []),
+      );
+      expect(out, isNot(contains('_failure')));
+    });
+
+    test('a bool input is rejected with ZfaMisuseError (ZFA007)', () {
+      expect(
+        () => ServiceFactory.provider('AvFoundation', 'Camera', [boolMethod()]),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        () => ServiceFactory.serviceInterface('Camera', [boolMethod()]),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('the emitted provider carries the generated header and imports the service', () {
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', [
+          ServiceMethodSpec(
+            name: 'capture',
+            inputs: [const PatternField(name: 'photoId', type: 'String')],
+            outputType: 'Photo',
+            kind: ServiceReturnKind.future,
+          ),
+        ]),
+      );
+      expect(out, contains('GENERATED BY zuraffa_codegen — DO NOT EDIT'));
+      // The provider imports its capability service (deterministic path) and
+      // the core barrel the Result/AppFailure/ZfaContext types come from.
+      expect(
+        out,
+        contains("import '../../domain/services/camera_service.dart';"),
+      );
+      expect(out, contains("import 'package:zuraffa_core/zuraffa_core.dart';"));
+    });
+
+    test('the emitted service interface carries the generated header', () {
+      final out = emit(
+        ServiceFactory.serviceInterface('Camera', [
+          ServiceMethodSpec(
+            name: 'capture',
+            inputs: [const PatternField(name: 'photoId', type: 'String')],
+            outputType: 'Photo',
+            kind: ServiceReturnKind.future,
+          ),
+        ]),
+      );
+      expect(out, contains('GENERATED BY zuraffa_codegen — DO NOT EDIT'));
     });
   });
 }

@@ -77,12 +77,13 @@ final class _DocumentReader {
     final variables = _checkPunctuation('(')
         ? _parseVariables()
         : const <GraphqlVariableNode>[];
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlOperationNode(
       name: name,
       kind: kind,
       variables: variables,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -99,9 +100,14 @@ final class _DocumentReader {
         _advance();
         defaultValue = _parseValue();
       }
-      _skipDirectives();
+      final directives = _skipDirectives();
       variables.add(
-        GraphqlVariableNode(name: name, type: type, defaultValue: defaultValue),
+        GraphqlVariableNode(
+          name: name,
+          type: type,
+          defaultValue: defaultValue,
+          directives: directives,
+        ),
       );
     }
     _expectPunctuation(')');
@@ -137,11 +143,12 @@ final class _DocumentReader {
     }
     _advance();
     final onType = _expectName();
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlFragmentNode(
       name: name,
       onType: onType,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -162,10 +169,20 @@ final class _DocumentReader {
       if (_checkName('on')) {
         _advance();
         final onType = _expectName();
-        _skipDirectives();
+        final directives = _skipDirectives();
         return GraphqlInlineFragmentNode(
           onType: onType,
           selection: _parseSelectionSet(),
+          directives: directives,
+        );
+      }
+      if (_checkPunctuation('@')) {
+        // Typeless inline fragment with directives: `... @skip(if: $x) { }`.
+        final directives = _skipDirectives();
+        return GraphqlInlineFragmentNode(
+          onType: '',
+          selection: _parseSelectionSet(),
+          directives: directives,
         );
       }
       if (_checkPunctuation('{')) {
@@ -174,7 +191,9 @@ final class _DocumentReader {
           selection: _parseSelectionSet(),
         );
       }
-      return GraphqlFragmentSpreadNode(_expectName());
+      final name = _expectName();
+      final directives = _skipDirectives();
+      return GraphqlFragmentSpreadNode(name, directives: directives);
     }
 
     final first = _expectName();
@@ -274,7 +293,7 @@ final class _DocumentReader {
   }
 
   static String _quote(String value) =>
-      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"').replaceAll('\n', r'\n').replaceAll('\r', r'\r').replaceAll('\t', r'\t')}"';
 
   bool get _atEnd => _peek.kind == _TokenKind.eof;
 
@@ -337,8 +356,17 @@ List<_Token> _tokenize(String source) {
       continue;
     }
     if (source.startsWith('"""', index)) {
-      final end = source.indexOf('"""', index + 3);
-      if (end < 0) {
+      // Scan for the closing delimiter without stopping at a `\"""`: a
+      // triple quote preceded by a backslash is content, not the terminator.
+      var end = index + 3;
+      while (end < source.length) {
+        if (source.startsWith('"""', end) &&
+            (end == 0 || source[end - 1] != r'\')) {
+          break;
+        }
+        end += 1;
+      }
+      if (end >= source.length) {
         throw GraphqlDocumentError('Unterminated block string (line $line)');
       }
       final raw = source.substring(index + 3, end);

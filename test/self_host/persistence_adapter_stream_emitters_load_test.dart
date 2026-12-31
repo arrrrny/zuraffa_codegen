@@ -1,7 +1,13 @@
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+
+import '../support/zuraffa_core_gate.dart';
+
+/// The emitted source of [method], for shape assertions.
+String emit(Method method) => method.accept(DartEmitter()).toString();
 
 /// Pairing test for [PersistenceAdapterLoadEmitters] (AGENTS.md rule 11):
 /// the `load` / `decode` / `_decodeAll` / `_persist` arms that live in
@@ -47,4 +53,104 @@ void main() {
       expect(factory.decodeMethod().body, isNotNull);
     },
   );
+
+  // Issue #2123: offloading strict decoding to IsolateComputePool must not
+  // capture `this` / `_store` / `_descriptor` in the pool.run closure. The
+  // closure binds a local descriptor and calls the emitted static helper, so
+  // only a sendable descriptor crosses the isolate.
+  test('issue #2123: the pool.run closure captures only descriptor and calls _decodeStrict', () {
+    final source = emit(factory.decodeMethod());
+    // The closure calls the static helper with the bound descriptor and no
+    // mutable store capture (the reported bug: `_store.decode<T>(_descriptor, ...)`).
+    expect(
+      source,
+      contains('_decodeStrict<T>(descriptor, input'),
+      reason: 'the pool.run closure must call the static _decodeStrict with the local descriptor',
+    );
+    // The descriptor is bound to a local before the offload, so the closure
+    // captures that local and not the `_descriptor` field / `this`.
+    expect(
+      source,
+      contains('final descriptor = _descriptor;'),
+      reason: 'decode must bind final descriptor = _descriptor before pool.run',
+    );
+    // The buggy closure shape must be gone: no `(input) => _store.decode` lambda.
+    expect(
+      source,
+      isNot(contains('(input) => _store.decode')),
+      reason: 'the pool.run closure must not capture _store',
+    );
+  });
+
+  // Issue #2123: the emitted static helper mirrors ZfaStore.decode's
+  // migration seam and strict boundary, and the pool == null path still
+  // delegates to the store decode with strict mode.
+  test('issue #2123: emitted _decodeStrict migrates, wraps migrateWire throws, decodes strictly', () {
+    final source = emit(factory.decodeStrictHelperMethod());
+    // migration seam: apply migrateWire for older schemas, stamp current version
+    expect(source, contains('migrate != null && fromVersion < current'));
+    expect(source, contains('...migrate(raw, fromVersion)'));
+    expect(source, contains("'schemaVersion': current"));
+    // a migrateWire throw becomes AppFailure.boundaryViolation
+    expect(source, contains('migrateWire threw'));
+    expect(source, contains('AppFailure.boundaryViolation'));
+    // strict decoding on the final fromWire, violations preserved in the fold
+    expect(
+      source,
+      contains('fromWire(effective, mode: ZorphyWireMode.strict)'),
+    );
+    expect(source, contains('violations: error.violations'));
+    // generic over E with the ZorphyEntityBase bound, returning Result<E, AppFailure>
+    expect(
+      source,
+      contains(
+        'static Result<E, AppFailure> _decodeStrict<E extends ZorphyEntityBase<Object?>>',
+      ),
+    );
+  });
+
+  test('issue #2123: the pool == null path still delegates to _store.decode with strict mode', () {
+    final source = emit(factory.decodeMethod());
+    expect(
+      source,
+      contains(
+        '_store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict',
+      ),
+      reason: 'the no-pool fast path must keep delegating to the store decode with strict mode',
+    );
+  });
+
+  test('issue #2123: the generated in-memory adapter class carries the static _decodeStrict and the closure calls it', () {
+    final coreVersion = zuraffaCoreVersion() ?? '8.0.0-dev.72';
+    final ops = factory.emit(
+      coreVersion: coreVersion,
+      mechanisms: [PersistenceMechanism.inMemory],
+    );
+    final source = ops
+        .firstWhere(
+          (op) => op.path.contains('in_memory'),
+          orElse: () => ops.first,
+        )
+        .content;
+    expect(
+      source,
+      contains('static Result<E, AppFailure> _decodeStrict'),
+      reason: 'the generated class must register the static helper',
+    );
+    expect(
+      source,
+      contains('ZorphyEntityBase<Object?>'),
+      reason: 'the helper must carry the ZorphyEntityBase bound',
+    );
+    expect(
+      source,
+      contains('_decodeStrict<T>(descriptor, input'),
+      reason: 'the generated class decode closure must call the helper',
+    );
+    expect(
+      source,
+      isNot(contains('(input) => _store.decode')),
+      reason: 'the generated closure must not capture _store',
+    );
+  });
 }

@@ -446,5 +446,120 @@ void main() {
         ),
       );
     });
+
+    group('rejects derived field name defects', () {
+      Map<String, Object?> task(
+        String name,
+        String useCase, {
+        String? fieldName,
+      }) {
+        final spec = <String, Object?>{
+          'name': name,
+          'useCase': useCase,
+          'importUri': 'package:demo/$name.dart',
+        };
+        if (fieldName != null) spec['fieldName'] = fieldName;
+        return spec;
+      }
+
+      test('a useCase that strips to an empty stem is refused', () {
+        expect(
+          () => parse({
+            'app': {
+              'name': 'demo',
+              'persistence': 'sqlite',
+              'tasks': [task('A', 'UseCase')],
+            },
+          }),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('derives an empty or invalid field name'),
+            ),
+          ),
+        );
+      });
+
+      test('two tasks deriving the same field name are refused', () {
+        expect(
+          () => parse({
+            'app': {
+              'name': 'demo',
+              'persistence': 'sqlite',
+              'tasks': [
+                task('First', 'AlphaUseCase'),
+                task('Second', 'AlphaUseCase'),
+              ],
+            },
+          }),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('duplicate derived field name "alpha"'),
+            ),
+          ),
+        );
+      });
+
+      test('two tasks sharing an explicit field name are refused', () {
+        expect(
+          () => parse({
+            'app': {
+              'name': 'demo',
+              'persistence': 'sqlite',
+              'tasks': [
+                task('First', 'AlphaUseCase', fieldName: 'shared'),
+                task('Second', 'BetaUseCase', fieldName: 'shared'),
+              ],
+            },
+          }),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('duplicate derived field name "shared"'),
+            ),
+          ),
+        );
+      });
+
+      test(
+        'a valid manifest with explicit, derived and argument fields parses',
+        () {
+          final manifest = parse({
+            'app': {
+              'name': 'demo',
+              'persistence': 'sqlite',
+              'tasks': [
+                task('First', 'AlphaUseCase', fieldName: 'custom'),
+                task('Second', 'BetaUseCase'),
+              ],
+              'reactions': [
+                {
+                  'on': 'A',
+                  'run': {
+                    'id': 'r',
+                    'intent': 'B',
+                    'arguments': {'k': 'event.k', 'n': 'outcome.x'},
+                  },
+                  'importUri': 'package:demo/r.dart',
+                },
+              ],
+            },
+          });
+
+          expect(manifest.tasks.map((t) => t.resolvedFieldName).toList(), [
+            'custom',
+            'beta',
+          ]);
+          expect(manifest.reactions.single.arguments, {
+            'k': 'event.k',
+            'n': 'outcome.x',
+          });
+        },
+      );
+    });
   });
 }

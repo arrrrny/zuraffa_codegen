@@ -19,7 +19,7 @@ import 'package:zuraffa_codegen/src/plugins/skin/vocabulary/vocabulary_schema_ex
 ///    binding URI must name a known scheme (`store:`, `ui:`, `domain:`) and a
 ///    `visibleWhen` expression must parse, otherwise the payload is invalid.
 ///  * [VocabularySchemaExporter] emits the registry as a deterministic
-///    `package:code_builder` schema library — one `$UiNode` descriptor per
+///    `package:code_builder` schema library — one `UiNodeDescriptor` per
 ///    contract — with zero `StringBuffer` and no Flutter import.
 ///  * [CompositeScaffolder] emits a composite scaffold that composes child
 ///    contract nodes into one surface, again 100% `code_builder`.
@@ -113,19 +113,22 @@ void main() {
       ],
     );
 
-    test('emits one \$UiNode descriptor per contract, deterministically', () {
-      final source = VocabularySchemaExporter(registry: registry).emit();
+    test(
+      'emits one UiNodeDescriptor descriptor per contract, deterministically',
+      () {
+        final source = VocabularySchemaExporter(registry: registry).emit();
 
-      expect(source, contains('abstract class \$UiNode'));
-      expect(source, contains("'zfa.button': \$UiNode("));
-      expect(source, contains("'store:enabled'"));
-      expect(source, isNot(contains('StringBuffer')));
-      expect(
-        VocabularySchemaExporter(registry: registry).emit(),
-        equals(source),
-      );
-      expect(parseString(content: source).errors, isEmpty);
-    });
+        expect(source, contains('final class UiNodeDescriptor'));
+        expect(source, contains("'zfa.button': UiNodeDescriptor("));
+        expect(source, contains("'store:enabled'"));
+        expect(source, isNot(contains('StringBuffer')));
+        expect(
+          VocabularySchemaExporter(registry: registry).emit(),
+          equals(source),
+        );
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
 
     test('does not import Flutter or nochterm', () {
       final source = VocabularySchemaExporter(registry: registry).emit();
