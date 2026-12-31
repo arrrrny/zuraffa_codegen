@@ -5,6 +5,7 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 part 'persistence_file_wal_rows_methods.dart';
+part 'persistence_file_wal_rows_methods_tail.dart';
 part 'persistence_file_wal_rows_segments.dart';
 
 extension PersistenceFileWalRowsEmitters on PersistenceFactory {
