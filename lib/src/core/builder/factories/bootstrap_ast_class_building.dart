@@ -275,5 +275,4 @@ extension _BootstrapAstClassBuilding on BootstrapAstEmitter {
       ]);
     });
   });
-
 }

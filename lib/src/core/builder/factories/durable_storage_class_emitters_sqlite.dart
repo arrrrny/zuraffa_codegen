@@ -45,8 +45,9 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
     ];
     // The helpers bucket is everything that is neither the WAL path, nor a
     // shared core member, nor a per-backend static: the primitives every
-    // mixin calls, including the backend-specific `_apply`. They live on the
-    // shared `_Helpers` mixin so the root stays a thin facade over the parts.
+    // mixin calls. (SQLite emits no `_apply` after #2098 — its replay is
+    // SQL-backed.) They live on the shared `_Helpers` mixin so the root stays
+    // a thin facade over the parts.
     final helperMethods = <Method>[
       for (final m in engine)
         if (!_walEngineMethodNames.contains(m.name) &&

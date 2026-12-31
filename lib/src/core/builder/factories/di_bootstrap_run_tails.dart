@@ -1,6 +1,8 @@
 part of 'di_bootstrap_factory.dart';
 
 extension _DiBootstrapRunTailEmitters on DiBootstrapFactory {
+  /// One instantiation, one registration and one bookkeeping add per durable
+  /// use case.
   List<String> _durableUseCaseStatements(DiBootstrapSpec spec) => <String>[
     for (final useCase in spec.durableUseCases) ...<String>[
       '  final ${useCase.fieldName} = ${useCase.useCaseClassName}(',
@@ -46,5 +48,4 @@ extension _DiBootstrapRunTailEmitters on DiBootstrapFactory {
       '  );',
     ],
   ];
-
 }

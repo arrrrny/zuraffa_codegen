@@ -508,13 +508,13 @@ void main() {
           demoBootstrapSpec,
         );
         // The bootstrap tracks the store it constructed (ownedStore ctor arg
-        // -> _ownedStore field) and never disposes a caller-supplied store.
+        // -> ownedStore field) and never disposes a caller-supplied store.
         final bs = _window(source, 'final bootstrapStore', 0, 400);
         expect(bs, contains('EagerSingletonPolicy'));
         expect(bs, contains('store == null'));
         expect(bs, contains('ZfaStore(registry: registry)'));
         expect(source, contains('ownedStore: bootstrapStore,'));
-        expect(source, contains('final ZfaStore? _ownedStore;'));
+        expect(source, contains('final ZfaStore? ownedStore;'));
 
         // Both startup failure paths release the owned store. The runner is
         // non-null in the inner (module-start) catch — it is built before the

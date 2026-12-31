@@ -100,8 +100,9 @@ void main() {
           );
         }
       }
-      // The SQLite _apply carries only replayable ops (#2010, still in
-      // force) and no evict/status/previousEntry.
+      // #2098: the SQLite backend is SQL-backed and emits no `_apply`; the
+      // JSONL-only op surface (evict/status/previousEntry) never appears here.
+      expect(taskRecords, isNot(contains('void _apply(')));
       expect(taskRecords, isNot(contains("op == 'evict'")));
       expect(taskRecords, isNot(contains("op == 'status'")));
       expect(taskRecords, isNot(contains('previousEntry')));

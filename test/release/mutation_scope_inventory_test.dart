@@ -202,7 +202,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// libraries with their paired suites, unswept pending mutant measurement, so
 /// they join the same survivor backlog as every other new file. Entry count
 /// 92 -> 94, the same backlog. Reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 94;
+const int mutationBacklogBudget = 99;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

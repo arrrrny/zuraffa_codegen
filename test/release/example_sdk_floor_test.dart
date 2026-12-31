@@ -57,6 +57,30 @@ void main() {
     return VersionConstraint.parse(dart);
   }
 
+  /// A `dependencies:` constraint string from a pubspec, or null when absent.
+  String? dependencySpec(String pubspecPath, String package) {
+    final File file = File(pubspecPath);
+    expect(file, isFile, reason: 'missing $pubspecPath');
+    final YamlMap doc = loadYaml(file.readAsStringSync()) as YamlMap;
+    final Object? dependencies = doc['dependencies'];
+    if (dependencies is! YamlMap) return null;
+    final Object? spec = dependencies[package];
+    return spec is String ? spec : null;
+  }
+
+  /// The `version:` a lockfile records for a package, or null when absent.
+  String? lockVersionOf(String lockPath, String package) {
+    final File file = File(lockPath);
+    expect(file, isFile, reason: 'missing $lockPath');
+    final YamlMap lock = loadYaml(file.readAsStringSync()) as YamlMap;
+    final Object? packages = lock['packages'];
+    if (packages is! YamlMap) return null;
+    final Object? entry = packages[package];
+    if (entry is! YamlMap) return null;
+    final Object? version = entry['version'];
+    return version is String ? version : null;
+  }
+
   test('the example declares an SDK floor this package can honour', () {
     final VersionConstraint root = sdkFloor('pubspec.yaml');
     final VersionConstraint example = sdkFloor('example/pubspec.yaml');
@@ -104,6 +128,83 @@ void main() {
           '  example/pubspec.yaml\n'
           '  environment:\n'
           '    sdk: $locked',
+    );
+  });
+
+  test('ci.yaml and release.yml run the example check', () {
+    const String command =
+        'cd example'
+        ' && dart pub get --enforce-lockfile'
+        ' && dart format --output=none --set-exit-if-changed bin'
+        ' && dart analyze --fatal-infos'
+        ' && dart run';
+    for (final String workflow in [
+      '.github/workflows/ci.yaml',
+      '.github/workflows/release.yml',
+    ]) {
+      final File file = File(workflow);
+      expect(file, isFile, reason: 'missing $workflow');
+      expect(
+        file.readAsStringSync(),
+        contains(command),
+        reason:
+            '$workflow does not run the example check. Without it the 20-REQ '
+            'example tour is never executed in CI, so its failures never '
+            'reach a pull request (#2220). Add the exact step:\n'
+            '  run: $command',
+      );
+    }
+  });
+
+  test('the example pins the root zorphy_annotation floor', () {
+    final String? rootSpec = dependencySpec(
+      'pubspec.yaml',
+      'zorphy_annotation',
+    );
+    final String? exampleSpec = dependencySpec(
+      'example/pubspec.yaml',
+      'zorphy_annotation',
+    );
+    expect(
+      rootSpec,
+      isNotNull,
+      reason: 'pubspec.yaml has no zorphy_annotation',
+    );
+    expect(
+      exampleSpec,
+      isNotNull,
+      reason: 'example/pubspec.yaml has no zorphy_annotation',
+    );
+    expect(
+      exampleSpec,
+      rootSpec,
+      reason:
+          'example/pubspec.yaml declares `zorphy_annotation: $exampleSpec` '
+          'but pubspec.yaml (which the example depends on by path) declares '
+          '`$rootSpec`. A lower direct floor in the example drifts from the '
+          'root and is invisible until the example is executed (#2220; the '
+          'drift was `^3.11.4` against a root `^3.11.7`). The example must '
+          'carry the root floor:\n'
+          '  example/pubspec.yaml\n'
+          '  zorphy_annotation: $rootSpec',
+    );
+    final String? locked = lockVersionOf(
+      'example/pubspec.lock',
+      'zorphy_annotation',
+    );
+    expect(
+      locked,
+      isNotNull,
+      reason: 'example/pubspec.lock has no zorphy_annotation entry',
+    );
+    expect(
+      VersionConstraint.parse(rootSpec!).allows(Version.parse(locked!)),
+      isTrue,
+      reason:
+          'example/pubspec.lock pins zorphy_annotation $locked, which the root '
+          'floor ($rootSpec) does not accept — the committed example lock '
+          'disagrees with the root (CI runs `dart pub get --enforce-lockfile`, '
+          'which cannot rewrite it).',
     );
   });
 }

@@ -259,7 +259,7 @@ void main() {
         emitted,
         matches(
           RegExp(
-            r'static Future<void> _teardownModules\(\s*'
+            r'Future<void> _teardownModules\(\s*'
             r'List<ZfaModule> startedModules,\s*'
             r'List<ZfaStoreAdapter> hydratedAdapters,\s*'
             r'Future<void> Function\(\) closeStorage,\s*'
@@ -380,8 +380,11 @@ void main() {
       expect(emitted, contains('for (final outcome in dueOutcomes) {'));
       expect(
         emitted,
-        contains(
-          'durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis',
+        matches(
+          RegExp(
+            r'durationMillis:\s*'
+            r'durationsMillis\[outcome\.taskId\] \?\? dueElapsedMillis',
+          ),
         ),
       );
       expect(emitted, contains('waitingTasks: waitingTasks'));

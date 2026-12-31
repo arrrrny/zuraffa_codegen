@@ -1,114 +1,5 @@
 part of 'boundary_hygiene_auditor.dart';
 
-/// Collects `.fromWire` / `.fromTrusted` invocations in a subtree.
-/// Finds every `ZfaTask(...)` construction (a call, a `const` instance
-/// creation, or a named constructor) and audits its `extractIdentity` argument.
-///
-/// `parseString` represents `ZfaTask<I, O>(...)` as a [MethodInvocation] and
-/// `const ZfaTask(...)` as an [InstanceCreationExpression]; visiting both keeps
-/// a syntax-only [BoundaryHygieneAuditor.auditSource] and a type-resolved tree
-/// audit in exact parity.
-final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
-  final CompilationUnit unit;
-  final String filePath;
-  final Map<String, FunctionExpression> localFunctions;
-  final List<BoundaryViolation> violations;
-  final Set<String> _reported = <String>{};
-
-  _ZfaTaskInvocationVisitor({
-    required this.unit,
-    required this.filePath,
-    required this.localFunctions,
-    required this.violations,
-  });
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    if (_isZfaTaskName(node.methodName.name)) {
-      _auditArgumentList(node.argumentList);
-    }
-    super.visitMethodInvocation(node);
-  }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final rawType = node.constructorName.type.toSource();
-    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
-    if (_isZfaTaskName(simpleTypeName)) {
-      _auditArgumentList(node.argumentList);
-    }
-    super.visitInstanceCreationExpression(node);
-  }
-
-  bool _isZfaTaskName(String name) => name == 'ZfaTask';
-
-  void _auditArgumentList(ArgumentList argumentList) {
-    for (final argument in argumentList.arguments) {
-      if (argument is NamedArgument &&
-          argument.name.lexeme == 'extractIdentity') {
-        auditExtractIdentityExpression(argument.argumentExpression);
-      }
-    }
-  }
-
-  void auditExtractIdentityExpression(Expression expression) {
-    if (expression is FunctionExpression) {
-      final intentParamNames = _extractParameterNames(expression.parameters);
-      _scanIdentityBody(expression.body, intentParamNames);
-      return;
-    }
-
-    if (expression is SimpleIdentifier) {
-      final targetFn = localFunctions[expression.name];
-      if (targetFn != null) {
-        final intentParamNames = _extractParameterNames(targetFn.parameters);
-        _scanIdentityBody(targetFn.body, intentParamNames);
-      }
-    }
-  }
-
-  /// Runs the single shared ZFA009 detector over one `extractIdentity` body
-  /// and reports each non-deterministic token as a `ZFA009` violation at its
-  /// own line and column. The auditor, the proof-chain source seam and the
-  /// usecase emitter all scan through `scanIdentityDeterminism`, so the rule
-  /// cannot drift per path.
-  void _scanIdentityBody(FunctionBody body, Set<String> intentParamNames) {
-    for (final finding in scanIdentityDeterminism(
-      body,
-      intentParamNames: intentParamNames,
-    )) {
-      if (!_reported.add('${finding.offset}:${finding.token}')) continue;
-      final location = unit.lineInfo.getLocation(finding.offset);
-      violations.add(
-        BoundaryViolation(
-          rule: BoundaryRule.durableTaskIdentity,
-          path: filePath,
-          line: location.lineNumber,
-          column: location.columnNumber,
-          message:
-              "Non-deterministic expression '${finding.token}' in "
-              'ZfaTask.extractIdentity; durable task identities must depend '
-              'solely on canonical domain input fields',
-        ),
-      );
-    }
-  }
-
-  Set<String> _extractParameterNames(FormalParameterList? parameterList) {
-    if (parameterList == null) return const <String>{};
-    final names = <String>{};
-    for (final param in parameterList.parameters) {
-      final name = param.name?.lexeme;
-      if (name != null && name.isNotEmpty) {
-        names.add(name);
-      }
-    }
-    return names;
-  }
-}
-
-/// Collects the `extractIdentity` argument expressions inside a `buildTask`
-/// body (ZFA009).
 final class _ExtractIdentityFinder extends RecursiveAstVisitor<void> {
   final List<Expression> expressions = [];
 
@@ -173,12 +64,18 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   /// an untyped annotation is unactionable. ZFA013 still applies everywhere.
   final bool builderOutput;
 
+  /// Whether the audited tree declares an `xml` floor below 7.4.0, so a
+  /// `// ignore: deprecated_member_use` on `XmlBuilder` is a necessary
+  /// floor-compat suppression rather than a gratuitous one (#2669).
+  final bool floorCompatXml;
+
   _AdditiveHygieneVisitor({
     required this.filePath,
     required this.lineInfo,
     required this.out,
     this.selfHost = false,
     this.builderOutput = false,
+    this.floorCompatXml = false,
   });
 
   @override
@@ -373,7 +270,10 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   }
 
   // ZFA014 — lint suppression comments, read off the token's comment trivia.
-  // Builder output is exempt: its suppressions are emitted, not authored.
+  // Builder output is exempt: its suppressions are emitted, not authored. A
+  // floor-compat suppression (`// ignore: deprecated_member_use` on a tree
+  // whose xml floor is below 7.4.0, where XmlNodeBuilder does not exist) is
+  // exempt too — it is necessary, not gratuitous (#2669).
   void _auditLintSuppressions(CompilationUnit unit) {
     if (builderOutput) return;
     final seenOffsets = <int>{};
@@ -385,8 +285,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
           final lexeme = comment.lexeme;
           final match = _ignoreDirectivePattern.firstMatch(lexeme);
           if (match != null) {
-            final directive = match.group(1)!;
             final trimmed = lexeme.trim();
+            if (_isFloorCompatSuppression(trimmed)) continue;
+            final directive = match.group(1)!;
             _reportOffset(
               comment.offset,
               BoundaryRule.noLintSuppression,
@@ -399,6 +300,28 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
       if (token.isEof) break;
       token = token.next;
     }
+  }
+
+  /// Whether [trimmed] is a `// ignore`/`// ignore_for_file` comment that is a
+  /// provably necessary floor-compat exemption: it suppresses only
+  /// `deprecated_member_use` (ignoring the `type=lint` modifier) and the
+  /// audited tree declares an `xml` floor below 7.4.0, where `XmlBuilder`
+  /// stays the builder and its deprecation must be suppressed (#2669). A
+  /// comment suppressing anything else, or a tree without an xml floor below
+  /// 7.4.0, is not exempt and stays reported.
+  bool _isFloorCompatSuppression(String trimmed) {
+    if (!floorCompatXml) return false;
+    final body = trimmed.replaceFirst(
+      RegExp(r'^//\s*(ignore_for_file|ignore)\s*:'),
+      '',
+    );
+    final names = body
+        .split(',')
+        .map((part) => part.trim())
+        .where((name) => name.isNotEmpty && !name.startsWith('type='))
+        .toSet();
+    return names.isNotEmpty &&
+        names.every((name) => name == 'deprecated_member_use');
   }
 
   void _report(AstNode node, BoundaryRule rule, String message) =>

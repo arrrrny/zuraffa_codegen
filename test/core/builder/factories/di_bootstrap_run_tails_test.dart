@@ -9,13 +9,20 @@ import 'di_bootstrap_fixture.dart';
 /// by the #2558 module-size decomposition, and are still exercised through
 /// `DiBootstrapFactory.emitBootstrap`.
 void main() {
-  test('emitBootstrap emits the durable/supervised/reaction statement tails',
-      () {
-    final source = const DiBootstrapFactory().emitBootstrap(demoBootstrapSpec);
+  test(
+    'emitBootstrap emits the durable/supervised/reaction statement tails',
+    () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
 
-    expect(source, contains('static Future<Result<ZuraffaBootstrap, AppFailure>> run('));
-    // The moved tail methods contributed their statement groups to the body.
-    expect(source, contains('sortedModules'));
-    expect(source, contains('dispose'));
-  });
+      expect(
+        source,
+        contains('static Future<Result<ZuraffaBootstrap, AppFailure>> run('),
+      );
+      // The moved tail methods contributed their statement groups to the body.
+      expect(source, contains('sortedModules'));
+      expect(source, contains('dispose'));
+    },
+  );
 }

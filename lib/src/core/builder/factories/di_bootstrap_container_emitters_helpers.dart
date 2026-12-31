@@ -29,3 +29,10 @@ TypeReference _entityTypeParameter({
 
 /// The principal-key type parameter `K` of the sync-outbox methods.
 TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');
+
+extension _ModuleStem on DiBootstrapFactory {
+  String _moduleStem(DiArtifact artifact) => switch (artifact) {
+    DiArtifact.zfaContainer => 'zfa_container',
+    DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
+  };
+}

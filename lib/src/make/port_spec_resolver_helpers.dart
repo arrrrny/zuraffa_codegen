@@ -210,7 +210,7 @@ String _renderFunctionTypeParameters(FormalParameterList parameters) {
   final optionalPositional = <String>[];
   final named = <String>[];
   for (final parameter in parameters.parameters) {
-    final type = parameter.type?.toSource() ?? 'dynamic';
+    final type = parameter.type?.toSource() ?? 'Object?';
     if (parameter.isNamed) {
       final name = parameter.name;
       named.add(

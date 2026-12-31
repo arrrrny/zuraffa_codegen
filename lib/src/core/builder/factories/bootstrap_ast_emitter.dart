@@ -255,5 +255,4 @@ final class BootstrapAstEmitter {
     }
     return validated;
   }
-
 }

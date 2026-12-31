@@ -21,7 +21,8 @@ String _smokeTestConnectivityBanner() => '''testWidgets('ZfaConnectivityBanner f
 
 /// Generated mount-test source for [ZfaReactionListener], moved here
 /// from `flutter_bridge_test_suites.dart` by the #2558 split.
-String _smokeTestReactionListener() => '''testWidgets('ZfaReactionListener does not call onRun after unmount', (
+String _smokeTestReactionListener() =>
+    '''testWidgets('ZfaReactionListener does not call onRun after unmount', (
   tester,
 ) async {
   final gate = Completer<Result<Object?, AppFailure>>();
