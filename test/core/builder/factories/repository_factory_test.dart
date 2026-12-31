@@ -143,20 +143,25 @@ void main() {
       expect(out, contains('AppFailure.boundaryViolation'));
     });
 
-    test('dataSource watch() checkpoints abort before the loop and guards errors', () {
-      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
-      // Regression (#2152): the emitted watch carried only a per-event abort
-      // probe and no try/on Object, so a cancelled context before the first
-      // event or a throwing backend escaped the `Stream<Result<…>>`
-      // contract. The fix adds the pre-loop checkpoint and the catch, and
-      // decodes each row through the boundary (a violation yields a typed
-      // Err and closes the stream).
-      expect(out, contains('watch decode failed'));
-      expect(
-        RegExp('on Object catch \\(error, stackTrace\\)').allMatches(out).length,
-        7,
-        reason: 'six _override methods plus the watch try/catch',
-      );
-    });
+    test(
+      'dataSource watch() checkpoints abort before the loop and guards errors',
+      () {
+        final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+        // Regression (#2152): the emitted watch carried only a per-event abort
+        // probe and no try/on Object, so a cancelled context before the first
+        // event or a throwing backend escaped the `Stream<Result<…>>`
+        // contract. The fix adds the pre-loop checkpoint and the catch, and
+        // decodes each row through the boundary (a violation yields a typed
+        // Err and closes the stream).
+        expect(out, contains('watch decode failed'));
+        expect(
+          RegExp('on Object catch \\(error, stackTrace\\)')
+              .allMatches(out)
+              .length,
+          7,
+          reason: 'six _override methods plus the watch try/catch',
+        );
+      },
+    );
   });
 }

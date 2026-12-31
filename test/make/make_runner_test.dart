@@ -1301,16 +1301,18 @@ final class Listing {}
           steps: [parseStepToken('entity:Product')],
           root: temp.path,
           withDeps: false,
-          pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _StubPlugin(
-            plan: GenerationPlan(
-              operations: [
-                FileOperation.create(
-                  path: 'lib/src/broken.dart',
-                  content: 'this is not valid dart (',
-                ),
-              ],
-            ),
-          ),
+          pluginResolver:
+              (step, {root, ports = const {}, fileSystem, coreVersion}) =>
+                  _StubPlugin(
+                    plan: GenerationPlan(
+                      operations: [
+                        FileOperation.create(
+                          path: 'lib/src/broken.dart',
+                          content: 'this is not valid dart (',
+                        ),
+                      ],
+                    ),
+                  ),
         );
 
         expect(
@@ -1387,16 +1389,18 @@ final class Listing {}
         steps: const [MakeStep(plugin: 'dda.durable')],
         root: _ddaConsumerTemp().path,
         force: true,
-        pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _CapturingPlugin(
-          inner: pluginFromStep(
-            step,
-            root: root,
-            ports: ports,
-            fileSystem: fileSystem,
-            coreVersion: coreVersion,
-          ),
-          onContext: (context) => forced = context,
-        ),
+        pluginResolver:
+            (step, {root, ports = const {}, fileSystem, coreVersion}) =>
+                _CapturingPlugin(
+                  inner: pluginFromStep(
+                    step,
+                    root: root,
+                    ports: ports,
+                    fileSystem: fileSystem,
+                    coreVersion: coreVersion,
+                  ),
+                  onContext: (context) => forced = context,
+                ),
       );
       expect(
         forcedOutcome.exitCode,
@@ -1425,16 +1429,18 @@ final class Listing {}
         steps: const [MakeStep(plugin: 'dda.durable')],
         root: _ddaConsumerTemp().path,
         force: false,
-        pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _CapturingPlugin(
-          inner: pluginFromStep(
-            step,
-            root: root,
-            ports: ports,
-            fileSystem: fileSystem,
-            coreVersion: coreVersion,
-          ),
-          onContext: (context) => plain = context,
-        ),
+        pluginResolver:
+            (step, {root, ports = const {}, fileSystem, coreVersion}) =>
+                _CapturingPlugin(
+                  inner: pluginFromStep(
+                    step,
+                    root: root,
+                    ports: ports,
+                    fileSystem: fileSystem,
+                    coreVersion: coreVersion,
+                  ),
+                  onContext: (context) => plain = context,
+                ),
       );
       expect(plainOutcome.exitCode, ExitProtocol.success);
       expect(plain!.force, isFalse);

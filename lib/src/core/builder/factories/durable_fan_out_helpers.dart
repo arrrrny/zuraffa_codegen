@@ -263,25 +263,25 @@ String _fanOutEnclosed({
 }) {
   String indent(String block) =>
       block.split('\n').map((line) => '          $line').join('\n');
-  final buffer = StringBuffer(open);
-  if (poolDeclaration != null) buffer.write('\n${indent(poolDeclaration)}');
-  buffer.write('\n        try {\n${indent(body)}');
-  buffer.write('\n        } on ${a(failureRef)} catch (failure) {\n');
-  buffer.write(
+  final parts = <String>[open];
+  if (poolDeclaration != null) parts.add('\n${indent(poolDeclaration)}');
+  parts.add('\n        try {\n${indent(body)}');
+  parts.add('\n        } on ${a(failureRef)} catch (failure) {\n');
+  parts.add(
     '          return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);\n',
   );
-  buffer.write('        } on Object catch (error, stackTrace) {\n');
-  buffer.write(
+  parts.add('        } on Object catch (error, stackTrace) {\n');
+  parts.add(
     '          return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(\n',
   );
-  buffer.write('            ${a(failureRef)}.from(error, stackTrace),\n');
-  buffer.write('          );\n');
-  buffer.write('        }\n'); // the Object catch block
+  parts.add('            ${a(failureRef)}.from(error, stackTrace),\n');
+  parts.add('          );\n');
+  parts.add('        }\n'); // the Object catch block
   if (poolDeclaration != null) {
-    buffer.write('        finally {\n');
-    buffer.write('          await pool.close();\n');
-    buffer.write('        }\n');
+    parts.add('        finally {\n');
+    parts.add('          await pool.close();\n');
+    parts.add('        }\n');
   }
-  buffer.write('        }'); // the async closure
-  return buffer.toString();
+  parts.add('        }'); // the async closure
+  return parts.join();
 }

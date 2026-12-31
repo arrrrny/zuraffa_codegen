@@ -375,5 +375,4 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
         '}',
       ),
   );
-
 }

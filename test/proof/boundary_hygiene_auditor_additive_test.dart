@@ -541,6 +541,104 @@ void main() {
     });
   });
 
+  group('ZFA014 floor-compat exemption (#2669)', () {
+    /// A tree whose pubspec declares `xml` with [xmlConstraint], carrying one
+    /// hand-written source with a single suppression. The exemption is a
+    /// tree-level property (the xml floor), so it needs a real root — the
+    /// source-only seam has no pubspec and stays strict.
+    List<BoundaryViolation> auditTree(String xmlConstraint, String source) {
+      write(
+        'pubspec.yaml',
+        'name: floor_compat_probe\n'
+            'environment:\n'
+            '  sdk: ^3.0.0\n'
+            'dependencies:\n'
+            "  xml: '$xmlConstraint'\n",
+      );
+      write('lib/src/probe.dart', source);
+      return audit().where((v) => v.code == 'ZFA014').toList();
+    }
+
+    test(
+      'exempts // ignore: deprecated_member_use when the xml floor is < 7.4',
+      () {
+        final suppressions = auditTree(
+          '>=6.6.1 <8.0.0',
+          '// ignore: deprecated_member_use\n'
+              'final class XmlBuilderCompat {\n'
+              '  void build() {}\n'
+              '}\n',
+        );
+        expect(
+          suppressions,
+          isEmpty,
+          reason:
+              'a deprecated_member_use ignore is necessary when the tree '
+              'still compiles against xml < 7.4 (XmlNodeBuilder absent)',
+        );
+      },
+    );
+
+    test('exempts a file-level ignore_for_file: deprecated_member_use on an '
+        'xml floor < 7.4', () {
+      final suppressions = auditTree(
+        '^6.6.1',
+        '// ignore_for_file: deprecated_member_use\n'
+            'final class XmlBuilderCompat {}\n',
+      );
+      expect(suppressions, isEmpty);
+    });
+
+    test(
+      'still reports a non-floor-compat suppression on an xml floor < 7.4',
+      () {
+        final suppressions = auditTree(
+          '>=6.6.1 <8.0.0',
+          '// ignore: avoid_print\n'
+              'final class Probe {}\n',
+        );
+        expect(suppressions, hasLength(1));
+        expect(suppressions.single.message, contains('avoid_print'));
+      },
+    );
+
+    test(
+      'still reports deprecated_member_use when the xml floor is >= 7.4',
+      () {
+        final suppressions = auditTree(
+          '^7.4.0',
+          '// ignore: deprecated_member_use\n'
+              'final class Probe {}\n',
+        );
+        expect(suppressions, hasLength(1));
+        expect(suppressions.single.message, contains('deprecated_member_use'));
+      },
+    );
+
+    test('still reports a mixed suppression that names more than '
+        'deprecated_member_use on an xml floor < 7.4', () {
+      final suppressions = auditTree(
+        '>=6.6.1 <8.0.0',
+        '// ignore: deprecated_member_use, avoid_print\n'
+            'final class Probe {}\n',
+      );
+      expect(suppressions, hasLength(1));
+    });
+
+    test('the source-only seam stays strict (no tree, no floor)', () {
+      final violations = BoundaryHygieneAuditor().auditSource(
+        source: '// ignore: deprecated_member_use\nfinal class Probe {}\n',
+        filePath: 'lib/src/probe.dart',
+      );
+      expect(
+        violations.where((v) => v.code == 'ZFA014'),
+        hasLength(1),
+        reason:
+            'a source-only auditor has no pubspec floor, so it stays strict',
+      );
+    });
+  });
+
   group('builder output (#1246)', () {
     // The same content, byte for byte: a file-level suppression, a `dynamic`
     // annotation and a legacy `toJson`. In a hand-written file every one is an
