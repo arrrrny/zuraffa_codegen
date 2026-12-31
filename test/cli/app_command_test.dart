@@ -478,6 +478,69 @@ dev_dependencies:
       expect(await run(['--migrate']), ExitProtocol.usage);
       expect(err.toString(), contains('no "name" in pubspec.yaml'));
     });
+
+    // #2181: the v7 rewrite used to land BEFORE the conflict check, so a
+    // refused run still mutated .zfa.json and printed the plan on stdout.
+    test('--migrate refuses a conflict without rewriting the manifest or '
+        'printing the plan', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: legacy_app\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+      // pubspec.yaml is a planned operation and exists, so the run
+      // conflicts and must refuse.
+
+      expect(await run(['--migrate']), ExitProtocol.conflict);
+      // The manifest is still the v7 document — not rewritten to v8.
+      final onDisk = File(p.join(temp.path, appManifestFileName))
+          .readAsStringSync();
+      expect(onDisk, contains('"plugins"'));
+      expect(onDisk, isNot(contains('"app"')));
+      // No plan was printed to stdout before the refusal.
+      expect(out.toString(), isNot(contains('composing')));
+      expect(err.toString(), contains('refusing to overwrite'));
+    });
+
+    test('--migrate reads a QUOTED pubspec name (YAML, not a regex)', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: "quoted_app"\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate', '--force']), ExitProtocol.success);
+      final rewritten = jsonDecode(
+        File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect((rewritten['app']! as Map)['name'], 'quoted_app');
+    });
+
+    test('--migrate reads a pubspec name with a trailing comment', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: legacy_app # the app name\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate', '--force']), ExitProtocol.success);
+      final rewritten = jsonDecode(
+        File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect((rewritten['app']! as Map)['name'], 'legacy_app');
+    });
   });
 }
 

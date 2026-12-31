@@ -11,6 +11,12 @@ void main() {
     navLibrary([
       Directive.import('dart:async'),
       Directive.import('package:flutter/widgets.dart'),
+      // The router defers an in-build-phase page removal (issue #2541,
+      // defect B); the emitted part sees the parent's scheduler import.
+      Directive.import(
+        'package:flutter/scheduler.dart',
+        show: ['SchedulerBinding', 'SchedulerPhase'],
+      ),
       Directive.import('package:zuraffa/zuraffa.dart'),
     ], flutterNavigationRouterBody()),
   );
@@ -75,6 +81,40 @@ void main() {
         reason: 'the page removal must supersede an in-flight redirect',
       );
     });
+
+    test(
+      'onDidRemovePage defers _notify out of the build phase (issue #2541)',
+      () {
+        final source = emit();
+        final start = source.indexOf('onDidRemovePage: (page) {');
+        expect(start, isNonNegative, reason: 'the onDidRemovePage builder');
+        final builder = source.substring(start, start + 1600);
+        // A page removal during the build phase (persistentCallbacks) must
+        // not notify listeners synchronously; the notify is deferred to a
+        // post-frame callback. Outside the build phase it stays synchronous
+        // (issue #2541, defect B).
+        expect(
+          builder,
+          contains('SchedulerBinding.instance.schedulerPhase'),
+          reason: 'the removal must detect the build phase',
+        );
+        expect(
+          builder,
+          contains('SchedulerPhase.persistentCallbacks'),
+          reason: 'the build phase is persistentCallbacks',
+        );
+        expect(
+          builder,
+          contains('WidgetsBinding.instance.addPostFrameCallback'),
+          reason: 'the notify is deferred via addPostFrameCallback in the build phase',
+        );
+        expect(
+          builder,
+          contains(RegExp(r'else\s*\{[^}]*?_notify\(\);')),
+          reason: 'outside the build phase the notify stays synchronous',
+        );
+      },
+    );
 
     test('the tab-shell members guard stale async completions', () {
       final source = emit();
@@ -151,7 +191,8 @@ void main() {
       );
       expect(source, contains('final redirected = await _redirect('));
       expect(source, contains("_resolve('\$location\$query').state,"));
-      expect(source, contains('        context,'));
+      expect(source, contains('context.withoutCancellation()'));
+      expect(source, isNot(contains('        context,')));
       expect(
         source,
         contains(

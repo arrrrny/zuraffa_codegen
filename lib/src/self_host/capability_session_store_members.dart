@@ -241,7 +241,8 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
               'if (store == null) {\n'
               '  return Future<void>.value();\n'
               '}\n'
-              'return _enqueue(() => _hydrate(store));',
+              'final generation = _generation;\n'
+              'return _enqueue(() => _hydrate(store, generation));',
           returnType: 'Future<void>',
           override: false,
           docs: [
@@ -249,6 +250,10 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
             '///',
             '/// Queued behind the mutations that preceded it, so a',
             '/// concurrent [clear] cannot be undone by a stale read.',
+            '/// The generation is captured here and checked by',
+            '/// [_hydrate] after every read: a [clear] that lands while',
+            '/// a read is in flight aborts the reload instead of',
+            '/// writing the stale value back into the snapshot.',
             '/// [KeyValueStore] cannot list keys, so a persisted key',
             '/// absent from the seed (and never written since) cannot be',
             '/// discovered here. `Ok(null)` is a tombstone, not a value:',
@@ -259,7 +264,13 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
         capabilityMethod(
           '_hydrate',
           'for (final key in _tokens.keys.toList()) {\n'
+              '  if (_disposed || generation != _generation) {\n'
+              '    return;\n'
+              '  }\n'
               '  final result = await store.read(key);\n'
+              '  if (_disposed || generation != _generation) {\n'
+              '    return;\n'
+              '  }\n'
               '  final failure = result.errorOrNull;\n'
               '  if (failure != null) {\n'
               '    _record(failure, StackTrace.current);\n'
@@ -273,9 +284,22 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
               '  }\n'
               '}',
           returnType: 'Future<void>',
-          params: [(name: 'store', type: 'KeyValueStore')],
+          params: [
+            (name: 'store', type: 'KeyValueStore'),
+            (name: 'generation', type: 'int'),
+          ],
           override: false,
           modifier: MethodModifier.async,
+          docs: [
+            '/// Reloads the seeded keys from [store], publishing each',
+            '/// value only while [generation] is still current.',
+            '///',
+            '/// A [clear] or [dispose] that lands mid-loop bumps',
+            '/// [_generation] or sets [_disposed]; the next check',
+            '/// returns without writing, so a read suspended across',
+            '/// that mutation cannot resurrect a cleared or released',
+            '/// snapshot.',
+          ],
         ),
         capabilityMethod(
           '_enqueue',
@@ -321,8 +345,11 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
               '  final failure = result.errorOrNull;\n'
               '  if (failure != null) {\n'
               '    _record(failure, StackTrace.current);\n'
-              '  } else if (generation == _generation) {\n'
-              '    _tokens[key] = value;\n'
+              '  } else {\n'
+              '    _failedTombstones.remove(key);\n'
+              '    if (generation == _generation) {\n'
+              '      _tokens[key] = value;\n'
+              '    }\n'
               '  }\n'
               '} finally {\n'
               '  final remaining = (_pendingWrites[key] ?? 1) - 1;\n'
@@ -349,8 +376,12 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
             '/// successful one; the rejection is recorded for',
             '/// [takeFailure]. A write a [clear] superseded does not',
             '/// publish, so a cleared value cannot come back in memory.',
-            '/// The write releases its pending count either way, and the',
-            '/// key stays tracked while a later write for it is queued.',
+            '/// A successful write also retires [key] from',
+            '/// [_failedTombstones]: the store now holds the value, so',
+            '/// the retained tombstone is stale and the next [clear]',
+            '/// would only re-tombstone a live key. The write releases',
+            '/// its pending count either way, and the key stays tracked',
+            '/// while a later write for it is queued.',
           ],
         ),
         capabilityMethod(

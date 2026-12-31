@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/cli/scaffold.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
+import '../support/package_versions.dart' as package_versions;
+
 /// The constraints this package emits are mirrored from its own metadata.
 ///
 /// A literal is only as good as the gate keeping it current: `layerLine`
@@ -18,8 +20,8 @@ void main() {
   final dependencies = doc['dependencies'] as YamlMap;
 
   test('packageVersion is this package release', () {
-    expect(packageVersion, doc['version']);
-    expect(zfaToolVersion, packageVersion);
+    expect(packageVersion, package_versions.packageVersion);
+    expect(zfaToolVersion, package_versions.packageVersion);
   });
 
   test("emittedSdkConstraint is this package's own SDK floor", () {
@@ -46,6 +48,28 @@ void main() {
     expect(
       ManifestReader.defaultZorphyAnnotationConstraint,
       dependencies['zorphy_annotation'],
+    );
+  });
+
+  test(
+    "packageZuraffaCoreConstraint is this package's own zuraffa_core floor",
+    () {
+      expect(
+        packageZuraffaCoreConstraint,
+        dependencies['zuraffa_core'],
+        reason:
+            'the emitted floor is mirrored from pubspec.yaml; a stale mirror '
+            'would emit an app the kernel cannot build (issue #2216)',
+      );
+    },
+  );
+
+  test('emittedCoreVersion is the bare zuraffa_core floor', () {
+    expect(
+      '^$emittedCoreVersion',
+      dependencies['zuraffa_core'],
+      reason:
+          'the bare version must equal the constraint floor in pubspec.yaml',
     );
   });
 }
