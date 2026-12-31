@@ -93,4 +93,59 @@ void main() {
       }
     });
   });
+
+  group('fileKeyValueStore lifecycle fixes (issue #2128)', () {
+    test('evicting a watcher disposes the evicted signal', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      expect(
+        source,
+        contains('_watchers.remove(_watchers.keys.first)?.dispose();'),
+      );
+      expect(
+        source,
+        isNot(contains('_watchers.remove(_watchers.keys.first);')),
+      );
+    });
+
+    test('watch after dispose throws ZfaMisuseError, not StateError', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      expect(source, contains('throw const ZfaMisuseError('));
+      expect(
+        source,
+        contains(
+          "fixHint: 'Stop watching after dispose or open a new provider',",
+        ),
+      );
+      expect(
+        source,
+        isNot(
+          contains(
+            "throw StateError('FileKeyValueStoreProvider has been disposed');",
+          ),
+        ),
+      );
+    });
+
+    test('write after dispose short-circuits with key_value_store.disposed before put', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      final guard = source.indexOf("code: 'key_value_store.disposed'");
+      expect(
+        guard,
+        greaterThan(-1),
+        reason: 'the disposed write guard is missing',
+      );
+      final put = source.indexOf(
+        'await put(collection, key, <String, Object?>{',
+      );
+      expect(
+        guard,
+        lessThan(put),
+        reason: 'the disposed guard must precede put()',
+      );
+      expect(
+        source,
+        contains("message: 'FileKeyValueStoreProvider has been disposed'"),
+      );
+    });
+  });
 }

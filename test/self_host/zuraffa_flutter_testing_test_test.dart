@@ -85,7 +85,7 @@ void main() {
       expect(suite, contains("Uri.parse('http://127.0.0.1:1234/abc=/')"));
       expect(
         suite,
-        contains("selectMainFlutterIsolate(isolates), 'isolates/3'"),
+        contains("selectMainFlutterIsolate(isolates), 'isolates/4'"),
       );
       expect(suite, contains('on ZfaE2eTimeout catch (timeout)'));
       expect(suite, contains("expect(timeout.route, '/');"));

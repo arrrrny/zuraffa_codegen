@@ -79,7 +79,16 @@ final class StoreProductDataSource implements ProductRepository {
     Product entity,
     ZfaContext ctx,
   ) async {
-    final key = Product.descriptor.zfaPrincipalKeyOf(entity);
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
+    final Object key;
+    try {
+      key = Product.descriptor.zfaPrincipalKeyOf(entity);
+    } on AppFailure catch (error, stackTrace) {
+      return Result<Product, AppFailure>.err(
+        AppFailure.from(error, stackTrace),
+      );
+    }
     final previous = await adapter.read(key);
     final Product? prior;
     switch (previous) {
@@ -136,6 +145,8 @@ final class StoreProductDataSource implements ProductRepository {
     ZorphyPatch<Product> delta,
     ZfaContext ctx,
   ) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final previous = await adapter.read(id);
     final Product? prior;
     switch (previous) {

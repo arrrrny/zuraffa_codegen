@@ -197,7 +197,7 @@ void main() {
       );
     });
 
-    test('a mutation caller outside diff mode is reported', () {
+    test('a mutation caller outside a wired mode is reported', () {
       writeWiring();
       write(
         '.github/workflows/mutation.yml',
@@ -214,7 +214,36 @@ void main() {
 
       expect(
         findings().join('\n'),
-        contains('does not run the gate in diff mode'),
+        contains(
+          'does not run the gate in a wired mode: diff, or sharded with a scope manifest',
+        ),
+      );
+    });
+
+    test('a sharded mutation caller with a scope manifest is not reported', () {
+      writeWiring();
+      write(
+        '.github/workflows/mutation.yml',
+        'name: mutation\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  mutation:\n'
+            '    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml${pinnedRef()}\n'
+            '    with:\n'
+            '      mode: sharded\n'
+            '      scope: mutation-scope.xml\n',
+      );
+      write(
+        'mutation-scope.xml',
+        '<?xml version="1.0"?>\n'
+            '<mutations version="1.2"><files><file>lib/src/a.dart</file></files></mutations>',
+      );
+
+      expect(
+        findings().join('\n'),
+        isNot(contains('does not run the gate in a wired mode')),
       );
     });
 
