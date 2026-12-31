@@ -48,5 +48,68 @@ void main() {
       );
       expect(capability, contains('availability: resolved'));
     });
+
+    test(r'escapes $ in schema/description strings (#2209 group 1)', () async {
+      // Regression: code_builder's literalString leaves '$' raw, so a schema
+      // key/value like $ref/$schema interpolated into generated code and broke
+      // it. SpecLibrary.dartStringLiteral escapes '$' (and '\') before quoting.
+      const spec = BrowserRpcSpec(
+        capability: 'BrowserRpc',
+        methods: [
+          BrowserRpcMethodSpec(
+            name: 'browser_probe',
+            description: r'Uses $schema and $ref directives.',
+            inputSchema: {
+              'type': 'object',
+              'properties': {
+                r'$ref': {'type': 'string'},
+              },
+            },
+          ),
+        ],
+      );
+      final plan = await BrowserRpcPlugin(spec: spec).plan(browserRpcContext());
+      // Scan every emitted artifact: the descriptor's description/inputSchema
+      // may live in any operation, so the escape must hold wherever it lands.
+      final emitted = [
+        for (final operation in plan.operations)
+          if (operation.content case final String content) content,
+      ].join();
+
+      expect(emitted, contains(r'\$schema'));
+      expect(emitted, contains(r'\$ref'));
+    });
+
+    test(r'escapes $ref/$schema map KEYS in the catalog (#2209 group 1 key)', () async {
+      // Regression: _literalJson's Map branch passed entry.key raw, so a schema
+      // key like $ref emitted as '$ref' — a Dart interpolation of `ref` — and
+      // the generated catalog did not compile (Undefined name 'ref'). The
+      // description carries no '$' here so the escaped KEY is the only source
+      // of \$ref: the old code emits the key raw and fails this assertion.
+      const spec = BrowserRpcSpec(
+        capability: 'BrowserRpc',
+        methods: [
+          BrowserRpcMethodSpec(
+            name: 'browser_probe',
+            description: 'plain description without interpolation',
+            inputSchema: {
+              'type': 'object',
+              'properties': {
+                r'$ref': {'type': 'string'},
+                r'$schema': {'type': 'string'},
+              },
+            },
+          ),
+        ],
+      );
+      final plan = await BrowserRpcPlugin(spec: spec).plan(browserRpcContext());
+      final emitted = [
+        for (final operation in plan.operations)
+          if (operation.content case final String content) content,
+      ].join();
+
+      expect(emitted, contains(r'\$ref'));
+      expect(emitted, contains(r'\$schema'));
+    });
   });
 }

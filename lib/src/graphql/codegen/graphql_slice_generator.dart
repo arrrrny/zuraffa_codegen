@@ -134,7 +134,11 @@ final class GraphqlSliceGenerator {
       }
     }
 
-    for (final entry in config.customFields.entries) {
+    // Sort the custom-field declarations by key: the emitted file set must
+    // not depend on map insertion order (deterministic output).
+    final customFieldEntries = config.customFields.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    for (final entry in customFieldEntries) {
       final type = schema.getType(entry.key);
       if (type is! GraphQLObjectType) {
         throw ArgumentError(
@@ -152,7 +156,12 @@ final class GraphqlSliceGenerator {
               coreVersion: config.coreVersion,
             ).emit(
               type,
-              entry.value,
+              // The emitter declares one getter per field in map order, so
+              // the inner map is sorted too — file bytes must be stable.
+              Map<String, String>.fromEntries(
+                entry.value.entries.toList()
+                  ..sort((a, b) => a.key.compareTo(b.key)),
+              ),
               partName: _partName(path),
               imports: {entry.key: _relative(path, _typePath(entry.key))},
             ),
@@ -203,15 +212,15 @@ final class GraphqlSliceGenerator {
     return files;
   }
 
-  /// The seeds plus every type they reference, in schema order.
+  /// Every generated type when `typeNames` is null (the documented
+  /// "generate all"), else the seeds plus every type they reference, in
+  /// schema order.
   Set<String> _closure(
     GraphqlSliceConfig config,
     List<(GraphqlOperationNode, GraphqlDocument, Set<String>)> operations,
   ) {
     final included = <String>{};
-    if (config.typeNames == null &&
-        config.documents.isEmpty &&
-        config.customFields.isEmpty) {
+    if (config.typeNames == null) {
       for (final name in schema.types.keys) {
         if (_isGenerated(name)) included.add(name);
       }

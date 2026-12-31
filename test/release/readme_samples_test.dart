@@ -137,6 +137,22 @@ void main() {
       expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
       expect(result.stdout as String, contains('PASS: zfa proof check'));
     }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('every command registered in bin/zfa.dart is listed in the README Commands table', () {
+      final registered = _registeredCommands(
+        File('bin/zfa.dart').readAsStringSync(),
+      );
+      final documented = _readmeCommands(_readme());
+
+      final missing = registered.difference(documented);
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'these commands are registered in bin/zfa.dart but have no row in '
+            'README.md\'s Commands table: ${missing.join(', ')}',
+      );
+    });
   });
 }
 
@@ -209,6 +225,94 @@ Future<ProcessResult> _zfa(List<String> args) => Process.run(
 );
 
 String _readme() => File('README.md').readAsStringSync();
+
+/// The command names `bin/zfa.dart` registers, via its `..add(<Builder>Command)`
+/// calls; the builder's camelCase name minus the `Command` suffix is the
+/// kebab-case command (`selfHostCommand` → `self-host`).
+Set<String> _registeredCommands(String binSource) {
+  final builders = RegExp(r'\.\.add\((\w+?Command)\b')
+      .allMatches(binSource)
+      .map((m) => m.group(1)!)
+      .toSet();
+  return builders
+      .map((b) => _kebab(b.substring(0, b.length - 'Command'.length)))
+      .toSet();
+}
+
+/// camelCase → kebab-case: `selfHost` → `self-host`.
+String _kebab(String name) => name
+    .replaceAllMapped(
+      RegExp(r'([a-z0-9])([A-Z])'),
+      (m) => '${m.group(1)}-${m.group(2)}',
+    )
+    .toLowerCase();
+
+/// The command names in README.md's `### Commands` table: the first
+/// whitespace-delimited token of each row's backticked first cell
+/// (`entity migrate <E> …` → `entity`).
+Set<String> _readmeCommands(String readme) {
+  final lines = const LineSplitter().convert(readme);
+  final start = lines.indexWhere((l) => l.trim() == '### Commands');
+  expect(
+    start,
+    greaterThanOrEqualTo(0),
+    reason: 'README.md has no `### Commands` section to check',
+  );
+  var end = -1;
+  for (var i = start + 1; i < lines.length; i++) {
+    if (lines[i].trimLeft().startsWith('### ')) {
+      end = i;
+      break;
+    }
+  }
+  final section = end == -1
+      ? lines.sublist(start + 1)
+      : lines.sublist(start + 1, end);
+
+  final commands = <String>{};
+  for (final raw in section) {
+    final line = raw.trim();
+    if (!line.startsWith('|')) continue;
+    final cells = _cells(line);
+    if (cells.length < 2) continue;
+    final cell = cells[1].trim();
+    final match = RegExp(r'^`([^`]+)`').firstMatch(cell);
+    if (match == null) continue;
+    commands.add(match.group(1)!.split(RegExp(r'\s+')).first);
+  }
+  return commands;
+}
+
+/// Splits a markdown table row into cells, honoring `\|` escapes so a
+/// documented `check\|boundary\|skew` stays inside one cell.
+List<String> _cells(String row) {
+  final cells = <String>[];
+  final buffer = StringBuffer();
+  var escaped = false;
+  for (final rune in row.runes) {
+    final ch = String.fromCharCode(rune);
+    if (escaped) {
+      buffer.write(ch);
+      escaped = false;
+      continue;
+    }
+    if (rune == 0x5C) {
+      // backslash
+      buffer.write(ch);
+      escaped = true;
+      continue;
+    }
+    if (rune == 0x7C) {
+      // pipe
+      cells.add(buffer.toString());
+      buffer.clear();
+      continue;
+    }
+    buffer.write(ch);
+  }
+  cells.add(buffer.toString());
+  return cells;
+}
 
 /// Every fenced code block in [markdown], in document order.
 List<_Fence> _fences(String markdown) {
