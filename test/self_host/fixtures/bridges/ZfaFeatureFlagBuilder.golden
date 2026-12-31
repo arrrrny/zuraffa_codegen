@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -68,10 +69,9 @@ final class _ZfaFeatureFlagBuilderState extends State<ZfaFeatureFlagBuilder> {
     if (!mounted) {
       return;
     }
+    _value = next;
     if (_started) {
-      setState(() => _value = next);
-    } else {
-      _value = next;
+      _rebuild();
     }
     _started = true;
   }
@@ -79,5 +79,21 @@ final class _ZfaFeatureFlagBuilderState extends State<ZfaFeatureFlagBuilder> {
   @override
   Widget build(BuildContext context) {
     return widget.builder(context, _value);
+  }
+
+  void _rebuild() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      // A feature-flag change written while the tree is building must not call
+      // setState synchronously: the framework answers
+      // "setState() or markNeedsBuild() called during build". Defer one frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+      return;
+    }
+    setState(() {});
   }
 }

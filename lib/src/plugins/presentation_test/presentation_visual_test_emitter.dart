@@ -157,22 +157,29 @@ class PresentationVisualTestEmitter {
       await _pumpWorkspace(tester, screen);
       final texts = _textByContractId(wire['root']);
       expect(texts, isNotEmpty);
-      for (final entry in texts.entries) {
-        final rendered = find.descendant(
-          of: _byContractId(entry.key),
-          matching: find.text(entry.value),
-        );
-        expect(
-          rendered,
-          findsWidgets,
-          reason: '${entry.key} does not render "${entry.value}"',
-        );
-        final semantics = tester.getSemantics(rendered.first);
-        expect(
-          semantics.label,
-          contains(entry.value),
-          reason: '${entry.key} does not expose "${entry.value}"',
-        );
+      // flutter_test verifies every handle BEFORE tear-downs run, so a
+      // tearDown-registered dispose still fails the test: dispose here.
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        for (final entry in texts.entries) {
+          final rendered = find.descendant(
+            of: _byContractId(entry.key),
+            matching: find.text(entry.value),
+          );
+          expect(
+            rendered,
+            findsWidgets,
+            reason: '${entry.key} does not render "${entry.value}"',
+          );
+          final semantics = tester.getSemantics(rendered.first);
+          expect(
+            semantics.label,
+            contains(entry.value),
+            reason: '${entry.key} does not expose "${entry.value}"',
+          );
+        }
+      } finally {
+        semanticsHandle.dispose();
       }
     });
 

@@ -40,6 +40,11 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
       _startupReportClass(),
+      // #2100: the policy enum lives in the root so the facade part (the
+      // ZuraffaBootstrap class) and the lifecycle part see it; gated so an
+      // old kernel's root is byte-identical.
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        _backgroundShutdownPolicyEnum(),
     ]);
   });
 
