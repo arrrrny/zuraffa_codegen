@@ -31,3 +31,18 @@ lib/src/self_host/zuraffa_flutter_testing.dart accepted test-after: #2521 compan
 # red-then-green (force-push forbidden), so the file is waived test-after.
 # The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
 lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8
+
+# #2608 (branch 9ffc08b2 lane; behaviour commit c0c79122): the emission_helpers.dart
+# static->top-level split and the 2 self_host emitter call-site updates landed as a
+# pure move with no red-then-green split possible in one commit (force-push
+# forbidden). The 4 files whose paired tests were updated in c0c79122 alongside the
+# behaviour (SAME_COMMIT) are accepted in-commit by the auditor and need no waiver;
+# the 2 files whose paired test was left untouched (EXISTING_TEST) are waived
+# test-after here, scoped to the commit that landed the behaviour. Paired suites
+# green: emission_helpers*_test.dart,
+# di_bootstrap_container_emitters_helpers_test.dart,
+# persistence_adapter_cas_emitters_test.dart,
+# sync_http_json_emitters_test.dart. The split is reconstruction-pure; the emitted
+# goldens are pinned by the generator conformance tests.
+lib/src/self_host/persistence_adapter_cas_emitters.dart accepted test-after: #2608 call-site update for the split helpers, paired test test/self_host/persistence_adapter_cas_emitters_test.dart untouched and green (EXISTING_TEST, behaviour changed in c0c79122; no red-then-green split exists to reorder, force-push forbidden) commit=c0c79122
+lib/src/self_host/sync_http_json_emitters.dart accepted test-after: #2608 call-site update for the split helpers, paired test test/self_host/sync_http_json_emitters_test.dart untouched and green (EXISTING_TEST, behaviour changed in c0c79122; no red-then-green split exists to reorder, force-push forbidden) commit=c0c79122
