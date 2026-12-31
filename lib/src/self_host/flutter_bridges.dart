@@ -33,6 +33,7 @@ import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 part 'flutter_bridge_resilience.dart';
+part 'flutter_bridge_resilience_compute.dart';
 part 'flutter_bridge_runtime.dart';
 part 'flutter_bridge_controlled_widgets.dart';
 part 'flutter_bridge_widgets.dart';

@@ -35,6 +35,7 @@ import '../../core/plugin_system/plugin_context.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
+part 'i18n_plugin_tail.dart';
 
 /// Emits the typed strings interface and its reactive implementation for one
 /// [I18nSpec], and verifies every locale declares the same keys.
@@ -450,69 +451,4 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
   /// matching the emitter's other identifier checks.
   bool _isDartIdentifier(String value) =>
       RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(value);
-
-  /// The `<App>Strings` constructor: the `owner` scoping the emitted signal's
-  /// reactive island, plus an optional `activeLocale` seed.
-  ///
-  /// `ZfaSignal` is owner-keyed in the kernel — `ZfaSignal(owner, initial)` —
-  /// so the owner is mandatory. It is a constructor PARAMETER rather than a
-  /// `this` reference because a Dart initializer list cannot reference `this`;
-  /// the kernel's own `ZfaController` / `ZfaDocument` take the same parameter
-  /// for the same reason.
-  Constructor _constructor() => Constructor(
-    (c) => c
-      ..optionalParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'owner'
-            // `required` alone emits inside the named group, and a redundant
-            // `..named = true` here would be an equivalent mutant — the group
-            // braces come from `activeLocale`'s `named` flag, so flipping
-            // `owner`'s changes no output and the strict gate cannot kill it.
-            ..required = true
-            ..type = refer('Object'),
-        ),
-      )
-      ..optionalParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'activeLocale'
-            ..named = true
-            ..type = TypeReference(
-              (b) => b
-                ..symbol = 'ZfaSignal<String>'
-                ..isNullable = true,
-            ),
-        ),
-      )
-      ..initializers.add(
-        Code(
-          'activeLocale = activeLocale ?? '
-          'ZfaSignal<String>(owner, ${_dartSingleQuoted(spec.defaultLocale)})',
-        ),
-      ),
-  );
-
-  Method _localeGetter() => Method(
-    (m) => m
-      ..name = 'locale'
-      ..type = MethodType.getter
-      ..returns = refer('String')
-      ..annotations.add(refer('override'))
-      ..body = Code('return activeLocale.value;'),
-  );
-
-  Method _setLocale() => Method(
-    (m) => m
-      ..name = 'setLocale'
-      ..returns = refer('void')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'locale'
-            ..type = refer('String'),
-        ),
-      )
-      ..body = Code('activeLocale.value = locale;'),
-  );
 }

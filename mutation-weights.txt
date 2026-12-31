@@ -3761,3 +3761,13 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/tdd_verify_models.dart 171 171
 # mutant-span lib/tdd_verify_models.dart 203 203
 # mutant-span lib/tdd_verify_models.dart 215 215
+lib/src/core/builder/factories/bootstrap_ast_emitter_tail.dart 3
+lib/src/core/builder/factories/di_bootstrap_run_statements.dart 2
+lib/src/core/builder/factories/di_bootstrap_runtime_body.dart 1
+lib/src/core/builder/factories/durable_storage_class_fsync.dart 1
+lib/src/make/plugin_from_step_agents_tail.dart 19
+lib/src/make/plugin_from_step_ui_specs_tail.dart 2
+lib/src/plugins/i18n/i18n_plugin_tail.dart 0
+lib/src/plugins/mock/port_fake_emitter_tail.dart 10
+lib/src/self_host/flutter_bridge_resilience_compute.dart 2
+lib/src/self_host/persistence_file_wal_rows_seed.dart 0
