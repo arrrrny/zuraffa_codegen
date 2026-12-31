@@ -33,13 +33,17 @@ String combinedBootstrap(Map<String, String> files) =>
     '${files['lib/src/di/zuraffa_bootstrap/facade.dart'] ?? ''}\n'
     '${files['lib/src/di/zuraffa_bootstrap/lifecycle.dart'] ?? ''}';
 
-/// The relative module paths a barrel text exports (`export 'src/…';` lines),
-/// in file order.
-List<String> relativeExports(String content) => <String>[
-      for (final line in content.split('\n'))
-        if (line.startsWith("export 'src/") && line.endsWith("';"))
-          line.substring("export 'src/".length, line.length - 2),
-    ];
+/// The relative module paths a barrel text exports (`export '…';` lines),
+/// in file order, with the full path (e.g. `src/data/…/x.dart`); curated
+/// `package:`/`dart:` re-exports are not modules and are excluded.
+List<String> relativeExports(String content) =>
+    <String>[
+          for (final line in content.split('\n'))
+            if (line.startsWith("export '") && line.endsWith("';"))
+              line.substring("export '".length, line.length - 2),
+        ]
+        .where((uri) => !uri.startsWith('package:') && !uri.startsWith('dart:'))
+        .toList();
 
 /// Resolves a package-relative URI [uri] against [from] (a `lib/…` path),
 /// failing closed when it escapes the package root.
@@ -60,10 +64,16 @@ String? resolveRelative(String from, String uri) {
 /// The test-side mirror of the web-barrel purity rule: [rel] is web-safe iff
 /// neither it nor any relative import/export/part it pulls in carries a
 /// `dart:io`, `dart:isolate`, or `package:sqlite3/` import; a dangling target
-/// fails closed. Independent of the production filter — a filter that only
-/// tests itself proves nothing (AGENTS.md rule 14).
+/// fails closed. Dart resolves a URI that is neither `dart:` nor `package:`
+/// relative to the referring library, so bare and `./`-prefixed refs are both
+/// followed. Independent of the production filter — a filter that only tests
+/// itself proves nothing (AGENTS.md rule 14).
 bool isWebSafe(Map<String, String> files, String rel) {
-  const forbidden = r"import\s+'(dart:io|dart:isolate|package:sqlite3/)[^']*'";
+  bool isForbidden(String uri) =>
+      uri == 'dart:io' ||
+      uri == 'dart:isolate' ||
+      uri.startsWith('package:sqlite3/');
+
   final seen = <String>{};
   final stack = <String>[rel];
   while (stack.isNotEmpty) {
@@ -71,11 +81,17 @@ bool isWebSafe(Map<String, String> files, String rel) {
     if (!seen.add(current)) continue;
     final file = files['lib/$current'];
     if (file == null) return false; // dangling: fail closed
-    if (RegExp(forbidden).hasMatch(file)) return false;
-    for (final m in RegExp(r"(?:import|export|part)\s+'(\.[^']*)'").allMatches(file)) {
-      final target = resolveRelative('lib/$current', m.group(1)!);
-      if (target == null) return false;
-      stack.add(target.substring('lib/'.length));
+    for (final m in RegExp(
+      r"(?:import|export|part)\s+'([^']*)'",
+    ).allMatches(file)) {
+      final uri = m.group(1)!;
+      if (uri.startsWith('dart:') || uri.startsWith('package:')) {
+        if (isForbidden(uri)) return false;
+      } else {
+        final target = resolveRelative('lib/$current', uri);
+        if (target == null) return false; // leaves the package: fail closed
+        stack.add(target.substring('lib/'.length));
+      }
     }
   }
   return true;
@@ -548,10 +564,12 @@ final class SystemClockProvider implements ClockService {
   /// on its own, because a consumer's per-axis chain moves the pin for exactly
   /// one axis at a time and the first step used to take the whole facade.
   group('ZuraffaPackageEmitter --axes selection', () {
-    /// The three files every selection derives (barrel, pubspec, smoke test).
+    /// The files every selection derives (version, the two barrels, the pubspec,
+    /// the smoke test).
     const shared = <String>[
       'lib/src/version.dart',
       'lib/zuraffa.dart',
+      'lib/zuraffa_web.dart',
       'pubspec.yaml',
       'test/smoke_test.dart',
     ];
@@ -694,10 +712,12 @@ final class SystemClockProvider implements ClockService {
       // The checked-in golden pins "no `--axes` is byte-identical to the
       // pre-selection emission" against a fixed reference instead of against
       // another call to the same emitter (AGENTS.md rule 3, issue #244 review
-      // nitpick): the file set, and the three files the selection derives — the
-      // barrel, the pubspec and the smoke test — byte-for-byte. Regenerating it
-      // is a deliberate act: an intentional change to the shared derivation
-      // updates these fixtures in the same commit.
+      // nitpick): the file set, and the four files the selection derives — the
+      // runtime barrel, the web barrel, the pubspec and the smoke test —
+      // byte-for-byte. Regenerating it is a deliberate act: an intentional
+      // change to the shared derivation updates these fixtures in the same
+      // commit. The runtime barrel fixture is deliberately NOT regenerated by
+      // the web-barrel change (#2138): lib/zuraffa.dart stays byte-identical.
       final files = emitMap(manifest);
       String golden(String name) => File(
         p.join('test', 'self_host', 'fixtures', 'full_emission.$name.txt'),
@@ -709,6 +729,7 @@ final class SystemClockProvider implements ClockService {
         reason: 'the default emission is a fixed, sorted file set',
       );
       expect(files['lib/zuraffa.dart'], golden('barrel'));
+      expect(files['lib/zuraffa_web.dart'], golden('zuraffa_web'));
       expect(files['pubspec.yaml'], golden('pubspec'));
       expect(files['test/smoke_test.dart'], golden('smoke_test'));
       expect(
@@ -1207,8 +1228,8 @@ void _durableSmokeAcceptance(Manifest manifest) {
     // The emitter composition, keyed by manifest (the local emitMap closure in
     // this file is scoped to the durable-smoke group; this group needs its own).
     Map<String, String> emitFor(Manifest m) => {
-          for (final op in ZuraffaPackageEmitter().emit(m)) op.path: op.content!,
-        };
+      for (final op in ZuraffaPackageEmitter().emit(m)) op.path: op.content!,
+    };
 
     // The symbol -> emitting-module map, discovered from the real emission and
     // pinned here: a symbol with no module fails the test loudly instead of
@@ -1216,20 +1237,27 @@ void _durableSmokeAcceptance(Manifest manifest) {
     const symbolModules = <String, String>{
       'InMemoryKeyValueStoreProvider':
           'src/data/providers/in_memory_key_value_store_provider.dart',
-      'InMemorySessionProvider': 'src/data/providers/in_memory_session_provider.dart',
-      'PersistedSessionProvider': 'src/data/providers/persisted_session_provider.dart',
+      'InMemorySessionProvider':
+          'src/data/providers/in_memory_session_provider.dart',
+      'PersistedSessionProvider':
+          'src/data/providers/persisted_session_provider.dart',
       'MapI18nProvider': 'src/data/providers/map_i18n_provider.dart',
-      'ClockSchedulerProvider': 'src/data/providers/clock_scheduler_provider.dart',
+      'ClockSchedulerProvider':
+          'src/data/providers/clock_scheduler_provider.dart',
       'SystemClockProvider': 'src/data/providers/system_clock_provider.dart',
       'VirtualClockProvider': 'src/data/providers/virtual_clock_provider.dart',
-      'SeededRandomIdProvider': 'src/data/providers/seeded_random_id_provider.dart',
+      'SeededRandomIdProvider':
+          'src/data/providers/seeded_random_id_provider.dart',
       'UuidRandomIdProvider': 'src/data/providers/uuid_random_id_provider.dart',
-      'Sha256CryptoHashProvider': 'src/data/providers/sha256_crypto_hash_provider.dart',
+      'Sha256CryptoHashProvider':
+          'src/data/providers/sha256_crypto_hash_provider.dart',
       'ZfaContainer': 'src/di/zfa_container.dart',
       'InProcessZfaLink': 'src/link/in_process_zfa_link.dart',
-      'InMemoryStoreDataSource': 'src/persistence/in_memory_store_datasource.dart',
+      'InMemoryStoreDataSource':
+          'src/persistence/in_memory_store_datasource.dart',
       'ZfaConnectivityProvider': 'src/runtime/zfa_connectivity_provider.dart',
-      'ZfaMarketContextProvider': 'src/runtime/zfa_market_context_provider.dart',
+      'ZfaMarketContextProvider':
+          'src/runtime/zfa_market_context_provider.dart',
       'GraphQLSyncTransport': 'src/sync/graphql_sync_transport.dart',
       'HttpJsonSyncTransport': 'src/sync/http_json_sync_transport.dart',
       'InMemorySyncTransport': 'src/sync/in_memory_sync_transport.dart',
@@ -1257,21 +1285,21 @@ void _durableSmokeAcceptance(Manifest manifest) {
       'src/persistence/sqlite_store_datasource.dart',
     ];
 
-    Manifest _symbolManifest() => Manifest(
-          coreVersion: '8.0.0-dev.1',
-          publicSurface: ['Result', 'ZfaContext'],
-          capabilities: const [
-            CapabilityDescriptor(name: 'clock'),
-            CapabilityDescriptor(name: 'crypto_hash'),
-            CapabilityDescriptor(name: 'i18n'),
-            CapabilityDescriptor(name: 'random_id'),
-            CapabilityDescriptor(name: 'session'),
-            CapabilityDescriptor(name: 'key_value_store'),
-            CapabilityDescriptor(name: 'scheduler'),
-            CapabilityDescriptor(name: 'idempotency_owner'),
-          ],
-          bridges: const <WidgetBridgeDescriptor>[],
-        );
+    Manifest symbolManifest() => Manifest(
+      coreVersion: '8.0.0-dev.1',
+      publicSurface: ['Result', 'ZfaContext'],
+      capabilities: const [
+        CapabilityDescriptor(name: 'clock'),
+        CapabilityDescriptor(name: 'crypto_hash'),
+        CapabilityDescriptor(name: 'i18n'),
+        CapabilityDescriptor(name: 'random_id'),
+        CapabilityDescriptor(name: 'session'),
+        CapabilityDescriptor(name: 'key_value_store'),
+        CapabilityDescriptor(name: 'scheduler'),
+        CapabilityDescriptor(name: 'idempotency_owner'),
+      ],
+      bridges: const <WidgetBridgeDescriptor>[],
+    );
 
     test('the full emission carries lib/zuraffa_web.dart in sorted path order', () {
       final ops = ZuraffaPackageEmitter().emit(manifest);
@@ -1282,7 +1310,9 @@ void _durableSmokeAcceptance(Manifest manifest) {
         orderedEquals(List<String>.from(paths)..sort()),
         reason: 'file operations must be emitted in sorted path order',
       );
-      final web = ops.firstWhere((o) => o.path == 'lib/zuraffa_web.dart').content!;
+      final web = ops
+          .firstWhere((o) => o.path == 'lib/zuraffa_web.dart')
+          .content!;
       expect(
         web,
         startsWith(
@@ -1293,15 +1323,24 @@ void _durableSmokeAcceptance(Manifest manifest) {
     });
 
     test('the web barrel exports every required pure-Dart symbol and no VM-only module', () {
-      final files = emitFor(_symbolManifest());
+      final files = emitFor(symbolManifest());
       final web = files['lib/zuraffa_web.dart']!;
       for (final entry in symbolModules.entries) {
         final module = entry.value;
-        expect(web, contains("export '$module';"), reason: 'the web barrel must export $module (${entry.key})');
-        expect(files['lib/$module'], isNotNull, reason: '$module is not emitted');
+        expect(
+          web,
+          contains("export '$module';"),
+          reason: 'the web barrel must export $module (${entry.key})',
+        );
+        expect(
+          files['lib/$module'],
+          isNotNull,
+          reason: '$module is not emitted',
+        );
         expect(
           RegExp(
-            r'(?:class|mixin|enum|extension|typedef)\s+${RegExp.escape(entry.key)}\b',
+            '(?:class|mixin|enum|extension|typedef)\\s+${RegExp.escape(entry.key)}\\b'
+            '|^(?:const|final|late)\\s+[^\n;]*\\b${RegExp.escape(entry.key)}\\s*=',
             multiLine: true,
           ).hasMatch(files['lib/$module']!),
           isTrue,
@@ -1309,40 +1348,68 @@ void _durableSmokeAcceptance(Manifest manifest) {
         );
       }
       for (final module in vmOnlyModules) {
-        expect(web, isNot(contains("export '$module';")), reason: 'the web barrel must not export VM-only $module');
+        expect(
+          web,
+          isNot(contains("export '$module';")),
+          reason: 'the web barrel must not export VM-only $module',
+        );
       }
       expect(web, isNot(contains('test/smoke_test.dart')));
       expect(web, isNot(contains('pubspec')));
     });
 
     test('every export of the web barrel is free of forbidden imports directly and transitively', () {
-      final files = emitFor(_symbolManifest());
+      final files = emitFor(symbolManifest());
       final web = files['lib/zuraffa_web.dart']!;
       final modules = relativeExports(web);
       expect(modules, isNotEmpty);
       for (final module in modules) {
-        expect(files['lib/$module'], isNotNull, reason: '$module is not an emitted module');
-        expect(isWebSafe(files, module), isTrue, reason: '$module (directly exported) is not web-safe');
+        expect(
+          files['lib/$module'],
+          isNotNull,
+          reason: '$module is not an emitted module',
+        );
+        expect(
+          isWebSafe(files, module),
+          isTrue,
+          reason: '$module (directly exported) is not web-safe',
+        );
       }
     });
 
     test('the web barrel is the runtime barrel minus exactly the impure modules', () {
-      final files = emitFor(_symbolManifest());
+      final files = emitFor(symbolManifest());
       final mainModules = relativeExports(files['lib/zuraffa.dart']!);
       final webModules = relativeExports(files['lib/zuraffa_web.dart']!);
       expect(webModules, isNotEmpty);
       // Every web module is a runtime module and is pure.
       for (final module in webModules) {
-        expect(mainModules, contains(module), reason: '$module is in the web barrel but not the runtime barrel');
-        expect(isWebSafe(files, module), isTrue, reason: '$module leaked into the web barrel impure');
+        expect(
+          mainModules,
+          contains(module),
+          reason: '$module is in the web barrel but not the runtime barrel',
+        );
+        expect(
+          isWebSafe(files, module),
+          isTrue,
+          reason: '$module leaked into the web barrel impure',
+        );
       }
       // No pure runtime module is missing from the web barrel, and every
       // runtime module the web barrel omits is genuinely impure.
       for (final module in mainModules) {
         final inWeb = webModules.contains(module);
-        expect(inWeb, isWebSafe(files, module), reason: '$module is pure but missing from the web barrel, or impure but present');
+        expect(
+          inWeb,
+          isWebSafe(files, module),
+          reason:
+              '$module is pure but missing from the web barrel, or impure but present',
+        );
       }
-      expect(webModules, isNot(contains('src/persistence/persistent_rows.dart')));
+      expect(
+        webModules,
+        isNot(contains('src/persistence/persistent_rows.dart')),
+      );
       expect(webModules, isNot(contains('src/di/zuraffa_bootstrap.dart')));
     });
   });

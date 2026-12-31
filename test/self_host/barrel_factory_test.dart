@@ -163,22 +163,32 @@ export 'package:zuraffa_core/runtime.dart'
       'lib/src/pure.dart': "export 'pure_part.dart';\n\nclass Pure {}\n",
       'lib/src/pure_part.dart': 'class PurePart {}\n',
       'lib/src/io_holder.dart': "import 'dart:io';\n\nclass IoHolder {}\n",
-      'lib/src/transitive_io.dart': "import 'io_holder.dart';\n\nclass TransitiveIo {}\n",
+      'lib/src/transitive_io.dart':
+          "import 'io_holder.dart';\n\nclass TransitiveIo {}\n",
       'lib/src/up/tree.dart': "import '../io_holder.dart';\n\nclass Tree {}\n",
-      'lib/src/sqlite_mod.dart': "import 'package:sqlite3/sqlite3.dart';\n\nclass Sqlite {}\n",
+      'lib/src/sqlite_mod.dart':
+          "import 'package:sqlite3/sqlite3.dart';\n\nclass Sqlite {}\n",
       'lib/src/isolate_mod.dart': "import 'dart:isolate';\n\nclass Iso {}\n",
-      'lib/src/chain_iso.dart': "import 'isolate_mod.dart';\n\nclass ChainIso {}\n",
+      'lib/src/chain_iso.dart':
+          "import 'isolate_mod.dart';\n\nclass ChainIso {}\n",
       'lib/zuraffa_testing.dart': 'class Testing {}\n',
       'lib/src/testing/harness.dart': 'class Harness {}\n',
       'lib/src/part_thing.dart': "part of 'lib/src/pure.dart';\n",
     };
 
-    /// The relative module exports of a barrel, in file order.
-    List<String> relativeExports(String content) => <String>[
-          for (final line in content.split('\n'))
-            if (line.startsWith("export 'src/") && line.endsWith("';"))
-              line.substring("export 'src/".length, line.length - 2),
-        ];
+    /// The relative module exports of a barrel, in file order (the full path
+    /// after `export '`, e.g. `src/pure.dart`); curated `package:`/`dart:`
+    /// re-exports are not modules and are excluded.
+    List<String> relativeExports(String content) =>
+        <String>[
+              for (final line in content.split('\n'))
+                if (line.startsWith("export '") && line.endsWith("';"))
+                  line.substring("export '".length, line.length - 2),
+            ]
+            .where(
+              (uri) => !uri.startsWith('package:') && !uri.startsWith('dart:'),
+            )
+            .toList();
 
     test('emits lib/zuraffa_web.dart with the curated core surface and pure modules only', () {
       final ops = const BarrelFactory().emitWebBarrel(
@@ -195,7 +205,10 @@ export 'package:zuraffa_core/runtime.dart'
         ),
       );
       // The same external re-export allowlist as lib/zuraffa.dart.
-      expect(content, contains("export 'package:zorphy_annotation/zorphy_annotation.dart'"));
+      expect(
+        content,
+        contains("export 'package:zorphy_annotation/zorphy_annotation.dart'"),
+      );
       expect(content, contains("export 'package:zuraffa_core/durable.dart';"));
       expect(content, contains("export 'package:zuraffa_core/runtime.dart'"));
 
@@ -212,7 +225,11 @@ export 'package:zuraffa_core/runtime.dart'
         'src/isolate_mod.dart',
         'src/chain_iso.dart',
       ]) {
-        expect(modules, isNot(contains(impure)), reason: '$impure is VM-only or transitively blocked');
+        expect(
+          modules,
+          isNot(contains(impure)),
+          reason: '$impure is VM-only or transitively blocked',
+        );
       }
       // The runtime barrel's exclusions still apply to the web barrel.
       expect(modules, isNot(contains('zuraffa_testing.dart')));
@@ -228,7 +245,8 @@ export 'package:zuraffa_core/runtime.dart'
           .content!;
       // Independent closure: a module is web-safe iff neither it nor any
       // relative import/export/part it pulls in carries a forbidden import.
-      final forbidden = RegExp(r"import\s+'(dart:io|dart:isolate|package:sqlite3/)[^']*'");
+      // Dart resolves a URI that is neither `dart:` nor `package:` relative to
+      // the referring library, so bare and `./`-prefixed refs are both followed.
       String? resolve(String from, String uri) {
         final base = from.split('/').sublist(0, from.split('/').length - 1);
         for (final part in uri.split('/')) {
@@ -243,19 +261,42 @@ export 'package:zuraffa_core/runtime.dart'
         return base.join('/');
       }
 
+      bool isForbidden(String uri) =>
+          uri == 'dart:io' ||
+          uri == 'dart:isolate' ||
+          uri.startsWith('package:sqlite3/');
+
       for (final module in relativeExports(content)) {
-        expect(files['lib/$module'], isNotNull, reason: '$module is not an emitted module');
+        expect(
+          files['lib/$module'],
+          isNotNull,
+          reason: '$module is not an emitted module',
+        );
         final seen = <String>{};
         final stack = <String>[module];
         while (stack.isNotEmpty) {
           final current = stack.removeLast();
           if (!seen.add(current)) continue;
           final file = files['lib/$current']!;
-          expect(forbidden.hasMatch(file), isFalse, reason: '$current (pulled by $module) is VM-only');
-          for (final m in RegExp(r"(?:import|export|part)\s+'(\.[^']*)'").allMatches(file)) {
-            final target = resolve('lib/$current', m.group(1)!);
-            expect(target, isNotNull, reason: '$current pulls a target outside the package');
-            stack.add(target!.substring('lib/'.length));
+          for (final m in RegExp(
+            r"(?:import|export|part)\s+'([^']*)'",
+          ).allMatches(file)) {
+            final uri = m.group(1)!;
+            if (uri.startsWith('dart:') || uri.startsWith('package:')) {
+              expect(
+                isForbidden(uri),
+                isFalse,
+                reason: '$current references VM-only $uri',
+              );
+            } else {
+              final target = resolve('lib/$current', uri);
+              expect(
+                target,
+                isNotNull,
+                reason: '$current pulls a target outside the package',
+              );
+              stack.add(target!.substring('lib/'.length));
+            }
           }
         }
       }
@@ -269,18 +310,25 @@ export 'package:zuraffa_core/runtime.dart'
           .single
           .content!;
       final web = const BarrelFactory()
-          .emitWebBarrel(emittedFiles: syntheticFiles(), coreVersion: coreVersion)
+          .emitWebBarrel(
+            emittedFiles: syntheticFiles(),
+            coreVersion: coreVersion,
+          )
           .single
           .content!;
       // The header is byte-identical.
       expect(web.split('\n').take(2), main.split('\n').take(2));
       // The curated external re-exports are the same directives.
-      for (final line in main.split('\n').where((l) => l.startsWith("export 'package:"))) {
+      for (final line
+          in main.split('\n').where((l) => l.startsWith("export 'package:"))) {
         expect(web, contains(line.trim()), reason: 'the web barrel lost $line');
       }
       // The main barrel is untouched: only lib/zuraffa.dart, no web barrel.
       expect(
-        const BarrelFactory().emit(spec: spec, coreVersion: coreVersion).single.path,
+        const BarrelFactory()
+            .emit(spec: spec, coreVersion: coreVersion)
+            .single
+            .path,
         'lib/zuraffa.dart',
       );
       expect(main, isNot(contains('zuraffa_web')));
