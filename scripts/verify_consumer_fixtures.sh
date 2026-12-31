@@ -5,8 +5,9 @@
 # Golden string diffs cannot see that emitted code does not compile: four
 # consecutive generator defects (#637 -> #639 -> #643 -> #648) reached
 # zuraffa_agent before a real consumer build caught them. This gate closes that
-# hole by materializing representative consumer manifests (a zuraffa_ui-shaped
-# and a zuraffa_agent-shaped package), emitting the full feature/module/state/UI
+# hole by materializing representative consumer manifests (a zuraffa_ui-shaped,
+# a zuraffa_agent-shaped, and a durable_sqlite-shaped package), emitting the full
+# feature/module/state/UI
 # slices through the checkout's real `zfa make`, and proving the result:
 #
 #   dart pub get
@@ -26,7 +27,7 @@
 # published-package drift actually bites.
 #
 # Usage:
-#   scripts/verify_consumer_fixtures.sh [--fixture ui|agent]... [--keep]
+#   scripts/verify_consumer_fixtures.sh [--fixture ui|agent|durable_sqlite]... [--keep]
 #                                      [--workspace <dir>] [--zfa <path>]
 #
 # Exit codes: 0 every selected fixture is green, 1 a fixture failed, 2 usage or
@@ -44,7 +45,7 @@ usage() {
   sed -n 's/^# \{0,1\}//p' <<'USAGE'
 # Usage: scripts/verify_consumer_fixtures.sh [--fixture ui|agent]... [--keep]
 #                                           [--workspace <dir>] [--zfa <path>]
-#   --fixture <name>  run only this fixture (repeatable; default: ui agent)
+#   --fixture <name>  run only this fixture (repeatable; default: ui agent durable_sqlite)
 #   --keep            keep the temp workspace (its path is printed)
 #   --workspace <d>   use this empty directory instead of a fresh mktemp one
 #   --zfa <path>      the zfa entrypoint to drive (default: bin/zfa.dart)
@@ -85,7 +86,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "${#FIXTURES[@]}" -eq 0 ]; then
-  FIXTURES=(ui agent)
+  FIXTURES=(ui agent durable_sqlite)
 fi
 
 for fixture in "${FIXTURES[@]}"; do
