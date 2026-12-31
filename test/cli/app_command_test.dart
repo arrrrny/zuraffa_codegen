@@ -79,7 +79,7 @@ void main() {
         'lib/src/app/demo_app.dart',
         'lib/src/app/jsonl_durable_storage.dart',
         'lib/src/app/sqlite_durable_storage.dart',
-        'lib/src/xray/xray_test_client.dart',
+        'test/xray/xray_test_client.dart',
         'lib/src/xray/zfa_xray.dart',
         'pubspec.yaml',
         'test/app_smoke_test.dart',
@@ -229,7 +229,7 @@ dependencies:
         'lib/src/app/demo_app.dart',
         'lib/src/app/demo_app_bootstrap.dart',
         'lib/src/xray/zfa_xray.dart',
-        'lib/src/xray/xray_test_client.dart',
+        'test/xray/xray_test_client.dart',
       ]) {
         expect(
           File(p.join(temp.path, path)).readAsStringSync(),

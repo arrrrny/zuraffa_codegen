@@ -149,7 +149,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -392,8 +406,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      subscription?.cancel();
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -401,9 +424,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      subscription?.cancel();
+    };
     return controller.stream;
   }
 
@@ -2063,7 +2094,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -2308,8 +2353,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      subscription?.cancel();
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -2317,9 +2371,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      subscription?.cancel();
+    };
     return controller.stream;
   }
 

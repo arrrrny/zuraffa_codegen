@@ -84,6 +84,7 @@
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/builder/shared/emitter_imports.dart</file>
     <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/kernel_barrels.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
@@ -234,6 +235,7 @@
     <file>lib/src/core/ast/type_reference_names.dart</file>
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
     <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
+    <file>lib/src/core/ast/emission_helpers.dart</file>
     <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
     <file>lib/src/core/builder/patterns/theme_patterns.dart</file>
     <file>lib/src/core/errors/zfa_misuse_error.dart</file>
@@ -333,6 +335,7 @@
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_reconcile_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>

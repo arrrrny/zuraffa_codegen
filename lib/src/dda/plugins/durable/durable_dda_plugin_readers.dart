@@ -156,10 +156,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       }
       fanOut = DurableFanOut(
         childMapMethod: childMethod.name,
-        childMapWrapper: DurableDdaPlugin._wrapperName(
-          node.name,
-          childMethod.name,
-        ),
+        childMapWrapper: _wrapperName(node.name, childMethod.name),
         childInputType: childTypes.input,
         childOutputType: childTypes.output,
         concurrency: concurrency,

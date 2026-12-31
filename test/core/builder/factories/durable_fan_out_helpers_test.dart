@@ -49,34 +49,51 @@ String _executeBlock(String source) {
 /// so this is pinned as an exact block, not a set of substrings.
 const _defaultExecute = r'''execute: (stepInput, runtime) async {
             final children = _shippingRepository.shipEachTask(stepInput);
-            final committed = <String, ShipLineReceipt>{};
-            for (final entry in children.entries) {
-              final outcome = await runtime
-                  .childTask<ShipLineIntent, ShipLineReceipt>(
-                    childKey: entry.key,
-                    build: (parentId, childKey) {
-                      final child = entry.value;
-                      return ZfaTask<ShipLineIntent, ShipLineReceipt>(
-                        name: child.name,
-                        version: child.version,
-                        input: child.input,
-                        extractIdentity: child.extractIdentity,
-                        encodeInitialInput: child.encodeInitialInput,
-                        decodeFinalOutput: child.decodeFinalOutput,
-                        phases: child.phases,
-                        retryPolicy: child.retryPolicy,
-                        parentId: parentId,
-                        childKey: childKey,
-                      );
-                    },
-                  );
-              final failure = outcome.errorOrNull;
-              if (failure != null) {
-                return Result<ShipReceipt, AppFailure>.err(failure);
+            try {
+              final committed = <String, ShipLineReceipt>{};
+              for (final entry in children.entries) {
+                final outcome = await runtime
+                    .childTask<ShipLineIntent, ShipLineReceipt>(
+                      childKey: entry.key,
+                      build: (parentId, childKey) {
+                        final child = entry.value;
+                        return ZfaTask<ShipLineIntent, ShipLineReceipt>(
+                          name: child.name,
+                          version: child.version,
+                          input: child.input,
+                          extractIdentity: child.extractIdentity,
+                          encodeInitialInput: child.encodeInitialInput,
+                          decodeFinalOutput: child.decodeFinalOutput,
+                          phases: child.phases,
+                          retryPolicy: child.retryPolicy,
+                          parentId: parentId,
+                          childKey: childKey,
+                        );
+                      },
+                    );
+                final failure = outcome.errorOrNull;
+                if (failure != null) {
+                  return Result<ShipReceipt, AppFailure>.err(failure);
+                }
+                switch (outcome) {
+                  case Ok(:final value):
+                    committed[entry.key] = value;
+                  case Err():
+                    break;
+                }
               }
-              committed[entry.key] = outcome.valueOrNull!;
+              return await _shippingRepository.shipEach(
+                stepInput,
+                committed,
+                runtime,
+              );
+            } on AppFailure catch (failure) {
+              return Result<ShipReceipt, AppFailure>.err(failure);
+            } on Object catch (error, stackTrace) {
+              return Result<ShipReceipt, AppFailure>.err(
+                AppFailure.from(error, stackTrace),
+              );
             }
-            return _shippingRepository.shipEach(stepInput, committed, runtime);
           },''';
 
 const _children = DurableFanOut(
@@ -175,10 +192,10 @@ void main() {
       // running.
       expect(out, contains('failed[entry.key] = failure;'));
       expect(out, contains('continue;'));
-      expect(
-        out,
-        isNot(contains('return Result<ShipReceipt, AppFailure>.err(failure);')),
-      );
+      // A failed child continues to the next child — no fail-fast return in
+      // the loop (the catch boundary's err(failure) is for THROWN failures,
+      // a different path).
+      expect(_flat(out), contains('failed[entry.key] = failure; continue;'));
     });
 
     test('concurrency and partial failures compose', () {
@@ -217,6 +234,65 @@ void main() {
         ),
         throwsA(isA<ZfaMisuseError>()),
       );
+    });
+    test('the hardened sequential emission has no null assertion and pattern-matches Ok', () {
+      final flat = _flat(_executeBlock(_emitFanOut(_children)));
+      // A nullable/void child output must be committed through the Ok pattern
+      // (issue #2212), never through a null assertion on valueOrNull.
+      expect(flat, isNot(contains('valueOrNull!')));
+      expect(flat, contains('case Ok(:final value):'));
+      // The phase boundary: a thrown AppFailure or object becomes the typed
+      // Result failure, like the non-fan-out phases.
+      expect(flat, contains('} on AppFailure catch (failure) {'));
+      expect(flat, contains('} on Object catch (error, stackTrace) {'));
+      expect(flat, contains('AppFailure.from(error, stackTrace)'));
+      // Sequential runs no pool.
+      expect(flat, isNot(contains('ZfaPool')));
+    });
+
+    test('pooled emissions close the pool in a finally on every exit path', () {
+      for (final fanOut in [
+        const DurableFanOut(
+          childMapMethod: 'shipEachTask',
+          childInputType: 'ShipLineIntent',
+          childOutputType: 'ShipLineReceipt',
+          concurrency: 4,
+        ),
+        const DurableFanOut(
+          childMapMethod: 'shipEachTask',
+          childInputType: 'ShipLineIntent',
+          childOutputType: 'ShipLineReceipt',
+          concurrency: 2,
+          partialFailures: true,
+        ),
+      ]) {
+        final flat = _flat(_executeBlock(_emitFanOut(fanOut)));
+        // No null assertion on the committed value (issue #2212).
+        expect(flat, isNot(contains('valueOrNull!')));
+        expect(flat, contains('case Ok(:final value):'));
+        // The pool close lives in a finally, so every exit path — including an
+        // early fail-fast return or a throwing aggregate — closes the pool.
+        expect(flat, contains('} finally { await pool.close(); }'));
+        // And the phase boundary wraps the body.
+        expect(flat, contains('} on AppFailure catch (failure) {'));
+        expect(flat, contains('} on Object catch (error, stackTrace) {'));
+      }
+    });
+
+    test('a nullable child output emits without a null assertion', () {
+      final out = _emitFanOut(
+        const DurableFanOut(
+          childMapMethod: 'shipEachTask',
+          childInputType: 'ShipLineIntent',
+          childOutputType: 'ShipLineReceipt?',
+        ),
+      );
+      final flat = _flat(out);
+      // The committed map is nullable and the value goes through the Ok
+      // pattern — no `!` that would throw on a legitimate null (issue #2212).
+      expect(flat, contains('<String, ShipLineReceipt?>{}'));
+      expect(flat, isNot(contains('valueOrNull!')));
+      expect(flat, contains('case Ok(:final value):'));
     });
   });
 }
