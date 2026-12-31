@@ -5,7 +5,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
-import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
 
 import '../../support/emitter_compiles_clean.dart';
