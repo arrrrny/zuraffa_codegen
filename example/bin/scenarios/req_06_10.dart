@@ -259,9 +259,7 @@ void verifyReq07AppCompositionAndManifests() {
 }
 
 /// REQ-08: Built-in emitter plugins — domain, data & infrastructure.
-Future<void> verifyReq08DomainDataInfraPlugins({
-  required void Function(String issueRef, String summary) onWorkaround,
-}) async {
+Future<void> verifyReq08DomainDataInfraPlugins() async {
   final ctx = GenerationContext.create(fileSystem: InMemoryFileSystem());
   const entitySpec = EntitySpec(
     name: 'Product',
@@ -321,19 +319,13 @@ Future<void> verifyReq08DomainDataInfraPlugins({
     }
   }
 
-  // WORKAROUND(missing-barrel-exports-resolved-field): https://github.com/arrrrny/zuraffa_codegen/issues/1960 — .workarounds/missing-barrel-exports-resolved-field/workaround.md
-  // WORKAROUND(arrrrny/zuraffa_codegen#1960): ResolvedField is not exported
-  // from package:zuraffa_codegen/zuraffa_codegen.dart, so SyncPlugin cannot
-  // receive a matching principal-key field via the public barrel, and throws
-  // raw StateError when EntityDescriptor.fields is empty.
+  // #1960 closed: ResolvedField is exported from the public barrel and
+  // SyncPlugin throws a typed ZfaMisuseError (with fixHint) instead of the
+  // raw StateError the workaround papered over.
   final syncPlugin = SyncPlugin(entities: const [descriptor]);
-  await checkThrowsAsync<StateError>(
+  await checkThrowsAsync<ZfaMisuseError>(
     () => syncPlugin.plan(ctx),
-    'SyncPlugin throws StateError without ResolvedField export',
-  );
-  onWorkaround(
-    'arrrrny/zuraffa_codegen#1960',
-    'SyncPlugin needs ResolvedField exported from zuraffa_codegen.dart',
+    'SyncPlugin throws ZfaMisuseError for an unknown principalKey',
   );
 
   // Trigger UnresolvedTypeException on UseCasePlugin when root has no matching
