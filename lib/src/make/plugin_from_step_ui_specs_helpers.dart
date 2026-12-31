@@ -1,5 +1,4 @@
 part of 'plugin_from_step.dart';
-
 List<VpcIntent> _intents(MakeStep step, String entity) {
   final raw = step.spec['intents'];
   if (raw != null && raw is! List) {
@@ -67,7 +66,6 @@ List<VpcIntent> _intents(MakeStep step, String entity) {
   }
   return intents;
 }
-
 /// The package-relative use-case directory a VPC step declares, or `null`.
 String? _usecaseRoot(MakeStep step) {
   final raw = step.spec['usecaseRoot'];
@@ -79,7 +77,6 @@ String? _usecaseRoot(MakeStep step) {
   }
   return _relativePath(step, 'usecaseRoot', raw);
 }
-
 /// One intent's `usecasePath`: a safe package-relative `.dart` file, or `null`.
 String? _usecasePath(MakeStep step, Object? raw, int index) {
   if (raw == null) return null;
@@ -98,7 +95,6 @@ String? _usecasePath(MakeStep step, Object? raw, int index) {
   }
   return path;
 }
-
 /// The package-relative output root a VPC step declares, or `null`.
 String? _outputRoot(MakeStep step) {
   final raw = step.spec['outputRoot'];
@@ -110,7 +106,6 @@ String? _outputRoot(MakeStep step) {
   }
   return _relativePath(step, 'outputRoot', raw);
 }
-
 /// [value] as a safe package-relative POSIX path.
 ///
 /// The path is joined into a filesystem path by the emitter, so it is
@@ -142,102 +137,6 @@ String _relativePath(MakeStep step, String key, String value) {
   // (zuraffa_codegen#641).
   return segments.join('/');
 }
-
-/// The dynamic-UI screen one `dynamic_ui:` step declares.
-///
-/// The target names the screen; `root` is the declarative node tree (required),
-/// `screenId` defaults to the snake-case target, and `outputRoot` /
-/// `directory` move the artifacts out of the default
-/// `lib/src/presentation/dynamic_ui`.
-DynamicUiSpec _dynamicUiSpec(MakeStep step) {
-  final target = _requireTarget(step);
-  final rawRoot = step.spec['root'];
-  if (rawRoot is! Map) {
-    throw CliUsageException('step "${step.label}" needs a "root" node object');
-  }
-  final outputRoot = _outputRoot(step) ?? 'lib/src/presentation';
-  final directory = step.spec['directory'] == null
-      ? '$outputRoot/dynamic_ui'
-      : _relativePath(step, 'directory', '${step.spec['directory']}');
-  final rawVersion = step.spec['schemaVersion'];
-  final schemaVersion = rawVersion ?? DynamicUiSpec.writerSchemaVersion;
-  if (schemaVersion is! int ||
-      schemaVersion < 1 ||
-      schemaVersion > DynamicUiSpec.writerSchemaVersion) {
-    throw CliUsageException(
-      'step "${step.label}" has schemaVersion "$rawVersion": expected an '
-      'integer 1..${DynamicUiSpec.writerSchemaVersion}',
-    );
-  }
-  final rawParams = step.spec['initialLocalParams'];
-  if (rawParams != null && rawParams is! Map) {
-    throw CliUsageException(
-      'step "${step.label}" has "initialLocalParams" that is not an object',
-    );
-  }
-  final spec = DynamicUiSpec(
-    screenId: _trimmed(step.spec['screenId']) ?? snakeCase(target),
-    title: _trimmed(step.spec['title']) ?? target,
-    directory: directory,
-    root: Map<String, Object?>.from(rawRoot),
-    schemaVersion: schemaVersion,
-    initialLocalParams: rawParams == null
-        ? const {}
-        : Map<String, Object?>.from(rawParams as Map),
-    registryClassName: _trimmed(step.spec['registryClassName']) == null
-        ? null
-        : _identifierValue(
-            step,
-            'registryClassName',
-            _trimmed(step.spec['registryClassName'])!,
-          ),
-  );
-  try {
-    spec.document();
-  } on FormatException catch (error) {
-    throw CliUsageException('step "${step.label}": ${error.message}');
-  }
-  return spec;
-}
-
-/// The presentation test one `test:` step declares.
-///
-/// `screenPath` and `registryPath` are the artifacts under test (required);
-/// `registryClass` defaults to `<Target>UiCodecRegistry`, `groupName` to
-/// `<Target>Ui`, and `outputPath` to the screen path mirrored under `test/`.
-/// `visual: true` emits the Flutter widget/visual verification suite
-/// (zuraffa_codegen#698), configured by `largeTextScale`, `frameBudget`,
-/// `goldenDirectory` and `registryImport`.
-PresentationTestSpec _presentationTestSpec(MakeStep step) {
-  final target = _requireTarget(step);
-  final screenPath = _requiredPath(step, 'screenPath', suffix: '.json');
-  final registryPath = _requiredPath(step, 'registryPath', suffix: '.dart');
-  final outputPath = step.spec['outputPath'] == null
-      ? null
-      : _requiredPath(step, 'outputPath', suffix: '_test.dart');
-  final largeTextScale = step.spec['largeTextScale'];
-  final frameBudget = step.spec['frameBudget'];
-  final rawGoldenDirectory = step.spec['goldenDirectory'];
-  return PresentationTestSpec(
-    groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
-    screenPath: screenPath,
-    registryPath: registryPath,
-    registryClass: _identifierValue(
-      step,
-      'registryClass',
-      _trimmed(step.spec['registryClass']) ?? '${target}UiCodecRegistry',
-    ),
-    outputPath: outputPath,
-    visual: step.spec['visual'] == true,
-    largeTextScale: _positiveNumber(step, 'largeTextScale', largeTextScale, 2),
-    frameBudget: _positiveInt(step, 'frameBudget', frameBudget, 8),
-    goldenDirectory: rawGoldenDirectory is String
-        ? _relativePath(step, 'goldenDirectory', rawGoldenDirectory)
-        : null,
-    registryImportOverride: _trimmed(step.spec['registryImport']),
-  );
-}
-
 /// A positive `num` spec value, or [fallback] when the key is absent.
 ///
 /// A present but non-numeric or non-positive value fails the step: silently
@@ -261,7 +160,6 @@ double _positiveNumber(
   }
   return raw.toDouble();
 }
-
 /// [_positiveNumber] narrowed to a positive `int`.
 ///
 /// A frame budget is a whole count: a positive fraction would truncate to 0
@@ -276,7 +174,6 @@ int _positiveInt(MakeStep step, String key, Object? raw, int fallback) {
   }
   return raw;
 }
-
 /// A required package-relative path spec value ending with [suffix].
 String _requiredPath(MakeStep step, String key, {required String suffix}) {
   final raw = step.spec[key];
@@ -292,91 +189,6 @@ String _requiredPath(MakeStep step, String key, {required String suffix}) {
   }
   return value;
 }
-
-/// The typed route one `route:` step declares.
-///
-/// The target names the feature; `className` defaults to `<Target>View` and
-/// the path to `/<target-kebab>`. Path/query parameters are `{name: Type}`
-/// maps, `guards` a list of guard class names, `guardImports` the
-/// `{Guard: package URI}` map that makes each guard resolvable in the emitted
-/// library (required for every declared guard), and `tabs` nested routes with
-/// their own `className` / `path` / parameters.
-RouteSpec _routeSpec(MakeStep step) {
-  final target = _requireTarget(step);
-  final className = _trimmed(step.spec['className']) ?? '${target}View';
-  final rawTabs = step.spec['tabs'];
-  if (rawTabs != null && rawTabs is! List) {
-    throw CliUsageException(
-      'step "${step.label}" has "tabs" that is not a list',
-    );
-  }
-  final guards = _stringList(step.spec['guards']);
-  final guardImports = _stringMap(
-    step,
-    step.spec['guardImports'],
-    'guardImports',
-  );
-  _requireGuardImports(step, guards, guardImports);
-  return RouteSpec(
-    className: className,
-    path: _trimmed(step.spec['path']) ?? '/${_kebab(target)}',
-    pathParameters: _stringMap(
-      step,
-      step.spec['pathParameters'],
-      'pathParameters',
-    ),
-    queryParameters: _stringMap(
-      step,
-      step.spec['queryParameters'],
-      'queryParameters',
-    ),
-    guards: guards,
-    guardImports: guardImports,
-    argsSchema: _trimmed(step.spec['argsSchema']),
-    tabs: [
-      for (final tab in (rawTabs as List? ?? const [])) _tabRoute(step, tab),
-    ],
-  );
-}
-
-/// One nested `tabs[]` route of a [RouteSpec].
-RouteSpec _tabRoute(MakeStep step, Object? raw) {
-  if (raw is! Map) {
-    throw CliUsageException(
-      'step "${step.label}" has a tabs entry that is not an object',
-    );
-  }
-  final className = _trimmed(raw['className']);
-  if (className == null) {
-    throw CliUsageException(
-      'step "${step.label}" has a tabs entry without a "className"',
-    );
-  }
-  final guards = _stringList(raw['guards']);
-  final guardImports = _stringMap(
-    step,
-    raw['guardImports'],
-    'tabs.guardImports',
-  );
-  _requireGuardImports(step, guards, guardImports);
-  return RouteSpec(
-    className: className,
-    path: _trimmed(raw['path']) ?? '/${_kebab(className)}',
-    pathParameters: _stringMap(
-      step,
-      raw['pathParameters'],
-      'tabs.pathParameters',
-    ),
-    queryParameters: _stringMap(
-      step,
-      raw['queryParameters'],
-      'tabs.queryParameters',
-    ),
-    guards: guards,
-    guardImports: guardImports,
-  );
-}
-
 /// Refuses a guard the emitted library cannot resolve.
 ///
 /// A guard is referenced by class name (`middleware: [AuthGuard]`, a typed
@@ -397,7 +209,6 @@ void _requireGuardImports(
     }
   }
 }
-
 /// A `{name: Type}` map from a step payload, rejecting malformed entries.
 Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
   if (raw == null) return const {};
@@ -424,16 +235,13 @@ Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
   }
   return result;
 }
-
 /// A Dart identifier emitted into generated code.
 final RegExp _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-
 /// A Dart type reference: an identifier optionally carrying generic arguments
 /// and a trailing nullability marker (zuraffa_codegen#2172).
 final RegExp _typeName = RegExp(
   r'^[A-Za-z_][A-Za-z0-9_]*(<[A-Za-z0-9_,<>? ]+>)?\??$',
 );
-
 /// [value] as one safe path segment and Dart identifier, or exit `2`.
 ///
 /// User input that reaches a filesystem path must not carry a separator or
@@ -448,7 +256,6 @@ String _pathSegment(MakeStep step, String key, String value) {
   }
   return value;
 }
-
 /// [value] as a Dart identifier, or exit `2`.
 String _identifierValue(MakeStep step, String key, String value) {
   if (!_identifier.hasMatch(value)) {
@@ -458,7 +265,6 @@ String _identifierValue(MakeStep step, String key, String value) {
   }
   return value;
 }
-
 /// [value] as a Dart type reference, or exit `2`.
 String _typeValue(MakeStep step, String key, String value) {
   if (!_typeName.hasMatch(value)) {
@@ -468,39 +274,5 @@ String _typeValue(MakeStep step, String key, String value) {
   }
   return value;
 }
-
 /// `pool-task` from `PoolTask`.
 String _kebab(String name) => snakeCase(name).replaceAll('_', '-');
-
-/// The archetype specs one `entity:` step emits.
-///
-/// The step itself is the hierarchy ROOT; an optional `hierarchy` list adds
-/// branches (each `implements` a node by name) that share the root's output
-/// path unless they override it. A `value` root emits `@ZorphyValue` with its
-/// `discriminator` / `explicitSubTypes` instead of `@ZorphyEntity` (#306).
-
-/// The `zuraffa_tui` screen one `tui:` step declares.
-///
-/// The target names the screen; `widgets` is the widget contract id list the
-/// emitted screen composes, and `outputDir` moves the scaffold out of
-/// `lib/src/tui` when the consumer keeps its screens elsewhere (#1252).
-TuiScreen _tuiScreen(MakeStep step) {
-  return TuiScreen(
-    name: _requireTarget(step),
-    widgets: _stringList(step.spec['widgets']),
-    outputDir: _tuiOutputDir(step),
-  );
-}
-
-/// The package-relative screen directory a `tui:` step declares, or the
-/// default `lib/src/tui`.
-String _tuiOutputDir(MakeStep step) {
-  final raw = step.spec['outputDir'];
-  if (raw == null) return TuiScreen.defaultOutputDir;
-  if (raw is! String) {
-    throw CliUsageException(
-      'step "${step.label}" has outputDir that is not a string',
-    );
-  }
-  return _relativePath(step, 'outputDir', raw);
-}

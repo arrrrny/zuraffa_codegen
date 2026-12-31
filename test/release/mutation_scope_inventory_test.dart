@@ -195,7 +195,15 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// `durable_type_syntax_core.dart` — both exempt exactly like their swept
 /// parent (#184), so entry count 69 -> 71, the same survivor backlog. Reviewed
 /// per AGENTS.md rule 13.
-const int mutationBacklogBudget = 71;
+///
+/// Then to 72 by the #2542 module-size decomposition of
+/// `lib/src/make/plugin_from_step_ui_specs.dart` (506 lines, over the 500
+/// ceiling) into two parts of the same library —
+/// `plugin_from_step_ui_specs_helpers.dart` and
+/// `plugin_from_step_ui_specs_specs.dart` — both exempt exactly like their
+/// swept parent (#184), so entry count 71 -> 72, the same survivor backlog.
+/// Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

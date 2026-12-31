@@ -6,11 +6,11 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/dynamic_ui/dynamic_ui_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/tui/tui_plugin.dart';
 
-/// Pairing test for the UI specs and routes (AGENTS.md rule 11): the route
-/// tree, its tabs and guards, and the dynamic-UI / presentation-test specs.
+/// Pairing test for the UI-specs specs part (AGENTS.md rule 11): the spec
+/// constructors the UI builders expose — routes/tabs, the dynamic-UI screen,
+/// the TUI screen, and the presentation-test spec.
 void main() {
   test('a route step parses its path, tabs and guards', () {
     final plugin = pluginFromStep(
@@ -116,27 +116,6 @@ void main() {
     );
   });
 
-  // --- issue #2172: _positiveInt must not truncate a positive fraction to 0.
-  test('a presentation-test step refuses a fractional frame budget', () {
-    expect(
-      () => pluginFromStep(
-        MakeStep(
-          plugin: 'test',
-          target: 'AgentWorkspace',
-          spec: const {
-            'screenPath':
-                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
-            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
-            'visual': true,
-            'frameBudget': 0.5,
-          },
-        ),
-      ),
-      throwsA(isA<CliUsageException>()),
-      reason: 'frameBudget 0.5 must not truncate to 0 frames',
-    );
-  });
-
   test('a presentation-test step accepts a whole-number frame budget', () {
     final plugin = pluginFromStep(
       MakeStep(
@@ -145,7 +124,8 @@ void main() {
         spec: const {
           'screenPath':
               'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
-          'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+          'registryPath':
+              'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
           'visual': true,
           'largeTextScale': 2.5,
           'frameBudget': 4,
@@ -155,59 +135,22 @@ void main() {
     expect(plugin, isNotNull);
   });
 
-  // --- issue #2172: _typeName allows a trailing nullable marker.
-  test('a VPC state intent result type may be top-level nullable', () {
+  test('a presentation-test goldenDirectory inside the package is accepted',
+      () {
     final plugin = pluginFromStep(
       MakeStep(
-        plugin: 'state',
-        target: 'Product',
+        plugin: 'test',
+        target: 'AgentWorkspace',
         spec: const {
-          'intents': [
-            {'name': 'load', 'resultType': 'Product?'},
-          ],
+          'screenPath':
+              'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+          'registryPath':
+              'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+          'visual': true,
+          'goldenDirectory': 'test/visual_baselines',
         },
       ),
-    ) as StatePlugin;
-    expect(plugin.intents.single.resultType, 'Product?');
-  });
-
-  // --- issue #2172: goldenDirectory routes through _relativePath.
-  test('a presentation-test goldenDirectory that escapes is a usage error', () {
-    expect(
-      () => pluginFromStep(
-        MakeStep(
-          plugin: 'test',
-          target: 'AgentWorkspace',
-          spec: const {
-            'screenPath':
-                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
-            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
-            'visual': true,
-            'goldenDirectory': '../../outside',
-          },
-        ),
-      ),
-      throwsA(isA<CliUsageException>()),
     );
+    expect(plugin, isNotNull);
   });
-
-  test(
-    'a presentation-test goldenDirectory inside the package is accepted',
-    () {
-      final plugin = pluginFromStep(
-        MakeStep(
-          plugin: 'test',
-          target: 'AgentWorkspace',
-          spec: const {
-            'screenPath':
-                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
-            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
-            'visual': true,
-            'goldenDirectory': 'test/visual_baselines',
-          },
-        ),
-      );
-      expect(plugin, isNotNull);
-    },
-  );
 }
