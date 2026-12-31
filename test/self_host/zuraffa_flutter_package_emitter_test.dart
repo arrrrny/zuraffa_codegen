@@ -517,5 +517,38 @@ final class _ZfaContextScope extends InheritedWidget {
         );
       });
     });
+
+    group('issue #2382 — builtin.op.eq_0 survivor on the floor branch', () {
+      test('a declared annotation constraint above the floor still emits the '
+          'floor constant when intersection == floorConstraint, so the '
+          'mutant `!=` cannot fall through to intersection.toString()', () {
+        // The survivor flips `if (intersection == floorConstraint)` to `!=`.
+        // A declared constraint that is a strict superset of the floor makes
+        // the intersection equal the floor, so the correct code takes the
+        // floor branch and emits `packageZorphyAnnotationConstraint`; the
+        // mutant skips it and falls through to `intersection.toString()`.
+        // Distinct input from the clamped '^3.0.0' case above (this one is
+        // unbounded above), so the #2382 kill does not depend on it.
+        const aboveFloor = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=3.0.0',
+        );
+        final doc = loadYaml(emitMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          packageZorphyAnnotationConstraint,
+          reason:
+              'issue #2382: when the declared constraint intersects the '
+              'floor to exactly the floor, the emitted zorphy_annotation '
+              'must be packageZorphyAnnotationConstraint, not the mutant\'s '
+              'fall-through intersection.toString()',
+        );
+      });
+    });
   });
 }
