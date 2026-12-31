@@ -317,21 +317,20 @@ extension XrayTestClientEmitter on XraySeamFactory {
     required String request,
     String? prelude,
   }) => Method((m) {
-    final body = StringBuffer();
-    if (prelude != null) body.write('$prelude\n');
-    body
-      ..write('final answer = await transport.evaluate(\n')
-      ..write("  '$probe',\n")
-      ..write('  jsonEncode($request),\n')
-      ..write(');\n')
-      ..write('return _decodeAnswer(answer);');
     m
       ..name = name
       ..modifier = MethodModifier.async
       ..returns = refer('Future<Map<String, Object?>>')
       ..optionalParameters.addAll(params)
       ..docs.add('/// Calls `$probe` and decodes its answer.')
-      ..body = Code(body.toString());
+      ..body = Code(
+        (prelude == null ? '' : '$prelude\n') +
+            'final answer = await transport.evaluate(\n'
+            "  '$probe',\n"
+            '  jsonEncode($request),\n'
+            ');\n'
+            'return _decodeAnswer(answer);',
+      );
   });
 
   Method _decodeAnswer() => Method((m) {

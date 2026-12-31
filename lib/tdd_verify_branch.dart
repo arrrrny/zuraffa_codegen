@@ -371,7 +371,8 @@ bool _isLibSourcePath(String path, String packagePrefix) =>
 /// [_resolvedTestPaths] can return.
 bool _isTestPath(String path, String packagePrefix) =>
     (path.startsWith('${packagePrefix}test/') ||
-        path.startsWith('${packagePrefix}test_flutter/')) &&
+        path.startsWith('${packagePrefix}test_flutter/') ||
+        path.startsWith('${packagePrefix}integration_test/')) &&
     path.endsWith('_test.dart');
 
 const _assertionCalls = {
