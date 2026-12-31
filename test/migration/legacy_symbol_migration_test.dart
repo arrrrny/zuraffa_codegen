@@ -280,4 +280,33 @@ void main() {
       expect(a.hashCode, Object.hashAll(<Object>[a.path, a.line, a.migration]));
     });
   });
+
+  group('relative roots / ignored segments', () {
+    test('scans a root whose path has a hidden ancestor, '
+        'ignoring in-root hidden dirs', () {
+      write('.worktrees/feature/lib/real.dart', 'PackageModule? m;\n');
+      write('.worktrees/feature/build/out.dart', 'QueryParams? q;\n');
+      write('.worktrees/feature/.hidden/x.dart', 'CancelToken? t;\n');
+
+      final findings = const LegacyMigrationScanner().scanDirectory(
+        '${root.path}/.worktrees/feature',
+      );
+
+      expect(findings, hasLength(1));
+      expect(findings.single.path, 'lib/real.dart');
+    });
+
+    test('scans a root whose path has a build ancestor, '
+        'ignoring in-root hidden dirs', () {
+      write('build/app/lib/real.dart', 'CancelToken? t;\n');
+      write('build/app/.hidden/x.dart', 'QueryParams? q;\n');
+
+      final findings = const LegacyMigrationScanner().scanDirectory(
+        '${root.path}/build/app',
+      );
+
+      expect(findings, hasLength(1));
+      expect(findings.single.path, 'lib/real.dart');
+    });
+  });
 }

@@ -3,7 +3,15 @@ import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/entity_key.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
+
+/// A composite principal key: the generated `ListingKey` record over
+/// `sellerId` / `sku`, the shape issue #2146 fixes.
+final EntityKey _compositeListingKey = EntityKey(
+  type: 'ListingKey',
+  components: <String>['sellerId', 'sku'],
+);
 
 /// Pairing test for the store-bound write emitters (AGENTS.md rule 11): each
 /// write, and the outbox compensation the sync axis folds into it.
@@ -153,5 +161,155 @@ void main() {
         'rollback = await adapter.patch(id, delta.invert(prior)); }',
       ),
     );
+  });
+
+  // --- issue #2146: composite keys in the synced save/patch outbox enqueue ---
+
+  test('a composite save enqueues the typed record, not the map cast', () {
+    final source = emit(
+      StoreBindingFactory().dataSource(
+        'Listing',
+        sync: true,
+        key: _compositeListingKey,
+      ),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    // The outbox is generic over the typed key: the enqueue carries the record
+    // built from the entity's components...
+    expect(
+      normalized,
+      contains('(sellerId: entity.sellerId, sku: entity.sku)'),
+    );
+    // ...and never the broken `Map as record` cast that threw on 100% of
+    // composite synced writes.
+    expect(normalized, isNot(contains('as ListingKey')));
+    // The adapter still addresses the row with the components map.
+    expect(normalized, contains('adapter.read(key)'));
+    expect(normalized, contains('adapter.delete(key)'));
+    // ...and the row it wrote is the entity, unchanged.
+    expect(normalized, contains('await adapter.upsert(entity)'));
+  });
+
+  test('a composite patch enqueues the typed record built from the prior row', () {
+    final source = emit(
+      StoreBindingFactory().dataSource(
+        'Listing',
+        sync: true,
+        key: _compositeListingKey,
+      ),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(normalized, contains('sellerId: (prior ?? value).sellerId'));
+    expect(normalized, contains('sku: (prior ?? value).sku'));
+    expect(normalized, isNot(contains('as ListingKey')));
+    // The cast form is gone: the record is built, not cast from the map.
+    expect(normalized, isNot(contains('zfaPrincipalKeyOf(prior ?? value) as')));
+    // The adapter still addresses the row with the components map derived from
+    // the key argument, not the pre-patch entity.
+    expect(normalized, contains('final storeKey = _storeKey(id);'));
+    expect(normalized, contains('adapter.patch(storeKey, delta)'));
+    expect(normalized, contains('adapter.patch(storeKey, delta.invert(prior))'));
+  });
+
+  test('save and patch prepend the abortFailure guard before any work', () {
+    final source = emit(
+      StoreBindingFactory().dataSource(
+        'Listing',
+        sync: true,
+        key: _compositeListingKey,
+      ),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    const guard =
+        'final abort = ctx.abortFailure; if (abort != null) '
+        'return Result.err(abort);';
+    // save: the guard precedes the key computation, which is wrapped so a bad
+    // key is an Err, never a throw; then the adapter read.
+    expect(
+      normalized,
+      contains('$guard final Object key; try { key = '
+          'Listing.descriptor.zfaPrincipalKeyOf(entity); }'),
+    );
+    expect(normalized, contains('on AppFailure catch (error, stackTrace)'));
+    expect(normalized, contains('final previous = await adapter.read(key);'));
+    // patch: the guard precedes the key normalization and the adapter patch.
+    expect(
+      normalized,
+      contains('$guard final storeKey = _storeKey(id); '
+          'final previous = await adapter.read(storeKey);'),
+    );
+  });
+
+  test('a sync save wraps the key computation in try/on AppFailure', () {
+    final source = emit(
+      StoreBindingFactory().dataSource(
+        'Listing',
+        sync: true,
+        key: _compositeListingKey,
+      ),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    // A null key component would raise key.absent; the wrap turns it into an
+    // Err instead of a throw escaping the repository call.
+    expect(
+      normalized,
+      contains('final Object key; try { key = '
+          'Listing.descriptor.zfaPrincipalKeyOf(entity); } '
+          'on AppFailure catch (error, stackTrace) { '
+          'return Result<Listing, AppFailure>.err( '
+          'AppFailure.from(error, stackTrace), ); }'),
+    );
+  });
+
+  test('negative control: a non-sync save computes no key (no try wrap)', () {
+    final source = emit(
+      StoreBindingFactory().dataSource('Listing', key: _compositeListingKey),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    // Non-sync saves never compute a principal key, so there is no key
+    // computation to wrap — the abort guard is still there, but no
+    // `on AppFailure catch` around a key lookup.
+    expect(normalized, contains('final abort = ctx.abortFailure'));
+    expect(normalized, isNot(contains('on AppFailure catch')));
+    expect(normalized, isNot(contains('zfaPrincipalKeyOf(entity)')));
+  });
+
+  test('a non-sync composite save and patch guard before the adapter write', () {
+    final source = emit(
+      StoreBindingFactory().dataSource(
+        'Listing',
+        key: _compositeListingKey,
+      ),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    const guard =
+        'final abort = ctx.abortFailure; if (abort != null) '
+        'return Result.err(abort);';
+    expect(
+      normalized,
+      contains('$guard final saved = await adapter.upsert(entity);'),
+    );
+    expect(
+      normalized,
+      contains('$guard final storeKey = _storeKey(id); '
+          'final result = await adapter.patch(storeKey, delta);'),
+    );
+  });
+
+  test('negative control: a scalar save still enqueues the cast key', () {
+    final source = emit(
+      const StoreBindingFactory().dataSource('Product', sync: true),
+    );
+    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+    // The scalar path is unchanged: the cast form, no record construction.
+    expect(normalized, contains('key as String'));
+    expect(normalized, isNot(contains('(id: entity.id)')));
   });
 }

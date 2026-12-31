@@ -208,6 +208,36 @@ void main() {
     expect(result.drifted, contains('zuraffa/lib/src/hand_added.dart'));
   });
 
+  test('issue #2189: strict flags a lib symlink, non-strict ignores it', () async {
+    await seedGoodTree();
+    // A symlink the emitter never produced: it is a Link, not a File, so the
+    // old `if (entity is! File) continue;` skipped it. The strict gate must
+    // report it by its own path (issue #2189).
+    final target = File('${root.path}/outside-target.dart')
+      ..writeAsStringSync('// outside lib/\n');
+    Link('${zuraffaDir.path}/lib/src/hand_linked.dart').createSync(target.path);
+
+    // Negative control: non-strict inspects emitted paths only, so the link
+    // must not fail it — the fix is strict-scoped and leaves non-strict alone.
+    final lenient = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+    expect(lenient.ok, isTrue, reason: 'drifted: ${lenient.drifted}');
+    expect(lenient.drifted, isEmpty);
+
+    // Strict reports the symlink by its own path (the bug: it was skipped).
+    final strict = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+      strict: true,
+    );
+    expect(strict.ok, isFalse);
+    expect(strict.drifted, contains('zuraffa/lib/src/hand_linked.dart'));
+  });
+
   test('strict mode ignores placeholder dotfiles the emitter never produced', () async {
     await seedGoodTree();
     // `arrrrny/zuraffa` ships lib/src/plugins/skeleton/models/.gitkeep (#589);

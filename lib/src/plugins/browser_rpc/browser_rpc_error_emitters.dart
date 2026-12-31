@@ -73,10 +73,13 @@ extension _BrowserRpcErrorEmitters on _BrowserRpcEmitter {
             )
             ..body = Code(
               "final code = wire['code'];\n"
-              "final message = wire['message'] as String? ?? "
+              "final rawMessage = wire['message'];\n"
+              'final rawDetails = wire[\'details\'];\n'
+              'final message = rawMessage is String ? rawMessage : '
               "'browser RPC failure';\n"
-              "final details = wire['details'] as Map<String, Object?>? ?? "
-              'const <String, Object?>{};\n'
+              'final details = rawDetails is Map<String, Object?>\n'
+              '    ? rawDetails\n'
+              '    : const <String, Object?>{};\n'
               'return switch (code) {\n'
               "  'transport' => ${prefix}TransportError(message, "
               'details: details),\n'
@@ -143,7 +146,7 @@ extension _BrowserRpcErrorEmitters on _BrowserRpcEmitter {
               ..type = MethodType.getter
               ..returns = refer('String')
               ..lambda = true
-              ..body = literalString(code).code,
+              ..body = SpecLibrary.dartStringLiteral(code).code,
           ),
         ),
     );
