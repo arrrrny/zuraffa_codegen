@@ -285,9 +285,19 @@ void main() {
 
       expect(decoded['capability'], 'make');
       final operations = (decoded['operations'] as List).cast<String>();
-      expect(operations, contains('entity'));
-      expect(operations, contains('service'));
-      expect(operations, contains('provider'));
+      // Real planned file paths, not the input keys the stub used to echo.
+      expect(
+        operations,
+        contains('lib/src/domain/entities/product/product.dart'),
+      );
+      expect(
+        operations,
+        contains('lib/src/domain/services/product_service_service.dart'),
+      );
+      expect(
+        operations,
+        contains('lib/src/data/providers/rest_product_service_provider.dart'),
+      );
     });
 
     test('zfa_build runs the default registry plan', () async {

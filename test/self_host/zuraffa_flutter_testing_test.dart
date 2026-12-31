@@ -376,5 +376,35 @@ void main() {
         );
       }
     });
+
+    test(
+      'issue #2422: the facade parent is emitted at the canonical apiPath',
+      () {
+        // Mutation-survivor #2422: `apiPath` was a dead constant — the emitter
+        // hardcoded the same path in `_apiFiles`, so a mutant corrupting the
+        // constant passed the suite silently. The facade parent is emitted from
+        // `apiPath` and pinned here: a mutant that changes the constant, or
+        // decouples the emitter from it, fails this test.
+        const canonical = 'lib/src/testing/zfa_e2e_driver.dart';
+        expect(
+          ZuraffaFlutterTestingEmitter.apiPath,
+          canonical,
+          reason: 'apiPath is the single source of truth for the facade parent',
+        );
+        final emitted = emitMap(manifest);
+        expect(
+          emitted.keys,
+          contains(canonical),
+          reason: 'the facade parent must be emitted at its canonical path',
+        );
+        // The parent is the library that declares the part siblings — not one
+        // of the part files, whose bodies open with `part of`.
+        expect(
+          emitted[canonical],
+          contains("part 'zfa_e2e_driver.zorphy.dart';"),
+          reason: 'the emitted parent must be the parent library, not a part',
+        );
+      },
+    );
   });
 }

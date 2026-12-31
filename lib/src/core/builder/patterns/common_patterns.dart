@@ -76,7 +76,12 @@ abstract final class CommonPatterns {
           (b) => b
             ..name = field.name
             ..named = true
-            ..type = refer('${field.type}?'),
+            // A field already written nullable keeps its single `?`; adding
+            // another would emit `String??` and fail to analyze
+            // (zuraffa_codegen#2166).
+            ..type = refer(
+              field.type.endsWith('?') ? field.type : '${field.type}?',
+            ),
         ),
     ];
     final forwarded = fields

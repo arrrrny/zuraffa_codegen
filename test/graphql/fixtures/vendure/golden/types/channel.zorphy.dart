@@ -626,20 +626,20 @@ final class Channel
 abstract interface class ChannelCopyWith {
   Channel call({
     List<CurrencyCode>? availableCurrencyCodes,
-    List<LanguageCode>? availableLanguageCodes,
+    Object? availableLanguageCodes = _sentinel,
     String? code,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     CurrencyCode? defaultCurrencyCode,
     LanguageCode? defaultLanguageCode,
-    Zone? defaultShippingZone,
-    Zone? defaultTaxZone,
+    Object? defaultShippingZone = _sentinel,
+    Object? defaultTaxZone = _sentinel,
     String? id,
-    int? outOfStockThreshold,
+    Object? outOfStockThreshold = _sentinel,
     bool? pricesIncludeTax,
-    Seller? seller,
+    Object? seller = _sentinel,
     String? token,
-    bool? trackInventory,
+    Object? trackInventory = _sentinel,
     DateTime? updatedAt,
   });
 }

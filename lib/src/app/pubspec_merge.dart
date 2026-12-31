@@ -49,8 +49,23 @@ Set<String> declaredDependencies(String existing) {
   return entries.keys.map((key) => '$key').toSet();
 }
 
-/// A top-level mapping key at column 0.
-final _topLevelKey = RegExp(r'^([A-Za-z0-9_-]+):(.*)$');
+/// A top-level mapping key at column 0 — optionally double- or
+/// single-quoted, with optional spaces before the colon (`dependencies:`,
+/// `dependencies :`, `"dependencies":`, `'dependencies':`).
+final _topLevelKey = RegExp(
+  r'''^(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))[ \t]*:(.*)$''',
+);
+
+/// The unquoted [key] and the raw [rest] after the colon of the top-level key
+/// on [line], or null when [line] is not a top-level key.
+({String key, String rest})? _topLevelEntry(String line) {
+  final match = _topLevelKey.firstMatch(line);
+  if (match == null) return null;
+  return (
+    key: match.group(1) ?? match.group(2) ?? match.group(3)!,
+    rest: match.group(4)!,
+  );
+}
 
 /// A mapping entry inside a top-level section: whatever indent the section
 /// uses, an optionally quoted key, then a colon.
@@ -75,7 +90,7 @@ String mergeAppPubspec({required String existing, required String composed}) {
   if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
 
   final nameIndex = lines.indexWhere(
-    (line) => _topLevelKey.firstMatch(line)?.group(1) == 'name',
+    (line) => _topLevelEntry(line)?.key == 'name',
   );
   if (composedName != null) {
     if (nameIndex >= 0) {
@@ -83,7 +98,13 @@ String mergeAppPubspec({required String existing, required String composed}) {
       final comment = _trailingComment(lines[nameIndex]);
       lines[nameIndex] = 'name: $composedName$comment';
     } else {
-      lines.insert(0, 'name: $composedName');
+      // After any leading `---` document marker, so the new `name:` does not
+      // land before it (#2175).
+      var at = 0;
+      while (at < lines.length && lines[at].trim() == '---') {
+        at++;
+      }
+      lines.insert(at, 'name: $composedName');
     }
   }
 
@@ -102,18 +123,29 @@ String mergeAppPubspec({required String existing, required String composed}) {
     ];
     if (additions.isEmpty) continue;
     final header = lines[section.header];
-    final rest = header.substring(header.indexOf(':') + 1).trim();
-    final inline = rest.startsWith('#') ? '' : rest;
-    if (inline == '{}') {
+    final inline = _inlineValue(header.substring(header.indexOf(':') + 1));
+    if (inline == '' || inline == '{}' || inline == 'null' || inline == '~') {
+      // An empty section — block, `{}`, `null` or `~`, with or without a
+      // trailing comment — becomes a block the entries can be appended to.
       lines[section.header] = '${section.key}:';
-    } else if (inline.isNotEmpty) {
+    } else {
       throw FormatException(
         'cannot merge into the inline "${section.key}: $inline" section',
       );
     }
     var at = section.end;
-    while (at > section.header + 1 && lines[at - 1].trim().isEmpty) {
-      at--;
+    final hasNextSection = section.end < lines.length;
+    while (at > section.header + 1) {
+      final previous = lines[at - 1];
+      if (previous.trim().isEmpty) {
+        at--;
+      } else if (hasNextSection && previous.startsWith('#')) {
+        // A column-0 comment leading the next section stays with that
+        // section: the new entry lands above it, never below it (#2175).
+        at--;
+      } else {
+        break;
+      }
     }
     lines.insertAll(at, additions);
   }
@@ -131,9 +163,9 @@ String mergeAppPubspec({required String existing, required String composed}) {
 /// The scalar value of the top-level [key] in [lines], when it has one.
 String? _scalar(List<String> lines, String key) {
   for (final line in lines) {
-    final match = _topLevelKey.firstMatch(line);
-    if (match?.group(1) != key) continue;
-    final value = match!.group(2)!.trim();
+    final entry = _topLevelEntry(line);
+    if (entry?.key != key) continue;
+    final value = entry!.rest.trim();
     return value.isEmpty ? null : value;
   }
   return null;
@@ -144,7 +176,7 @@ Map<String, _Section> _sections(List<String> lines) {
   final sections = <String, _Section>{};
   _Section? open;
   for (var i = 0; i < lines.length; i++) {
-    final key = _topLevelKey.firstMatch(lines[i])?.group(1);
+    final key = _topLevelEntry(lines[i])?.key;
     if (key != null) {
       if (open != null) {
         open.end = i;
@@ -237,6 +269,20 @@ String _trailingComment(String line) {
     }
   }
   return '';
+}
+
+/// The inline value of a section header's remainder [rest] (everything after
+/// the colon), with any trailing `# comment` stripped outside quotes. Empty
+/// when the header is comment-only, so `dependencies: # none` and
+/// `dependencies: {} # none` both read as an empty section (#2175).
+String _inlineValue(String rest) {
+  final trimmed = rest.trimLeft();
+  if (trimmed.startsWith('#')) return '';
+  final comment = _trailingComment(trimmed);
+  final value = comment.isEmpty
+      ? trimmed
+      : trimmed.substring(0, trimmed.length - comment.length);
+  return value.trim();
 }
 
 class _Section {
