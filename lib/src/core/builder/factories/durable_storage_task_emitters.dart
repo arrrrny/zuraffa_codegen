@@ -335,7 +335,11 @@ return true;''',
           // completion time the wire carries), each through the evict append
           // which also removes that task's checkpoint rows. The in-memory
           // terminalOrder list is gone; the database is the order.
+          // Guard before the early return: a no-op compaction under a host
+          // transaction is still a mutation call and must be refused, not
+          // silently skipped.
           r'''
+_requireAutocommit();
 final total = _db.select(
   "SELECT COUNT(*) AS c FROM durable_tasks "
   "WHERE json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted')",

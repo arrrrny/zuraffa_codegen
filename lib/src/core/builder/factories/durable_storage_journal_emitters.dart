@@ -98,7 +98,8 @@ _journal[record.recordId] = record;''',
 // is superseded by the same id's later commit or is dead, and keeping it would
 // diverge the JSONL log from the SQL store on the same contract.
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) =>
+        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -486,6 +487,11 @@ try {
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
 // restore; the delete is atomic inside the savepoint, so a rollback leaves
 // the table intact.
+// Guard before the early return: a no-op compaction under a host transaction
+// is still a mutation call and must be refused, not silently skipped -- the
+// in-memory model must never drift from a file the host is about to roll
+// back, whether or not there is anything to delete.
+_requireAutocommit();
 final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
     .map((r) => r['id']! as String)
