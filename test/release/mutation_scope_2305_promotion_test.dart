@@ -22,9 +22,13 @@ const List<String> _promotedBatch = <String>[
   'lib/src/core/builder/shared/naming.dart',
 ];
 
-/// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
-/// exemption, minus the 2 promoted files = 69.
-const int _expectedBudget = 69;
+/// The budget the promotion lowered it to, and every batch since: 71 after
+/// the #2116 GraphQL barrel exemption, minus the 2 promoted files = 69, and
+/// later batches (e.g. #2554) grew the exempt registry and the budget with
+/// it. The #2305 promotion itself stays locked by the first test (the batch
+/// is scoped and not exempt); this tracks the current budget so a revert
+/// cannot quietly re-exempt the promoted files while the count stays honest.
+const int _expectedBudget = 99;
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
