@@ -77,7 +77,7 @@ class ZfaPackageConfig {
   /// Reads and validates [configPath], resolving every `rootUri`.
   static ZfaPackageConfig _readConfig(String configPath) {
     final decoded = _decodeJson(configPath);
-    if (decoded is! Map<String, dynamic>) {
+    if (decoded is! Map<String, Object?>) {
       throw ZfaMisuseError(
         'package_config.json is not a JSON object',
         fixHint: 'restore a valid package_config.json (run `dart pub get`)',
@@ -124,10 +124,10 @@ class ZfaPackageConfig {
 
   /// Reads [configPath] as JSON, failing closed with [ZfaMisuseError] on a
   /// malformed document instead of a raw [FormatException].
-  static Map<String, dynamic>? _decodeJson(String configPath) {
+  static Map<String, Object?>? _decodeJson(String configPath) {
     try {
       final decoded = jsonDecode(File(configPath).readAsStringSync());
-      return decoded is Map<String, dynamic> ? decoded : null;
+      return decoded is Map<String, Object?> ? decoded : null;
     } on FormatException catch (e) {
       throw ZfaMisuseError(
         'package_config.json is not valid JSON: ${e.message}',

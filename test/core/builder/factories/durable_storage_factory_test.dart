@@ -599,31 +599,41 @@ void main() {
       }
     }
 
-    test('both write paths guard on close before their first side effect', () {
-      const factory = DurableStorageFactory();
-      final jsonlSource = factory.emitJsonlDurableStorage();
-      final sqliteSource = factory.emitSqliteDurableStorage();
-      for (final source in <String>[jsonlSource, sqliteSource]) {
-        expect(source, contains('void _requireOpen()'));
-        expect(source, contains('storage.closed'));
-        expectGuardFirst(source);
-      }
+    test(
+      'both backends refuse a write after close before any side effect (#825)',
+      () {
+        const factory = DurableStorageFactory();
+        final jsonlSource = factory.emitJsonlDurableStorage();
+        final sqliteSource = factory.emitSqliteDurableStorage();
 
-      // A closed database is reported as closed, never as a host
-      // transaction: the autocommit probe on a closed handle is not a
-      // verdict about the caller's transaction.
-      final sqlite = sqliteSource;
-      final append = sqlite.indexOf('Future<void> _append(');
-      final rewrite = sqlite.indexOf('Future<void> _rewrite(');
-      expect(
-        sqlite.indexOf('_requireOpen();', append),
-        lessThan(sqlite.indexOf('_requireAutocommit();', append)),
-      );
-      expect(
-        sqlite.indexOf('_requireOpen();', rewrite),
-        lessThan(sqlite.indexOf('_requireAutocommit();', rewrite)),
-      );
-    });
+        // JSONL: the explicit _requireOpen close-guard is the first statement
+        // of both write paths, before any side effect.
+        expect(jsonlSource, contains('void _requireOpen()'));
+        expect(jsonlSource, contains('storage.closed'));
+        expectGuardFirst(
+          jsonlSource,
+        ); // jsonl _append/_rewrite lead with _requireOpen
+
+        // SQLite (#2119): no _requireOpen — the close-guard is _serialized's
+        // _closed refusal, and the public write methods enter through it, so a
+        // write after close is refused before it reaches _append/_rewrite.
+        expect(sqliteSource, isNot(contains('_requireOpen')));
+        expect(sqliteSource, contains('if (_closed)'));
+        expect(sqliteSource, contains('storage.closed'));
+        // The public mutation methods route through _serialized (the guard is
+        // the first thing each public write does), and _serialized refuses
+        // _closed before running its action.
+        expect(sqliteSource, contains('_serialized(() async'));
+        final serialized = sqliteSource.indexOf('Future<T> _serialized');
+        expect(sqliteSource.indexOf('if (_closed)', serialized), isNonNegative);
+        // The sqlite write paths themselves carry no close-guard call; the
+        // _serialized wrapper supplies it (zuraffa_codegen#2119).
+        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+        final sqliteRewrite = sqliteSource.indexOf('Future<void> _rewrite(');
+        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+        expect(sqliteSource.indexOf('_requireOpen', sqliteRewrite), equals(-1));
+      },
+    );
 
     test('an in-flight JSONL mutation drains before close() releases the '
         'lock', () {
@@ -1193,39 +1203,47 @@ Future<void> main(List<String> args) async {
   });
 
   group('#1964 subprocess exit regression (undrained accepted socket)', () {
-    test('subprocess: open → refused concurrent open → close exits 0 (not hung) '
-        'for both JSONL and SQLite', () async {
-      // Materialize a sandbox around the EMITTED backends, so the probe runs
-      // the exact code the emitter produces: the bug lives in the emitted
-      // `_acquireOwner` socket handler, not in these test helpers.
-      final sandbox = await Directory.systemTemp.createTemp('zfa_1964_');
-      addTearDown(() async {
-        if (await sandbox.exists()) await sandbox.delete(recursive: true);
-      });
-      await File(
-        p.join(sandbox.path, 'jsonl_durable_storage.dart'),
-      ).writeAsString(const DurableStorageFactory().emitJsonlDurableStorage());
-      await File(
-        p.join(sandbox.path, 'sqlite_durable_storage.dart'),
-      ).writeAsString(const DurableStorageFactory().emitSqliteDurableStorage());
-      await _materializeSandbox(
-        sandbox,
-      ); // moves lib/ in, writes pubspec, pub get
+    test(
+      'subprocess: open → refused concurrent open → close exits 0 (not hung) '
+      'for both JSONL and SQLite',
+      // Shared-host headroom: the sandbox `pub get` plus two 90s-capped
+      // warmups and two 30s-budget timed probes exceed the 120s suite default
+      // under `dart test -j 2` load; the inner timeouts still bound a hang.
+      timeout: const Timeout(Duration(minutes: 5)),
+      () async {
+        // Materialize a sandbox around the EMITTED backends, so the probe runs
+        // the exact code the emitter produces: the bug lives in the emitted
+        // `_acquireOwner` socket handler, not in these test helpers.
+        final sandbox = await Directory.systemTemp.createTemp('zfa_1964_');
+        addTearDown(() async {
+          if (await sandbox.exists()) await sandbox.delete(recursive: true);
+        });
+        await File(p.join(sandbox.path, 'jsonl_durable_storage.dart'))
+            .writeAsString(
+              const DurableStorageFactory().emitJsonlDurableStorage(),
+            );
+        await File(p.join(sandbox.path, 'sqlite_durable_storage.dart'))
+            .writeAsString(
+              const DurableStorageFactory().emitSqliteDurableStorage(),
+            );
+        await _materializeSandbox(
+          sandbox,
+        ); // moves lib/ in, writes pubspec, pub get
 
-      // The probe is a plain script: open -> (refused concurrent open — the
-      // leak trigger, which probes the owner's accepted socket) -> close, then
-      // let the VM exit. An undrained accepted socket keeps the VM alive at
-      // exit, so a process that does not exit in time is the failure signal.
-      // The warmup mode skips the refused open (no leak) so the warmup cannot
-      // hang even when the bug is live; it builds the sqlite3 native hook (the
-      // `dart run` package context loads it, a bare `dart file.dart` or an AOT
-      // exe cannot) and proves the sandbox is functional.
-      Future<void> writeProbe(
-        String scriptName,
-        String libraryUri,
-        String className,
-      ) async {
-        await File(p.join(sandbox.path, scriptName)).writeAsString('''
+        // The probe is a plain script: open -> (refused concurrent open — the
+        // leak trigger, which probes the owner's accepted socket) -> close, then
+        // let the VM exit. An undrained accepted socket keeps the VM alive at
+        // exit, so a process that does not exit in time is the failure signal.
+        // The warmup mode skips the refused open (no leak) so the warmup cannot
+        // hang even when the bug is live; it builds the sqlite3 native hook (the
+        // `dart run` package context loads it, a bare `dart file.dart` or an AOT
+        // exe cannot) and proves the sandbox is functional.
+        Future<void> writeProbe(
+          String scriptName,
+          String libraryUri,
+          String className,
+        ) async {
+          await File(p.join(sandbox.path, scriptName)).writeAsString('''
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1253,96 +1271,97 @@ Future<void> main(List<String> args) async {
   stdout.writeln('PROBE_OK');
 }
 ''');
-      }
-
-      Future<(int, String, String)> runChild(
-        List<String> args, {
-        required Duration timeout,
-        bool warmup = false,
-      }) async {
-        final process = await Process.start(
-          Platform.resolvedExecutable,
-          args,
-          workingDirectory: sandbox.path,
-          environment: warmup
-              ? {...Platform.environment, 'PROBE_WARMUP': '1'}
-              : null,
-        );
-        final outF = process.stdout.transform(utf8.decoder).join();
-        final errF = process.stderr.transform(utf8.decoder).join();
-        int code;
-        try {
-          code = await process.exitCode.timeout(timeout);
-        } on TimeoutException {
-          process.kill();
-          code = -1;
         }
-        final out = await outF.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () => '<no stdout>',
-        );
-        final err = await errF.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () => '<no stderr>',
-        );
-        return (code, out, err);
-      }
 
-      for (final backend in <(String, String, String)>[
-        (
-          'package:zfa_durable_storage_gate/jsonl_durable_storage.dart',
-          'JsonlDurableStorage',
-          'probe_jsonl.dart',
-        ),
-        (
-          'package:zfa_durable_storage_gate/sqlite_durable_storage.dart',
-          'SqliteDurableStorage',
-          'probe_sqlite.dart',
-        ),
-      ]) {
-        final (library, className, script) = backend;
-        await writeProbe(script, library, className);
-        final base = p.withoutExtension(script);
-        final warmStore = p.join(sandbox.path, 'warm_$base');
-        final timedStore = p.join(sandbox.path, 'timed_$base');
+        Future<(int, String, String)> runChild(
+          List<String> args, {
+          required Duration timeout,
+          bool warmup = false,
+        }) async {
+          final process = await Process.start(
+            Platform.resolvedExecutable,
+            args,
+            workingDirectory: sandbox.path,
+            environment: warmup
+                ? {...Platform.environment, 'PROBE_WARMUP': '1'}
+                : null,
+          );
+          final outF = process.stdout.transform(utf8.decoder).join();
+          final errF = process.stderr.transform(utf8.decoder).join();
+          int code;
+          try {
+            code = await process.exitCode.timeout(timeout);
+          } on TimeoutException {
+            process.kill();
+            code = -1;
+          }
+          final out = await outF.timeout(
+            const Duration(seconds: 2),
+            onTimeout: () => '<no stdout>',
+          );
+          final err = await errF.timeout(
+            const Duration(seconds: 2),
+            onTimeout: () => '<no stderr>',
+          );
+          return (code, out, err);
+        }
 
-        // Warmup: same file, leak trigger skipped — builds the sqlite3 native
-        // hook and compiles the runner WITHOUT being able to hang, so the
-        // timed run starts warm. The timed run re-enables the leak trigger on
-        // a fresh store and is bounded by [budget]: the emitted storage
-        // cold-JITs (~6–8s) and an AOT exe is unavailable for SQLite's native
-        // dependency here, so the budget is 20s — far below the indefinite
-        // hang the bug causes, high enough that a correct build is not
-        // false-failed by cold start.
-        final (wCode, wOut, wErr) = await runChild(
-          ['run', script, warmStore],
-          timeout: const Duration(seconds: 90),
-          warmup: true,
-        );
-        expect(
-          wCode,
-          0,
-          reason:
-              '$script warmup failed (infra, no leak expected):\n$wOut\n$wErr',
-        );
+        for (final backend in <(String, String, String)>[
+          (
+            'package:zfa_durable_storage_gate/jsonl_durable_storage.dart',
+            'JsonlDurableStorage',
+            'probe_jsonl.dart',
+          ),
+          (
+            'package:zfa_durable_storage_gate/sqlite_durable_storage.dart',
+            'SqliteDurableStorage',
+            'probe_sqlite.dart',
+          ),
+        ]) {
+          final (library, className, script) = backend;
+          await writeProbe(script, library, className);
+          final base = p.withoutExtension(script);
+          final warmStore = p.join(sandbox.path, 'warm_$base');
+          final timedStore = p.join(sandbox.path, 'timed_$base');
 
-        final budget = const Duration(seconds: 20);
-        final (code, out, err) = await runChild([
-          'run',
-          script,
-          timedStore,
-        ], timeout: budget);
-        expect(
-          code,
-          0,
-          reason:
-              '$className: open → refused concurrent open → close must exit 0 '
-              'within ${budget.inSeconds}s without hanging; an undrained '
-              'accepted probe socket keeps the VM alive. '
-              'STDOUT:\n$out\nSTDERR:\n$err',
-        );
-      }
-    });
+          // Warmup: same file, leak trigger skipped — builds the sqlite3 native
+          // hook and compiles the runner WITHOUT being able to hang, so the
+          // timed run starts warm. The timed run re-enables the leak trigger on
+          // a fresh store and is bounded by [budget]: the emitted storage
+          // cold-JITs (~6–8s) and an AOT exe is unavailable for SQLite's native
+          // dependency here, so the budget is 30s — far below the indefinite
+          // hang the bug causes, high enough that a correct build is not
+          // false-failed by cold start or a loaded shared host (zuraffa_codegen#805).
+          final (wCode, wOut, wErr) = await runChild(
+            ['run', script, warmStore],
+            timeout: const Duration(seconds: 90),
+            warmup: true,
+          );
+          expect(
+            wCode,
+            0,
+            reason:
+                '$script warmup failed (infra, no leak expected):\n$wOut\n$wErr',
+          );
+
+          final budget = const Duration(seconds: 30);
+          final (code, out, err) = await runChild([
+            'run',
+            script,
+            timedStore,
+          ], timeout: budget);
+          expect(
+            code,
+            0,
+            reason:
+                '$className: open → refused concurrent open → close must exit 0 '
+                'within ${budget.inSeconds}s without hanging; an undrained '
+                'accepted probe socket keeps the VM alive. '
+                'STDOUT:\n$out\nSTDERR:\n$err',
+          );
+        }
+      },
+    );
   });
 }
 

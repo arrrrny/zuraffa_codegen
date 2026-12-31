@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// One declarative durable task: three phases, one memoized, one compensated,
 /// one fan-out, plus the two helper methods the phase decorators name.
@@ -425,6 +426,64 @@ class NoUndo {
           ),
         ),
       );
+    });
+
+    test('rejects a compensate that is not a symbol (silent drop today)', () {
+      const source = '''
+@ZfaDurableTask(name: 'StrUndo', identity: [#id])
+class StrUndo {
+  @ZfaPhase(name: 'run', compensate: 'undoPublish')
+  Future<Result<RunOutput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoPublish(
+    RunOutput output,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+    });
+
+    test(
+      'rejects a children list with a non-symbol element (silent filter today)',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'BadFan', identity: [#id])
+class BadFan {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks, 'oops'])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    PublishSummary input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    PublishSummary input,
+  ) => throw UnimplementedError();
+}
+''';
+
+        expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+      },
+    );
+
+    test('rejects a negative concurrency instead of bypassing the guard', () {
+      const source = '''
+@ZfaDurableTask(name: 'NegConc', identity: [#id])
+class NegConc {
+  @ZfaPhase(name: 'run', concurrency: -1)
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
     });
 
     test('rejects duplicate phase names', () {
@@ -2453,6 +2512,51 @@ class Bad {
   });
 
   group('companionOperations declared-name check', () {
+    test('the emitter appends to the origin it is given; the pipeline makes it '
+        'session-relative', () {
+      // The emitter's contract is "append the wrapper to the annotated source",
+      // passing the origin through. Under a rooted DefaultFileSystem that
+      // origin is an absolute OS path; making it session-relative is
+      // BuildPipeline.plan's job (only the pipeline knows the session root) —
+      // issue #2139. This pins that the emitter still contributes exactly one
+      // append to the given origin, so the pipeline fix has one path to
+      // normalize and no companion is dropped or duplicated.
+      const source = '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+class AppendInput {
+  const AppendInput(this.value);
+  final String value;
+}
+
+class AppendOutput {
+  const AppendOutput(this.done);
+  final String done;
+}
+
+@ZfaDurableTask(name: 'AppendNote', version: 1, identity: [#note])
+class AppendNote {
+  final String note;
+
+  @ZfaPhase(name: 'run')
+  Future<Result<AppendOutput, AppFailure>> _run(
+    AppendInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      const origin = 'lib/task.dart';
+      final fs = InMemoryFileSystem()..seed(origin, source);
+      final node = const AstScanner().scan(source, origin: origin).single;
+
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+
+      expect(ops, hasLength(1));
+      expect(ops.single.path, origin);
+      expect(ops.single.type, FileOperationType.append);
+      expect(ops.single.content, contains('zfaAppendNote_run('));
+      expect(ops.single.previousContent, source);
+    });
     test('appends the wrapper when a longer name or a comment mentions it', () {
       // `zfaPrivateTask_fetchAll` and a comment mentioning
       // `zfaPrivateTask_fetch` must not suppress the `zfaPrivateTask_fetch`
