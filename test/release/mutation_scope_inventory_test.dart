@@ -195,7 +195,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// `durable_type_syntax_core.dart` — both exempt exactly like their swept
 /// parent (#184), so entry count 69 -> 71, the same survivor backlog. Reviewed
 /// per AGENTS.md rule 13.
-const int mutationBacklogBudget = 92;
+///
+/// Then to 94 by the #2118 GraphQL config work (`zfa graphql generate
+/// --config`): `lib/src/cli/graphql_command.dart` and
+/// `lib/src/graphql/config/graphql_generate_config.dart` are new hand-written
+/// libraries with their paired suites, unswept pending mutant measurement, so
+/// they join the same survivor backlog as every other new file. Entry count
+/// 92 -> 94, the same backlog. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 94;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

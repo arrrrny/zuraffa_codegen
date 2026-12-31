@@ -1,0 +1,51 @@
+fragment Country on Country {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  code
+  type
+  name
+  enabled
+  parent {
+    id
+    code
+  }
+  parentId
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+fragment Address on Address {
+  __typename
+  id
+  createdAt
+  updatedAt
+  fullName
+  company
+  streetLine1
+  streetLine2
+  city
+  province
+  postalCode
+  country {
+    ...Country
+  }
+  phoneNumber
+  defaultShippingAddress
+  defaultBillingAddress
+
+}
+
+mutation UpdateCustomerAddress($input: UpdateAddressInput!) {
+  updateCustomerAddress(input: $input) {
+    ...Address
+    }
+}

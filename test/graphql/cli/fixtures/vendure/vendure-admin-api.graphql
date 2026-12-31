@@ -1,0 +1,2142 @@
+# Vendure Admin API SDL slice used to generate the admin registry operations.
+#
+# Provenance: arrrrny/raptorr `schema.graphql` (the Vendure 3.8.2 Admin API plus
+# the category-config plugin that owns UrlEndpoint/UrlTemplate/ChannelConfig),
+# reduced to the type closure of the admin documents in
+# lib/src/v8/commerce/vendure_commerce_documents.dart. The Query/Mutation fields
+# are the ones those documents execute; the channels field declares only the
+# shape this SDK calls (no list options).
+#
+# This file is merged with vendure-shop-api.graphql by
+# `dart run tool/generate_shop_api.dart` (shared types keep the shop definition).
+# This file is a hand-curated slice, not generated output: edit it deliberately
+# and keep it in step with the documents it must cover.
+type Query {
+  channels: ChannelList!
+  getAllUrlEndpoints: [UrlEndpoint!]!
+  getUrlEndpoint(id: ID!): UrlEndpoint
+}
+
+type Mutation {
+  updateUrlEndpoint(id: ID!, input: UpdateUrlEndpointInput!): UrlEndpoint!
+}
+
+type ChannelList implements PaginatedList {
+  items: [Channel!]!
+  totalItems: Int!
+}
+
+type Channel implements Node {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  code: String!
+  token: String!
+  defaultTaxZone: Zone
+  defaultShippingZone: Zone
+  defaultLanguageCode: LanguageCode!
+  availableLanguageCodes: [LanguageCode!]
+  currencyCode: CurrencyCode! @deprecated(reason: "Use defaultCurrencyCode instead")
+  defaultCurrencyCode: CurrencyCode!
+  availableCurrencyCodes: [CurrencyCode!]!
+
+  """Not yet used - will be implemented in a future release."""
+  trackInventory: Boolean
+
+  """Not yet used - will be implemented in a future release."""
+  outOfStockThreshold: Int
+  pricesIncludeTax: Boolean!
+  seller: Seller
+
+  """
+  All sellers associated with this channel via the seller-aware junction.
+  """
+  sellers: [Seller!]!
+
+  """Channel-seller associations for this channel."""
+  channelSellers: [ChannelSeller!]!
+  customFields: JSON
+}
+
+scalar JSON
+
+scalar DateTime
+
+interface PaginatedList {
+  items: [Node!]!
+  totalItems: Int!
+}
+
+interface Node {
+  id: ID!
+}
+
+enum CurrencyCode {
+  """United Arab Emirates dirham"""
+  AED
+
+  """Afghan afghani"""
+  AFN
+
+  """Albanian lek"""
+  ALL
+
+  """Armenian dram"""
+  AMD
+
+  """Netherlands Antillean guilder"""
+  ANG
+
+  """Angolan kwanza"""
+  AOA
+
+  """Argentine peso"""
+  ARS
+
+  """Australian dollar"""
+  AUD
+
+  """Aruban florin"""
+  AWG
+
+  """Azerbaijani manat"""
+  AZN
+
+  """Bosnia and Herzegovina convertible mark"""
+  BAM
+
+  """Barbados dollar"""
+  BBD
+
+  """Bangladeshi taka"""
+  BDT
+
+  """Bulgarian lev"""
+  BGN
+
+  """Bahraini dinar"""
+  BHD
+
+  """Burundian franc"""
+  BIF
+
+  """Bermudian dollar"""
+  BMD
+
+  """Brunei dollar"""
+  BND
+
+  """Boliviano"""
+  BOB
+
+  """Brazilian real"""
+  BRL
+
+  """Bahamian dollar"""
+  BSD
+
+  """Bhutanese ngultrum"""
+  BTN
+
+  """Botswana pula"""
+  BWP
+
+  """Belarusian ruble"""
+  BYN
+
+  """Belize dollar"""
+  BZD
+
+  """Canadian dollar"""
+  CAD
+
+  """Congolese franc"""
+  CDF
+
+  """Swiss franc"""
+  CHF
+
+  """Chilean peso"""
+  CLP
+
+  """Renminbi (Chinese) yuan"""
+  CNY
+
+  """Colombian peso"""
+  COP
+
+  """Costa Rican colon"""
+  CRC
+
+  """Cuban convertible peso"""
+  CUC
+
+  """Cuban peso"""
+  CUP
+
+  """Cape Verde escudo"""
+  CVE
+
+  """Czech koruna"""
+  CZK
+
+  """Djiboutian franc"""
+  DJF
+
+  """Danish krone"""
+  DKK
+
+  """Dominican peso"""
+  DOP
+
+  """Algerian dinar"""
+  DZD
+
+  """Egyptian pound"""
+  EGP
+
+  """Eritrean nakfa"""
+  ERN
+
+  """Ethiopian birr"""
+  ETB
+
+  """Euro"""
+  EUR
+
+  """Fiji dollar"""
+  FJD
+
+  """Falkland Islands pound"""
+  FKP
+
+  """Pound sterling"""
+  GBP
+
+  """Georgian lari"""
+  GEL
+
+  """Ghanaian cedi"""
+  GHS
+
+  """Gibraltar pound"""
+  GIP
+
+  """Gambian dalasi"""
+  GMD
+
+  """Guinean franc"""
+  GNF
+
+  """Guatemalan quetzal"""
+  GTQ
+
+  """Guyanese dollar"""
+  GYD
+
+  """Hong Kong dollar"""
+  HKD
+
+  """Honduran lempira"""
+  HNL
+
+  """Croatian kuna"""
+  HRK
+
+  """Haitian gourde"""
+  HTG
+
+  """Hungarian forint"""
+  HUF
+
+  """Indonesian rupiah"""
+  IDR
+
+  """Israeli new shekel"""
+  ILS
+
+  """Indian rupee"""
+  INR
+
+  """Iraqi dinar"""
+  IQD
+
+  """Iranian rial"""
+  IRR
+
+  """Icelandic króna"""
+  ISK
+
+  """Jamaican dollar"""
+  JMD
+
+  """Jordanian dinar"""
+  JOD
+
+  """Japanese yen"""
+  JPY
+
+  """Kenyan shilling"""
+  KES
+
+  """Kyrgyzstani som"""
+  KGS
+
+  """Cambodian riel"""
+  KHR
+
+  """Comoro franc"""
+  KMF
+
+  """North Korean won"""
+  KPW
+
+  """South Korean won"""
+  KRW
+
+  """Kuwaiti dinar"""
+  KWD
+
+  """Cayman Islands dollar"""
+  KYD
+
+  """Kazakhstani tenge"""
+  KZT
+
+  """Lao kip"""
+  LAK
+
+  """Lebanese pound"""
+  LBP
+
+  """Sri Lankan rupee"""
+  LKR
+
+  """Liberian dollar"""
+  LRD
+
+  """Lesotho loti"""
+  LSL
+
+  """Libyan dinar"""
+  LYD
+
+  """Moroccan dirham"""
+  MAD
+
+  """Moldovan leu"""
+  MDL
+
+  """Malagasy ariary"""
+  MGA
+
+  """Macedonian denar"""
+  MKD
+
+  """Myanmar kyat"""
+  MMK
+
+  """Mongolian tögrög"""
+  MNT
+
+  """Macanese pataca"""
+  MOP
+
+  """Mauritanian ouguiya"""
+  MRU
+
+  """Mauritian rupee"""
+  MUR
+
+  """Maldivian rufiyaa"""
+  MVR
+
+  """Malawian kwacha"""
+  MWK
+
+  """Mexican peso"""
+  MXN
+
+  """Malaysian ringgit"""
+  MYR
+
+  """Mozambican metical"""
+  MZN
+
+  """Namibian dollar"""
+  NAD
+
+  """Nigerian naira"""
+  NGN
+
+  """Nicaraguan córdoba"""
+  NIO
+
+  """Norwegian krone"""
+  NOK
+
+  """Nepalese rupee"""
+  NPR
+
+  """New Zealand dollar"""
+  NZD
+
+  """Omani rial"""
+  OMR
+
+  """Panamanian balboa"""
+  PAB
+
+  """Peruvian sol"""
+  PEN
+
+  """Papua New Guinean kina"""
+  PGK
+
+  """Philippine peso"""
+  PHP
+
+  """Pakistani rupee"""
+  PKR
+
+  """Polish złoty"""
+  PLN
+
+  """Paraguayan guaraní"""
+  PYG
+
+  """Qatari riyal"""
+  QAR
+
+  """Romanian leu"""
+  RON
+
+  """Serbian dinar"""
+  RSD
+
+  """Russian ruble"""
+  RUB
+
+  """Rwandan franc"""
+  RWF
+
+  """Saudi riyal"""
+  SAR
+
+  """Solomon Islands dollar"""
+  SBD
+
+  """Seychelles rupee"""
+  SCR
+
+  """Sudanese pound"""
+  SDG
+
+  """Swedish krona/kronor"""
+  SEK
+
+  """Singapore dollar"""
+  SGD
+
+  """Saint Helena pound"""
+  SHP
+
+  """Sierra Leonean leone"""
+  SLL
+
+  """Somali shilling"""
+  SOS
+
+  """Surinamese dollar"""
+  SRD
+
+  """South Sudanese pound"""
+  SSP
+
+  """São Tomé and Príncipe dobra"""
+  STN
+
+  """Salvadoran colón"""
+  SVC
+
+  """Syrian pound"""
+  SYP
+
+  """Swazi lilangeni"""
+  SZL
+
+  """Thai baht"""
+  THB
+
+  """Tajikistani somoni"""
+  TJS
+
+  """Turkmenistan manat"""
+  TMT
+
+  """Tunisian dinar"""
+  TND
+
+  """Tongan paʻanga"""
+  TOP
+
+  """Turkish lira"""
+  TRY
+
+  """Trinidad and Tobago dollar"""
+  TTD
+
+  """New Taiwan dollar"""
+  TWD
+
+  """Tanzanian shilling"""
+  TZS
+
+  """Ukrainian hryvnia"""
+  UAH
+
+  """Ugandan shilling"""
+  UGX
+
+  """United States dollar"""
+  USD
+
+  """Uruguayan peso"""
+  UYU
+
+  """Uzbekistan som"""
+  UZS
+
+  """Venezuelan bolívar soberano"""
+  VES
+
+  """Vietnamese đồng"""
+  VND
+
+  """Vanuatu vatu"""
+  VUV
+
+  """Samoan tala"""
+  WST
+
+  """CFA franc BEAC"""
+  XAF
+
+  """East Caribbean dollar"""
+  XCD
+
+  """CFA franc BCEAO"""
+  XOF
+
+  """CFP franc (franc Pacifique)"""
+  XPF
+
+  """Yemeni rial"""
+  YER
+
+  """South African rand"""
+  ZAR
+
+  """Zambian kwacha"""
+  ZMW
+
+  """Zimbabwean dollar"""
+  ZWL
+}
+
+enum LanguageCode {
+  """Afrikaans"""
+  af
+
+  """Akan"""
+  ak
+
+  """Albanian"""
+  sq
+
+  """Amharic"""
+  am
+
+  """Arabic"""
+  ar
+
+  """Armenian"""
+  hy
+
+  """Assamese"""
+  as
+
+  """Azerbaijani"""
+  az
+
+  """Bambara"""
+  bm
+
+  """Bangla"""
+  bn
+
+  """Basque"""
+  eu
+
+  """Belarusian"""
+  be
+
+  """Bosnian"""
+  bs
+
+  """Breton"""
+  br
+
+  """Bulgarian"""
+  bg
+
+  """Burmese"""
+  my
+
+  """Catalan"""
+  ca
+
+  """Chechen"""
+  ce
+
+  """Chinese"""
+  zh
+
+  """Simplified Chinese"""
+  zh_Hans
+
+  """Traditional Chinese"""
+  zh_Hant
+
+  """Church Slavic"""
+  cu
+
+  """Cornish"""
+  kw
+
+  """Corsican"""
+  co
+
+  """Croatian"""
+  hr
+
+  """Czech"""
+  cs
+
+  """Danish"""
+  da
+
+  """Dutch"""
+  nl
+
+  """Flemish"""
+  nl_BE
+
+  """Dzongkha"""
+  dz
+
+  """English"""
+  en
+
+  """Australian English"""
+  en_AU
+
+  """Canadian English"""
+  en_CA
+
+  """British English"""
+  en_GB
+
+  """American English"""
+  en_US
+
+  """Esperanto"""
+  eo
+
+  """Estonian"""
+  et
+
+  """Ewe"""
+  ee
+
+  """Faroese"""
+  fo
+
+  """Finnish"""
+  fi
+
+  """French"""
+  fr
+
+  """Canadian French"""
+  fr_CA
+
+  """Swiss French"""
+  fr_CH
+
+  """Fulah"""
+  ff
+
+  """Galician"""
+  gl
+
+  """Ganda"""
+  lg
+
+  """Georgian"""
+  ka
+
+  """German"""
+  de
+
+  """Austrian German"""
+  de_AT
+
+  """Swiss High German"""
+  de_CH
+
+  """Greek"""
+  el
+
+  """Gujarati"""
+  gu
+
+  """Haitian Creole"""
+  ht
+
+  """Hausa"""
+  ha
+
+  """Hebrew"""
+  he
+
+  """Hindi"""
+  hi
+
+  """Hungarian"""
+  hu
+
+  """Icelandic"""
+  is
+
+  """Igbo"""
+  ig
+
+  """Indonesian"""
+  id
+
+  """Interlingua"""
+  ia
+
+  """Irish"""
+  ga
+
+  """Italian"""
+  it
+
+  """Japanese"""
+  ja
+
+  """Javanese"""
+  jv
+
+  """Kalaallisut"""
+  kl
+
+  """Kannada"""
+  kn
+
+  """Kashmiri"""
+  ks
+
+  """Kazakh"""
+  kk
+
+  """Khmer"""
+  km
+
+  """Kikuyu"""
+  ki
+
+  """Kinyarwanda"""
+  rw
+
+  """Korean"""
+  ko
+
+  """Kurdish"""
+  ku
+
+  """Kyrgyz"""
+  ky
+
+  """Lao"""
+  lo
+
+  """Latin"""
+  la
+
+  """Latvian"""
+  lv
+
+  """Lingala"""
+  ln
+
+  """Lithuanian"""
+  lt
+
+  """Luba-Katanga"""
+  lu
+
+  """Luxembourgish"""
+  lb
+
+  """Macedonian"""
+  mk
+
+  """Malagasy"""
+  mg
+
+  """Malay"""
+  ms
+
+  """Malayalam"""
+  ml
+
+  """Maltese"""
+  mt
+
+  """Manx"""
+  gv
+
+  """Maori"""
+  mi
+
+  """Marathi"""
+  mr
+
+  """Mongolian"""
+  mn
+
+  """Nepali"""
+  ne
+
+  """North Ndebele"""
+  nd
+
+  """Northern Sami"""
+  se
+
+  """Norwegian Bokmål"""
+  nb
+
+  """Norwegian Nynorsk"""
+  nn
+
+  """Nyanja"""
+  ny
+
+  """Odia"""
+  or
+
+  """Oromo"""
+  om
+
+  """Ossetic"""
+  os
+
+  """Pashto"""
+  ps
+
+  """Persian"""
+  fa
+
+  """Dari"""
+  fa_AF
+
+  """Polish"""
+  pl
+
+  """Portuguese"""
+  pt
+
+  """Brazilian Portuguese"""
+  pt_BR
+
+  """European Portuguese"""
+  pt_PT
+
+  """Punjabi"""
+  pa
+
+  """Quechua"""
+  qu
+
+  """Romanian"""
+  ro
+
+  """Moldavian"""
+  ro_MD
+
+  """Romansh"""
+  rm
+
+  """Rundi"""
+  rn
+
+  """Russian"""
+  ru
+
+  """Samoan"""
+  sm
+
+  """Sango"""
+  sg
+
+  """Sanskrit"""
+  sa
+
+  """Scottish Gaelic"""
+  gd
+
+  """Serbian"""
+  sr
+
+  """Shona"""
+  sn
+
+  """Sichuan Yi"""
+  ii
+
+  """Sindhi"""
+  sd
+
+  """Sinhala"""
+  si
+
+  """Slovak"""
+  sk
+
+  """Slovenian"""
+  sl
+
+  """Somali"""
+  so
+
+  """Southern Sotho"""
+  st
+
+  """Spanish"""
+  es
+
+  """European Spanish"""
+  es_ES
+
+  """Mexican Spanish"""
+  es_MX
+
+  """Sundanese"""
+  su
+
+  """Swahili"""
+  sw
+
+  """Congo Swahili"""
+  sw_CD
+
+  """Swedish"""
+  sv
+
+  """Tajik"""
+  tg
+
+  """Tamil"""
+  ta
+
+  """Tatar"""
+  tt
+
+  """Telugu"""
+  te
+
+  """Thai"""
+  th
+
+  """Tibetan"""
+  bo
+
+  """Tigrinya"""
+  ti
+
+  """Tongan"""
+  to
+
+  """Turkish"""
+  tr
+
+  """Turkmen"""
+  tk
+
+  """Ukrainian"""
+  uk
+
+  """Urdu"""
+  ur
+
+  """Uyghur"""
+  ug
+
+  """Uzbek"""
+  uz
+
+  """Vietnamese"""
+  vi
+
+  """Volapük"""
+  vo
+
+  """Welsh"""
+  cy
+
+  """Western Frisian"""
+  fy
+
+  """Wolof"""
+  wo
+
+  """Xhosa"""
+  xh
+
+  """Yiddish"""
+  yi
+
+  """Yoruba"""
+  yo
+
+  """Zulu"""
+  zu
+}
+
+interface Region implements Node {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  languageCode: LanguageCode!
+  code: String!
+  type: String!
+  name: String!
+  enabled: Boolean!
+  parent: Region
+  parentId: ID
+  translations: [RegionTranslation!]!
+}
+
+type RegionTranslation {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  languageCode: LanguageCode!
+  name: String!
+}
+
+type Seller implements Node {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  name: String!
+  translations: [SellerTranslation!]!
+
+  """
+  All channels associated with this seller via the seller-aware junction.
+  """
+  sellerChannels: [Channel!]!
+
+  """Channel-seller associations for this seller."""
+  channelSellers: [ChannelSeller!]!
+  customFields: SellerCustomFields
+}
+
+type SellerTranslation {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  languageCode: LanguageCode!
+}
+
+type Zone implements Node {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  name: String!
+  members: [Region!]!
+  customFields: JSON
+}
+
+type ChannelSeller implements Node {
+  """Unique identifier for the channel-seller record."""
+  id: ID!
+
+  """Timestamp when the record was created."""
+  createdAt: DateTime!
+
+  """Timestamp when the record was last updated."""
+  updatedAt: DateTime!
+
+  """A unique code identifying this channel-seller association."""
+  code: String!
+
+  """The ID of the associated channel."""
+  channelId: ID!
+
+  """The ID of the associated seller."""
+  sellerId: ID!
+
+  """Whether this seller is active in this channel."""
+  isActive: Boolean!
+
+  """Optional commission rate for this seller in this channel."""
+  commission: Float
+
+  """The associated channel entity."""
+  channel: Channel!
+
+  """The associated seller entity."""
+  seller: Seller!
+
+  """The channels this association belongs to."""
+  channels: [Channel!]!
+  customFields: JSON
+}
+
+enum UrlPatternType {
+  """Parameters encoded as query string (e.g. ?q=search)"""
+  QUERY
+
+  """Parameters encoded as URL path segments (e.g. /search/term)"""
+  PATH
+
+  """Mixed query and path parameter encoding"""
+  MIXED
+}
+
+enum UrlChannel {
+  """API-based URL endpoint (returns structured data)"""
+  API
+
+  """Web-based URL endpoint (returns HTML)"""
+  WEB
+}
+
+enum SpaceEncoding {
+  """Spaces encoded as %20"""
+  ENCODED
+
+  """Spaces encoded as +"""
+  PLUS
+}
+
+enum RequestType {
+  """HTTP POST request"""
+  POST
+
+  """HTTP GET request"""
+  GET
+}
+
+enum HttpResponseType {
+  """Plain text response"""
+  TEXT
+
+  """JSON response"""
+  JSON
+
+  """HTML response"""
+  HTML
+
+  """XML response"""
+  XML
+
+  """Extract data using a headless browser"""
+  BROWSER
+}
+
+enum HttpPayload {
+  """String payload"""
+  TEXT
+
+  """JSON payload"""
+  JSON
+
+  """Form-encoded payload"""
+  FORM
+}
+
+enum ParserType {
+  """Select HTML element by CSS selector"""
+  ELEMENT
+
+  """Select parent HTML element"""
+  PARENT_ELEMENT
+
+  """Extract attribute value from element"""
+  ATTRIBUTE
+
+  """Extract text content from element"""
+  TEXT
+
+  """Extract image URL from element"""
+  IMAGE
+
+  """Extract URL (href) from element"""
+  URL
+
+  """Extract value from URL query parameter"""
+  URL_PARAM
+
+  """Parse HTML table into structured data"""
+  TABLE
+
+  """Select sibling element relative to current"""
+  SIBLING
+
+  """Extract string between two delimiters"""
+  STR_BETWEEN
+
+  """Extract content matching regular expression"""
+  REGEX
+
+  """Make HTTP request to extract data"""
+  HTTP
+
+  """Execute custom JavaScript in the page context"""
+  JS
+
+  """Parse JSON response body"""
+  JSON
+
+  """Parse JSON-LD structured data"""
+  JSON_LD
+
+  """Parse JSON array into list of items"""
+  JSON_LIST
+
+  """Parse JSON table structure"""
+  JSON_TABLE
+
+  """Decode JSON5 string"""
+  JSON5_DECODE
+
+  """Return a static/constant value"""
+  STATIC_VAL
+
+  """Return the URL parser result"""
+  RETURN_URL_PARSER
+
+  """Extract content from HTML meta tags"""
+  META_TAG
+
+  """Return empty result (placeholder)"""
+  EMPTY
+
+  """Extract structured data from schema.org markup"""
+  SCHEMA
+
+  """Retry parsing with fallback configuration"""
+  RETRY
+
+  """Merge results from multiple parsers"""
+  MERGE
+
+  """Aggregate results from multiple sources"""
+  AGGREGATE
+
+  """Validate parsed data against rules"""
+  VALIDATION
+
+  """Use AI/LLM to extract data from content"""
+  AI
+
+  """Parse XML content"""
+  XML
+
+  """Extract data using a headless browser"""
+  BROWSER
+
+  """Extract data from Next.js __NEXT_DATA__ payload"""
+  NEXT_JS
+
+  """Traverse through elements using a traversal strategy"""
+  TRAVERSE
+
+  """Flatten a hierarchical structure into flat entries"""
+  FLATTEN_HIERARCHY
+
+  """Convert a JSON map keyed by SKU into an array of variation objects"""
+  MAP_TO_VARIATIONS
+
+  """
+  Extract data from multi-line flight/formatted text listings (e.g. Shopify Hydrogen grids)
+  """
+  FLIGHT_MULTILINE
+
+  """
+  Converts HTML to markdown and extracts structured data with built-in, site-agnostic templates (productDetail, order, search)
+  """
+  MARKDOWN
+
+  """
+  Bind product variation dimensions (size, color, ...) from variant records by name-matching property pairs
+  """
+  VARIATIONS
+
+  """
+  Resolve each selector independently and collect the non-null scalar results in declaration order (scalars only, never flattened; duplicates preserved; empty result → field absent)
+  """
+  MULTI_VALUE
+}
+
+enum CleanerType {
+  """
+  Universal price parser — handles Turkish (1.234,56), US ($1,234.56), European formats.
+  """
+  PRICE
+
+  """
+  Extract digits from string, parse as integer. Example: '(123 reviews)' → 123
+  """
+  INT
+
+  """
+  Extract decimal number from string, parse as double. Example: '4,5 yıldız' → 4.5
+  """
+  FLOAT
+
+  """Clean title text: trim leading/trailing dots and whitespace."""
+  TITLE
+
+  """
+  Parse discount text. Returns '%N' for percentage or price value for amount.
+  """
+  DISCOUNT
+
+  """Parse review count with suffix handling (K/B = ×1000)."""
+  REVIEW_COUNT
+
+  """Clean/pass-through string value without transformation."""
+  STRING
+
+  """Validate and extract barcode/GTIN values."""
+  BARCODE
+
+  """Sum all numeric values in a list."""
+  SUM
+
+  """Extract the maximum value from a range string. Example: '10-20' → 20"""
+  RANGE_MAX
+
+  """Extract the first price from a range text."""
+  RANGE_PRICE
+
+  """URI-encode the value. Also encodes quotes and Turkish 'ı'."""
+  URL_ENCODE
+
+  """Reject if value is a single-item string/list; return the single value."""
+  SINGLE_VALUE
+
+  """
+  Convert string to URL-safe slug (lowercase, trim, replace spaces/special chars with hyphens).
+  """
+  SLUGIFY
+
+  """Select the lowest value from a list or range."""
+  LOWEST
+
+  """Select the highest value from a list or range."""
+  HIGHEST
+
+  """Extract domain from a URL string."""
+  DOMAIN
+
+  """Extract the favicon URL from a page URL."""
+  FAVICON
+
+  """
+  Parse original price before discount (handles strikethrough/crossed-out prices).
+  """
+  ORIGINAL_PRICE
+
+  """Parse rating score (e.g. 4.5 out of 5). Returns numeric value."""
+  RATING_SCORE
+
+  """Convert an array/list value to a comma-separated string."""
+  ARRAY_TO_CSV
+
+  """Clean variation title text (e.g. "Color: Red", "Size: Large")."""
+  VARIATION_TITLE
+
+  """
+  Decode JSON strings recursively until a map is found or no further decoding is possible.
+  Already-decoded values are returned unchanged. Only strings are decoded recursively.
+  Example: '{"key":"value"}' → {"key":"value"}, ""escaped"" → "escaped"
+  """
+  JSON_DECODE_TO_MAP
+}
+
+enum HttpClientType {
+  """Flutter WebView client for JavaScript-rendered pages"""
+  WEB_VIEW_CLIENT
+
+  """cURL-based client with browser impersonation"""
+  CURL_CLIENT
+
+  """Basic HTTP client without browser features"""
+  HTTP_CLIENT
+
+  """Headless Chromium/Puppeteer client"""
+  PUPPETEER_CLIENT
+
+  """Engine decides the HTTP client for the request (engine 5.2.0)"""
+  AUTO
+}
+
+enum UserAgentType {
+  """Desktop browser user agent"""
+  DESKTOP
+
+  """Mobile browser user agent"""
+  MOBILE
+
+  """Random user agent from pool"""
+  RANDOM
+
+  """Android device user agent"""
+  ANDROID
+
+  """iOS device user agent"""
+  IOS
+
+  """Windows browser user agent"""
+  WINDOWS
+
+  """Linux browser user agent"""
+  LINUX
+
+  """Mac browser user agent"""
+  MAC
+}
+
+type Range {
+  """Start index (inclusive)"""
+  start: Int!
+
+  """End index (exclusive, null means unbounded)"""
+  end: Int
+
+  """Maximum number of items to return"""
+  limit: Int
+}
+
+type UrlCleaner {
+  """URL parameters to keep in the cleaned URL"""
+  whitelistParams: [String!]
+
+  """URL parameters to remove from the cleaned URL"""
+  blacklistParams: [String!]
+
+  """Additional parameters to append to the cleaned URL"""
+  appendParams: JSON
+
+  """Optional name for this URL cleaner configuration"""
+  cleanerName: String
+}
+
+type Pagination {
+  """
+  Name of the page-number query parameter (page-based pagination); may carry
+  a dotted path into a JSON-valued query parameter
+  """
+  pageParam: String
+
+  """Name of the offset query parameter (offset-based pagination)"""
+  offsetParam: String
+
+  """
+  Name of the page-size query parameter; may carry a dotted path into a
+  JSON-valued query parameter
+  """
+  limitParam: String
+
+  """Page size used when the endpoint does not expose a limit parameter"""
+  limit: Int!
+
+  """
+  Base of the seller's page counter: 1 (default) or 0 (e.g. SAP Commerce
+  currentPage). Absent means 1.
+  """
+  pageBase: Int
+}
+
+type CleaningOptions {
+  """Built-in cleaner type to apply (price, int, float, title, etc.)"""
+  type: CleanerType
+
+  """
+  Math: divide the parsed result by this value (e.g. 100 converts cents to dollars).
+  """
+  divideBy: Float
+
+  """Math: multiply the parsed result by this value."""
+  multiplyBy: Float
+
+  """Validation: return null if the numeric value is zero."""
+  rejectZero: Boolean
+
+  """
+  Validation: return null if the string starts with this prefix (e.g. 'data:image').
+  """
+  rejectPrefix: String
+
+  """Validation: return null if the string contains this substring."""
+  rejectContains: String
+
+  """Map operation: convert [{key:k, value:v}] objects into a {k:v} map."""
+  mapKeyValue: Boolean
+
+  """Map operation: extract only these fields from a Map object."""
+  extractFields: [String!]
+
+  """Map operation: custom key field name for mapKeyValue (default: 'key')."""
+  mapKeyField: String
+
+  """
+  Map operation: custom value field name for mapKeyValue (default: 'value').
+  """
+  mapValueField: String
+
+  """
+  URL matching: validate that the value equals the given URL query parameter.
+  """
+  matchUrlParam: String
+
+  """If true, return all matches as an array instead of the first match."""
+  multiple: Boolean
+
+  """Transform: select the nth item from an array result (0-based index)."""
+  nth: Int
+
+  """
+  Backward compatibility: fall back to a named registered cleaner function.
+  """
+  cleanerName: String
+}
+
+type Parser {
+  """Unique identifier for this parser"""
+  id: String!
+
+  """CSS selector parents to scope the parser to"""
+  parents: [String!]!
+
+  """Parser type that determines how data is extracted"""
+  type: ParserType!
+
+  """CSS selectors or JSONPath expressions for matching"""
+  selectors: [String!]
+
+  """If true, return all matches as an array instead of first match"""
+  multiple: Boolean
+
+  """If true, this parser is internal and not exposed"""
+  isPrivate: Boolean
+
+  """If true, unwrap single-item arrays to scalar values"""
+  unwrapOutput: Boolean
+
+  """If true, hide parsed fields from output"""
+  hideFields: Boolean
+
+  """Optional name of URL cleaner to apply before parsing"""
+  cleanerName: String
+
+  """Additional parser-specific configuration options"""
+  parserOptions: JSON
+
+  """Transformation options for post-processing parsed values"""
+  transformationOptions: JSON
+
+  """Range configuration for index-based extraction"""
+  range: Range
+
+  """Filtering options for result post-processing"""
+  filteringOptions: JSON
+
+  """If true, parsing failure for this parser makes the entire parse fail"""
+  isRequired: Boolean
+
+  """Cleaning options for post-processing parsed values."""
+  cleaningOptions: CleaningOptions
+
+  """
+  Parser IDs to attach this parser's output into. The attaching parser's
+  result is merged into each target parser's output map under this parser's id.
+  """
+  attachTo: [String!]
+
+  """
+  If true, a same-id parser group keeps every member's output instead of
+  stopping at the first success: List outputs append in declaration order
+  (engine 5.2.0, dart_web_scraper #185).
+  """
+  mergeOutputs: Boolean
+}
+
+input CleaningOptionsInput {
+  """Built-in cleaner type to apply (price, int, float, title, etc.)"""
+  type: CleanerType
+
+  """
+  Math: divide the parsed result by this value (e.g. 100 converts cents to dollars).
+  """
+  divideBy: Float
+
+  """Math: multiply the parsed result by this value."""
+  multiplyBy: Float
+
+  """Validation: return null if the numeric value is zero."""
+  rejectZero: Boolean
+
+  """
+  Validation: return null if the string starts with this prefix (e.g. 'data:image').
+  """
+  rejectPrefix: String
+
+  """Validation: return null if the string contains this substring."""
+  rejectContains: String
+
+  """Map operation: convert [{key:k, value:v}] objects into a {k:v} map."""
+  mapKeyValue: Boolean
+
+  """Map operation: extract only these fields from a Map object."""
+  extractFields: [String!]
+
+  """Map operation: custom key field name for mapKeyValue (default: 'key')."""
+  mapKeyField: String
+
+  """
+  Map operation: custom value field name for mapKeyValue (default: 'value').
+  """
+  mapValueField: String
+
+  """
+  URL matching: validate that the value equals the given URL query parameter.
+  """
+  matchUrlParam: String
+
+  """If true, return all matches as an array instead of the first match."""
+  multiple: Boolean
+
+  """Transform: select the nth item from an array result (0-based index)."""
+  nth: Int
+
+  """
+  Backward compatibility: fall back to a named registered cleaner function.
+  """
+  cleanerName: String
+}
+
+input RangeInput {
+  """Start index (inclusive)"""
+  start: Int!
+
+  """End index (exclusive, null means unbounded)"""
+  end: Int
+
+  """Maximum number of items to return"""
+  limit: Int
+}
+
+input UrlCleanerInput {
+  """URL parameters to keep in the cleaned URL"""
+  whitelistParams: [String!]
+
+  """URL parameters to remove from the cleaned URL"""
+  blacklistParams: [String!]
+
+  """Additional parameters to append to the cleaned URL"""
+  appendParams: JSON
+
+  """Optional name for this URL cleaner configuration"""
+  cleanerName: String
+}
+
+input PaginationInput {
+  """
+  Name of the page-number query parameter (page-based pagination); may carry
+  a dotted path into a JSON-valued query parameter
+  """
+  pageParam: String
+
+  """Name of the offset query parameter (offset-based pagination)"""
+  offsetParam: String
+
+  """
+  Name of the page-size query parameter; may carry a dotted path into a
+  JSON-valued query parameter
+  """
+  limitParam: String
+
+  """Page size used when the endpoint does not expose a limit parameter"""
+  limit: Int!
+
+  """
+  Base of the seller's page counter: 1 (default) or 0 (e.g. SAP Commerce
+  currentPage). Absent means 1.
+  """
+  pageBase: Int
+}
+
+input ParserInput {
+  """Unique identifier for this parser"""
+  id: String!
+
+  """CSS selector parents to scope the parser to"""
+  parents: [String!]!
+
+  """Parser type that determines how data is extracted"""
+  type: ParserType!
+
+  """CSS selectors or JSONPath expressions for matching"""
+  selectors: [String!]
+
+  """If true, return all matches as an array instead of first match"""
+  multiple: Boolean
+
+  """If true, this parser is internal and not exposed"""
+  isPrivate: Boolean
+
+  """If true, unwrap single-item arrays to scalar values"""
+  unwrapOutput: Boolean
+
+  """If true, hide parsed fields from output"""
+  hideFields: Boolean
+
+  """Optional name of URL cleaner to apply before parsing"""
+  cleanerName: String
+
+  """Additional parser-specific configuration options"""
+  parserOptions: JSON
+
+  """Transformation options for post-processing parsed values"""
+  transformationOptions: JSON
+
+  """Range configuration for index-based extraction"""
+  range: RangeInput
+
+  """Filtering options for result post-processing"""
+  filteringOptions: JSON
+
+  """If true, parsing failure for this parser makes the entire parse fail"""
+  isRequired: Boolean
+
+  """Cleaning options for post-processing parsed values."""
+  cleaningOptions: CleaningOptionsInput
+
+  """Parser IDs to attach this parser's output into."""
+  attachTo: [String!]
+
+  """
+  If true, a same-id parser group keeps every member's output instead of
+  stopping at the first success: List outputs append in declaration order
+  (engine 5.2.0, dart_web_scraper #185).
+  """
+  mergeOutputs: Boolean
+}
+
+interface UrlTemplate {
+  """Unique identifier"""
+  id: ID!
+
+  """Template type (product, search, barcode, category)"""
+  type: String!
+
+  """Discriminator field for interface resolution"""
+  _className_: String!
+
+  """URL endpoints configured in this template"""
+  endpoints: [UrlEndpoint!]!
+
+  """Additional metadata as JSON"""
+  metadata: JSON
+
+  """Vendure channels this entity belongs to"""
+  channels: [Channel!]!
+
+  """Creation timestamp"""
+  createdAt: DateTime!
+
+  """Last update timestamp"""
+  updatedAt: DateTime!
+
+  """Channel configuration this template belongs to"""
+  channelConfig: ChannelConfig
+}
+
+type ProductUrlTemplate implements UrlTemplate {
+  """Unique identifier"""
+  id: ID!
+
+  """Template type (product, search, barcode, category)"""
+  type: String!
+
+  """Discriminator field for interface resolution"""
+  _className_: String!
+
+  """URL endpoints configured in this template"""
+  endpoints: [UrlEndpoint!]!
+
+  """Additional metadata as JSON"""
+  metadata: JSON
+
+  """Vendure channels this entity belongs to"""
+  channels: [Channel!]!
+
+  """Creation timestamp"""
+  createdAt: DateTime!
+
+  """Last update timestamp"""
+  updatedAt: DateTime!
+
+  """Channel configuration this template belongs to"""
+  channelConfig: ChannelConfig
+
+  """Regex extracting the SKU from a product URL"""
+  skuRegex: String
+
+  """Regex extracting the slug from a product URL"""
+  slugRegex: String
+
+  """Regex extracting the product id from a product URL"""
+  productIdRegex: String
+
+  """Regex extracting a generic identifier from a product URL"""
+  identifierRegex: String
+
+  """Regex extracting the category slug from a product URL"""
+  categorySlugRegex: String
+}
+
+type UrlEndpoint {
+  """Unique identifier"""
+  id: ID!
+
+  """Channel type (API or WEB)"""
+  channel: UrlChannel
+
+  """Priority order for endpoint selection"""
+  priority: Int!
+
+  """URL pattern with placeholders for parameters"""
+  urlPattern: String!
+
+  """How URL parameters are encoded in the pattern"""
+  patternType: UrlPatternType!
+
+  """How spaces are encoded in URLs"""
+  spaceEncoding: SpaceEncoding!
+
+  """Mappings from internal parameter names to URL parameter names"""
+  parameterMappings: JSON
+
+  """Additional static parameters appended to the URL"""
+  additionalParams: JSON
+
+  """Format string for query string if not standard encoding"""
+  queryFormat: String
+
+  """Maximum length for the generated query string"""
+  maxQueryLength: Int
+
+  """Whether URL parsing/construction happens client-side"""
+  isParsedOnClient: Boolean!
+
+  """Name identifier for this endpoint within its template"""
+  name: String!
+
+  """URL path patterns used for matching incoming requests"""
+  pathPatterns: [String!]
+
+  """Whether the endpoint fetches full HTML content"""
+  requiresHtml: Boolean!
+
+  """URL cleaner configuration for normalizing URLs"""
+  urlCleaner: UrlCleaner
+
+  """Pagination structure for paging through this endpoint's results"""
+  pagination: Pagination
+
+  """
+  Dynamic search-filter parameter mapping (zik_zak 1201); vendor-extensible JSON
+  """
+  filtering: JSON
+
+  """Parser configurations for extracting data from responses"""
+  parsers: [Parser!]
+
+  """HTTP client type for making requests"""
+  clientType: HttpClientType
+
+  """User agent type for requests"""
+  userAgent: UserAgentType
+
+  """Custom HTTP headers for requests"""
+  headers: JSON
+
+  """Global slot configuration for URL template injection"""
+  globalSlots: JSON
+
+  """Cookies to include in requests"""
+  cookies: JSON
+
+  """Request body content"""
+  body: JSON
+
+  """HTTP request method"""
+  requestType: RequestType
+
+  """Expected HTTP response content type"""
+  responseType: HttpResponseType
+
+  """Page type for categorization"""
+  pageType: String
+
+  """Request timeout in milliseconds"""
+  timeout: Int
+
+  """Whether to use spark URL for parsing instead of the main URL"""
+  useSparkUrlForParsing: Boolean!
+
+  """Whether to force refresh cache for this endpoint"""
+  forceRefresh: Boolean!
+
+  """Payload content type for POST requests"""
+  payloadType: HttpPayload
+
+  """Parent URL template this endpoint belongs to"""
+  template: UrlTemplate
+
+  """Vendure channels this entity belongs to"""
+  channels: [Channel!]!
+
+  """Creation timestamp"""
+  createdAt: DateTime!
+
+  """Last update timestamp"""
+  updatedAt: DateTime!
+
+  """Version number for tracking changes"""
+  version: Int!
+
+  """Country code this endpoint is scoped to"""
+  countryCode: String
+
+  """Channel slug this endpoint belongs to"""
+  channelSlug: String
+
+  """Version history for this endpoint"""
+  versions: [UrlEndpointVersion!]
+}
+
+type UrlEndpointVersion {
+  """Unique identifier"""
+  id: ID!
+
+  """Version number"""
+  version: Int!
+
+  """Channels this version is associated with"""
+  channels: [Channel!]!
+
+  """Snapshot of the endpoint configuration at this version"""
+  snapshot: JSON!
+
+  """Timestamp when this version became active"""
+  activeSince: DateTime!
+
+  """Timestamp when this version was superseded (null if current)"""
+  activeUntil: DateTime
+
+  """Description of changes in this version"""
+  changeNote: String
+
+  """Endpoint this version belongs to"""
+  endpointId: ID!
+
+  """Creation timestamp"""
+  createdAt: DateTime!
+
+  """Last update timestamp"""
+  updatedAt: DateTime!
+}
+
+type ChannelConfig {
+  """Unique identifier"""
+  id: ID!
+
+  """Category config this channel belongs to"""
+  categoryConfigId: ID
+
+  """Website base URL for this channel"""
+  website: String!
+
+  """
+  The channel's seller website domain — explicit alias of 'website'.
+  Restored as a declared field by #350: client tooling selecting it
+  (the SKU SELLER glue key, zik_zak #281) got HTTP 400s against a
+  schema that never declared it.
+  """
+  websiteDomain: String!
+
+  """Reference to ChannelListingWebsite entity"""
+  channelListingWebsiteId: ID
+
+  """Human-readable display name"""
+  displayName: String
+
+  """Sort priority (lower = higher priority)"""
+  priority: Int!
+
+  """Whether this is the core/primary channel for the category"""
+  isCore: Boolean!
+
+  """Whether this channel is enabled for active use"""
+  isEnabled: Boolean!
+
+  """Domains for in-app deep linking"""
+  inAppLinkDomains: [String!]
+
+  """URL to the channel's logo image"""
+  logoUrl: String
+
+  """Additional metadata as JSON"""
+  metadata: JSON
+
+  """URL templates configured for this channel"""
+  urlTemplates: [UrlTemplate!]!
+
+  """Unique slug identifier for this channel"""
+  slug: String
+
+  """Country code this channel is scoped to"""
+  countryCode: String
+
+  """Vendure channels this entity belongs to"""
+  channels: [Channel!]!
+}
+
+input UpdateUrlEndpointInput {
+  """Channel type (API or WEB)"""
+  channel: UrlChannel
+
+  """Priority order for endpoint selection"""
+  priority: Int
+
+  """URL pattern with placeholders for parameters"""
+  urlPattern: String
+
+  """How URL parameters are encoded"""
+  patternType: UrlPatternType
+
+  """How spaces are encoded in URLs"""
+  spaceEncoding: SpaceEncoding
+
+  """Mappings from internal parameter names to URL parameter names"""
+  parameterMappings: JSON
+
+  """Additional static parameters appended to the URL"""
+  additionalParams: JSON
+
+  """Format string for query string"""
+  queryFormat: String
+
+  """Maximum length for the generated query string"""
+  maxQueryLength: Int
+
+  """Whether URL construction happens client-side"""
+  isParsedOnClient: Boolean
+
+  """Name identifier for this endpoint"""
+  name: String
+
+  """URL path patterns for matching incoming requests"""
+  pathPatterns: [String!]
+
+  """Whether the endpoint fetches full HTML content"""
+  requiresHtml: Boolean
+
+  """URL cleaner configuration for normalizing URLs"""
+  urlCleaner: UrlCleanerInput
+
+  """Pagination structure for paging through this endpoint's results"""
+  pagination: PaginationInput
+
+  """
+  Dynamic search-filter parameter mapping (zik_zak 1201); vendor-extensible JSON
+  """
+  filtering: JSON
+
+  """Parser configurations for extracting data from responses"""
+  parsers: [ParserInput!]
+
+  """HTTP client type for making requests"""
+  clientType: HttpClientType
+
+  """User agent type for requests"""
+  userAgent: UserAgentType
+
+  """Custom HTTP headers for requests"""
+  headers: JSON
+
+  """Global slot configuration for URL template injection"""
+  globalSlots: JSON
+
+  """Cookies to include in requests"""
+  cookies: JSON
+
+  """Request body content"""
+  body: JSON
+
+  """HTTP request method"""
+  requestType: RequestType
+
+  """Expected HTTP response content type"""
+  responseType: HttpResponseType
+
+  """Page type for categorization"""
+  pageType: String
+
+  """Request timeout in milliseconds"""
+  timeout: Int
+
+  """Whether to use spark URL for parsing"""
+  useSparkUrlForParsing: Boolean
+
+  """Whether to force refresh cache"""
+  forceRefresh: Boolean
+
+  """Payload content type for POST requests"""
+  payloadType: HttpPayload
+
+  """Whether this endpoint is required for the template"""
+  isRequired: Boolean
+
+  """Website domain for this endpoint (e.g. flormar.com.tr)"""
+  domain: String
+}
+
+type SellerCustomFields {
+  isDealVendor: Boolean
+  website: String
+  slug: String
+  sellerIcon: String
+  logo: String
+}

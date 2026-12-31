@@ -1,0 +1,27 @@
+query GetChannelList {
+  channels {
+    items {
+      id
+      code
+      token
+      defaultLanguageCode
+      availableLanguageCodes
+      defaultCurrencyCode
+      availableCurrencyCodes
+      pricesIncludeTax
+      defaultTaxZone {
+        id
+        name
+      }
+      defaultShippingZone {
+        id
+        name
+      }
+      seller {
+        id
+        name
+      }
+    }
+    totalItems
+  }
+}

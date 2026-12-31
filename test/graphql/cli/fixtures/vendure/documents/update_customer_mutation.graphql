@@ -1,0 +1,18 @@
+fragment Customer on Customer {
+  __typename
+  id
+  createdAt
+  updatedAt
+  title
+  firstName
+  lastName
+  phoneNumber
+  emailAddress
+}
+mutation UpdateCustomer($input: UpdateCustomerInput!) {
+  updateCustomer(input: $input) {
+    ... on Customer {
+        ...Customer
+    }
+  }
+}
