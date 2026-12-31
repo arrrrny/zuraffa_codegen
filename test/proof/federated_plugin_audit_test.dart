@@ -639,6 +639,53 @@ void main() {
 
       _expectFinding(root, 'the mutation gate is not wired');
     });
+
+    test('a sharded mutation workflow with a scope manifest is wired', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<?xml version="1.0"?>\n'
+        '<mutations version="1.2"><files><file>lib/src/a.dart</file></files></mutations>',
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a sharded mutation workflow without a scope is still reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst('mode: diff', 'mode: sharded'),
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
+
+    test('a sharded mutation workflow with an unusable scope is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      // Exists but declares no files: the sweep would grade nothing.
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<mutations version="1.2"><files></files></mutations>',
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
   });
 
   group('ZFA019 AST scans match names exactly, not substrings (#2302)', () {

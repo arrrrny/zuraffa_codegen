@@ -171,13 +171,31 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
+///
 /// Then to 71 by the public GraphQL barrel (issue #2116):
 /// `lib/graphql.dart` is a pure re-export barrel — five `export` directives
 /// and no logic, so no suite can grade a mutant of it (the same weight-0
 /// precedent as `lib/src/cli/zfa_cli.dart`). It must be recorded exempt or the
 /// inventory gate flags it undecided; entry count 70 -> 71, the same kind of
 /// bookkeeping entry as #1160/#1440, reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 71;
+///
+/// Then to 69 by the #2305 promotion of two standalone low-weight files —
+/// `lib/src/core/builder/shared/spec_library.dart` (5 mutants) and
+/// `lib/src/core/builder/shared/naming.dart` (7) — swept with zero surviving
+/// mutants under a command that runs their paired suites. Both are standalone
+/// (not parts of a scoped parent), so nothing double-counts.
+/// `check_sandbox.dart` (2/10 survivors) and `ast_helper.dart` (4/13) were
+/// evaluated in the same sweep and stay exempt: promoting them needs assertion
+/// work beyond this promotion. Entry count 71 -> 69 and the constant follows
+/// to 69. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 69;
+
+/// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
+///
+/// `zfa_cli.dart` is a handful of `export` directives (`weight 0` in
+/// `mutation-weights.txt`), so no suite can grade it — the gate that pairs a
+/// cli promotion with its suite must not demand one for it.
+const Set<String> zeroMutantCliBarrels = <String>{'lib/src/cli/zfa_cli.dart'};
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

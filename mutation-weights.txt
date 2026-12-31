@@ -76,6 +76,8 @@ lib/src/core/builder/patterns/usecase_patterns.dart 45
 lib/src/core/builder/patterns/vpc_patterns.dart 1
 lib/src/core/builder/shared/entity_key.dart 8
 lib/src/core/builder/shared/kernel_barrels.dart 17
+lib/src/core/builder/shared/naming.dart 7
+lib/src/core/builder/shared/spec_library.dart 5
 lib/src/core/builder/shared/zfa_references.dart 0
 lib/src/core/context/context_store.dart 18
 lib/src/core/context/file_system.dart 27
@@ -113,7 +115,6 @@ lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 2
 lib/src/dda/plugins/route/route_dda_plugin.dart 0
 lib/src/graphql/codegen/graphql_entity_emitter.dart 6
 lib/src/graphql/codegen/graphql_union_emitter.dart 1
-lib/src/graphql/document/document_builder.dart 4
 lib/src/graphql/types/graphql_type.dart 9
 lib/src/make/dart_toolchain_paths.dart 2
 lib/src/make/dda_make_plugin.dart 1
@@ -124,6 +125,7 @@ lib/src/make/plugin_from_step.dart 0
 lib/src/make/port_spec_resolver.dart 88
 lib/src/make/type_import_resolution.dart 1
 lib/src/make/type_library_resolver.dart 54
+lib/src/make/type_library_resolver_part.dart 57
 lib/src/migration/legacy_symbol_migration.dart 24
 lib/src/mutation/mutation_gate.dart 8
 lib/src/plugins/agent_tools/agent_tool_command_emitters.dart 1
@@ -211,6 +213,7 @@ lib/src/proof/contract_skew_audit.dart 94
 lib/src/proof/contract_skew_audit_models.dart 21
 lib/src/proof/federated_plugin_audit.dart 77
 lib/src/proof/federated_plugin_audit_workspace.dart 99
+lib/src/proof/mutation_gate_wiring.dart 14
 lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 56
 lib/src/proof/proof_diagnostic.dart 6
@@ -974,8 +977,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/graphql/codegen/graphql_entity_emitter.dart 160 2
 # mutant-line lib/src/graphql/codegen/graphql_entity_emitter.dart 161 2
 # mutant-line lib/src/graphql/codegen/graphql_union_emitter.dart 35 1
-# mutant-line lib/src/graphql/document/document_builder.dart 24 2
-# mutant-line lib/src/graphql/document/document_builder.dart 61 2
 # mutant-line lib/src/graphql/types/graphql_type.dart 67 1
 # mutant-line lib/src/graphql/types/graphql_type.dart 195 1
 # mutant-line lib/src/graphql/types/graphql_type.dart 251 1
@@ -1075,6 +1076,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/make/type_library_resolver.dart 427 1
 # mutant-line lib/src/make/type_library_resolver.dart 429 4
 # mutant-line lib/src/make/type_library_resolver.dart 449 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 14 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 33 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 37 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 40 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 65 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 88 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 90 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 96 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 104 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 105 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 106 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 107 3
+# mutant-line lib/src/make/type_library_resolver_part.dart 108 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 122 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 137 7
+# mutant-line lib/src/make/type_library_resolver_part.dart 173 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 192 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 221 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 231 5
+# mutant-line lib/src/make/type_library_resolver_part.dart 232 2
+# mutant-line lib/src/make/type_library_resolver_part.dart 244 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 259 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 260 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 264 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 291 1
+# mutant-line lib/src/make/type_library_resolver_part.dart 293 4
+# mutant-line lib/src/make/type_library_resolver_part.dart 305 2
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 139 1
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 140 2
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 141 3
@@ -1881,6 +1909,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 266 7
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 270 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 279 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 23 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 25 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 30 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 49 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 53 3
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 54 4
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 67 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 83 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 86 1
 # mutant-line lib/src/proof/proof_chain_models.dart 66 1
 # mutant-line lib/src/proof/proof_chain_visitors.dart 30 2
 # mutant-line lib/src/proof/proof_chain_visitors.dart 32 1
@@ -2709,8 +2746,6 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/graphql/codegen/graphql_entity_emitter.dart 160 161
 # mutant-span lib/src/graphql/codegen/graphql_entity_emitter.dart 161 162
 # mutant-span lib/src/graphql/codegen/graphql_union_emitter.dart 35 36
-# mutant-span lib/src/graphql/document/document_builder.dart 24 24
-# mutant-span lib/src/graphql/document/document_builder.dart 61 61
 # mutant-span lib/src/graphql/types/graphql_type.dart 67 67
 # mutant-span lib/src/graphql/types/graphql_type.dart 195 195
 # mutant-span lib/src/graphql/types/graphql_type.dart 251 257
@@ -2810,6 +2845,33 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/make/type_library_resolver.dart 427 427
 # mutant-span lib/src/make/type_library_resolver.dart 429 429
 # mutant-span lib/src/make/type_library_resolver.dart 449 450
+# mutant-span lib/src/make/type_library_resolver_part.dart 14 14
+# mutant-span lib/src/make/type_library_resolver_part.dart 33 33
+# mutant-span lib/src/make/type_library_resolver_part.dart 37 38
+# mutant-span lib/src/make/type_library_resolver_part.dart 40 41
+# mutant-span lib/src/make/type_library_resolver_part.dart 65 65
+# mutant-span lib/src/make/type_library_resolver_part.dart 88 88
+# mutant-span lib/src/make/type_library_resolver_part.dart 90 90
+# mutant-span lib/src/make/type_library_resolver_part.dart 96 97
+# mutant-span lib/src/make/type_library_resolver_part.dart 104 105
+# mutant-span lib/src/make/type_library_resolver_part.dart 105 106
+# mutant-span lib/src/make/type_library_resolver_part.dart 106 107
+# mutant-span lib/src/make/type_library_resolver_part.dart 107 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 108 108
+# mutant-span lib/src/make/type_library_resolver_part.dart 122 122
+# mutant-span lib/src/make/type_library_resolver_part.dart 137 137
+# mutant-span lib/src/make/type_library_resolver_part.dart 173 175
+# mutant-span lib/src/make/type_library_resolver_part.dart 192 192
+# mutant-span lib/src/make/type_library_resolver_part.dart 221 221
+# mutant-span lib/src/make/type_library_resolver_part.dart 231 231
+# mutant-span lib/src/make/type_library_resolver_part.dart 232 235
+# mutant-span lib/src/make/type_library_resolver_part.dart 244 245
+# mutant-span lib/src/make/type_library_resolver_part.dart 259 259
+# mutant-span lib/src/make/type_library_resolver_part.dart 260 260
+# mutant-span lib/src/make/type_library_resolver_part.dart 264 264
+# mutant-span lib/src/make/type_library_resolver_part.dart 291 291
+# mutant-span lib/src/make/type_library_resolver_part.dart 293 293
+# mutant-span lib/src/make/type_library_resolver_part.dart 305 306
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 139 139
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 140 141
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 141 142
@@ -3616,6 +3678,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 266 266
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 270 270
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 279 279
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 23 23
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 25 26
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 30 32
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 49 49
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 53 53
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 54 55
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 67 67
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 83 83
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 86 86
 # mutant-span lib/src/proof/proof_chain_models.dart 66 66
 # mutant-span lib/src/proof/proof_chain_visitors.dart 30 31
 # mutant-span lib/src/proof/proof_chain_visitors.dart 32 33

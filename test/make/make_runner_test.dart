@@ -1268,6 +1268,166 @@ final class Listing {}
       expect(json, contains('"note"'));
     });
   });
+
+  group('issue #2215 — make runner conflicts exit as ExitProtocol.conflict', () {
+    test('a conflicting make exits ExitProtocol.conflict (4), not a generic '
+        'failure', () async {
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+
+      final outcome = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+
+      expect(
+        outcome.exitCode,
+        ExitProtocol.conflict,
+        reason: outcome.lines.join('\n'),
+      );
+      expect(outcome.lines.join('\n'), contains('conflict:'));
+    });
+
+    test(
+      'a make that errors without conflicts still exits 1, not conflict',
+      () async {
+        // Negative control: a commit FORMAT error is a runtime failure with no
+        // tree conflict; the new exit mapping must not classify it as a
+        // conflict.
+        final outcome = await runMake(
+          steps: [parseStepToken('entity:Product')],
+          root: temp.path,
+          withDeps: false,
+          pluginResolver: (step, {root, ports = const {}}) => _StubPlugin(
+            plan: GenerationPlan(
+              operations: [
+                FileOperation.create(
+                  path: 'lib/src/broken.dart',
+                  content: 'this is not valid dart (',
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          outcome.exitCode,
+          ExitProtocol.failure,
+          reason:
+              'a format error is a failure, not a tree conflict: '
+              '${outcome.lines.join('\n')}',
+        );
+        expect(outcome.exitCode, isNot(ExitProtocol.conflict));
+        expect(outcome.lines.join('\n'), contains('error:'));
+      },
+    );
+  });
+
+  group(
+    'issue #2215 — capability closure forwards the operator key surface',
+    () {
+      test(
+        'repository:Order with principalKey/fields synthesizes the entity with '
+        'them (issue #2215: the closure dropped them, leaving no fields)',
+        () async {
+          // The issue's own command: a fresh tree declares no Order, so the
+          // closure synthesizes entity:Order from the repository step's spec —
+          // and must carry principalKey/fields, not the id defaults.
+          final outcome = await runMake(
+            steps: [
+              MakeStep(
+                plugin: 'repository',
+                target: 'Order',
+                spec: const {
+                  'store': true,
+                  'principalKey': 'sku',
+                  'fields': {'sku': 'int'},
+                },
+              ),
+            ],
+            root: temp.path,
+          );
+
+          expect(
+            outcome.exitCode,
+            ExitProtocol.success,
+            reason: [...outcome.lines, ...outcome.diagnostics].join('\n'),
+          );
+          final entity = File(
+            '${temp.path}/lib/src/domain/entities/order/order.dart',
+          );
+          expect(entity.existsSync(), isTrue);
+          final source = entity.readAsStringSync();
+          expect(
+            source,
+            contains('principalKey: #sku'),
+            reason:
+                'the synthesized entity must carry the operator principal key',
+          );
+          expect(source, contains('int'));
+          expect(
+            source,
+            isNot(contains('principalKey: #id')),
+            reason: 'the id default must not override the operator key',
+          );
+        },
+      );
+    },
+  );
+
+  group('issue #2215 — runMake forwards force into the session options', () {
+    test('the session context carries force when runMake is forced (and not '
+        'otherwise), which is what the DDA pipeline reads (issue #2215: '
+        'GenerationOptions omitted force)', () async {
+      GenerationContext? forced;
+      final forcedOutcome = await runMake(
+        steps: const [MakeStep(plugin: 'dda.durable')],
+        root: _ddaConsumerTemp().path,
+        force: true,
+        pluginResolver: (step, {root, ports = const {}}) => _CapturingPlugin(
+          inner: pluginFromStep(step, root: root, ports: ports),
+          onContext: (context) => forced = context,
+        ),
+      );
+      expect(
+        forcedOutcome.exitCode,
+        ExitProtocol.success,
+        reason: [
+          ...forcedOutcome.lines,
+          ...forcedOutcome.diagnostics,
+        ].join('\n'),
+      );
+      expect(
+        forced,
+        isNotNull,
+        reason: 'the dda step must plan through the session runMake built',
+      );
+      expect(
+        forced!.force,
+        isTrue,
+        reason:
+            'runMake must build GenerationOptions(force: force) so the '
+            'DDA pipeline plans forced operations',
+      );
+
+      // Negative control: not forced, the session is not forced.
+      GenerationContext? plain;
+      final plainOutcome = await runMake(
+        steps: const [MakeStep(plugin: 'dda.durable')],
+        root: _ddaConsumerTemp().path,
+        force: false,
+        pluginResolver: (step, {root, ports = const {}}) => _CapturingPlugin(
+          inner: pluginFromStep(step, root: root, ports: ports),
+          onContext: (context) => plain = context,
+        ),
+      );
+      expect(plainOutcome.exitCode, ExitProtocol.success);
+      expect(plain!.force, isFalse);
+    });
+  });
 }
 
 /// Resolves the real plugins except for `entity`, which answers [plan].
@@ -1297,6 +1457,62 @@ class _StubPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async => _plan;
+}
+
+/// A consumer package with one durable task declaration, for a `dda.durable`
+/// make step (the shape test/make/dda_make_plugin_test.dart uses).
+Directory _ddaConsumerTemp() {
+  final temp = Directory.systemTemp.createTempSync('zfa_make_force_');
+  addTearDown(() => temp.deleteSync(recursive: true));
+  File('${temp.path}/pubspec.yaml')
+      .writeAsStringSync('name: durable_consumer\n');
+  File('${temp.path}/lib/src/domain/tasks/scrape_page.dart')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('''
+@ZfaDurableTask(
+  name: 'ScrapePage',
+  version: 2,
+  identity: [#target, #refreshKey],
+)
+final class ScrapePageTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<FetchPhaseOutput, AppFailure>> fetch(
+    ScrapePageIntent input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'parse')
+  Future<Result<ParsedPage, AppFailure>> parse(
+    FetchPhaseOutput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''');
+  return temp;
+}
+
+/// A plugin resolver wrapper that records the [GenerationContext] the runner
+/// built for the session, so a test can pin the options `runMake` passes in.
+class _CapturingPlugin extends ZuraffaCodegenPlugin {
+  _CapturingPlugin({required this._inner, required this.onContext});
+
+  final ZuraffaCodegenPlugin _inner;
+  final void Function(GenerationContext) onContext;
+
+  @override
+  String get id => _inner.id;
+
+  @override
+  String get name => _inner.name;
+
+  @override
+  Set<Capability> get provides => _inner.provides;
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    onContext(context);
+    return _inner.plan(context);
+  }
 }
 
 /// The full on-disk tree under [root] as path → content, so a test can prove a

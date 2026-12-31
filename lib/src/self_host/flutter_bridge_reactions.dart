@@ -94,6 +94,12 @@ if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.context, widget.context)) {
   return;
 }
+// A re-subscribe re-delivers the current intent. A bus/intents change must
+// not have it dropped by the stale _lastIntent (issue #187); the reset is
+// scoped to those dispatch inputs. A handler-closure or context-only
+// re-subscribe must NOT refire an unchanged intent (pinned by 'does not
+// refire an unchanged intent' and 'uses an updated context'), so those stay
+// deduped.
 if (!identical(oldWidget.bus, widget.bus) ||
     !identical(oldWidget.intents, widget.intents)) {
   _lastIntent = null;
