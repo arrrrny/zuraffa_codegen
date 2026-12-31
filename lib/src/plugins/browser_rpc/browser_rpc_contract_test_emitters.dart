@@ -264,7 +264,12 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
   Expression _literalJson(Object? value) {
     if (value is Map) {
       return literalConstMap({
-        for (final entry in value.entries) entry.key: _literalJson(entry.value),
+        for (final entry in value.entries)
+          // Escape the key too: a JSON key like `$ref` emitted raw interpolates
+          // `ref` and breaks the generated catalog's compile (#2209).
+          SpecLibrary.dartStringLiteral(entry.key as String): _literalJson(
+            entry.value,
+          ),
       });
     }
     if (value is List) {
