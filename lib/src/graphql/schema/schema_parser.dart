@@ -80,7 +80,10 @@ class SchemaParser {
   }
 
   /// First pass: build every named type without resolving references.
-  /// Returns `null` for wrapper kinds, which only appear inside references.
+  /// Named stubs own growable lists so Pass 2 can populate them in place —
+  /// replacing them in the map would leave every forward/self reference
+  /// pointing at the empty stub. Returns `null` for wrapper kinds, which
+  /// only appear inside references.
   static GraphQLType? _parseTypeStub(Map<String, Object?> data) {
     final kind = data['kind'] as String;
     final name = data['name'] as String?;
@@ -88,21 +91,30 @@ class SchemaParser {
       case 'SCALAR':
         return GraphQLScalarType(name: name!);
       case 'OBJECT':
-        return GraphQLObjectType(name: name!, fields: const []);
+        return GraphQLObjectType(name: name!, fields: <GraphQLField>[]);
       case 'INPUT_OBJECT':
-        return GraphQLInputObjectType(name: name!, inputFields: const []);
+        return GraphQLInputObjectType(
+          name: name!,
+          inputFields: <GraphQLInputField>[],
+        );
       case 'UNION':
-        return GraphQLUnionType(name: name!, possibleTypes: const []);
+        return GraphQLUnionType(name: name!, possibleTypes: <String>[]);
       case 'ENUM':
-        return GraphQLEnumType(name: name!, values: const []);
+        return GraphQLEnumType(name: name!, values: <String>[]);
       case 'INTERFACE':
-        return GraphQLInterfaceType(name: name!, fields: const []);
+        return GraphQLInterfaceType(
+          name: name!,
+          fields: <GraphQLField>[],
+          possibleTypes: <String>[],
+        );
       default:
         return null;
     }
   }
 
-  /// Second pass: fill in fields, members and wrappers by name.
+  /// Second pass: fill in fields, members and wrappers by name, mutating the
+  /// Pass 1 stub in place so forward and self references observe the same,
+  /// fully populated object instead of a stale stub left in the map.
   static void _resolveType(
     Map<String, Object?> data,
     Map<String, GraphQLType> types,
@@ -115,36 +127,27 @@ class SchemaParser {
 
     switch (kind) {
       case 'OBJECT':
-        types[name] = GraphQLObjectType(
-          name: name,
-          fields: _parseFields(data['fields'], types),
-          interfaces: _parseNameList(data['interfaces']),
+        (type as GraphQLObjectType).fields.addAll(
+          _parseFields(data['fields'], types),
         );
       case 'INPUT_OBJECT':
-        types[name] = GraphQLInputObjectType(
-          name: name,
-          inputFields: _parseInputFields(data['inputFields'], types),
+        (type as GraphQLInputObjectType).inputFields.addAll(
+          _parseInputFields(data['inputFields'], types),
         );
       case 'UNION':
-        types[name] = GraphQLUnionType(
-          name: name,
-          possibleTypes: [
-            for (final member in data['possibleTypes'] as List? ?? const [])
-              if (member is Map<String, Object?>)
-                _requireType(member['name'] as String?, types),
-          ],
-        );
+        (type as GraphQLUnionType).possibleTypes.addAll([
+          for (final member in data['possibleTypes'] as List? ?? const [])
+            if (member is Map<String, Object?>)
+              _requireType(member['name'] as String?, types),
+        ]);
       case 'ENUM':
-        types[name] = GraphQLEnumType(
-          name: name,
-          values: _parseNameList(data['enumValues']),
+        (type as GraphQLEnumType).values.addAll(
+          _parseNameList(data['enumValues']),
         );
       case 'INTERFACE':
-        types[name] = GraphQLInterfaceType(
-          name: name,
-          fields: _parseFields(data['fields'], types),
-          possibleTypes: _parseNameList(data['possibleTypes']),
-        );
+        (type as GraphQLInterfaceType)
+          ..fields.addAll(_parseFields(data['fields'], types))
+          ..possibleTypes.addAll(_parseNameList(data['possibleTypes']));
     }
   }
 

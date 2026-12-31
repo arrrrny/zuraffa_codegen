@@ -92,7 +92,7 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
   });
 
   group('main Flutter isolate discovery', () {
-    test('prefers main, then ext.zuraffa, then ext.flutter', () {
+    test('prefers ext.zuraffa, then main, then ext.flutter', () {
       const isolates = <ZfaVmIsolate>[
         ZfaVmIsolate(id: 'isolates/1', name: 'kernel-worker'),
         ZfaVmIsolate(id: 'isolates/2', name: 'app'),
@@ -107,7 +107,7 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
           extensionRPCs: <String>['ext.zuraffa.describe'],
         ),
       ];
-      expect(selectMainFlutterIsolate(isolates), 'isolates/3');
+      expect(selectMainFlutterIsolate(isolates), 'isolates/4');
       expect(
         selectMainFlutterIsolate(
           isolates.where((isolate) => isolate.name != 'main'),

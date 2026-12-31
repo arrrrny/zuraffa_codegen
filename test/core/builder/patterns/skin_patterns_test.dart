@@ -172,5 +172,18 @@ void main() {
       expect(skinFontFamilyConstantName('2 Plex'), 'asset2PlexFontFamily');
       expect(skinFontFamilyConstantName('  '), 'fontFontFamily');
     });
+
+    test('keeps versioned dotted families distinct instead of truncating', () {
+      expect(skinFontFamilyConstantName('Inter 4.0'), 'inter40FontFamily');
+      expect(skinFontFamilyConstantName('Inter 4.1'), 'inter41FontFamily');
+      expect(
+        skinFontFamilyConstantName('Inter 4.0'),
+        isNot(skinFontFamilyConstantName('Inter 4.1')),
+      );
+    });
+
+    test('does not truncate a dotted family at its dot', () {
+      expect(skinFontFamilyConstantName('M.Plus'), 'mPlusFontFamily');
+    });
   });
 }
