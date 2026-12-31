@@ -1510,7 +1510,9 @@ void main() {
         _commit(repo, 'feat: change foo');
 
         final audit = runBranchAudit(repoRoot: repo.path, base: base);
-        final file = audit.files.singleWhere((f) => f.source == 'lib/src/foo.dart');
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
 
         // resolved order is [mirror (absent), test/mmm_test.dart,
         // test/zzz_test.dart]; no covering test landed after base, so the
@@ -1638,7 +1640,9 @@ void main() {
         _commit(repo, 'feat: change foo');
 
         final audit = runBranchAudit(repoRoot: repo.path, base: base);
-        final file = audit.files.singleWhere((f) => f.source == 'lib/src/foo.dart');
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
 
         // resolved order = [mirror, test/zzz_test.dart]; neither test landed
         // after base, so the pick is the mirror — first in resolved order.
