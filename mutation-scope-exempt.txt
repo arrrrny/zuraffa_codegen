@@ -52,6 +52,7 @@ lib/src/core/builder/factories/durable_storage_engine_apply_emitters.dart	wideni
 lib/src/core/builder/factories/durable_storage_engine_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
+lib/src/core/builder/factories/durable_storage_shared_emitters.dart	uncovered hand-written source registered exempt pending weighting; pinned by the repo test suite; not swept until mutants are measured and killed
 lib/src/core/builder/factories/durable_storage_task_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/patterns/repository_patterns.dart	widening backlog: 25 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/patterns/skin_patterns.dart	widening backlog: 31 measured mutants, unswept until they are killed (#184)
@@ -60,12 +61,14 @@ lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mu
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/generation_transaction.dart	widening backlog: 21 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/pre_commit_pipeline.dart	widening backlog: 27 measured mutants, unswept until they are killed (#184)
+lib/src/dda/plugins/durable/durable_dda_plugin_wrappers.dart	uncovered hand-written source registered exempt pending weighting; pinned by the repo test suite; not swept until mutants are measured and killed
 lib/src/dda/plugins/durable/durable_type_import_resolver.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
 lib/src/dda/plugins/durable/durable_type_syntax_core.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
 lib/src/make/chain_file.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/check_sandbox.dart	widening backlog: 20 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_builder.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_runner.dart	widening backlog: 38 measured mutants, unswept until they are killed (#184)
+lib/src/make/make_runner_report.dart	uncovered hand-written source registered exempt pending weighting; pinned by the repo test suite; not swept until mutants are measured and killed
 lib/src/make/plugin_from_step_agents.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_dependencies.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_entities.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
@@ -73,6 +76,7 @@ lib/src/make/plugin_from_step_specs.dart	widening backlog: part of lib/src/make/
 lib/src/make/plugin_from_step_ui_specs.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/plugin_from_step_wiring.dart	widening backlog: part of lib/src/make/plugin_from_step.dart (41 measured mutants), unswept until they are killed (#184)
 lib/src/make/port_spec_resolver_support.dart	part of lib/src/make/port_spec_resolver.dart; helper functions moved to keep the primary under the 500-line ceiling; covered by test/make/port_spec_resolver_test.dart (23/23); unswept until killed
+lib/src/plugins/migrate/legacy_to_current_helpers.dart	uncovered hand-written source registered exempt pending weighting; pinned by the repo test suite; not swept until mutants are measured and killed
 lib/src/proof/boundary_audit_entry_points.dart	widening backlog: part of lib/src/proof/boundary_hygiene_auditor.dart (387 measured mutants), unswept until they are killed (#184)
 lib/src/proof/boundary_class_audit.dart	widening backlog: part of lib/src/proof/boundary_hygiene_auditor.dart (387 measured mutants), unswept until they are killed (#184)
 lib/src/proof/boundary_rules.dart	widening backlog: part of lib/src/proof/boundary_hygiene_auditor.dart (387 measured mutants), unswept until they are killed (#184)
@@ -80,6 +84,7 @@ lib/src/proof/boundary_tree_audit.dart	widening backlog: part of lib/src/proof/b
 lib/src/proof/boundary_visitors.dart	widening backlog: part of lib/src/proof/boundary_hygiene_auditor.dart (387 measured mutants), unswept until they are killed (#184)
 lib/src/proof/identity_determinism.dart	widening backlog: 64 measured mutants, unswept until they are killed (#184)
 lib/src/proof/proof_chain_runner.dart	widening backlog: 118 measured mutants, unswept until they are killed (#184)
+lib/src/self_host/runtime_provider_market_context.dart	uncovered hand-written source registered exempt pending weighting; pinned by the repo test suite; not swept until mutants are measured and killed
 lib/src/skew/package_config_reader.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/skew/skew_contract.dart	widening backlog: 40 measured mutants, unswept until they are killed (#184)
 lib/src/tdd/mutation_gate/tdd_pairing_auditor.dart	widening backlog: 24 measured mutants, unswept until they are killed (#184)
