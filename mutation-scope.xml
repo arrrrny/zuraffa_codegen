@@ -107,7 +107,6 @@
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/graphql/codegen/graphql_entity_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_union_emitter.dart</file>
-    <file>lib/src/graphql/document/document_builder.dart</file>
     <file>lib/src/graphql/types/graphql_type.dart</file>
     <file>lib/src/make/dart_toolchain_paths.dart</file>
     <file>lib/src/make/dda_make_plugin.dart</file>
