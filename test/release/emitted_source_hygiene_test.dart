@@ -88,13 +88,6 @@ List<_Allowed> _allowedEntries() => <_Allowed>[
     reason: 'the GraphQL reserved-word table itself',
   ),
   _Allowed.dynamic(
-    path: 'lib/src/dda/compiler/ast_scanner.dart',
-    literal: 'dynamic',
-    reason:
-        'fallback type for a decorator field declared without one — '
-        "pre-existing, out of #1188's named blast radius",
-  ),
-  _Allowed.dynamic(
     path: 'lib/src/plugins/agent_tools/agent_tool_emitter_support.dart',
     literal: 'dynamic',
     reason: 'a nullability comparison, not an emission',
@@ -142,7 +135,17 @@ final class _EmittedTextVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitAdjacentStrings(AdjacentStrings node) {
+    // The joined text is the emitted source: a bare catch or a `dynamic`
+    // split across adjacent parts is only visible there (#2200).
     report(node.strings.map(_textOf).join(), node.offset);
+    // The joined text replaces every interpolation expression with a
+    // placeholder, so a literal nested inside an interpolation — `'a'
+    // '${'dynamic'}'` — is invisible in it. Visit the interpolation subtrees
+    // to surface it; the direct simple literals are already covered by the
+    // joined text, so they are not re-visited (no duplicate reports).
+    for (final string in node.strings) {
+      if (string is StringInterpolation) string.accept(this);
+    }
   }
 
   @override
@@ -240,6 +243,33 @@ void main() {
     expect(
       _scanSource('fixture.dart', source, <_Allowed>[]),
       contains('fixture.dart:1: dynamic type annotation in emitted source'),
+    );
+  });
+
+  test(
+    'a literal nested inside an interpolation in an ADJACENT string is scanned',
+    () {
+      // #2200: the joined text placeholder-hides the nested literal, so only
+      // recursing into the interpolation subtree reports it.
+      const source =
+          "final emitted = 'prefix' '\${flag ? 'dynamic' : 'Object?'}';";
+      expect(
+        _scanSource('fixture.dart', source, <_Allowed>[]),
+        contains('fixture.dart:1: dynamic type annotation in emitted source'),
+      );
+    },
+  );
+
+  test('an adjacent string with no nested literal is still clean', () {
+    const source = "final emitted = 'prefix' 'suffix';";
+    expect(_scanSource('fixture.dart', source, <_Allowed>[]), isEmpty);
+  });
+
+  test('a bare catch split across adjacent strings is still reported', () {
+    const source = "final emitted = 'prefix}' 'catch (error) {';";
+    expect(
+      _scanSource('fixture.dart', source, <_Allowed>[]),
+      contains('fixture.dart:1: bare catch clause in emitted source'),
     );
   });
 
