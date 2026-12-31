@@ -80,6 +80,8 @@ final class StoreListingDataSource implements ListingRepository {
     Listing entity,
     ZfaContext ctx,
   ) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final saved = await adapter.upsert(entity);
     switch (saved) {
       case Ok(:final value):
@@ -96,6 +98,8 @@ final class StoreListingDataSource implements ListingRepository {
     ZorphyPatch<Listing> delta,
     ZfaContext ctx,
   ) async {
+    final abort = ctx.abortFailure;
+    if (abort != null) return Result.err(abort);
     final storeKey = _storeKey(id);
     final result = await adapter.patch(storeKey, delta);
     switch (result) {

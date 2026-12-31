@@ -784,6 +784,76 @@ final class Listing {}
     },
   );
 
+  test(
+    'dryRun=true computes exact planned writes without touching filesystem',
+    () async {
+      final planned = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+        dryRun: true,
+      );
+      expect(planned.exitCode, ExitProtocol.success);
+      expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
+
+      // The plan is exact: the creates carry the byte-for-byte content the
+      // commit writes, at the same paths.
+      final committed = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(committed.exitCode, ExitProtocol.success);
+      expect(planned.operations, hasLength(committed.operations.length));
+      for (var i = 0; i < committed.operations.length; i++) {
+        expect(planned.operations[i].path, committed.operations[i].path);
+        expect(
+          planned.operations[i].content,
+          committed.operations[i].content,
+          reason: 'the dry run plans the exact bytes the commit writes',
+        );
+      }
+      for (final operation in planned.operations) {
+        expect(
+          File('${temp.path}/${operation.path}').readAsStringSync(),
+          operation.content,
+        );
+      }
+    },
+  );
+
+  test('existing file without force=true aborts with ConflictFailure and '
+      'preserves original bytes', () async {
+    final seeded = await runMake(
+      steps: [parseStepToken('entity:Product')],
+      root: temp.path,
+    );
+    expect(seeded.exitCode, ExitProtocol.success);
+
+    final entityPath = 'lib/src/domain/entities/product/product.dart';
+    final entityFile = File('${temp.path}/$entityPath');
+    final before = entityFile.readAsStringSync();
+    final treeBefore = _snapshot(temp.path);
+
+    final outcome = await runMake(
+      steps: [parseStepToken('entity:Product')],
+      root: temp.path,
+    );
+
+    expect(
+      outcome.exitCode,
+      isNot(ExitProtocol.success),
+      reason: 'a conflicting create aborts the run',
+    );
+    expect(outcome.lines.join('\n'), contains('conflict:'));
+    // Atomic abort: the existing file keeps its bytes and nothing else was
+    // written by the failed run.
+    expect(entityFile.readAsStringSync(), before);
+    expect(
+      _snapshot(temp.path),
+      treeBefore,
+      reason: 'a conflicting run commits nothing, not even the paired test',
+    );
+  });
+
   test('orders a chain by capability, not argument order', () async {
     final outcome = await runMake(
       steps: [
@@ -1443,4 +1513,25 @@ class _CapturingPlugin extends ZuraffaCodegenPlugin {
     onContext(context);
     return _inner.plan(context);
   }
+}
+
+/// The full on-disk tree under [root] as path → content, so a test can prove a
+/// run committed nothing (or preserved everything) by comparing snapshots.
+Map<String, String> _snapshot(String root) {
+  final files = <String, String>{};
+  void walk(String dir) {
+    final entries = Directory(dir).listSync();
+    entries.sort((a, b) => a.path.compareTo(b.path));
+    for (final entity in entries) {
+      if (entity is File) {
+        files[entity.path.substring(root.length + 1)] = entity
+            .readAsStringSync();
+      } else if (entity is Directory) {
+        walk(entity.path);
+      }
+    }
+  }
+
+  walk(root);
+  return files;
 }

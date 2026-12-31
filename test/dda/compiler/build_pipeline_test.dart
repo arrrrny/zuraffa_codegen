@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/context_store.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -304,6 +305,38 @@ class PrivateTask {
         reason: '--check must never overwrite the live user file',
       );
       expect(outcome.ok, isTrue, reason: outcome.report);
+    });
+  });
+
+  group('issue 2214 — duplicate top-level spec names', () {
+    test('same-named classes in different subdirectories into one output '
+        'file throw ZfaMisuseError naming both origins', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/src/a/home_view.dart',
+          "@ZfaRoute(path: '/a')\n"
+              'class HomeView {\n  final int id;\n  HomeView(this.id);\n}\n',
+        )
+        ..seed(
+          'lib/src/b/home_view.dart',
+          "@ZfaRoute(path: '/b')\n"
+              'class HomeView {\n  final int id;\n  HomeView(this.id);\n}\n',
+        );
+
+      await expectLater(
+        BuildPipeline().plan(_context(fs)),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.toString(),
+            'message',
+            allOf(
+              contains('HomeView'),
+              contains('a/home_view.dart'),
+              contains('b/home_view.dart'),
+            ),
+          ),
+        ),
+      );
     });
   });
 }

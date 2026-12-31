@@ -363,4 +363,76 @@ void main() {
     expect(inMemory, isNot(contains('part of')));
     expect(inMemory, contains('ZfaQuery<T> query({ZorphyFilter<T>? where})'));
   });
+
+  test('the zorphy_annotation import seam keeps a durable adapter on a '
+      'dev.68+ kernel (builtin.or_0 survivor, #2361)', () {
+    // The mutant flips the seam's `||` to `&&`, which answers false for a
+    // durable adapter on a re-exporting kernel. The allocator dedups that
+    // import away in the emitted bytes, so the bytes are identical under the
+    // mutant and the seam is what kills it (rule 14: the predicate seam,
+    // asserted directly).
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: true,
+        coreVersion: '8.0.0-dev.70',
+      ),
+      isTrue,
+      reason:
+          'durable on dev.68+: the wrapper imports no zuraffa_core, so the '
+          'annotation import is required',
+    );
+    // Negative control: in-memory on the same kernel imports the umbrella and
+    // must not carry the redundant annotation import.
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: false,
+        coreVersion: '8.0.0-dev.70',
+      ),
+      isFalse,
+    );
+    // pre-dev.68 durable still needs it through the kernel predicate.
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: true,
+        coreVersion: '8.0.0-dev.67',
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'the seam drives the real emission: pre-dev.68 durable carries the '
+    'annotation import, dev.68+ durable is deduped to the umbrella (#2361)',
+    () {
+      // The bytes pin what the seam actually produces, so the seam is not a
+      // stand-in for the emission: pre-dev.68 the annotation import is
+      // load-bearing, and dev.68+ is deduped to the umbrella (identical under
+      // the mutant — documented, not asserted as the discriminator).
+      const pre = '8.0.0-dev.67';
+      final preDurable = factory.emitAdapter(pre, PersistenceMechanism.sqlite);
+      expect(
+        preDurable,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
+      expect(
+        preDurable,
+        isNot(contains('package:zuraffa_core/zuraffa_core.dart')),
+      );
+
+      const post = '8.0.0-dev.70';
+      final postDurable = factory.emitAdapter(
+        post,
+        PersistenceMechanism.sqlite,
+      );
+      expect(postDurable, contains('package:zuraffa_core/zuraffa_core.dart'));
+      expect(
+        postDurable,
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+        reason:
+            'the allocator dedups the redundant annotation import to the '
+            'umbrella on dev.68+; that is why the seam test above carries the '
+            'discriminator and not this byte assertion',
+      );
+    },
+  );
 }

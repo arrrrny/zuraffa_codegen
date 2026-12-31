@@ -224,6 +224,26 @@ abstract final class McpToolDescriptors {
                     'The phase execute body over (phaseInput, runtime), or a '
                     'full closure.',
               },
+              'decodeInputExpression': {
+                'type': 'string',
+                'description':
+                    'A hand-written phase-input decode over the raw wire.',
+              },
+              'encodeInputExpression': {
+                'type': 'string',
+                'description':
+                    'A hand-written phase-input encode back to the raw wire.',
+              },
+              'decodeOutputExpression': {
+                'type': 'string',
+                'description':
+                    'A hand-written phase-output decode from the raw wire.',
+              },
+              'encodeOutputExpression': {
+                'type': 'string',
+                'description':
+                    'A hand-written phase-output encode to the raw wire.',
+              },
             },
           },
         },
@@ -232,6 +252,30 @@ abstract final class McpToolDescriptors {
           'description':
               'Write the source here (resolved against the server\'s working '
               'directory) and report the absolute path as writtenPath.',
+        },
+        'registryHelperName': {
+          'type': 'string',
+          'description':
+              'The name of the generated register<Task>DurableTask helper, '
+              'e.g. "registerOrderCheckout".',
+        },
+        'decodeInitialInputExpression': {
+          'type': 'string',
+          'description':
+              'A hand-written initial-input decode, e.g. '
+              '"OrderInput.fromWire(wire, mode: ZorphyWireMode.strict)".',
+        },
+        'encodeInitialInputExpression': {
+          'type': 'string',
+          'description':
+              'A hand-written initial-input encode, e.g. '
+              '"input.toWire()".',
+        },
+        'decodeFinalOutputExpression': {
+          'type': 'string',
+          'description':
+              'A hand-written final-output decode, e.g. '
+              '"OrderReceipt.fromWire(wire, mode: ZorphyWireMode.strict)".',
         },
       },
     },
