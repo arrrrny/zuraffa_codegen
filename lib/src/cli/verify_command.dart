@@ -14,9 +14,9 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'cli_runner.dart';
-import 'binary_staleness.dart';
 import 'exit_protocol.dart';
 import 'process_manager.dart';
 import 'proof_header_skew.dart';
@@ -114,10 +114,29 @@ Future<int> _run(CliRunContext context, ZfaProcessManager processes) async {
 bool isFlutterProject(String base) {
   final pubspec = File(p.join(base, 'pubspec.yaml'));
   if (!pubspec.existsSync()) return false;
-  return RegExp(
-    r'^\s*flutter:\s*(#.*)?$[\s\S]*?^\s*sdk:\s*flutter\s*$',
-    multiLine: true,
-  ).hasMatch(pubspec.readAsStringSync());
+  Object? decoded;
+  try {
+    decoded = loadYaml(pubspec.readAsStringSync());
+  } on YamlException {
+    // A malformed pubspec is not a Flutter project we can reason about —
+    // fail closed to pure-Dart rather than throwing out of the gate.
+    return false;
+  }
+  if (decoded is! YamlMap) return false;
+  // The SDK dependency can live in `dependencies` or `dev_dependencies`
+  // (a dev-only `flutter_test` still means a Flutter app), and a trailing
+  // comment must not hide it — the YAML parser handles both.
+  for (final section in const ['dependencies', 'dev_dependencies']) {
+    final deps = decoded[section];
+    if (deps is! YamlMap) continue;
+    for (final entry in deps.entries) {
+      final constraint = entry.value;
+      if (constraint is YamlMap && constraint['sdk'] == 'flutter') {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /// Resolves the `flutter` executable to drive `verify` on a Flutter app.
@@ -140,11 +159,18 @@ String resolveFlutterExecutable() {
 /// [Platform.resolvedExecutable] is the *running* executable — when `zfa` is
 /// installed as a compiled binary that is `zfa`, not `dart`, so spawning it
 /// with `pub`/`analyze`/`test` would fail. Resolve the VM's `dart` instead:
-/// the running executable when it is already a VM shape ([isVmExecutableName]),
-/// otherwise `dart` from `FLUTTER_ROOT`/PATH, falling back to the VM name.
-String resolveDartExecutable() {
-  final resolved = Platform.resolvedExecutable;
-  if (isVmExecutableName(p.basename(resolved))) return resolved;
+/// the running executable when it is a Dart VM, otherwise `dart` from
+/// `FLUTTER_ROOT`/PATH, falling back to the VM name.
+///
+/// Any `dart` name is accepted, including Windows' `.exe`/`.bat` spellings
+/// (`dart.exe`, `dart.bat`). The `flutter_tester` harness is not a VM and is
+/// excluded — spawning it with `pub get` fails (issue #2180).
+///
+/// [resolvedExecutable] overrides the running executable: a test seam that
+/// exercises the resolution decision without forking the VM.
+String resolveDartExecutable({String? resolvedExecutable}) {
+  final resolved = resolvedExecutable ?? Platform.resolvedExecutable;
+  if (p.basename(resolved).startsWith('dart')) return resolved;
   final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   if (flutterRoot != null && flutterRoot.isNotEmpty) {
     final candidate = p.join(flutterRoot, 'bin', 'dart');

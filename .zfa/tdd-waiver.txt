@@ -1,37 +1,22 @@
-# Test-after waivers for `zfa tdd verify --branch` (issue #1994).
+# Test-after waivers for `zfa tdd verify --branch`.
 #
-# The #1994 emitter change and the flutter_navigation_test_suite rename were
-# applied from the prior lane's verified commit a1b9826c (not an ancestor of
-# master; branch gone from the remote) with green slice evidence. No
-# red-then-green commit exists on this branch, so the two changed lib files
-# are waived test-after. The emitted behaviour is verified green by
-# test/self_host/flutter_navigation_test.dart (14/14: both refreshed goldens,
-# the emitted-suite golden, and the public-API lock) and
-# test/self_host/flutter_bridges_compiles_clean_test.dart (compiles-clean gate).
-lib/src/self_host/flutter_navigation_shell.dart accepted test-after: #1994 ctor-body epochSource assignment (public epochSource preserved); goldens refreshed; green slices verify
-lib/src/self_host/flutter_navigation_test_suite.dart accepted test-after: rename _zfaPumpSettleHost to zfaPumpSettleHost for the compiles-clean gate; golden regenerated; green slices verify
-lib/src/core/builder/factories/di_bootstrap_container_emitters.dart accepted test-after: #2019 test and behaviour landed together in 6e74dc3d (no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green (11/11)
-lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #2019 behaviour changed in 0f54d09e (emitted workspace pubspec + mutation-gate/ci deps); paired test test/self_host/zuraffa_flutter_package_emitter_test.dart green (14/14)
+# A waiver only covers a lib/ row while its commit=<sha> scope is inside the
+# audited base..head range, so a merged waiver never exempts a file in a later
+# PR — the permanent file exemptions this file used to carry (issues #1994 and
+# #2004) are retired below. The commit= token is optional on a row for
+# backward compatibility with rows that predate it, but every row in this file
+# is scoped: scope the waiver or drop it rather than leaving a row unscoped.
 
-# Test-after waivers for `zfa tdd verify --branch` (issue #2004).
-#
-# The #2004 emitter change landed in one commit (3ad27303) with its regression
-# test paired in the same commit rather than a separate red commit. The
-# red->green evidence is recorded in PR #2006: the new test fails on unfixed
-# master for dev.69 and passes with the fix, while the dev.67 guard keeps the
-# direct import. The emitter behaviour is verified green by
-# test/plugins/repository/repository_no_redundant_zorro_import_test.dart (3/3)
-# and the paired code_builder/emitter_support suites.
-lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render-chokepoint zorphy annotation remap for dev.68+ kernels; regression test 3/3 green
-lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
-lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green
+# #2019: the emitter changes landed with their paired tests in one commit each
+# (no red-then-green split exists to reorder; force-push forbidden). The
+# emitted behaviour is verified green by the paired suites named below, and each
+# row is scoped to the commit that landed it.
+lib/src/core/builder/factories/di_bootstrap_container_emitters.dart accepted test-after: #2019 test and behaviour landed together in 6e74dc3d (no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green (11/11) commit=6e74dc3d
+lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #2019 behaviour changed in 0f54d09e (emitted workspace pubspec + mutation-gate/ci deps); paired test test/self_host/zuraffa_flutter_package_emitter_test.dart green (14/14) commit=0f54d09e
 
-# Test-after waivers for `zfa tdd verify --branch` (issue #2484).
-#
-# The #2484 review fix 2daf0cf8 changed only a doc comment in
-# lib/src/self_host/zuraffa_package_pubspec.dart (scaffold floor
-# ^1.5.1 -> ^1.5.14); there is no behaviour to re-test and the commit could
-# not be split into a red-then-green pair (force-push forbidden), so the file
-# is waived test-after. The paired test
-# test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
-lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green
+# #2484: the review fix 2daf0cf8 changed only a doc comment in
+# lib/src/self_host/zuraffa_package_pubspec.dart (scaffold floor ^1.5.1 ->
+# ^1.5.14); no behaviour to re-test and the commit could not be split
+# red-then-green (force-push forbidden), so the file is waived test-after.
+# The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
+lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8

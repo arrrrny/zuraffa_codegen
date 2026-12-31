@@ -466,6 +466,132 @@ void main() {
       ),
     );
   });
+
+  test(
+    'decomposes a parameterized type and resolves the inner identifier',
+    () async {
+      // A spec names `List<ProfileRecord>`, not `ProfileRecord`: the resolver
+      // must decompose the parameterized expression before requesting it
+      // (zuraffa_codegen#2026).
+      _write(
+        consumer,
+        'lib/src/domain/models/profile_record.dart',
+        'final class ProfileRecord {}\n',
+      );
+
+      final resolution = await resolve(['List<ProfileRecord>']);
+
+      expect(resolution.imports, {
+        'ProfileRecord':
+            'package:shop_app/src/domain/models/profile_record.dart',
+      });
+      expect(resolution.unresolved, isEmpty);
+      expect(resolution.ambiguous, isEmpty);
+    },
+  );
+
+  test(
+    'decomposes a nullable type and resolves the inner identifier',
+    () async {
+      _write(
+        consumer,
+        'lib/src/web/web_view_handle.dart',
+        'final class WebViewHandle {}\n',
+      );
+
+      final resolution = await resolve(['WebViewHandle?']);
+
+      expect(resolution.imports, {
+        'WebViewHandle': 'package:shop_app/src/web/web_view_handle.dart',
+      });
+      expect(resolution.unresolved, isEmpty);
+      expect(resolution.ambiguous, isEmpty);
+    },
+  );
+
+  test('decomposes a map type and resolves the value identifier, skipping '
+      'core names', () async {
+    _write(consumer, 'lib/src/cookie/cookie.dart', 'final class Cookie {}\n');
+
+    final resolution = await resolve(['Map<String, Cookie>']);
+
+    expect(resolution.imports, {
+      'Cookie': 'package:shop_app/src/cookie/cookie.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+    // `Map` and `String` are dart:core names: they must not be requested
+    // and so must not appear in the imports.
+    expect(resolution.imports.keys, isNot(contains('Map')));
+    expect(resolution.imports.keys, isNot(contains('String')));
+  });
+
+  test('resolves a type declared by a direct hosted dependency', () async {
+    // A hosted dependency lives under the pub cache, which the resolver's
+    // local graph walk skips by design (zuraffa_codegen#944); a type a direct
+    // dependency exports must still resolve to that package's URI when it
+    // names one (zuraffa_codegen#2026).
+    final home = Platform.environment['HOME'];
+    final configured = Platform.environment['PUB_CACHE'];
+    final cache = configured != null && configured.isNotEmpty
+        ? p.normalize(p.absolute(configured))
+        : home == null || home.isEmpty
+        ? null
+        : p.normalize(p.absolute(p.join(home, '.pub-cache')));
+    if (cache == null) return;
+    final hosted = Directory(
+      p.join(
+        cache,
+        'zfa_resolver_hosted_${pid}_${DateTime.now().microsecondsSinceEpoch}',
+      ),
+    )..createSync(recursive: true);
+    addTearDown(() => hosted.deleteSync(recursive: true));
+    _write(
+      hosted,
+      'lib/src/ports/markdown_conversion_port.dart',
+      'abstract class MarkdownConversionPort {}\n',
+    );
+    _write(
+      consumer,
+      'pubspec.yaml',
+      'name: shop_app\ndependencies:\n  shop_hosted: ^1.0.0\n',
+    );
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'shop_hosted',
+            'rootUri': p.toUri(hosted.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['MarkdownConversionPort']);
+
+    expect(resolution.imports, {
+      'MarkdownConversionPort':
+          'package:shop_hosted/src/ports/markdown_conversion_port.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
+  test('a nonexistent type remains unresolved, including inside a '
+      'parameterized type', () async {
+    // Decomposition must not invent resolution: a name no library declares
+    // is still reported, however the spec wrapped it.
+    final resolution = await resolve(['NoSuchType', 'List<NoSuchType>']);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.unresolved, ['NoSuchType']);
+    expect(resolution.ambiguous, isEmpty);
+  });
 }
 
 void _write(Directory root, String path, String content) {
