@@ -66,7 +66,7 @@ final class GraphqlGenerateConfig {
     String yamlSource, {
     required String basePath,
   }) {
-    final dynamic root;
+    final Object? root;
     try {
       root = loadYaml(yamlSource);
     } on YamlException catch (error) {
@@ -194,8 +194,8 @@ final class GraphqlGenerateConfig {
   static String _resolvePath(String path, String basePath) =>
       p.isAbsolute(path) ? path : p.join(basePath, path);
 
-  static List<String> _stringList(dynamic value, String key) {
-    final List<dynamic> entries;
+  static List<String> _stringList(Object? value, String key) {
+    final List<Object?> entries;
     if (value is String) {
       entries = [value];
     } else if (value is List) {
@@ -251,35 +251,35 @@ final class GraphqlGenerateConfig {
   /// Glob → anchored regex: `**/` is an optional directory prefix, `**` any
   /// run, `*` one path segment, `?` one character, everything else literal.
   static RegExp _globToRegExp(String glob) {
-    final buffer = StringBuffer('^');
+    final parts = <String>['^'];
     var index = 0;
     while (index < glob.length) {
       if (glob.startsWith('**/', index)) {
-        buffer.write('(?:.*/)?');
+        parts.add('(?:.*/)?');
         index += 3;
       } else if (glob.startsWith('**', index)) {
-        buffer.write('.*');
+        parts.add('.*');
         index += 2;
       } else {
         final char = glob[index];
         switch (char) {
           case '*':
-            buffer.write('[^/]*');
+            parts.add('[^/]*');
             index++;
           case '?':
-            buffer.write('[^/]');
+            parts.add('[^/]');
             index++;
           case '/':
-            buffer.write('/');
+            parts.add('/');
             index++;
           default:
-            buffer.write(RegExp.escape(char));
+            parts.add(RegExp.escape(char));
             index++;
         }
       }
     }
-    buffer.write(r'$');
-    return RegExp(buffer.toString());
+    parts.add(r'$');
+    return RegExp(parts.join());
   }
 }
 

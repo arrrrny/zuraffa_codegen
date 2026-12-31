@@ -217,18 +217,15 @@ List<String> _sortedExports(List<GraphqlGeneratedFile> files, String prefix) =>
       ..sort();
 
 void _writeBarrel(String path, String description, List<String> exports) {
-  final buffer = StringBuffer();
-  for (final line in description.split('\n')) {
-    buffer.writeln('/// $line');
-  }
-  buffer.writeln('library;');
-  buffer.writeln(); // blank line after the library directive, as the tool writes it
-  for (final export in exports) {
-    buffer.writeln(export);
-  }
+  final lines = <String>[
+    for (final line in description.split('\n')) '/// $line',
+    'library;',
+    '', // blank line after the library directive, as the tool writes it
+    ...exports,
+  ];
   final file = File(path);
   file.parent.createSync(recursive: true);
-  file.writeAsStringSync(buffer.toString());
+  file.writeAsStringSync('${lines.join('\n')}\n');
 }
 
 void _writeFiles(String directory, Iterable<GraphqlGeneratedFile> files) {
