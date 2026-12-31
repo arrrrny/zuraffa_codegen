@@ -171,7 +171,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
-const int mutationBacklogBudget = 70;
+///
+/// Then to 72 by the #2118 GraphQL config work (`zfa graphql generate
+/// --config`): `lib/src/cli/graphql_command.dart` and
+/// `lib/src/graphql/config/graphql_generate_config.dart` are new hand-written
+/// libraries with their paired suites, unswept pending mutant measurement, so
+/// they join the same survivor backlog as every other new file. Entry count
+/// 70 -> 72, the same backlog. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

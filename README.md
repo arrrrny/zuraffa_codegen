@@ -111,6 +111,7 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | `catalog` | List the symbols a build can emit (`--json` for machine output). |
 | `doctor` | Run the proof chain + three-layer skew health check, and report removed v7 symbols with their v8 replacements (`--strict` makes them part of the verdict). |
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |
+| `graphql generate --config <file>` | Generate GraphQL types, operations and barrels from a config: merge the SDL in `schema`, validate the executable `documents`, and write a deterministic `out` tree with an `exports.dart` barrel per tree. Byte-identical to the vendure shop-API codegen tool on its goldens. |
 | `init <app> [--with-flutter]` | Scaffold a compiling, `zfa verify`-clean starter app. |
 | `migrate [--path <dir>] [--json]` | Scan a tree for removed v7 symbols and print each one's v8 replacement (drift exit when any is found). |
 | `migrate v7-to-v8 [--path <dir>] [--apply] [--json]` | Rewrite the mechanical v7 shapes onto v8 (removed `zuraffa` shard imports, `CancelToken` → `CancellationToken`, `provider` lookups → `ZfaScope`) and report the rest with its exact `ZFA0NN` proof code; `--apply` writes the files (drift exit while anything is left). |
@@ -151,6 +152,51 @@ documents the v8 capability-port shape (`*Service` + trailing `ZfaContext` +
 `Result<T, AppFailure>`) and the `ZfaStreamUseCase` progress-streaming pattern
 for transport libraries; `zfa migrate` lists the removed symbols and their
 replacements, and `zfa migrate v7-to-v8` rewrites the mechanical ones.
+
+## GraphQL
+
+`zfa graphql generate --config <file>` generates Dart from a GraphQL schema and
+its executable documents: types from the merged schema, one library per
+operation, and an `exports.dart` barrel per output tree. It is the
+config-driven path — the config names every input and the output directory, so
+a project's GraphQL surface is generated from data rather than a checked-in
+generator script.
+
+```json
+{
+  "schema": "schema.graphql",
+  "documents": ["queries/**/*.graphql"],
+  "out": "lib/generated",
+  "customScalars": { "DateTime": "String" },
+  "emitDataSources": false
+}
+```
+
+- `schema` — required; one SDL path or a list (globs expand). Multiple entries
+  are merged order-stable (the first is the shop schema) before types are
+  generated.
+- `documents` — optional executable documents, each parsed with its own fragment
+  scope; every type an operation references must exist in the merged schema.
+- `out` — required; the output directory (relative paths resolve against the
+  config's directory, or `-C`); `--out` overrides it.
+- `customScalars` — optional map of scalar name to Dart type for scalars the
+  schema defines without a built-in mapping.
+- `emitDataSources` — optional boolean, default `false`; set it to emit the
+  datasource layer.
+- `barrelDescriptions` — optional per-barrel `entity`/`operation`/`dataSource`
+  description text (multi-line, no `/// ` prefixes).
+
+The output is deterministic: same inputs produce byte-identical files — no
+timestamps, no absolute paths, no hash-order iteration. The command writes the
+full tree under `out` (types, operations, datasources, and an `exports.dart`
+barrel per tree), cleans the stale files it owns, and prints a `build_runner`
+rebuild reminder on success. A parse error exits `1` with the file and line; an
+unknown type exits `1` with the offending path.
+
+Goldens pin the bytes: `test/graphql/cli/graphql_generate_equivalence_test.dart`
+generates the vendure shop API and compares the output byte-for-byte against
+the checked-in expected tree, and the unit suites cover the config loader and
+the CLI contract.
 
 ## Quick reference (validated by `package:snippets`)
 
