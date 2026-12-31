@@ -26,17 +26,19 @@ void main() {
 
       final operation = plan.operations.single;
       expect(operation.path, 'lib/src/skin/ui_vocabulary_schema.dart');
-      expect(operation.content, contains(r'abstract class $UiNode'));
+      expect(operation.content, contains('final class UiNodeDescriptor'));
     });
 
     test('emits a deterministic, valid, code_builder-only schema', () {
       final source = VocabularySchemaExporter(registry: registry).emit();
-      expect(source, contains('abstract class \$UiNode'));
+      expect(source, contains('final class UiNodeDescriptor'));
       expect(
         source,
-        contains('const \$UiNode(this.contractId, this.kind, this.bindings);'),
+        contains(
+          'const UiNodeDescriptor(this.contractId, this.kind, this.bindings);',
+        ),
       );
-      expect(source, contains("'zfa.button': \$UiNode("));
+      expect(source, contains("'zfa.button': UiNodeDescriptor("));
       expect(source, isNot(contains('StringBuffer')));
       expect(parseString(content: source).errors, isEmpty);
       expect(
@@ -45,18 +47,35 @@ void main() {
       );
     });
 
-    test(
-      'emits a concrete final UiNodeDescriptor and never instantiates an '
-      'abstract class (issue #2208)',
-      () {
-        final source = VocabularySchemaExporter(registry: registry).emit();
-        expect(source, contains('final class UiNodeDescriptor'));
-        expect(source, isNot(contains('abstract class')));
-        expect(source, isNot(contains(r'$UiNode(')));
-        expect(source, contains('const UiNodeDescriptor('));
-        expect(source, contains("'zfa.button': UiNodeDescriptor("));
-        expect(parseString(content: source).errors, isEmpty);
-      },
-    );
+    test('emits a concrete final UiNodeDescriptor and never instantiates an '
+        'abstract class (issue #2208)', () {
+      final source = VocabularySchemaExporter(registry: registry).emit();
+      expect(source, contains('final class UiNodeDescriptor'));
+      expect(source, isNot(contains('abstract class')));
+      expect(source, isNot(contains(r'$UiNode(')));
+      expect(source, contains('const UiNodeDescriptor('));
+      expect(source, contains("'zfa.button': UiNodeDescriptor("));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('escapes dollar signs and backslashes in emitted literals via '
+        'SpecLibrary.dartStringLiteral (issue #2208)', () {
+      final registry = UiNodeRegistry(
+        nodes: [
+          UiNodeContract(
+            contractId: 'a\$b', // value: a$b
+            kind: 'k',
+            bindings: ['a\\b'], // value contains a backslash
+          ),
+        ],
+      );
+      final source = VocabularySchemaExporter(registry: registry).emit();
+      // dartStringLiteral escapes backslash-first, then $, so the emitted
+      // literals cannot terminate, interpolate, or mis-escape; reverting to
+      // code_builder's literalString would leave a bare $ and a raw \.
+      expect(source, contains(r'a\$b'));
+      expect(source, contains(r'a\\b'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
   });
 }
