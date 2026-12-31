@@ -60,13 +60,10 @@ extension SyncCoordinatorEmitters on SyncFactory {
             ..docs.addAll([
               '/// The queue [worker] drains.',
               '///',
-              '/// Read for its pending keys around a tick: a mixed drain',
-              '/// retires the clean keys it pushed, so the key delta is the',
-              '/// delivered count the tick\'s `Err` does not carry. Each read',
-              '/// is a whole-queue snapshot (`pendingKeys` decodes every',
-              '/// pending entry), so a tick costs two full queue reads per',
-              '/// entity; the storage contract offers no keyed count to ask',
-              '/// instead.',
+              '/// The worker drains it and folds each tick\'s own result:',
+              '/// the coordinator reads no pending keys, so a tick costs no',
+              '/// full-queue snapshots. A conflicted tick reports the patches',
+              '/// it still pushed; a deferred tick reports `0`.',
             ]),
         ),
       ])
@@ -110,21 +107,13 @@ extension SyncCoordinatorEmitters on SyncFactory {
         '/// each outbox\'s own result into a `ZfaSyncReport`. A failure on one',
         '/// entity never short-circuits another.',
         '///',
-        '/// **A mixed tick is counted, not trusted.** Once the kernel reports',
-        '/// a conflict beside the drain instead of aborting it, a tick can',
-        '/// push clean keys and still answer the conflict `Err` — the pushed',
-        '/// subset is in neither the return value nor the failure. The',
-        '/// coordinator therefore reads each outbox\'s pending keys around',
-        '/// the tick: a key the queue no longer holds is a delivered patch,',
-        '/// and the entries a conflict keeps queued leave the delta',
-        '/// untouched.',
-        '///',
-        '/// The delta assumes a quiescent queue for the outbox: one drainer',
-        '/// per outbox and no enqueue overlapping the tick. A concurrent',
-        '/// drain can retire keys this tick did not push (over-count), and',
-        '/// an enqueue that re-queues a key the tick just retired',
-        '/// under-counts it; the count is best-effort attribution, never a',
-        '/// lease.',
+        '/// Each outbox\'s own tick result is folded as the kernel returns',
+        '/// it: a tick that pushed clean keys and reported a conflict',
+        '/// carries that pushed subset in `ZfaSyncTick.pushed`, so the',
+        '/// coordinator reports `value.pushed.length` with the conflict',
+        '/// instead of diffing the outbox\'s queue around the tick. A tick',
+        '/// that moved nothing answers `Err`, which reports `delivered: 0`',
+        '/// — every entry is still queued then.',
       ])
       ..fields.addAll([
         Field(
@@ -170,8 +159,9 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '/// most [concurrency] drains at a time.',
               '///',
               '/// Each registration pairs an outbox with the worker draining',
-              '/// it, because a mixed tick\'s delivered count is read from the',
-              '/// outbox\'s pending delta rather than from the tick\'s answer.',
+              '/// it, because the worker owns the drain and the registration',
+              '/// is what ties them together; the delivered count comes from',
+              '/// the tick result, not from the outbox\'s queue.',
               '///',
               '/// [concurrency] must be at least 1: `ZfaPool` refuses a smaller',
               '/// bound, and a zero-width pool could never drain anything.',
@@ -258,16 +248,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '// return in its own Result, so returning a Result here would\n'
               '// double-wrap and fail to compile.\n'
               'final pooled = await _pool.withResource(() async {\n'
-              '  // The outbox is read around the tick: a mixed drain retires\n'
-              '  // the clean keys it pushed, and the kernel answers that case\n'
-              '  // with the conflict Err alone, so the key delta is the only\n'
-              '  // delivered count available.\n'
-              '  final before =\n'
-              '      (await registration.outbox.pendingKeys).toSet();\n'
+              '  // Fold on the tick\'s own result: a conflicted Ok carries the\n'
+              '  // patches it pushed, and an Err means nothing moved, so no\n'
+              '  // outbox queue is read around the tick.\n'
               '  final result = await registration.worker.tick();\n'
-              '  final after =\n'
-              '      (await registration.outbox.pendingKeys).toSet();\n'
-              '  return _fold(name, result, before.difference(after).length);\n'
+              '  return _fold(name, result);\n'
               '});\n'
               'final report = switch (pooled) {\n'
               '  Ok<ZfaSyncEntityReport, AppFailure>(:final value) => value,\n'
@@ -304,11 +289,6 @@ extension SyncCoordinatorEmitters on SyncFactory {
                   ..name = 'result'
                   ..type = refer(tickResult),
               ),
-              Parameter(
-                (p) => p
-                  ..name = 'retired'
-                  ..type = refer('int'),
-              ),
             ])
             ..body = Code(
               'switch (result) {\n'
@@ -321,7 +301,7 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '      return ZfaSyncEntityReport(\n'
               '        name,\n'
               '        ZfaSyncOutcome.conflicted,\n'
-              '        delivered: retired,\n'
+              '        delivered: value.pushed.length,\n'
               '        conflicts: value.conflicts,\n'
               '      );\n'
               '    }\n'
@@ -333,10 +313,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '      delivered: value.pushed.length,\n'
               '    );\n'
               '  case Err<$tick, AppFailure>(:final failure):\n'
+              '    // Nothing moved, so every entry is still queued: the\n'
+              '    // constructor default of 0 is the delivered count.\n'
               '    return ZfaSyncEntityReport(\n'
               '      name,\n'
               '      ZfaSyncOutcome.deferred,\n'
-              '      delivered: retired,\n'
               '      failure: failure,\n'
               '    );\n'
               '}\n',
