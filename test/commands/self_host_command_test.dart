@@ -617,9 +617,8 @@ void main() {
       await coreRoot.create(recursive: true);
       File('${coreRoot.path}/lib/zuraffa_core.dart')
           .createSync(recursive: true);
-      File('${coreRoot.path}/lib/zuraffa_core.dart').writeAsStringSync(
-        "export 'src/core.dart' show Result;\n",
-      );
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .writeAsStringSync("export 'src/core.dart' show Result;\n");
       File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
       File('${coreRoot.path}/lib/src/core.dart')
           .writeAsStringSync('class Result {}\n');
@@ -680,7 +679,9 @@ void main() {
       // emitter bug noted on this group).
       File('${root.path}/vendor/zuraffa_core/lib/zuraffa_core.dart')
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync("export 'src/core.dart' show Result, ZfaContext;\n");
+        ..writeAsStringSync(
+          "export 'src/core.dart' show Result, ZfaContext;\n",
+        );
       File('${root.path}/vendor/zuraffa_core/lib/src/core.dart')
         ..createSync(recursive: true)
         ..writeAsStringSync('class Result {}\nclass ZfaContext {}\n');
