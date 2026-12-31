@@ -1,4 +1,10 @@
 import 'package:code_builder/code_builder.dart';
+// code_builder does not re-export `toClosure`; the CAS bodies need the
+// arrow/async closures as expression arguments (issue #2501). This direct
+// import is the only route to it; the implementation_imports lint is ignored
+// for that single, justified reason.
+// ignore: implementation_imports
+import 'package:code_builder/src/specs/expression.dart';
 
 import '../builder/code_builder_factory.dart';
 
@@ -369,8 +375,201 @@ class EmissionPatterns {
 
   // --- compareAndSet bodies (issue #2501, AC3): the read-check-write arms
   // with the interpolated AppFailure.storage messages, rebuilt as AST. ---
-  static Code casInMemoryBody() => throw UnimplementedError();
-  static Code casPersistentBody() => throw UnimplementedError();
+  /// The `compareAndSet` body of the in-memory adapter: one synchronous
+  /// read-check-write section, and a pre-image restore that cannot race
+  /// because nothing can interleave with it. The interpolated
+  /// `AppFailure.storage` messages are built by [interpolatedStringSource];
+  /// the rest is AST. Proven byte-identical by
+  /// test/core/ast/emission_helpers_cas_test.dart.
+  static Code casInMemoryBody() => _casBody(asPersistent: false);
+
+  /// The `compareAndSet` body of a mechanism-backed adapter: the same section
+  /// inside the per-key mutation chain, with the durable write ordered before
+  /// the publish (a refused write leaves the mirror untouched, so there is no
+  /// pre-image to restore). Proven byte-identical by
+  /// test/core/ast/emission_helpers_cas_test.dart.
+  static Code casPersistentBody() => _casBody(asPersistent: true);
+
+  static Code _casBody({required bool asPersistent}) {
+    final t = TypeReference((b) => b..symbol = 'T');
+    final tNullable = TypeReference(
+      (b) => b
+        ..symbol = 'T'
+        ..isNullable = true,
+    );
+    final appFailure = refer('AppFailure');
+    final resultArgs = <Reference>[tNullable, appFailure];
+
+    final failedMsg = interpolatedStringSource("'", [
+      'compareAndSet failed: ',
+      refer('AppFailure')
+          .property('from')
+          .call([refer('error'), refer('stackTrace')])
+          .property('message'),
+    ]);
+    final keyMsg = interpolatedStringSource("'", [
+      'compareAndSet under "',
+      refer('key'),
+      '" built a ',
+      refer('_descriptor').property('typeName'),
+      ' keyed elsewhere',
+    ]);
+
+    // The `AppFailure.storage` returns carry an interpolated message, which
+    // code_builder 4.13 has no Expression node for: the whole return is an
+    // exact Code leaf, with the message built by [interpolatedStringSource].
+    // Proven byte-identical by the equivalence test.
+    Code casErrReturn(String msg, String code) => Code(
+      'return Result<T?, AppFailure>.err('
+      'AppFailure.storage(message: $msg, code: \'$code\'));',
+    );
+
+    Expression storeCall(String member, List<Expression> args) =>
+        refer('_store')
+            .property(member)
+            .call(args, const <String, Expression>{}, [t]);
+    Expression upsert(Expression value) =>
+        storeCall('upsert', [refer('_descriptor'), value]);
+    Expression digestOf(Expression key) =>
+        refer('zfaPrincipalKeyDigest').call([refer('_descriptor'), key]);
+    // The in-memory read lambda is an arrow (`() => ...`), which code_builder's
+    // public API cannot emit as an expression (toClosure gives block form and
+    // Code is not an Expression), so the assignment is an exact Code leaf. It
+    // carries no interpolation, so it is not an interpolation concern; the
+    // equivalence test proves the bytes.
+    final currentAssign = Code(
+      'current = zfaUntracked(() => _store.read<T>(_descriptor, key));',
+    );
+    final digestOfReplacement = digestOf(
+      refer('_descriptor')
+          .property('zfaPrincipalKeyOf')
+          .call([refer('replacement')]),
+    );
+    final keyMoved = refer('keyDigest').notEqualTo(digestOfReplacement);
+
+    final unsupportedCatch = CatchSpec(
+      refer('Object'),
+      'error',
+      'stackTrace',
+      Block.of([casErrReturn(failedMsg, 'store.cas.unsupported')]),
+    );
+    final invalidCatch = CatchSpec(
+      refer('Object'),
+      'error',
+      'stackTrace',
+      Block.of([casErrReturn(failedMsg, 'store.cas.invalid')]),
+    );
+    final failedCatch = CatchSpec(
+      refer('Object'),
+      'error',
+      'stackTrace',
+      Block.of([casErrReturn(failedMsg, 'store.cas.failed')]),
+    );
+
+    final readTry = tryCatch(
+      body: Block.of([
+        refer('keyDigest').assign(digestOf(refer('key'))).statement,
+        currentAssign,
+      ]),
+      catches: [unsupportedCatch],
+    );
+    final buildTry = tryCatch(
+      body: Block.of([
+        guardReturn(
+          refer('predicate').call([refer('current')]).negate(),
+          resultOk(resultArgs, literalNull),
+        ),
+        refer('replacement')
+            .assign(refer('next').call([refer('current')]))
+            .statement,
+        guardReturn(keyMoved, casErrReturn(keyMsg, 'store.cas.key')),
+      ]),
+      catches: [invalidCatch],
+    );
+
+    final prefix = <Code>[
+      declareFinal('current', type: tNullable).statement,
+      declareFinal('keyDigest', type: refer('String')).statement,
+      readTry,
+      declareFinal('replacement', type: t).statement,
+      buildTry,
+    ];
+
+    final Block inner = asPersistent
+        ? Block.of([
+            ...prefix,
+            tryCatch(
+              body: Block.of([
+                Code(
+                  '// Durable first: a refused write leaves the mirror untouched,\n'
+                  '// so there is no pre-image to restore over a newer value.',
+                ),
+                Code('await _persist(replacement);'),
+              ]),
+              catches: [failedCatch],
+            ),
+            upsert(refer('replacement')).statement,
+            refer('_notify').call(const []).statement,
+            resultOk(resultArgs, refer('replacement')),
+          ])
+        : Block.of([
+            ...prefix,
+            tryCatch(
+              body: Block.of([
+                upsert(refer('replacement')).statement,
+                refer('_notify').call(const []).statement,
+                resultOk(resultArgs, refer('replacement')),
+              ]),
+              catches: [
+                CatchSpec(
+                  refer('Object'),
+                  'error',
+                  'stackTrace',
+                  Block.of([
+                    Code(
+                      '// Restore the pre-image: RAM must never hold a change the write\n'
+                      '// refused. Nothing can interleave here, so the pre-image is exact.',
+                    ),
+                    // The bare `else` has no non-nullable condition in
+                    // code_builder 4.13's Conditional, so the restore if/else is
+                    // an exact Code leaf (no interpolation). Proven
+                    // byte-identical by the equivalence test.
+                    Code(
+                      'if (current == null) {\n'
+                      '  _store.delete<T>(_descriptor, key);\n'
+                      '} else {\n'
+                      '  _store.upsert<T>(_descriptor, current);\n'
+                      '}',
+                    ),
+                    casErrReturn(failedMsg, 'store.cas.failed'),
+                  ]),
+                ),
+              ],
+            ),
+          ]);
+
+    if (!asPersistent) return inner;
+
+    final closure = toClosure(
+      Method(
+        (m) => m
+          ..modifier = MethodModifier.async
+          ..body = inner,
+      ),
+    );
+    return Block.of([
+      tryCatch(
+        body: Block.of([
+          refer('_serialized')
+              .call([refer('key'), closure])
+              .awaited
+              .returned
+              .statement,
+        ]),
+        catches: [failedCatch],
+      ),
+    ]);
+  }
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
