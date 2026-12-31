@@ -303,9 +303,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
       // The scheduled half of the retry loop: a waiting task whose next attempt
       // is due resumes now, under the same bounded pool as the sweep above.
+      '  final dueStartedAt = effectiveContext.clock.now;',
       '  final dueOutcomes = recovery is RecoverOnStartupPolicy',
       '      ? await taskRunner.resumeDue(effectiveContext, pool: pool)',
       '      : const <ZfaTaskResumeOutcome>[];',
+      '  final dueElapsedRaw = effectiveContext.clock.now',
+      '      .difference(dueStartedAt)',
+      '      .inMilliseconds;',
+      '  final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;',
       '  if (recoveryPool == null) {',
       '    await pool.close();',
       '  }',
@@ -350,7 +355,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      ZfaTaskRecoveryOutcome.fromTrusted(',
       '        taskId: outcome.taskId,',
       '        taskName: outcome.taskName,',
-      '        durationMillis: durationsMillis[outcome.taskId] ?? 0,',
+      '        durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,',
       '        failureWire: <String, Object?>{',
       "          'message': failure.message,",
       "          'code': failure.code,",
