@@ -131,22 +131,39 @@ abstract final class CodeBuilderFactory {
     final unit = spec is Library ? spec : Library((b) => b..body.add(spec));
     final remap = kernelReexportsZorphyAnnotation(coreVersion);
     final working = remap ? _stripDirectZorroImports(unit) : unit;
-    final allocator = remap || coreBarrelHide.isNotEmpty
+    final useCoreAllocator = remap || coreBarrelHide.isNotEmpty;
+    // The probe allocator is a FRESH instance that records every
+    // (effectiveUri, symbol) reference in allocation order and carries no
+    // aliasing, so the redundant-import drop sees exactly the URIs the emitter
+    // will use (issue #2055) while the record feeds the collision-aliases
+    // precomputation below (issue #2284).
+    final references = <(String uri, String symbol)>[];
+    final probeAllocator = useCoreAllocator
         ? _CoreBarrelAllocator(
             remapZorphy: remap,
             coreImportHide: coreBarrelHide,
-          )
-        : Allocator();
-    // The probe allocator must be a FRESH instance with the same allocation
-    // config as the emitter's, so the probe pass cannot leave stale imports
-    // on the real allocator before it runs (issue #2055).
-    final probeAllocator = (remap || coreBarrelHide.isNotEmpty)
-        ? _CoreBarrelAllocator(
-            remapZorphy: remap,
-            coreImportHide: coreBarrelHide,
+            onReference: (uri, symbol) => references.add((uri, symbol)),
           )
         : Allocator();
     final deduped = _dropRedundantImports(working, allocator: probeAllocator);
+    // Collision aliases are precomputed from the complete reference set before
+    // any reference is emitted: the emitter allocates streaming, so a prefix
+    // must be chosen before a URI's first reference or earlier unqualified
+    // references would dangle. Empty when no symbol collides, in which case
+    // the emission is byte-identical to the unprefixed behaviour.
+    final aliases = useCoreAllocator
+        ? _CoreBarrelAllocator._computeBarrelAliases(
+            references,
+            coreImportHide: coreBarrelHide,
+          )
+        : const <String, String>{};
+    final allocator = useCoreAllocator
+        ? _CoreBarrelAllocator(
+            remapZorphy: remap,
+            coreImportHide: coreBarrelHide,
+            aliases: aliases,
+          )
+        : Allocator();
     final emitter = DartEmitter(
       allocator: allocator,
       orderDirectives: true,
@@ -246,36 +263,100 @@ abstract final class CodeBuilderFactory {
 /// to the zuraffa_core umbrella barrel, which re-exports the zorro surface from
 /// dev.68 (zuraffa_core#564 / #2621). The imports the allocator emits then
 /// name the barrel, so the redundant direct annotation import is never
-/// allocated and never emitted. All other references allocate exactly as the
-/// default allocator does (unqualified symbol, bare `package:`/`dart:` URI, no
+/// allocated and never emitted.
+///
+/// It also prefixes symbols that collide across distinct URIs (issue #2284):
+/// [aliases] maps a URI to the alias its references are emitted under. The map
+/// is precomputed by [emit] before any reference is emitted — the emitter
+/// allocates streaming, so a prefix must be decided before a URI's first
+/// reference or earlier unqualified references would dangle. When the map is
+/// empty (no symbol collides) references allocate exactly as the default
+/// allocator does (unqualified symbol, bare `package:`/`dart:` URI, no
 /// prefixing).
 class _CoreBarrelAllocator implements Allocator {
   _CoreBarrelAllocator({
     this.remapZorphy = true,
     this._coreImportHide = const <String>[],
+    this.aliases = const <String, String>{},
+    this.onReference,
   });
 
   final bool remapZorphy;
   final List<String> _coreImportHide;
+
+  /// URI -> alias for URIs whose symbols collide across distinct URIs.
+  /// Empty means no prefixing.
+  final Map<String, String> aliases;
+
+  /// Records every (effectiveUri, symbol) as it is allocated, in order.
+  /// Used by [emit] to compute [aliases]; null for the emitting allocator.
+  final void Function(String uri, String symbol)? onReference;
+
   final _imports = <String>{};
 
   @override
   String allocate(Reference reference) {
     final symbol = reference.symbol;
     if (symbol == null) return '';
-    final url = reference.url;
-    if (remapZorphy && url == SpecUrls.zorphyAnnotation) {
-      _imports.add(SpecUrls.zuraffaCore);
+    final url = _effectiveUrl(reference.url);
+    if (url.isEmpty) {
+      // dart:core / url-less: never aliased/imported
       return symbol;
     }
-    if (url != null) _imports.add(url);
-    return symbol;
+    _imports.add(url);
+    onReference?.call(url, symbol);
+    final alias = aliases[url];
+    return alias != null ? '$alias.$symbol' : symbol;
+  }
+
+  String _effectiveUrl(String? url) {
+    if (url == null) return '';
+    if (remapZorphy && url == SpecUrls.zorphyAnnotation) {
+      return SpecUrls.zuraffaCore;
+    }
+    return url;
   }
 
   @override
-  Iterable<Directive> get imports => _imports.map(
-    (url) => url == SpecUrls.zuraffaCore && _coreImportHide.isNotEmpty
+  Iterable<Directive> get imports => _imports.map((url) {
+    final alias = aliases[url];
+    if (alias != null) return Directive.import(url, as: alias);
+    return url == SpecUrls.zuraffaCore && _coreImportHide.isNotEmpty
         ? Directive.import(url, hide: _coreImportHide)
-        : Directive.import(url),
-  );
+        : Directive.import(url);
+  });
+
+  /// Builds the deterministic URI->alias map: for every symbol referenced
+  /// from more than one URI, keep one URI unprefixed and alias the rest with
+  /// stable `_i<n>` aliases. When [coreImportHide] is non-empty and the core
+  /// barrel collides, the barrel stays unprefixed (an import cannot carry both
+  /// a prefix and `hide`) and the other URI is aliased. Alias numbers follow
+  /// reference order, so the same input yields byte-identical output.
+  static Map<String, String> _computeBarrelAliases(
+    List<(String uri, String symbol)> references, {
+    required List<String> coreImportHide,
+  }) {
+    final urisBySymbol = <String, List<String>>{};
+    for (final (uri, symbol) in references) {
+      if (uri.isEmpty) continue;
+      final uris = urisBySymbol.putIfAbsent(symbol, () => <String>[]);
+      if (!uris.contains(uri)) uris.add(uri);
+    }
+    final aliases = <String, String>{};
+    var key = 1;
+    for (final uris in urisBySymbol.values) {
+      if (uris.length < 2) continue;
+      final String kept;
+      if (coreImportHide.isNotEmpty && uris.contains(SpecUrls.zuraffaCore)) {
+        kept = SpecUrls.zuraffaCore;
+      } else {
+        kept = uris.first;
+      }
+      for (final uri in uris) {
+        if (uri == kept) continue;
+        aliases.putIfAbsent(uri, () => '_i${key++}');
+      }
+    }
+    return aliases;
+  }
 }

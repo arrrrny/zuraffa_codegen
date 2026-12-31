@@ -68,5 +68,16 @@ void main() {
         _source(MockScriptEmitter.driverLibrary()),
       );
     });
+
+    test('driverLibrary emits the synchronous runSync beside run', () {
+      final source = _source(MockScriptEmitter.driverLibrary());
+
+      // Sync scripted port methods need a policy-routing path that returns the
+      // value directly instead of a Future; without it they would bypass the
+      // driver (issue #2151).
+      expect(source, contains('runSync'));
+      expect(source, contains('T runSync<T>'));
+      expect(source, contains("code: 'port.unavailable'"));
+    });
   });
 }

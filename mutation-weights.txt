@@ -51,9 +51,7 @@ lib/src/core/builder/factories/durable_usecase_factory.dart 35
 lib/src/core/builder/factories/durable_usecase_helpers.dart 32
 lib/src/core/builder/factories/identity_expression_inspector.dart 23
 lib/src/core/builder/factories/repository_factory.dart 4
-lib/src/core/builder/factories/route_deep_link_buffer.dart 0
 lib/src/core/builder/factories/route_factory.dart 12
-lib/src/core/builder/factories/route_navigation_adapter.dart 0
 lib/src/core/builder/factories/service_factory.dart 1
 lib/src/core/builder/factories/store_binding_data_source_emitter.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 1

@@ -43,6 +43,7 @@ final class StrategyPlugin extends ZuraffaCodegenPlugin {
         generatedFile(
           path: 'lib/src/strategy/${entity.snakeName}_sync_strategy.dart',
           spec: _syncStrategy(entity),
+          coreVersion: context.lockedCoreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
