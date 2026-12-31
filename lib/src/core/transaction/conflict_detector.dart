@@ -45,7 +45,9 @@ abstract final class ConflictDetector {
           // Compare the plan's own record with the live content under SHA-256,
           // so a 31-bit collision cannot hide a concurrent edit.
           if (content_hash.contentDigest(previous) !=
-              content_hash.contentDigest(await fileSystem.read(operation.path))) {
+              content_hash.contentDigest(
+                await fileSystem.read(operation.path),
+              )) {
             return 'File modified since planning';
           }
           return null;

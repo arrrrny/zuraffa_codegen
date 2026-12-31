@@ -201,10 +201,7 @@ void main() {
     final fs = InMemoryFileSystem()..seed('a.dart', 'old');
     expect(
       await ConflictDetector.detectConflict(
-        FileOperation.create(
-          path: 'a.dart',
-          content: 'x',
-        ),
+        FileOperation.create(path: 'a.dart', content: 'x'),
         fs,
       ),
       'File already exists',

@@ -1,6 +1,6 @@
 part of 'persistence_adapter_emitters.dart';
 
-extension PersistenceAdapterCasEmitters on PersistenceFactory {
+extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
   /// The `compareAndSet` arm of [emitAdapter] — the kernel's atomic
   /// conditional write (`ZfaStoreAdapter.compareAndSet`, zuraffa_core#374).
   ///

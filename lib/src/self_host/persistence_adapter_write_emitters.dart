@@ -1,6 +1,6 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-extension PersistenceAdapterWriteEmitters on PersistenceFactory {
+extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
   /// The per-key mutation chain every mechanism-backed mutator of a key
   /// (`upsert`, `patch`, `compareAndSet`, `delete`) runs through.
   ///

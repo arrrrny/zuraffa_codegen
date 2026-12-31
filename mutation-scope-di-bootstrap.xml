@@ -78,6 +78,7 @@
     <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
+    <file>lib/src/self_host/persistence_config.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_methods.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_segments.dart</file>
@@ -89,6 +90,7 @@
     <file>lib/src/self_host/self_host_axes.dart</file>
     <file>lib/src/self_host/self_host_verifier.dart</file>
     <file>lib/src/self_host/sync_coordinator_emitters.dart</file>
+    <file>lib/src/self_host/sync_config.dart</file>
     <file>lib/src/self_host/sync_emit_support.dart</file>
     <file>lib/src/self_host/sync_graphql_emitters.dart</file>
     <file>lib/src/self_host/sync_http_json_emitters.dart</file>

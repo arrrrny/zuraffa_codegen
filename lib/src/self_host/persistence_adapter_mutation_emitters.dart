@@ -12,11 +12,10 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 part 'persistence_adapter_write_emitters.dart';
 
-extension PersistenceAdapterMutationEmitters on PersistenceFactory {
+extension PersistenceAdapterMutationEmitters on PersistenceFactoryTarget {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'upsert'

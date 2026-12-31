@@ -1,6 +1,6 @@
 part of 'persistence_adapter_stream_emitters.dart';
 
-extension PersistenceAdapterLoadEmitters on PersistenceFactory {
+extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
   /// The real hydration path (issue #192): the rows the mechanism's driver
   /// persisted, decoded through the strict boundary by [decodeAllMethod],
   /// then written into the in-memory mirror so [query] / [watch] read the same

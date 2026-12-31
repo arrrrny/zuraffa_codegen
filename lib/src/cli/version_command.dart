@@ -36,9 +36,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'cli_runner.dart';
 import 'exit_protocol.dart';
 import 'path_shadow.dart';
+import 'zfa_command.dart';
 import '../version.dart';
 
 /// Builds the `version` command.

@@ -13,7 +13,14 @@ void main() {
     });
 
     test('matches the pinned ConflictDetector.hashContent API', () {
-      for (final s in ['a', 'ab', 'abc', 'x' * 5000, 'hello world', 'Ünïcode ✓']) {
+      for (final s in [
+        'a',
+        'ab',
+        'abc',
+        'x' * 5000,
+        'hello world',
+        'Ünïcode ✓',
+      ]) {
         expect(hashContent(s), ConflictDetector.hashContent(s));
       }
     });

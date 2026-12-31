@@ -6,10 +6,10 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 
-extension SyncCoordinatorEmitters on SyncFactory {
+extension SyncCoordinatorEmitters on SyncFactoryTarget {
   /// The coordinator module: one policy over many outboxes.
   Library coordinatorLibrary() => Library(
     (b) => b

@@ -1,6 +1,6 @@
 part of 'persistence_file_wal_rows_emitters.dart';
 
-extension PersistenceFileWalRowsSegments on PersistenceFactory {
+extension PersistenceFileWalRowsSegments on PersistenceFactoryTarget {
   List<Method> fileWalRowsSegmentMethods() => [
     Method(
       (m) => m

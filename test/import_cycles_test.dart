@@ -35,6 +35,7 @@ void main() {
           }
         }
       }
+
       walk('lib');
       expect(files, isNotEmpty, reason: 'lib/ scan returned no files');
 
@@ -76,9 +77,9 @@ void main() {
         reason: cycles.isEmpty
             ? 'no cycles'
             : 'cross-library import cycles: '
-                '${cycles.fold<int>(0, (n, c) => n + c.length)} files in '
-                '${cycles.length} cycle(s):\n'
-                '${cycles.map((c) => c.join('\n  ')).join('\n---\n')}',
+                  '${cycles.fold<int>(0, (n, c) => n + c.length)} files in '
+                  '${cycles.length} cycle(s):\n'
+                  '${cycles.map((c) => c.join('\n  ')).join('\n---\n')}',
       );
     });
   });
