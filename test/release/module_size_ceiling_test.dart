@@ -41,7 +41,7 @@ const int moduleSizeCeiling = 500;
 /// is banked at its 502 lines (excess 2) for the build-phase-safe `_setSlice` /
 /// `onDone` logic the issue's in-scope floor requires; any further growth
 /// raises this constant, any decomposition lowers it.
-const int moduleSizeBacklogBudget = 2;
+const int moduleSizeBacklogBudget = 0;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

@@ -347,24 +347,7 @@ testWidgets('ZfaMarketScope exposes its market to the subtree', (tester) async {
 });
 ''',
   'ZfaComputeBuilder' => _computeBuilderSmokeTest,
-  'ZfaConnectivityBanner' =>
-    '''
-testWidgets('ZfaConnectivityBanner follows the link state', (tester) async {
-  final service = ZfaConnectivityService(
-    initial: ZfaConnectivityState.offline,
-  );
-  await tester.pumpWidget(
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: ZfaConnectivityBanner(service: service),
-    ),
-  );
-  expect(find.text('Offline'), findsOneWidget);
-  service.update(ZfaConnectivityState.wifi);
-  await tester.pump();
-  expect(find.text('Offline'), findsNothing);
-});
-''',
+  'ZfaConnectivityBanner' => _connectivityBannerSmokeTest(),
   'ZfaReactionListener' =>
     '''
 testWidgets('ZfaReactionListener does not call onRun after unmount', (

@@ -375,6 +375,12 @@
     <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_package_pubspec.dart</file>
     <file>lib/src/self_host/zuraffa_package_smoke_emitter.dart</file>
+    <file>lib/src/plugins/i18n/i18n_plugin_part.dart</file>
+    <file>lib/src/plugins/mock/port_fake_emitter_part.dart</file>
+    <file>lib/src/plugins/usecase/usecase_plugin_part.dart</file>
+    <file>lib/src/plugins/di/di_plugin_part.dart</file>
+    <file>lib/src/make/port_spec_resolver_part.dart</file>
+    <file>lib/src/graphql/codegen/graphql_operation_emitter_part.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from

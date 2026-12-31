@@ -1,1 +1,1 @@
-lib/src/self_host/flutter_bridge_data.dart	502
+# decomposed in #2556: flutter_bridge_data.dart now fits the ceiling (left the baseline)

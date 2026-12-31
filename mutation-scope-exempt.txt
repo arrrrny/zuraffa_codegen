@@ -1,21 +1,21 @@
-# mutation-scope-exempt.txt — hand-written sources that are NOT swept, by declaration.
 #
-# `zorphy` exempts its mutation-intractable proof layer the same way: reported,
-# never hidden. The difference between this file and a file nobody remembered to
-# list is the reason on every line.
 #
-# Format: <repo-relative path><TAB><reason>. Sorted. Enforced by
-# test/release/mutation_scope_inventory_test.dart: a hand-written
-# `lib/**/*.dart` source must appear here or in a mutation-scope manifest, every
-# entry must name a real file, and no generated `*.zorphy.dart` / `*.g.dart` /
-# `*.zfa.dart` output may appear at all.
 #
-# The counts below are measured, not estimated: `scripts/mutation_gate.sh
-# --measure-weights` over a manifest listing all 169 hand-written sources
+#
 # (census 0:00:27, 4,377 mutants — see the gate job's `mutation-weights`
+# --measure-weights` over a manifest listing all 169 hand-written sources
+# Format: <repo-relative path><TAB><reason>. Sorted. Enforced by
+# The counts below are measured, not estimated: `scripts/mutation_gate.sh
+# `*.zfa.dart` output may appear at all.
+# `lib/**/*.dart` source must appear here or in a mutation-scope manifest, every
+# `zorphy` exempts its mutation-intractable proof layer the same way: reported,
 # artifact). Removing a line means adding that file to the manifest that owns
+# entry must name a real file, and no generated `*.zorphy.dart` / `*.g.dart` /
 # its tree, and then killing every survivor it brings in.
-#
+# list is the reason on every line.
+# mutation-scope-exempt.txt — hand-written sources that are NOT swept, by declaration.
+# never hidden. The difference between this file and a file nobody remembered to
+# test/release/mutation_scope_inventory_test.dart: a hand-written
 lib/graphql.dart	public re-export barrel: re-exports only, no logic to mutate; test/graphql/graphql_barrel_test.dart proves the surface end to end (#2116)
 lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
@@ -48,6 +48,7 @@ lib/src/core/builder/factories/di_bootstrap_run_emitters.dart	widening backlog: 
 lib/src/core/builder/factories/di_bootstrap_runtime_emitters.dart	widening backlog: part of lib/src/core/builder/factories/di_bootstrap_factory.dart (111 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_class_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_container_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
+lib/src/core/builder/factories/durable_storage_engine_apply_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_engine_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
@@ -59,6 +60,8 @@ lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mu
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/generation_transaction.dart	widening backlog: 21 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/pre_commit_pipeline.dart	widening backlog: 27 measured mutants, unswept until they are killed (#184)
+lib/src/dda/plugins/durable/durable_type_import_resolver.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
+lib/src/dda/plugins/durable/durable_type_syntax_core.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
 lib/src/make/chain_file.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/check_sandbox.dart	widening backlog: 20 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_builder.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
@@ -84,6 +87,3 @@ lib/tdd_verify_audit.dart	widening backlog: part of lib/tdd_verify.dart (289 mea
 lib/tdd_verify_branch.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_test_graph.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_waiver.dart	widening backlog: part of lib/tdd_verify.dart, which is exempt as a whole, unswept until its survivors are killed (#184)
-lib/src/core/builder/factories/durable_storage_engine_apply_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
-lib/src/dda/plugins/durable/durable_type_import_resolver.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
-lib/src/dda/plugins/durable/durable_type_syntax_core.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
