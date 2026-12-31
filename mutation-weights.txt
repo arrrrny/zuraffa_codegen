@@ -28,6 +28,8 @@ lib/src/commands/migrate_command.dart 30
 lib/src/commands/test_command.dart 64
 lib/src/core/ast/append_executor.dart 0
 lib/src/core/ast/emission_helpers.dart 30
+lib/src/core/ast/emission_helpers_part1.dart 5
+lib/src/core/ast/emission_helpers_part2.dart 14
 lib/src/core/ast/file_parser.dart 1
 lib/src/core/ast/strategies/append_strategy.dart 0
 lib/src/core/ast/strategies/export_append_strategy.dart 0
