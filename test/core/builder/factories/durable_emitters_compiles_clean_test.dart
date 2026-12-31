@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -7,7 +6,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
-import '../../../support/zuraffa_core_gate.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Compiles-clean gate for the durable emitters (AGENTS.md rule 4, #79).
 ///
@@ -31,25 +30,15 @@ import '../../../support/zuraffa_core_gate.dart';
 /// same stand-in `zuraffa_core`'s own durable tests use. What is measured is
 /// the EMITTED code, never the codegen toolchain.
 void main() {
-  final coreRoot = _zuraffaCorePackageRoot();
-  if (coreRoot == null) {
-    markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the compiles-clean gate needs the resolved zuraffa_core dependency',
-    );
-    return;
-  }
+  final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+  if (coreRoot == null) return;
   // The annotation is a caret too, so a fresh resolve picks the newest one
   // even when it is newer than the kernel's descriptor API. Pin the version
   // this checkout resolved.
-  final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
-  if (zorphyAnnotationRoot == null) {
-    markTestSkipped(
-      'zorphy_annotation package root not resolvable from '
-      'package_config.json: the compiles-clean gate needs it',
-    );
-    return;
-  }
+  final zorphyAnnotationRoot = requireSiblingPackageOrFailInCi(
+    'zorphy_annotation',
+  );
+  if (zorphyAnnotationRoot == null) return;
 
   /// The hand-written types the emitted use case names: the input and output
   /// models on the generated wire surface, and the injected dependency.
@@ -628,26 +617,4 @@ Future<void> main(List<String> args) async {
       ),
     });
   });
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-Directory? _zuraffaCorePackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
-      final uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
-      return dir.existsSync() ? dir : null;
-    }
-  }
-  return null;
 }

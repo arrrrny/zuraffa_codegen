@@ -59,6 +59,23 @@ void main() {
       expect(merged.reasons, ['bad']);
     });
 
+    test('an empty-reason failure merged with a success stays a failure', () {
+      final merged = ValidationResult.failure(
+        const [],
+        'bad config',
+      ).merge(ValidationResult.success());
+      expect(merged.isValid, isFalse);
+      expect(merged.message, 'bad config');
+    });
+
+    test('a failure merged with an empty-reason success stays a failure', () {
+      final merged = ValidationResult.success().merge(
+        ValidationResult.failure(const [], 'bad config'),
+      );
+      expect(merged.isValid, isFalse);
+      expect(merged.message, 'bad config');
+    });
+
     test('PluginLifecycleStage carries the four lifecycle stops', () {
       expect(PluginLifecycleStage.values, [
         PluginLifecycleStage.validate,

@@ -792,7 +792,7 @@ void main() {
     });
   });
 
-  // The sweep grades this file operator by operator (`mutation-scope-catalog.xml`),
+  // The sweep grades this file operator by operator (`mutation-scope.xml`),
   // so each of these surfaces is pinned whole: a `contains` fragment leaves every
   // character outside it free for a mutant to change, and a diagnostic that
   // nobody reads back is the shape rule 14 calls a finding rather than an

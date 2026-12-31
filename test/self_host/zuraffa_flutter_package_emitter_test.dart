@@ -15,6 +15,22 @@ import 'package:zuraffa_codegen/src/version.dart';
 /// Flutter widget per bridge. The bridge symbols are disjoint from the core
 /// surface and the capability adapters (the zero-symbol-collision invariant,
 /// BUG-1173 / spec 014), and the whole emission is byte-deterministic.
+/// The symbols hidden by the barrel's `zuraffa_core` export, or empty when
+/// the export is bare. Whitespace-tolerant: `code_builder` emits the hide
+/// clause multi-line (one indented name per line).
+Set<String> _hiddenCoreSymbols(String barrel) {
+  final match = RegExp(
+    r"export 'package:zuraffa_core/zuraffa_core\.dart'\s+hide\s+([^;]+);",
+  ).firstMatch(barrel);
+  if (match == null) return <String>{};
+  return match
+      .group(1)!
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toSet();
+}
+
 void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -83,15 +99,30 @@ void main() {
       }
       expect(
         deps.keys,
-        contains('vm_service'),
+        isNot(contains('vm_service')),
         reason:
-            'the testing entrypoint\'s VM-service backend imports '
-            'package:vm_service (issue #1431), so the emitted pubspec declares '
-            'it as a real dependency',
+            'issue 2079: the vm_service backend moved to the dev-only '
+            'zuraffa_flutter_testing companion package, so the facade runtime '
+            'no longer declares it',
+      );
+      expect(
+        deps.keys.toSet(),
+        equals({'flutter', 'zuraffa_core', 'zorphy_annotation'}),
+        reason:
+            'issue 2079: zuraffa_flutter runtime dependencies are strictly '
+            'flutter, zuraffa_core and zorphy_annotation',
+      );
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+      expect(
+        devDependencies.keys,
+        contains('flutter_test'),
+        reason:
+            'issue 2079: the facade keeps flutter_test as a dev dependency for '
+            'its own bridge suites (it is not a runtime dependency)',
       );
     });
 
-    test('no emitted file calls the removed ZfaE2eTreeDiff.between factory (#1998)', () {
+    test('no emitted facade file calls the removed ZfaE2eTreeDiff.between factory (#1998)', () {
       final files = emitMap(manifest);
       for (final entry in files.entries) {
         expect(
@@ -102,20 +133,31 @@ void main() {
               'ZfaE2eTreeDiff.between factory; use '
               'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
         );
+        expect(
+          entry.value,
+          isNot(contains('ZfaE2eWireCodec.treeDiffBetween')),
+          reason:
+              'the #1998 codec usage lives in the dev-only companion package, '
+              'not the facade (issue 2079)',
+        );
       }
-      expect(
-        files.entries
-            .where((e) => e.value.contains('ZfaE2eWireCodec.treeDiffBetween'))
-            .map((e) => e.key),
-        isNotEmpty,
-        reason:
-            'no emitted file uses the facade codec '
-            'ZfaE2eWireCodec.treeDiffBetween (issue #1998)',
-      );
     });
 
     test('every pubspec dependency is imported by an emitted Dart file', () {
-      final files = emitMap(manifest);
+      // The full catalog: the minimal fixture emits no archetype, so it would
+      // not exercise the zorphy_annotation runtime dependency (issue #2079
+      // keeps it in the facade runtime set).
+      final full = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result', 'ZfaContext'],
+        capabilities: ManifestReader.kCapabilities
+            .map((n) => CapabilityDescriptor(name: n))
+            .toList(),
+        bridges: ManifestReader.kBridges
+            .map((n) => WidgetBridgeDescriptor(widgetClass: n))
+            .toList(),
+      );
+      final files = emitMap(full);
       final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
       final deps = (pubspec['dependencies'] as YamlMap).keys.cast<String>();
       final dartSources = files.entries
@@ -124,6 +166,14 @@ void main() {
           .join('\n');
 
       for (final dep in deps) {
+        if (dep == 'zorphy_annotation') {
+          // Issue 2079 keeps zorphy_annotation in the facade runtime set — the
+          // facade parent's archetype annotation (#1998), pinned by the strict
+          // runtime-set assertion above. The simplified test manifests do not
+          // emit the archetype spec that imports it, so the #417 used-dependency
+          // check is deliberately applied to the rest.
+          continue;
+        }
         expect(
           dartSources.contains('package:$dep/'),
           isTrue,
@@ -210,19 +260,19 @@ void main() {
         final devDependencies = doc['dev_dependencies'] as YamlMap;
 
         expect(
-          dependencies,
-          contains('flutter_test'),
+          dependencies.containsKey('flutter_test'),
+          isFalse,
           reason:
-              'issue 2001: the in-process flutter_test backend lives in '
-              'lib/src/testing/ and the barrel re-exports it, so flutter_test '
-              'is a production dependency — the dev.63/65 trade-off restored',
+              'issue 2079: flutter_test is not a facade runtime dependency; '
+              'it moved to the dev-only companion package and to the facade\'s '
+              'own dev_dependencies for its bridge suites',
         );
         expect(
           devDependencies.containsKey('flutter_test'),
-          isFalse,
+          isTrue,
           reason:
-              'flutter_test is not a dev dependency any more: the shipped '
-              'lib/ imports it (issue 2001)',
+              'issue 2079: the facade keeps flutter_test as a dev dependency '
+              'for its own bridge suites',
         );
         expect(
           devDependencies.keys,
@@ -270,40 +320,129 @@ void main() {
         });
       });
 
-      test('issue 2001: the widget backend ships in lib/ and the barrel re-exports it', () {
+      test('issue 2530: the facade re-adds the barrel re-exporting the '
+          'companion, while the drivers stay in the companion', () {
         final files = emitMap(manifest);
-        // Issue 2001 restores the dev.65 layout: the in-process flutter_test
-        // backend is emitted into lib/src/testing/ and the lib/ barrel
-        // re-exports it, so `ZfaWidgetE2eDriver` is publicly importable from
-        // package:zuraffa_flutter/zuraffa_flutter_testing.dart. The
-        // flutter_test import in lib/ is the accepted trade-off (the facade
-        // pays flutter_test as a production dependency for the public API).
-        expect(
-          files.keys,
-          contains('lib/src/testing/zfa_widget_e2e_driver.dart'),
-          reason:
-              'issue 2001: the flutter_test-based widget backend is emitted '
-              'into lib/src/testing/',
-        );
-        expect(
-          files.keys,
-          isNot(contains('test/src/testing/zfa_widget_e2e_driver.dart')),
-          reason: 'issue 2001: the widget backend no longer lives under test/',
-        );
-        final barrel = files['lib/zuraffa_flutter_testing.dart']!;
+        // The deprecation barrel returns at the OLD public path
+        // (package:zuraffa_flutter/zuraffa_flutter_testing.dart) but points at
+        // the dev-only companion package — the in-facade `lib/src/testing/`
+        // surface stayed behind in the companion (#2079/#2521).
+        final barrel = files['lib/zuraffa_flutter_testing.dart'];
         expect(
           barrel,
-          contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+          isNotNull,
           reason:
-              'issue 2001: the lib/ barrel re-exports the widget backend so '
-              'the public import yields ZfaWidgetE2eDriver',
+              'issue 2530: the facade re-adds the deprecation barrel '
+              'lib/zuraffa_flutter_testing.dart during the window',
         );
         expect(
-          files['lib/src/testing/zfa_widget_e2e_driver.dart'],
-          contains('package:flutter_test/'),
+          barrel,
+          contains(
+            "export 'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart';",
+          ),
           reason:
-              'issue 2001: the in-process backend is the flutter_test-based '
-              'driver, now shipped in lib/',
+              'issue 2530: the barrel re-exports the companion package, '
+              'not the in-facade testing surface',
+        );
+        expect(
+          barrel,
+          isNot(contains('src/testing/')),
+          reason:
+              'issue 2530: the barrel does not re-export the in-facade '
+              'lib/src/testing/ surface (that stayed in the companion)',
+        );
+        // The drivers themselves remain in the companion, not the facade.
+        expect(
+          files.keys,
+          isNot(contains('lib/src/testing/zfa_widget_e2e_driver.dart')),
+          reason:
+              'issue 2079/2530: the flutter_test backend stays in the '
+              'companion, not the facade lib/',
+        );
+        expect(
+          files.keys,
+          isNot(contains('lib/src/testing/zfa_vm_service_e2e_driver.dart')),
+          reason:
+              'issue 2079/2530: the vm_service backend stays in the '
+              'companion, not the facade lib/',
+        );
+        expect(
+          files.keys,
+          isNot(contains('test/testing/zfa_e2e_driver_test.dart')),
+          reason:
+              'issue 2079/2530: the generated suites stay with the '
+              'drivers in the companion',
+        );
+      });
+
+      test('issue 2530: the companion is a facade DEV dependency, never '
+          'runtime', () {
+        final files = emitMap(manifest);
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final deps = doc['dependencies'] as YamlMap;
+        final dev = doc['dev_dependencies'] as YamlMap;
+
+        expect(
+          deps.keys,
+          isNot(contains('zuraffa_flutter_testing')),
+          reason:
+              'issue 2530: the barrel must stay out of the facade runtime '
+              'dependencies (the companion is dev-only, per #2079)',
+        );
+        expect(
+          dev.keys,
+          contains('zuraffa_flutter_testing'),
+          reason:
+              'issue 2530: the facade dev-depends on the companion so the '
+              'barrel resolves in the facade build (the facade dev path)',
+        );
+        expect(
+          dev['zuraffa_flutter_testing'],
+          isA<YamlMap>(),
+          reason:
+              'issue 2530: the companion is referenced by path (the facade '
+              'dev path), not a published version',
+        );
+        expect(
+          (dev['zuraffa_flutter_testing'] as YamlMap)['path'],
+          '../zuraffa_flutter_testing',
+          reason:
+              'issue 2530: the path dev dependency points at the sibling '
+              'companion package',
+        );
+      });
+
+      test('issue 2530: the emitted CHANGELOG carries the migration note', () {
+        final files = emitMap(manifest);
+        final changelog = files['CHANGELOG.md'];
+        expect(
+          changelog,
+          isNotNull,
+          reason:
+              'issue 2530: the facade emits a CHANGELOG with the '
+              'migration note',
+        );
+        expect(
+          changelog,
+          contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+          reason: 'issue 2530: names the OLD import path',
+        );
+        expect(
+          changelog,
+          contains(
+            'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+          ),
+          reason: 'issue 2530: names the companion path',
+        );
+        expect(
+          changelog,
+          contains('dev_dependencies'),
+          reason: 'issue 2530: gives the exact consumer dev_dependencies edit',
+        );
+        expect(
+          changelog,
+          contains('later major'),
+          reason: 'issue 2530: states removal happens in a later major',
         );
       });
     });
@@ -337,14 +476,49 @@ void main() {
       });
     });
 
-    test('the barrel re-exports zuraffa_core and each bridge module', () {
-      final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
-      expect(
-        barrel,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart';"),
-      );
-      expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
-    });
+    test(
+      'the barrel re-exports zuraffa_core (hidden) and each bridge module',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        // Negative control: the umbrella is still exported — now with the
+        // compiler-only descriptors hidden — and the bridge module is still
+        // re-exported (issue #2189; the bare export leaked the descriptors).
+        expect(
+          barrel,
+          contains("export 'package:zuraffa_core/zuraffa_core.dart'"),
+        );
+        expect(
+          _hiddenCoreSymbols(barrel),
+          isNotEmpty,
+          reason: 'the umbrella export must hide the compiler-only specs',
+        );
+        expect(barrel, contains("export 'src/bridges/clean_view.dart';"));
+      },
+    );
+
+    test(
+      'issue 2189: the flutter barrel hides exactly the compiler-only specs',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa_flutter.dart']!;
+        expect(
+          _hiddenCoreSymbols(barrel),
+          {
+            'ZfaCapabilityDescriptor',
+            'ZfaDiBootstrapDescriptor',
+            'ZfaLinkDescriptor',
+            'ZfaWidgetBridgeDescriptor',
+          },
+          reason:
+              'exactly the compiler-only descriptors are hidden (no over-hide)',
+        );
+        // The bare (leaky) umbrella export is gone.
+        expect(
+          barrel,
+          isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+          reason: 'a bare umbrella export would leak the descriptors',
+        );
+      },
+    );
 
     test('bridge symbols never collide with the core surface or adapters', () {
       // The standard catalog is collision-free across both emitted packages.
@@ -514,6 +688,99 @@ final class _ZfaContextScope extends InheritedWidget {
           reason:
               'the dev-dependency floor tracks the same version.dart '
               'constant (issue #2059)',
+        );
+      });
+
+      test('a partial overlap emits the intersection itself (issue #2383)', () {
+        // The mutant builtin.op.eq_0 (issue #2383) flips `==` to `!=` in
+        // ZuraffaFlutterPackageEmitter._zorphyAnnotationConstraint's `selected`
+        // line. For a partial overlap (non-empty intersection that is neither
+        // the declared line nor the floor) the original emits the narrowed
+        // intersection; the mutant would emit the declared string instead. The
+        // below-floor test (#2059) cannot catch this: an empty intersection
+        // makes both sides emit the declared string, so it passes under the
+        // mutant too.
+        const partial = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=3.11.5 <3.11.9',
+        );
+        final doc = loadYaml(emitMap(partial)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=3.11.8 <3.11.9',
+          reason:
+              'a partial overlap between the declared constraint '
+              '(>=3.11.5 <3.11.9) and the floor (^3.11.8) emits the narrowed '
+              'intersection (>=3.11.8 <3.11.9), not the declared line — the '
+              'builtin.op.eq_0 mutant (issue #2383) would emit the declared '
+              'string',
+        );
+      });
+    });
+
+    group('issue #2382 — builtin.op.eq_0 survivor on the floor branch', () {
+      test('a declared annotation constraint above the floor still emits the '
+          'floor constant when intersection == floorConstraint, so the '
+          'mutant `!=` cannot fall through to intersection.toString()', () {
+        // The survivor flips `if (intersection == floorConstraint)` to `!=`.
+        // A declared constraint that is a strict superset of the floor makes
+        // the intersection equal the floor, so the correct code takes the
+        // floor branch and emits `packageZorphyAnnotationConstraint`; the
+        // mutant skips it and falls through to `intersection.toString()`.
+        // Distinct input from the clamped '^3.0.0' case above (this one is
+        // unbounded above), so the #2382 kill does not depend on it.
+        const aboveFloor = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=3.0.0',
+        );
+        final doc = loadYaml(emitMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          packageZorphyAnnotationConstraint,
+          reason:
+              'issue #2382: when the declared constraint intersects the '
+              'floor to exactly the floor, the emitted zorphy_annotation '
+              'must be packageZorphyAnnotationConstraint, not the mutant\'s '
+              'fall-through intersection.toString()',
+        );
+      });
+    });
+
+    group('an unsatisfiable zorphy_annotation pin is kept verbatim '
+        '(forklift #2384)', () {
+      test('a declared constraint disjoint from the floor is kept verbatim', () {
+        // Mutant `builtin.or_0` (forklift issue #2384) rewrote the selection
+        // to `intersection == declared && intersection.isEmpty`, which emits
+        // the empty intersection instead of the declared text. A disjoint pin
+        // is kept verbatim (issue #770): no emitted constraint satisfies both,
+        // and the facade must not contradict its own kernel.
+        const disjoint = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
+        );
+        final doc = loadYaml(emitMap(disjoint)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=4.0.0 <5.0.0',
+          reason:
+              'a declared constraint disjoint from the floor must be kept '
+              'verbatim, not replaced by the empty intersection '
+              '(forklift issue #2384)',
         );
       });
     });
