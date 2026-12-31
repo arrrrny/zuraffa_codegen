@@ -445,5 +445,48 @@ void main() {
       // the typed Err is still returned after the guarded teardown.
       expect(region, contains('return Err<'));
     });
+
+    test('the inner module.start catch disposes the task runner before '
+        'teardown (#2094)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // Anchor on the module loop's inner catch: a failing module.start()
+      // must dispose the teardown runner before tearing the started modules
+      // down, so the connectivity listener wired into ZfaTaskRunner is not
+      // leaked (issue #2094).
+      final moduleStart = source.indexOf(
+        'final started = await module.start(effectiveContext);',
+      );
+      expect(moduleStart, isNonNegative);
+      final innerCatch = source.indexOf(
+        '} on Object catch (error, stackTrace) {',
+        moduleStart,
+      );
+      expect(innerCatch, greaterThan(moduleStart));
+      // The emitted teardown call is multi-line at this nesting depth (the
+      // single line exceeds the formatter width), so match it with a
+      // whitespace-insensitive regex.
+      final innerRegion = source.substring(innerCatch, innerCatch + 600);
+      final dispose = innerRegion.indexOf('taskRunnerForTeardown?.dispose();');
+      expect(
+        dispose,
+        greaterThanOrEqualTo(0),
+        reason:
+            'inner module.start catch does not dispose taskRunnerForTeardown',
+      );
+      final teardown = RegExp(
+        r'_teardownModules\(\s*startedModules,\s*hydratedAdapters,\s*'
+        r'closeStorage,\s*\)',
+      ).firstMatch(innerRegion.substring(dispose));
+      expect(
+        teardown,
+        isNotNull,
+        reason:
+            'inner module.start catch does not tear down modules after '
+            'disposing the runner',
+      );
+    });
   });
 }
