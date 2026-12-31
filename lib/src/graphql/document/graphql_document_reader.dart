@@ -376,15 +376,6 @@ bool _isIdentStart(int code) =>
 /// True when [code] can continue an identifier: an ident start or a digit.
 bool _isIdentPart(int code) => _isIdentStart(code) || _isDigit(code);
 
-/// Splits [source] into tokens, dropping whitespace, commas and comments.
-///
-/// A number token is validated against the GraphQL number grammar (Spec
-/// §2.5) and a malformed literal (`-`, `1..2`, `1.`, `1e`, `01`, …) throws a
-/// [FormatException] instead of being accepted as a number.
-final _graphQLNumber = RegExp(
-  r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$',
-);
-
 /// Whether the `\"\"\"` starting at [delimiterIndex] is escaped: per GraphQL
 /// spec §2.9.4 only an ODD run of backslashes immediately before it escapes
 /// the delimiter; an even run is content and the delimiter terminates.

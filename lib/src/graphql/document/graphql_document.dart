@@ -219,3 +219,12 @@ abstract final class GraphqlDocumentParser {
     return reader.parse();
   }
 }
+
+/// Splits [source] into tokens, dropping whitespace, commas and comments.
+///
+/// A number token is validated against the GraphQL number grammar (Spec
+/// §2.5) and a malformed literal (`-`, `1..2`, `1.`, `1e`, `01`, …) throws a
+/// [FormatException] instead of being accepted as a number.
+final _graphQLNumber = RegExp(
+  r'^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$',
+);
