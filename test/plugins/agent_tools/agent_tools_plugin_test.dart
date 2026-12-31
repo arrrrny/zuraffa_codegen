@@ -196,11 +196,17 @@ void main() {
     );
     expect(
       pack.content,
-      contains('BrowserOpenIntent.fromWire(arguments).getOrThrow()'),
+      contains(
+        'BrowserOpenIntent.fromWire(arguments, mode: ZorphyWireMode.strict)'
+        '.getOrThrow()',
+      ),
     );
     expect(
       pack.content,
-      contains('BrowserSnapshotIntent.fromWire(arguments).getOrThrow()'),
+      contains(
+        'BrowserSnapshotIntent.fromWire(arguments, mode: ZorphyWireMode.strict)'
+        '.getOrThrow()',
+      ),
     );
   });
 
@@ -378,6 +384,83 @@ void main() {
     expect(
       () => AgentToolsPlugin(packs: const [broken]).plan(context()),
       throwsA(isA<ZfaMisuseError>()),
+    );
+  });
+
+  test('validate rejects a cross-pack tool intent collision', () async {
+    const packs = [
+      AgentToolPackSpec(
+        name: 'PackA',
+        agent: 'a',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'browser_open', description: 'x')],
+      ),
+      AgentToolPackSpec(
+        name: 'PackB',
+        agent: 'b',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'browserOpen', description: 'y')],
+      ),
+    ];
+    final result = await AgentToolsPlugin(packs: packs)
+        .validate(PluginContext(generation: context(), capabilities: const {}));
+    expect(result.isValid, isFalse);
+    expect(
+      result.reasons,
+      contains(
+        'intent BrowserOpenIntent collides with a tool in an earlier pack',
+      ),
+    );
+  });
+
+  test('validate rejects a duplicate pack name across packs', () async {
+    const packs = [
+      AgentToolPackSpec(
+        name: 'PackA',
+        agent: 'a',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'alpha', description: 'x')],
+      ),
+      AgentToolPackSpec(
+        name: 'PackA',
+        agent: 'b',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'beta', description: 'y')],
+      ),
+    ];
+    final result = await AgentToolsPlugin(packs: packs)
+        .validate(PluginContext(generation: context(), capabilities: const {}));
+    expect(result.isValid, isFalse);
+    expect(
+      result.reasons,
+      contains('pack "PackA" is declared more than once across packs'),
+    );
+  });
+
+  test('validate rejects a pack path collision across packs', () async {
+    const packs = [
+      AgentToolPackSpec(
+        name: 'FooBar',
+        agent: 'a',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'alpha', description: 'x')],
+      ),
+      AgentToolPackSpec(
+        name: 'foo_bar',
+        agent: 'b',
+        description: 'd',
+        tools: [AgentToolSpec(name: 'beta', description: 'y')],
+      ),
+    ];
+    final result = await AgentToolsPlugin(packs: packs)
+        .validate(PluginContext(generation: context(), capabilities: const {}));
+    expect(result.isValid, isFalse);
+    expect(
+      result.reasons,
+      contains(
+        'writes path "lib/src/domain/agent_tools/foo_bar_pack.dart" '
+        'more than once across packs',
+      ),
     );
   });
 }

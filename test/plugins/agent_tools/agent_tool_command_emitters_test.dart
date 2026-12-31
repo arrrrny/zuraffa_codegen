@@ -110,7 +110,49 @@ void main() {
     expect(pack.content, contains("static const String name = 'agent';"));
     expect(
       pack.content,
-      contains('BrowserOpenIntent.fromWire(arguments).getOrThrow()'),
+      contains(
+        'BrowserOpenIntent.fromWire(arguments, mode: ZorphyWireMode.strict)'
+        '.getOrThrow()',
+      ),
+    );
+  });
+
+  test('the pack escapes descriptions and decodes strictly', () async {
+    const tricky = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: r'Cost is $5 and C:\temp',
+      tools: [
+        AgentToolSpec(
+          name: 'open',
+          description: r'A $B and C:\path',
+          arguments: [PatternField(name: 'url', type: 'String')],
+        ),
+      ],
+    );
+    final operations = (await AgentToolsPlugin(
+      packs: const [tricky],
+    ).plan(GenerationContext.create(fileSystem: InMemoryFileSystem())))
+        .operations;
+    final pack = _file(
+      operations,
+      'lib/src/domain/agent_tools/pack.dart',
+    );
+    // `$` and `\` reach the emitted source escaped, so a description can
+    // never interpolate or terminate the emitted literal.
+    expect(pack.content, contains(r'Cost is \$5 and C:\\temp'));
+    expect(pack.content, contains(r'A \$B and C:\\path'));
+    // Strict wire decoding: hallucinated LLM keys are rejected, not dropped.
+    expect(
+      pack.content,
+      contains(
+        'OpenIntent.fromWire(arguments, mode: ZorphyWireMode.strict)'
+        '.getOrThrow()',
+      ),
+    );
+    expect(
+      pack.content,
+      contains('package:zorphy_annotation/zorphy_annotation.dart'),
     );
   });
 }
