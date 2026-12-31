@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 
 import '../support/untyped_catch.dart';
 
@@ -27,10 +28,20 @@ void main() {
     ),
   );
 
+  /// The full facade (single library) — the shipped artifact. After issue
+  /// #2108 the private `_replayDeepLinks` lives on the
+  /// `_ZfaRouterDelegateActions` extension, so the port-surface and replay
+  /// assertions read the facade that actually ships it (the split placement
+  /// itself is pinned by flutter_navigation_test.dart).
+  String emitFacade() =>
+      CodeBuilderFactory.emit(flutterNavigationSingleLibrary());
+
   group('navigationPortMethods', () {
     test('emits the kernel port surface', () {
       expect(navigationPortMethods().length, greaterThanOrEqualTo(5));
-      final source = emit();
+      // Facade emitter: after #2108 `_replayDeepLinks` lives on the actions
+      // extension, so the port surface is read from the shipped facade.
+      final source = emitFacade();
       for (final member in [
         'setNewRoutePath',
         '_replayDeepLinks',
@@ -84,6 +95,50 @@ void main() {
       expect(source, contains('String? profileId'));
     });
 
+    test('goNamedScoped guards non-default windowId/tabId/profileId', () {
+      final source = emit();
+      final guard = source.indexOf(
+        "if (windowId != 'main' || tabId != null || profileId != null) {",
+      );
+      expect(
+        guard,
+        isNonNegative,
+        reason: 'the single-window guard must be emitted before any navigation',
+      );
+      final denied = source.indexOf('AppFailure.policyDenied', guard);
+      expect(denied, greaterThan(guard));
+      expect(
+        source,
+        contains('windowId=\$windowId, tabId=\$tabId, profileId=\$profileId'),
+        reason: 'the denial must name the scope the caller passed',
+      );
+      final delegate = source.indexOf('return goNamed(', guard);
+      expect(delegate, greaterThan(denied));
+      expect(
+        source.substring(guard, delegate),
+        isNot(contains('_navigate')),
+        reason: 'the denied path must not navigate',
+      );
+      expect(source.substring(guard, delegate), isNot(contains('_stack')));
+    });
+
+    test(
+      'goNamedScoped keeps its single-window signature and default delegation',
+      () {
+        final source = emit();
+        expect(source, contains("String windowId = 'main'"));
+        expect(source, contains('String? tabId'));
+        expect(source, contains('String? profileId'));
+        expect(source, contains('required ZfaContext context'));
+        final delegate = source.indexOf('return goNamed(');
+        expect(delegate, isNonNegative);
+        final body = source.substring(delegate);
+        expect(body, contains('pathParameters: pathParameters,'));
+        expect(body, contains('queryParameters: queryParameters,'));
+        expect(body, contains('context: context,'));
+      },
+    );
+
     test('selecting a tab defers to the guarded switch', () {
       final source = emit();
       expect(
@@ -102,11 +157,23 @@ void main() {
       );
     });
 
+    test('setNewRoutePath redirects with a cancellation-free context', () {
+      final source = emit();
+      expect(source, contains('withoutCancellation'));
+      expect(
+        source,
+        isNot(contains('_redirect(configuration, context);')),
+        reason: 'the boot-time context must not be reused after it can abort (#2108)',
+      );
+    });
+
     test('re-checks disposal and generation after every awaited redirect', () {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration, context);'),
+        contains(
+          'final redirected = await _redirect(configuration, callContext);',
+        ),
       );
       expect(
         source,
@@ -229,7 +296,8 @@ void main() {
     });
 
     test('replays every parked link and parks a deep link until ready', () {
-      final source = emit();
+      // Facade emitter: `_replayDeepLinks` moved to the actions extension (#2108).
+      final source = emitFacade();
       expect(source, contains('while (!_disposed) {'));
       expect(source, contains('await setNewRoutePath(next);'));
       expect(

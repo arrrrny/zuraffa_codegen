@@ -14,6 +14,9 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
     final seenRequirements = <String>{};
     for (final method in spec.methods) {
       for (final requirement in method.requiredCapabilities) {
+        // The transport token is provided by every client of that transport,
+        // so reducing on it would assert the bare set lacks something it has.
+        if (requirement.startsWith('transport.')) continue;
         if (!seenNames.contains(requirement) &&
             !seenRequirements.contains(requirement)) {
           reducedTarget = method.name;
@@ -25,6 +28,8 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
       seenNames.add(method.name);
       seenRequirements.addAll(method.requiredCapabilities);
     }
+    final requirementText = reducedRequirement ?? '';
+    final targetText = reducedTarget ?? '';
     final reducedProvidedTest = reducedTarget == null
         ? ''
         : "  test('derives availability from the provided requirement tokens', () {\n"
@@ -33,12 +38,15 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
               '      provided: const <String>{},\n'
               '    );\n'
               "    expect(bare.contains('transport.\${client.transport.name}'), isTrue);\n"
-              "    expect(bare.provides('$reducedRequirement'), isFalse);\n"
+              '    expect(bare.provides('
+              '${SpecLibrary.dartStringLiteral(requirementText)}), isFalse);\n'
               '    expect(\n'
-              "      bare.availabilityOf('$reducedTarget'),\n"
+              '      bare.availabilityOf('
+              '${SpecLibrary.dartStringLiteral(targetText)}),\n'
               '      $availabilityName.unsupportedOnPlatform,\n'
               '    );\n'
-              "    expect(bare.contains('$reducedTarget'), isFalse);\n"
+              '    expect(bare.contains('
+              '${SpecLibrary.dartStringLiteral(targetText)}), isFalse);\n'
               '  });\n'
               '\n';
     final supportedOverrideTest = reducedTarget == null
@@ -49,14 +57,17 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
               '      version: $contractVersionName,\n'
               '      transport: client.transport,\n'
               '      availability: {\n'
-              "        '$reducedTarget': $availabilityName.supported,\n"
+              '        ${SpecLibrary.dartStringLiteral(targetText)}: '
+              '$availabilityName.supported,\n'
               '      },\n'
               '    );\n'
               '    expect(\n'
-              "      capped.availabilityOf('$reducedTarget'),\n"
+              '      capped.availabilityOf('
+              '${SpecLibrary.dartStringLiteral(targetText)}),\n'
               '      $availabilityName.unsupportedOnPlatform,\n'
               '    );\n'
-              "    expect(capped.contains('$reducedTarget'), isFalse);\n"
+              '    expect(capped.contains('
+              '${SpecLibrary.dartStringLiteral(targetText)}), isFalse);\n'
               '  });\n'
               '\n';
     final first = spec.methods.first;
@@ -76,17 +87,17 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
         : "  test('rejects a request missing a required argument', () async {\n"
               '    final response = await client.invoke(\n'
               '      $requestName(\n'
-              '        capability: ${literalString(withRequired.name)},\n'
+              '        capability: ${SpecLibrary.dartStringLiteral(withRequired.name)},\n'
               '      ),\n'
               '      ZfaContext.root(),\n'
               '    );\n'
               '    expect(response.error, isA<${prefix}InvalidArgumentsError>());\n'
               '  });\n'
               '\n';
-    final embeddedLiteral = literalString(
+    final embeddedLiteral = SpecLibrary.dartStringLiteral(
       'transport.${BrowserRpcTransportKind.embedded.name}',
     );
-    final bridgeLiteral = literalString(
+    final bridgeLiteral = SpecLibrary.dartStringLiteral(
       'transport.${BrowserRpcTransportKind.bridge.name}',
     );
     return Method(
@@ -249,7 +260,7 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
           "  test('dispatches a known capability', () async {\n"
           '    final response = await client.invoke(\n'
           '      $requestName(\n'
-          '        capability: ${literalString(first.name)},\n'
+          '        capability: ${SpecLibrary.dartStringLiteral(first.name)},\n'
           '        arguments: ${_source(_literalJson(arguments))},\n'
           '      ),\n'
           '      ZfaContext.root(),\n'
@@ -273,7 +284,7 @@ extension _BrowserRpcContractSuiteEmitters on _BrowserRpcEmitter {
           '    _policy.denyNext = true;\n'
           '    final response = await client.invoke(\n'
           '      $requestName(\n'
-          '        capability: ${literalString((withRequired ?? first).name)},\n'
+          '        capability: ${SpecLibrary.dartStringLiteral((withRequired ?? first).name)},\n'
           '        arguments: ${_source(_literalJson(requiredArguments))},\n'
           '      ),\n'
           '      ZfaContext.root(),\n'

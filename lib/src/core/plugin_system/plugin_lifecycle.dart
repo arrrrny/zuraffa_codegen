@@ -32,7 +32,11 @@ class ValidationResult {
   ValidationResult merge(ValidationResult other) {
     final merged = <String>[...reasons, ...other.reasons];
     final summary = message ?? other.message;
-    if (merged.isEmpty) return ValidationResult.success(summary);
+    // An empty reason list is not the same as a valid result: a failure with
+    // no reasons (a message-only verdict) must not merge into a success.
+    if (isValid && other.isValid && merged.isEmpty) {
+      return ValidationResult.success(summary);
+    }
     return ValidationResult.failure(merged, summary);
   }
 }

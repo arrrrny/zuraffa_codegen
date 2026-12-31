@@ -137,12 +137,19 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Finder',
         required: [_positional('contractId', 'String')],
         body: r'''
-    final exact = find.byKey(ValueKey<String>('zfa:$contractId'));
-    if (exact.evaluate().isNotEmpty) return exact;
-    final short = contractId.startsWith('zfa.')
-        ? contractId.substring('zfa.'.length)
-        : contractId;
-    return find.byKey(ValueKey<String>('zfa:$short'));''',
+    if (contractId.startsWith('zfa.')) {
+      final rest = contractId.substring('zfa.'.length);
+      final dotted = find.byKey(ValueKey<String>(contractId));
+      if (dotted.evaluate().isNotEmpty) return dotted;
+      final colon = find.byKey(ValueKey<String>('zfa:$rest'));
+      if (colon.evaluate().isNotEmpty) return colon;
+      return dotted;
+    }
+    final contract = find.byKey(ValueKey<String>('contract:$contractId'));
+    if (contract.evaluate().isNotEmpty) return contract;
+    final zfaForm = find.byKey(ValueKey<String>('zfa:$contractId'));
+    if (zfaForm.evaluate().isNotEmpty) return zfaForm;
+    return contract;''',
       ),
       _method(
         'tree',
@@ -172,23 +179,30 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
     return found;''',
       ),
       _method(
+        '_normalizeContractId',
+        returns: 'String?',
+        required: [_positional('raw', 'String')],
+        body: r'''
+    if (raw.startsWith('contract:')) return raw.substring('contract:'.length);
+    if (raw.startsWith('zfa:')) return 'zfa.${raw.substring('zfa:'.length)}';
+    if (raw.startsWith('zfa.')) return raw;
+    return null;''',
+      ),
+      _method(
         '_nodeFor',
         returns: 'ZfaE2eNode?',
         required: [_positional('element', 'Element')],
         body: r'''
     final key = element.widget.key;
     if (key is! ValueKey<String>) return null;
-    final raw = key.value;
-    if (!raw.startsWith('zfa:')) return null;
-    final rawId = raw.substring('zfa:'.length);
-    if (rawId.isEmpty) return null;
-    final contractId = rawId.startsWith('zfa.') ? rawId : 'zfa.$rawId';
+    final contractId = _normalizeContractId(key.value);
+    if (contractId == null) return null;
     final children = <ZfaE2eNode>[];
     element.visitChildren((child) {
       children.addAll(_collect(child));
     });
     final renderObject = element.renderObject;
-    final bounds = renderObject is RenderBox && renderObject.hasSize
+    final bounds = renderObject is RenderBox && renderObject.attached && renderObject.hasSize
         ? ZfaE2eRect(
             left: renderObject.localToGlobal(Offset.zero).dx,
             top: renderObject.localToGlobal(Offset.zero).dy,
@@ -210,11 +224,17 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'String?',
         required: [_positional('element', 'Element')],
         docs: [
-          '/// The joined text of every [Text] / [EditableText] under [element].',
+          '/// The joined text of every [Text] / [EditableText] under [element],',
+          '/// stopping at a nested contract key so nested subtrees are walked',
+          '/// once (issue 2111) instead of re-walked for every ancestor.',
         ],
         body: r'''
     final parts = <String>[];
-    void visit(Element node) {
+    bool hasContractKey(Element node) {
+      final key = node.widget.key;
+      return key is ValueKey<String> && _normalizeContractId(key.value) != null;
+    }
+    void visit(Element node, bool isRoot) {
       final widget = node.widget;
       if (widget is Text) {
         final data = widget.data ?? widget.textSpan?.toPlainText();
@@ -224,10 +244,11 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
           parts.add(widget.controller.text);
         }
       }
-      node.visitChildren(visit);
+      if (!isRoot && hasContractKey(node)) return;
+      node.visitChildren((child) => visit(child, false));
     }
 
-    visit(element);
+    visit(element, true);
     return parts.isEmpty ? null : parts.join(' ');''',
       ),
       _method(
@@ -344,6 +365,14 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
     final candidates = scoped.evaluate().isNotEmpty
         ? scoped
         : find.text(option);
+    final count = candidates.evaluate().length;
+    if (count == 0) {
+      throw ZfaE2eProtocolError(
+        'ui.select',
+        <String, Object?>{'target': contractId, 'option': option},
+        detail: 'no option "$option" found for "$contractId"',
+      );
+    }
     if (candidates.evaluate().length > 1) {
       throw StateError(
         'select("$contractId", "$option"): the option matches '
