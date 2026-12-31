@@ -20,7 +20,7 @@ Library _reactionListener() {
   ]);
 
   return _library(
-    [_flutterImport, _dartAsyncImport, _zuraffaImport],
+    [_flutterImport, _dartAsyncImport, _zuraffaImport, _cleanViewImport],
     [
       _class(
         widget,
@@ -94,6 +94,10 @@ if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.context, widget.context)) {
   return;
 }
+if (!identical(oldWidget.bus, widget.bus) ||
+    !identical(oldWidget.intents, widget.intents)) {
+  _lastIntent = null;
+}
 _effect?.dispose();
 _effect = ZfaEffect(this, _onIntent);
 '''),
@@ -111,13 +115,16 @@ super.dispose();
           _method(
             '_runIntent',
             returns: _type('Future', [refer('void')]),
-            required: [_param('intent', refer('Object?'))],
+            required: [
+              _param('intent', refer('Object?')),
+              _param('runContext', _zfa('ZfaContext')),
+            ],
             async: true,
             body: Code('''
 try {
   final result = await widget.bus.run(
     intent,
-    widget.context ?? ZfaContext.root(),
+    runContext,
     handler: widget.handler,
   );
   if (!mounted) {
@@ -148,7 +155,8 @@ _lastIntent = intent;
 if (intent == null) {
   return;
 }
-unawaited(_runIntent(intent));
+final runContext = widget.context ?? CleanView.of(context);
+unawaited(_runIntent(intent, runContext));
 '''),
           ),
           _method(

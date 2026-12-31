@@ -164,7 +164,7 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
   );
 
   /// Emits the `@ZorphyValue` theme spec as a standalone compilation unit.
-  String emitThemeSpec() => CodeBuilderFactory.emit(
+  String emitThemeSpec({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
@@ -174,10 +174,11 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         ..directives.add(Directive.part('zfa_theme_spec.zorphy.dart'))
         ..body.add(themeSpecClass()),
     ),
+    coreVersion: coreVersion,
   );
 
   /// Emits the `ThemeService` contract and its two providers.
-  String emitThemeService() => CodeBuilderFactory.emit(
+  String emitThemeService({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import('zfa_theme_spec.dart'))
@@ -187,18 +188,20 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
           overrideProvider(),
         ]),
     ),
+    coreVersion: coreVersion,
   );
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
       FileOperation.create(
         path: 'lib/src/theme/zfa_theme_spec.dart',
-        content: emitThemeSpec(),
+        content: emitThemeSpec(coreVersion: coreVersion),
       ),
       FileOperation.create(
         path: 'lib/src/theme/theme_service.dart',
-        content: emitThemeService(),
+        content: emitThemeService(coreVersion: coreVersion),
       ),
     ];
     return GenerationPlan(operations: operations);

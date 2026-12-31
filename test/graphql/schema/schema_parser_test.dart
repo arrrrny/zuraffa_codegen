@@ -324,4 +324,118 @@ void main() {
     });
     expect(() => SchemaParser.parse(json), throwsA(isA<SchemaParseError>()));
   });
+
+  test('forward references resolve to the same populated type object', () {
+    final schema = SchemaParser.parse(introspectionFixture());
+    final query = schema.getType('Query')! as GraphQLObjectType;
+    final productField = query.fields.firstWhere((f) => f.name == 'product');
+    final product = schema.getType('Product')! as GraphQLObjectType;
+
+    // The forward reference must point at the populated type itself, not the
+    // Pass 1 stub that Pass 2 later threw away from the map.
+    final forwardRef = productField.type;
+    expect(forwardRef, isA<GraphQLObjectType>());
+    expect(
+      (forwardRef as GraphQLObjectType).fields,
+      isNotEmpty,
+      reason:
+          'the forward-referenced type must be populated, not an empty '
+          'Pass 1 stub',
+    );
+    expect(forwardRef, same(product));
+    expect(product.fields.map((f) => f.name), ['id', 'tags']);
+    expect(productField.type.innerType, same(product));
+  });
+
+  test('self-recursive types populate their stubs in place', () {
+    final json = fixtureWith({
+      'kind': 'OBJECT',
+      'name': 'Category',
+      'fields': [
+        {
+          'name': 'name',
+          'type': {'kind': 'SCALAR', 'name': 'String', 'ofType': null},
+          'args': <dynamic>[],
+          'isDeprecated': false,
+          'deprecationReason': null,
+        },
+        {
+          'name': 'parent',
+          'type': {'kind': 'OBJECT', 'name': 'Category', 'ofType': null},
+          'args': <dynamic>[],
+          'isDeprecated': false,
+          'deprecationReason': null,
+        },
+        {
+          'name': 'children',
+          'type': {
+            'kind': 'LIST',
+            'name': null,
+            'ofType': {'kind': 'OBJECT', 'name': 'Category', 'ofType': null},
+          },
+          'args': <dynamic>[],
+          'isDeprecated': false,
+          'deprecationReason': null,
+        },
+      ],
+      'interfaces': <dynamic>[],
+    });
+    final schema = SchemaParser.parse(json);
+    final category = schema.getType('Category')! as GraphQLObjectType;
+
+    final parent = category.fields.firstWhere((f) => f.name == 'parent');
+    final children = category.fields.firstWhere((f) => f.name == 'children');
+
+    // The self-reference points at the populated type, not an empty stub.
+    expect(parent.type, isA<GraphQLObjectType>());
+    expect(
+      (parent.type as GraphQLObjectType).fields,
+      isNotEmpty,
+      reason:
+          'the self-recursive type must be populated, not an empty '
+          'Pass 1 stub',
+    );
+    expect(parent.type, same(category));
+    expect(children.type, isA<GraphQLListType>());
+    final childrenInner = (children.type as GraphQLListType).innerType;
+    expect(childrenInner, isA<GraphQLObjectType>());
+    expect(
+      (childrenInner as GraphQLObjectType).fields,
+      isNotEmpty,
+      reason:
+          'the list element must resolve to the populated type, not an '
+          'empty Pass 1 stub',
+    );
+    expect(childrenInner, same(category));
+  });
+
+  test('a schema with no cross-references parses with intact types (negative control)', () {
+    final json = fixtureWith({
+      'kind': 'OBJECT',
+      'name': 'Isolated',
+      'fields': [
+        {
+          'name': 'value',
+          'type': {'kind': 'SCALAR', 'name': 'Int', 'ofType': null},
+          'args': <dynamic>[],
+          'isDeprecated': false,
+          'deprecationReason': null,
+        },
+      ],
+      'interfaces': <dynamic>[],
+    });
+    final schema = SchemaParser.parse(json);
+    final isolated = schema.getType('Isolated')! as GraphQLObjectType;
+    expect(isolated.fields.single.name, 'value');
+    expect(isolated.fields.single.type.innerType.name, 'Int');
+    // The fixture's own types are unaffected by the added entry.
+    expect(
+      (schema.getType('Order')! as GraphQLObjectType).fields.single.name,
+      'total',
+    );
+    expect((schema.getType('Currency')! as GraphQLEnumType).values, [
+      'USD',
+      'EUR',
+    ]);
+  });
 }
