@@ -230,53 +230,30 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// [key]); [applyOverlay] merges an OTA patch into the catalog
 /// and publishes it on [overlayUpdates].
 final class MapI18nProvider implements I18nService {
-  MapI18nProvider(Map<String, String> messages)
-    : _messages = <String, String>{...messages};
+  MapI18nProvider(
+    Map<String, String> messages, {
+    String activeLocale = 'en',
+    String defaultLocale = 'en',
+  }) : _messages = <String, String>{...messages},
+       activeLocale = activeLocale,
+       defaultLocale = defaultLocale;
 
   final Map<String, String> _messages;
+
+  @override
+  final String activeLocale;
+
+  @override
+  final String defaultLocale;
 
   final StreamController<Map<String, String>> _overlayUpdates =
       StreamController<Map<String, String>>.broadcast();
 
-  @override
-  String get activeLocale {
-    return 'en';
-  }
-
-  String get defaultLocale {
-    return 'en';
-  }
-
   List<String> get fallbackChain {
-    final subtags = activeLocale.split('-');
-    final language = subtags.first;
-    String? script;
-    String? region;
-    for (final subtag in subtags.skip(1)) {
-      if (script == null && subtag.length == 4) {
-        script = subtag;
-      } else if (region == null && (subtag.length == 2 || subtag.length == 3)) {
-        region = subtag;
-      } else {
-        break;
-      }
-    }
-    final chain = <String>[];
-    void add(String tag) {
-      if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);
-    }
-
-    if (script != null && region != null) {
-      add('$language-$script-$region');
-      add('$language-$region');
-    } else if (script != null) {
-      add('$language-$script');
-    } else if (region != null) {
-      add('$language-$region');
-    }
-    add(language);
-    add(defaultLocale);
-    return chain;
+    return I18nService.fallbackChainFor(
+      activeLocale,
+      defaultLocale: defaultLocale,
+    );
   }
 
   @override
@@ -308,7 +285,9 @@ final class MapI18nProvider implements I18nService {
 
   Future<void> applyOverlay(Map<String, String> messages) async {
     _messages.addAll(messages);
-    _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+    if (!_overlayUpdates.isClosed) {
+      _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+    }
   }
 
   String _interpolate(String template, Map<String, Object?>? params) {
@@ -322,6 +301,11 @@ final class MapI18nProvider implements I18nService {
   String _pluralCategory(num count) {
     if (count == 1) return 'one';
     return 'other';
+  }
+
+  /// Closes the [overlayUpdates] broadcast stream.
+  Future<void> close() {
+    return _overlayUpdates.close();
   }
 }
 ''',
@@ -524,6 +508,10 @@ final class PersistedSessionProvider implements SessionService {
   ///
   /// Queued behind the mutations that preceded it, so a
   /// concurrent [clear] cannot be undone by a stale read.
+  /// The generation is captured here and checked by
+  /// [_hydrate] after every read: a [clear] that lands while
+  /// a read is in flight aborts the reload instead of
+  /// writing the stale value back into the snapshot.
   /// [KeyValueStore] cannot list keys, so a persisted key
   /// absent from the seed (and never written since) cannot be
   /// discovered here. `Ok(null)` is a tombstone, not a value:
@@ -537,12 +525,27 @@ final class PersistedSessionProvider implements SessionService {
     if (store == null) {
       return Future<void>.value();
     }
-    return _enqueue(() => _hydrate(store));
+    final generation = _generation;
+    return _enqueue(() => _hydrate(store, generation));
   }
 
-  Future<void> _hydrate(KeyValueStore store) async {
+  /// Reloads the seeded keys from [store], publishing each
+  /// value only while [generation] is still current.
+  ///
+  /// A [clear] or [dispose] that lands mid-loop bumps
+  /// [_generation] or sets [_disposed]; the next check
+  /// returns without writing, so a read suspended across
+  /// that mutation cannot resurrect a cleared or released
+  /// snapshot.
+  Future<void> _hydrate(KeyValueStore store, int generation) async {
     for (final key in _tokens.keys.toList()) {
+      if (_disposed || generation != _generation) {
+        return;
+      }
       final result = await store.read(key);
+      if (_disposed || generation != _generation) {
+        return;
+      }
       final failure = result.errorOrNull;
       if (failure != null) {
         _record(failure, StackTrace.current);
@@ -588,8 +591,12 @@ final class PersistedSessionProvider implements SessionService {
   /// successful one; the rejection is recorded for
   /// [takeFailure]. A write a [clear] superseded does not
   /// publish, so a cleared value cannot come back in memory.
-  /// The write releases its pending count either way, and the
-  /// key stays tracked while a later write for it is queued.
+  /// A successful write also retires [key] from
+  /// [_failedTombstones]: the store now holds the value, so
+  /// the retained tombstone is stale and the next [clear]
+  /// would only re-tombstone a live key. The write releases
+  /// its pending count either way, and the key stays tracked
+  /// while a later write for it is queued.
   Future<void> _persist(
     KeyValueStore store,
     String key,
@@ -601,8 +608,11 @@ final class PersistedSessionProvider implements SessionService {
       final failure = result.errorOrNull;
       if (failure != null) {
         _record(failure, StackTrace.current);
-      } else if (generation == _generation) {
-        _tokens[key] = value;
+      } else {
+        _failedTombstones.remove(key);
+        if (generation == _generation) {
+          _tokens[key] = value;
+        }
       }
     } finally {
       final remaining = (_pendingWrites[key] ?? 1) - 1;
@@ -828,6 +838,14 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   }
 
   Future<Result<void, AppFailure>> _write(String key, Object? value) async {
+    if (_disposed) {
+      return Result<void, AppFailure>.err(
+        AppFailure.storage(
+          message: 'FileKeyValueStoreProvider has been disposed',
+          code: 'key_value_store.disposed',
+        ),
+      );
+    }
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
       _writes[key] = (_writes[key] ?? 0) + 1;
@@ -865,12 +883,15 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   @override
   ZfaSignal<Object?> watch(String key) {
     if (_disposed) {
-      throw StateError('FileKeyValueStoreProvider has been disposed');
+      throw const ZfaMisuseError(
+        'FileKeyValueStoreProvider has been disposed',
+        fixHint: 'Stop watching after dispose or open a new provider',
+      );
     }
     final existing = _watchers.remove(key);
     final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);
     while (_watchers.length >= _maxWatchers) {
-      _watchers.remove(_watchers.keys.first);
+      _watchers.remove(_watchers.keys.first)?.dispose();
     }
     _watchers[key] = signal;
     if (_cache == null || existing != null) {
@@ -892,7 +913,7 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   ///
   /// Later reads, writes and hydrations never touch a disposed
   /// signal, and [watch] on a disposed provider throws a
-  /// [StateError].
+  /// [ZfaMisuseError].
   void dispose() {
     _disposed = true;
     for (final signal in _watchers.values) {
@@ -1896,15 +1917,22 @@ Future<void> main() async {
   var watchThrew = false;
   try {
     disposeStore.watch('late');
-  } on StateError {
+  } on ZfaMisuseError {
     watchThrew = true;
   }
   if (!watchThrew) {
-    throw StateError('watch on a disposed provider did not throw');
+    throw StateError(
+      'watch on a disposed provider did not throw a ZfaMisuseError',
+    );
   }
   final afterDispose = await disposeStore.write('late', 'written');
-  if (afterDispose.isErr) {
-    throw StateError('a write after dispose failed: $afterDispose');
+  final disposedFailure = afterDispose.errorOrNull;
+  if (disposedFailure == null ||
+      disposedFailure.code != 'key_value_store.disposed') {
+    throw StateError(
+      'a write after dispose must return key_value_store.disposed: '
+      '$afterDispose',
+    );
   }
 
   stdout.writeln('SCHEDULER_PROOF_OK');

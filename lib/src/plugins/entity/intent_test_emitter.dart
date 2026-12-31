@@ -20,6 +20,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/patterns/common_patterns.dart';
+import '../../core/builder/shared/spec_library.dart';
 
 /// One node of an emitted `@ZorphyIntent` hierarchy the paired test pins.
 class IntentTestTarget {
@@ -117,7 +118,9 @@ class IntentTestEmitter {
         if (!_dispatches(node, implemented))
           ..._leafTests(node, sealedRoot: sealedRoot),
     ];
-    return _ref('group').call([literalString(root), _closure(tests)]).statement;
+    return _ref('group')
+        .call([SpecLibrary.dartStringLiteral(root), _closure(tests)])
+        .statement;
   }
 
   /// The library of the test paired with the reaction-intent codec.
@@ -133,11 +136,30 @@ class IntentTestEmitter {
     required List<IntentTestTarget> nodes,
     bool flutter = false,
   }) {
+    final leaves = _leavesOf(nodes);
+    // With no concrete leaf in the request there is no round-trip row to emit.
+    // The family still gets one non-empty constructibility row, and the unused
+    // family import is dropped — emitting an empty group plus two unused
+    // imports left the generated test uncompilable-by-lint (zuraffa_codegen#2164).
+    final List<Code> rows = leaves.isEmpty
+        ? [
+            _test('the reaction codec for ${root.name} is constructible', [
+              _declare(
+                'codec',
+                refer('${root.name}ReactionIntentCodec').call([]),
+              ),
+              _expect(
+                refer('codec'),
+                refer('isA<${root.name}ReactionIntentCodec>').call([]),
+              ),
+            ]),
+          ]
+        : _codecTests(root, leaves);
     return Library(
       (b) => b
         ..directives.addAll([
           Directive.import(codecImport),
-          Directive.import(intentImport),
+          if (leaves.isNotEmpty) Directive.import(intentImport),
           Directive.import(
             flutter
                 ? 'package:flutter_test/flutter_test.dart'
@@ -153,8 +175,8 @@ class IntentTestEmitter {
                 (block) => block
                   ..statements.add(
                     _ref('group').call([
-                      literalString(root.name),
-                      _closure(_codecTests(root, _leavesOf(nodes))),
+                      SpecLibrary.dartStringLiteral(root.name),
+                      _closure(rows),
                     ]).statement,
                   ),
               ),
@@ -197,12 +219,12 @@ class IntentTestEmitter {
     return _test('the sealed root declares the wire contract', [
       _expect(
         descriptor.property('intentName'),
-        literalString(root.effectiveIntentName),
+        SpecLibrary.dartStringLiteral(root.effectiveIntentName),
       ),
       _expect(descriptor.property('replaySafe'), literalBool(root.replaySafe)),
       _expect(
         descriptor.property('discriminator'),
-        literalString(root.discriminator),
+        SpecLibrary.dartStringLiteral(root.discriminator),
       ),
     ]);
   }
@@ -241,7 +263,7 @@ class IntentTestEmitter {
         _expect(value, refer('isA<${leaf.name}>').call([])),
         _expect(
           value.property('intentName'),
-          literalString(leaf.effectiveIntentName),
+          SpecLibrary.dartStringLiteral(leaf.effectiveIntentName),
         ),
         _expect(value.property('replaySafe'), literalBool(leaf.replaySafe)),
         _expect(
@@ -262,7 +284,7 @@ class IntentTestEmitter {
       [
         _expect(
           descriptor.property('intentName'),
-          literalString(leaf.effectiveIntentName),
+          SpecLibrary.dartStringLiteral(leaf.effectiveIntentName),
         ),
         _expect(
           descriptor.property('replaySafe'),
@@ -270,7 +292,7 @@ class IntentTestEmitter {
         ),
         _expect(
           descriptor.property('discriminator'),
-          literalString(leaf.discriminator),
+          SpecLibrary.dartStringLiteral(leaf.discriminator),
         ),
       ],
     );
@@ -288,7 +310,7 @@ class IntentTestEmitter {
       [
         _declare('wire', _invoke(_mockSingle(leaf.name), 'toWire')),
         wire.property('remove').call([
-          literalString(leaf.discriminator),
+          SpecLibrary.dartStringLiteral(leaf.discriminator),
         ]).statement,
         _expect(
           _invoke(refer(leaf.root), 'fromWire', [wire]).property('isOk'),
@@ -337,7 +359,9 @@ class IntentTestEmitter {
           _expect(
             _closure([
               _invoke(refer('codec'), 'decode', [
-                literalString('not-${first.effectiveIntentName}'),
+                SpecLibrary.dartStringLiteral(
+                  'not-${first.effectiveIntentName}',
+                ),
                 refer('wire'),
               ]).statement,
             ]),
@@ -346,7 +370,7 @@ class IntentTestEmitter {
           _expect(
             _closure([
               _invoke(refer('codec'), 'decode', [
-                literalString('any'),
+                SpecLibrary.dartStringLiteral('any'),
                 literalMap(<String, Expression>{}),
               ]).statement,
             ]),
@@ -385,7 +409,9 @@ class IntentTestEmitter {
 
   /// `test('<name>', () { <statements> });`.
   Code _test(String name, List<Code> statements) =>
-      _ref('test').call([literalString(name), _closure(statements)]).statement;
+      _ref('test')
+          .call([SpecLibrary.dartStringLiteral(name), _closure(statements)])
+          .statement;
 
   /// `refer(<name>)`, kept as one seam so every emitted symbol is built the
   /// same way.

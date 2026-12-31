@@ -2158,11 +2158,11 @@ void main() {
         expect(registry, contains('final class AgentWorkspaceUiCodecRegistry'));
         expect(
           registry,
-          contains("'agent.workspace.workspace': 'zfa_column_node'"),
+          contains("r'agent.workspace.workspace': r'zfa_column_node'"),
         );
         expect(
           registry,
-          contains("'agent.workspace.workspace.prompt': 'zfa_text_node'"),
+          contains("r'agent.workspace.workspace.prompt': r'zfa_text_node'"),
         );
       },
     );
@@ -2291,7 +2291,7 @@ void main() {
             'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
             'visual': true,
             'largeTextScale': 2.5,
-            'frameBudget': 4.0,
+            'frameBudget': 4,
           },
         ),
       );
@@ -2561,5 +2561,10 @@ MakeStep _minimalStep(String id) => switch (id) {
       'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
     },
   ),
+  // A DDA step scans the whole source tree and refuses a target/spec, so its
+  // minimal step is untargeted; a targeted one would be refused by the wiring
+  // and break the catalog/dispatch agreement test for the newly catalogued
+  // dda.durable plugin (issue #2203).
+  'dda.durable' => const MakeStep(plugin: 'dda.durable'),
   _ => MakeStep(plugin: id, target: 'Product'),
 };

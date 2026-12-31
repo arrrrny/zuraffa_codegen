@@ -198,6 +198,10 @@ final class LegacyMigrationScanner {
   }
 
   /// Every `.dart` file under [directory], sorted, skipping ignored trees.
+  ///
+  /// Ignore is decided on the path RELATIVE to [directory] — only the segments
+  /// inside the scanned root — so a root that itself is `.` or sits under a
+  /// `.worktrees/`/`build/` ancestor does not mark every file ignored.
   Iterable<String> _dartFiles(Directory directory) {
     final paths =
         directory
@@ -205,21 +209,31 @@ final class LegacyMigrationScanner {
             .whereType<File>()
             .map((file) => file.path)
             .where((path) => path.endsWith('.dart'))
-            .where((path) => !_isIgnored(path))
+            .where(
+              (path) => !isIgnoredRelativePath(
+                p.relative(path, from: directory.path),
+              ),
+            )
             .toList()
           ..sort();
     return paths;
   }
+}
 
-  /// Whether [path] sits under a hidden directory or build output.
-  bool _isIgnored(String path) {
-    final segments = p.split(path);
-    for (var i = 0; i < segments.length - 1; i++) {
-      final segment = segments[i];
-      if (segment.startsWith('.') || segment == 'build') return true;
-    }
-    return false;
+/// Whether [relativePath] — a path relative to its scanned root — sits under a
+/// hidden directory or `build/` output.
+///
+/// Only the segments inside the scanned root are checked (`0 ..
+/// segments.length - 2`, the file name itself is never a directory), so a
+/// leading `.` or an ancestor such as `.worktrees/` in the absolute path does
+/// not mark every file under a root that itself starts with `.` as ignored.
+bool isIgnoredRelativePath(String relativePath) {
+  final segments = p.split(relativePath);
+  for (var i = 0; i < segments.length - 1; i++) {
+    final segment = segments[i];
+    if (segment.startsWith('.') || segment == 'build') return true;
   }
+  return false;
 }
 
 /// Records references to removed v7 symbols, once per symbol per line.

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/dynamic_ui/dynamic_ui_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/dynamic_ui/dynamic_ui_spec.dart';
@@ -57,11 +58,60 @@ void main() {
       expect(source, contains('static const String screenId ='));
       expect(
         source,
-        contains("'agent.workspace.workspace.prompt': 'zfa_text_node',"),
+        contains(r"r'agent.workspace.workspace.prompt': r'zfa_text_node',"),
       );
-      expect(source, contains('Set<String> get contractIds'));
+      // contractIds must be static: a caller writes
+      // `<Screen>UiCodecRegistry.contractIds` with no instance (zuraffa_codegen#2156).
+      expect(source, contains('static Set<String> get contractIds'));
       expect(source, contains('return codecs.keys.toSet();'));
     });
+
+    test(
+      'registryClass must be a valid Dart class identifier (ZfaMisuseError)',
+      () {
+        DynamicUiSpec specWith(String? registryClassName) => DynamicUiSpec(
+          screenId: 'agent.workspace',
+          title: 'T',
+          directory: 'lib/src/presentation/dynamic_ui',
+          root: {'nodeType': 'zfa_text_node'},
+          registryClassName: registryClassName,
+        );
+        expect(
+          () => specWith('123 Bad').registryClass,
+          throwsA(isA<ZfaMisuseError>()),
+        );
+        expect(
+          () => specWith('Custom-Ui').registryClass,
+          throwsA(isA<ZfaMisuseError>()),
+        );
+        // negative control: the derived default and a valid override are untouched
+        expect(specWith(null).registryClass, 'AgentWorkspaceUiCodecRegistry');
+        expect(specWith('CustomRegistry').registryClass, 'CustomRegistry');
+      },
+    );
+
+    test(
+      'ids containing \$ or \\ are emitted as raw literals (no interpolation)',
+      () {
+        const spec = DynamicUiSpec(
+          screenId: r'a$b',
+          title: 'T',
+          directory: 'lib/src/presentation/dynamic_ui',
+          root: {
+            'nodeType': 'zfa_column_node',
+            'key': r'c\d',
+            'children': [
+              {'nodeType': 'zfa_text_node', 'key': r'e$f', 'text': 'x'},
+            ],
+          },
+        );
+        final source = DynamicUiPlugin(spec: spec).emitCodecRegistry(spec);
+        expect(parseString(content: source).errors, isEmpty);
+        // raw:true — a plain quoted literal would interpolate $ or mis-escape \
+        expect(source, contains(r"r'a$b.c\d.e$f'"));
+        expect(source, contains(r"r'a$b'"));
+      },
+    );
 
     test('the emitted registry opens with the canonical GENERATED header '
         '(zuraffa_codegen#2068)', () {
