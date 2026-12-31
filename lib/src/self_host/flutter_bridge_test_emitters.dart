@@ -8,10 +8,14 @@ part of 'flutter_bridges.dart';
 ///
 /// Every bridge gets a compile-level contract test naming it through the
 /// package barrel, and the bridges with a Flutter-only constructor additionally
-/// get a mount test that exercises their real behavior. A bridge whose
-/// dependencies are durable-runtime objects (a store adapter, a bootstrap) is
-/// covered by the contract test only: constructing a fake of a kernel
-/// interface in generated code would be a second, drifting definition of it.
+/// get a mount test that exercises their real behavior. The #2115 stub-only
+/// bridges — including the durable-runtime ones (`ZfaStoreQueryBuilder` over a
+/// store adapter, `ZfaAppLifecycleBridge` over a bootstrap) — run those mount
+/// tests against minimal generated stubs (`_StubController`,
+/// `_StubStoreAdapter`, `_TestEntity`, `_MyIntent`) that implement only the
+/// kernel surface the bridge touches: a surface-limited stand-in, not a second
+/// full definition of the kernel, so the behavioral assertions run in generated
+/// code.
 Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
   final widget = bridge.widgetClass;
   final smoke = _bridgeSmokeTest(widget);
@@ -88,22 +92,27 @@ Class _stubController() => Class((c) {
     refer('ZorphyIntentBase'),
     refer('Object'),
   ]);
-  c.fields.add(Field((f) {
-    f.name = '_state';
-    f.type = _generic('ZfaSignal', [refer('Object')]);
-    f.modifier = FieldModifier.final$;
-    f.late = true;
-  }));
-  c.constructors.add(Constructor((k) {
-    k.body = Code('_state = ZfaSignal<Object>(this, 0);');
-  }));
+  c.fields.add(
+    Field((f) {
+      f.name = '_state';
+      f.type = _generic('ZfaSignal', [refer('Object')]);
+      f.modifier = FieldModifier.final$;
+      f.late = true;
+    }),
+  );
+  c.constructors.add(
+    Constructor((k) {
+      k.body = Code('_state = ZfaSignal<Object>(this, 0);');
+    }),
+  );
   c.methods.addAll([
-    _getter(
-      'state',
-      _generic('ZfaSignal', [refer('Object')]),
-      Code('return _state;'),
-      override: true,
-    ),
+    Method((m) {
+      m.name = 'state';
+      m.type = MethodType.getter;
+      m.returns = _generic('ZfaSignal', [refer('Object')]);
+      m.body = Code('return _state;');
+      m.annotations.add(refer('override'));
+    }),
     _method(
       'dispatch',
       returns: _generic('Future', [
@@ -131,27 +140,34 @@ Class _stubControllerRecording() => Class((c) {
     refer('ZorphyIntentBase'),
     refer('Object'),
   ]);
-  c.fields.add(Field((f) {
-    f.name = '_state';
-    f.type = _generic('ZfaSignal', [refer('Object')]);
-    f.modifier = FieldModifier.final$;
-    f.late = true;
-  }));
-  c.fields.add(Field((f) {
-    f.name = 'dispatched';
-    f.type = _generic('List', [refer('ZorphyIntentBase')]);
-    f.assignment = Code('<ZorphyIntentBase>[]');
-  }));
-  c.constructors.add(Constructor((k) {
-    k.body = Code('_state = ZfaSignal<Object>(this, 0);');
-  }));
+  c.fields.add(
+    Field((f) {
+      f.name = '_state';
+      f.type = _generic('ZfaSignal', [refer('Object')]);
+      f.modifier = FieldModifier.final$;
+      f.late = true;
+    }),
+  );
+  c.fields.add(
+    Field((f) {
+      f.name = 'dispatched';
+      f.type = _generic('List', [refer('ZorphyIntentBase')]);
+      f.assignment = Code('<ZorphyIntentBase>[]');
+    }),
+  );
+  c.constructors.add(
+    Constructor((k) {
+      k.body = Code('_state = ZfaSignal<Object>(this, 0);');
+    }),
+  );
   c.methods.addAll([
-    _getter(
-      'state',
-      _generic('ZfaSignal', [refer('Object')]),
-      Code('return _state;'),
-      override: true,
-    ),
+    Method((m) {
+      m.name = 'state';
+      m.type = MethodType.getter;
+      m.returns = _generic('ZfaSignal', [refer('Object')]);
+      m.body = Code('return _state;');
+      m.annotations.add(refer('override'));
+    }),
     _method(
       'dispatch',
       returns: _generic('Future', [
@@ -161,8 +177,10 @@ Class _stubControllerRecording() => Class((c) {
         _param('intent', refer('ZorphyIntentBase')),
         _param('context', refer('ZfaContext')),
       ],
-      body: Code('dispatched.add(intent);\n'
-          '    return const Ok<Object?, AppFailure>(null);'),
+      body: Code(
+        'dispatched.add(intent);\n'
+        '    return const Ok<Object?, AppFailure>(null);',
+      ),
       async: true,
       override: true,
     ),
@@ -175,9 +193,11 @@ Class _stubControllerRecording() => Class((c) {
 Class _myIntent() => Class((c) {
   c.name = '_MyIntent';
   c.implements.add(refer('ZorphyIntentBase'));
-  c.constructors.add(Constructor((k) {
-    k.constant = true;
-  }));
+  c.constructors.add(
+    Constructor((k) {
+      k.constant = true;
+    }),
+  );
 });
 
 /// The entity stand-in the store adapter is parameterized with; the query
@@ -185,12 +205,12 @@ Class _myIntent() => Class((c) {
 Class _storeTestEntity() => Class((c) {
   c.name = '_TestEntity';
   c.modifier = ClassModifier.final$;
-  c.implements.add(
-    _generic('ZorphyEntityBase', [_nullable(refer('Object'))]),
+  c.implements.add(_generic('ZorphyEntityBase', [_nullable(refer('Object'))]));
+  c.constructors.add(
+    Constructor((k) {
+      k.constant = true;
+    }),
   );
-  c.constructors.add(Constructor((k) {
-    k.constant = true;
-  }));
   c.methods.add(_missingMember());
 });
 
@@ -200,22 +220,31 @@ Class _stubStoreAdapter() => Class((c) {
   c.name = '_StubStoreAdapter';
   c.modifier = ClassModifier.final$;
   c.implements.add(_generic('ZfaStoreAdapter', [refer('_TestEntity')]));
-  c.fields.add(Field((f) {
-    f.name = '_controller';
-    f.type =
-        _generic('StreamController', [_generic('List', [refer('_TestEntity')])]);
-    f.modifier = FieldModifier.final$;
-  }));
-  c.constructors.add(Constructor((k) {
-    k.requiredParameters.add(Parameter((p) {
-      p.name = '_controller';
-      p.toThis = true;
-    }));
-  }));
+  c.fields.add(
+    Field((f) {
+      f.name = '_controller';
+      f.type = _generic('StreamController', [
+        _generic('List', [refer('_TestEntity')]),
+      ]);
+      f.modifier = FieldModifier.final$;
+    }),
+  );
+  c.constructors.add(
+    Constructor((k) {
+      k.requiredParameters.add(
+        Parameter((p) {
+          p.name = '_controller';
+          p.toThis = true;
+        }),
+      );
+    }),
+  );
   c.methods.addAll([
     _method(
       'watch',
-      returns: _generic('Stream', [_generic('List', [refer('_TestEntity')])]),
+      returns: _generic('Stream', [
+        _generic('List', [refer('_TestEntity')]),
+      ]),
       named: [
         _namedParam(
           'where',

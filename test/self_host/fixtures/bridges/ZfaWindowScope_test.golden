@@ -48,32 +48,50 @@ void main() {
     'ZfaWindowScope updates its dependents when the window id changes and '
     'stays stable on an identical scope',
     (tester) async {
-      ZfaContainer container() => ZfaContainer(
+      final container = ZfaContainer(
         registry: ZfaTypeRegistry(),
         store: null,
         outboxStorage: InMemoryOutboxStorage(),
         reactionBus: ZfaReactionBus(),
       );
+      var builds = 0;
+      final child = Builder(
+        builder: (context) {
+          builds++;
+          return Text(ZfaWindowScope.of(context).windowId);
+        },
+      );
       Widget build(String windowId) => Directionality(
         textDirection: TextDirection.ltr,
         child: ZfaWindowScope(
           windowId: windowId,
-          container: container(),
-          child: Builder(
-            builder: (context) => Text(ZfaWindowScope.of(context).windowId),
-          ),
+          container: container,
+          child: child,
         ),
       );
       await tester.pumpWidget(build('w1'));
       expect(find.text('w1'), findsOneWidget);
+      final buildsAfterFirst = builds;
 
       // A new window id notifies dependents and they render the new id.
       await tester.pumpWidget(build('w2'));
       expect(find.text('w2'), findsOneWidget);
+      expect(
+        builds,
+        greaterThan(buildsAfterFirst),
+        reason: 'a new window id must notify dependents',
+      );
 
-      // An identical scope keeps rendering the same window id.
+      // An identical scope (same container, same window id) must not rebuild
+      // its dependents: updateShouldNotify returns false.
+      final buildsAfterChange = builds;
       await tester.pumpWidget(build('w2'));
       expect(find.text('w2'), findsOneWidget);
+      expect(
+        builds,
+        buildsAfterChange,
+        reason: 'an identical window id must not notify dependents',
+      );
     },
   );
 }
