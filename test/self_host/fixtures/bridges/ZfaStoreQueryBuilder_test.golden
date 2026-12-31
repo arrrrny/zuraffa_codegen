@@ -55,7 +55,7 @@ final class _TestEntity implements ZorphyEntityBase<Object?> {
 }
 
 final class _StubStoreAdapter implements ZfaStoreAdapter<_TestEntity> {
-  _StubStoreAdapter(StreamController<List<_TestEntity>> this._controller);
+  _StubStoreAdapter(this._controller);
 
   final StreamController<List<_TestEntity>> _controller;
 

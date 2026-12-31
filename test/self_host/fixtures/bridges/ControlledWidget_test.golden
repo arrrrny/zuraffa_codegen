@@ -36,6 +36,7 @@ final class _StubController
 
   late final ZfaSignal<Object> _state;
 
+  @override
   ZfaSignal<Object> get state {
     return _state;
   }

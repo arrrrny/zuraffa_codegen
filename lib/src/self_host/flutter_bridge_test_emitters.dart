@@ -102,6 +102,7 @@ Class _stubController() => Class((c) {
       'state',
       _generic('ZfaSignal', [refer('Object')]),
       Code('return _state;'),
+      override: true,
     ),
     _method(
       'dispatch',
@@ -149,6 +150,7 @@ Class _stubControllerRecording() => Class((c) {
       'state',
       _generic('ZfaSignal', [refer('Object')]),
       Code('return _state;'),
+      override: true,
     ),
     _method(
       'dispatch',
@@ -208,8 +210,6 @@ Class _stubStoreAdapter() => Class((c) {
     k.requiredParameters.add(Parameter((p) {
       p.name = '_controller';
       p.toThis = true;
-      p.type =
-          _generic('StreamController', [_generic('List', [refer('_TestEntity')])]);
     }));
   }));
   c.methods.addAll([

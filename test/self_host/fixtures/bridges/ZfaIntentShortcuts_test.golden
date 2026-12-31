@@ -49,6 +49,7 @@ final class _StubController
 
   List<ZorphyIntentBase> dispatched = <ZorphyIntentBase>[];
 
+  @override
   ZfaSignal<Object> get state {
     return _state;
   }

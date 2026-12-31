@@ -642,7 +642,7 @@ testWidgets(
     await tester.pumpWidget(const SizedBox.shrink());
     expect(pauseCalls, 1, reason: 'unmount must not re-fire onPause');
 
-    await tester.runAsync(() => bootstrap!.dispose());
+    await tester.runAsync(() => bootstrap.dispose());
   },
 );
 ''',

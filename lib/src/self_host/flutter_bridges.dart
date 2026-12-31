@@ -319,12 +319,20 @@ Field _field(
   if (assignment != null) f.assignment = assignment;
 });
 
-/// A getter named [name] returning [returns], with [body].
-Method _getter(String name, Reference returns, Code body) => Method((m) {
+/// A getter named [name] returning [returns], with [body]. When [override] is
+/// set the getter is annotated `@override` (for reimplementations of a base
+/// member that the analyzer requires to be annotated).
+Method _getter(
+  String name,
+  Reference returns,
+  Code body, {
+  bool override = false,
+}) => Method((m) {
   m.name = name;
   m.type = MethodType.getter;
   m.returns = returns;
   m.body = body;
+  if (override) m.annotations.add(refer('override'));
 });
 
 /// A method named [name].
