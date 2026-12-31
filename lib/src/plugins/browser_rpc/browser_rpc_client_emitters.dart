@@ -16,7 +16,7 @@ extension _BrowserRpcClientEmitters on _BrowserRpcEmitter {
               ..name = contractVersionName
               ..modifier = FieldModifier.constant
               ..type = refer('String')
-              ..assignment = literalString(spec.version).code,
+              ..assignment = SpecLibrary.dartStringLiteral(spec.version).code,
           ),
           _transportEnum(),
           _mutabilityEnum(),
@@ -105,7 +105,7 @@ extension _BrowserRpcClientEmitters on _BrowserRpcEmitter {
                   ..name = 'platform'
                   ..named = true
                   ..toThis = true
-                  ..defaultTo = literalString('').code,
+                  ..defaultTo = SpecLibrary.dartStringLiteral('').code,
               ),
               Parameter(
                 (q) => q
@@ -142,6 +142,9 @@ extension _BrowserRpcClientEmitters on _BrowserRpcEmitter {
               ),
             )
             ..body = Code(
+              "final rawVersion = wire['version'];\n"
+              "final rawPlatform = wire['platform'];\n"
+              'final rawCapabilities = wire[\'capabilities\'];\n'
               "final rawAvailability = wire['availability'];\n"
               'final availability = <String, $availabilityName>{};\n'
               'if (rawAvailability is Map<String, Object?>) {\n'
@@ -151,11 +154,14 @@ extension _BrowserRpcClientEmitters on _BrowserRpcEmitter {
               '  }\n'
               '}\n'
               'return CapabilitySet(\n'
-              "  version: wire['version'] as String? ?? '',\n"
+              '  version: rawVersion is String ? rawVersion : \'\',\n'
               "  transport: _transportByName(wire['transport']),\n"
-              "  platform: wire['platform'] as String? ?? '',\n"
-              '  capabilities: {...(wire[\'capabilities\'] as List<Object?>? ?? '
-              'const <Object?>[]).whereType<String>()},\n'
+              "  platform: rawPlatform is String ? rawPlatform : '',\n"
+              '  capabilities: {\n'
+              '    ...(rawCapabilities is List\n'
+              '        ? rawCapabilities.whereType<String>()\n'
+              '        : <String>[]),\n'
+              '  },\n'
               '  availability: availability,\n'
               ');',
             ),

@@ -16,6 +16,7 @@
 # artifact). Removing a line means adding that file to the manifest that owns
 # its tree, and then killing every survivor it brings in.
 #
+lib/graphql.dart	public re-export barrel: re-exports only, no logic to mutate; test/graphql/graphql_barrel_test.dart proves the surface end to end (#2116)
 lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_suite_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_suite_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)

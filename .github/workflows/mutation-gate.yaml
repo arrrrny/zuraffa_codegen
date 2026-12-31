@@ -75,6 +75,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configuring Flutter environment
+        # The Layer 3 Flutter bridge compiles-clean gate (AGENTS.md rule 15)
+        # resolves `package:flutter` from the SDK. Installed BEFORE setup-dart so
+        # the pinned Dart SDK is the `dart` every repo command runs; without it
+        # the gate would silently skip on a machine with no Flutter SDK (#2197).
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: "3.50.1"
+
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
@@ -103,6 +112,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configuring Flutter environment
+        # The Layer 3 Flutter bridge compiles-clean gate (AGENTS.md rule 15)
+        # resolves `package:flutter` from the SDK. Installed BEFORE setup-dart so
+        # the pinned Dart SDK is the `dart` every repo command runs; without it
+        # the gate would silently skip on a machine with no Flutter SDK (#2197).
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: "3.50.1"
+
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
@@ -124,10 +142,10 @@ jobs:
             | sort > expected.txt
           # Same reading as `MutationWeights.parse`: the line is trimmed, THEN
           # a leading `#` makes it a comment, so an indented comment is a
-          # comment. (`sort -u` is deliberate: the gate ADDS a repeated path's
-          # masses, so the table is a set of paths, not a list.)
+          # comment. The table is a duplicate-free list (#2201), so the diff
+          # below sees a repeated row instead of collapsing it with `sort -u`.
           awk '$1 !~ /^#/ && NF {print $1}' mutation-weights.txt \
-            | sort -u > weighted.txt
+            | sort > weighted.txt
           if ! diff -u expected.txt weighted.txt; then
             echo "FAIL: mutation-weights.txt does not describe $SCOPE (diff above)." >&2
             echo "Re-measure it: bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out" >&2
@@ -178,6 +196,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+
+      - name: Configuring Flutter environment
+        # The Layer 3 Flutter bridge compiles-clean gate (AGENTS.md rule 15)
+        # resolves `package:flutter` from the SDK. Installed BEFORE setup-dart so
+        # the pinned Dart SDK is the `dart` every repo command runs; without it
+        # the gate would silently skip on a machine with no Flutter SDK (#2197).
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: "3.50.1"
 
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
@@ -274,6 +301,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+
+      - name: Configuring Flutter environment
+        # The Layer 3 Flutter bridge compiles-clean gate (AGENTS.md rule 15)
+        # resolves `package:flutter` from the SDK. Installed BEFORE setup-dart so
+        # the pinned Dart SDK is the `dart` every repo command runs; without it
+        # the gate would silently skip on a machine with no Flutter SDK (#2197).
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: "3.50.1"
 
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:

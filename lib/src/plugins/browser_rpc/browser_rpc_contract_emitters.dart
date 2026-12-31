@@ -42,9 +42,14 @@ extension _BrowserRpcContractEmitters on _BrowserRpcEmitter {
               ),
             )
             ..body = Code(
-              "return $requestName(capability: wire['capability'] as String? "
-              "?? '', arguments: wire['arguments'] as Map<String, Object?>? "
-              '?? const <String, Object?>{});',
+              "final rawCapability = wire['capability'];\n"
+              'final rawArguments = wire[\'arguments\'];\n'
+              'return $requestName(\n'
+              '  capability: rawCapability is String ? rawCapability : \'\',\n'
+              '  arguments: rawArguments is Map<String, Object?>\n'
+              '      ? rawArguments\n'
+              '      : const <String, Object?>{},\n'
+              ');',
             ),
         ),
       ])
@@ -237,9 +242,9 @@ extension _BrowserRpcContractEmitters on _BrowserRpcEmitter {
       ])
       ..lambda = true
       ..body = Code(
-        'invoke($requestName(capability: ${literalString(method.name)}, '
+        'this.invoke($requestName(capability: ${SpecLibrary.dartStringLiteral(method.name)}, '
         'arguments: <String, Object?>{'
-        '${[for (final argument in method.arguments) "${literalString(argument.name)}: ${argument.name}"].join(', ')}}), ctx)',
+        '${[for (final argument in method.arguments) "${SpecLibrary.dartStringLiteral(argument.name)}: ${argument.name}"].join(', ')}}), ctx)',
       ),
   );
 }

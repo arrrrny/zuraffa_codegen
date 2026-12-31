@@ -270,6 +270,38 @@ class Retrying {
       );
     });
 
+    test('a multi-positional retry policy is refused: named arguments only', () {
+      // The scanner keeps the first positional under the canonical `positional`
+      // key and the rest under positional1/2…; the durable policy must still
+      // refuse every positional form instead of rendering them as named
+      // arguments (issue #2288).
+      const source = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(1, 2),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('positional argument'),
+          ),
+        ),
+      );
+    });
+
     test('the golden is byte-deterministic', () {
       final first = emit(
         _refreshListings,
@@ -426,6 +458,64 @@ class NoUndo {
           ),
         ),
       );
+    });
+
+    test('rejects a compensate that is not a symbol (silent drop today)', () {
+      const source = '''
+@ZfaDurableTask(name: 'StrUndo', identity: [#id])
+class StrUndo {
+  @ZfaPhase(name: 'run', compensate: 'undoPublish')
+  Future<Result<RunOutput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoPublish(
+    RunOutput output,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+    });
+
+    test(
+      'rejects a children list with a non-symbol element (silent filter today)',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'BadFan', identity: [#id])
+class BadFan {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks, 'oops'])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    PublishSummary input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    PublishSummary input,
+  ) => throw UnimplementedError();
+}
+''';
+
+        expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+      },
+    );
+
+    test('rejects a negative concurrency instead of bypassing the guard', () {
+      const source = '''
+@ZfaDurableTask(name: 'NegConc', identity: [#id])
+class NegConc {
+  @ZfaPhase(name: 'run', concurrency: -1)
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
     });
 
     test('rejects duplicate phase names', () {
