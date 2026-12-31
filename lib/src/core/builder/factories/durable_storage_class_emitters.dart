@@ -90,7 +90,11 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
-    _mutableField('_lockReleased', 'bool', 'false'),
+    // JSONL backend only (zuraffa_codegen#2119): the SQLite facade has no
+    // `_requireOpen` reader for it (its close-guard is `_serialized`'s
+    // `_closed` refusal), so leaving the field there would be unused.
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
     _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
@@ -417,6 +421,10 @@ try {
 ''';
 
   /// The SQLite close, under the same ordering: database, handle, arbiter.
+  ///
+  /// Unlike the JSONL close it does not set `_lockReleased`: that field is
+  /// JSONL-only (zuraffa_codegen#2119) and the SQLite close-guard is
+  /// `_serialized`'s `_closed` refusal, not a `_requireOpen` call.
   String _sqliteCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
 // setting `_closed` first stops new work joining the tail, and the queue then
@@ -439,7 +447,6 @@ try {
     try {
       await _lockHandle.close();
     } finally {
-      _lockReleased = true;
       await _releaseOwner(_lockFile, _ownerSocket);
     }
   }

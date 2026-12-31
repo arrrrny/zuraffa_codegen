@@ -80,24 +80,31 @@ void main() {
       },
     );
 
-    test('the SQLite close-guard _requireOpen is emitted (reachable #825 guard, not an unreachable _apply guard)', () {
+    test('the SQLite facade carries no _requireOpen; its close-guard is _serialized refusing _closed (#2119)', () {
       final sqliteFiles = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
       final sqliteTaskRecords =
           sqliteFiles['sqlite_durable_storage/task_records.dart']!;
-      // d596ae04 restored the close-guard to SQLite: it is the reachable
-      // close-before-write guard (#825), not the unreachable _apply guard the
-      // #2010 split wrongly removed (that split was an over-reach). The #2010
-      // _apply op-split (SQLite _apply carries only replayable ops) is enforced
-      // by the dedicated lean-ops test above.
-      expect(sqliteTaskRecords, contains('_requireOpen'));
+      // #2119: the _lockReleased _requireOpen is unreachable on SQLite — the
+      // close-guard is _serialized's _closed refusal (the #825 guarantee), so
+      // the method, the _lockReleased field and the sqlite close setter are
+      // all JSONL-only. The #2010 _apply op-split (SQLite _apply carries only
+      // replayable ops) is enforced by the dedicated lean-ops test above.
+      expect(sqliteTaskRecords, isNot(contains('_requireOpen')));
+      // The _lockReleased field is JSONL-only too (#2119) — leaving it in the
+      // SQLite facade would be an unused field (--fatal-infos gate).
+      expect(sqliteTaskRecords, isNot(contains('_lockReleased')));
+      // The #825 close-guard survives as _serialized's _closed refusal.
+      expect(sqliteTaskRecords, contains('_serialized'));
+      expect(sqliteTaskRecords, contains('if (_closed)'));
 
       final jsonlFiles = const DurableStorageFactory()
           .emitJsonlDurableStorageFiles();
       final jsonlTaskRecords =
           jsonlFiles['jsonl_durable_storage/task_records.dart']!;
-      // JSONL keeps the guard as well.
+      // JSONL keeps the guard and the _lockReleased field.
       expect(jsonlTaskRecords, contains('_requireOpen'));
+      expect(jsonlTaskRecords, contains('_lockReleased'));
     });
   });
 }
