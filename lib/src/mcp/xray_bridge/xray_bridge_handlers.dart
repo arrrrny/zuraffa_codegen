@@ -38,21 +38,26 @@ final class XrayBridgeHandlers {
 
   /// The live widget tree the app's [kXrayTreeProbe] reports.
   ///
-  /// Throws a [ZfaMisuseError] when the answer carries no `root` object or a
-  /// node without a string id/name — never a silently-empty tree.
+  /// Throws a [ZfaMisuseError] when the answer carries no `tree` or `root`
+  /// object or a node without a string id/name — never a silently-empty tree.
   Future<XrayTreeNode> tree() async {
     final answer = await bridge.evaluate(kXrayTreeProbe, const {});
-    final root = answer['root'];
-    if (root is! Map<String, Object?>) {
+    // The generated zfaXrayTreeJson answers {"tree": <UiNode tree>} with
+    // zuraffa_ui node keys (contractId/nodeType/type); the legacy
+    // {"root": <id/name node>} shape is still accepted.
+    final raw = answer['tree'] ?? answer['root'];
+    if (raw == null) {
       throw ZfaMisuseError(
-        'the X-Ray tree answer carries no "root" object: ${_brief(answer)}',
+        'the X-Ray tree answer carries no "tree" or "root" object: '
+        '${_brief(answer)}',
         fixHint:
-            'answer $kXrayTreeProbe with {"root":{"id":…,"name":…,"children":…}}',
+            'answer $kXrayTreeProbe with '
+            '{"tree":{"contractId":…,"nodeType":…,"children":…}}',
       );
     }
     final Object? decoded;
     try {
-      decoded = xrayTreeNodeFromJson(root);
+      decoded = xrayTreeNodeFromJson(_normalizeTreeNode(raw));
     } on FormatException catch (error) {
       throw ZfaMisuseError(
         'the X-Ray tree answer is malformed: ${error.message}',
@@ -260,6 +265,49 @@ final class XrayBridgeHandlers {
       );
     }
   }
+}
+
+/// The tree envelope as a normalized root node map.
+///
+/// [raw] is the `tree` value: a node map, or a JSON string when a hook
+/// forwards zuraffa_ui's own treeJson() verbatim. Each node is normalized to
+/// the [XrayTreeNode] wire — `contractId`/`nodeType`/`type` (zuraffa_ui) or
+/// the legacy `id`/`name` — so both spellings describe the same tree and the
+/// zuraffa_ui keys win when a node carries both.
+Map<String, Object?> _normalizeTreeNode(Object? raw) {
+  final Object? decoded;
+  if (raw is String) {
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (error) {
+      throw FormatException('the tree string is not JSON: ${error.message}');
+    }
+  } else {
+    decoded = raw;
+  }
+  if (decoded is! Map<String, Object?>) {
+    throw FormatException('the tree answer is not a JSON object');
+  }
+  return _normalizeTreeNodeNode(decoded);
+}
+
+Map<String, Object?> _normalizeTreeNodeNode(Map<String, Object?> node) {
+  final id = node['contractId'] ?? node['id'];
+  final name = node['nodeType'] ?? node['type'] ?? node['name'];
+  final rawChildren = node['children'];
+  final children = <Map<String, Object?>>[];
+  if (rawChildren is List) {
+    for (final entry in rawChildren) {
+      if (entry is Map<String, Object?>) {
+        children.add(_normalizeTreeNodeNode(entry));
+      }
+    }
+  }
+  return <String, Object?>{
+    'id': id,
+    'name': name,
+    if (children.isNotEmpty) 'children': children,
+  };
 }
 
 /// [value] on one line, at most 200 characters — an answer that must not flood
