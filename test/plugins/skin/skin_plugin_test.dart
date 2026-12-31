@@ -265,6 +265,32 @@ void main() {
       expect(result.isValid, isFalse);
       expect(result.reasons.single, contains('pubspec.yaml'));
     });
+
+    test('escapes a dollar sign in an asset path (issue #2149)', () async {
+      // literalString(raw: false) left `$` unescaped in the emitted asset
+      // path, so an asset carrying it interpolated in the generated constant.
+      // (Real pubspecs don't put `$` in asset paths; this pins the escaping
+      // the shared helper now guarantees for any dynamic path.)
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: sample_app\n'
+              'flutter:\n'
+              '  assets:\n'
+              '    - assets/im'
+              r'$ag.png'
+              '\n',
+        )
+        ..seed(
+          'assets/im'
+              r'$ag.png',
+          'png',
+        );
+      final source = SkinPlugin().emitAppAssets(
+        await SkinPlugin().scan(fileSystem),
+      );
+      expect(source, contains(r"'assets/im\$ag.png'"));
+    });
   });
 }
 

@@ -71,8 +71,11 @@
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_batch_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_reconcile_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
@@ -94,6 +97,7 @@
     <file>lib/src/self_host/sync_http_json_emitters.dart</file>
     <file>lib/src/self_host/sync_http_json_support_emitters.dart</file>
     <file>lib/src/self_host/sync_in_memory_emitters.dart</file>
+    <file>lib/src/self_host/sync_pull_envelope.dart</file>
     <file>lib/src/self_host/sync_report_emitters.dart</file>
     <file>lib/src/self_host/sync_factory.dart</file>
     <file>lib/src/self_host/testing_factory.dart</file>

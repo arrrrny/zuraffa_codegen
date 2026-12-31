@@ -293,6 +293,212 @@ Future<void> main() async {
       marker: 'ADAPTER_DEDUPE_OK',
     );
   });
+
+  test('dispose() rejects register/registerStoreAdapter/'
+      'registerSyncOutbox with ZfaMisuseError (#2134)', () async {
+    await _runScenario(
+      coreRoot: coreRoot,
+      mainSource: r'''
+import 'dart:io';
+
+import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
+import 'package:zcg_issue1902_fixture/support.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
+
+Future<void> main() async {
+  final descriptor = const WidgetDescriptor();
+  final boot = await ZuraffaBootstrap.run(
+    descriptors: <ZorphyEntityDescriptor>[descriptor],
+    persistence: const ZfaPersistenceDescriptor.inMemory(),
+  );
+  if (boot.isErr) {
+    stderr.writeln('run failed: ${boot.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final b = boot.valueOrNull!;
+  final container = b.container;
+  // Sanity: the three registration APIs work before dispose.
+  container.register('pre-dispose');
+  container.registerStoreAdapter(FakeAdapter(descriptor));
+  await container.dispose(); // clean drain: _disposed becomes true
+
+  Object? registerError;
+  try {
+    container.register('after-dispose');
+  } catch (error) {
+    registerError = error;
+  }
+  if (registerError == null) {
+    stderr.writeln('register after dispose was NOT rejected (#2134)');
+    exitCode = 1;
+    return;
+  }
+  if (registerError is! ZfaMisuseError) {
+    stderr.writeln(
+      'register after dispose threw ${registerError.runtimeType}, '
+      'not ZfaMisuseError',
+    );
+    exitCode = 1;
+    return;
+  }
+
+  Object? adapterError;
+  try {
+    container.registerStoreAdapter(FakeAdapter(descriptor));
+  } catch (error) {
+    adapterError = error;
+  }
+  if (adapterError == null) {
+    stderr.writeln('registerStoreAdapter after dispose was NOT rejected (#2134)');
+    exitCode = 1;
+    return;
+  }
+  if (adapterError is! ZfaMisuseError) {
+    stderr.writeln(
+      'registerStoreAdapter after dispose threw ${adapterError.runtimeType}, '
+      'not ZfaMisuseError',
+    );
+    exitCode = 1;
+    return;
+  }
+
+  final codec = zfaDescriptorOutboxCodec<Widget, String>(
+    descriptor,
+    patchFromWire: (wire) => const BoundaryOk<ZorphyPatch<Widget>>(WidgetPatch()),
+  );
+  final outbox = ZfaSyncOutbox<Widget, String>(
+    storage: InMemoryOutboxStorage(),
+    codec: codec,
+  );
+  Object? outboxError;
+  try {
+    container.registerSyncOutbox(descriptor, outbox);
+  } catch (error) {
+    outboxError = error;
+  }
+  if (outboxError == null) {
+    stderr.writeln('registerSyncOutbox after dispose was NOT rejected (#2134)');
+    exitCode = 1;
+    return;
+  }
+  if (outboxError is! ZfaMisuseError) {
+    stderr.writeln(
+      'registerSyncOutbox after dispose threw ${outboxError.runtimeType}, '
+      'not ZfaMisuseError',
+    );
+    exitCode = 1;
+    return;
+  }
+
+  // Nothing leaked: the rejected registrations left every map untouched.
+  if (container.storeAdapter<Widget>(descriptor) != null) {
+    stderr.writeln('a rejected registerStoreAdapter leaked an adapter');
+    exitCode = 1;
+    return;
+  }
+  if (container.syncOutbox<Widget, String>(descriptor) != null) {
+    stderr.writeln('a rejected registerSyncOutbox leaked an outbox');
+    exitCode = 1;
+    return;
+  }
+  if (container.resolve<String>() != null) {
+    stderr.writeln('a rejected register leaked a binding');
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('DISPOSE_GUARD_OK');
+}
+''',
+      marker: 'DISPOSE_GUARD_OK',
+    );
+  });
+
+  test('a failed dispose() keeps the scope retryable: registration still '
+      'works and the retry completes (#2134)', () async {
+    await _runScenario(
+      coreRoot: coreRoot,
+      mainSource: r'''
+import 'dart:io';
+
+import 'package:zcg_issue1902_fixture/bootstrap.g.dart';
+import 'package:zcg_issue1902_fixture/support.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' hide ZuraffaBootstrap, ZfaContainer;
+
+Future<void> main() async {
+  final descriptor = const WidgetDescriptor();
+  final boot = await ZuraffaBootstrap.run(
+    descriptors: <ZorphyEntityDescriptor>[descriptor],
+    persistence: const ZfaPersistenceDescriptor.inMemory(),
+  );
+  if (boot.isErr) {
+    stderr.writeln('run failed: ${boot.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final b = boot.valueOrNull!;
+  final container = b.container;
+  final failing = FakeAdapter(descriptor)..failOnce = true;
+  final good = FakeAdapter(descriptor);
+  container.registerStoreAdapter(failing);
+  container.registerStoreAdapter(good);
+  // First drain: the one-shot adapter fails, the aggregate is rethrown, and
+  // the scope stays retryable (_disposed == false, _disposing == false).
+  Object? firstError;
+  try {
+    await container.dispose();
+  } catch (error) {
+    firstError = error;
+  }
+  if (firstError == null) {
+    stderr.writeln(
+      'the first dispose() did not throw despite the failing adapter '
+      '(precondition broken)',
+    );
+    exitCode = 1;
+    return;
+  }
+  // Guardrail: a failed dispose() must NOT reject registration — _disposed is
+  // still false while the drain is retryable.
+  container.registerStoreAdapter(FakeAdapter(descriptor)); // must succeed
+  // Retry dispose: completes cleanly and marks the scope disposed.
+  await container.dispose();
+  Object? afterError;
+  try {
+    container.registerStoreAdapter(FakeAdapter(descriptor));
+  } catch (error) {
+    afterError = error;
+  }
+  if (afterError == null) {
+    stderr.writeln(
+      'registerStoreAdapter after the successful retry dispose was NOT '
+      'rejected (#2134)',
+    );
+    exitCode = 1;
+    return;
+  }
+  if (afterError is! ZfaMisuseError) {
+    stderr.writeln(
+      'registerStoreAdapter after the retry dispose threw '
+      '${afterError.runtimeType}, not ZfaMisuseError',
+    );
+    exitCode = 1;
+    return;
+  }
+  if (failing.disposeCount != 2 || good.disposeCount != 1) {
+    stderr.writeln(
+      'dispose counts wrong: failing=${failing.disposeCount} '
+      'good=${good.disposeCount} (expected 2/1)',
+    );
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('DISPOSE_RETRY_OK');
+}
+''',
+      marker: 'DISPOSE_RETRY_OK',
+    );
+  });
 }
 
 /// The support library the emitted package carries: a minimal `@ZorphyEntity`
@@ -460,6 +666,9 @@ class FakeAdapter implements ZfaStoreAdapter<Widget> {
   final InMemoryZfaStore<Widget> _inner;
   final bool blockDispose;
   final bool throwOnDispose;
+  /// When set, the next [dispose] throws once (then behaves normally), so a
+  /// test can fail one drain and drive the retryable path (#2134).
+  bool failOnce = false;
   final Completer<void> disposeStarted = Completer<void>();
   final Completer<void> release = Completer<void>();
   int disposeCount = 0;
@@ -523,6 +732,10 @@ class FakeAdapter implements ZfaStoreAdapter<Widget> {
   Future<void> dispose() async {
     disposeCount++;
     if (!disposeStarted.isCompleted) disposeStarted.complete();
+    if (failOnce) {
+      failOnce = false;
+      throw StateError('fake dispose boom (one-shot)');
+    }
     if (blockDispose) await release.future;
     if (throwOnDispose) throw StateError('fake dispose boom');
     await _inner.dispose();
