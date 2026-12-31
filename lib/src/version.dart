@@ -101,3 +101,18 @@ const String emittedFlutterConstraint = '>=3.50.0';
 /// `zuraffa_core` versions this package resolves, so a stale value is red
 /// instead of silently emitted.
 const String layerLine = '8.0.0-dev.72';
+
+/// The `zuraffa_core` kernel floor this generator emits.
+///
+/// Mirrored from `pubspec.yaml`'s `dependencies.zuraffa_core` and pinned by
+/// `test/release/package_metadata_test.dart`. Emitted apps declare this floor —
+/// not [layerLine], the `zuraffa` facade line — because the facade can be held
+/// back while the kernel advances, and generated code (the X-Ray seed seam, the
+/// durable storage backends) needs the kernel that introduced the APIs it emits
+/// (issue #2216: admitting `dev.66`/`dev.67` made `zfa_xray.dart` fail to
+/// compile).
+const String packageZuraffaCoreConstraint = '^8.0.0-dev.72';
+
+/// The bare [packageZuraffaCoreConstraint] version, for emission sites that
+/// need the version without the caret.
+const String emittedCoreVersion = '8.0.0-dev.72';
