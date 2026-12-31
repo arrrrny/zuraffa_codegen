@@ -686,7 +686,11 @@ class EmissionPatterns {
       body: Block.of([
         refer('decoded')
             .assign(
-              refer('jsonDecode').call([refer('response').property('body')]),
+              refer('jsonDecode').call([
+                refer('utf8').property('decode').call([
+                  refer('response').property('bodyBytes'),
+                ]),
+              ]),
             )
             .statement,
       ]),
