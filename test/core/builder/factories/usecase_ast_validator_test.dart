@@ -80,6 +80,58 @@ void main() {
       expect(findings, hasLength(1));
       expect(findings.single.message, contains('does not reference'));
     });
+
+    test('a closure with its own parameter names is accepted', () {
+      // The identity source is itself a closure `(order) => ...`: its
+      // parameters are the identity inputs, not the wrapper's `input`
+      // (issue #2212).
+      final findings = validator.validate(
+        durable(
+          identityFields: const [],
+          identityExpression: "(order) => {'id': order.id}",
+        ),
+      );
+      expect(findings, isEmpty);
+    });
+
+    test('an empty map inside a nested lambda is not the identity return', () {
+      // The nested lambda's empty map is not the outer map's value: the outer
+      // map is non-empty and input-derived, so ZFA009 must not flag it
+      // (issue #2212).
+      final findings = validator.validate(
+        durable(
+          identityFields: const [],
+          identityExpression:
+              "{'id': input.orderId, 'x': (() => <String, int>{})()}",
+        ),
+      );
+      expect(findings, isEmpty);
+    });
+
+    test('a named-argument label does not count as referencing input', () {
+      // `helper(input: 1)` names a callee parameter, it does not read the
+      // identity input, so ZFA009 must refuse it (issue #2212).
+      final findings = validator.validate(
+        durable(
+          identityFields: const [],
+          identityExpression: 'helper(input: 1)',
+        ),
+      );
+      expect(findings, hasLength(1));
+      expect(findings.single.message, contains('does not reference'));
+    });
+
+    test('a real reference beside a named-argument label still counts', () {
+      // Negative control: the label is excluded, but the genuine
+      // `input.id` receiver still counts as a reference.
+      final findings = validator.validate(
+        durable(
+          identityFields: const [],
+          identityExpression: "{'id': helper(input: input.id)}",
+        ),
+      );
+      expect(findings, isEmpty);
+    });
   });
 
   group('validateStructural', () {
