@@ -1,7 +1,9 @@
 /// The adapter mutation emitters: the serialized write chain — `upsert`,
 /// `patch`, the rows write with its store-key preflight, the per-key and bulk
 /// chains those ride, and the `delete` / `batch` / `flush` arms (split out of
-/// `PersistenceFactory`).
+/// `PersistenceFactory` into the `persistence_adapter_write_chain_emitters.dart`,
+/// `persistence_adapter_write_crud_emitters.dart` and
+/// `persistence_adapter_write_reconcile_emitters.dart` parts).
 ///
 /// The adapter class and its read surface stay in
 /// `persistence_adapter_emitters.dart`. Every durable write here is ordered
@@ -14,7 +16,9 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
-part 'persistence_adapter_write_emitters.dart';
+part 'persistence_adapter_write_chain_emitters.dart';
+part 'persistence_adapter_write_crud_emitters.dart';
+part 'persistence_adapter_write_reconcile_emitters.dart';
 
 extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(

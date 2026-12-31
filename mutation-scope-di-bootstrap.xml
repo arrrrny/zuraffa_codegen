@@ -73,7 +73,9 @@
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_write_chain_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_write_crud_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_write_reconcile_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>
