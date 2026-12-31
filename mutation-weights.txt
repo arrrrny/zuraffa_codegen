@@ -210,6 +210,7 @@ lib/src/proof/contract_skew_audit.dart 94
 lib/src/proof/contract_skew_audit_models.dart 21
 lib/src/proof/federated_plugin_audit.dart 77
 lib/src/proof/federated_plugin_audit_workspace.dart 99
+lib/src/proof/mutation_gate_wiring.dart 14
 lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 56
 lib/src/proof/proof_diagnostic.dart 6
@@ -1878,6 +1879,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 266 7
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 270 1
 # mutant-line lib/src/proof/federated_plugin_audit_workspace.dart 279 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 23 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 25 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 30 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 49 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 53 3
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 54 4
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 67 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 83 1
+# mutant-line lib/src/proof/mutation_gate_wiring.dart 86 1
 # mutant-line lib/src/proof/proof_chain_models.dart 66 1
 # mutant-line lib/src/proof/proof_chain_visitors.dart 30 2
 # mutant-line lib/src/proof/proof_chain_visitors.dart 32 1
@@ -3611,6 +3621,15 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 266 266
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 270 270
 # mutant-span lib/src/proof/federated_plugin_audit_workspace.dart 279 279
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 23 23
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 25 26
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 30 32
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 49 49
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 53 53
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 54 55
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 67 67
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 83 83
+# mutant-span lib/src/proof/mutation_gate_wiring.dart 86 86
 # mutant-span lib/src/proof/proof_chain_models.dart 66 66
 # mutant-span lib/src/proof/proof_chain_visitors.dart 30 31
 # mutant-span lib/src/proof/proof_chain_visitors.dart 32 33
