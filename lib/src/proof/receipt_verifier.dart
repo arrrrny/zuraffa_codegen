@@ -21,6 +21,14 @@ import '../version.dart';
 
 part 'receipt_verifier.zorphy.dart';
 
+/// A repo-relative path with every separator folded to POSIX `/`.
+///
+/// Windows emits `\` from `p.relative`; every POSIX comparison, allowlist key
+/// and receipt key in the proof chain folds here once instead of at each call
+/// site (zuraffa_codegen#2293). Pure string folding — no filesystem access — so
+/// it is safe to apply to a path before it is compared or looked up.
+String normalizeRepoPath(String path) => path.replaceAll(r'\', '/');
+
 /// One receipt's verification verdict.
 ///
 /// A Zorphy value archetype (AGENTS.md rule 7): the generated `ReceiptCheck`
@@ -112,9 +120,13 @@ final class ReceiptVerifier {
         reason: 'receipt names no artifact',
       );
     }
+    // Fold the artifact to POSIX before resolving or pairing it: a receipt
+    // written with Windows separators must resolve and pair like a POSIX one
+    // (zuraffa_codegen#2293).
+    final normalized = ReceiptWriter.normalizeArtifact(artifact);
     if (expected is! String || expected.isEmpty) {
       return ReceiptCheck.fromTrusted(
-        artifact: artifact,
+        artifact: normalized,
         ok: false,
         reason: 'receipt has no sha256 digest',
       );
@@ -124,11 +136,11 @@ final class ReceiptVerifier {
     // read arbitrary files outside the tree the receipts belong to.
     final rootDir = p.canonicalize(root);
     final targetPath = p.canonicalize(
-      p.isAbsolute(artifact) ? artifact : p.join(rootDir, artifact),
+      p.isAbsolute(normalized) ? normalized : p.join(rootDir, normalized),
     );
     if (!p.isWithin(rootDir, targetPath)) {
       return ReceiptCheck.fromTrusted(
-        artifact: artifact,
+        artifact: normalized,
         ok: false,
         reason: 'artifact escapes project root',
       );
@@ -136,7 +148,7 @@ final class ReceiptVerifier {
     final target = File(targetPath);
     if (!target.existsSync()) {
       return ReceiptCheck.fromTrusted(
-        artifact: artifact,
+        artifact: normalized,
         ok: false,
         reason: 'artifact not found',
       );
@@ -144,12 +156,12 @@ final class ReceiptVerifier {
     final actual = sha256.convert(target.readAsBytesSync()).toString();
     if (actual != expected) {
       return ReceiptCheck.fromTrusted(
-        artifact: artifact,
+        artifact: normalized,
         ok: false,
         reason: 'digest drift (expected $expected, found $actual)',
       );
     }
-    return ReceiptCheck.fromTrusted(artifact: artifact, ok: true, reason: '');
+    return ReceiptCheck.fromTrusted(artifact: normalized, ok: true, reason: '');
   }
 }
 
@@ -175,7 +187,7 @@ final class ReceiptWriter {
   /// chain derives with `p.relative`, so its receipt is found instead of the
   /// artifact being reported missing.
   static String normalizeArtifact(String artifact) =>
-      p.posix.normalize(artifact.replaceAll(r'\', '/'));
+      p.posix.normalize(normalizeRepoPath(artifact));
 
   /// One receipt path per artifact, named by the artifact path's digest.
   static String receiptPathFor(String artifact) =>

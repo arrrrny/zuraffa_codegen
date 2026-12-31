@@ -292,20 +292,24 @@ class Result<T, E> {}
     );
 
     // Check emitted zuraffa/pubspec.yaml for duplicate keys.
-    // WORKAROUND(duplicate-zuraffa-ci-pubspec-key): https://github.com/arrrrny/zuraffa_codegen/issues/1961 — .workarounds/duplicate-zuraffa-ci-pubspec-key/workaround.md
-    // WORKAROUND(arrrrny/zuraffa_codegen#1961): ZuraffaPackagePubspecEmitter
-    // emits `zuraffa_ci` twice in dev_dependencies (^1.5.7 and ^1.5.9).
+    // #1961 is closed: ZuraffaPackagePubspecEmitter emits `zuraffa_ci` once.
+    // Parse strictly — a duplicate mapping key makes loadYaml throw
+    // YamlException — and assert the single expected constraint is present.
     final emittedPubspec = zuraffaOps1
         .firstWhere((op) => op.path == 'pubspec.yaml')
         .content!;
-    try {
-      loadYaml(emittedPubspec);
-    } on YamlException catch (error) {
-      onWorkaround(
-        'arrrrny/zuraffa_codegen#1961',
-        'zuraffa/pubspec.yaml failed strict YAML parse: ${error.message}',
-      );
-    }
+    final parsed = loadYaml(emittedPubspec) as Map;
+    final devDependencies = parsed['dev_dependencies'] as Map;
+    final zuraffaCi = devDependencies['zuraffa_ci'];
+    check(
+      zuraffaCi != null,
+      'emitted pubspec declares dev_dependencies[zuraffa_ci]',
+    );
+    checkEq(
+      zuraffaCi as String,
+      '^1.5.9',
+      'emitted pubspec zuraffa_ci constraint',
+    );
 
     // Write both emitted trees and verify with SelfHostVerifier (pass + drift).
     final zDir = Directory(p.join(dir.path, 'zuraffa'));

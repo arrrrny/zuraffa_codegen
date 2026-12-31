@@ -222,4 +222,46 @@ void main() {
       expect(check.artifact, '.zfa/receipts/null.json');
     });
   });
+
+  group('path normalization (#2293)', () {
+    test('normalizeRepoPath folds backslashes and leaves POSIX alone', () {
+      expect(normalizeRepoPath(r'lib\src\data\x.dart'), 'lib/src/data/x.dart');
+      expect(normalizeRepoPath('lib/src/data/x.dart'), 'lib/src/data/x.dart');
+      expect(normalizeRepoPath(normalizeRepoPath(r'a\b\c')), 'a/b/c');
+    });
+
+    test('normalizeArtifact folds backslashes and collapses ./ segments', () {
+      expect(
+        ReceiptWriter.normalizeArtifact(r'lib\a\..\b.zfa.dart'),
+        'lib/b.zfa.dart',
+      );
+      expect(
+        ReceiptWriter.normalizeArtifact('./lib/x.zfa.dart'),
+        'lib/x.zfa.dart',
+      );
+      expect(
+        ReceiptWriter.normalizeArtifact(r'lib\x.zfa.dart'),
+        'lib/x.zfa.dart',
+      );
+    });
+
+    test('a receipt with a backslash artifact verifies ok and reports POSIX', () {
+      final file = File('${root.path}/lib/generated/product.zfa.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('generated: product\n');
+      final digest = sha256.convert(file.readAsBytesSync()).toString();
+      final name =
+          '${sha256.convert(utf8.encode('lib/generated/product.zfa.dart'))}.json';
+      File('${root.path}/.zfa/receipts/$name').writeAsStringSync(
+        jsonEncode({
+          'artifact': r'lib\generated\product.zfa.dart',
+          'sha256': digest,
+        }),
+      );
+
+      final check = verifier().check('.zfa/receipts/$name');
+      expect(check.ok, isTrue, reason: check.reason);
+      expect(check.artifact, 'lib/generated/product.zfa.dart');
+    });
+  });
 }
