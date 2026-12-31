@@ -205,4 +205,52 @@ void main() {
       },
     );
   });
+
+  group('issue 2214 — repeated same-name annotations', () {
+    test('a repeated annotation the same plugin handles emits one spec',
+        () {
+      final middleware = DecoratorDispatcher([MiddlewareDdaPlugin()]);
+      const node = DecoratorAST(
+        name: 'Guarded',
+        decorators: [
+          DecoratorAnnotation(name: 'Auth'),
+          DecoratorAnnotation(name: 'Auth'),
+        ],
+      );
+
+      final result = middleware.dispatch([node]);
+
+      expect(
+        result.results,
+        hasLength(1),
+        reason: 'a repeated same-name annotation must not emit a duplicate '
+            'spec (issue 2214: duplicate_definition)',
+      );
+      expect(result.results.single.annotation, 'Auth');
+      expect(result.undispatched, isEmpty);
+    });
+  });
+
+  group('issue 2214 — origin import normalization', () {
+    test('originImport returns a posix-joined URI with no backslashes',
+        () {
+      // Contract test: the relative origin is re-joined with posix separators
+      // (issue 2214). On POSIX this equals the previous p.posix.split output;
+      // the Windows backslash case (where p.split does what p.posix.split
+      // cannot) is platform-conditional — it is the fix plus the verified
+      // audit, not red-able on this Linux host (inconclusive: platform).
+      final plugin = DIDdaPlugin();
+      const node = DecoratorAST(
+        name: 'Foo',
+        decorators: [DecoratorAnnotation(name: 'Repository')],
+        origin: '/work/domain/repo.dart',
+      );
+
+      final uri = plugin.originImport(node, '/work/gen');
+
+      expect(uri, isNotNull);
+      expect(uri, isNot(contains('\\')));
+      expect(uri, '../domain/repo.dart');
+    });
+  });
 }

@@ -176,6 +176,25 @@ final class SelfHostVerifier {
             recursive: true,
             followLinks: false,
           )) {
+            if (entity is Link) {
+              // Issue #2189: a symlink under lib/ is not an emitted file (the
+              // emitter never writes links), so the strict gate reports it by
+              // its own path instead of silently skipping it as a non-File.
+              // `followLinks: false` keeps the gate deterministic: the link is
+              // judged at its own path, never stat-ed as its target.
+              final linkRel = p
+                  .relative(entity.path, from: libDir.path)
+                  .replaceAll(r'\', '/');
+              // Placeholder symlinks (e.g. a `.gitkeep` link) are never emitted
+              // but must not fail the gate on a clean checkout.
+              if (p.basename(linkRel).startsWith('.')) continue;
+              final linkKey = '$pkg/lib/$linkRel';
+              // A link of an axis outside the stated selection is neither
+              // expected nor drift (issue #201).
+              if (unselectedPaths.contains(linkKey)) continue;
+              drifted.add(linkKey);
+              continue;
+            }
             if (entity is! File) continue;
             final relPath = p
                 .relative(entity.path, from: libDir.path)

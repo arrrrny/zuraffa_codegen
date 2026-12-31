@@ -29,9 +29,17 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  registry.register(descriptor);',
       '}',
       // Phase 1 (pre-store): a module registers its descriptors before the
-      // store exists, so a recovered record's type is already known.
-      'for (final module in orderedModules) {',
-      '  module.registerDescriptors(registry);',
+      // store exists, so a recovered record's type is already known. A
+      // registerDescriptors that throws is a typed Err, never a raw throw
+      // out of run (issue #2227).
+      'try {',
+      '  for (final module in orderedModules) {',
+      '    module.registerDescriptors(registry);',
+      '  }',
+      '} on Object catch (error, stackTrace) {',
+      '  return Err<${spec.className}, AppFailure>(',
+      '    AppFailure.from(error, stackTrace),',
+      '  );',
       '}',
       // Phase 2 exists only in the kernel's contract (8.0.0-dev.34+, zuraffa_core
       // #291). A bootstrap emitted for an older kernel declares its own two-phase
@@ -43,8 +51,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         // normalize through the composed host classifier chain, and its
         // reactions are on the bus.
         'final moduleBuilder = ZfaBootstrapBuilder();',
-        'for (final module in orderedModules) {',
-        '  module.configure(moduleBuilder);',
+        'try {',
+        '  for (final module in orderedModules) {',
+        '    module.configure(moduleBuilder);',
+        '  }',
+        '} on Object catch (error, stackTrace) {',
+        '  return Err<${spec.className}, AppFailure>(',
+        '    AppFailure.from(error, stackTrace),',
+        '  );',
         '}',
         'final ZfaFailureClassifier<AppFailure>? failureClassifier =',
         '    moduleBuilder.failureClassifiers.isEmpty',
@@ -68,10 +82,18 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       'try {',
       '  switch (persistence) {',
       if (spec.emitsJsonlStorage)
-        '    case FileWalPersistenceDescriptor(:final directoryPath):'
+        '    case FileWalPersistenceDescriptor(:final directoryPath, :final schemaVersion):'
       else
         '    case FileWalPersistenceDescriptor():',
       if (spec.emitsJsonlStorage) ...<String>[
+        '      if (schemaVersion != 1) {',
+        '        throw AppFailure.policyDenied(',
+        "            message: 'FileWalPersistenceDescriptor.schemaVersion is not "
+            'forwarded by the jsonl facade --> fix: use the default schemaVersion '
+            "(1) or select a persistence backend that forwards it.',",
+        "            code: 'bootstrap.persistence_schema_version',",
+        '        );',
+        '      }',
         "      final jsonlFile = File('\$directoryPath/zuraffa_durable.jsonl');",
         '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
         '      taskStorage = jsonlStorage;',
@@ -87,8 +109,17 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         "        code: 'storage.unsupported_backend',",
         '      );',
       ],
-      '    case SqlitePersistenceDescriptor():',
+      if (spec.emitsSqliteStorage)
+        '    case SqlitePersistenceDescriptor(:final tasksTable, :final checkpointsTable, :final idempotencyTable, :final journalTable, :final outboxTable):'
+      else
+        '    case SqlitePersistenceDescriptor():',
       if (spec.emitsSqliteStorage) ...<String>[
+        '      if (tasksTable != \'zfa_tasks\' || checkpointsTable != \'zfa_task_checkpoints\' || idempotencyTable != \'zfa_idempotency\' || journalTable != \'zfa_wal_journal\' || outboxTable != \'zfa_sync_outbox\') {',
+        '        throw AppFailure.policyDenied(',
+        '            message: \'SqlitePersistenceDescriptor carries custom table names, which this facade does not forward --> fix: use the default table names (zfa_tasks, zfa_task_checkpoints, zfa_idempotency, zfa_wal_journal, zfa_sync_outbox) or select a persistence backend that forwards them.\',',
+        '            code: \'bootstrap.persistence_table_names\',',
+        '        );',
+        '      }',
         '      final dbFile = File(sqliteDatabasePath);',
         '      final sqliteStorage = await SqliteDurableStorage.open(',
         '        dbFile,',
@@ -139,6 +170,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // dispose could release them (zuraffa#2574).
       if (hasModuleContract && kernelShipsModuleRegistrations(coreVersion))
         'var moduleSchedulesRegistered = false;',
+      // issue #2227: declared before the main try, like the teardown handles
+      // above, so the OUTER failure catch (outside the try) can release the
+      // bootstrap-owned store; a local declared inside the try would be out
+      // of the catch's scope.
+      '  final bootstrapStore = singletons is EagerSingletonPolicy && store == null',
+      '      ? ZfaStore(registry: registry)',
+      '      : null;',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
@@ -169,10 +207,10 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // hydrated into, so the container and the adapters share ONE instance
       // (zuraffa_codegen#521). A lazy policy still defers building a store when
       // the caller supplied none.
-      '  final containerStore = switch (singletons) {',
-      '    EagerSingletonPolicy() => store ?? ZfaStore(registry: registry),',
-      '    LazySingletonPolicy() => store,',
-      '  };',
+      // issue #2227: the container reuses the store the bootstrap owns
+      // (or the caller's); it never resolves a second one when the caller
+      // supplied a store (zuraffa_codegen#521).
+      '  final containerStore = store ?? bootstrapStore;',
       '  final reactionBus = ZfaReactionBus();',
       if (hasModuleContract) ...<String>[
         '  for (final registrar in moduleBuilder.reactionRegistrars) {',
@@ -215,7 +253,9 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
+      '      taskRunnerForTeardown.dispose();',
       '      await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
+      '      bootstrapStore?.dispose();',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
       '  }',
@@ -260,6 +300,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '          .toList()',
       '      : const <ZfaTaskRecord>[];',
       '  final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
+      '  try {',
       '  final durationsMillis = <String, int>{};',
       '  final settled = await Future.wait(',
       '    <Future<Result<ZfaTaskResumeOutcome, AppFailure>>>[',
@@ -302,12 +343,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
       // The scheduled half of the retry loop: a waiting task whose next attempt
       // is due resumes now, under the same bounded pool as the sweep above.
+      '  final dueStartedAt = effectiveContext.clock.now;',
       '  final dueOutcomes = recovery is RecoverOnStartupPolicy',
       '      ? await taskRunner.resumeDue(effectiveContext, pool: pool)',
       '      : const <ZfaTaskResumeOutcome>[];',
-      '  if (recoveryPool == null) {',
-      '    await pool.close();',
-      '  }',
+      '  final dueElapsedRaw = effectiveContext.clock.now',
+      '      .difference(dueStartedAt)',
+      '      .inMilliseconds;',
+      '  final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;',
       '  final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];',
       '  var recoveredTasks = 0;',
       '  final failedRecoveries = <ZfaTaskRecoveryOutcome>[];',
@@ -328,11 +371,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '        taskId: outcome?.taskId ?? record.taskId,',
       '        taskName: outcome?.taskName ?? record.taskName,',
       '        durationMillis: durationsMillis[record.taskId] ?? 0,',
-      '        failureWire: <String, Object?>{',
-      "          'message': failure.message,",
-      "          'code': failure.code,",
-      '        },',
-      '      ),',
+      '        failureWire: failure.toWire(),'
+          '      ),',
       '    );',
       '  }',
       // The due half is classified like the sweep: a due retry that resumed
@@ -349,11 +389,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      ZfaTaskRecoveryOutcome.fromTrusted(',
       '        taskId: outcome.taskId,',
       '        taskName: outcome.taskName,',
-      '        durationMillis: durationsMillis[outcome.taskId] ?? 0,',
-      '        failureWire: <String, Object?>{',
-      "          'message': failure.message,",
-      "          'code': failure.code,",
-      '        },',
+      '        durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,',
+      '        failureWire: failure.toWire(),',
       '      ),',
       '    );',
       '  }',
@@ -396,11 +433,19 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       '      drainTimeout: drainTimeout,',
+      '      ownedStore: bootstrapStore,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      backgroundScheduler: backgroundScheduler,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundShutdown: backgroundShutdown,',
       '    ),',
       '  );',
+      '  } finally {',
+      '    if (recoveryPool == null) {',
+      '      await pool.close();',
+      '    }',
+      '  }',
       '} on Object catch (error, stackTrace) {',
       // The schedules are producers: a periodic wakeup still firing after
       // this catch would submit to a disposed runner and reach modules that
@@ -429,6 +474,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '    // teardown failure must not replace it with a raw error outside',
       '    // the Err contract.',
       '  }',
+      '  bootstrapStore?.dispose();',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
         '    AppFailure.from(error, stackTrace, failureClassifier),'
