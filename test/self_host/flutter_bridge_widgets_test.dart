@@ -38,6 +38,11 @@ void main() {
       // build's argument and the constructor initializer, neither a bare
       // statement).
       expect(source, isNot(contains('widget._read();')));
+      // The rebuild must fire on change: the redundant read was the de-facto
+      // rebuild trigger, so the ineffective `_started` gate (which skipped the
+      // first change) is gone and `_rebuild()` fires unconditionally. No
+      // `_started` machinery remains in the emitted signal builder.
+      expect(source, isNot(contains('_started')));
     });
   });
 }

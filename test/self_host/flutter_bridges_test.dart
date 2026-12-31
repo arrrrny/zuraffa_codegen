@@ -351,11 +351,18 @@ void main() {
   group('bridge hardening (issue #740)', () {
     test('ZfaSignalBuilder guards setState behind mounted', () {
       final source = emit('ZfaSignalBuilder');
+      // The mounted guard is the after-unmount safety: a signal notification
+      // after unmount must not rebuild. The rebuild itself is unconditional
+      // (no `_started` gate): that gate was ineffective — the redundant read
+      // was its de-facto rebuild trigger, and it skipped the first change
+      // once the read was removed (#2540) — so #2540 removes it and rebuilds
+      // on every notification. The mounted safety guard is preserved.
       expect(
         source,
-        contains('if (!mounted) {\n      return;\n    }\n    if (_started)'),
-        reason: 'a signal notification after unmount must not setState',
+        contains('if (!mounted) {\n      return;\n    }\n    _rebuild();'),
+        reason: 'a signal notification after unmount must not setState/rebuild',
       );
+      expect(source, isNot(contains('if (_started)')));
     });
 
     test('ControlledWidget guards setState behind mounted', () {
