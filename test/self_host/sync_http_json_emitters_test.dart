@@ -228,4 +228,44 @@ void main() {
       reason: 'the key failure keeps the sync.pull.key code',
     );
   });
+
+  test('the emitted pull decodes the body as UTF-8 via bodyBytes', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // #2187: Response.body falls back to latin1 when the server omits
+    // `; charset=utf-8`, corrupting non-ASCII UTF-8. The generated pull
+    // must decode the bytes as UTF-8 explicitly.
+    expect(
+      body,
+      contains('jsonDecode(utf8.decode(response.bodyBytes))'),
+      reason: 'the generated pull must decode UTF-8 via bodyBytes',
+    );
+    expect(
+      body,
+      isNot(contains('jsonDecode(response.body)')),
+      reason: 'the latin1 Response.body decode must be gone',
+    );
+  });
+
+  test(
+    'the emitted bearer replaces a differently-cased static Authorization',
+    () {
+      final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+      // #2187: the static header set is copied first; assigning
+      // `headers['authorization']` without stripping a differently-cased
+      // existing key would send two Authorization values joined by a comma.
+      expect(
+        body,
+        contains(
+          "removeWhere((key, _) => key.toLowerCase() == 'authorization')",
+        ),
+        reason:
+            'the bearer must strip a case-insensitive existing authorization',
+      );
+      expect(
+        body,
+        contains("headers['authorization'] = 'Bearer \$token';"),
+        reason: 'the bearer assignment itself stays',
+      );
+    },
+  );
 }

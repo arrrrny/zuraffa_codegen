@@ -263,8 +263,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       }
       return _wrapShell(generated, shell, spec);
     }
-    // Durable: the factory returned a Library with no shell applied. Unwrap it,
-    // merge the shell directives and thread the shell fields into the class.
+    // Durable: the factory returned a Library with no shell applied. Unwrap it
+    // and merge the shell's imports/parts directives; shell FIELDS are refused
+    // in UseCaseSpec.problems and never applied (zuraffa_codegen#2211).
     return _durableShell(generated as Library, shell, spec, typeImports);
   }
 
