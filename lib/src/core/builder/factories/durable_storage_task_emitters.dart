@@ -11,7 +11,7 @@ extension _DurableStorageTaskEmitters on DurableStorageFactory {
         ..body = _serializedBody('''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
-_noteTerminal(record);
+noteTerminal(record);
 '''),
     ),
     Method(
@@ -36,14 +36,14 @@ _noteTerminal(record);
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
-_noteTerminal(updated);
+noteTerminal(updated);
 return true;
 '''),
     ),
@@ -60,7 +60,7 @@ return true;
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -92,7 +92,7 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
         ..annotations.add(refer('override'))
         ..body = Code('''
 final pending = _tasks.values
-    .where((t) => !_isTerminal(t.status))
+    .where((t) => !isTerminal(t.status))
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
 return List<ZfaTaskRecord>.unmodifiable(pending);
@@ -136,7 +136,7 @@ return List<ZfaTaskRecord>.unmodifiable(due);
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null ||
-    _isTerminal(existing.status) ||
+    isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -163,10 +163,10 @@ return true;
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = _serializedBody('''
 final task = _tasks[checkpoint.taskId];
-if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
+if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
   return false;
 }
-final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
 return true;
@@ -180,15 +180,26 @@ return true;
         ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
         ..body = _serializedBody('''
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-if (_terminalOrder.length <= keepCount) return;
-final evictCount = _terminalOrder.length - keepCount;
-final toEvict = _terminalOrder.sublist(0, evictCount);
-for (final taskId in toEvict) {
-  await _append('task', 'evict', taskId, const <String, Object?>{});
-  _tasks.remove(taskId);
-  _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
+if (terminalOrder.length <= keepCount) return;
+final evictCount = terminalOrder.length - keepCount;
+final toEvict = terminalOrder.sublist(0, evictCount);
+var evicted = 0;
+try {
+  for (final taskId in toEvict) {
+    await _append('task', 'evict', taskId, const <String, Object?>{});
+    _tasks.remove(taskId);
+    // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+    // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
+    // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
+    _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
+    evicted++;
+  }
+} finally {
+  // Trim only what was actually evicted. If `_append` throws mid-loop, earlier
+  // tasks are already gone from disk and memory; trimming the full count would
+  // leave ghost IDs in `terminalOrder` (#2168).
+  terminalOrder.removeRange(0, evicted);
 }
-_terminalOrder.removeRange(0, evictCount);
 '''),
     ),
   ];
@@ -217,7 +228,7 @@ if (record is ZfaTaskRecord) {
   if (existing == null) {
     await _append('task', 'upsert', record.taskId, record.toWire());
     _tasks[record.taskId] = record;
-    _noteTerminal(record);
+    noteTerminal(record);
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
@@ -242,7 +253,7 @@ if (record is ZfaTaskRecord) {
   );
   await _append('task', 'upsert', record.taskId, acquired.toWire());
   _tasks[record.taskId] = acquired;
-  _noteTerminal(acquired);
+  noteTerminal(acquired);
   return true;
 }
 if (record is ZfaIdempotencyRecord) {
@@ -305,8 +316,9 @@ return true;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
         ..body = _serializedBody('''
-await _append('idem', 'upsert', record.requestId, record.toWire());
-_idempotency[record.requestId] = record;
+final committed = record.copyWith(status: ZfaIdempotencyStatus.committed);
+await _append('idem', 'upsert', record.requestId, committed.toWire());
+_idempotency[record.requestId] = committed;
 '''),
     ),
     Method(

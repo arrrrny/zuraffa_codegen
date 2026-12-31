@@ -25,8 +25,8 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             ..._taskMethods(),
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
-            ..._journalMethods(),
-            ..._outboxMethods(),
+            ..._journalMethods(backend),
+            ..._outboxMethods(backend),
             ..._engineMethods(backend),
           ]);
       });
@@ -96,19 +96,19 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
           ..type = refer('int')
           ..assignment = literalNum(1).code,
       ),
-    _mutableField('_closed', 'bool', 'false'),
+    _mutableField('closed', 'bool', 'false'),
     // Set by [close] once the write queue and the in-flight writes have
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
     // JSONL backend only (zuraffa_codegen#2119): the SQLite facade has no
-    // `_requireOpen` reader for it (its close-guard is `_serialized`'s
-    // `_closed` refusal), so leaving the field there would be unused.
+    // `_requireOpen` reader for it (its close-guard is `serialized`'s
+    // `closed` refusal), so leaving the field there would be unused.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
-    _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
+    _mutableField('writeTail', 'Future<void>', 'Future<void>.value()'),
     // The process-wide owner arbiter (#823): the bound loopback socket for
     // JSONL (a JSON-lines file has no database to hold an exclusive lock),
     // or the side-owner SQLite database for the sqlite backend (#2097 — a
@@ -132,10 +132,16 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      // commitId -> commitMetadata, restored from a `commit` envelope and
+      // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
+      // The SQLite row store has no log envelope; its metadata persistence is
+      // a separate schema change, so the field is JSONL-only.
+      _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
-      '_entryIdByKey',
+      'entryIdByKey',
       'Map<String, Map<String, String>>',
       '<String, Map<String, String>>{}',
     ),
@@ -150,7 +156,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     ),
 
     _mutableField('_walMaxSequence', 'int', '0'),
-    _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+    _finalField('terminalOrder', 'List<String>', '<String>[]'),
   ];
 
   Constructor _privateConstructor() => Constructor((c) => c..name = '_');
@@ -406,11 +412,12 @@ if (drained != null && !drained.isCompleted) drained.complete();
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'close'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
-if (_closed) return;
-_closed = true;
+if (closed) return;
+closed = true;
 ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
 '''),
   );
@@ -423,9 +430,9 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody
   /// process's fcntl lock).
   String _jsonlCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 // An in-flight write or rewrite drains BEFORE the lock is released: its
 // awaited file I/O must never land behind the replay of the next owner, and a
 // late rename must never clobber records that owner already wrote (#825).
@@ -440,7 +447,7 @@ try {
 } on FileSystemException {
   // Closing the handle releases the lock even when unlock fails.
 } finally {
-  // The arbiter is released even when a close throws: _closed is already
+  // The arbiter is released even when a close throws: closed is already
   // true, so an orphaned socket would answer storage.lock_held to every
   // later open of this store for the rest of the process.
   try {
@@ -456,12 +463,12 @@ try {
   ///
   /// Unlike the JSONL close it does not set `_lockReleased`: that field is
   /// JSONL-only (zuraffa_codegen#2119) and the SQLite close-guard is
-  /// `_serialized`'s `_closed` refusal, not a `_requireOpen` call.
+  /// `serialized`'s `closed` refusal, not a `_requireOpen` call.
   String _sqliteCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 try {
   // A connection the host injected outlives this storage: the host
   // opened it for its rows store too (zuraffa_codegen#782).
@@ -531,7 +538,7 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
   String _jsonlFsyncBody() => r'''
-final handle = await _file.open(mode: FileMode.read);
+final handle = await _file.open();
 try {
   await handle.flush();
 } finally {
@@ -567,7 +574,7 @@ const Set<String> _jsonlWalEngineMethodNames = <String>{
 /// to library level).
 const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
   '_encodeEnvelope',
-  '_checkpointKey',
+  'checkpointKey',
   '_acquireOwner',
   '_ownerAnswers',
   '_releaseOwner',

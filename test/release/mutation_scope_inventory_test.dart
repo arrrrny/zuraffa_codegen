@@ -171,13 +171,38 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
+///
 /// Then to 71 by the public GraphQL barrel (issue #2116):
 /// `lib/graphql.dart` is a pure re-export barrel — five `export` directives
 /// and no logic, so no suite can grade a mutant of it (the same weight-0
 /// precedent as `lib/src/cli/zfa_cli.dart`). It must be recorded exempt or the
 /// inventory gate flags it undecided; entry count 70 -> 71, the same kind of
 /// bookkeeping entry as #1160/#1440, reviewed per AGENTS.md rule 13.
+///
+/// Then to 69 by the #2305 promotion of two standalone low-weight files —
+/// `lib/src/core/builder/shared/spec_library.dart` (5 mutants) and
+/// `lib/src/core/builder/shared/naming.dart` (7) — swept with zero surviving
+/// mutants under a command that runs their paired suites. Both are standalone
+/// (not parts of a scoped parent), so nothing double-counts.
+/// `check_sandbox.dart` (2/10 survivors) and `ast_helper.dart` (4/13) were
+/// evaluated in the same sweep and stay exempt: promoting them needs assertion
+/// work beyond this promotion. Entry count 71 -> 69 and the constant follows
+/// to 69. Reviewed per AGENTS.md rule 13.
+///
+/// Then to 71 by the #2504 decomposition of
+/// `lib/src/dda/plugins/durable/durable_type_syntax.dart` into two parts of
+/// the same library — `durable_type_import_resolver.dart` and
+/// `durable_type_syntax_core.dart` — both exempt exactly like their swept
+/// parent (#184), so entry count 69 -> 71, the same survivor backlog. Reviewed
+/// per AGENTS.md rule 13.
 const int mutationBacklogBudget = 71;
+
+/// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
+///
+/// `zfa_cli.dart` is a handful of `export` directives (`weight 0` in
+/// `mutation-weights.txt`), so no suite can grade it — the gate that pairs a
+/// cli promotion with its suite must not demand one for it.
+const Set<String> zeroMutantCliBarrels = <String>{'lib/src/cli/zfa_cli.dart'};
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -500,6 +525,21 @@ void main() {
             'Promote it into a manifest instead, or lower the budget here and '
             'say why in the PR. ${exempt.length} declared, budget '
             '$mutationBacklogBudget.',
+      );
+    });
+
+    test('the scope floor (issue #2316): mutation-scope.xml declares at least 320 files', () {
+      // The ratchet: the up-front scope never shrinks below the committed floor.
+      // It sat at 223 when the floor was raised; the #2316 promotion carried it
+      // to 329 (77.4% of the 425 hand-written lib sources, >= the 75% target).
+      final scope = File(_scopeManifests).readAsStringSync();
+      final declared = RegExp(r'<file>([^<]+)</file>').allMatches(scope).length;
+      expect(
+        declared,
+        greaterThanOrEqualTo(320),
+        reason:
+            'issue #2316: the up-front mutation scope must stay at or above 320 '
+            'guarded files (75% of the hand-written lib sources). Found $declared.',
       );
     });
 

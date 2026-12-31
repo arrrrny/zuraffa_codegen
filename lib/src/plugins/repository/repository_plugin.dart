@@ -5,6 +5,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/ast/type_reference_names.dart';
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/factories/store_binding_factory.dart';
 import '../../core/builder/shared/entity_key.dart';
@@ -110,6 +111,11 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     String? coreVersion,
   ) sync* {
     final path = snakeCase(entity);
+    // The default entity package URI: the package-local relative fallback is
+    // only valid for this exact location (zuraffa_codegen#2164).
+    final defaultEntityUri = rootPackage == null
+        ? null
+        : 'package:$rootPackage/src/domain/entities/$path/$path.dart';
     yield generatedFile(
       path: 'lib/src/domain/repositories/${path}_repository.dart',
       spec: Library(
@@ -118,7 +124,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             Directive.import(
               imports.entityDirective(
                 '../entities/$path/$path.dart',
-                rootPackage: rootPackage,
+                defaultPackageUri: defaultEntityUri,
               ),
             ),
             ..._directives(imports.keyTypeDirectives()),
@@ -144,7 +150,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             Directive.import(
               imports.entityDirective(
                 '../../domain/entities/$path/$path.dart',
-                rootPackage: rootPackage,
+                defaultPackageUri: defaultEntityUri,
               ),
             ),
             Directive.import(
@@ -175,7 +181,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               Directive.import(
                 imports.entityDirective(
                   '../domain/entities/$path/$path.dart',
-                  rootPackage: rootPackage,
+                  defaultPackageUri: defaultEntityUri,
                 ),
               ),
               ..._directives(imports.keyTypeDirectives()),
@@ -198,7 +204,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             Directive.import(
               imports.entityDirective(
                 '../domain/entities/$path/$path.dart',
-                rootPackage: rootPackage,
+                defaultPackageUri: defaultEntityUri,
               ),
             ),
             if (sync) Directive.import('../sync/${path}_outbox_codec.dart'),
@@ -267,20 +273,12 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     };
   }
 
-  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-  /// The type identifiers [type] names (`ZfaMoney?`, `Map<String, Money>`).
-  static Set<String> _typeIdentifiers(String type) => {
-    for (final match in _typeName.allMatches(type))
-      if (_isTypeName(match.group(0)!)) match.group(0)!,
-  };
-
-  /// Whether [name] is a type identifier: Dart type names are capitalized,
-  /// so `int`, `bool` and `dynamic` never enter the resolution request.
-  static bool _isTypeName(String name) {
-    final code = name.codeUnitAt(0);
-    return code >= 0x41 && code <= 0x5A;
-  }
+  /// The type identifiers [type] names (`ZfaMoney?`, `Map<String, Money>`),
+  /// extracted with the analyzer ([TypeReferenceNames]) so a `$Entity` archetype
+  /// or `_Private` type in the key is kept and `dart:core` built-ins and type
+  /// parameters are not pulled into the resolution request.
+  Set<String> _typeIdentifiers(String type) =>
+      TypeReferenceNames.extract(type, knownType: entities.toSet());
 
   /// The `package:zuraffa` symbols the registration reaches besides
   /// `ZfaContainer`: the mechanism's adapter, the rows driver a durable one
@@ -308,7 +306,11 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
 ///
 /// A type a dependency package declares resolves to that package's URI. A type
 /// the app's own package declares keeps the package-local relative import the
-/// emitters have always written, so the app's own layout is unchanged.
+/// emitters have always written — but ONLY when it sits at the default
+/// `src/domain/entities/<path>/<path>.dart` location. An entity at a
+/// caller-chosen path keeps its resolved package URI; falling back to the
+/// default relative path there would emit an import that does not exist
+/// (zuraffa_codegen#2164).
 final class _EntityImports {
   /// Creates the imports for [entity] from the graph [imports] and the type
   /// names its principal key references.
@@ -333,20 +335,17 @@ final class _EntityImports {
   /// The type names the principal key's Dart type references.
   final Set<String> keyTypeNames;
 
-  /// The entity import for a library that would otherwise write [local].
-  String entityDirective(String local, {required String? rootPackage}) {
+  /// The entity import for a library that would otherwise write [local],
+  /// falling back to [local] only when the resolved URI is [defaultPackageUri]
+  /// — the entity's default `src/domain/entities/<path>/<path>.dart` location.
+  ///
+  /// A custom-path entity inside the app package, or a dependency-hosted one,
+  /// keeps its resolved package URI; emitting the default relative path there
+  /// would name a library that does not exist (zuraffa_codegen#2164).
+  String entityDirective(String local, {required String? defaultPackageUri}) {
     final uri = imports[entity];
-    // A resolved URI is always a valid package import, so it is the right
-    // answer even when the app's own package cannot be named: only an
-    // unresolved entity falls back to the package-local relative path
-    // (zuraffa_codegen#944 review).
     if (uri == null) return local;
-    // A pattern, not `rootPackage == null`: the flipped comparison would be
-    // equivalent (both arms return `uri`), so the null case stays a
-    // fall-through and the guard stays mutation-free.
-    if (rootPackage case final String root) {
-      return uri.startsWith('package:$root/') ? local : uri;
-    }
+    if (defaultPackageUri != null && uri == defaultPackageUri) return local;
     return uri;
   }
 

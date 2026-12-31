@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
@@ -639,6 +641,53 @@ void main() {
 
       _expectFinding(root, 'the mutation gate is not wired');
     });
+
+    test('a sharded mutation workflow with a scope manifest is wired', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<?xml version="1.0"?>\n'
+        '<mutations version="1.2"><files><file>lib/src/a.dart</file></files></mutations>',
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('a sharded mutation workflow without a scope is still reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst('mode: diff', 'mode: sharded'),
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
+
+    test('a sharded mutation workflow with an unusable scope is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/mutation.yml',
+        (source) => source.replaceFirst(
+          'mode: diff',
+          'mode: sharded\n      scope: mutation-scope.xml',
+        ),
+      );
+      // Exists but declares no files: the sweep would grade nothing.
+      File(p.join(root.path, 'mutation-scope.xml')).writeAsStringSync(
+        '<mutations version="1.2"><files></files></mutations>',
+      );
+
+      _expectFinding(root, 'the mutation gate is not wired');
+    });
   });
 
   group('ZFA019 AST scans match names exactly, not substrings (#2302)', () {
@@ -781,31 +830,97 @@ void main() {
       _expectFinding(root, 'does not override stop()');
     });
 
-    test('an enum contract type in the interface still owns the contract (parity)', () {
-      // Kills a mutant that drops the enum/typedef/extension-type branches of
-      // the contract-name collector: a contract type declared as an enum must
-      // still make a mentioning module own the contract and be graded. The
-      // enum name does not start with the class contract SharePlatform, so
-      // ownership here isolates the enum collection.
-      final root = _materialize();
-      _edit(
-        root,
-        'packages/share_platform_interface/lib/src/share_platform.dart',
-        (source) => '$source\nenum ShareModePlatform { active }\n',
-      );
-      _edit(
-        root,
-        'packages/share/lib/src/share_module.dart',
-        (_) =>
-            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
-            'final class ShareModule extends ZfaModule {\n'
-            '  const ShareModule();\n\n'
-            "  @override\n  String get id => 'share';\n"
-            '  ShareModePlatform get mode => ShareModePlatform.active;\n'
-            '}\n',
-      );
+    test(
+      'an enum contract type in the interface still owns the contract (parity)',
+      () {
+        // Kills a mutant that drops the enum/typedef/extension-type branches of
+        // the contract-name collector: a contract type declared as an enum must
+        // still make a mentioning module own the contract and be graded. The
+        // enum name does not start with the class contract SharePlatform, so
+        // ownership here isolates the enum collection.
+        final root = _materialize();
+        _edit(
+          root,
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          (source) => '$source\nenum ShareModePlatform { active }\n',
+        );
+        _edit(
+          root,
+          'packages/share/lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  ShareModePlatform get mode => ShareModePlatform.active;\n'
+              '}\n',
+        );
 
-      _expectFinding(root, 'does not override stop()');
+        _expectFinding(root, 'does not override stop()');
+      },
+    );
+  });
+
+  group('issue #2309 — platform contract names are cached per module pass', () {
+    test('_platformContractNames is computed once in _auditModule, not per module', () {
+      // Regression: the old `_ownsPlatform` called `_platformContractNames`
+      // per module, re-reading every file under `platform_interface/lib/`
+      // (O(M x P) disk reads). The fix computes the set once in `_auditModule`
+      // and hands it to the per-module ownership check, so one workspace audit
+      // scans it at most once. Read counts are not observable through the
+      // public API (there is deliberately no IO seam), so the call structure
+      // is pinned: one computation in `_auditModule`, none in `_ownsPlatform`.
+      final unit = parseString(
+        content: File('lib/src/proof/federated_plugin_audit.dart')
+            .readAsStringSync(),
+      ).unit;
+      final auditModule = _methodBody(unit, '_auditModule');
+      final ownsPlatform = _methodBody(unit, '_ownsPlatform');
+      expect(auditModule, isNotNull, reason: '_auditModule must exist');
+      expect(ownsPlatform, isNotNull, reason: '_ownsPlatform must exist');
+      expect(
+        _invocations(auditModule!, '_platformContractNames'),
+        1,
+        reason:
+            '_auditModule must compute the contract names exactly once, '
+            'before the module loop (the old code scanned per module via '
+            '_ownsPlatform)',
+      );
+      expect(
+        _invocations(ownsPlatform!, '_platformContractNames'),
+        0,
+        reason:
+            '_ownsPlatform must use the cached names instead of scanning '
+            'the platform interface per module',
+      );
     });
   });
+}
+
+/// The body of the class method named [name], or null.
+AstNode? _methodBody(CompilationUnit unit, String name) {
+  for (final member in unit.declarations) {
+    if (member case final ClassDeclaration c) {
+      for (final m in c.body.members) {
+        if (m case final MethodDeclaration method) {
+          if (method.name.lexeme == name) return method.body;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// How many times [name] is invoked within [body].
+int _invocations(AstNode body, String name) {
+  var count = 0;
+  void walk(AstNode node) {
+    if (node is MethodInvocation && node.methodName.name == name) count++;
+    for (final child in node.childEntities.whereType<AstNode>()) {
+      walk(child);
+    }
+  }
+
+  walk(body);
+  return count;
 }

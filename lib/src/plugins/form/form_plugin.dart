@@ -21,6 +21,7 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/form_patterns.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -114,11 +115,21 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   );
 
   /// Emits the `<Entity>FormSlice<T>` as a standalone compilation unit.
-  String emitFormSlice() => CodeBuilderFactory.emit(
+  ///
+  /// [coreVersion] is the locked target kernel. From dev.68 the runtime barrel
+  /// re-exports the zorphy surface (`ZorphyLens`, `FieldViolation`), so the
+  /// direct `zorphy_annotation` import is redundant and omitted; older targets
+  /// keep it (zuraffa_core#564, arrrrny/zuraffa_codegen#1915).
+  String emitFormSlice({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import('dart:async'))
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.addAll([
+          if (!(coreVersion != null &&
+              kernelReexportsZorphyAnnotation(coreVersion)))
+            Directive.import(SpecUrls.zorphyAnnotation),
+        ])
         ..body.add(formSliceClass()),
     ),
   );
@@ -130,7 +141,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         // One file per edited entity: a shared generic path let the second
         // form overwrite the first.
         path: 'lib/src/forms/${snakeCase(spec.entity)}_form_slice.dart',
-        content: emitFormSlice(),
+        content: emitFormSlice(coreVersion: context.lockedCoreVersion),
       ),
     ];
     return GenerationPlan(operations: operations);

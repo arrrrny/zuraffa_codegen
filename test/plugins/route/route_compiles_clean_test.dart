@@ -308,9 +308,271 @@ void main() {
           'facade and navigation engine:\n${analyze.stdout}',
     );
   }, timeout: toolchainTimeout);
+
+  test('the emitted route/route_params/route_args for a scalar route compile '
+      'as siblings with a concrete schema (issues #2154: dollar-prefixed spec, '
+      'route_params import, strict fromState)', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from '
+        'package_config.json',
+      );
+      return;
+    }
+    final temp = Directory.systemTemp.createTempSync('zcg_route_emitted_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final lib = Directory('${temp.path}/lib')..createSync();
+
+    File('${temp.path}/pubspec.yaml').writeAsStringSync(
+      'name: zcg_route_emitted\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+
+    // A route with an int query scalar: exercises the $-prefixed abstract
+    // spec, the _routeArg parser, the strict fromState, and the route ->
+    // route_params sibling import, compiled together with the concrete
+    // sibling zorphy generates into the part.
+    const route = RouteSpec(
+      className: 'ProductDetailView',
+      path: '/products/:id',
+      pathParameters: {'id': 'String'},
+      queryParameters: {'tab': 'int'},
+    );
+    final plugin = RoutePlugin();
+    // Target the dev.68 umbrella surface: from dev.72 the umbrella hides
+    // zorphy_annotation.Field and the root imports the annotation package
+    // directly (an unrelated #1988 nuance that would trip --fatal-infos here).
+    // The #2154 semantic content (the $-spec, the _routeArg parser, the strict
+    // fromState, the route_params sibling import, the concrete sibling) is
+    // identical across that boundary; the version gating itself is covered by
+    // the #1988 unit tests.
+    File('${lib.path}/product_detail_route_params.zfa.dart')
+        .writeAsStringSync(plugin.emitRouteParams(route));
+    File('${lib.path}/product_detail_route.zfa.dart')
+        .writeAsStringSync(plugin.emitRoute(route, stem: 'product_detail'));
+    File('${lib.path}/product_detail_route_args.zfa.dart').writeAsStringSync(
+      plugin.emitRouteArgs(
+        route,
+        stem: 'product_detail',
+        coreVersion: '8.0.0-dev.68',
+      ),
+    );
+    // The concrete sibling zorphy generates into the part; it extends the
+    // $-prefixed abstract and provides the fromWire the abstract's fromState
+    // decodes through — a non-$ abstract would collide with this class name.
+    File(
+      '${lib.path}/product_detail_route_args.zfa.zorphy.dart',
+    ).writeAsStringSync(
+      "part of 'product_detail_route_args.zfa.dart';\n"
+      '\n'
+      'class ProductDetailViewArgs extends \$ProductDetailViewArgs {\n'
+      '  ProductDetailViewArgs({required super.id, required super.tab});\n'
+      '\n'
+      '  static ProductDetailViewArgs fromWire(Map<String, Object?> json) =>\n'
+      '      ProductDetailViewArgs(\n'
+      "        id: json['id']! as String,\n"
+      "        tab: json['tab']! as int,\n"
+      '      );\n'
+      '}\n',
+    );
+
+    final get = await Process.run(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: temp.path);
+    expect(
+      get.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+    final ana = await Process.run(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+      'lib',
+    ], workingDirectory: temp.path);
+    expect(
+      ana.exitCode,
+      0,
+      reason:
+          'the emitted route/route_params/route_args do not compile as '
+          'siblings with a concrete schema:\n${ana.stdout}\n${ana.stderr}',
+    );
+  }, timeout: toolchainTimeout);
+
+  // Behavioral regression for the review finding on #2391: the args-schema
+  // fromState used to strip the nullable suffix and throw (→ NotFoundRoute
+  // 404) when a nullable scalar was absent, while RouteParams._read yielded
+  // null. This runs the REAL emitted schema against a concrete zorphy-style
+  // sibling and asserts absent→null, present→parsed, non-nullable→still throws.
+  test('the args schema fromState yields null for an absent nullable scalar, '
+      'parses present values, and keeps non-nullables strict (issue #2154 '
+      'review)', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final temp = Directory.systemTemp.createTempSync('zcg_schema_nullable_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    final lib = Directory('${temp.path}/lib')..createSync();
+    final bin = Directory('${temp.path}/bin')..createSync();
+
+    File('${temp.path}/pubspec.yaml').writeAsStringSync(
+      'name: zcg_schema_nullable\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+
+    // Nullable schema: int?/double?/bool? query params — the fromState path
+    // that used to throw on an absent nullable.
+    const nullableRoute = RouteSpec(
+      className: 'SettingsView',
+      path: '/settings',
+      queryParameters: {'retry': 'int?', 'ratio': 'double?', 'flag': 'bool?'},
+    );
+    File('${lib.path}/settings_route_args.zfa.dart').writeAsStringSync(
+      RoutePlugin().emitRouteArgs(
+        nullableRoute,
+        stem: 'settings',
+        coreVersion: '8.0.0-dev.68',
+      ),
+    );
+    // The concrete sibling zorphy generates into the part: a nullable field
+    // yields null when the decoded map value is null, else the typed value.
+    File('${lib.path}/settings_route_args.zfa.zorphy.dart').writeAsStringSync(
+      "part of 'settings_route_args.zfa.dart';\n"
+      '\n'
+      'class SettingsViewArgs extends \$SettingsViewArgs {\n'
+      '  SettingsViewArgs({required super.retry, required super.ratio, required super.flag});\n'
+      '\n'
+      '  static SettingsViewArgs fromWire(Map<String, Object?> json) => SettingsViewArgs(\n'
+      "    retry: json['retry'] as int?,\n"
+      "    ratio: json['ratio'] as double?,\n"
+      "    flag: json['flag'] as bool?,\n"
+      '  );\n'
+      '}\n',
+    );
+
+    // Non-nullable control: strict — an absent required int must still throw.
+    const countRoute = RouteSpec(
+      className: 'CountView',
+      path: '/count',
+      queryParameters: {'count': 'int'},
+    );
+    File('${lib.path}/count_route_args.zfa.dart').writeAsStringSync(
+      RoutePlugin().emitRouteArgs(
+        countRoute,
+        stem: 'count',
+        coreVersion: '8.0.0-dev.68',
+      ),
+    );
+    File('${lib.path}/count_route_args.zfa.zorphy.dart').writeAsStringSync(
+      "part of 'count_route_args.zfa.dart';\n"
+      '\n'
+      'class CountViewArgs extends \$CountViewArgs {\n'
+      '  CountViewArgs({required super.count});\n'
+      '\n'
+      '  static CountViewArgs fromWire(Map<String, Object?> json) =>\n'
+      "      CountViewArgs(count: json['count'] as int);\n"
+      '}\n',
+    );
+
+    File('${bin.path}/runner.dart').writeAsStringSync(r'''
+import 'dart:io';
+
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../lib/settings_route_args.zfa.dart';
+import '../lib/count_route_args.zfa.dart';
+
+void fail(String message) {
+  stderr.writeln('FAIL: $message');
+  exit(1);
 }
 
-/// A route that exercises every argument the emitter passes to `ZfaRoute`.
+ZfaRouteState state(Map<String, String> query) => ZfaRouteState(
+      location: '/',
+      path: '/',
+      matchedLocation: '/',
+      queryParameters: query,
+    );
+
+void main() {
+  // The fix: an absent nullable yields null, no throw (was: boundaryViolation
+  // → NotFoundRoute 404).
+  final absent = $SettingsViewArgs.fromState(
+    state: state(const <String, String>{}),
+  );
+  if (absent.retry != null || absent.ratio != null || absent.flag != null) {
+    fail('absent nullable should be null, got retry=${absent.retry} '
+        'ratio=${absent.ratio} flag=${absent.flag}');
+  }
+
+  // No regression: present nullable still parses.
+  final present = $SettingsViewArgs.fromState(
+    state: state(const {'retry': '5', 'ratio': '1.5', 'flag': 'true'}),
+  );
+  if (present.retry != 5 || present.ratio != 1.5 || present.flag != true) {
+    fail('present nullable should parse, got retry=${present.retry} '
+        'ratio=${present.ratio} flag=${present.flag}');
+  }
+
+  // No regression: non-nullable absent still throws (strict 404 preserved).
+  var threw = false;
+  try {
+    $CountViewArgs.fromState(state: state(const <String, String>{}));
+  } catch (_) {
+    threw = true;
+  }
+  if (!threw) fail('non-nullable absent did not throw (strictness lost)');
+
+  print('OK: nullable absent->null, present->parsed, non-nullable absent->throws');
+}
+''');
+
+    final get = await Process.run(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: temp.path);
+    expect(
+      get.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+
+    final run = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'bin/runner.dart',
+    ], workingDirectory: temp.path);
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'the emitted schema fromState did not behave correctly:\n'
+          'stdout:\n${run.stdout}\nstderr:\n${run.stderr}',
+    );
+    expect(run.stdout, contains('OK:'));
+  }, timeout: toolchainTimeout);
+}
+
 const _spec = RouteSpec(
   className: 'ProductDetailView',
   path: '/products/:id',

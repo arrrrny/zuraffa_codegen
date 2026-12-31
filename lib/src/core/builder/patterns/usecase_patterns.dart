@@ -58,7 +58,9 @@ abstract final class UseCasePatterns {
     UseCaseKind kind, {
     Map<String, String> typeImports = const <String, String>{},
   }) {
-    final output = refer(outputType, typeImports[outputType]);
+    // Parsed, not referenced raw: a composite or nullable token (`List<Product>`,
+    // `String?`) allocates each inner named type's import (zuraffa_codegen#2211).
+    final output = typeReference(outputType, typeImports);
     return switch (kind) {
       UseCaseKind.watch => ZfaReferences.stream(output),
       UseCaseKind.sync => output,
@@ -88,8 +90,8 @@ abstract final class UseCasePatterns {
         ..symbol = symbol
         ..url = SpecUrls.zuraffaCore
         ..types.addAll([
-          refer(intentType, typeImports[intentType]),
-          refer(outputType, typeImports[outputType]),
+          typeReference(intentType, typeImports),
+          typeReference(outputType, typeImports),
         ]),
     );
   }
@@ -109,7 +111,7 @@ abstract final class UseCasePatterns {
         Parameter(
           (b) => b
             ..name = 'intent'
-            ..type = refer(intentType, typeImports[intentType]),
+            ..type = typeReference(intentType, typeImports),
         ),
         Parameter(
           (b) => b

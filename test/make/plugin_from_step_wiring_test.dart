@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/cli/zfa_command.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
@@ -165,5 +166,95 @@ void main() {
       MakeStep(plugin: 'form', target: 'LoginForm'),
     ) as FormPlugin;
     expect(plugin.spec.debounce, const Duration(milliseconds: 300));
+  });
+  // Issue #2203: `pluginFromStep` wires `dda.durable` -> `DdaMakePlugin(
+  // DurableDdaPlugin())` but `zfaDefaultRegistry()` omitted it, hiding the
+  // step from `zfa catalog --json` / the catalog MCP and giving it the
+  // runner's fallback rank. Pin 1:1 parity: every id wired in `pluginFromStep`
+  // is registered, and every registered id is wired (allowlisting deliberate
+  // exceptions only).
+  //
+  // `wiredPluginIds` mirrors the `switch (step.plugin)` in
+  // `plugin_from_step_wiring.dart`; adding a case without registering it here
+  // fails test 1, and adding a registry entry without a case fails test 2.
+  const wiredPluginIds = <String>[
+    'entity',
+    'repository',
+    'usecase',
+    'agent_tools',
+    'browser_rpc',
+    'state',
+    'di',
+    'package',
+    'module',
+    'platform',
+    'datasource',
+    'service',
+    'provider',
+    'mock',
+    'cache',
+    'sync',
+    'sqlite',
+    'strategy',
+    'skeleton',
+    'i18n',
+    'route',
+    'controller',
+    'presenter',
+    'view',
+    'dynamic_ui',
+    'test',
+    'form',
+    'skin',
+    'theme',
+    'tui',
+    'dda.durable',
+  ];
+
+  /// Registered-but-not-wired ids that are deliberate exceptions (none today).
+  const registeredNotWiredAllowlist = <String>[];
+
+  group('pluginFromStep / zfaDefaultRegistry parity (issue #2203)', () {
+    test('every plugin wired in pluginFromStep is registered', () {
+      final registered = zfaDefaultRegistry().plugins.map((p) => p.id).toSet();
+      final missing = wiredPluginIds
+          .where((id) => !registered.contains(id))
+          .toList();
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'wired in pluginFromStep but not registered in '
+            'zfaDefaultRegistry: $missing',
+      );
+    });
+
+    test('every registered plugin is wired in pluginFromStep', () {
+      final wired = wiredPluginIds.toSet();
+      final unwired = zfaDefaultRegistry().plugins
+          .map((p) => p.id)
+          .where(
+            (id) =>
+                !wired.contains(id) &&
+                !registeredNotWiredAllowlist.contains(id),
+          )
+          .toList();
+      expect(
+        unwired,
+        isEmpty,
+        reason:
+            'registered in zfaDefaultRegistry but not wired in '
+            'pluginFromStep (allowlist deliberate exceptions): $unwired',
+      );
+    });
+
+    test('the dda.durable step resolves to the registered plugin', () {
+      // Real boundary: an untargeted dda step (a DDA step scans the whole
+      // tree and refuses a target/spec) resolves to a plugin the registry
+      // actually carries, so `zfa make dda.durable` is both wired and catalogued.
+      final resolved = pluginFromStep(MakeStep(plugin: 'dda.durable'));
+      expect(resolved.id, 'dda.durable');
+      expect(zfaDefaultRegistry().getById('dda.durable'), isNotNull);
+    });
   });
 }

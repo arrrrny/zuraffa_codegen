@@ -101,6 +101,42 @@ type NoActiveOrderError { message: String! }
     );
   });
 
+  test('an unknown typeName in typeNames is a hard ArgumentError', () {
+    final schema = SdlParser.parse(
+      'type Query { product: Product }\ntype Product { id: ID! }\n',
+    );
+    expect(
+      () => GraphqlSliceGenerator(schema: schema)
+          .generate(const GraphqlSliceConfig(typeNames: {'Product', 'Ghost'})),
+      throwsArgumentError,
+    );
+  });
+
+  test('a deprecated field does not pull its type into the slice', () {
+    final schema = SdlParser.parse('''
+type Query { product: Product }
+type Product { id: ID!, old: LegacyType @deprecated }
+type LegacyType { id: ID! }
+''');
+    final files = GraphqlSliceGenerator(schema: schema)
+        .generate(const GraphqlSliceConfig(typeNames: {'Product'}));
+    final paths = files.map((file) => file.path).toSet();
+    // LegacyType is referenced only by the deprecated `old` field, which the
+    // emitted contract omits, so it must not be generated into the slice.
+    expect(paths, contains('types/product.dart'));
+    expect(paths, isNot(contains('types/legacy_type.dart')));
+  });
+
+  test('the query root is not emitted as a generated entity', () {
+    final schema = SdlParser.parse(
+      'type Query { product: Product }\ntype Product { id: ID! }\n',
+    );
+    final files = GraphqlSliceGenerator(schema: schema)
+        .generate(const GraphqlSliceConfig(typeNames: {'Query'}));
+    final paths = files.map((file) => file.path).toSet();
+    // The root is an operation root, not a generated entity type.
+    expect(paths, isNot(contains('types/query.dart')));
+  });
   test('typeNames null with documents still emits every generated type, '
       'not just the operation closure', () {
     final schema = SdlParser.parse(r'''

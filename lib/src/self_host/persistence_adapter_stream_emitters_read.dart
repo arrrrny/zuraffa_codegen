@@ -1,6 +1,6 @@
 part of 'persistence_adapter_stream_emitters.dart';
 
-extension PersistenceAdapterStreamEmitters on PersistenceFactory {
+extension PersistenceAdapterStreamEmitters on PersistenceFactoryTarget {
   /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
   /// store's typed query, so a consumer translates its predicate through the
   /// same generated `<Entity>Fields` descriptors instead of hand-filtering.

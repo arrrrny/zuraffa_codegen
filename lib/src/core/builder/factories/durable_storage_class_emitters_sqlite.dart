@@ -28,26 +28,43 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
     ];
     final topLevelStatics = <Method>[
       for (final m in engine)
-        if (_topLevelStaticMethodNames.contains(m.name)) _asTopLevel(m),
+        if (_topLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name))
+          _asTopLevel(m),
     ];
-    // The helpers bucket is everything that is neither the WAL path nor a
-    // static: the primitives every mixin calls. They live on the shared
-    // `_Helpers` mixin so the root stays a thin facade over the parts.
+    // The shared projection core and the shared arbiter statics are emitted
+    // ONCE in durable_shared.dart and mixed/imported by both facades; they
+    // must not also be emitted per-backend (zuraffa_codegen#2282).
+    final sharedProjection = <Method>[
+      for (final m in engine)
+        if (_sharedProjectionMethodNames.contains(m.name)) m,
+    ];
+    final sharedStatics = <Method>[
+      for (final m in engine)
+        if (_sharedTopLevelStaticNames.contains(m.name)) m,
+    ];
+    // The helpers bucket is everything that is neither the WAL path, nor a
+    // shared core member, nor a per-backend static: the primitives every
+    // mixin calls, including the backend-specific `_apply`. They live on the
+    // shared `_Helpers` mixin so the root stays a thin facade over the parts.
     final helperMethods = <Method>[
       for (final m in engine)
         if (!_walEngineMethodNames.contains(m.name) &&
-            !_topLevelStaticMethodNames.contains(m.name))
+            !_topLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name) &&
+            !_sharedProjectionMethodNames.contains(m.name))
           m,
     ];
-    final bucketedNames = <String>{};
-    for (final m in engine) {
-      if (_walEngineMethodNames.contains(m.name) ||
-          _topLevelStaticMethodNames.contains(m.name) ||
-          !_walEngineMethodNames.contains(m.name) &&
-              !_topLevelStaticMethodNames.contains(m.name)) {
-        bucketedNames.add(m.name!);
-      }
-    }
+    final bucketedNames = <String>{
+      for (final m in engine)
+        if (_walEngineMethodNames.contains(m.name) ||
+            _topLevelStaticMethodNames.contains(m.name) ||
+            !_walEngineMethodNames.contains(m.name) &&
+                !_topLevelStaticMethodNames.contains(m.name))
+          m.name!,
+      ...sharedProjection.map((m) => m.name!),
+      ...sharedStatics.map((m) => m.name!),
+    };
     if (bucketedNames.length != engine.length) {
       throw StateError(
         'sqlite split: engine methods not bucketed exactly once '
@@ -59,6 +76,8 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
         '${_header(DurableStorageBackend.sqlite, coreVersion)}\n\n$content';
 
     return <String, String>{
+      'durable_shared.dart':
+          '${_sharedLibraryHeader(coreVersion)}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
       'sqlite_durable_storage.dart': withHeader(
         CodeBuilderFactory.emit(_splitRoot(coreVersion)),
       ),
@@ -76,7 +95,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
             _journalWalPartMixin(
               walEngine,
               idempotencyMethods: _idempotencyMethods(),
-              journalMethods: _journalMethods(),
+              journalMethods: _journalMethods(DurableStorageBackend.sqlite),
             ),
           ]),
         ),
@@ -84,7 +103,9 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       'sqlite_durable_storage/sync_outbox.dart': withHeader(
         CodeBuilderFactory.emit(
           _splitPart('../sqlite_durable_storage.dart', [
-            _outboxPartMixin(outboxMethods: _outboxMethods()),
+            _outboxPartMixin(
+              outboxMethods: _outboxMethods(DurableStorageBackend.sqlite),
+            ),
             // The single-owner arbiter statics move to library level (a mixin
             // cannot hold `static`); they live here to keep the journal part
             // under the 600-LOC ceiling.
@@ -133,6 +154,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
               .toList(growable: false),
         )
         ..directives.addAll(<Directive>[
+          Directive.import('durable_shared.dart'),
           Directive.part('sqlite_durable_storage/task_records.dart'),
           Directive.part('sqlite_durable_storage/wal_and_idempotency.dart'),
           Directive.part('sqlite_durable_storage/sync_outbox.dart'),
@@ -152,11 +174,15 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       ..docs.add(
         '/// The shared state of [SqliteDurableStorage], hoisted out of the '
         'facade so the emission splits into a root plus part files '
-        '(#1864/#1868). The mixins constrain on this base.',
+        '(#1864/#1868). The projection state and primitives come from the '
+        'shared `DurableProjectionCore` (durable_shared.dart, #2282); this '
+        'base carries only the backend-specific fields and mixes the core '
+        'in. The mixins constrain on this base.',
       )
+      ..mixins.addAll(<Reference>[refer('DurableProjectionCore')])
       ..fields.addAll(<Field>[
         for (final f in _fields(DurableStorageBackend.sqlite))
-          if (!f.static) f,
+          if (!f.static && !_sharedProjectionFields.contains(f.name)) f,
         _finalField('_schemaVersion', 'int', '1'),
         _finalField('_cursorRecordId', 'String', "'pull'"),
       ]),

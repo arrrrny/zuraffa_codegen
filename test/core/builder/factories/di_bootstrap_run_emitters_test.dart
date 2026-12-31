@@ -3,6 +3,16 @@ import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.
 
 import 'di_bootstrap_fixture.dart';
 
+/// Whitespace-collapsed window around [anchor] in [source], so assertions do
+/// not depend on DartFormatter's line breaking.
+String _window(String source, String anchor, int before, int after) {
+  final i = source.indexOf(anchor);
+  expect(i, greaterThanOrEqualTo(0), reason: 'anchor not found: $anchor');
+  final start = (i - before).clamp(0, source.length);
+  final end = (i + after).clamp(0, source.length);
+  return source.substring(start, end).replaceAll(RegExp(r'\s+'), ' ');
+}
+
 void main() {
   group('DiBootstrapFactory run emitters', () {
     test('emit the run body with registry verification and recovery', () {
@@ -28,12 +38,10 @@ void main() {
       );
 
       expect(source, isNot(contains('HiveCePersistenceDescriptor')));
-      expect(source, contains('case InMemoryPersistenceDescriptor():'));
-      expect(
-        source,
-        contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
-      );
-      expect(source, contains('case SqlitePersistenceDescriptor():'));
+      final norm = source.replaceAll(RegExp(r'\s+'), ' ');
+      expect(norm, contains('InMemoryPersistenceDescriptor('));
+      expect(norm, contains('FileWalPersistenceDescriptor('));
+      expect(norm, contains('SqlitePersistenceDescriptor('));
     });
 
     test('a kernel declaring the background scheduler port takes it as an '
@@ -446,6 +454,127 @@ void main() {
       expect(region, contains('return Err<'));
     });
 
+    group('issue #2227 emitter regressions', () {
+      test(
+        'F1: both task-recovery sites emit failureWire: failure.toWire()',
+        () {
+          final source = const DiBootstrapFactory().emitBootstrap(
+            demoBootstrapSpec,
+          );
+          // The hand-built {'message','code'} map is gone; both recovery rows
+          // (sweep and due half) carry the kernel's own wire codec so
+          // appFailureFromWireChecked decodes them.
+          expect(source, isNot(contains('failureWire: <String, Object?>{')));
+          expect(
+            source.split('failureWire: failure.toWire(),').length - 1,
+            2,
+            reason: 'both the sweep and the due half must use toWire()',
+          );
+        },
+      );
+
+      test('F2: registerDescriptors/configure throwing yields typed Err', () {
+        final source = const DiBootstrapFactory().emitBootstrap(
+          demoBootstrapSpec,
+        );
+        // Each pre-store module phase sits in a try/on Object that returns a
+        // typed Err, so a throwing hook escapes run as Err(AppFailure), not
+        // a raw throw (issue #2227).
+        final reg = _window(
+          source,
+          'module.registerDescriptors(registry);',
+          300,
+          700,
+        );
+        expect(reg, contains('try {'));
+        expect(reg, contains('on Object catch (error, stackTrace)'));
+        expect(reg, contains('return Err<'));
+        expect(reg, contains('AppFailure.from(error, stackTrace)'));
+
+        final cfg = _window(
+          source,
+          'module.configure(moduleBuilder);',
+          300,
+          700,
+        );
+        expect(cfg, contains('try {'));
+        expect(cfg, contains('on Object catch (error, stackTrace)'));
+        expect(cfg, contains('return Err<'));
+        expect(cfg, contains('AppFailure.from(error, stackTrace)'));
+      });
+
+      test('F3: a module start failure disposes the runner and owned store', () {
+        final source = const DiBootstrapFactory().emitBootstrap(
+          demoBootstrapSpec,
+        );
+        // The bootstrap tracks the store it constructed (ownedStore ctor arg
+        // -> _ownedStore field) and never disposes a caller-supplied store.
+        final bs = _window(source, 'final bootstrapStore', 0, 400);
+        expect(bs, contains('EagerSingletonPolicy'));
+        expect(bs, contains('store == null'));
+        expect(bs, contains('ZfaStore(registry: registry)'));
+        expect(source, contains('ownedStore: bootstrapStore,'));
+        expect(source, contains('final ZfaStore? _ownedStore;'));
+
+        // Both startup failure paths release the owned store. The runner is
+        // non-null in the inner (module-start) catch — it is built before the
+        // module loop — so it is called directly there, and defensively
+        // (optional) in the outer catch, which can also fire before the runner
+        // exists; both then return the typed Err.
+        expect(
+          source.split('taskRunnerForTeardown.dispose();').length - 1,
+          1,
+          reason: 'inner catch: runner is non-null there',
+        );
+        expect(
+          source.split('taskRunnerForTeardown?.dispose();').length - 1,
+          1,
+          reason: 'outer catch: defensive optional dispose',
+        );
+        expect(
+          source.split('bootstrapStore?.dispose();').length - 1,
+          2,
+          reason: 'both startup failure paths release the owned store',
+        );
+        final inner = _window(
+          source,
+          'module.start(effectiveContext);',
+          200,
+          900,
+        );
+        expect(inner, contains('_teardownModules('));
+        expect(inner, contains('taskRunnerForTeardown.dispose();'));
+        expect(inner, contains('bootstrapStore?.dispose();'));
+        expect(inner, contains('return Err<'));
+      });
+
+      test('F5: non-default persistence fields fail closed', () {
+        final source = const DiBootstrapFactory().emitBootstrap(
+          demoBootstrapSpec,
+        );
+        // FileWal: schemaVersion is destructured and a non-default value
+        // rejects with a typed AppFailure instead of being silently dropped.
+        final fw = _window(source, 'FileWalPersistenceDescriptor(', 0, 500);
+        expect(fw, contains(':final directoryPath'));
+        expect(fw, contains(':final schemaVersion'));
+        expect(source, contains('if (schemaVersion != 1)'));
+        expect(source, contains('bootstrap.persistence_schema_version'));
+        // Sqlite: the five table names are destructured; non-default names
+        // reject rather than silently writing to the default tables.
+        final sq = _window(source, 'SqlitePersistenceDescriptor(', 0, 1200);
+        expect(sq, contains(':final tasksTable'));
+        expect(sq, contains(':final checkpointsTable'));
+        expect(sq, contains(':final idempotencyTable'));
+        expect(sq, contains(':final journalTable'));
+        expect(sq, contains(':final outboxTable'));
+        expect(source, contains('bootstrap.persistence_table_names'));
+        expect(
+          source.replaceAll(RegExp(r'\s+'), ' '),
+          contains('zfa_task_checkpoints'),
+        );
+      });
+    });
+
     test('the inner module.start catch disposes the task runner before '
         'teardown (#2094)', () {
       final source = const DiBootstrapFactory().emitBootstrap(
@@ -469,7 +598,7 @@ void main() {
       // single line exceeds the formatter width), so match it with a
       // whitespace-insensitive regex.
       final innerRegion = source.substring(innerCatch, innerCatch + 600);
-      final dispose = innerRegion.indexOf('taskRunnerForTeardown?.dispose();');
+      final dispose = innerRegion.indexOf('taskRunnerForTeardown.dispose();');
       expect(
         dispose,
         greaterThanOrEqualTo(0),
@@ -665,6 +794,84 @@ void main() {
       );
       // Negative control: the old literal-0 fallback is gone from the due path.
       expect(dueLoop, isNot(contains('durationsMillis[outcome.taskId] ?? 0')));
+    });
+  });
+
+  group('#2280 startup-failure resource leaks (regression)', () {
+    test('the self-created ZfaPool is closed in a finally, so a throwing '
+        'resumeDue() cannot leak it', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      final poolCreate = normalized.indexOf(
+        'final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
+      );
+      expect(
+        poolCreate,
+        isNonNegative,
+        reason: 'the resume pool must be created',
+      );
+
+      // The close must sit in a finally that also guards the throwing resume
+      // sweep — not as a bare statement after it that a throw skips.
+      expect(
+        normalized,
+        contains(
+          '} finally { if (recoveryPool == null) { await pool.close(); } }',
+        ),
+        reason:
+            'the self-created pool must be closed in a finally, not as a bare '
+            'statement after the sweep that a throwing resumeDue() skips',
+      );
+
+      // resumeDue (which can throw) is inside the guarded try, before the finally.
+      final resumeDue = normalized.indexOf(
+        'resumeDue(effectiveContext, pool: pool)',
+        poolCreate,
+      );
+      final fin = normalized.indexOf(
+        '} finally { if (recoveryPool == null)',
+        poolCreate,
+      );
+      expect(resumeDue, isNonNegative);
+      expect(resumeDue, lessThan(fin));
+    });
+
+    test('a failing module.start() disposes taskRunnerForTeardown before '
+        'returning Err', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      final startIdx = normalized.indexOf(
+        'final started = await module.start(effectiveContext);',
+      );
+      expect(
+        startIdx,
+        isNonNegative,
+        reason: 'the module start loop must be emitted',
+      );
+
+      final catchIdx = normalized.indexOf(
+        '} on Object catch (error, stackTrace) {',
+        startIdx,
+      );
+      expect(
+        catchIdx,
+        greaterThan(startIdx),
+        reason: 'the per-module failure catch must follow module.start',
+      );
+
+      final blockEnd = normalized.indexOf('return Err<', catchIdx);
+      final block = normalized.substring(catchIdx, blockEnd);
+      expect(
+        block,
+        contains('taskRunnerForTeardown.dispose();'),
+        reason: 'the module-start failure teardown must dispose taskRunnerForTeardown',
+      );
     });
   });
 }

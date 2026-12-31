@@ -49,8 +49,7 @@ void main() {
       );
     });
 
-    test('skips transport.* when choosing the reduced requirement (#2209 group 2)',
-        () async {
+    test('skips transport.* when choosing the reduced requirement (#2209 group 2)', () async {
       // A method whose FIRST requirement is the transport token must not
       // reduce on it: the bare embedded set does provide 'transport.embedded',
       // so reducing on it emitted a contract test that could never pass.
@@ -75,12 +74,15 @@ void main() {
 
       // The reduced requirement is the real capability, not the transport token.
       expect(suite, contains(r"provides('browser.probe'), isFalse"));
-      expect(suite, isNot(contains(r"provides('transport.embedded'), isFalse")));
+      expect(
+        suite,
+        isNot(contains(r"provides('transport.embedded'), isFalse")),
+      );
     });
 
-    test('negative control: non-transport requirements still reduce (#2209 group 2)',
-        () async {
-      final plan = await BrowserRpcPlugin(spec: demoSpec).plan(browserRpcContext());
+    test('negative control: non-transport requirements still reduce (#2209 group 2)', () async {
+      final plan = await BrowserRpcPlugin(spec: demoSpec)
+          .plan(browserRpcContext());
       final suite = plan.operations
           .singleWhere(
             (operation) =>

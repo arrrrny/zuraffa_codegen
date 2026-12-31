@@ -98,28 +98,75 @@ final class XrayStoreQuery {
   static List<Map<String, Object?>> _predicates(Object? raw) {
     final entries = _maps(raw, 'where');
     for (final entry in entries) {
-      final field = entry['field'];
-      if (field is! String || !field.startsWith('/')) {
-        throw ZfaMisuseError(
-          '"where" entry ${jsonEncode(entry)} needs a field JSON pointer',
-          fixHint:
-              'name the field as the generated descriptor points it, '
-              'e.g. {"field":"/price","op":"lt","value":100}',
-        );
-      }
-      final op = entry['op'];
-      if (op is! String || !kXrayFilterOps.contains(op)) {
-        throw ZfaMisuseError(
-          '"where" entry ${jsonEncode(entry)} carries the unknown op "$op"',
-          fixHint:
-              'use the op the Zorphy filter emits: "eq" is equality, "lt" is '
-              'less-than, "lte"/"gt"/"gte" complete the range, "contains"/'
-              '"startsWith" are string tests, "isNull"/"isNotNull" take no '
-              'value; allowed ops: ${kXrayFilterOps.join(', ')}',
-        );
-      }
+      _validatePredicate(entry);
     }
     return entries;
+  }
+
+  /// Validates one predicate wire entry: the op first — the logical ops carry
+  /// their structure instead of a field pointer — then, for a leaf, the field
+  /// JSON pointer. Recursive: `and`/`or` validate every entry of their
+  /// `filters` and `not` its `filter`, so a malformed nested predicate is
+  /// rejected here and never reaches the app.
+  static void _validatePredicate(Map<String, Object?> entry) {
+    final op = entry['op'];
+    if (op is! String || !kXrayFilterOps.contains(op)) {
+      throw ZfaMisuseError(
+        '"where" entry ${jsonEncode(entry)} carries the unknown op "$op"',
+        fixHint:
+            'use the op the Zorphy filter emits: "eq" is equality, "lt" is '
+            'less-than, "lte"/"gt"/"gte" complete the range, "contains"/'
+            '"startsWith" are string tests, "isNull"/"isNotNull" take no '
+            'value; allowed ops: ${kXrayFilterOps.join(', ')}',
+      );
+    }
+    switch (op) {
+      case 'and' || 'or':
+        final filters = entry['filters'];
+        if (filters is! List || filters.isEmpty) {
+          throw ZfaMisuseError(
+            '"where" entry ${jsonEncode(entry)} with op "$op" needs a '
+            'non-empty "filters" list',
+            fixHint:
+                'write the group as {"op":"$op","filters":[{…},{…}]} with '
+                'one predicate object per entry',
+          );
+        }
+        for (final filter in filters) {
+          if (filter is! Map<String, Object?>) {
+            throw ZfaMisuseError(
+              '"where" entry ${jsonEncode(entry)} with op "$op" carries a '
+              '${filter.runtimeType} in "filters", not a predicate object',
+              fixHint:
+                  'each "filters" entry is one predicate object, e.g. '
+                  '{"field":"/price","op":"lt","value":100}',
+            );
+          }
+          _validatePredicate(filter);
+        }
+      case 'not':
+        final filter = entry['filter'];
+        if (filter is! Map<String, Object?> || filter.isEmpty) {
+          throw ZfaMisuseError(
+            '"where" entry ${jsonEncode(entry)} with op "not" needs a '
+            'non-empty "filter" object',
+            fixHint:
+                'write it as {"op":"not","filter":{"field":"/x","op":"eq",'
+                '"value":1}}',
+          );
+        }
+        _validatePredicate(filter);
+      default:
+        final field = entry['field'];
+        if (field is! String || !field.startsWith('/')) {
+          throw ZfaMisuseError(
+            '"where" entry ${jsonEncode(entry)} needs a field JSON pointer',
+            fixHint:
+                'name the field as the generated descriptor points it, '
+                'e.g. {"field":"/price","op":"lt","value":100}',
+          );
+        }
+    }
   }
 
   static List<Map<String, Object?>> _orderings(Object? raw) {

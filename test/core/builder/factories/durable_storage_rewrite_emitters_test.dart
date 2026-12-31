@@ -5,14 +5,149 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
+// Regression test for #2125: `JsonlDurableStorage._rewrite` must write through a
+// UNIQUE temp file (isolate tag + sequence) and clean it up in a `finally` that
+// never masks the original error. Before the fix it used a fixed `<file>.tmp`,
+// so concurrent rewrites of the same store collided on the temp name and a failed
+// rename left `.tmp` debris behind.
+//
+// These are content assertions on the GENERATED source — the generator is what
+// changed, so pinning the emitted text is what guards the fix. The runtime
+// behaviour (a torn tail driving `_rewrite` and leaving no debris / intact store)
+// is exercised end-to-end by the sandbox tests in `durable_storage_factory_test.dart`.
 void main() {
-  group('DurableStorageFactory rewrite emitters', () {
-    test('emit the append, replay and rewrite path', () {
-      final source = const DurableStorageFactory().emitJsonlDurableStorage();
+  group('DurableStorageFactory jsonl _rewrite temp-file fix (#2125)', () {
+    late String single;
+    late String splitAll;
 
-      expect(source, contains('_apply'));
-      expect(source, contains('_replay'));
-      expect(source, contains('_rewrite'));
+    setUpAll(() {
+      single = const DurableStorageFactory().emitJsonlDurableStorage();
+      final files = const DurableStorageFactory()
+          .emitJsonlDurableStorageFiles();
+      splitAll = files.values.join('\n');
+    });
+
+    test('uses a UNIQUE temp name (isolate tag + sequence), not a fixed .tmp', () {
+      // The buggy form: a fixed temp name that concurrent rewrites collide on.
+      expect(single, isNot(contains(r"File('${_file.path}.tmp')")));
+
+      // The fixed form: unique per rewrite via the library-private statics.
+      expect(
+        single,
+        contains(r'${_file.path}.$_rewriteIsolateTag.${_rewriteSeq++}.tmp'),
+      );
+      expect(single, contains(r'$_rewriteIsolateTag'));
+      expect(single, contains(r'${_rewriteSeq++}'));
+    });
+
+    test(
+      'cleans up the temp file in a finally and never masks the original error',
+      () {
+        // Structural ordering inside the emitted `_rewrite`:
+        //   unique tmp -> write+rename in try -> delete in finally -> swallow FS error
+        final tmpIdx = single.indexOf(r'${_file.path}.$_rewriteIsolateTag');
+        final renameIdx = single.indexOf(r'await tmp.rename(_file.path);');
+        final deleteIdx = single.indexOf(
+          r'if (await tmp.exists()) await tmp.delete();',
+        );
+        final commentIdx = single.indexOf(
+          'never mask the rewrite/rename failure',
+        );
+
+        expect(tmpIdx, greaterThan(0), reason: 'unique temp name missing');
+        expect(
+          renameIdx,
+          greaterThan(tmpIdx),
+          reason: 'rename not in the rewrite unit',
+        );
+        expect(
+          deleteIdx,
+          greaterThan(renameIdx),
+          reason: 'temp cleanup missing after the rename',
+        );
+        expect(
+          commentIdx,
+          greaterThan(deleteIdx),
+          reason: 'no-mask suppression comment not adjacent to the cleanup',
+        );
+        expect(single, contains(r'on FileSystemException'));
+      },
+    );
+
+    test('declares the rewrite statics in the emitted single-file library', () {
+      expect(
+        single,
+        contains(r'final int _rewriteIsolateTag = identityHashCode(Object());'),
+      );
+      expect(single, contains(r'int _rewriteSeq = 0;'));
+    });
+
+    test(
+      'the split emission carries the same temp-file fix (behavior parity)',
+      () {
+        // The shared `_jsonlRewriteBody` feeds both the flat single-file class and
+        // the split mixin; both must get the fix or the paths drift.
+        expect(splitAll, isNot(contains(r"File('${_file.path}.tmp')")));
+        expect(
+          splitAll,
+          contains(r'${_file.path}.$_rewriteIsolateTag.${_rewriteSeq++}.tmp'),
+        );
+        expect(
+          splitAll,
+          contains(r'if (await tmp.exists()) await tmp.delete();'),
+        );
+        expect(splitAll, contains('never mask the rewrite/rename failure'));
+      },
+    );
+  });
+
+  // Issue #2168: the SQLite savepoint must wrap ROLLBACK TO/RELEASE in its own
+  // nested try/on Object so a savepoint SQLite already auto-rolled-back on
+  // SQLITE_FULL/SQLITE_IOERR cannot throw `no such savepoint` and mask the
+  // original storage failure. The live SQLite savepoint is `durable_compact`
+  // (`_deleteRowsById`, #2283); SQLite no longer emits the six-table rewrite.
+  group('DurableStorageFactory sqlite savepoint guard (#2168)', () {
+    test('ROLLBACK TO/RELEASE are guarded by a nested try/on Object', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+      final start = sqlite.indexOf('SAVEPOINT durable_compact');
+      expect(
+        start,
+        greaterThan(0),
+        reason: 'emitted sqlite lacks the compaction savepoint',
+      );
+      final rethrowIdx = sqlite.indexOf('rethrow;', start);
+      expect(
+        rethrowIdx,
+        greaterThan(start),
+        reason: 'emitted sqlite savepoint lacks its rethrow',
+      );
+      final region = sqlite.substring(start, rethrowIdx);
+      // The outer `on Object` plus the inner guard that swallows an
+      // already-auto-rolled-back savepoint. Pre-fix there was only ONE `on Object`.
+      expect(
+        RegExp(r'\bon Object\s*\{').allMatches(region).length,
+        2,
+        reason: 'the rollback/release must be wrapped in a nested try/on Object guard',
+      );
+      expect(region, contains("_db.execute('ROLLBACK TO durable_compact');"));
+      expect(region, contains("_db.execute('RELEASE durable_compact');"));
+      // The nested guard must actually wrap the rollback: a `try {` opens
+      // inside the outer on Object before the ROLLBACK TO executes.
+      final outerOn = region.indexOf('} on Object {');
+      final nestedTry = region.indexOf('try {', outerOn);
+      final rollback = region.indexOf(
+        "_db.execute('ROLLBACK TO durable_compact');",
+      );
+      expect(
+        nestedTry,
+        greaterThan(outerOn),
+        reason: 'no nested guard opens after the outer on Object',
+      );
+      expect(
+        rollback,
+        greaterThan(nestedTry),
+        reason: 'ROLLBACK TO must run inside the nested guard',
+      );
     });
   });
 

@@ -110,5 +110,32 @@ type Query {
         contains("Unexpected character '%' (line 2)"),
       );
     });
+
+    test('reads an escaped triple quote inside a block string', () {
+      // `\"""` inside a block string is an escaped quote, not the terminator:
+      // the old scan cut the string at the escaped quotes and misparsed the
+      // rest (issue #2191).
+      final schema = SdlParser.parse(r'''
+input Options {
+  ok: String = """a \""" b"""
+}
+''');
+
+      final options = schema.getType('Options')! as GraphQLInputObjectType;
+      expect(options.inputFields.single.defaultValue, 'a " b');
+    });
+
+    test('reads a block string with a lone backslash and doubled quotes', () {
+      // Only `\"""` is an escape inside a block string; a lone backslash and
+      // `""` are literal and must not open or close anything early.
+      final schema = SdlParser.parse(r'''
+input Options {
+  ok: String = """a\b "" c"""
+}
+''');
+
+      final options = schema.getType('Options')! as GraphQLInputObjectType;
+      expect(options.inputFields.single.defaultValue, r'a\b "" c');
+    });
   });
 }

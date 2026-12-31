@@ -56,9 +56,12 @@ final class AppCompositionFactory {
 
   /// Plans every application file for [manifest].
   ///
-  /// [coreVersion] is the kernel this emission targets. It defaults to the
-  /// hosted [layerLine] the emitted pubspec pins, and it decides which kernel
-  /// barrels the generated smoke test imports. `ZfaVirtualClock` is testing-only
+  /// [coreVersion] is the kernel this emission targets. It defaults to
+  /// [emittedCoreVersion], the kernel floor mirrored from `pubspec.yaml`, so
+  /// the emitted `zuraffa_core` dependency never admits a kernel older than
+  /// the generated code needs; `zuraffa` stays on [layerLine] (the facade
+  /// line). It decides which kernel barrels the generated smoke test imports.
+  /// `ZfaVirtualClock` is testing-only
   /// from dev.34 through dev.52 (kernel #294/#302) and returns to the runtime
   /// barrel in dev.53 (kernel #421).
   ///
@@ -72,7 +75,7 @@ final class AppCompositionFactory {
     String? coreVersion,
     Set<String> declaredDependencies = const <String>{},
   }) {
-    final target = coreVersion ?? layerLine;
+    final target = coreVersion ?? emittedCoreVersion;
     const kernelImport = kernelBarrelUrl;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
@@ -453,14 +456,15 @@ dependencies:
 ${declaresZuraffaFlutter ? '' : '  zuraffa: ^$layerLine\n'}  zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
   zorphy_annotation: $packageZorphyAnnotationConstraint
-  # The emitted X-Ray test client's live transport speaks the VM service
-  # protocol (XrayVmServiceTransport), so the client library needs it.
-  vm_service: ^15.4.0
 dev_dependencies:
   zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0
+  # The emitted X-Ray E2E client lives under the consumer's test/ tree and
+  # speaks the VM service protocol (XrayVmServiceTransport), so the transport
+  # package is a dev dependency, never a runtime dependency (issue #2221).
+  vm_service: ^15.4.0
 $ciDevDeps
 ''';
   }

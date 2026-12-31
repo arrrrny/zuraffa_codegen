@@ -123,6 +123,42 @@ void main() {
       expect(source, contains('state.openStreams.remove(id)'));
     });
 
+    // zuraffa_codegen#2143 — the dispatch probe must unwrap the use case
+    // `Result` (sync) or record its Err (async) instead of leaking the result
+    // into jsonEncode / swallowing it, and must reject a non-object
+    // "arguments" instead of coercing it to an empty map.
+    test('the dispatch probe unwraps a Result and records an async Err', () {
+      final source = seam();
+
+      // arguments validation: a non-object is a structured rejection.
+      expect(
+        source,
+        contains('if (raw != null && raw is! Map<String, Object?>) {'),
+      );
+      expect(source, contains('arguments must be a JSON object'));
+
+      // sync unwrap: the Result is opened, an Err becomes a wire-form
+      // failure, and the Ok value lands in `data` unwrapped — the bare
+      // Result must not reach jsonEncode.
+      expect(source, contains('if (outcome is Result<Object?, AppFailure>) {'));
+      expect(source, contains('final failure = outcome.errorOrNull;'));
+      expect(source, contains("'failure': failure.toWire(),"));
+
+      // async unwrap: an Err on the resolved Result is recorded on the
+      // state; a raw async error still lands on lastDispatchFailure.
+      expect(
+        source,
+        contains(
+          'if (result is Result<Object?, AppFailure> && result.isErr) {',
+        ),
+      );
+      expect(source, contains('\${failure.code}: \${failure.message}'));
+      expect(source, contains("state.lastDispatchFailure = '\$error';"));
+
+      // the success payload carries the unwrapped value, never the Result.
+      expect(source, contains("'data': value"));
+    });
+
     test('emits valid probe imports and escapes special characters in route/entity names', () {
       // A normal app: the seam root's imports are valid and the probe library parses.
       final normal = XraySeamFactory().emit(

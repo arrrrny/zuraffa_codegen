@@ -335,6 +335,214 @@ final class HttpClient {
   test('an undeclared target stays on the entity path', () async {
     expect(await resolve(['Mystery']), isEmpty);
   });
+
+  // --- Issue 2171: export barrels, AST parameter types, operator members ---
+
+  test('follows an export barrel to a supertype', () async {
+    _write(consumer, 'lib/src/ports/impl.dart', '''
+abstract interface class BaseTransport {
+  Future<Result<int, AppFailure>> send();
+  int get retries;
+}
+''');
+    _write(consumer, 'lib/src/ports/barrel.dart', "export 'impl.dart';\n");
+    _write(consumer, 'lib/src/ports/http_transport.dart', '''
+import 'barrel.dart';
+
+abstract interface class HttpTransport implements BaseTransport {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+
+    final ports = await resolve(['HttpTransport']);
+
+    expect(ports.keys, ['HttpTransport']);
+    final port = ports['HttpTransport']!;
+    // The barrel does not declare BaseTransport; only its export does. The
+    // supertype's members must still reach the fake.
+    expect(port.members.map((member) => '${member.kind.name}:${member.name}'), [
+      'method:post',
+      'method:send',
+      'getter:retries',
+    ]);
+  });
+
+  test('honors show/hide when following an export barrel', () async {
+    _write(consumer, 'lib/src/ports/impl.dart', '''
+abstract interface class BaseTransport {
+  Future<Result<int, AppFailure>> send();
+}
+
+abstract interface class OtherTransport {
+  Future<Result<int, AppFailure>> ping();
+}
+''');
+    _write(
+      consumer,
+      'lib/src/ports/shown_barrel.dart',
+      "export 'impl.dart' show BaseTransport;\n",
+    );
+    _write(
+      consumer,
+      'lib/src/ports/hidden_barrel.dart',
+      "export 'impl.dart' hide BaseTransport;\n",
+    );
+    _write(consumer, 'lib/src/ports/shown_transport.dart', '''
+import 'shown_barrel.dart';
+
+abstract interface class ShownHttpTransport implements BaseTransport {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+    _write(consumer, 'lib/src/ports/hidden_transport.dart', '''
+import 'hidden_barrel.dart';
+
+abstract interface class HiddenHttpTransport implements BaseTransport {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+
+    // The show clause keeps BaseTransport reachable through the barrel.
+    final shown = (await resolve([
+      'ShownHttpTransport',
+    ]))['ShownHttpTransport']!;
+    expect(shown.members.map((member) => member.name), contains('send'));
+
+    // The hide clause removes it: the port is not a resolvable port there.
+    expect(await resolve(['HiddenHttpTransport']), isEmpty);
+  });
+
+  test(
+    'follows an export cycle to a reachable supertype and terminates',
+    () async {
+      _write(consumer, 'lib/src/ports/impl.dart', '''
+abstract interface class CyclicBase {
+  Future<Result<int, AppFailure>> send();
+}
+''');
+      // a <-> b cycle; the type lives in impl, reached by walking through b.
+      _write(consumer, 'lib/src/ports/a.dart', "export 'b.dart';\n");
+      _write(
+        consumer,
+        'lib/src/ports/b.dart',
+        "export 'a.dart';\nexport 'impl.dart';\n",
+      );
+      _write(consumer, 'lib/src/ports/http_transport.dart', '''
+import 'a.dart';
+
+abstract interface class HttpTransport implements CyclicBase {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+
+      final ports = await resolve(['HttpTransport']);
+
+      expect(ports.keys, ['HttpTransport']);
+      expect(
+        ports['HttpTransport']!.members.map((m) => m.name),
+        contains('send'),
+      );
+    },
+  );
+
+  test('reads parameter types from the AST, not a source slice', () async {
+    _write(consumer, 'lib/src/ports/probe.dart', '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+void _noop(int value) {}
+
+abstract interface class Probe {
+  Future<Result<int, AppFailure>> a(
+    int plain,
+    @deprecated int annotated,
+    void Function(int) functionTyped,
+    void Function(int) defaultedFunction = _noop,
+    void onProgress(int count),
+  );
+}
+''');
+
+    final port = (await resolve(['Probe']))['Probe']!;
+    final types = {
+      for (final parameter in port.members.single.parameters)
+        parameter.name: parameter.type,
+    };
+
+    expect(types['plain'], 'int');
+    // The annotation must not leak into the type.
+    expect(types['annotated'], 'int');
+    expect(types['functionTyped'], 'void Function(int)');
+    expect(types['defaultedFunction'], 'void Function(int)');
+    // The declaration-style function parameter keeps its parameter list.
+    expect(types['onProgress'], 'void Function(int)');
+  });
+
+  test('skips operator members instead of emitting them as methods', () async {
+    _write(consumer, 'lib/src/ports/indexed.dart', '''
+abstract interface class IndexedStore {
+  Future<Result<int, AppFailure>> lookup(int key);
+  Object? operator [](int key);
+  void operator +(Object other);
+}
+''');
+
+    final port = (await resolve(['IndexedStore']))['IndexedStore']!;
+
+    // Operators are not regular methods and must not reach the fake.
+    expect(port.members.map((member) => '${member.kind.name}:${member.name}'), [
+      'method:lookup',
+    ]);
+  });
+
+  test('does not follow a prefixed export as an unqualified export', () async {
+    _write(consumer, 'lib/src/ports/impl.dart', '''
+abstract interface class BaseTransport {
+  Future<Result<int, AppFailure>> send();
+}
+''');
+    _write(
+      consumer,
+      'lib/src/ports/prefixed_barrel.dart',
+      "export 'impl.dart' as shadow;\n",
+    );
+    _write(consumer, 'lib/src/ports/http_transport.dart', '''
+import 'prefixed_barrel.dart';
+
+abstract interface class HttpTransport implements BaseTransport {
+  Future<Result<int, AppFailure>> post(String path);
+}
+''');
+
+    // A prefixed export exposes BaseTransport only as `shadow.BaseTransport`,
+    // never unqualified, so the supertype is not visible and the port stays on
+    // the entity path.
+    expect(await resolve(['HttpTransport']), isEmpty);
+  });
+
+  test(
+    'rebuilds a declaration-style function type keeping named parameters',
+    () async {
+      _write(consumer, 'lib/src/ports/probe.dart', '''
+abstract interface class Probe {
+  Future<Result<int, AppFailure>> a(
+    void onProgress({required int count}),
+    void onProgressOptional({int count}),
+  );
+}
+''');
+
+      final port = (await resolve(['Probe']))['Probe']!;
+      final types = {
+        for (final parameter in port.members.single.parameters)
+          parameter.name: parameter.type,
+      };
+
+      // The rebuild keeps the named grouping and required-ness instead of
+      // collapsing to positional types.
+      expect(types['onProgress'], 'void Function({required int count})');
+      expect(types['onProgressOptional'], 'void Function({int count})');
+    },
+  );
 }
 
 void _write(Directory root, String path, String content) {

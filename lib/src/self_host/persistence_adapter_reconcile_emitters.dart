@@ -1,6 +1,6 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-extension PersistenceAdapterReconcileEmitters on PersistenceFactory {
+extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   /// Reconciles the mirror to the durable rows for every bucket in [typeNames],
   /// not only this adapter's own entity type: a batch that spans entity types
   /// must revert every bucket it committed, or the sibling buckets stay
