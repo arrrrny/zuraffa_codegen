@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
@@ -30,6 +31,27 @@ abstract final class ProductFields {
 
 EntityDescriptor _product() => EntityDescriptor.fromIntrospection(
   EntityFieldResolver.resolve(_productSource, generatedSource: _productFields)!,
+)!;
+
+const _orderSource = '''
+@ZorphyEntity(principalKey: #id)
+class \$Order {
+  final String id;
+  final String sku;
+}
+''';
+
+const _orderFields = '''
+abstract final class OrderFields {
+  static const ZorphyField<Order, String> id =
+      ZorphyField<Order, String>(name: 'id', pointer: '/id');
+  static const ZorphyField<Order, String> sku =
+      ZorphyField<Order, String>(name: 'sku', pointer: '/sku');
+}
+''';
+
+EntityDescriptor _order() => EntityDescriptor.fromIntrospection(
+  EntityFieldResolver.resolve(_orderSource, generatedSource: _orderFields)!,
 )!;
 
 void main() {
@@ -230,7 +252,16 @@ void main() {
       );
       expect(
         capabilityFlat,
-        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+        contains("import 'package:zuraffa/zuraffa.dart';"),
+      );
+      expect(capabilityFlat, isNot(contains('as zfa')));
+      expect(
+        capabilityFlat,
+        contains("import '../domain/services/pricing_service.dart';"),
+      );
+      expect(
+        capabilityFlat,
+        contains("import '../data/providers/stripe_pricing_provider.dart';"),
       );
       expect(capabilityFlat, contains('PricingService bindPricingService('));
       expect(
@@ -240,12 +271,16 @@ void main() {
       expect(capabilityFlat, contains('void wirePricingReactions('));
       expect(paramsOf(capabilityFlat, 'wirePricingReactions'), contains('bus'));
 
-      // The reaction body is the wiring, not decoration: it names the bus call,
-      // the stable reaction id, and the pass-through intent mapping. An emptied
-      // body still compiles into a method that quietly wires nothing.
-      expect(capabilityFlat, contains('bus.onSuccess<PricingIntent'));
-      expect(capabilityFlat, contains("reactionId: 'pricing_then'"));
-      expect(capabilityFlat, contains('toIntent: (intent, result) => intent'));
+      // The reaction body is the wiring, not decoration: a valid 2-type-arg
+      // positional onSuccess call with the stable reaction id. The broken
+      // 3-arg / `toIntent:` named form is gone (#2207).
+      expect(
+        capabilityFlat,
+        contains('bus.onSuccess<PricingIntent, PricingResult>('),
+      );
+      expect(capabilityFlat, contains('(intent, result) => intent,'));
+      expect(capabilityFlat, contains('reactionId: \'pricing_then\''));
+      expect(capabilityFlat, isNot(contains('toIntent:')));
     });
 
     test('names the app-emitted bootstrap when the tree carries one', () async {
@@ -394,5 +429,131 @@ void main() {
         );
       }
     });
+
+    test('emits a valid 2-type-arg onSuccess call, importing the service and provider', () async {
+      // Regression for the invalid ZfaReactionBus.onSuccess call: three type
+      // args instead of two, a nonexistent `toIntent:` named argument, no
+      // service/provider imports and the unused `as zfa` facade alias
+      // (arrrrny/zuraffa_codegen#2207).
+      final plugin = DiPlugin(
+        entities: const [],
+        capabilities: const [
+          CapabilityBinding(name: 'Pricing', driver: 'Stripe'),
+        ],
+      );
+      final plan = await plugin.plan(generation);
+      final content = plan.operations
+          .singleWhere((o) => o.path.endsWith('pricing_module.dart'))
+          .content!;
+
+      // Two type args, positional callback, named reactionId — the real
+      // ZfaReactionBus.onSuccess<I, O>(toIntent, {reactionId}) signature.
+      expect(content, contains('bus.onSuccess<PricingIntent, PricingResult>('));
+      expect(
+        content,
+        isNot(contains('PricingResult, PricingIntent>')),
+        reason: 'onSuccess takes exactly two type arguments',
+      );
+      expect(content, contains('(intent, result) => intent,'));
+      expect(content, contains("reactionId: 'pricing_then'"));
+      expect(
+        content,
+        isNot(contains('toIntent:')),
+        reason: 'toIntent is the first positional parameter, not a named one',
+      );
+
+      // The module imports the service and provider it names and drops the
+      // unused facade alias.
+      expect(content, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(content, isNot(contains('as zfa')));
+      expect(
+        content,
+        contains("import '../domain/services/pricing_service.dart';"),
+      );
+      expect(
+        content,
+        contains("import '../data/providers/stripe_pricing_provider.dart';"),
+      );
+    });
+
+    test('updates the shared composition instead of recreating it, preserving '
+        'earlier modules across runs', () async {
+      // Sequential run: a previous Product composition sits on disk; planning
+      // Order must UPDATE it (not create a duplicate path) and keep
+      // ProductModule wired (no wiping).
+      final first = await DiPlugin(entities: [_product()]).plan(generation);
+      final firstComposition = first.operations.singleWhere(
+        (o) => o.path.endsWith('app_composition.dart'),
+      );
+      expect(firstComposition.type, FileOperationType.create);
+      fs.seed('lib/src/di/app_composition.dart', firstComposition.content!);
+
+      final second = await DiPlugin(entities: [_order()]).plan(generation);
+      final composition = second.operations.singleWhere(
+        (o) => o.path.endsWith('app_composition.dart'),
+      );
+
+      expect(composition.type, FileOperationType.update);
+      expect(
+        composition.content,
+        contains('ProductModule'),
+        reason: 'the earlier module must be preserved, not wiped',
+      );
+      expect(composition.content, contains('OrderModule'));
+    });
+
+    test(
+      'stages the shared composition once per run — no duplicate path',
+      () async {
+        // One run, two di steps: the composition is staged exactly once (the
+        // first plan's create), so the batch has no duplicate path for the
+        // transaction to reject. A composition already staged in-run is not
+        // re-staged; the sequential disk case (covered separately) merges the
+        // earlier modules into the update.
+        final run = GenerationContext.create();
+        final step1 = await DiPlugin(entities: [_product()]).plan(run);
+        run.store.set(
+          plannedOutputPathsKey,
+          step1.operations.map((o) => o.path).toSet(),
+        );
+        final step2 = await DiPlugin(entities: [_order()]).plan(run);
+
+        final compositions = <FileOperation>[
+          for (final op in [...step1.operations, ...step2.operations])
+            if (op.path.endsWith('app_composition.dart')) op,
+        ];
+        expect(
+          compositions,
+          hasLength(1),
+          reason: 'the shared composition is staged once per run, not twice',
+        );
+        expect(compositions.single.type, FileOperationType.create);
+      },
+    );
+
+    test(
+      'rejects entity/capability name collisions with ZfaMisuseError',
+      () async {
+        // An entity and a capability sharing a name would emit the same module
+        // path and class twice (duplicate path + duplicate field in the
+        // composition).
+        final plugin = DiPlugin(
+          entities: [
+            EntityDescriptor(name: 'Pricing', principalKey: 'id', fields: []),
+          ],
+          capabilities: const [CapabilityBinding(name: 'Pricing')],
+        );
+        await expectLater(
+          plugin.plan(generation),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('Pricing'),
+            ),
+          ),
+        );
+      },
+    );
   });
 }
