@@ -32,10 +32,7 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
         returns: 'Future<ZfaE2eTreeDiff>',
         annotations: ['override'],
         optional: [_named('before', 'ZfaE2eNode?')],
-        body: r'''
-    final previous = before ?? _lastTree;
-    final current = await tree();
-    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);''',
+        body: '\n    final previous = before ?? _lastTree;\n    final current = await tree();\n    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);',
       ),
       _method(
         'waitFor',
@@ -277,12 +274,6 @@ extension ZuraffaFlutterTestingApiUi on ZuraffaFlutterTestingEmitter {
     '_stringList',
     returns: 'List<String>',
     required: [_positional('value', 'Object?')],
-    body: r'''
-    return value is List<Object?>
-        ? <String>[
-            for (final item in value)
-              if (item is String) item,
-          ]
-        : const <String>[];''',
+    body: '\n    return value is List<Object?>\n        ? <String>[\n            for (final item in value)\n              if (item is String) item,\n          ]\n        : const <String>[];',
   );
 }

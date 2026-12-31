@@ -37,12 +37,15 @@ const int moduleSizeCeiling = 500;
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
 ///
-/// Banked at 1674 by this PR (#2548): 22 pre-existing emitters larger than
-/// the 500-line ceiling that were never banked when the ratchet landed, plus
-/// `lib/src/self_host/flutter_bridge_data.dart` grown to 530 by #2540
-/// (excess 30). Decomposing any of them lowers this constant; none were
-/// decomposed here, so the debt is recorded rather than hidden.
-const int moduleSizeBacklogBudget = 1674;
+/// Banked at 1076 on the merged tree: the modules still over the 500-line
+/// ceiling after merging master — `emission_helpers.dart` (1136),
+/// `durable_storage_journal_emitters.dart` (560), `durable_storage_task_emitters.dart`
+/// (658), `make_runner.dart` (596) and `port_spec_resolver.dart` (626). The
+/// emitters this PR banked pre-merge were largely decomposed by master during
+/// the merge and now fit the ceiling; the two new large emitters and the PR's
+/// still-large files are recorded. Decomposing any lowers this constant; the
+/// debt is recorded rather than hidden.
+const int moduleSizeBacklogBudget = 1076;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

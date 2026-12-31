@@ -243,92 +243,79 @@ if (discardedTornTail) await _rewrite();
   /// failure means corruption or wire-schema drift, and opening must surface
   /// it instead of quietly losing the record.
   String _sqliteReplayBody() => r'''
-// _sqliteReplayBody — replay committed rows via _apply with replay ops only.
+// Issue #2098: the SQLite backend is SQL-backed, so this replay reads every
+// row only to validate it (a row that fails to decode is corruption) and
+// rebuilds the two small in-memory structures the SQL surface needs -- the
+// outbox key index `entryIdByKey` (rebuilt from the undelivered rows) and
+// the scalars `_walMaxSequence` / `_cursor`. No record map is populated and
+// nothing is counted in `rowsMaterialisedOnOpen`; the counter stays 0 once
+// the maps are gone.
 final skipped = <String>[];
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_tasks ORDER BY rowid',
-)) {
+
+// Tasks / checkpoints / idempotency: the tables are the store, so the replay
+// only decodes each row to reject corruption; nothing is held in memory.
+for (final row in _db.select('SELECT id, wire FROM durable_tasks')) {
   try {
-    _apply(
-      'task',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
+    zfaDecodeTaskRecord(_decodeWire(row['wire']! as String)).getOrThrow();
   } on Object catch (error) {
     skipped.add('durable_tasks ${row['id']}: $error');
   }
 }
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_checkpoints ORDER BY rowid',
-)) {
+for (final row in _db.select('SELECT id, wire FROM durable_checkpoints')) {
   try {
-    _apply(
-      'cp',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
+    ZfaTaskCheckpoint.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
   } on Object catch (error) {
     skipped.add('durable_checkpoints ${row['id']}: $error');
   }
 }
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_idempotency ORDER BY rowid',
-)) {
+for (final row in _db.select('SELECT id, wire FROM durable_idempotency')) {
   try {
-    _apply(
-      'idem',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
+    ZfaIdempotencyRecord.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
   } on Object catch (error) {
     skipped.add('durable_idempotency ${row['id']}: $error');
   }
 }
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_journal ORDER BY rowid',
-)) {
+
+// Journal: validate each row and take the high-water mark from the decoded
+// records (no `_journal` map, no counter).
+var maxSequence = 0;
+for (final row in _db.select('SELECT id, wire FROM durable_journal')) {
   try {
-    _apply(
-      'wal',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
+    final record = ZfaWalRecord.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
+    if (record.sequence > maxSequence) maxSequence = record.sequence;
   } on Object catch (error) {
     skipped.add('durable_journal ${row['id']}: $error');
   }
 }
-for (final row in _db.select(
-  'SELECT id, wire, delivered FROM durable_outbox ORDER BY rowid',
-)) {
-  final id = row['id']! as String;
+_walMaxSequence = maxSequence;
+
+// Outbox: validate each row and rebuild the key index from the undelivered
+// rows (a delivered tombstone is not key-addressable). No `_outbox`/
+// `_delivered` map and no counter -- the index is rebuilt, not materialised.
+for (final row in _db.select('SELECT id, wire, delivered FROM durable_outbox')) {
   try {
-    _apply('out', 'upsert', id, _decodeWire(row['wire']! as String));
+    final entry = ZfaOutboxEntry.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
+    if ((row['delivered']! as int) == 0) indexOutboxEntry(entry);
   } on Object catch (error) {
-    skipped.add('durable_outbox $id: $error');
-    continue;
-  }
-  if ((row['delivered']! as int) != 0) {
-    _apply('out', 'deliver', id, const <String, Object?>{});
+    skipped.add('durable_outbox ${row['id']}: $error');
   }
 }
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_cursor ORDER BY rowid',
-)) {
+
+// Cursor: the single pull base is one scalar row; read it (null when the
+// clear deleted the row) without a map.
+final cursorRow = _db.select(
+  'SELECT wire FROM durable_cursor WHERE id = ?',
+  <Object?>[_cursorRecordId],
+);
+if (cursorRow.isNotEmpty) {
   try {
-    _apply(
-      'cursor',
-      'save',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
+    final wire = _decodeWire(cursorRow.first['wire']! as String);
+    _cursor = wire['cursor']! as String;
   } on Object catch (error) {
-    skipped.add('durable_cursor ${row['id']}: $error');
+    skipped.add('durable_cursor ${_cursorRecordId}: $error');
   }
 }
+
 if (skipped.isNotEmpty) {
   throw AppFailure.storage(
     message: 'Replay skipped ${skipped.length} undecodable durable row(s): '
@@ -336,10 +323,6 @@ if (skipped.isNotEmpty) {
     code: 'storage.corrupt_record',
   );
 }
-_walMaxSequence = _journal.values.fold<int>(
-  0,
-  (max, r) => r.sequence > max ? r.sequence : max,
-);
 ''';
 
   Method _rewriteMethod(DurableStorageBackend backend) => Method(
@@ -422,109 +405,4 @@ try {
   /// transaction`). The caller-transaction precondition itself is enforced by
   /// [_requireAutocommit] at every mutation. The close-guard is `serialized`'s
   /// `closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
-  String _sqliteRewriteBody() => r'''
-_requireAutocommit();
-_db.execute('SAVEPOINT durable_rewrite');
-try {
-  _db.execute('DELETE FROM durable_tasks');
-  _db.execute('DELETE FROM durable_checkpoints');
-  _db.execute('DELETE FROM durable_idempotency');
-  _db.execute('DELETE FROM durable_journal');
-  _db.execute('DELETE FROM durable_outbox');
-  _db.execute('DELETE FROM durable_cursor');
-  for (final e in _tasks.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_tasks (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _checkpoints.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _idempotency.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_idempotency (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _journal.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_journal (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _outbox.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
-      'VALUES (?, ?, ?)',
-      <Object?>[
-        e.key,
-        jsonEncode(e.value.toWire()),
-        _delivered.contains(e.key) ? 1 : 0,
-      ],
-    );
-  }
-  final cursor = _cursor;
-  if (cursor != null) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_cursor (id, wire) VALUES (?, ?)',
-      <Object?>[_cursorRecordId, jsonEncode(<String, Object?>{'cursor': cursor})],
-    );
-  }
-  _db.execute('RELEASE durable_rewrite');
-} on Object {
-  try {
-    _db.execute('ROLLBACK TO durable_rewrite');
-    _db.execute('RELEASE durable_rewrite');
-  } on Object {
-    // The savepoint may already have been auto-rolled-back by SQLite on
-    // SQLITE_FULL/SQLITE_IOERR, so `ROLLBACK TO` throws `no such savepoint`
-    // and would mask the original failure. Swallow it so the original error
-    // propagates untouched (mirrors the guard _migrateMethod uses).
-  }
-  rethrow;
-}
-''';
-
-  /// Emits the targeted compaction delete the SQLite facade uses instead of
-  /// the six-table `_rewrite`: it removes only the given ids from one table
-  /// inside one savepoint, so compaction touches O(R_del) rows instead of
-  /// re-inserting every row of all six tables. The savepoint/rollback pair is
-  /// fail-safe: a savepoint SQLite auto-rolled back (SQLITE_FULL/IOERR) must
-  /// not mask the original storage failure.
-  Method _deleteRowsByIdMethod() => Method(
-    (m) => m
-      ..name = '_deleteRowsById'
-      ..returns = refer('void')
-      ..requiredParameters.addAll([
-        _param('table', 'String'),
-        _param('ids', 'Iterable<String>'),
-      ])
-      ..body = Code(r'''
-_requireAutocommit();
-final idList = ids.toList(growable: false);
-if (idList.isEmpty) return;
-_db.execute('SAVEPOINT durable_compact');
-try {
-  // Per-id DELETE through the statement API, matching the existing _append
-  // style: no prepared statement to dispose (Statement.dispose() is deprecated
-  // in current sqlite3), still O(R_del) and still atomic inside the savepoint.
-  for (final id in idList) {
-    _db.execute('DELETE FROM $table WHERE id = ?', <Object?>[id]);
-  }
-  _db.execute('RELEASE durable_compact');
-} on Object {
-  try {
-    _db.execute('ROLLBACK TO durable_compact');
-    _db.execute('RELEASE durable_compact');
-  } on Object {
-    // Preserve original failure if SQLite already auto-rolled back.
-  }
-  rethrow;
-}
-'''),
-  );
 }

@@ -119,30 +119,7 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         async: true,
         returns: 'Future<List<ZfaVmIsolate>>',
         annotations: ['override'],
-        body: r'''
-    final info = await _service.getVM();
-    final refs = info.isolates ?? const <vm.IsolateRef>[];
-    final result = <ZfaVmIsolate>[];
-    for (final ref in refs) {
-      final id = ref.id;
-      if (id == null) continue;
-      try {
-        final isolate = await _service.getIsolate(id);
-        result.add(
-          ZfaVmIsolate(
-            id: id,
-            name: isolate.name,
-            extensionRPCs:
-                isolate.extensionRPCs ?? const <String>[],
-          ),
-        );
-      } on vm.RPCError {
-        // Service and system isolates refuse getIsolate; they are not
-        // the app isolate, but keep them visible to selection.
-        result.add(ZfaVmIsolate(id: id, name: ref.name));
-      }
-    }
-    return result;''',
+        body: '\n    final info = await _service.getVM();\n    final refs = info.isolates ?? const <vm.IsolateRef>[];\n    final result = <ZfaVmIsolate>[];\n    for (final ref in refs) {\n      final id = ref.id;\n      if (id == null) continue;\n      try {\n        final isolate = await _service.getIsolate(id);\n        result.add(\n          ZfaVmIsolate(\n            id: id,\n            name: isolate.name,\n            extensionRPCs:\n                isolate.extensionRPCs ?? const <String>[],\n          ),\n        );\n      } on vm.RPCError {\n        // Service and system isolates refuse getIsolate; they are not\n        // the app isolate, but keep them visible to selection.\n        result.add(ZfaVmIsolate(id: id, name: ref.name));\n      }\n    }\n    return result;',
       ),
       _method(
         'callExtension',
@@ -177,12 +154,7 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         async: true,
         returns: 'Future<void>',
         annotations: ['override'],
-        body: r'''
-    try {
-      await _service.dispose();
-    } on Object {
-      // The socket may already be gone; closing twice is not a failure.
-    }''',
+        body: '\n    try {\n      await _service.dispose();\n    } on Object {\n      // The socket may already be gone; closing twice is not a failure.\n    }',
       ),
     ]);
   });
@@ -240,12 +212,7 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
           '/// `ws://…/ws` URI a tool connects with. Both normalize to the',
           '/// same WebSocket endpoint ([zfaVmServiceWebSocketUri]).',
         ],
-        body: r'''
-    final webSocketUri = zfaVmServiceWebSocketUri(vmServiceUri);
-    final service = await vm_io
-        .vmServiceConnectUri(webSocketUri.toString())
-        .timeout(timeout);
-    return ZfaVmServiceE2eDriver._(LiveVmServiceClient(service));''',
+        body: '\n    final webSocketUri = zfaVmServiceWebSocketUri(vmServiceUri);\n    final service = await vm_io\n        .vmServiceConnectUri(webSocketUri.toString())\n        .timeout(timeout);\n    return ZfaVmServiceE2eDriver._(LiveVmServiceClient(service));',
       ),
       _method(
         'launch',
@@ -401,24 +368,14 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
         '_isolate',
         async: true,
         returns: 'Future<String>',
-        body: r'''
-    final cached = _isolateId;
-    if (cached != null) return cached;
-    return _isolateId = await _discoverIsolate();''',
+        body: '\n    final cached = _isolateId;\n    if (cached != null) return cached;\n    return _isolateId = await _discoverIsolate();',
       ),
       _method(
         'close',
         async: true,
         returns: 'Future<void>',
         annotations: ['override'],
-        body: r'''
-    await _stdout?.cancel();
-    await _stderr?.cancel();
-    _stdout = null;
-    _stderr = null;
-    _process?.kill();
-    _process = null;
-    await _client.close();''',
+        body: '\n    await _stdout?.cancel();\n    await _stderr?.cancel();\n    _stdout = null;\n    _stderr = null;\n    _process?.kill();\n    _process = null;\n    await _client.close();',
       ),
     ]);
   });
@@ -456,59 +413,5 @@ extension ZuraffaFlutterTestingVm on ZuraffaFlutterTestingEmitter {
       ? path
       : '${path.endsWith('/') ? path : '$path/'}ws';
   return uri.replace(scheme: scheme, path: normalized);''',
-  );
-
-  Method _flutterRunUriFunction() => _method(
-    'zfaVmServiceUriFromFlutterRunOutput',
-    returns: 'Uri?',
-    required: [_positional('line', 'String')],
-    docs: [
-      '/// The VM service URI in one `flutter run` output line, or `null`.',
-    ],
-    body: r'''
-  final match = RegExp(
-    r'A Dart VM Service .* is available at: (\S+)',
-  ).firstMatch(line);
-  return match == null ? null : Uri.tryParse(match.group(1)!);''',
-  );
-
-  Method _selectIsolateFunction() => _method(
-    'selectMainFlutterIsolate',
-    returns: 'String?',
-    required: [_positional('isolates', 'Iterable<ZfaVmIsolate>')],
-    docs: [
-      '/// The main Flutter isolate of [isolates], or `null` when there is none.',
-      '///',
-      '/// The order is the app\'s own declarations first, the runtime\'s last:',
-      '/// one registering `ext.zuraffa.*`, then a `main`-named isolate, then',
-      '/// one registering `ext.flutter.*`, then the first isolate that is not',
-      '/// a known service isolate. Deterministic: the input order decides ties.',
-    ],
-    body: r'''
-  final list = isolates.toList(growable: false);
-  if (list.isEmpty) return null;
-  for (final isolate in list) {
-    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.zuraffa.'))) {
-      return isolate.id;
-    }
-  }
-  for (final isolate in list) {
-    if (isolate.name == 'main') return isolate.id;
-  }
-  for (final isolate in list) {
-    if (isolate.extensionRPCs.any((name) => name.startsWith('ext.flutter.'))) {
-      return isolate.id;
-    }
-  }
-  const serviceNames = <String>{
-    'vm-service',
-    'kernel-worker',
-    'dartdev',
-    'dds',
-  };
-  for (final isolate in list) {
-    if (!serviceNames.contains(isolate.name)) return isolate.id;
-  }
-  return null;''',
   );
 }

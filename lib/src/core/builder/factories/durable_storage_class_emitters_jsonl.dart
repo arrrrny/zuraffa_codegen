@@ -101,7 +101,9 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
             _jsonlJournalWalPartMixin(
               walEngine,
-              idempotencyMethods: _idempotencyMethods(),
+              idempotencyMethods: _idempotencyMethods(
+                DurableStorageBackend.jsonl,
+              ),
               journalMethods: _journalMethods(DurableStorageBackend.jsonl),
             ),
           ]),
@@ -245,7 +247,10 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       ..on = refer('_JsonlJournalWalPart')
       ..docs.add('/// Task records: CRUD, claims and leases.')
       ..methods.addAll(
-        <Method>[..._taskMethods(), _tryAcquireMethod()].map(_withoutOverride),
+        <Method>[
+          ..._taskMethods(DurableStorageBackend.jsonl),
+          _tryAcquireMethod(DurableStorageBackend.jsonl),
+        ].map(_withoutOverride),
       ),
   );
 

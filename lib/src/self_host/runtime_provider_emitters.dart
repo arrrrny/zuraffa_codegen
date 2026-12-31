@@ -82,18 +82,9 @@ Library _appVersionGateLibrary() => _library(
         _method(
           'read',
           returns: _nullable(_zfa('ZfaAppVersionPolicy')),
-          body: Code(r'''
-if (!file.existsSync()) return null;
-try {
-final decoded = jsonDecode(file.readAsStringSync());
-if (decoded is! Map<String, Object?>) return null;
-final parsed = ZfaAppVersionPolicy.fromWire(decoded);
-return parsed is BoundaryOk<ZfaAppVersionPolicy> ? parsed.value : null;
-} on FileSystemException {
-return null;
-} on FormatException {
-return null;
-}'''),
+          body: Code(
+            '\nif (!file.existsSync()) return null;\ntry {\nfinal decoded = jsonDecode(file.readAsStringSync());\nif (decoded is! Map<String, Object?>) return null;\nfinal parsed = ZfaAppVersionPolicy.fromWire(decoded);\nreturn parsed is BoundaryOk<ZfaAppVersionPolicy> ? parsed.value : null;\n} on FileSystemException {\nreturn null;\n} on FormatException {\nreturn null;\n}',
+          ),
         ),
         _method(
           'write',
@@ -178,25 +169,9 @@ Library _flightRecorderLibrary() => _library(
           'read',
           returns: _type('List', [_durable('ZfaFlightRecord')]),
           override: true,
-          body: Code(r'''
-if (!file.existsSync()) return const <ZfaFlightRecord>[];
-try {
-final records = <ZfaFlightRecord>[];
-for (final line in file.readAsLinesSync()) {
-if (line.trim().isEmpty) continue;
-try {
-  final decoded = jsonDecode(line);
-  if (decoded is! Map<String, Object?>) continue;
-  final parsed = ZfaFlightRecord.fromWire(decoded);
-  if (parsed is BoundaryOk<ZfaFlightRecord>) records.add(parsed.value);
-} on FormatException {
-  continue;
-}
-}
-return records;
-} on FileSystemException {
-return const <ZfaFlightRecord>[];
-}'''),
+          body: Code(
+            '\nif (!file.existsSync()) return const <ZfaFlightRecord>[];\ntry {\nfinal records = <ZfaFlightRecord>[];\nfor (final line in file.readAsLinesSync()) {\nif (line.trim().isEmpty) continue;\ntry {\n  final decoded = jsonDecode(line);\n  if (decoded is! Map<String, Object?>) continue;\n  final parsed = ZfaFlightRecord.fromWire(decoded);\n  if (parsed is BoundaryOk<ZfaFlightRecord>) records.add(parsed.value);\n} on FormatException {\n  continue;\n}\n}\nreturn records;\n} on FileSystemException {\nreturn const <ZfaFlightRecord>[];\n}',
+          ),
         ),
         _method(
           'write',

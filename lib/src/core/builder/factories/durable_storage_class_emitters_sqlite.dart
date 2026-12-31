@@ -94,7 +94,9 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
           _splitPart('../sqlite_durable_storage.dart', [
             _journalWalPartMixin(
               walEngine,
-              idempotencyMethods: _idempotencyMethods(),
+              idempotencyMethods: _idempotencyMethods(
+                DurableStorageBackend.sqlite,
+              ),
               journalMethods: _journalMethods(DurableStorageBackend.sqlite),
             ),
           ]),
@@ -222,7 +224,10 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       ..on = refer('_JournalWalPart')
       ..docs.add('/// Task records: CRUD, claims and leases.')
       ..methods.addAll(
-        <Method>[..._taskMethods(), _tryAcquireMethod()].map(_withoutOverride),
+        <Method>[
+          ..._taskMethods(DurableStorageBackend.sqlite),
+          _tryAcquireMethod(DurableStorageBackend.sqlite),
+        ].map(_withoutOverride),
       ),
   );
 

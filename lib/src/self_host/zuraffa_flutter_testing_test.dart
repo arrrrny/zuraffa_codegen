@@ -159,9 +159,7 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
     async: true,
     returns: 'Future<ZfaE2eDriver>',
     required: [_positional('tester', 'WidgetTester')],
-    body: r'''
-  await tester.pumpWidget(_Harness(key: UniqueKey()));
-  return ZfaWidgetE2eDriver(tester, probes: _FakeApp().call);''',
+    body: '\n  await tester.pumpWidget(_Harness(key: UniqueKey()));\n  return ZfaWidgetE2eDriver(tester, probes: _FakeApp().call);',
   );
 
   Method _vmBackendFunction() => _method(
@@ -169,11 +167,7 @@ extension ZuraffaFlutterTestingTest on ZuraffaFlutterTestingEmitter {
     async: true,
     returns: 'Future<ZfaE2eDriver>',
     required: [_positional('tester', 'WidgetTester')],
-    body: r'''
-  await tester.pumpWidget(_Harness(key: UniqueKey()));
-  final app = _FakeApp();
-  final widgetDriver = ZfaWidgetE2eDriver(tester, probes: app.call);
-  return ZfaVmServiceE2eDriver.withClient(_FakeVmClient(app, widgetDriver));''',
+    body: '\n  await tester.pumpWidget(_Harness(key: UniqueKey()));\n  final app = _FakeApp();\n  final widgetDriver = ZfaWidgetE2eDriver(tester, probes: app.call);\n  return ZfaVmServiceE2eDriver.withClient(_FakeVmClient(app, widgetDriver));',
   );
 
   Method _e2eSuiteFunction() => _method(

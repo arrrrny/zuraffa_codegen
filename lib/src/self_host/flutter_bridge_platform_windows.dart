@@ -72,11 +72,9 @@ return scope;
             override: true,
             returns: refer('bool'),
             required: [_param('oldWidget', _type(widget))],
-            body: Code('''
-return oldWidget.windowId != windowId ||
-    oldWidget.profileId != profileId ||
-    !identical(oldWidget.container, container);
-'''),
+            body: Code(
+              '\nreturn oldWidget.windowId != windowId ||\n    oldWidget.profileId != profileId ||\n    !identical(oldWidget.container, container);\n',
+            ),
           ),
         ],
       ),
