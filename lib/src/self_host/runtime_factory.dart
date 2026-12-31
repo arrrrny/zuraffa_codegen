@@ -43,6 +43,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 part 'runtime_provider_emitters.dart';
+part 'runtime_provider_market_context.dart';
 part 'runtime_spec_helpers.dart';
 
 /// The deterministic Layer 3 runtime-axis factory (issue #789).
