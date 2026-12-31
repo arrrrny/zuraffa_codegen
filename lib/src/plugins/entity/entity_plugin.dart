@@ -25,6 +25,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
+import '../../core/ast/type_reference_names.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
 import '../../core/builder/shared/kernel_barrels.dart';
@@ -390,26 +391,21 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
 
   /// Every type name the fields of [group] reference.
   ///
-  /// The type is read as written (`NavigationState?`,
-  /// `Map<String, NavigationState>`) and every identifier is kept:
-  /// [TypeLibraryResolver] answers which of them a library declares, so SDK
-  /// and package types simply stay unresolved and are not imported.
-  static Set<String> _referencedTypeNames(Iterable<EntitySpec> group) => {
-    for (final entity in group)
-      for (final field in [
-        ...entity.fields,
-        for (final intent in entity.intents) ...intent.fields,
-      ])
-        for (final match in _typeName.allMatches(field.type))
-          if (_isTypeName(match.group(0)!)) match.group(0)!,
-  };
-
-  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-  /// Whether [name] is a type identifier: Dart type names are capitalized,
-  /// so `int`, `bool` and `dynamic` never enter the resolution request.
-  static bool _isTypeName(String name) {
-    final code = name.codeUnitAt(0);
-    return code >= 0x41 && code <= 0x5A;
+  /// Extracted with the analyzer ([TypeReferenceNames]) so a `$Entity` Zorphy
+  /// archetype or a `_Private` type — ordinary identifiers there — is kept
+  /// instead of dropped by a leading-`$`/`_` filter, and `dart:core` built-ins
+  /// and generic type parameters (`T`, `K`) are not pulled into the resolution
+  /// request. [TypeLibraryResolver] answers which of the rest a library
+  /// declares, so package types simply stay unresolved and are not imported.
+  static Set<String> _referencedTypeNames(Iterable<EntitySpec> group) {
+    final known = <String>{for (final entity in group) entity.name};
+    return {
+      for (final entity in group)
+        for (final field in [
+          ...entity.fields,
+          for (final intent in entity.intents) ...intent.fields,
+        ])
+          ...TypeReferenceNames.extract(field.type, knownType: known),
+    };
   }
 }
