@@ -27,12 +27,14 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 part 'zuraffa_flutter_testing_api.dart';
+part 'zuraffa_flutter_testing_api_wire_codec.dart';
 part 'zuraffa_flutter_testing_api_channel.dart';
 part 'zuraffa_flutter_testing_api_diagnostics.dart';
 part 'zuraffa_flutter_testing_api_driver.dart';
 part 'zuraffa_flutter_testing_api_ui.dart';
 part 'zuraffa_flutter_testing_widget.dart';
 part 'zuraffa_flutter_testing_vm.dart';
+part 'zuraffa_flutter_testing_vm_uri.dart';
 part 'zuraffa_flutter_testing_xray.dart';
 part 'zuraffa_flutter_testing_facet.dart';
 part 'zuraffa_flutter_testing_test.dart';
