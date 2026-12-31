@@ -232,7 +232,8 @@ if (previous != null) {
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
 indexOutboxEntry(entry);
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m
@@ -377,7 +378,8 @@ if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
 dropOutboxKey(entry);
-'''),
+''',
+        ),
     ),
     Method(
       (m) => m

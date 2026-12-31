@@ -330,6 +330,265 @@ class EmissionPatterns {
     ]);
   }
 
+  // --- DI-container lifecycle builders (issue #2299): the remaining multi-
+  // statement raw-Code bodies in the container emitters, rebuilt as AST.
+  // Constructs code_builder 4.13 cannot express in the exact emitted syntax
+  // (typed empty-list literals, cascades, interpolated throws, bare returns,
+  // comments) are exact leaves, proven byte-identical by the equivalence test
+  // test/core/ast/emission_helpers_di_container_test.dart. ---
+
+  /// The guarded DI registration shared by `register` and `registerOutbox`:
+  ///
+  /// ```
+  /// if (_disposed) {
+  ///   throw const ZfaMisuseError(
+  ///     'ZfaContainer has been disposed',
+  ///     fixHint: 'Register bindings before dispose, or create a new container',
+  ///   );
+  /// }
+  /// <target> = <value>;
+  /// ```
+  static Block diRegisterBody(Expression target, Expression value) {
+    final guard = Conditional(
+      (b) => b.branches.add(
+        Branch(
+          (br) => br
+            ..condition = Condition.expression(refer('_disposed'))
+            ..body = Block.of([
+              refer('ZfaMisuseError')
+                  .constInstance(
+                    [literalString('ZfaContainer has been disposed')],
+                    {
+                      'fixHint': literalString(
+                        'Register bindings before dispose, or create a new container',
+                      ),
+                    },
+                  )
+                  .thrown
+                  .statement,
+            ]),
+        ),
+      ),
+    );
+    return Block.of([guard, target.assign(value).statement]);
+  }
+
+  /// The best-effort `_reconcilePatch` body: erase the durable row, re-read the
+  /// mirror and re-persist it when present, swallowing any failure (the caller
+  /// already answers the patch failure it saw).
+  static Block reconcilePatchBody() {
+    final tNullable = TypeReference(
+      (b) => b
+        ..symbol = 'T'
+        ..isNullable = true,
+    );
+    return Block.of([
+      tryCatch(
+        body: Block.of([
+          refer('_rows')
+              .property('erase')
+              .call([
+                refer('_descriptor').property('typeName'),
+                refer('zfaPrincipalKeyDigest').call([
+                  refer('_descriptor'),
+                  refer('_descriptor')
+                      .property('zfaPrincipalKeyOf')
+                      .call([refer('written')]),
+                ]),
+              ])
+              .awaited
+              .statement,
+          declareFinal('mirror', type: tNullable)
+              .assign(
+                refer('_store')
+                    .property('read')
+                    .call(
+                      [refer('_descriptor'), refer('key')],
+                      const <String, Expression>{},
+                      [refer('T')],
+                    ),
+              )
+              .statement,
+          // code_builder 4.13 braces every if body, so the current unbraced
+          // single-statement if is an exact leaf; the rest of the body is AST.
+          Code('if (mirror != null) await _persist(mirror);'),
+        ]),
+        catches: [
+          CatchSpec(
+            refer('Object'),
+            '_',
+            '',
+            Block.of([
+              Code(
+                '// Best effort: the caller answers the patch failure it saw.\n',
+              ),
+            ]),
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  /// The guarded `requireStore` accessor body: throw before bootstrap, defer to
+  /// an existing store, defer to a parent scope for profile children, otherwise
+  /// build and cache the root store.
+  static Block requireStoreBody() {
+    return Block.of([
+      Conditional(
+        (b) => b.branches.add(
+          Branch(
+            (br) => br
+              ..condition = Condition.expression(
+                refer('registry').property('typeNames').property('isEmpty'),
+              )
+              ..body = Block.of([
+                refer('ZfaMisuseError')
+                    .constInstance(
+                      [
+                        literalString(
+                          'ZfaContainer.store was resolved before bootstrap',
+                        ),
+                      ],
+                      {
+                        'fixHint': literalString(
+                          'Call ZuraffaBootstrap.run before resolving the store',
+                        ),
+                      },
+                    )
+                    .thrown
+                    .statement,
+              ]),
+          ),
+        ),
+      ),
+      declareFinal('existing').assign(refer('store')).statement,
+      Conditional(
+        (b) => b.branches.add(
+          Branch(
+            (br) => br
+              ..condition = Condition.expression(
+                refer('existing').notEqualTo(literalNull),
+              )
+              ..body = Block.of([refer('existing').returned.statement]),
+          ),
+        ),
+      ),
+      declareFinal('parent').assign(refer('this').property('parent')).statement,
+      Conditional(
+        (b) => b.branches.add(
+          Branch(
+            (br) => br
+              ..condition = Condition.expression(
+                refer('parent').notEqualTo(literalNull),
+              )
+              ..body = Block.of([
+                Code(
+                  '// A profile child never owns a store: the root store is the\n'
+                  '  // family one.',
+                ),
+                refer('parent')
+                    .property('requireStore')
+                    .call(const <Expression>[])
+                    .returned
+                    .statement,
+              ]),
+          ),
+        ),
+      ),
+      refer('_store')
+          .assign(
+            refer('ZfaStore')
+                .call(const <Expression>[], {'registry': refer('registry')}),
+          )
+          .returned
+          .statement,
+    ]);
+  }
+
+  /// The container `dispose` body: guard the double-dispose, drain every queued
+  /// adapter in reverse order keeping the failures, rethrow an
+  /// [AppFailure.storage] when any adapter failed (they stay registered for a
+  /// retry), and clear the registries — with the in-flight guard reset in a
+  /// `finally` so an unexpected error never leaves the container disabled.
+  static Block disposeBody() {
+    return Block.of([
+      Conditional(
+        (b) => b.branches.add(
+          Branch(
+            (br) => br
+              ..condition = Condition.expression(
+                refer('_disposed').or(refer('_disposing')),
+              )
+              ..body = Block.of([Code('return;')]),
+          ),
+        ),
+      ),
+      refer('_disposing').assign(literal(true)).statement,
+      Try((t) {
+        t
+          ..body = Block.of([
+            // Typed empty-list declarations: code_builder 4.13 has no non-const
+            // `<T>[]` list-literal node, so these exact declarations are leaves.
+            Code(
+              'final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];',
+            ),
+            Code('final failures = <Object>[];'),
+            // The reverse-order drain loop (a for-in with a per-element
+            // try/catch); code_builder 4.13 exposes no ForEach builder, so the
+            // loop is an exact leaf proven byte-identical by the equivalence
+            // test.
+            Code(
+              'for (final adapter in _storeAdapterDisposals.reversed) {\n'
+              '  try {\n'
+              '    await adapter.dispose();\n'
+              '  } on Object catch (error) {\n'
+              '    failed.add(adapter);\n'
+              '    failures.add(error);\n'
+              '  }\n'
+              '}',
+            ),
+            // The reverse-order re-queue: a cascade with arguments, which
+            // code_builder 4.13 has no node for — an exact leaf.
+            Code(
+              '_storeAdapterDisposals\n'
+              '  ..clear()\n'
+              '  ..addAll(failed.reversed);',
+            ),
+            Conditional(
+              (b) => b.branches.add(
+                Branch(
+                  (br) => br
+                    ..condition = Condition.expression(
+                      refer('failures').property('isNotEmpty'),
+                    )
+                    ..body = Block.of([
+                      Code(r'''throw AppFailure.storage(
+      message:
+          'ZfaContainer.dispose could not drain ${failures.length} store '
+          'adapter(s); they stay registered for a retry: '
+          '${failures.join('; ')}',
+    );'''),
+                    ]),
+                ),
+              ),
+            ),
+            refer('_disposed').assign(literal(true)).statement,
+            refer('_storeAdapters').property('clear').call(const []).statement,
+            refer('_syncOutboxes').property('clear').call(const []).statement,
+            refer('_services').property('clear').call(const []).statement,
+          ])
+          ..finallyBlock = Block.of([
+            Code(
+              '// Reset the in-flight guard unconditionally: a drain that threw an\n'
+              '// unexpected error must not leave the container disabled, and the\n'
+              '// failed adapters stay queued for a retry.',
+            ),
+            refer('_disposing').assign(literal(false)).statement,
+          ]);
+      }),
+    ]);
+  }
+
   // --- string-interpolation builder (code_builder 4.13 has no interpolation
   // AST node; the exact, test-proven alternative) ---
   /// The source of an interpolated string literal, built exactly from its
@@ -687,9 +946,9 @@ class EmissionPatterns {
         refer('decoded')
             .assign(
               refer('jsonDecode').call([
-                refer('utf8').property('decode').call([
-                  refer('response').property('bodyBytes'),
-                ]),
+                refer('utf8')
+                    .property('decode')
+                    .call([refer('response').property('bodyBytes')]),
               ]),
             )
             .statement,

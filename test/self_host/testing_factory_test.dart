@@ -993,6 +993,32 @@ void main() {
     );
   });
 
+  test('resetFaults clears queued triggers and resets calls/faultLog', () async {
+    final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
+    storage.fail(ZfaTaskStorageOp.loadTask, times: 3, failure: failure);
+    storage.tornWrite(ZfaTaskStorageOp.upsertTask);
+    expect(storage.queuedFaults(ZfaTaskStorageOp.loadTask), 3);
+    expect(storage.queuedFaults(ZfaTaskStorageOp.upsertTask), 1);
+    // Drive two calls, consuming two of the three queued failures: one
+    // trigger must still be pending and the counters must have advanced.
+    await expectLater(storage.loadTask('t'), throwsA(same(failure)));
+    await expectLater(storage.loadTask('t'), throwsA(same(failure)));
+    expect(storage.queuedFaults(ZfaTaskStorageOp.loadTask), 1);
+    expect(storage.calls, hasLength(2));
+    expect(storage.faultLog, hasLength(2));
+    // Reset: every pending trigger goes and both counters return to empty.
+    storage.resetFaults();
+    expect(storage.queuedFaults(ZfaTaskStorageOp.loadTask), 0);
+    expect(storage.queuedFaults(ZfaTaskStorageOp.upsertTask), 0);
+    expect(storage.calls, isEmpty);
+    expect(storage.faultLog, isEmpty);
+    // The delegate is clean after the reset: plain calls forward and record,
+    // with no fault fired.
+    expect(await storage.loadTask('t'), isNull);
+    expect(storage.calls, <ZfaTaskStorageOp>[ZfaTaskStorageOp.loadTask]);
+    expect(storage.faultLog, isEmpty);
+  });
+
   test('hangUntil parks the call on a signal', () async {
     final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
     final signal = Completer<void>();

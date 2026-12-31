@@ -200,6 +200,7 @@ extension _TestingFactoryFaults on TestingFactory {
         _hangMethod(spec),
         _tornWriteMethod(spec),
         _queuedFaultsMethod(spec),
+        _resetFaultsMethod(),
         _takeMethod(spec),
         for (final method in spec.methods) _faultedMethod(spec, method),
       ]),
@@ -443,6 +444,22 @@ extension _TestingFactoryFaults on TestingFactory {
         ),
       )
       ..body = Code('return _faults[op]?.length ?? 0;'),
+  );
+
+  /// Clears every queued fault and resets [calls] and [faultLog] to empty.
+  Method _resetFaultsMethod() => Method(
+    (m) => m
+      ..name = 'resetFaults'
+      ..returns = refer('void')
+      ..docs.add(
+        '/// Clears every queued fault and resets [calls] and [faultLog] to '
+        'empty.',
+      )
+      ..body = Code(
+        '_faults.clear();\n'
+        '_calls.clear();\n'
+        '_faultLog.clear();',
+      ),
   );
 
   /// Dequeues the next fault armed for [op], or `null` when none is.

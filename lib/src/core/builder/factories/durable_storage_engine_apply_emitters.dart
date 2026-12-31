@@ -1,14 +1,16 @@
 part of 'durable_storage_factory.dart';
 
-/// The `_apply` emitters for the two durable backends, split by #2010: the
-/// JSONL `_apply` keeps the full op surface (its replay parses `kind`/`op`
-/// from the record envelope) while the SQLite `_apply` carries only the ops
-/// `_sqliteReplayBody` can pass. The unreachable `_requireOpen` guard is
-/// JSONL-only, per #2010. Own part so the engine emitter file stays under
-/// the 500-line module ceiling (zuraffa_codegen#2010 / merge task follow-up).
+/// The `_apply` emitter, JSONL-only after #2098 (#2010's split): the JSONL
+/// backend's replay parses `kind`/`op` from the record envelope and calls
+/// `_apply`, so it keeps the full op surface. The SQLite backend is
+/// SQL-backed — its replay validates rows through SQL and never calls
+/// `_apply` — so it emits no `_apply` at all. The unreachable `_requireOpen`
+/// guard is JSONL-only, per #2010. Own part so the engine emitter file stays
+/// under the 500-line module ceiling (zuraffa_codegen#2010 / merge task
+/// follow-up).
 
 extension _DurableStorageEngineApplyEmitters on DurableStorageFactory {
-  Method _applyMethod(DurableStorageBackend backend) => Method(
+  Method _applyMethod() => Method(
     (m) => m
       ..name = '_apply'
       ..returns = refer('void')
@@ -18,11 +20,7 @@ extension _DurableStorageEngineApplyEmitters on DurableStorageFactory {
         _param('id', 'String'),
         _param('wire', 'Map<String, Object?>'),
       ])
-      ..body = Code(
-        backend == DurableStorageBackend.sqlite
-            ? _sqliteApplyBody()
-            : _jsonlApplyBody(),
-      ),
+      ..body = Code(_jsonlApplyBody()),
   );
 
   /// The full op surface, emitted for the JSONL engine: its replay parses
@@ -99,30 +97,4 @@ switch (kind) {
     _cursor = op == 'clear' ? null : wire['cursor']! as String;
 }
 ''';
-
-  /// The SQLite op surface: only what [_sqliteReplayBody] passes —
-  /// task/cp/idem/wal upserts, out upsert/deliver, cursor save. A cleared
-  /// cursor is a deleted row (never a 'clear' op), and task evict/status,
-  /// idempotency delete and the outbox previousEntry guard are
-  /// JSONL-replay-only, so they are absent here (zuraffa_codegen#2010).
-  String _sqliteApplyBody() => '''
-switch (kind) {
-  case 'wal':
-    _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
-  case 'out':
-    if (op == 'deliver') {
-      _delivered.add(id);
-      final deliveredEntry = _outbox[id];
-      if (deliveredEntry != null) {
-        dropOutboxKey(deliveredEntry);
-      }
-      return;
-    }
-    final appliedEntry = zfaDecodeOutboxEntry(wire).getOrThrow();
-    _outbox[id] = appliedEntry;
-    _delivered.remove(id);
-    indexOutboxEntry(appliedEntry);
-  case 'cursor':
-    _cursor = wire['cursor']! as String;
-}''';
 }

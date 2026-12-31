@@ -125,11 +125,13 @@ barrelDescriptions:
       );
     });
 
-    test('accepts schema entries as {path: <file>} mappings (issue #2118 example)', () {
-      _write(temp, 'shop.graphql', 'type Query { shop: String }');
-      _write(temp, 'admin.graphql', 'type Query { admin: String }');
-      _write(temp, 'q.graphql', 'query Q { shop admin }');
-      final config = GraphqlGenerateConfig.parse('''
+    test(
+      'accepts schema entries as {path: <file>} mappings (issue #2118 example)',
+      () {
+        _write(temp, 'shop.graphql', 'type Query { shop: String }');
+        _write(temp, 'admin.graphql', 'type Query { admin: String }');
+        _write(temp, 'q.graphql', 'query Q { shop admin }');
+        final config = GraphqlGenerateConfig.parse('''
 schema:
   - path: shop.graphql
   - path: admin.graphql
@@ -138,17 +140,18 @@ documents:
 emitDataSources: false
 out: out
 ''', basePath: temp.path);
-      expect(config.schemaFiles, hasLength(2));
-      expect(
-        config.schemaFiles.any((path) => path.endsWith('shop.graphql')),
-        isTrue,
-      );
-      expect(
-        config.schemaFiles.any((path) => path.endsWith('admin.graphql')),
-        isTrue,
-      );
-      expect(config.documentFiles.single, endsWith('q.graphql'));
-    });
+        expect(config.schemaFiles, hasLength(2));
+        expect(
+          config.schemaFiles.any((path) => path.endsWith('shop.graphql')),
+          isTrue,
+        );
+        expect(
+          config.schemaFiles.any((path) => path.endsWith('admin.graphql')),
+          isTrue,
+        );
+        expect(config.documentFiles.single, endsWith('q.graphql'));
+      },
+    );
   });
 
   group('buildGraphqlSchema', () {

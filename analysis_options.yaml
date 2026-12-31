@@ -21,6 +21,14 @@ analyzer:
     # Analyzed in place they turn the repo-wide gate red on the fixture rather
     # than on the code. The gate that builds them is what proves them.
     - test/graphql/fixtures/vendure/golden/**
+    # Vendure CLI equivalence fixture (test/graphql/cli/fixtures/vendure/expected/**):
+    # the vendure tool's own zorphy generator OUTPUT, compared byte for byte by
+    # `test/graphql/cli/graphql_generate_equivalence_test.dart`. Each generated
+    # operation names a `part '….zorphy.dart'` target that only exists after
+    # codegen, so in place it reports missing URIs/classes and turns the
+    # repo-wide gate red on the fixture rather than on the code. The equivalence
+    # test that regenerates it is what proves it.
+    - test/graphql/cli/fixtures/vendure/expected/**
     # zuraffa_flutter testing-entrypoint golden fixtures
     # (test/self_host/zuraffa_flutter_testing_emit_golden_test.dart), now kept
     # outside the compiled tree in testing_emit_fixtures/: the emitted files
