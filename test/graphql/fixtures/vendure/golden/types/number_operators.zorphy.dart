@@ -315,13 +315,13 @@ final class NumberOperators
 
 abstract interface class NumberOperatorsCopyWith {
   NumberOperators call({
-    NumberRange? between,
-    double? eq,
-    double? gt,
-    double? gte,
-    bool? isNull,
-    double? lt,
-    double? lte,
+    Object? between = _sentinel,
+    Object? eq = _sentinel,
+    Object? gt = _sentinel,
+    Object? gte = _sentinel,
+    Object? isNull = _sentinel,
+    Object? lt = _sentinel,
+    Object? lte = _sentinel,
   });
 }
 

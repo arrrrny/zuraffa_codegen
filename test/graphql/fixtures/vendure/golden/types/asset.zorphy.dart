@@ -481,9 +481,9 @@ final class Asset
 abstract interface class AssetCopyWith {
   Asset call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     int? fileSize,
-    Coordinate? focalPoint,
+    Object? focalPoint = _sentinel,
     int? height,
     String? id,
     String? mimeType,

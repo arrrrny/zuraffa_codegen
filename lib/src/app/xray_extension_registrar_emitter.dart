@@ -60,6 +60,12 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
             ..named = true
             ..type = refer('ZfaTaskRunner?'),
         ),
+        Parameter(
+          (p) => p
+            ..name = 'ui'
+            ..named = true
+            ..type = refer('ZfaXrayUiHook?'),
+        ),
       ])
       ..docs.add(
         '/// Installs the X-Ray seam over the running app\'s composition\n'
@@ -68,6 +74,8 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
         '/// The [ZfaContainer] is the install site\'s source of the store\n'
         '/// (`container.requireStore()`); a harness may pass [store] instead\n'
         '/// when it has no booted bootstrap. One of the two is required.\n'
+        '/// An optional [ui] hook attaches the tree/diff seam directly; when\n'
+        '/// it is omitted, a hook registered before this call is adopted.\n'
         '///\n'
         '/// The call site is the app entrypoint, where the composition is\n'
         '/// already built:\n'
@@ -114,6 +122,12 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
         '    streams: streams,\n'
         '    taskRunner: taskRunner,\n'
         '  );\n'
+        '  if (ui != null) {\n'
+        '    _state?.ui = ui;\n'
+        '  } else if (_pendingUiHook != null) {\n'
+        '    _state?.ui = _pendingUiHook;\n'
+        '    _pendingUiHook = null;\n'
+        '  }\n'
         '  if (!_extensionsRegistered) {\n'
         '    _extensionsRegistered = true;\n'
         '    ${[for (final entry in XraySeamFactory._extensions) 'developer.registerExtension('
@@ -172,7 +186,12 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
       )
       ..body = Code(
         'assert(() {\n'
-        '  _state?.ui = hook;\n'
+        '  final state = _state;\n'
+        '  if (state == null) {\n'
+        '    _pendingUiHook = hook;\n'
+        '  } else {\n'
+        '    state.ui = hook;\n'
+        '  }\n'
         '  return true;\n'
         '}());',
       );
@@ -186,6 +205,7 @@ extension XrayExtensionRegistrarEmitter on XraySeamFactory {
       ..body = Code(
         'assert(() {\n'
         '  _state?.ui = null;\n'
+        '  _pendingUiHook = null;\n'
         '  return true;\n'
         '}());',
       );

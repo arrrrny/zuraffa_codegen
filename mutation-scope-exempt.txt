@@ -16,6 +16,7 @@
 # artifact). Removing a line means adding that file to the manifest that owns
 # its tree, and then killing every survivor it brings in.
 #
+lib/graphql.dart	public re-export barrel: re-exports only, no logic to mutate; test/graphql/graphql_barrel_test.dart proves the surface end to end (#2116)
 lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/app/xray_test_suite_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_suite_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
@@ -53,8 +54,6 @@ lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart	widening ba
 lib/src/core/builder/factories/durable_storage_task_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
 lib/src/core/builder/patterns/repository_patterns.dart	widening backlog: 25 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/patterns/skin_patterns.dart	widening backlog: 31 measured mutants, unswept until they are killed (#184)
-lib/src/core/builder/shared/naming.dart	widening backlog: 7 measured mutants, unswept until they are killed (#184)
-lib/src/core/builder/shared/spec_library.dart	widening backlog: 10 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/external_plugin_loader.dart	widening backlog: 77 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
@@ -86,3 +85,5 @@ lib/tdd_verify_branch.dart	widening backlog: part of lib/tdd_verify.dart (289 me
 lib/tdd_verify_test_graph.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_waiver.dart	widening backlog: part of lib/tdd_verify.dart, which is exempt as a whole, unswept until its survivors are killed (#184)
 lib/src/core/builder/factories/durable_storage_engine_apply_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
+lib/src/dda/plugins/durable/durable_type_import_resolver.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
+lib/src/dda/plugins/durable/durable_type_syntax_core.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)

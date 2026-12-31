@@ -92,4 +92,22 @@ void main() {
       reason: 'audit() must not traverse the symlinked lib/ext directory',
     );
   });
+
+  test('tree and single-file audits report POSIX paths', () async {
+    final root = Directory.systemTemp.createTempSync('zfa_posix_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final impl = File('${root.path}/lib/src/foo_impl.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('class FooImpl {}\n');
+
+    final tree = await BoundaryHygieneAuditor(root: root.path)
+        .auditDirectory(root);
+    expect(tree.map((d) => d.filePath), contains('lib/src/foo_impl.dart'));
+    expect(tree.every((d) => !d.filePath.contains(r'\')), isTrue);
+
+    final single = await BoundaryHygieneAuditor(root: root.path)
+        .auditFile(impl, root: root.path);
+    expect(single.map((v) => v.path), contains('lib/src/foo_impl.dart'));
+    expect(single.every((v) => !v.path.contains(r'\')), isTrue);
+  });
 }

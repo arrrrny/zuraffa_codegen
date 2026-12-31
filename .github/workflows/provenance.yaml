@@ -46,7 +46,7 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Install dependencies
-        run: dart pub get --no-example
+        run: dart pub get --enforce-lockfile --no-example
 
       - name: Version provenance is single-sourced
         # packageVersion and zfaToolVersion must not drift (test/version_test.dart).
@@ -55,3 +55,13 @@ jobs:
       - name: Generator output is deterministic
         # Golden fixtures pin byte-identical emission across runs.
         run: dart test test/tdd_verify_test.dart
+
+      - name: Self-host determinism suites pin emitted bytes
+        # Self-host re-emits the Flutter bridges, navigation and package smoke
+        # and pins the bytes; a determinism or provenance regression fails here.
+        run: |
+          dart test \
+            test/self_host/zuraffa_flutter_testing_emit_golden_test.dart \
+            test/self_host/zuraffa_package_smoke_emitter_golden_test.dart \
+            test/self_host/flutter_bridges_test.dart \
+            test/self_host/flutter_navigation_test.dart

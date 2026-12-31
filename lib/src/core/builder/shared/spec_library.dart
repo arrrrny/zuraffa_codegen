@@ -66,4 +66,24 @@ abstract final class SpecLibrary {
 
   /// The `ZorphyField<T, V>` descriptor reference.
   static Reference zorphyField() => zorphyAnnotation('ZorphyField');
+
+  /// Quotes [value] as ONE single-quoted Dart string literal, escaping `\`,
+  /// `'`, `$`, `\r` and `\n`, so a value interpolated into generated code can
+  /// never terminate the literal, start an interpolation, or mis-escape.
+  ///
+  /// `code_builder`'s `literalString(raw: false)` only escapes `'` and `\n`
+  /// (leaving `$`, `\` and `\r` raw, which interpolates or breaks the emitted
+  /// literal) and `literalString(raw: true)` switches to raw/double-quoted
+  /// forms that break the byte-exact goldens. So the backslash-first escapes
+  /// are applied here and the quotes/newlines are left to `literalString`,
+  /// which leaves backslashes and `$` intact and returns a plain
+  /// [LiteralExpression] — lambda-safe as a method body (`=> ...`) and
+  /// verbatim single-quoted via `.code` everywhere else.
+  static Expression dartStringLiteral(String value) {
+    final preEscaped = value
+        .replaceAll(r'\', r'\\') // double existing backslashes first
+        .replaceAll(r'$', r'\$') // then escape interpolation (single `\`)
+        .replaceAll('\r', r'\r'); // then escape carriage return
+    return literalString(preEscaped, raw: false);
+  }
 }

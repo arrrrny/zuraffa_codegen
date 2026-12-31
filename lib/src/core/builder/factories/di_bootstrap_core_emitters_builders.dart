@@ -40,22 +40,22 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           ..name = '_closeSyncTransport'
           ..type = refer('Future<void> Function()?'),
       ),
-      // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
-      // `State.dispose()` can both call it without double-closing storage.
+      // issue #2227: the memoized shutdown future. A concurrent dispose()
+      // awaits this same future instead of returning early; a failed shutdown
+      // clears it so the bootstrap stays retryable.
       Field((f) {
         f
-          ..name = '_disposed'
-          ..type = refer('bool')
-          ..assignment = literalFalse.code;
+          ..name = '_disposeFuture'
+          ..type = refer('Future<void>?');
       }),
-      // In-flight guard: an overlapping dispose returns instead of stopping
-      // the modules and closing the transport a second time. Reset when the
-      // call ends, so a failed container drain stays retryable.
+      // issue #2227: the ZfaStore the bootstrap constructed itself (eager
+      // singletons with no caller store), owned and released by dispose() and
+      // by the startup failure paths. Null when the caller owns the store.
       Field((f) {
         f
-          ..name = '_disposing'
-          ..type = refer('bool')
-          ..assignment = literalFalse.code;
+          ..name = '_ownedStore'
+          ..type = refer('ZfaStore?')
+          ..modifier = FieldModifier.final$;
       }),
       // The bounded-shutdown verdict (#1364): set when the drain budget
       // expired with durable work still in flight. The storage close proceeds
@@ -116,6 +116,24 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         }),
       );
     }
+    if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+      // #2100: the shutdown policy stored by the constructor and read by the
+      // exhaustive switch in dispose(). Gated like the scheduler field so an
+      // old kernel's emitted class is byte-identical.
+      fields.add(
+        Field((f) {
+          f
+            ..docs.add(
+              '/// How [dispose] treats OS-persisted background schedules: '
+              '`cancelAll` (the default) releases them, `preserveScheduled` '
+              'leaves them intact across shutdown.',
+            )
+            ..name = '_backgroundShutdownPolicy'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaBackgroundShutdownPolicy');
+        }),
+      );
+    }
     return fields;
   }
 
@@ -164,15 +182,35 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
             _namedThis('syncTransport'),
             _namedThis('cachePolicy'),
             _namedThis('drainTimeout'),
+            // issue #2227: the store the bootstrap constructed itself, if
+            // any. Use a positional initializing formal to avoid
+            // prefer_initializing_formals (zuraffa_codegen#776).
+            _positionalThis('_ownedStore'),
             if (kernelShipsModuleContract(coreVersion))
               _namedThis('failureClassifier'),
             if (kernelShipsBackgroundSchedulerPort(coreVersion))
               _namedThis('backgroundScheduler'),
+            if (kernelShipsBackgroundSchedulerPort(coreVersion))
+              Parameter((p) {
+                p
+                  ..name = 'backgroundShutdown'
+                  ..named = true
+                  ..type = refer('ZfaBackgroundShutdownPolicy')
+                  ..defaultTo = Code('ZfaBackgroundShutdownPolicy.cancelAll');
+              }),
           ])
           ..initializers.addAll(const <Code>[
             Code('_container = container'),
             Code('_registry = registry'),
           ]);
+        if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+          // #2100: bind the public constructor parameter to the private
+          // `_backgroundShutdownPolicy` field (a named parameter cannot be an
+          // initializing formal for an underscore name, #776).
+          c.initializers.add(
+            Code('_backgroundShutdownPolicy = backgroundShutdown'),
+          );
+        }
       });
 
   /// The methods of [ZuraffaBootstrap] for the #1866 root facade, in emission
@@ -195,7 +233,8 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _sortModulesMethod(),
     _moduleFailureMethod(),
     _teardownModulesMethod(),
-    _disposeMethod(coreVersion),
+    _disposeMethod(),
+    _shutdownMethod(coreVersion),
   ];
 
   /// The root facade [ZuraffaBootstrap] of the #1866 root+part split: the
@@ -261,7 +300,8 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _sortModulesMethod(),
     _moduleFailureMethod(),
     _teardownModulesMethod(),
-    _disposeMethod(coreVersion),
+    _disposeMethod(),
+    _shutdownMethod(coreVersion),
   ];
 
   /// The root class of the single-file view: the full `run` body inlined, no
@@ -290,6 +330,8 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
           if (spec.includeContainer) _containerClass(),
           _startupReportClass(),
+          if (kernelShipsBackgroundSchedulerPort(coreVersion))
+            _backgroundShutdownPolicyEnum(),
         ]);
       });
 

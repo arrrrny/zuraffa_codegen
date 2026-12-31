@@ -4,7 +4,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// Pairing test for [PersistenceAdapterWriteEmitters] (AGENTS.md rule 11): the
-/// serialized write chain and the flush arm.
+/// serialized write chain and write/delete arms.
 void main() {
   const factory = PersistenceFactory();
 
@@ -28,8 +28,11 @@ void main() {
     );
   });
 
-  test('the batch and flush arms are emitted', () {
-    expect(factory.batchMethod(PersistenceMechanism.sqlite).name, 'batch');
-    expect(factory.flushMethod().name, '_flush');
+  test('the write and delete arms are emitted', () {
+    expect(
+      factory.persistWriteMethod(PersistenceMechanism.sqlite).name,
+      '_persist',
+    );
+    expect(factory.deleteMethod(PersistenceMechanism.sqlite).name, 'delete');
   });
 }

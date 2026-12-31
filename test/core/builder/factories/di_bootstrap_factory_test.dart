@@ -107,13 +107,14 @@ void main() {
         'ZuraffaBootstrap',
       );
 
-      // Exhaustive sealed ZfaPersistenceDescriptor wiring.
-      expect(
-        emitted,
-        contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
-      );
+      // Exhaustive sealed ZfaPersistenceDescriptor wiring. issue #2227:
+      // the FileWal arm destructures schemaVersion and the Sqlite arm
+      // destructures the five table names, both fail-closed.
+      expect(emitted, contains('schemaVersion != 1'));
+      expect(emitted, contains('bootstrap.persistence_schema_version'));
+      expect(emitted, contains(':final tasksTable'));
+      expect(emitted, contains('bootstrap.persistence_table_names'));
       expect(emitted, contains('JsonlDurableStorage.open(jsonlFile)'));
-      expect(emitted, contains('case SqlitePersistenceDescriptor():'));
       expect(emitted, contains('SqliteDurableStorage.open('));
       expect(emitted, contains('database: sqliteDatabase,'));
       expect(emitted, contains('case InMemoryPersistenceDescriptor():'));
@@ -298,9 +299,11 @@ void main() {
             r'final hydratedAdapters = <ZfaStoreAdapter>\[\];\s*'
             r'ZfaTaskRunner\? taskRunnerForTeardown;\s*'
             // #1434/#2574 legitimately arm module schedules before the main
-            // try; the three teardown handles stay outside it either way, so
-            // the single extra line is tolerated (zuraffa#2540 scoping holds).
+            // try, and #2227 adds the bootstrap-owned store handle, so the
+            // teardown handles and the store handle stay outside it either
+            // way; the extra lines are tolerated (zuraffa#2540 scoping holds).
             r'(?:var moduleSchedulesRegistered = false;\s*)?'
+            r'(?:final bootstrapStore =[\s\S]*?\:\s*null;\s*)?'
             r'try \{',
           ),
         ),
@@ -336,14 +339,22 @@ void main() {
       // the container may expose: accepting it is what makes the identity hold
       // without duplicating references by hand.
       expect(emitted, contains('ZfaStore? store,'));
+      // issue #2227: the bootstrap tracks the store it constructed itself
+      // and reuses the caller's store instead of resolving a second ZfaStore
+      // (#521) — the eager arm builds only when no store was supplied.
       expect(
         emitted,
         matches(
           RegExp(
-            r'final containerStore = switch \(singletons\) \{\s*'
-            r'EagerSingletonPolicy\(\) => store \?\? ZfaStore\(registry: registry\),\s*'
-            r'LazySingletonPolicy\(\) => store,',
+            r'final bootstrapStore\s*=\s*singletons is EagerSingletonPolicy\s*'
+            r'&&\s*store\s*==\s*null',
           ),
+        ),
+      );
+      expect(
+        emitted,
+        matches(
+          RegExp(r'final containerStore\s*=\s*store\s*\?\?\s*bootstrapStore;'),
         ),
       );
       expect(emitted, contains('store: containerStore,'));
@@ -369,7 +380,9 @@ void main() {
       expect(emitted, contains('for (final outcome in dueOutcomes) {'));
       expect(
         emitted,
-        contains('durationMillis: durationsMillis[outcome.taskId] ?? 0'),
+        contains(
+          'durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis',
+        ),
       );
       expect(emitted, contains('waitingTasks: waitingTasks'));
       expect(emitted, contains('final int waitingTasks;'));

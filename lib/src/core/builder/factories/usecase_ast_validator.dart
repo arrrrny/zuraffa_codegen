@@ -150,6 +150,36 @@ final class UseCaseAstValidator {
       }
     }
 
+    // Conflicting templates are refused, not silently precedence-resolved:
+    // emitting one while the other is declared leaves an unused import and a
+    // phase chain that never runs (zuraffa_codegen#2167).
+    if (spec.streaming != null && spec.storeFreshness != null) {
+      throw ArgumentError(
+        'A use case declares both "streaming" and "storeFreshness" '
+        '--> fix: declare one template per use case',
+      );
+    }
+    if (spec.isDurable &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'A durable use case cannot use the streaming/storeFreshness templates '
+        '--> fix: drop the template, or model the phases explicitly',
+      );
+    }
+    if (!spec.isDurable && spec.durableGuard != null) {
+      throw ArgumentError(
+        'A durable guard requires a durable use case '
+        '--> fix: set isDurable, or drop the durableGuard',
+      );
+    }
+    if (spec.phases.isNotEmpty &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'phases cannot be combined with the streaming/storeFreshness templates '
+        '--> fix: drop the phases, or declare one template',
+      );
+    }
+
     if (!spec.isDurable) {
       // A template (streaming / store freshness) owns the execute body, so an
       // explicit expression is optional there (zuraffa_codegen#1167).

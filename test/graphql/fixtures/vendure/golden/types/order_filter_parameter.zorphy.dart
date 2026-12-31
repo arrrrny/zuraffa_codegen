@@ -823,22 +823,22 @@ final class OrderFilterParameter
 
 abstract interface class OrderFilterParameterCopyWith {
   OrderFilterParameter call({
-    BooleanOperators? active,
-    StringOperators? code,
-    DateOperators? createdAt,
-    StringOperators? currencyCode,
-    IDOperators? id,
-    DateOperators? orderPlacedAt,
-    NumberOperators? shipping,
-    NumberOperators? shippingWithTax,
-    StringOperators? state,
-    NumberOperators? subTotal,
-    NumberOperators? subTotalWithTax,
-    NumberOperators? total,
-    NumberOperators? totalQuantity,
-    NumberOperators? totalWithTax,
-    StringOperators? type,
-    DateOperators? updatedAt,
+    Object? active = _sentinel,
+    Object? code = _sentinel,
+    Object? createdAt = _sentinel,
+    Object? currencyCode = _sentinel,
+    Object? id = _sentinel,
+    Object? orderPlacedAt = _sentinel,
+    Object? shipping = _sentinel,
+    Object? shippingWithTax = _sentinel,
+    Object? state = _sentinel,
+    Object? subTotal = _sentinel,
+    Object? subTotalWithTax = _sentinel,
+    Object? total = _sentinel,
+    Object? totalQuantity = _sentinel,
+    Object? totalWithTax = _sentinel,
+    Object? type = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 
