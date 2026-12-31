@@ -323,6 +323,12 @@ class EmissionPatterns {
       ),
     ]);
   }
+
+  // --- string-interpolation builder (code_builder 4.13 has no interpolation
+  // AST node; the exact, test-proven alternative) ---
+  // STUB for the red commit; the green commit implements this and rebuilds the
+  // CAS/sync_http interpolation hotspots.
+  static String interpolatedStringSource(String quote, List<Object> segments) => '';
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
