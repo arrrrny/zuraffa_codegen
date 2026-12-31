@@ -110,11 +110,14 @@ void main() {
   });
 
   group('issue 2540: feature flag guarded change (citation)', () {
-    test('ZfaFeatureFlagBuilder._onChanged guards setState with next != _value', () {
+    test('ZfaFeatureFlagBuilder._onChanged guards the rebuild with next != _value', () {
       final source = emit('ZfaFeatureFlagBuilder');
       expect(source, contains('if (next != _value) {'));
-      // The guarded setState still assigns the value when it differs.
-      expect(source, contains('setState(() => _value = next);'));
+      // The guarded path assigns the value and defers the rebuild only when it
+      // differs; the started path has no direct setState (defect #3).
+      expect(source, contains('_value = next;'));
+      expect(source, contains('_rebuild();'));
+      expect(source, isNot(contains('setState(() => _value = next);')));
     });
   });
 }
