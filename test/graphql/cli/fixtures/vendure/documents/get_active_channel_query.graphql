@@ -1,0 +1,67 @@
+fragment Region on Region {
+  __typename
+  id
+  name
+  code
+  type
+  enabled
+  languageCode
+  createdAt
+  updatedAt
+  parentId
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+}
+
+fragment Channel on Channel {
+  __typename
+  id
+  createdAt
+  updatedAt
+  code
+  token
+  currencyCode
+  defaultTaxZone {
+    id
+    name
+    createdAt
+    updatedAt
+    members {
+      ...Region
+    }
+  }
+  defaultShippingZone {
+    id
+    name
+    createdAt
+    updatedAt
+    members {
+      ...Region
+    }
+  }
+  defaultLanguageCode
+  availableLanguageCodes
+  defaultCurrencyCode
+  availableCurrencyCodes
+  trackInventory
+  outOfStockThreshold
+  pricesIncludeTax
+  seller {
+    id
+    createdAt
+    updatedAt
+    name
+  }
+
+}
+
+query GetActiveChannel {
+  activeChannel {
+    ...Channel
+  }
+}

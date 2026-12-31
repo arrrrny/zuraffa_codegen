@@ -38,6 +38,8 @@ import '../../core/transaction/file_operation.dart';
 
 /// Emits the typed strings interface and its reactive implementation for one
 /// [I18nSpec], and verifies every locale declares the same keys.
+part 'i18n_plugin_helpers.dart';
+
 class I18nPlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [spec].
   I18nPlugin({required this.spec});
@@ -491,28 +493,5 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
           'ZfaSignal<String>(owner, ${_dartSingleQuoted(spec.defaultLocale)})',
         ),
       ),
-  );
-
-  Method _localeGetter() => Method(
-    (m) => m
-      ..name = 'locale'
-      ..type = MethodType.getter
-      ..returns = refer('String')
-      ..annotations.add(refer('override'))
-      ..body = Code('return activeLocale.value;'),
-  );
-
-  Method _setLocale() => Method(
-    (m) => m
-      ..name = 'setLocale'
-      ..returns = refer('void')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'locale'
-            ..type = refer('String'),
-        ),
-      )
-      ..body = Code('activeLocale.value = locale;'),
   );
 }

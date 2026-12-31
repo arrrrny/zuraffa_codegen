@@ -32,6 +32,8 @@ import 'type_library_resolver.dart';
 
 export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
 
+part 'make_runner_report.dart';
+
 /// A [FileSystem] over [base] that also serves [planned] creates and updates.
 ///
 /// A make commits its whole chain in one transaction, so a later step does not
@@ -53,6 +55,9 @@ class PlannedOverlayFileSystem implements FileSystem {
 
   /// Planned content keyed by the absolute path the base filesystem reports.
   final Map<String, String> _planned;
+
+  @override
+  String? get projectRoot => _base.projectRoot;
 
   static Map<String, String> indexPlanned(
     FileSystem base,
@@ -338,34 +343,6 @@ Future<MakeOutcome> runMake({
   );
 }
 
-List<String> _checkLines(
-  CheckOutcome outcome, {
-  required List<MakeStep> ordered,
-  required List<FileOperation> operations,
-}) => [
-  'make --check: ${ordered.map((s) => s.label).join(' → ')}',
-  '  ${operations.length} file(s) staged in a sandbox',
-  if (outcome.sandboxPath != null) '  sandbox kept at ${outcome.sandboxPath}',
-  outcome.ok ? 'check: OK' : 'check: FAILED',
-  ...outcome.report.split('\n'),
-];
-
-List<String> _planLines(
-  List<MakeStep> ordered,
-  List<FileOperation> operations, {
-  required bool dryRun,
-}) {
-  final lines = <String>[
-    'make${dryRun ? ' --dry-run' : ''}: '
-        '${ordered.map((s) => s.label).join(' → ')}',
-  ];
-  for (final operation in operations) {
-    lines.add('  ${dryRun ? 'would write' : 'wrote'} ${operation.path}');
-  }
-  lines.add('${operations.length} file(s) ${dryRun ? 'planned' : 'written'}');
-  return lines;
-}
-
 /// Adds the transitive capability closure of [steps].
 ///
 /// The returned [synthesized] set names the plugins the closure added (never an
@@ -604,9 +581,8 @@ List<MakeStep> _order(
   for (var i = 0; i < ordered.length; i++) {
     rank[ordered[i].id] = i;
   }
-  int stepRank(MakeStep step) => step.plugin == 'dda.durable'
-      ? 1 << 21
-      : rank[step.plugin] ?? 1 << 20;
+  int stepRank(MakeStep step) =>
+      step.plugin == 'dda.durable' ? 1 << 21 : rank[step.plugin] ?? 1 << 20;
   final indexed = [
     for (var i = 0; i < steps.length; i++) (index: i, step: steps[i]),
   ];

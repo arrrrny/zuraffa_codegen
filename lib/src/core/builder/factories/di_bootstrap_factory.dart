@@ -21,6 +21,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../../ast/emission_helpers.dart';
 import '../../../version.dart';
 import '../../transaction/file_operation.dart';
 import '../code_builder_factory.dart';
@@ -40,7 +41,9 @@ part 'di_bootstrap_core_emitters.dart';
 part 'di_bootstrap_core_emitters_builders.dart';
 part 'di_bootstrap_lifecycle_emitters.dart';
 part 'di_bootstrap_run_emitters.dart';
+part 'di_bootstrap_run_tails.dart';
 part 'di_bootstrap_runtime_emitters.dart';
+part 'di_bootstrap_runtime_tails.dart';
 part 'di_bootstrap_container_emitters.dart';
 part 'di_bootstrap_container_emitters_helpers.dart';
 part 'di_bootstrap_core_target.dart';

@@ -37,6 +37,61 @@ void main() {
       expect(controller.dispatched.single, isA<_MyIntent>());
     },
   );
+  testWidgets(
+    'ZfaIntentShortcuts autofocus defaults to false and honours autofocus: true',
+    (tester) async {
+      Widget wrap({bool? autofocus}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: ControlledWidget.value(
+          controller: _StubController(),
+          builder: (context, c) => autofocus == null
+              ? ZfaIntentShortcuts<_StubController>(
+                  bindings:
+                      const <ShortcutActivator, ZorphyIntentBase Function()>{},
+                  child: const Text('target'),
+                )
+              : ZfaIntentShortcuts<_StubController>(
+                  bindings:
+                      const <ShortcutActivator, ZorphyIntentBase Function()>{},
+                  child: const Text('target'),
+                  autofocus: true,
+                ),
+        ),
+      );
+
+      await tester.pumpWidget(wrap());
+      expect(
+        tester
+            .widget<Focus>(
+              find
+                  .ancestor(
+                    of: find.text('target'),
+                    matching: find.byType(Focus),
+                  )
+                  .first,
+            )
+            .autofocus,
+        isFalse,
+        reason: 'autofocus must default to false',
+      );
+
+      await tester.pumpWidget(wrap(autofocus: true));
+      expect(
+        tester
+            .widget<Focus>(
+              find
+                  .ancestor(
+                    of: find.text('target'),
+                    matching: find.byType(Focus),
+                  )
+                  .first,
+            )
+            .autofocus,
+        isTrue,
+        reason: 'autofocus: true must focus',
+      );
+    },
+  );
 }
 
 final class _StubController

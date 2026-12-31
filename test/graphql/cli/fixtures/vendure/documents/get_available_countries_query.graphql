@@ -1,0 +1,30 @@
+fragment Country on Country {
+  __typename
+  id
+  createdAt
+  updatedAt
+  languageCode
+  code
+  type
+  name
+  enabled
+  parent {
+    id
+    code
+  }
+  parentId
+  translations {
+    id
+    languageCode
+    name
+    createdAt
+    updatedAt
+  }
+
+}
+
+query getAvailableCountries {
+  availableCountries {
+    ...Country
+  }
+}

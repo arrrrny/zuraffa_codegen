@@ -2,7 +2,7 @@ part of 'xray_seam_factory.dart';
 
 extension XrayTestClientEmitter on XraySeamFactory {
   // ---------------------------------------------------------------------------
-  // lib/src/xray/xray_test_client.dart
+  // test/xray/xray_test_client.dart
   // ---------------------------------------------------------------------------
 
   String _testClient(String appName, String coreVersion, String kernelImport) =>

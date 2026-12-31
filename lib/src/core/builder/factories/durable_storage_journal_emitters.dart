@@ -194,11 +194,11 @@ _journal[recordId] = committed;
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
-  _dropOutboxKey(previous);
+  dropOutboxKey(previous);
 }
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
-_indexOutboxEntry(entry);
+indexOutboxEntry(entry);
 '''),
     ),
     Method(
@@ -211,9 +211,12 @@ _indexOutboxEntry(entry);
           _param('entityType', 'String'),
           _param('entityKeyWire', 'Map<String, Object?>'),
         ])
-        ..body = Code(
-          '\nfinal entryId =\n    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];\nif (entryId == null) return null;\nreturn _outbox[entryId];\n',
-        ),
+        ..body = Code('''
+final entryId =
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+if (entryId == null) return null;
+return _outbox[entryId];
+'''),
     ),
     Method(
       (m) => m
@@ -221,9 +224,16 @@ _indexOutboxEntry(entry);
         ..returns = refer('Future<List<ZfaOutboxEntry>>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code(
-          '\nfinal pending = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(pending);\n',
-        ),
+        ..body = Code('''
+final pending = _outbox.values
+    .where((e) => !_delivered.contains(e.entryId))
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(pending);
+'''),
     ),
     Method(
       (m) => m
@@ -240,9 +250,22 @@ _indexOutboxEntry(entry);
               ..type = refer('int?'),
           ),
         )
-        ..body = Code(
-          '\nfinal due = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .where((e) {\n      final retryAt = e.nextRetryAtMillis;\n      return retryAt == null || retryAt <= nowMillis;\n    })\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(\n  limit == null ? due : due.take(limit),\n);\n',
-        ),
+        ..body = Code('''
+final due = _outbox.values
+    .where((e) => !_delivered.contains(e.entryId))
+    .where((e) {
+      final retryAt = e.nextRetryAtMillis;
+      return retryAt == null || retryAt <= nowMillis;
+    })
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(
+  limit == null ? due : due.take(limit),
+);
+'''),
     ),
     Method(
       (m) => m
@@ -255,7 +278,7 @@ final entry = _outbox[entryId];
 if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
-_dropOutboxKey(entry);
+dropOutboxKey(entry);
 '''),
     ),
     Method(

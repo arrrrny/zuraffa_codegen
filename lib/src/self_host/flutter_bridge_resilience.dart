@@ -73,33 +73,49 @@ Library _appVersionGate() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code(
-              '\nsuper.initState();\n_effect = ZfaEffect(this, _onChanged);\n',
-            ),
+            body: Code('''
+super.initState();
+_effect = ZfaEffect(this, _onChanged);
+'''),
           ),
           _method(
             'didUpdateWidget',
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', _type(widget))],
-            body: Code(
-              '\nsuper.didUpdateWidget(oldWidget);\nif (identical(oldWidget.gate, widget.gate)) {\n  return;\n}\n_effect?.dispose();\n_started = false;\n_effect = ZfaEffect(this, _onChanged);\n',
-            ),
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.gate, widget.gate)) {
+  return;
+}
+_effect?.dispose();
+_started = false;
+_effect = ZfaEffect(this, _onChanged);
+'''),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code(
-              '\n_effect?.dispose();\n_effect = null;\nsuper.dispose();\n',
-            ),
+            body: Code('''
+_effect?.dispose();
+_effect = null;
+super.dispose();
+'''),
           ),
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code(
-              '\nwidget.gate.watchStatus().value;\nif (!mounted) {\n  return;\n}\nif (_started) {\n  _rebuild();\n}\n_started = true;\n',
-            ),
+            body: Code('''
+widget.gate.watchStatus().value;
+if (!mounted) {
+  return;
+}
+if (_started) {
+  _rebuild();
+}
+_started = true;
+'''),
           ),
           _method(
             'build',
@@ -198,13 +214,19 @@ Library _flightRecorderTrigger() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('\nsuper.initState();\n$chain._register(this);\n'),
+            body: Code('''
+super.initState();
+$chain._register(this);
+'''),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('\n$chain._unregister(this);\nsuper.dispose();\n'),
+            body: Code('''
+$chain._unregister(this);
+super.dispose();
+'''),
           ),
           _method(
             'build',
@@ -217,9 +239,13 @@ Library _flightRecorderTrigger() {
             '_forwardError',
             returns: refer('void'),
             required: [_param('details', _flutter('FlutterErrorDetails'))],
-            body: Code(
-              '\nwidget.recorder.recordFailure(\n  AppFailure.from(details.exception, details.stack),\n  traceId: widget.traceId,\n  spanId: widget.spanId,\n);\n',
-            ),
+            body: Code('''
+widget.recorder.recordFailure(
+  AppFailure.from(details.exception, details.stack),
+  traceId: widget.traceId,
+  spanId: widget.spanId,
+);
+'''),
           ),
         ],
       ),
@@ -270,167 +296,53 @@ Class _flightRecorderTriggerChainClass(String state) => Class((c) {
       static: true,
       returns: refer('void'),
       required: [_param('s', _type(state))],
-      body: Code(
-        '\nif (!_hooked) {\n  _original = FlutterError.onError;\n  FlutterError.onError = _dispatch;\n  _hooked = true;\n}\n_states.add(s);\n',
-      ),
+      body: Code('''
+if (!_hooked) {
+  _original = FlutterError.onError;
+  FlutterError.onError = _dispatch;
+  _hooked = true;
+}
+_states.add(s);
+'''),
     ),
     _method(
       '_unregister',
       static: true,
       returns: refer('void'),
       required: [_param('s', _type(state))],
-      body: Code(
-        '\n_states.removeWhere((candidate) => identical(candidate, s));\n_restoreIfIdle();\n',
-      ),
+      body: Code('''
+_states.removeWhere((candidate) => identical(candidate, s));
+_restoreIfIdle();
+'''),
     ),
     _method(
       '_restoreIfIdle',
       static: true,
       returns: refer('void'),
-      body: Code(
-        '\nif (_hooked && _states.isEmpty) {\n  FlutterError.onError = _original;\n  _hooked = false;\n}\n',
-      ),
+      body: Code('''
+if (_hooked && _states.isEmpty) {
+  FlutterError.onError = _original;
+  _hooked = false;
+}
+'''),
     ),
     _method(
       '_dispatch',
       static: true,
       returns: refer('void'),
       required: [_param('details', _flutter('FlutterErrorDetails'))],
-      body: Code(
-        '\nfor (final s in List<$state>.of(_states).reversed) {\n  s._forwardError(details);\n}\nfinal original = _original;\nif (original != null) {\n  original(details);\n} else {\n  FlutterError.presentError(details);\n}\n',
-      ),
+      body: Code('''
+for (final s in List<$state>.of(_states).reversed) {
+  s._forwardError(details);
+}
+final original = _original;
+if (original != null) {
+  original(details);
+} else {
+  FlutterError.presentError(details);
+}
+'''),
     ),
   ]);
 });
 
-/// `ZfaComputeBuilder<I, O>`: runs one computation on the compute pool.
-Library _computeBuilder() {
-  const widget = 'ZfaComputeBuilder';
-  const state = '_ZfaComputeBuilderState';
-  final i = _typeParam('I');
-  final o = _typeParam('O');
-  final outcome = _type('Result', [o, _zfa('AppFailure')]);
-  final snapshot = _type('AsyncSnapshot', [outcome]);
-  final widgetType = _type(widget, [i, o]);
-
-  return _library(
-    [_flutterImport, _zuraffaImport],
-    [
-      _class(
-        widget,
-        modifier: ClassModifier.final$,
-        extend: _flutter('StatefulWidget'),
-        types: [i, o],
-        docs: [
-          '/// `$widget` bridge widget (Layer 3).',
-          '///',
-          '/// Runs [work] over [input] on [pool] and rebuilds [builder] with the',
-          '/// resulting snapshot; [zfaContext] carries the ambient execution',
-          '/// context so the pool can observe cancellation. Each run derives a',
-          '/// child of it (or a fresh root when it is absent), and that child is',
-          '/// cancelled when the run is superseded or the widget unmounts, so',
-          '/// stale work stops consuming pool slots.',
-        ],
-        constructors: [
-          Constructor((c) {
-            c.constant = true;
-            c.optionalParameters.addAll([
-              _key(),
-              _namedToThis('pool'),
-              _namedToThis('input'),
-              _namedToThis('work'),
-              _namedToThis('builder'),
-              _namedToThis('zfaContext', required: false),
-            ]);
-          }),
-        ],
-        fields: [
-          _field('pool', _zfa('ZfaComputePool')),
-          _field('input', i),
-          _field('work', _function(o, [i])),
-          _field(
-            'builder',
-            _function(_flutter('Widget'), [_flutter('BuildContext'), snapshot]),
-          ),
-          _field('zfaContext', _nullable(_zfa('ZfaContext'))),
-        ],
-        methods: [
-          _method(
-            'createState',
-            returns: _type('State', [widgetType]),
-            override: true,
-            body: Code('return _ZfaComputeBuilderState<I, O>();'),
-          ),
-        ],
-      ),
-      _class(
-        state,
-        modifier: ClassModifier.final$,
-        extend: _type('State', [widgetType]),
-        types: [i, o],
-        docs: [
-          '/// The public state of [ZfaComputeBuilder], so a harness can name it.',
-        ],
-        fields: [
-          _field(
-            '_future',
-            _nullable(_type('Future', [outcome])),
-            finalField: false,
-          ),
-          _field('_context', _nullable(_zfa('ZfaContext')), finalField: false),
-        ],
-        methods: [
-          _method(
-            'initState',
-            returns: refer('void'),
-            override: true,
-            body: Code('\nsuper.initState();\n_future = _run();\n'),
-          ),
-          _method(
-            'didUpdateWidget',
-            returns: refer('void'),
-            override: true,
-            required: [_param('oldWidget', widgetType)],
-            body: Code(
-              '\nsuper.didUpdateWidget(oldWidget);\n// input carries value equality; pool, work and zfaContext are compared by\n// identity: a new closure means a new computation.\nif (identical(oldWidget.pool, widget.pool) &&\n    oldWidget.input == widget.input &&\n    identical(oldWidget.work, widget.work) &&\n    identical(oldWidget.zfaContext, widget.zfaContext)) {\n  return;\n}\nsetState(() {\n  _future = _run();\n});\n',
-            ),
-          ),
-          _method(
-            '_cancel',
-            returns: refer('void'),
-            body: Code('''
-final context = _context;
-_context = null;
-context?.cancellation.cancel('ZfaComputeBuilder superseded the run');
-'''),
-          ),
-          _method(
-            '_run',
-            returns: _type('Future', [outcome]),
-            body: Code(
-              '\n_cancel();\nfinal parent = widget.zfaContext;\nfinal context = parent == null ? ZfaContext.root() : parent.child();\n_context = context;\nreturn widget.pool.run(\n  widget.input,\n  widget.work,\n  context: context,\n);\n',
-            ),
-          ),
-          _method(
-            'dispose',
-            returns: refer('void'),
-            override: true,
-            body: Code('\n_cancel();\nsuper.dispose();\n'),
-          ),
-          _method(
-            'build',
-            override: true,
-            returns: _flutter('Widget'),
-            required: [_param('context', _flutter('BuildContext'))],
-            body: Code(
-              'return FutureBuilder<Result<O, AppFailure>>(\n'
-              '  future: _future,\n'
-              '  builder: widget.builder,\n'
-              ');',
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-}

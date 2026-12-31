@@ -7,7 +7,7 @@ void main() {
       final source = const DurableStorageFactory().emitJsonlDurableStorage();
 
       expect(source, contains('_journalOrdered'));
-      expect(source, contains('_checkpointKey'));
+      expect(source, contains('checkpointKey'));
       expect(source, contains('client.close().ignore();'));
       // #1964: the emitted `_acquireOwner` must drain an accepted probe
       // socket before closing it, or the VM never exits after a refused

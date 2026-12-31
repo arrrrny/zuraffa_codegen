@@ -97,6 +97,15 @@ void main() {
           partialFailures: true,
         ),
       ),
+      'lib/ship_seq_usecase.dart': emit(
+        name: 'ShipSeq',
+        executeMethod: 'shipEach',
+        fanOut: const DurableFanOut(
+          childMapMethod: childMapMethod,
+          childInputType: childInputType,
+          childOutputType: childOutputType,
+        ),
+      ),
       'test/fan_out_runtime_test.dart': _runtimeTest,
     };
     // The emitted code is only worth running if it carries the modes.
@@ -293,6 +302,7 @@ import 'package:zcg_fan_out_runtime/ship.dart';
 import 'package:zcg_fan_out_runtime/ship_bounded_usecase.dart';
 import 'package:zcg_fan_out_runtime/ship_partial_bounded_usecase.dart';
 import 'package:zcg_fan_out_runtime/ship_partial_usecase.dart';
+import 'package:zcg_fan_out_runtime/ship_seq_usecase.dart';
 
 final class _FakeRuntime implements ZfaPhaseRuntime {
   _FakeRuntime(this.answers, {this.delayFor});
@@ -449,6 +459,26 @@ void main() {
       <String>['child-0', 'child-1', 'child-3', 'child-4'],
     );
     expect(repository.failed!.keys, <String>['child-2']);
+  });
+
+  test('sequential fan-out (the default) runs every child and commits in order',
+      () async {
+    // The hardened sequential emission is the default; it must compile and run
+    // and commit every child (issue #2212).
+    final repository = ShippingRepository(childCount: 4);
+    final useCase = ShipSeqUseCase(_runner(), repository);
+    final task = useCase.buildTask(const ShipIntent('root'));
+    final runtime = _FakeRuntime(<String, Result<ShipLineReceipt, AppFailure>>{
+      for (final key in ShippingRepository.keys(4)) key: _ok(key),
+    });
+
+    final outcome = await task.phases.first.execute(
+      const ShipIntent('root'),
+      runtime,
+    );
+
+    expect(outcome.isOk, isTrue, reason: '${outcome.errorOrNull}');
+    expect(repository.committed!.keys, ShippingRepository.keys(4));
   });
 }
 ''';
