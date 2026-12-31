@@ -4,7 +4,8 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// Pairing test for [PersistenceAdapterWriteEmitters] (AGENTS.md rule 11): the
-/// serialized write chain and the flush arm.
+/// serialized write chain and the single-entity write/delete arms that live in
+/// `persistence_adapter_write_emitters.dart`.
 void main() {
   const factory = PersistenceFactory();
 
@@ -28,8 +29,39 @@ void main() {
     );
   });
 
-  test('the batch and flush arms are emitted', () {
-    expect(factory.batchMethod(PersistenceMechanism.sqlite).name, 'batch');
-    expect(factory.flushMethod().name, '_flush');
+  test(
+    'the single-entity write and delete arms name their methods and are async',
+    () {
+      for (final mechanism in PersistenceMechanism.values) {
+        final persist = factory.persistWriteMethod(mechanism);
+        expect(persist.name, '_persist');
+        expect(persist.modifier.toString(), contains('async'));
+
+        final delete = factory.deleteMethod(mechanism);
+        expect(delete.name, 'delete');
+        expect(delete.modifier.toString(), contains('async'));
+      }
+    },
+  );
+
+  test(
+    'the in-memory delete notifies after the removal and wraps the store call',
+    () {
+      final source = CodeBuilderFactory.emit(
+        factory.deleteMethod(PersistenceMechanism.inMemory),
+      );
+      expect(source, contains('_store.delete<T>(_descriptor, key)'));
+      expect(source, contains('_notify();'));
+      expect(source, contains('store.delete.failed'));
+    },
+  );
+
+  test('the mechanism delete erases through the rows driver inside the per-key chain', () {
+    final source = CodeBuilderFactory.emit(
+      factory.deleteMethod(PersistenceMechanism.sqlite),
+    );
+    expect(source, contains('_serialized(key, () async {'));
+    expect(source, contains('_rows.erase(_descriptor.typeName, key)'));
+    expect(source, contains('_store.delete<T>(_descriptor, key)'));
   });
 }
