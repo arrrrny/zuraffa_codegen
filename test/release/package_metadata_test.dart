@@ -50,4 +50,26 @@ void main() {
       dependencies['zorphy_annotation'],
     );
   });
+
+  test(
+    "packageZuraffaCoreConstraint is this package's own zuraffa_core floor",
+    () {
+      expect(
+        packageZuraffaCoreConstraint,
+        dependencies['zuraffa_core'],
+        reason:
+            'the emitted floor is mirrored from pubspec.yaml; a stale mirror '
+            'would emit an app the kernel cannot build (issue #2216)',
+      );
+    },
+  );
+
+  test('emittedCoreVersion is the bare zuraffa_core floor', () {
+    expect(
+      '^$emittedCoreVersion',
+      dependencies['zuraffa_core'],
+      reason:
+          'the bare version must equal the constraint floor in pubspec.yaml',
+    );
+  });
 }
