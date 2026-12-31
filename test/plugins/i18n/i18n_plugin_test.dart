@@ -505,6 +505,288 @@ void main() {
       });
     });
   });
+
+  group(r'I18nPlugin — $ escaping (issue 2160)', () {
+    test(r'escapes a literal $ in a plain message', () {
+      const spec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [I18nMessage(key: 'total', value: 'Total: \$price')],
+      );
+
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      // A literal `$` must reach the consumer as a dollar, not interpolate an
+      // identifier: the emitted literal carries `\$price`.
+      expect(source, contains(r'\$price'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test(
+      r'escapes a literal $ in a plural case and keeps {count} interpolation',
+      () {
+        const spec = I18nSpec(
+          className: 'AppStrings',
+          defaultLocale: 'en',
+          messages: [
+            I18nMessage(
+              key: 'orderTotal',
+              plural: IcuPlural(
+                cases: {'other': 'Total: \$price: {count} items'},
+              ),
+            ),
+          ],
+        );
+
+        final source = I18nPlugin(spec: spec).emitAppStrings();
+
+        // The literal dollar is escaped, while the {count} placeholder still
+        // becomes the ${count} interpolation — the escape never touches it.
+        expect(source, contains(r'\$price'));
+        expect(source, contains(r'${count} items'));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
+
+    test(r'escapes a literal $ in a gender case and keeps {count} literal', () {
+      const spec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'greet',
+            gender: IcuGender(cases: {'other': 'Hi \$name, {count} seen'}),
+          ),
+        ],
+      );
+
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      expect(source, contains(r'\$name'));
+      // A gender body keeps {count} literal — never the undefined ${count}.
+      expect(source, contains(r'Hi \$name, {count} seen'));
+      expect(source, isNot(contains(r'${count}')));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('escapes the default locale in the constructor seed', () {
+      const spec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'e\$n',
+        messages: [I18nMessage(key: 'greeting', value: 'Hello')],
+      );
+
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      // The seed literal carries `e\$n` — a literal dollar, not an interpolation.
+      expect(source, contains(r"'e\$n'"));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test(
+      r'negative control: a plain message without a literal $ is untouched',
+      () {
+        const spec = I18nSpec(
+          className: 'AppStrings',
+          defaultLocale: 'en',
+          messages: [I18nMessage(key: 'greeting', value: 'Hello')],
+        );
+
+        final source = I18nPlugin(spec: spec).emitAppStrings();
+
+        expect(source, contains(r'return "Hello";'));
+        expect(source, isNot(contains(r'\$')));
+      },
+    );
+  });
+
+  group('I18nPlugin — intl import gating (issue 2160)', () {
+    test('omits the package:intl import when no message is ICU', () {
+      const spec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [I18nMessage(key: 'greeting', value: 'Hello')],
+      );
+
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      // A plain-only catalog needs no ICU helpers — importing it would be an
+      // unused_import on a plain catalog, the defect this gates.
+      expect(source, isNot(contains('package:intl')));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('keeps the package:intl import when any message is ICU', () {
+      const spec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(key: 'greeting', value: 'Hello'),
+          I18nMessage(
+            key: 'itemCount',
+            plural: IcuPlural(cases: {'other': '{count} items'}),
+          ),
+        ],
+      );
+
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      // The negative control for the gate: an ICU body still needs the import.
+      expect(source, contains('package:intl'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+  });
+
+  group('I18nPlugin — validate other-case and identifiers (issue 2160)', () {
+    PluginContext context() => PluginContext(
+      generation: GenerationContext.create(fileSystem: InMemoryFileSystem()),
+      capabilities: const {Capability.i18n},
+    );
+
+    test('rejects a plural message missing the other case', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'itemCount',
+            plural: IcuPlural(cases: {'one': '{count} item'}),
+          ),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('itemCount') && r.contains('other'),
+        ),
+        isTrue,
+        reason: 'expected a missing-"other" reason, got ${result.reasons}',
+      );
+    });
+
+    test('rejects a gender message missing the other case', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'welcomeBack',
+            gender: IcuGender(cases: {'female': 'ma’am', 'male': 'sir'}),
+          ),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('welcomeBack') && r.contains('other'),
+        ),
+        isTrue,
+        reason: 'expected a missing-"other" reason, got ${result.reasons}',
+      );
+    });
+
+    test('accepts a plural carrying only the required other case', () async {
+      const valid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'itemCount',
+            plural: IcuPlural(cases: {'other': '{count} items'}),
+          ),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: valid).validate(context());
+
+      // `other` alone is a complete ICU plural — the required case, nothing more.
+      expect(result.isValid, isTrue);
+      expect(result.reasons, isEmpty);
+    });
+
+    test('rejects duplicate message keys', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(key: 'dup', value: 'first'),
+          I18nMessage(key: 'dup', value: 'second'),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any((r) => r.contains('dup') && r.contains('duplicate')),
+        isTrue,
+        reason: 'expected a duplicate-key reason, got ${result.reasons}',
+      );
+    });
+
+    test('rejects a message key that is not a valid Dart identifier', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [I18nMessage(key: '2fast', value: 'x')],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('2fast') && r.contains('identifier'),
+        ),
+        isTrue,
+        reason: 'expected an identifier reason, got ${result.reasons}',
+      );
+    });
+  });
+
+  group('I18nPlugin — plan calls validate (issue 2160)', () {
+    test(
+      'plan refuses a spec missing the other case, naming the reason',
+      () async {
+        const invalid = I18nSpec(
+          className: 'AppStrings',
+          defaultLocale: 'en',
+          messages: [
+            I18nMessage(
+              key: 'itemCount',
+              plural: IcuPlural(cases: {'one': '{count} item'}),
+            ),
+          ],
+        );
+
+        final generation = GenerationContext.create(
+          fileSystem: InMemoryFileSystem(),
+        );
+
+        // plan() validates before emitting: an invalid spec never reaches disk.
+        await expectLater(
+          I18nPlugin(spec: invalid).plan(generation),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
+
+    test('plan still emits for a well-formed spec', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+
+      final plan = await I18nPlugin(spec: spec).plan(generation);
+
+      expect(plan.operations, hasLength(2));
+    });
+  });
 }
 
 /// A file system that lists the same files with Windows separators, the shape a

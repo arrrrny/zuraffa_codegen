@@ -1,0 +1,354 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
+
+import '../../../support/zuraffa_core_gate.dart';
+
+/// Behavioral regression tests for issue #2226.
+///
+/// The emitters are pinned by shape elsewhere; this gate emits the REAL
+/// `SqliteDurableStorage` / `JsonlDurableStorage` output into a throwaway
+/// package, resolves the kernel, and RUNS the four hardening scenarios against
+/// the emitted code:
+///
+///  1. `open` refuses an injected connection that is in a host transaction
+///     (`storage.host_transaction`) and leaves a mismatched connection's
+///     PRAGMAs untouched (it must refuse before it reconfigures the host DB).
+///  2. a non-integer `durable_meta.schema_version` is refused with
+///     `storage.corrupt_record` (not a raw `FormatException`).
+///  3. `compactExpired` evicts a committed idempotency row whose
+///     `completedAtMillis` is null (on both backends).
+///  4. both facades implement `ZfaJournalStorageDurability` and answer
+///     `fsync`/`close`.
+///
+/// Each scenario fails on the unfixed emitter for the reported reason and
+/// passes once the emitter hardens. The driver exits non-zero naming the
+/// first failing scenario, so the red/green signal is the emitted behavior.
+void main() {
+  final coreRoot = zuraffaCorePackageRoot();
+  final zorphyRoot = resolvedPackageRoot('zorphy_annotation');
+  if (coreRoot == null || zorphyRoot == null) {
+    markTestSkipped(
+      'zuraffa_core / zorphy_annotation package roots not resolvable from '
+      'package_config.json — the behavioral hardening gate needs the resolved '
+      'dependencies',
+    );
+    return;
+  }
+
+  const package = 'zcg_durable_hardening';
+  late Directory temp;
+
+  setUpAll(() async {
+    temp = await Directory.systemTemp.createTemp('zcg_durable_hardening_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+
+    // Emit the REAL split output for both backends.
+    final sqlite = const DurableStorageFactory()
+        .emitSqliteDurableStorageFiles();
+    final jsonl = const DurableStorageFactory().emitJsonlDurableStorageFiles();
+    final files = <String, String>{...sqlite, ...jsonl};
+
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: $package\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  sqlite3: ^3.0.0\n'
+      '  zorphy_annotation: ^3.0.3\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      'dependency_overrides:\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphyRoot.path}\n',
+    );
+    for (final entry in files.entries) {
+      final file = File(p.join(temp.path, 'lib', entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+    // The emitted storage must analyze clean before any scenario runs.
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+      'lib/',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted durable storage does not analyze clean:\n'
+          '${analyze.stdout}\n${analyze.stderr}',
+    );
+
+    File(p.join(temp.path, 'bin', 'main.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(_driverSource);
+  });
+
+  test('emitted durable storage implements the #2226 hardening', () async {
+    final proc = await Process.run(Platform.resolvedExecutable, <String>[
+      'run',
+      p.join('bin', 'main.dart'),
+    ], workingDirectory: temp.path);
+    stdout.writeln(proc.stdout);
+    expect(
+      proc.exitCode,
+      0,
+      reason:
+          'hardening scenarios failed (unfixed emitter red, fixed green):\n'
+          'stdout:\n${proc.stdout}\nstderr:\n${proc.stderr}',
+    );
+    for (final scenario in const [
+      'SCENARIO 1 PASS',
+      'SCENARIO 2 PASS',
+      'SCENARIO 3 PASS',
+      'SCENARIO 4 PASS',
+    ]) {
+      expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
+    }
+  });
+}
+
+/// The driver an application's composition root would write. It runs the four
+/// hardening scenarios against the emitted classes and exits non-zero on the
+/// first failure, printing one line per scenario.
+final String _driverSource = r'''
+import 'dart:io';
+
+import 'package:zcg_durable_hardening/jsonl_durable_storage.dart';
+import 'package:zcg_durable_hardening/sqlite_durable_storage.dart';
+import 'package:sqlite3/sqlite3.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+int _failures = 0;
+
+void _ok(String scenario, String what) =>
+    stdout.writeln('SCENARIO $scenario PASS: $what');
+
+void _bad(String scenario, String what) {
+  _failures++;
+  stdout.writeln('SCENARIO $scenario FAIL: $what');
+}
+
+AppFailure? _storageFailure(Object error) =>
+    error is AppFailure ? error : null;
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_dh_');
+
+  // -------------------------------------------------------------------------
+  // Scenario 1 — #2226 fix 1: open refuses a host transaction and leaves a
+  // mismatched connection's PRAGMAs untouched (it must refuse BEFORE it
+  // reconfigures the host database).
+  // -------------------------------------------------------------------------
+  try {
+    final storeA = File('${dir.path}/storeA.db');
+    final foreign = File('${dir.path}/foreign.db');
+    // The foreign connection deliberately carries a DIFFERENT database than
+    // the one being opened, and its journal mode we capture before the open.
+    final foreignConn = sqlite3.open(foreign.path);
+    final before = (foreignConn
+            .select('PRAGMA journal_mode;')
+            .first['journal_mode']!)
+        .toString();
+    try {
+      await SqliteDurableStorage.open(storeA, database: foreignConn);
+      _bad('1', 'opened with a mismatched injected connection (no refusal)');
+    } on AppFailure catch (f) {
+      if (f.code == 'storage.database_path_mismatch') {
+        final after = (foreignConn
+                .select('PRAGMA journal_mode;')
+                .first['journal_mode']!)
+            .toString();
+        if (after == before) {
+          _ok('1', 'path mismatch refused, foreign pragmas untouched ($before)');
+        } else {
+          _bad('1',
+              'path mismatch refused BUT reconfigured the foreign DB: '
+              'journal_mode $before -> $after');
+        }
+      } else {
+        _bad('1', 'mismatched connection refused with ${f.code}, '
+            'expected storage.database_path_mismatch');
+      }
+    }
+    foreignConn.close();
+
+    // A host transaction across a storage call on the CORRECT connection is
+    // refused with storage.host_transaction.
+    final own = sqlite3.open(storeA.path);
+    own.execute('BEGIN IMMEDIATE');
+    try {
+      await SqliteDurableStorage.open(storeA, database: own);
+      _bad('1', 'opened with a host transaction open (no refusal)');
+    } on AppFailure catch (f) {
+      if (f.code == 'storage.host_transaction') {
+        _ok('1', 'host transaction refused with storage.host_transaction');
+      } else {
+        _bad('1', 'host transaction refused with ${f.code}, '
+            'expected storage.host_transaction');
+      }
+    } finally {
+      own.execute('ROLLBACK');
+      own.close();
+    }
+  } catch (e) {
+    _bad('1', 'unexpected error: $e');
+  }
+
+  // -------------------------------------------------------------------------
+  // Scenario 2 — #2226 fix 2: non-int schema_version -> storage.corrupt_record
+  // (not a raw FormatException).
+  // -------------------------------------------------------------------------
+  try {
+    final corrupt = File('${dir.path}/corrupt.db');
+    final c = sqlite3.open(corrupt.path);
+    c.execute(
+      'CREATE TABLE durable_meta ('
+      'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
+    );
+    c.execute(
+      "INSERT INTO durable_meta (key, value) VALUES ('schema_version', "
+      "'not-an-int')",
+    );
+    c.close();
+    try {
+      await SqliteDurableStorage.open(corrupt);
+      _bad('2', 'opened a store with a non-integer schema_version');
+    } on AppFailure catch (f) {
+      if (f.code == 'storage.corrupt_record') {
+        _ok('2', 'non-int schema_version refused with storage.corrupt_record');
+      } else {
+        _bad('2', 'non-int schema_version refused with ${f.code}, '
+            'expected storage.corrupt_record');
+      }
+    } on FormatException {
+      _bad('2', 'non-int schema_version threw a raw FormatException, '
+          'not storage.corrupt_record');
+    }
+  } catch (e) {
+    _bad('2', 'unexpected error: $e');
+  }
+
+  // -------------------------------------------------------------------------
+  // Scenario 3 — #2226 fix 3: compactExpired evicts a committed idempotency
+  // row with completedAtMillis == null, on both backends.
+  // -------------------------------------------------------------------------
+  Future<void> compactSqlite() async {
+    final file = File('${dir.path}/compact_sqlite');
+    final storage = await SqliteDurableStorage.open(file);
+    try {
+      final committed = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-null-sqlite',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        // The leaked row: committed but with no completion timestamp.
+        completedAtMillis: null,
+      );
+      await storage.commit(committed);
+      final evicted = await storage.compactExpired(
+        beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
+      );
+      final loaded = await storage.load('req-null-sqlite');
+      if (evicted >= 1 && loaded == null) {
+        _ok('3', 'sqlite evicted the committed null-completedAtMillis row '
+            '($evicted evicted, load=null)');
+      } else {
+        _bad('3', 'sqlite retained the null-completedAtMillis committed row '
+            '(evicted=$evicted, load=${loaded != null})');
+      }
+    } finally {
+      await storage.close();
+    }
+  }
+
+  Future<void> compactJsonl() async {
+    final file = File('${dir.path}/compact_jsonl');
+    final storage = await JsonlDurableStorage.open(file);
+    try {
+      final committed = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-null-jsonl',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        // The leaked row: committed but with no completion timestamp.
+        completedAtMillis: null,
+      );
+      await storage.commit(committed);
+      final evicted = await storage.compactExpired(
+        beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
+      );
+      final loaded = await storage.load('req-null-jsonl');
+      if (evicted >= 1 && loaded == null) {
+        _ok('3', 'jsonl evicted the committed null-completedAtMillis row '
+            '($evicted evicted, load=null)');
+      } else {
+        _bad('3', 'jsonl retained the null-completedAtMillis committed row '
+            '(evicted=$evicted, load=${loaded != null})');
+      }
+    } finally {
+      await storage.close();
+    }
+  }
+
+  await compactSqlite();
+  await compactJsonl();
+
+  // -------------------------------------------------------------------------
+  // Scenario 4 — #2226 fix 4: both facades implement
+  // ZfaJournalStorageDurability and answer fsync/close.
+  // -------------------------------------------------------------------------
+  try {
+    final sqliteStorage = await SqliteDurableStorage.open(File('${dir.path}/d4.db'));
+    try {
+      final sqliteDurable = sqliteStorage as ZfaJournalStorageDurability;
+      await sqliteDurable.fsync();
+      await sqliteDurable.close();
+      await sqliteDurable.close(); // idempotent
+      _ok('4', 'SqliteDurableStorage implements ZfaJournalStorageDurability '
+          '(fsync + idempotent close)');
+    } on TypeError {
+      _bad('4', 'SqliteDurableStorage does not implement ZfaJournalStorageDurability');
+    }
+  } catch (e) {
+    _bad('4', 'sqlite open unexpected error: $e');
+  }
+  try {
+    final jsonlStorage = await JsonlDurableStorage.open(File('${dir.path}/d4.jsonl'));
+    try {
+      final jsonlDurable = jsonlStorage as ZfaJournalStorageDurability;
+      await jsonlDurable.fsync();
+      await jsonlDurable.close();
+      await jsonlDurable.close();
+      _ok('4', 'JsonlDurableStorage implements ZfaJournalStorageDurability '
+          '(fsync + idempotent close)');
+    } on TypeError {
+      _bad('4', 'JsonlDurableStorage does not implement ZfaJournalStorageDurability');
+    }
+  } catch (e) {
+    _bad('4', 'jsonl open unexpected error: $e');
+  }
+
+  if (_failures > 0) {
+    stderr.writeln('$_failures hardening scenario(s) failed');
+    exit(1);
+  }
+  stdout.writeln('ALL HARDENING SCENARIOS PASS');
+}
+''';

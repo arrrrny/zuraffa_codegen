@@ -274,7 +274,7 @@ abstract interface class UiNodeContractCopyWith {
     String? contractId,
     String? kind,
     List<String>? bindings,
-    String? visibleWhen,
+    Object? visibleWhen = _sentinel,
   });
 }
 

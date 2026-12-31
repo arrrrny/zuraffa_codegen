@@ -329,21 +329,32 @@ void main() {
     expect(rootSrc, contains('implements ZfaStoreAdapter<T>'));
     expect(rootSrc, contains('ZfaQuery<T> query'));
     expect(rootSrc, contains('Future<Result<T?, AppFailure>> read('));
-    // the flush-failure reconcile is AWAITED before the notify so the
-    // watcher sees the reconciled mirror, not the pre-reconcile one; the
-    // notify is gated on the reconcile succeeding so a failed reconciliation
-    // never publishes the un-reconciled mirror as committed (#1912 fix).
-    expect(rootSrc, contains('if (await _reconcileMirrorToDurable())'));
+    // #2279: the emitted batch body snapshots the touched buckets before the
+    // per-row flush, restores them on failure, and reconciles EVERY touched
+    // bucket — not just the adapter's own type — so a failed multi-entity
+    // batch leaves mirror and durable at pre-batch state.
+    expect(rootSrc, contains('_snapshotTouchedDurable(value)'));
+    expect(rootSrc, contains('_restoreDurableSnapshot(snapshot)'));
+    expect(rootSrc, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
+    // #1912: re-pinned with the new signature — the batch body still gates the
+    // notify on a successful reconcile, so a failed reconcile never publishes
+    // the un-reconciled mirror as committed.
+    expect(
+      rootSrc,
+      contains('if (await _reconcileMirrorToDurable(touchedTypeNames))'),
+    );
     expect(rootSrc, contains('_notify();'));
-    // part: the private state base carrying the helpers, incl. the
-    // flush-failure reconcile; not a mixin over the root (that would be
-    // recursive).
+    // the reconcile is a per-type loop over the touched buckets, in the part
+    // with the snapshot/undo helpers; not a mixin over the root.
     expect(partSrc, contains('part of'));
     expect(partSrc, contains('abstract class _PersistentStoreState'));
     expect(partSrc, isNot(contains('mixin _PersistentStoreQuerySync')));
     expect(partSrc, contains('_serialized'));
     expect(partSrc, contains('_reconcilePatch'));
     expect(partSrc, contains('_reconcileMirrorToDurable'));
+    expect(partSrc, contains('_reconcileBucketToDurable'));
+    expect(partSrc, contains('_snapshotTouchedDurable'));
+    expect(partSrc, contains('_restoreDurableSnapshot'));
     expect(partSrc, contains('_persist'));
     // the in-memory adapter is not split: a single file that still exposes query.
     final inMemory = factory.emitAdapter(
@@ -353,4 +364,76 @@ void main() {
     expect(inMemory, isNot(contains('part of')));
     expect(inMemory, contains('ZfaQuery<T> query({ZorphyFilter<T>? where})'));
   });
+
+  test('the zorphy_annotation import seam keeps a durable adapter on a '
+      'dev.68+ kernel (builtin.or_0 survivor, #2361)', () {
+    // The mutant flips the seam's `||` to `&&`, which answers false for a
+    // durable adapter on a re-exporting kernel. The allocator dedups that
+    // import away in the emitted bytes, so the bytes are identical under the
+    // mutant and the seam is what kills it (rule 14: the predicate seam,
+    // asserted directly).
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: true,
+        coreVersion: '8.0.0-dev.70',
+      ),
+      isTrue,
+      reason:
+          'durable on dev.68+: the wrapper imports no zuraffa_core, so the '
+          'annotation import is required',
+    );
+    // Negative control: in-memory on the same kernel imports the umbrella and
+    // must not carry the redundant annotation import.
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: false,
+        coreVersion: '8.0.0-dev.70',
+      ),
+      isFalse,
+    );
+    // pre-dev.68 durable still needs it through the kernel predicate.
+    expect(
+      zorphyAnnotationImportNeeded(
+        persistent: true,
+        coreVersion: '8.0.0-dev.67',
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'the seam drives the real emission: pre-dev.68 durable carries the '
+    'annotation import, dev.68+ durable is deduped to the umbrella (#2361)',
+    () {
+      // The bytes pin what the seam actually produces, so the seam is not a
+      // stand-in for the emission: pre-dev.68 the annotation import is
+      // load-bearing, and dev.68+ is deduped to the umbrella (identical under
+      // the mutant — documented, not asserted as the discriminator).
+      const pre = '8.0.0-dev.67';
+      final preDurable = factory.emitAdapter(pre, PersistenceMechanism.sqlite);
+      expect(
+        preDurable,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
+      expect(
+        preDurable,
+        isNot(contains('package:zuraffa_core/zuraffa_core.dart')),
+      );
+
+      const post = '8.0.0-dev.70';
+      final postDurable = factory.emitAdapter(
+        post,
+        PersistenceMechanism.sqlite,
+      );
+      expect(postDurable, contains('package:zuraffa_core/zuraffa_core.dart'));
+      expect(
+        postDurable,
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+        reason:
+            'the allocator dedups the redundant annotation import to the '
+            'umbrella on dev.68+; that is why the seam test above carries the '
+            'discriminator and not this byte assertion',
+      );
+    },
+  );
 }
