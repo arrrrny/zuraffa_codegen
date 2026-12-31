@@ -75,5 +75,38 @@ void main() {
       expect(flattened, contains(r"_faultLog.add('${op.name}:tornWrite');"));
       expect(flattened, contains(r"_faultLog.add('${op.name}:fail');"));
     });
+
+    test('every FaultInjecting*Storage decorator emits resetFaults that clears '
+        'the queued faults and resets calls/faultLog', () {
+      final ops = const TestingFactory().emit(
+        spec: testingSpec(),
+        coreVersion: '8.0.0-dev.34',
+      );
+      for (final name in _storageArtifacts) {
+        final flattened = _flatten(
+          ops.singleWhere((o) => o.path.endsWith('$name.dart')).content!,
+        );
+        expect(
+          flattened,
+          contains('void resetFaults() {'),
+          reason: '$name must emit a resetFaults method',
+        );
+        expect(
+          flattened,
+          contains('_faults.clear()'),
+          reason: '$name resetFaults must clear the pending fault queues',
+        );
+        expect(
+          flattened,
+          contains('_calls.clear()'),
+          reason: '$name resetFaults must reset the calls counter',
+        );
+        expect(
+          flattened,
+          contains('_faultLog.clear()'),
+          reason: '$name resetFaults must reset the faultLog counter',
+        );
+      }
+    });
   });
 }
