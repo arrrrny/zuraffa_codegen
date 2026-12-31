@@ -439,7 +439,11 @@ void main() {
         '}\n',
       );
       final found = problems(
-        _spec(phases: [_phase(const [PhaseArgument('intent.cartId')])]),
+        _spec(
+          phases: [
+            _phase(const [PhaseArgument('intent.cartId')]),
+          ],
+        ),
       );
       expect(found, isEmpty);
     });
