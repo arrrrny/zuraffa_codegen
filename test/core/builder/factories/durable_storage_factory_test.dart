@@ -2348,12 +2348,16 @@ void main() {
 
           final first = await backend.openStorage(backingFile);
           final tasks = first as ZfaTaskStorage;
+          // Create the task active and save its checkpoint BEFORE completing it:
+          // the #2137 guard refuses saveCheckpoint on a terminal task, so the
+          // checkpoint must exist while the task is still live. Then complete
+          // and compact it away.
           await tasks.upsertTask(
             const ZfaTaskRecord(
               taskId: taskId,
               taskName: 'CheckoutOrder',
               taskVersion: 1,
-              status: ZfaTaskStatus.completed,
+              status: ZfaTaskStatus.waiting,
               initialWireInput: <String, Object?>{},
               ownerId: owner,
               leaseExpiresAtMillis: 0,
@@ -2373,6 +2377,17 @@ void main() {
               ownerId: owner,
             ),
             isTrue,
+          );
+          await tasks.upsertTask(
+            const ZfaTaskRecord(
+              taskId: taskId,
+              taskName: 'CheckoutOrder',
+              taskVersion: 1,
+              status: ZfaTaskStatus.completed,
+              initialWireInput: <String, Object?>{},
+              ownerId: owner,
+              leaseExpiresAtMillis: 0,
+            ),
           );
           await tasks.compactCompletedBefore(0);
           expect(
@@ -2411,12 +2426,15 @@ void main() {
           const owner = 'owner-1';
 
           Future<void> completeWithCheckpoints(String taskId) async {
+            // Create the task active and save its checkpoints BEFORE completing
+            // it: the #2137 guard refuses saveCheckpoint on a terminal task, so
+            // the checkpoints must exist while the task is still live.
             await tasks.upsertTask(
               ZfaTaskRecord(
                 taskId: taskId,
                 taskName: 'CheckoutOrder',
                 taskVersion: 1,
-                status: ZfaTaskStatus.completed,
+                status: ZfaTaskStatus.waiting,
                 initialWireInput: <String, Object?>{},
                 ownerId: owner,
                 leaseExpiresAtMillis: 0,
@@ -2439,6 +2457,17 @@ void main() {
                 isTrue,
               );
             }
+            await tasks.upsertTask(
+              ZfaTaskRecord(
+                taskId: taskId,
+                taskName: 'CheckoutOrder',
+                taskVersion: 1,
+                status: ZfaTaskStatus.completed,
+                initialWireInput: <String, Object?>{},
+                ownerId: owner,
+                leaseExpiresAtMillis: 0,
+              ),
+            );
           }
 
           // 'a' is the compacted-away task; 'a|b' is the sibling whose

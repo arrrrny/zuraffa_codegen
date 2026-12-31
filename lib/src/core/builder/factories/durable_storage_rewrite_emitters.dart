@@ -70,6 +70,12 @@ switch (kind) {
       <Object?>[id, encoded],
     );
   case 'cp':
+    if (op == 'evict') {
+      // Compaction eviction of a checkpoint row: delete it, don't upsert an
+      // empty wire that would replay as a corrupt checkpoint (#2548).
+      _db.execute('DELETE FROM durable_checkpoints WHERE id = ?', <Object?>[id]);
+      return;
+    }
     _db.execute(
       'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],

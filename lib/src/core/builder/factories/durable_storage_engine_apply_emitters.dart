@@ -52,6 +52,10 @@ switch (kind) {
     _tasks[id] = task;
     noteTerminal(task);
   case 'cp':
+    if (op == 'evict') {
+      _checkpoints.remove(id);
+      return;
+    }
     _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
   case 'idem':
     if (op == 'delete') {

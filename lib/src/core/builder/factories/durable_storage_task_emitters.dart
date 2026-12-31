@@ -365,6 +365,13 @@ var evicted = 0;
 try {
   for (final taskId in toEvict) {
     await _append('task', 'evict', taskId, const <String, Object?>{});
+    // Evict the task's checkpoint rows too: they key on \$taskId|\$phaseIndex
+    // and must not survive in the journal or resurrect on reopen.
+    for (final key in _checkpoints.keys.where(
+      (key) => _checkpoints[key]!.taskId == taskId,
+    ).toList()) {
+      await _append('cp', 'evict', key, const <String, Object?>{});
+    }
     _tasks.remove(taskId);
     // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
     // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
