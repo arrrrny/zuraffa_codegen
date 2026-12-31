@@ -86,6 +86,10 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '/// an authentication rejection and a stale cursor become their',
               '/// own failure kinds, so `ZfaSyncWorker` backs off, asks for a',
               '/// login or drops the cursor instead of retrying blindly.',
+              '///',
+              '/// Pass [decodeKey] to decode a non-primitive key (a composite,',
+              '/// an enum, a `DateTime` or a `Uri`) on pull; without it the',
+              '/// key must already be a `K`.',
             ])
             ..requiredParameters.addAll([
               Parameter(
@@ -147,6 +151,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
               Parameter(
                 (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
+              ),
+              Parameter(
+                (p) => p
                   ..name = 'encodePatch'
                   ..named = true
                   ..required = true
@@ -170,6 +180,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_authorize = authorize'),
               Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
+              Code('_decodeKey = decodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
             ]),
@@ -229,6 +240,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..name = '_encodeKey'
             ..modifier = FieldModifier.final$
             ..type = refer('Object? Function(K key)'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_decodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f
