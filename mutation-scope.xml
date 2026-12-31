@@ -119,6 +119,7 @@
     <file>lib/src/make/port_spec_resolver.dart</file>
     <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
+    <file>lib/src/make/type_library_resolver_part.dart</file>
     <file>lib/src/migration/legacy_symbol_migration.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/agent_tools/agent_tool_command_emitters.dart</file>
