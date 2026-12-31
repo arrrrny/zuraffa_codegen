@@ -121,6 +121,26 @@ class DartTypeNamer {
     'Void',
   };
 
+  /// Dart identifiers a generated enum member must not use: the implicit
+  /// `Enum` members (`values`, `index`, `name`, `hashCode`, `runtimeType`,
+  /// `toString`, `noSuchMethod`) plus the emitter's own generated members
+  /// (`wire`, `toWire`, `fromWire`). Emitting one of these bare would not
+  /// resolve in the generated enum, so `TypeMapper.enumValue` escapes it with
+  /// the documented `$` suffix — the same set `GraphqlEnumEmitter` escapes its
+  /// constants against. Shared so both paths cannot drift.
+  static const Set<String> enumConstantCollisions = {
+    'values',
+    'index',
+    'name',
+    'wire',
+    'toWire',
+    'fromWire',
+    'hashCode',
+    'runtimeType',
+    'toString',
+    'noSuchMethod',
+  };
+
   /// Whether [word] is a Dart keyword, contextual keyword or built-in type
   /// identifier this namer escapes.
   static bool isReserved(String word) => _reservedFieldWords.contains(word);

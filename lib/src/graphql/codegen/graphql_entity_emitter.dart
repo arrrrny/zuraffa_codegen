@@ -43,7 +43,12 @@ class GraphqlEntityEmitter {
         'only an object or interface type has fields',
       ),
     };
-    final hasId = fields.any((field) => field.name == 'id');
+    // Deprecated fields are omitted from the members, so they must not drive
+    // the annotation either: a deprecated `id` would otherwise be referenced
+    // as principalKey while its getter is not emitted (the omitted-getter
+    // compile error). Filter once and use the active fields for both.
+    final activeFields = fields.where((field) => !field.isDeprecated).toList();
+    final hasId = activeFields.any((field) => field.name == 'id');
     final annotationUri = zorphyRootAnnotationUri(coreVersion);
     return _library(
       typeName: type.name,
@@ -57,13 +62,12 @@ class GraphqlEntityEmitter {
             ).call([], {'principalKey': refer('#id')})
           : refer('ZorphyValue', annotationUri).call([]),
       members: [
-        for (final field in fields)
-          if (!field.isDeprecated)
-            _Member(
-              name: TypeMapper.fieldName(field.name),
-              wireName: TypeMapper.wireName(field.name),
-              dartType: _dartType(field.type),
-            ),
+        for (final field in activeFields)
+          _Member(
+            name: TypeMapper.fieldName(field.name),
+            wireName: TypeMapper.wireName(field.name),
+            dartType: _dartType(field.type),
+          ),
       ],
     );
   }
@@ -156,6 +160,11 @@ class GraphqlEntityEmitter {
   }
 
   String _named(GraphQLType type) {
+    // Honor typeOverrides for named types (composites included) instead of
+    // emitting the generated spec type when the consumer mapped it to their
+    // own Dart type.
+    final override = typeMapper.typeOverrides[type.name];
+    if (override != null) return override;
     return switch (type) {
       GraphQLObjectType() ||
       GraphQLInputObjectType() ||

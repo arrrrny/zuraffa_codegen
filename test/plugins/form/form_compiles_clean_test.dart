@@ -93,10 +93,9 @@ Directory _buildFormApp() {
   );
 
   final plugin = FormPlugin(spec: const FormSpec(entity: 'Product'));
-  File('${lib.path}/zfa_form_slice.dart')
-      .writeAsStringSync(
-        plugin.emitFormSlice(coreVersion: zuraffaCoreVersion()) + _entityStub,
-      );
+  File('${lib.path}/zfa_form_slice.dart').writeAsStringSync(
+    plugin.emitFormSlice(coreVersion: zuraffaCoreVersion()) + _entityStub,
+  );
 
   final pubCache = Platform.environment['PUB_CACHE'];
   final get = Process.runSync(

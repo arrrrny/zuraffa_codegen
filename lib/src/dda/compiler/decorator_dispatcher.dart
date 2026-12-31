@@ -164,7 +164,11 @@ class DecoratorDispatcher {
         // that also touches the annotated library); collect them once per
         // node and commit them with the outputs.
         for (final companion in plugin.companionOperations(node)) {
-          final key = '${companion.path}\u0000${companion.content}';
+          // Deduplicate on type, path and content: two distinct operations
+          // (e.g. an append and an update) that share a path and content are
+          // different file mutations and both must survive (issue #2289).
+          final key =
+              '${companion.type.name}\u0000${companion.path}\u0000${companion.content}';
           if (seenCompanions.add(key)) companionOperations.add(companion);
         }
         // Emit every spec the plugin produces once per matched decorator, so

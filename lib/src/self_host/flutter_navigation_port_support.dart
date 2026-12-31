@@ -26,6 +26,10 @@ List<Method> navigationPortSupportMethods() {
       returns: navNullable(refer('ZfaDestination')),
       required: [navParam('state', refer('ZfaRouteState'))],
       body: const Code(
+        'final fast = _literalFirstShell[state.location];\n'
+        'if (fast != null) {\n'
+        '  return fast;\n'
+        '}\n'
         'for (final destination in _destinations) {\n'
         '  if (!destination.isTabShell) {\n'
         '    continue;\n'
@@ -47,6 +51,10 @@ List<Method> navigationPortSupportMethods() {
       returns: navNullable(refer('ZfaDestination')),
       required: [navParam('state', refer('ZfaRouteState'))],
       body: const Code(
+        'final fast = _literalFirstAny[state.location];\n'
+        'if (fast != null) {\n'
+        '  return fast;\n'
+        '}\n'
         'for (final destination in _destinations) {\n'
         '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
         '    return destination;\n'
@@ -89,14 +97,7 @@ List<Method> navigationPortSupportMethods() {
         '    null,\n'
         '  );\n'
         '}\n'
-        'return _ResolvedMatch(\n'
-        '  state.copyWith(\n'
-        '    path: _uriPath(Uri.parse(location)),\n'
-        '    matchedLocation: _uriPath(Uri.parse(location)),\n'
-        '  ),\n'
-        '  null,\n'
-        '  null,\n'
-        ');',
+        'return _ResolvedMatch(state, null, null);',
       ),
     ),
     redirectMethod(),

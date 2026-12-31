@@ -279,6 +279,24 @@ void main() {
     expect(emit([root, started, ended]), emit([root, started, ended]));
   });
 
+  test('a root with no local leaf still gets a non-empty codec test (issue #2164)', () {
+    const dispatchRoot = IntentTestTarget(
+      name: 'AgentSessionIntent',
+      root: 'AgentSessionIntent',
+      discriminator: 'kind',
+      intentName: 'agentSession',
+      declaresSubTypes: true,
+    );
+    final content = emitCodec(dispatchRoot, [dispatchRoot]);
+    // Non-empty: a constructibility row, not an empty group.
+    expect(content, contains('expect('));
+    expect(content, contains('ReactionIntentCodec'));
+    // The unused intent import is dropped; the codec import stays and is used.
+    expect(content, isNot(contains("import 'intents.dart';")));
+    expect(content, contains("import 'reaction_codec.dart';"));
+    expect(content, contains("group('AgentSessionIntent'"));
+  });
+
   test(
     'escapes a dollar sign and a backslash in a discriminator (issue #2149)',
     () {

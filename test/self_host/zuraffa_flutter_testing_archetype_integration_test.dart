@@ -381,7 +381,9 @@ void main() {
     );
     expect(
       probe.out,
-      contains('ALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED'),
+      contains(
+        'ALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED',
+      ),
     );
     expect(probe.out, isNot(contains('DIFF')));
   }, timeout: const Timeout(Duration(minutes: 10)));

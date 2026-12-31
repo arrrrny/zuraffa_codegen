@@ -96,8 +96,12 @@ CliCommand testCommand({ZfaProcessManager? processManager}) {
         visual: true,
       );
       // Every path the command touches is relative to the run context, not the
-      // process cwd: `zfa -C <dir> test` must write into <dir>.
-      final base = context.cwd ?? '.';
+      // process cwd: `zfa -C <dir> test` must write into <dir>, and the base
+      // is canonicalized so a relative `-C` cannot double-prefix the suite
+      // path handed to `flutter test` (issue #2217).
+      final base = p.normalize(
+        p.absolute(context.cwd ?? Directory.current.path),
+      );
       final output = _outputPath(results, test);
       final resolvedOutput = p.isAbsolute(output)
           ? output

@@ -607,6 +607,104 @@ void main() {
     },
   );
 
+  test(
+    'resolves the core barrel from a percent-encoded relative rootUri',
+    () async {
+      // issue #2222: the inline _resolveRootUri joined a relative rootUri raw,
+      // so %20 (a space in the vendor path) was not found and the barrel
+      // resolved to a non-existent path. The shared reader percent-decodes.
+      final coreRoot = Directory('${root.path}/vendor/my core/zuraffa_core');
+      await coreRoot.create(recursive: true);
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .createSync(recursive: true);
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .writeAsStringSync("export 'src/core.dart' show Result;\n");
+      File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
+      File('${coreRoot.path}/lib/src/core.dart')
+          .writeAsStringSync('class Result {}\n');
+
+      final toolDir = Directory('${root.path}/.dart_tool');
+      await toolDir.create(recursive: true);
+      File('${toolDir.path}/package_config.json').writeAsStringSync(
+        '{"configVersion":2,"packages":['
+        '{"name":"zuraffa_core","rootUri":"../vendor/my%20core/zuraffa_core",'
+        '"packageUri":"lib/","languageVersion":"3.0"}]}',
+      );
+
+      // No coreBarrelPath override — the command must resolve it from cwd.
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
+    },
+  );
+
+  group('relative path options resolve against the run context', () {
+    // The full facade's emit hits a PRE-EXISTING, unrelated dart_format bug
+    // in the durable-storage (di/persistence) emitter — reproducible on clean
+    // master, out of #2217 scope, not fixed here. These tests use a narrow
+    // axis subset that avoids it so the path resolution itself is testable.
+    const axes = '--axes capability,link,testing,sync';
+
+    test(
+      'relative --zuraffa/--zuraffa-flutter resolve against the run context',
+      () async {
+        final code = await run([
+          'emit',
+          ...axes.split(' '),
+          '--zuraffa',
+          'out/zuraffa',
+          '--zuraffa-flutter',
+          'out/zuraffa_flutter',
+        ]);
+
+        expect(code, ExitProtocol.success);
+        expect(File('${root.path}/out/zuraffa/pubspec.yaml'), isFile);
+        expect(File('${root.path}/out/zuraffa_flutter/pubspec.yaml'), isFile);
+      },
+    );
+
+    test('a relative --core-barrel resolves against the run context', () async {
+      // A vendor zuraffa_core barrel under the run context, passed relative
+      // as --core-barrel; the command must resolve it against -C, not the
+      // process cwd, before emitting (narrow axes avoid the pre-existing
+      // emitter bug noted on this group).
+      File('${root.path}/vendor/zuraffa_core/lib/zuraffa_core.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          "export 'src/core.dart' show Result, ZfaContext;\n",
+        );
+      File('${root.path}/vendor/zuraffa_core/lib/src/core.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('class Result {}\nclass ZfaContext {}\n');
+
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        'emit',
+        '--axes',
+        'capability,link,testing,sync',
+        '--core-barrel',
+        'vendor/zuraffa_core/lib/zuraffa_core.dart',
+        '--zuraffa',
+        'out2/zuraffa',
+        '--zuraffa-flutter',
+        'out2/zuraffa_flutter',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(File('${root.path}/out2/zuraffa/pubspec.yaml'), isFile);
+    });
+  });
+
   group('--all (lockstep)', () {
     test('emits both packages and verifies them together', () async {
       final (code, out, err) = await runCaptured([

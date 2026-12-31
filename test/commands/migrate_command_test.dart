@@ -84,6 +84,24 @@ void main() {
     expect(out, contains('CancelToken'));
   });
 
+  test('--path relative resolves against the run context', () async {
+    write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+    final (code, out, _) = await run(['--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken'));
+  });
+
+  test('v7-to-v8 --path relative resolves against the run context', () async {
+    write('app/lib/token.dart', 'void main(CancelToken token) {}\n');
+
+    final (code, out, _) = await run(['v7-to-v8', '--path', 'app']);
+
+    expect(code, ExitProtocol.drift);
+    expect(out, contains('CancelToken -> CancellationToken'));
+  });
+
   test('--json prints the findings as a machine-readable array', () async {
     write('lib/legacy.dart', 'void main() { GetIt.instance.get<int>(); }\n');
 
@@ -199,6 +217,28 @@ void main() {
       expect(out, contains('ZFA017'));
       expect(out, contains('resolves from a 7.x zuraffa package'));
     });
+
+    test('a quoted zuraffa version still resolves the 7.x major', () async {
+      // issue #2222: the inline reader scanned `version:` lines, so a quoted
+      // version yielded a null major and the 7.x rule never fired. The shared
+      // ZfaPubspec reader parses YAML and reports 7.
+      write('lib/app.dart', "import 'package:zuraffa/zuraffa.dart';\n");
+      final zuraffaRoot = Directory('${root.path}/zuraffa')
+        ..createSync(recursive: true);
+      File('${zuraffaRoot.path}/pubspec.yaml')
+        ..createSync()
+        ..writeAsStringSync('name: zuraffa\nversion: "7.6.1"\n');
+      write(
+        '.dart_tool/package_config.json',
+        '{"configVersion": 2, "packages": ['
+            '{"name": "zuraffa", "rootUri": "../zuraffa"}]}',
+      );
+
+      final (code, out, _) = await run(['v7-to-v8']);
+
+      expect(code, ExitProtocol.drift);
+      expect(out, contains('resolves from a 7.x zuraffa package'));
+    });
   });
 
   group('migrate --path with a dot-ancestor root (parent scanner)', () {
@@ -295,6 +335,17 @@ void main() {
 
         final code = await migrateCommand().execute(
           parentResults([target.path]),
+          ctx(),
+        );
+
+        expect(code, ExitProtocol.drift);
+      });
+
+      test('migrate accepts one relative positional and resolves it against the run context', () async {
+        write('app/lib/legacy.dart', 'CancelToken? token;\n');
+
+        final code = await migrateCommand().execute(
+          parentResults(['app']),
           ctx(),
         );
 

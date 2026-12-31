@@ -263,6 +263,15 @@ class _UnitCollector extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitVariableDeclaration(VariableDeclaration node) {
+    // A declared name (`static const verifyToken = …`) is a Token, not a
+    // SimpleIdentifier, so visitSimpleIdentifier never sees it; collect it
+    // explicitly or a declared token would not satisfy the verifyToken check.
+    identifiers.add(node.name.lexeme);
+    super.visitVariableDeclaration(node);
+  }
+
+  @override
   void visitNamedType(NamedType node) {
     // A type name (`ZfaPlatformPort` in `ZfaPlatformPort get port`) is an
     // Identifier, not a SimpleIdentifier, so visitSimpleIdentifier misses it;

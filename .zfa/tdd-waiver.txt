@@ -24,3 +24,10 @@ lib/src/commands/self_host_command.dart accepted test-after: #2521 companion emi
 lib/src/self_host/self_host_verifier.dart accepted test-after: #2521 companion diff key landed with its paired test in 397b05be (SAME_COMMIT; no red-then-green split to reorder; force-push forbidden); paired test test/self_host/self_host_verifier_test.dart green commit=397b05be
 lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #2521 facade slim runtime + companion split landed with its paired test in 397b05be (SAME_COMMIT; no red-then-green split to reorder; force-push forbidden); paired test test/self_host/zuraffa_flutter_package_emitter_test.dart green (18/18) commit=397b05be
 lib/src/self_host/zuraffa_flutter_testing.dart accepted test-after: #2521 companion emitter landed with its paired test in 397b05be (SAME_COMMIT; no red-then-green split to reorder; force-push forbidden); paired test test/self_host/zuraffa_flutter_testing_test.dart green commit=397b05be
+
+# #2484: the review fix 2daf0cf8 changed only a doc comment in
+# lib/src/self_host/zuraffa_package_pubspec.dart (scaffold floor ^1.5.1 ->
+# ^1.5.14); no behaviour to re-test and the commit could not be split
+# red-then-green (force-push forbidden), so the file is waived test-after.
+# The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
+lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8

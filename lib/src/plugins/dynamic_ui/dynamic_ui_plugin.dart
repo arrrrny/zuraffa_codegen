@@ -98,7 +98,10 @@ class DynamicUiPlugin extends ZuraffaCodegenPlugin {
                       ..static = true
                       ..modifier = FieldModifier.constant
                       ..type = refer('String')
-                      ..assignment = literalString(spec.screenId).code,
+                      ..assignment = literalString(
+                        spec.screenId,
+                        raw: true,
+                      ).code,
                   ),
                   Field(
                     (f) => f
@@ -109,8 +112,9 @@ class DynamicUiPlugin extends ZuraffaCodegenPlugin {
                       ..assignment = literalMap(
                         {
                           for (final entry in codecs.entries)
-                            literalString(entry.key): literalString(
+                            literalString(entry.key, raw: true): literalString(
                               entry.value,
+                              raw: true,
                             ),
                         },
                         refer('String'),
@@ -122,6 +126,7 @@ class DynamicUiPlugin extends ZuraffaCodegenPlugin {
                   Method(
                     (m) => m
                       ..name = 'contractIds'
+                      ..static = true
                       ..type = MethodType.getter
                       ..returns = refer('Set<String>')
                       ..body = const Code('return codecs.keys.toSet();'),

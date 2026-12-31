@@ -238,7 +238,8 @@ class BuildPipeline {
         'duplicate top-level spec "${entry.key}" in output "$outputFile": '
         'declared by '
         '${entry.value.map((o) => o ?? '<unknown origin>').join(', ')}',
-        fixHint: 'give the colliding declarations distinct names or emit '
+        fixHint:
+            'give the colliding declarations distinct names or emit '
             'them into separate output files (issue 2214)',
       );
     }
@@ -247,12 +248,12 @@ class BuildPipeline {
   /// The top-level symbol name of [spec], or null when [spec] is not a named
   /// top-level declaration.
   String? _topLevelSpecName(Spec spec) => switch (spec) {
-        Class c => c.name,
-        Enum e => e.name,
-        Mixin m => m.name,
-        ExtensionType et => et.name,
-        TypeDef t => t.name,
-        Extension e => e.name,
-        _ => null,
-      };
+    Class c => c.name,
+    Enum e => e.name,
+    Mixin m => m.name,
+    ExtensionType et => et.name,
+    TypeDef t => t.name,
+    Extension e => e.name,
+    _ => null,
+  };
 }

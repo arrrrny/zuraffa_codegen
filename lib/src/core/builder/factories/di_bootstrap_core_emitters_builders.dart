@@ -183,15 +183,9 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
             _namedThis('cachePolicy'),
             _namedThis('drainTimeout'),
             // issue #2227: the store the bootstrap constructed itself, if
-            // any. Not `this.`-shortened (the field is `_ownedStore`); it is
-            // assigned in the initializer list below.
-            Parameter(
-              (p) => p
-                ..name = 'ownedStore'
-                ..named = true
-                ..required = false
-                ..type = refer('ZfaStore?'),
-            ),
+            // any. Use a positional initializing formal to avoid
+            // prefer_initializing_formals (zuraffa_codegen#776).
+            _positionalThis('_ownedStore'),
             if (kernelShipsModuleContract(coreVersion))
               _namedThis('failureClassifier'),
             if (kernelShipsBackgroundSchedulerPort(coreVersion))
@@ -208,7 +202,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           ..initializers.addAll(const <Code>[
             Code('_container = container'),
             Code('_registry = registry'),
-            Code('_ownedStore = ownedStore'),
           ]);
         if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
           // #2100: bind the public constructor parameter to the private
