@@ -4,6 +4,9 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/federated_plugin_audit.dart';
 
@@ -640,4 +643,126 @@ void main() {
       _expectFinding(root, 'the mutation gate is not wired');
     });
   });
+
+  group('issue #2309 — platform contract names are cached per module pass', () {
+    test('_platformContractNames is computed once in _auditModule, not per module', () {
+      // Regression: the old `_ownsPlatform` called `_platformContractNames`
+      // per module, re-reading every file under `platform_interface/lib/`
+      // (O(M x P) disk reads). The fix computes the set once in `_auditModule`
+      // and hands it to the per-module ownership check, so one workspace audit
+      // scans it at most once. Read counts are not observable through the
+      // public API (there is deliberately no IO seam), so the call structure
+      // is pinned: one computation in `_auditModule`, none in `_ownsPlatform`.
+      final unit = parseString(
+        content: File('lib/src/proof/federated_plugin_audit.dart')
+            .readAsStringSync(),
+      ).unit;
+      final auditModule = _methodBody(unit, '_auditModule');
+      final ownsPlatform = _methodBody(unit, '_ownsPlatform');
+      expect(auditModule, isNotNull, reason: '_auditModule must exist');
+      expect(ownsPlatform, isNotNull, reason: '_ownsPlatform must exist');
+      expect(
+        _invocations(auditModule!, '_platformContractNames'),
+        1,
+        reason:
+            '_auditModule must compute the contract names exactly once, '
+            'before the module loop (the old code scanned per module via '
+            '_ownsPlatform)',
+      );
+      expect(
+        _invocations(ownsPlatform!, '_platformContractNames'),
+        0,
+        reason:
+            '_ownsPlatform must use the cached names instead of scanning '
+            'the platform interface per module',
+      );
+    });
+  });
+
+  group('issue #2309 — scanner has no per-character String allocation', () {
+    test('_code contains no per-character String index', () {
+      // Regression: the old `_code` did `chunks.add(source[index])` per
+      // character — a per-character String allocation per source byte. The fix
+      // batches plain runs with `substring` and scans with `codeUnitAt`, so
+      // the scanner never indexes the source string per character. Allocation
+      // counts are not observable in-test (no allocation seam), so the
+      // structure is pinned: no IndexExpression inside `_code`.
+      final unit = parseString(
+        content: File('lib/src/proof/federated_plugin_audit_workspace.dart')
+            .readAsStringSync(),
+      ).unit;
+      expect(
+        _functionNamed(unit, '_code'),
+        isNotNull,
+        reason: '_code must exist',
+      );
+      expect(
+        _indexesInFunction(unit, '_code'),
+        0,
+        reason:
+            '_code must not index the source per character '
+            '(no per-character String allocation)',
+      );
+    });
+  });
+}
+
+/// The body of the class method named [name], or null.
+AstNode? _methodBody(CompilationUnit unit, String name) {
+  for (final member in unit.declarations) {
+    if (member case final ClassDeclaration c) {
+      for (final m in c.body.members) {
+        if (m case final MethodDeclaration method) {
+          if (method.name.lexeme == name) return method.body;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// How many times [name] is invoked within [body].
+int _invocations(AstNode body, String name) {
+  var count = 0;
+  void walk(AstNode node) {
+    if (node is MethodInvocation && node.methodName.name == name) count++;
+    for (final child in node.childEntities.whereType<AstNode>()) {
+      walk(child);
+    }
+  }
+
+  walk(body);
+  return count;
+}
+
+FunctionDeclaration? _functionNamed(CompilationUnit unit, String name) {
+  for (final member in unit.declarations) {
+    if (member case final FunctionDeclaration f) {
+      if (f.name.lexeme == name) return f;
+    }
+  }
+  return null;
+}
+
+/// How many `source[i]`-style string indexes appear inside the function
+/// [name], scoped by source range (analyzer 14.8 exposes no
+/// FunctionDeclaration.body, so the function is located by name and its
+/// subtree walked by offset).
+int _indexesInFunction(CompilationUnit unit, String name) {
+  final fn = _functionNamed(unit, name);
+  if (fn == null) return -1;
+  final start = fn.offset;
+  final end = fn.offset + fn.length;
+  var count = 0;
+  void walk(AstNode node) {
+    if (node is IndexExpression && node.offset >= start && node.offset < end) {
+      count++;
+    }
+    for (final child in node.childEntities.whereType<AstNode>()) {
+      walk(child);
+    }
+  }
+
+  walk(unit);
+  return count;
 }
