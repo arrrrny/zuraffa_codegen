@@ -160,7 +160,7 @@ final class CountryCustomFields
 }
 
 abstract interface class CountryCustomFieldsCopyWith {
-  CountryCustomFields call({String? flagEmoji});
+  CountryCustomFields call({Object? flagEmoji = _sentinel});
 }
 
 final class _CountryCustomFieldsCopyWith

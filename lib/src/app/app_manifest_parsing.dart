@@ -21,22 +21,43 @@ AppTaskSpec _task(Object? raw, String source, int index) {
       );
     }
     for (final entry in rawArgs.entries) {
+      final key = '${entry.key}';
+      if (!_isDartIdentifier(key)) {
+        throw FormatException(
+          '$source: "app.tasks[$index].constructorArgs" keys must be '
+          'non-empty Dart identifiers, got "$key"',
+        );
+      }
       final value = entry.value;
       if (value is! String) {
         throw FormatException(
-          '$source: "app.tasks[$index].constructorArgs.${entry.key}" '
+          '$source: "app.tasks[$index].constructorArgs.$key" '
           'must be a Dart expression string',
         );
       }
-      constructorArgs['${entry.key}'] = value;
+      if (value.trim().isEmpty) {
+        throw FormatException(
+          '$source: "app.tasks[$index].constructorArgs.$key" '
+          'must be a non-empty Dart expression',
+        );
+      }
+      constructorArgs[key] = value;
     }
   }
 
   final fieldName = task['fieldName'];
-  if (fieldName != null && fieldName is! String) {
-    throw FormatException(
-      '$source: "app.tasks[$index].fieldName" must be a string',
-    );
+  if (fieldName != null) {
+    if (fieldName is! String) {
+      throw FormatException(
+        '$source: "app.tasks[$index].fieldName" must be a string',
+      );
+    }
+    if (!_isDartIdentifier(fieldName)) {
+      throw FormatException(
+        '$source: "app.tasks[$index].fieldName" must be a non-empty Dart '
+        'identifier, got "$fieldName"',
+      );
+    }
   }
 
   return AppTaskSpec(
@@ -82,14 +103,27 @@ AppReactionSpec _reaction(Object? raw, String source, int index) {
       );
     }
     for (final entry in rawArguments.entries) {
+      final key = '${entry.key}';
+      if (!_isDartIdentifier(key)) {
+        throw FormatException(
+          '$source: "app.reactions[$index].run.arguments" keys must be '
+          'non-empty Dart identifiers, got "$key"',
+        );
+      }
       final value = entry.value;
       if (value is! String) {
         throw FormatException(
-          '$source: "app.reactions[$index].run.arguments.${entry.key}" '
+          '$source: "app.reactions[$index].run.arguments.$key" '
           'must be a Dart expression string',
         );
       }
-      arguments['${entry.key}'] = value;
+      if (value.trim().isEmpty) {
+        throw FormatException(
+          '$source: "app.reactions[$index].run.arguments.$key" '
+          'must be a non-empty Dart expression',
+        );
+      }
+      arguments[key] = value;
     }
   }
 
@@ -123,6 +157,10 @@ AppReactionSpec _reaction(Object? raw, String source, int index) {
     ),
   );
 }
+
+/// Whether [value] is a valid Dart identifier (letters, digits, `_`, `$`).
+bool _isDartIdentifier(String value) =>
+    RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(value);
 
 Map<Object?, Object?> _object(Object? value, String source, String where) {
   if (value is Map) return value;

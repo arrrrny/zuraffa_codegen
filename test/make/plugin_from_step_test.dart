@@ -2291,7 +2291,7 @@ void main() {
             'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
             'visual': true,
             'largeTextScale': 2.5,
-            'frameBudget': 4.0,
+            'frameBudget': 4,
           },
         ),
       );
