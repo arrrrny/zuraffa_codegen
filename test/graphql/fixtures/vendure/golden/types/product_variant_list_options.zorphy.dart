@@ -294,11 +294,11 @@ final class ProductVariantListOptions
 
 abstract interface class ProductVariantListOptionsCopyWith {
   ProductVariantListOptions call({
-    ProductVariantFilterParameter? filter,
-    LogicalOperator? filterOperator,
-    int? skip,
-    ProductVariantSortParameter? sort,
-    int? take,
+    Object? filter = _sentinel,
+    Object? filterOperator = _sentinel,
+    Object? skip = _sentinel,
+    Object? sort = _sentinel,
+    Object? take = _sentinel,
   });
 }
 

@@ -476,7 +476,7 @@ abstract interface class RouteSpecCopyWith {
     Map<String, String>? queryParameters,
     List<String>? guards,
     Map<String, String>? guardImports,
-    String? argsSchema,
+    Object? argsSchema = _sentinel,
     List<RouteSpec>? tabs,
   });
 }

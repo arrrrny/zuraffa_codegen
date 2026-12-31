@@ -280,11 +280,11 @@ final class IDOperators implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
 abstract interface class IDOperatorsCopyWith {
   IDOperators call({
-    String? eq,
-    List<String>? in$,
-    bool? isNull,
-    String? notEq,
-    List<String>? notIn,
+    Object? eq = _sentinel,
+    Object? in$ = _sentinel,
+    Object? isNull = _sentinel,
+    Object? notEq = _sentinel,
+    Object? notIn = _sentinel,
   });
 }
 

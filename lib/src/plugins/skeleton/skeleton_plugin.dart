@@ -10,6 +10,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
@@ -56,7 +57,9 @@ class SkeletonPlugin extends ZuraffaCodegenPlugin {
           ..symbol = 'List'
           ..types.add(refer('String')),
       )
-      ..body = literalList(skeleton.bones.map(literalString).toList()).code,
+      ..body = literalList(
+        skeleton.bones.map(SpecLibrary.dartStringLiteral).toList(),
+      ).code,
   );
 
   /// The `<Name>Skeleton` class.
