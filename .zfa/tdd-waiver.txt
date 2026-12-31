@@ -31,3 +31,11 @@ lib/src/self_host/zuraffa_flutter_testing.dart accepted test-after: #2521 compan
 # red-then-green (force-push forbidden), so the file is waived test-after.
 # The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
 lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8
+
+# #2610 (PR 2615, this branch): the compactExpired emitter fix in 221f04c0 is
+# covered by the regression test test/self_host/durable_compact_expired_test.dart,
+# which landed in 07b8989b BEFORE the behaviour commit. The pairing auditor still
+# reports NO_TEST for the emitter (it does not credit the self_host import-graph
+# test as the emitter's paired test), and force-push/rebase is forbidden, so a
+# scoped waiver is recorded; the paired suite is green.
+lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted: #2610 the #2610 regression test test/self_host/durable_compact_expired_test.dart landed in 07b8989b before the behaviour commit 221f04c0, but the pairing auditor reports NO_TEST (it does not credit the self_host import-graph test as the emitter's paired test); scoped waiver so the branch gate can pass; paired suite test/self_host/durable_compact_expired_test.dart green commit=221f04c0
