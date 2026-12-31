@@ -171,7 +171,16 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
-const int mutationBacklogBudget = 70;
+///
+/// Then to 73 by the #2513 module-size decomposition of
+/// `persistence_adapter_write_emitters.dart`: the write emitters moved into
+/// three parts of the same library —
+/// `persistence_adapter_write_chain_emitters.dart`,
+/// `persistence_adapter_batch_emitters.dart` and
+/// `persistence_adapter_reconcile_emitters.dart` — all exempt exactly like
+/// their swept parent (#184), so entry count 70 -> 73, the same survivor
+/// backlog. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 73;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
