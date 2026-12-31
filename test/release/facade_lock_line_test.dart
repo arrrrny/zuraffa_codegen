@@ -103,13 +103,9 @@ void main() {
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
 ///
-// Held: the facade publishes after this generator in the train, so .70 is
-// the highest facade line on pub.dev while the kernel is at .72 — the facade
-// trails the kernel by two dev lines, deliberately, until zuraffa .72
-// publishes. The hold is recorded here and justified by the comment on the
-// `zuraffa` dev-dependency in pubspec.yaml; drop it in the release that
-// publishes zuraffa .72.
-const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.70'};
+// Empty: no hold is sanctioned. The .70 facade hold was dropped once zuraffa
+// .72 published and the facade lock moved onto the kernel's .72 line.
+const _heldFacadeVersions = <String, String>{};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 
