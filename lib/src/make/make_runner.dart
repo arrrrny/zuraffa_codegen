@@ -11,9 +11,8 @@
 /// discover the graph by trial and error.
 library;
 
-import 'dart:convert';
-
 import '../cli/cli_runner.dart';
+import '../cli/exit_protocol.dart';
 import '../core/context/file_system.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
@@ -31,27 +30,7 @@ import 'plugin_from_step.dart';
 import 'port_spec_resolver.dart';
 import 'type_library_resolver.dart';
 
-/// What one `zfa make` run produced.
-class MakeOutcome {
-  const MakeOutcome({
-    required this.exitCode,
-    required this.lines,
-    this.operations = const [],
-    this.diagnostics = const [],
-  });
-
-  /// The exit code the CLI maps straight onto the process.
-  final int exitCode;
-
-  /// Human-readable report lines (empty under `--json`).
-  final List<String> lines;
-
-  /// The planned operations, in commit order.
-  final List<FileOperation> operations;
-
-  /// `info:`-grade notes: synthesized dependencies, empty plans.
-  final List<String> diagnostics;
-}
+export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
 
 /// Resolves the plugin for one make step.
 ///
@@ -88,7 +67,7 @@ Future<MakeOutcome> runMake({
 
   final context = GenerationContext.create(
     root: root,
-    options: GenerationOptions(dryRun: dryRun),
+    options: GenerationOptions(dryRun: dryRun, force: force),
   );
   // Resolve capability ports once: the closure and the wiring both read the
   // verdict (a port must not synthesize an entity dependency).
@@ -233,7 +212,11 @@ Future<MakeOutcome> runMake({
     lines.add('error: $error');
   }
   return MakeOutcome(
-    exitCode: result.success ? 0 : 1,
+    exitCode: result.success
+        ? ExitProtocol.success
+        : result.conflicts.isNotEmpty && result.errors.isEmpty
+        ? ExitProtocol.conflict
+        : ExitProtocol.failure,
     lines: lines,
     operations: result.operations,
     diagnostics: diagnostics,
@@ -388,6 +371,12 @@ _withCapabilityClosure(
         spec: {
           ...synthesizedSpecFor(added),
           if (provider == 'entity') ...declaredPayload,
+          // The operator's own principalKey/fields are the entity's real
+          // surface when nothing was declared to recover; forwarding them keeps
+          // a closure-synthesized entity the one the operator described instead
+          // of the `id` defaults (issue #2215: the closure dropped them).
+          if (provider == 'entity' && declaredPayload.isEmpty)
+            ..._forwardedEntityPayload(step),
           ...carried,
         },
       );
@@ -402,6 +391,20 @@ _withCapabilityClosure(
     synthesized: synthesizedPlugins,
     declaredTypes: declaredTypes,
   );
+}
+
+/// The `principalKey`/`fields` an operator-named step declares for the entity
+/// its capability closure synthesizes, or an empty map when the step declares
+/// neither (the entity plugin's `id` defaults then apply). Forwarded only when
+/// no declaration was recovered, so an existing entity's real surface wins
+/// (issue #2215).
+Map<String, Object?> _forwardedEntityPayload(MakeStep step) {
+  final forwarded = <String, Object?>{};
+  final principalKey = step.spec['principalKey'];
+  final fields = step.spec['fields'];
+  if (principalKey != null) forwarded['principalKey'] = principalKey;
+  if (fields != null) forwarded['fields'] = fields;
+  return forwarded;
 }
 
 /// Whether [operations] write the library [declaredUri] names.
@@ -492,23 +495,3 @@ List<MakeStep> _order(
   });
   return [for (final entry in indexed) entry.step];
 }
-
-/// The remediation hint for a failed make, shared by the text and `--json`
-/// paths so machine output carries the same fix line a human sees.
-String makeFixLine({required bool check}) => check
-    ? 'fix the emitter so the emitted slice compiles '
-          '(zuraffa_codegen#121, #122, #123)'
-    : 'inspect the errors above and re-run `zfa make --dry-run`';
-
-/// Renders a [MakeOutcome] as the machine-readable `--json` payload.
-String makeOutcomeJson(MakeOutcome outcome, {required bool check}) =>
-    const JsonEncoder.withIndent('  ').convert({
-      'success': outcome.exitCode == 0,
-      'exitCode': outcome.exitCode,
-      'operations': [
-        for (final operation in outcome.operations) operation.path,
-      ],
-      'diagnostics': outcome.diagnostics,
-      'report': outcome.lines,
-      if (outcome.exitCode != 0) 'fix': makeFixLine(check: check),
-    });

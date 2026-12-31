@@ -54,9 +54,24 @@ void main() {
         isNot(contains('widget.xrayRegistrar?.attach();')),
         reason: 'the unguarded direct attach must be gone',
       );
-      // Finding 2: a throwing detach must not prevent the replacement attach
-      // — detach and attach are independent reported calls.
-      expect(source, contains('_detachXray(previous);'));
+      // Finding 2 + #2101: the replacement detaches the TRACKED registrar
+      // (_attachedRegistrar), clears it, then attaches the replacement —
+      // never the unattached `previous` — so a failed detach cannot wedge
+      // the replacement or leave the old driver attached.
+      expect(
+        source,
+        contains(
+          '_detachXray(_attachedRegistrar);\n'
+          '    _attachedRegistrar = null;\n'
+          '    _attachXray(next);',
+        ),
+        reason: 'the replacement detaches the tracked registrar, not previous',
+      );
+      expect(
+        source,
+        isNot(contains('_detachXray(previous);')),
+        reason: 'the unattached previous must never be detached',
+      );
       expect(source, contains('_attachXray(next);'));
       expect(
         source,
@@ -110,11 +125,21 @@ void main() {
         contains('_attachedRegistrar = null;'),
         reason: 'a throwing attach must not leave a stale attachment',
       );
-      // Replacement path detaches the old registrar before attaching the new
-      // one, each in its own guard, so either failure is contained.
+      // #2101: when the lifecycle seam disables the X-Ray calls, the rebuild
+      // detaches the tracked registrar and clears it before returning, so a
+      // disabled (release-path) rebuild cannot leave a driver attached that
+      // the next active rebuild would not detach again.
       expect(
         source,
-        contains('_detachXray(previous);\n    _attachXray(next);'),
+        contains(
+          'if (!_xrayActive()) {\n'
+          '      _detachXray(_attachedRegistrar);\n'
+          '      _attachedRegistrar = null;\n'
+          '      return;\n'
+          '    }',
+        ),
+        reason:
+            'a disabled seam detaches the tracked registrar before returning',
       );
     });
 
@@ -141,6 +166,20 @@ void main() {
         source,
         contains('package:flutter/foundation.dart'),
         reason: 'the default guard reads the const kReleaseMode',
+      );
+    });
+
+    // #2101: a bootstrap that resolves after the widget was superseded or
+    // unmounted must be disposed through _disposeBootstrap, so a throwing
+    // dispose is reported instead of escaping as an unhandled async error.
+    test('the app runner routes a stale bootstrap disposal through _disposeBootstrap', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('final stale = result.valueOrNull;'));
+      expect(source, contains('await _disposeBootstrap(stale);'));
+      expect(
+        source,
+        isNot(contains('await result.valueOrNull?.dispose();')),
+        reason: 'the unguarded stale dispose must be gone',
       );
     });
 

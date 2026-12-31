@@ -1066,6 +1066,21 @@ void main() {
       );
     });
   });
+
+  group('an empty principalKey is a misuse, not a crash (issue #2164)', () {
+    test('plan throws ZfaMisuseError for principalKey: const []', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Broken',
+            principalKey: const [],
+            fields: const [PatternField(name: 'id', type: 'String')],
+          ),
+        ],
+      );
+      await expectLater(plugin.plan(context()), throwsA(isA<ZfaMisuseError>()));
+    });
+  });
 }
 
 void _write(Directory root, String path, String content) {

@@ -82,6 +82,23 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    // An entity must declare a principal key. An empty list is a spec error:
+    // the emitters would then crash with a raw StateError instead of a typed
+    // remediation (zuraffa_codegen#2164). An omitted key (null) stays on
+    // zorphy's default.
+    for (final entity in entities) {
+      if (entity.archetype == ZorphyArchetype.entity &&
+          entity.principalKey != null &&
+          entity.principalKey!.isEmpty) {
+        throw ZfaMisuseError(
+          'EntityPlugin: entity "${entity.name}" declares an empty '
+          'principalKey; a key needs at least one field',
+          fixHint:
+              'set principalKey to the key field name(s), or omit it to '
+              "leave zorphy's default",
+        );
+      }
+    }
     // One library per output path: a hierarchy is several specs that must land
     // in the same compilation unit (the emitted `implements $Parent` and
     // `explicitSubTypes: [$Child]` are bare identifiers, so a split hierarchy

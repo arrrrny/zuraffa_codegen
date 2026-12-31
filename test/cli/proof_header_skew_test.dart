@@ -73,14 +73,15 @@ void main() {
       expect(diagnostic, contains('8.0.0-dev.35'));
       expect(diagnostic, contains('8.0.0-dev.33'));
       expect(diagnostic, contains('dart pub upgrade zuraffa_core'));
-      expect(diagnostic, contains('zfa make --regenerate'));
+      expect(diagnostic, contains('zfa make --force --from chain.yaml'));
+      expect(diagnostic, contains('zfa app --force'));
       expect(diagnostic, contains('zfa self-host emit'));
     });
 
     test('a lock newer than the header is not skew', () {
       // The app's `zuraffa_core` constraint is a range, so a caret solve
       // legitimately resolves a newer kernel than the SDK stamped. Reporting
-      // it would be a false red no `zfa make --regenerate` could clear.
+      // it would be a false red no `zfa make --force --from chain.yaml` could clear.
       write('lib/a.dart', header('8.0.0-dev.33'));
       lockVersion('8.0.0-dev.35');
 
@@ -210,7 +211,8 @@ void main() {
       final diagnostic = report.diagnostic!;
       expect(diagnostic, contains('pubspec.lock'));
       expect(diagnostic, contains('dart pub get'));
-      expect(diagnostic, contains('zfa make --regenerate'));
+      expect(diagnostic, contains('zfa make --force --from chain.yaml'));
+      expect(diagnostic, contains('zfa app --force'));
       expect(diagnostic, contains('zfa self-host emit'));
     });
 
@@ -280,6 +282,102 @@ void main() {
 
       expect(checkProofHeaderSkew(root.path).lockedVersion, '8.0.0-dev.35');
     });
+
+    test('a workspace member resolves the enclosing workspace root lock', () {
+      // A Dart pub workspace member declares `resolution: workspace` and keeps
+      // no lock of its own; the lock lives at the enclosing workspace root
+      // (zuraffa_codegen#2182).
+      write('member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+      write('member/lib/a.dart', header('8.0.0-dev.35'));
+      write('pubspec.yaml', 'name: root\nworkspace:\n  - member\n');
+      lockVersion('8.0.0-dev.35');
+
+      final report = checkProofHeaderSkew('${root.path}/member');
+      expect(report.lockedVersion, '8.0.0-dev.35');
+      expect(report.skews, isEmpty);
+      expect(report.diagnostic, isNull);
+    });
+
+    test('a workspace member reports skew against the workspace root lock', () {
+      write('member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+      write('member/lib/a.dart', header('8.0.0-dev.35'));
+      write('pubspec.yaml', 'name: root\nworkspace:\n  - member\n');
+      lockVersion('8.0.0-dev.33');
+
+      final report = checkProofHeaderSkew('${root.path}/member');
+      expect(report.lockedVersion, '8.0.0-dev.33');
+      expect(report.skews, <ProofHeaderSkew>[
+        const ProofHeaderSkew(
+          path: 'lib/a.dart',
+          headerVersion: '8.0.0-dev.35',
+        ),
+      ]);
+      expect(report.diagnostic, contains('zfa make --force --from chain.yaml'));
+    });
+
+    test(
+      'a nested workspace member resolves through its listed relative path',
+      () {
+        write(
+          'workspace/pubspec.yaml',
+          'name: ws\nworkspace:\n  - services/member\n',
+        );
+        write(
+          'workspace/services/member/pubspec.yaml',
+          'name: member\nresolution: workspace\n',
+        );
+        write('workspace/services/member/lib/a.dart', header('8.0.0-dev.35'));
+        write(
+          'workspace/pubspec.lock',
+          'packages:\n  zuraffa_core:\n    version: "8.0.0-dev.35"\n',
+        );
+
+        final report = checkProofHeaderSkew(
+          '${root.path}/workspace/services/member',
+        );
+        expect(report.lockedVersion, '8.0.0-dev.35');
+        expect(report.skews, isEmpty);
+      },
+    );
+
+    test('a workspace root itself is read in place, not as a member', () {
+      write('pubspec.yaml', 'name: root\nworkspace:\n  - member\n');
+      write('member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+      write('lib/a.dart', header('8.0.0-dev.35'));
+      lockVersion('8.0.0-dev.33');
+
+      final report = checkProofHeaderSkew(root.path);
+      expect(report.lockedVersion, '8.0.0-dev.33');
+      expect(report.skews, isNotEmpty);
+    });
+
+    test('a workspace member uses the workspace root lock with an own lock present', () {
+      write('member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+      write('member/lib/a.dart', header('8.0.0-dev.35'));
+      write(
+        'member/pubspec.lock',
+        'packages:\n  zuraffa_core:\n    version: "8.0.0-dev.30"\n',
+      );
+      write('pubspec.yaml', 'name: root\nworkspace:\n  - member\n');
+      lockVersion('8.0.0-dev.35');
+
+      final report = checkProofHeaderSkew('${root.path}/member');
+      expect(report.lockedVersion, '8.0.0-dev.35');
+      expect(report.skews, isEmpty);
+    });
+
+    test(
+      'a workspace member with no enclosing workspace root reports no lock',
+      () {
+        write('member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+        write('member/lib/a.dart', header('8.0.0-dev.35'));
+
+        final report = checkProofHeaderSkew('${root.path}/member');
+        expect(report.lockedVersion, isNull);
+        expect(report.skews, isEmpty);
+        expect(report.diagnostic, contains('pubspec.lock'));
+      },
+    );
   });
 
   group('ProofHeaderSkew', () {

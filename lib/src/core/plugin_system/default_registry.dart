@@ -12,6 +12,8 @@ import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/form_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/i18n_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/theme_patterns.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
+import 'package:zuraffa_codegen/src/make/dda_make_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
@@ -87,6 +89,10 @@ PluginRegistry zfaDefaultRegistry() {
     I18nPlugin(
       spec: const I18nSpec(className: 'AppStrings', defaultLocale: 'en'),
     ),
+    // The durable DDA emitter, wired by `zfa make dda.durable` (#1405) and
+    // missing here — registering it catalogs it and keeps its runner order off
+    // the fallback rank (issue #2203). It provides/depends on no capabilities.
+    DdaMakePlugin(plugin: DurableDdaPlugin()),
   ]);
   return registry;
 }
