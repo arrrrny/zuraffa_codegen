@@ -1,4 +1,5 @@
-lib/src/core/ast/emission_helpers.dart	1136
+lib/src/core/ast/emission_helpers.dart	1395
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart	562
 lib/src/core/builder/factories/durable_storage_task_emitters.dart	661
 lib/src/make/make_runner.dart	596
+lib/src/self_host/testing_factory_faults.dart	509

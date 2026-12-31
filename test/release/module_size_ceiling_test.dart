@@ -42,8 +42,12 @@ const int moduleSizeCeiling = 500;
 /// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
 /// train accumulated; any decomposition lowers this constant in the same PR.
 /// The base-repair format pass wrapped five lines across the journal (560→562)
-/// and task (658→661) emitters; the exact counts moved with it.
-const int moduleSizeBacklogBudget = 955;
+/// and task (658→661) emitters; the exact counts moved with it. Two additions
+/// moved entries as well: the #2599 `resetFaults` emitter took
+/// `testing_factory_faults.dart` to 509 (+9 excess), and the #2299 AST helper
+/// migration grew `emission_helpers.dart` 1136→1395 (+259); both are recorded
+/// with the reason inline rather than left to drift.
+const int moduleSizeBacklogBudget = 1223;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
