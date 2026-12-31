@@ -46,3 +46,16 @@ lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 commen
 # goldens are pinned by the generator conformance tests.
 lib/src/self_host/persistence_adapter_cas_emitters.dart accepted test-after: #2608 call-site update for the split helpers, paired test test/self_host/persistence_adapter_cas_emitters_test.dart untouched and green (EXISTING_TEST, behaviour changed in c0c79122; no red-then-green split exists to reorder, force-push forbidden) commit=c0c79122
 lib/src/self_host/sync_http_json_emitters.dart accepted test-after: #2608 call-site update for the split helpers, paired test test/self_host/sync_http_json_emitters_test.dart untouched and green (EXISTING_TEST, behaviour changed in c0c79122; no red-then-green split exists to reorder, force-push forbidden) commit=c0c79122
+
+# #2604 (fix commit 3a1ca21d): the file-length split of
+# lib/src/core/builder/factories/durable_storage_task_emitters.dart (693 > 600)
+# into root + durable_storage_task_emitters_extra.dart, plus the part directive
+# in durable_storage_factory.dart. Pure relocation with behaviour preserved and
+# reconstruction-pure; no red-then-green split is possible in one commit
+# (force-push forbidden, and the split must land as one atomic move). The paired
+# suites were not touched by the split and show no NEW failures (the 2
+# durable_storage_factory_test failures are pre-existing master content, same as
+# the master A/B baseline, unrelated to the relocation).
+lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after: #2604 file-length split added the part directive in 3a1ca21d; paired test test/core/builder/factories/durable_storage_factory_test.dart untouched by the split, no NEW failures (2 pre-existing master failures unrelated to the relocation) (EXISTING_TEST, behaviour preserved by relocation in 3a1ca21d; no red-then-green split exists to reorder, force-push forbidden) commit=3a1ca21d
+lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted test-after: #2604 file-length split moved the ZfaIdempotencyStorage section into durable_storage_task_emitters_extra.dart in 3a1ca21d; paired test test/core/builder/factories/durable_storage_task_emitters_test.dart untouched by the split, no NEW failures (EXISTING_TEST, behaviour preserved by relocation in 3a1ca21d; no red-then-green split exists to reorder, force-push forbidden) commit=3a1ca21d
+lib/src/core/builder/factories/durable_storage_task_emitters_extra.dart accepted test-after: #2604 file-length split added this new part in 3a1ca21d holding the relocated ZfaIdempotencyStorage section; paired test test/core/builder/factories/bootstrap_ast_emitter_test.dart untouched by the split, no NEW failures (EXISTING_TEST, new file from the relocation in 3a1ca21d; no red-then-green split exists to reorder, force-push forbidden) commit=3a1ca21d
