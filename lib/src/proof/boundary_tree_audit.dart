@@ -40,6 +40,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     bool selfHost = false,
     bool kernel = false,
     bool flutterPlugin = false,
+    bool floorCompatXml = false,
   }) {
     // The generator's provenance header marks builder output. The authoring
     // rules below grade a hand-written source's names, placement, imports and
@@ -62,6 +63,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
           out: out,
           selfHost: selfHost,
           builderOutput: true,
+          floorCompatXml: floorCompatXml,
         ),
       );
       return;
@@ -248,6 +250,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
         out: out,
         selfHost: selfHost,
         builderOutput: _isBuilderOutput(unit, relPath),
+        floorCompatXml: floorCompatXml,
       ),
     );
   }
