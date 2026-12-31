@@ -31,15 +31,12 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // Phase 1 (pre-store): a module registers its descriptors before the
       // store exists, so a recovered record's type is already known. A
       // registerDescriptors that throws is a typed Err, never a raw throw
-      // out of run (issue #2227).
-      'try {',
-      '  for (final module in orderedModules) {',
-      '    module.registerDescriptors(registry);',
-      '  }',
-      '} on Object catch (error, stackTrace) {',
-      '  return Err<${spec.className}, AppFailure>(',
-      '    AppFailure.from(error, stackTrace),',
-      '  );',
+      // out of run (issue #2227). Delegated to the root-level
+      // `_registerDescriptorsPhase` helper so the lifecycle stays under the
+      // 450-LOC cap (zuraffa_core#575).
+      'final phase1 = _registerDescriptorsPhase(registry, orderedModules);',
+      'if (phase1.isErr) {',
+      '  return Err<${spec.className}, AppFailure>(phase1.errorOrNull!);',
       '}',
       // Phase 2 exists only in the kernel's contract (8.0.0-dev.34+, zuraffa_core
       // #291). A bootstrap emitted for an older kernel declares its own two-phase
@@ -485,6 +482,4 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
     ];
   }
 
-  /// One instantiation, one registration and one bookkeeping add per durable
-  /// use case.
 }

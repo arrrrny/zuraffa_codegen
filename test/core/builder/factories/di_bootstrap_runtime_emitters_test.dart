@@ -110,7 +110,7 @@ void main() {
       expect(source, contains('final pending = _disposeFuture;'));
       expect(source, contains('final future = _shutdown();'));
       expect(source, contains('_disposeFuture = future;'));
-      expect(source, contains('_ownedStore?.dispose();'));
+      expect(source, contains('ownedStore?.dispose();'));
       // The bootstrap dispose wrapper must not use the old in-flight flag
       // (the emitted ZfaContainer legitimately has its own _disposing).
       final wrapperStart = source.indexOf('final pending = _disposeFuture;');

@@ -214,7 +214,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '  if (closeStorageOverride != null) {',
           '    await closeStorageOverride();',
           '  }',
-          '} catch (error, stackTrace) {',
+          '} on Object catch (error, stackTrace) {',
           '  // issue #2227: a failed shutdown clears the memo so a retry can',
           '  // re-run it; in-flight callers still observe this failure.',
           '  _disposeFuture = null;',
@@ -236,7 +236,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '/// emitted order is deterministic (issue #2227).',
       )
       ..name = '_sortModules'
-      ..static = true
       ..returns = refer('Result<List<ZfaModule>, AppFailure>')
       ..requiredParameters.add(_param('modules', 'List<ZfaModule>'))
       ..body = const Code(
@@ -314,7 +313,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   Method _moduleFailureMethod() => Method((m) {
     m
       ..name = '_moduleFailure'
-      ..static = true
       ..returns = refer('AppFailure')
       ..requiredParameters.addAll(<Parameter>[
         _param('message', 'String'),
@@ -350,7 +348,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '/// releases the single-owner storage lock.',
       )
       ..name = '_teardownModules'
-      ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))
@@ -454,9 +451,4 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
     ');',
   ];
 
-  /// The cache pipeline (ZFC-009): the bootstrap's [CachePolicy] as the
-  /// outermost [ZfaStoreCacheMiddleware], over the caller's own layers.
-  ///
-  /// A bootstrap without a cache policy answers the pipeline unchanged, so a
-  /// host opts into caching by passing one to `run`.
 }

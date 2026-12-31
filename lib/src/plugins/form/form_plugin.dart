@@ -309,7 +309,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         '  List<FieldViolation> violations;\n'
         '  try {\n'
         '    violations = await validator(_value.value);\n'
-        '  } catch (_) {\n'
+        '  } on Object catch (_) {\n'
         '    if (!completer.isCompleted) completer.complete();\n'
         '    return;\n'
         '  }\n'

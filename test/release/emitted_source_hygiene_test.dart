@@ -114,6 +114,16 @@ List<_Allowed> _allowedEntries() => <_Allowed>[
         '<Model>.fromWire(wire, mode: ZorphyWireMode.strict).getOrThrow()',
     reason: "the ZFA011 fix hint's own wording",
   ),
+  _Allowed.dynamic(
+    path: 'lib/src/core/builder/factories/durable_usecase_factory.dart',
+    literal: 'dynamic',
+    reason: 'a value in the non-wire type name table, not an emitted code string',
+  ),
+  _Allowed.dynamic(
+    path: 'lib/src/plugins/browser_rpc/browser_rpc_plugin.dart',
+    literal: 'dynamic',
+    reason: 'a nullability comparison in the emitter, not an emitted code string',
+  ),
 ];
 
 String _textOf(StringLiteral literal) => switch (literal) {

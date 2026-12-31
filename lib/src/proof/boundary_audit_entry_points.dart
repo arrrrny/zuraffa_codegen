@@ -305,3 +305,113 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
   /// domain properties accessed on the intent parameter (`input.deadline`,
   /// `input.traceId`, `input.uuid`, etc.).
 }
+
+/// Collects `.fromWire` / `.fromTrusted` invocations in a subtree.
+/// Finds every `ZfaTask(...)` construction (a call, a `const` instance
+/// creation, or a named constructor) and audits its `extractIdentity` argument.
+///
+/// `parseString` represents `ZfaTask<I, O>(...)` as a [MethodInvocation] and
+/// `const ZfaTask(...)` as an [InstanceCreationExpression]; visiting both keeps
+/// a syntax-only [BoundaryHygieneAuditor.auditSource] and a type-resolved tree
+/// audit in exact parity.
+final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
+  final CompilationUnit unit;
+  final String filePath;
+  final Map<String, FunctionExpression> localFunctions;
+  final List<BoundaryViolation> violations;
+  final Set<String> _reported = <String>{};
+
+  _ZfaTaskInvocationVisitor({
+    required this.unit,
+    required this.filePath,
+    required this.localFunctions,
+    required this.violations,
+  });
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_isZfaTaskName(node.methodName.name)) {
+      _auditArgumentList(node.argumentList);
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final rawType = node.constructorName.type.toSource();
+    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
+    if (_isZfaTaskName(simpleTypeName)) {
+      _auditArgumentList(node.argumentList);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  bool _isZfaTaskName(String name) => name == 'ZfaTask';
+
+  void _auditArgumentList(ArgumentList argumentList) {
+    for (final argument in argumentList.arguments) {
+      if (argument is NamedArgument &&
+          argument.name.lexeme == 'extractIdentity') {
+        auditExtractIdentityExpression(argument.argumentExpression);
+      }
+    }
+  }
+
+  void auditExtractIdentityExpression(Expression expression) {
+    if (expression is FunctionExpression) {
+      final intentParamNames = _extractParameterNames(expression.parameters);
+      _scanIdentityBody(expression.body, intentParamNames);
+      return;
+    }
+
+    if (expression is SimpleIdentifier) {
+      final targetFn = localFunctions[expression.name];
+      if (targetFn != null) {
+        final intentParamNames = _extractParameterNames(targetFn.parameters);
+        _scanIdentityBody(targetFn.body, intentParamNames);
+      }
+    }
+  }
+
+  /// Runs the single shared ZFA009 detector over one `extractIdentity` body
+  /// and reports each non-deterministic token as a `ZFA009` violation at its
+  /// own line and column. The auditor, the proof-chain source seam and the
+  /// usecase emitter all scan through `scanIdentityDeterminism`, so the rule
+  /// cannot drift per path.
+  void _scanIdentityBody(FunctionBody body, Set<String> intentParamNames) {
+    for (final finding in scanIdentityDeterminism(
+      body,
+      intentParamNames: intentParamNames,
+    )) {
+      if (!_reported.add('${finding.offset}:${finding.token}')) continue;
+      final location = unit.lineInfo.getLocation(finding.offset);
+      violations.add(
+        BoundaryViolation(
+          rule: BoundaryRule.durableTaskIdentity,
+          path: filePath,
+          line: location.lineNumber,
+          column: location.columnNumber,
+          message:
+              "Non-deterministic expression '${finding.token}' in "
+              'ZfaTask.extractIdentity; durable task identities must depend '
+              'solely on canonical domain input fields',
+        ),
+      );
+    }
+  }
+
+  Set<String> _extractParameterNames(FormalParameterList? parameterList) {
+    if (parameterList == null) return const <String>{};
+    final names = <String>{};
+    for (final param in parameterList.parameters) {
+      final name = param.name?.lexeme;
+      if (name != null && name.isNotEmpty) {
+        names.add(name);
+      }
+    }
+    return names;
+  }
+}
+
+/// Collects the `extractIdentity` argument expressions inside a `buildTask`
+/// body (ZFA009).
