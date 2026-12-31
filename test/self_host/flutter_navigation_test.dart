@@ -154,6 +154,26 @@ void main() {
       expect(files.single.testPath, 'test/navigation/zfa_navigation_test.dart');
     });
 
+    test('every emitted part carries its full package-relative path (issue #2330)', () {
+      // The mutation gate's builtin.arith.div_0 survivor (issue #2330) changed
+      // the engine part's path to 'lib*src/navigation/zfa_navigation_engine.dart';
+      // nothing asserted the full paths, so the mutant passed. The emitter
+      // writes each part to part.path verbatim (zuraffa_flutter_package_emitter),
+      // so the full path is the emitted file location contract.
+      expect(
+        [for (final part in navigationFile().split.parts) part.path],
+        equals(<String>[
+          'lib/src/navigation/zfa_navigation_engine.dart',
+          'lib/src/navigation/zfa_navigation_router.dart',
+          'lib/src/navigation/zfa_navigation_router_two.dart',
+          'lib/src/navigation/zfa_navigation_shell.dart',
+        ]),
+        reason:
+            'an emitted part path drifted — the emitter would write the '
+            'file somewhere other than its package path',
+      );
+    });
+
     test('every emitted library parses', () {
       for (final source in [emitEngine(), emitTest()]) {
         final result = parseString(content: source, throwIfDiagnostics: false);
