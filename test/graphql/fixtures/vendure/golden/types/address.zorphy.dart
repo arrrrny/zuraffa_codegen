@@ -537,20 +537,20 @@ final class Address
 
 abstract interface class AddressCopyWith {
   Address call({
-    String? city,
-    String? company,
+    Object? city = _sentinel,
+    Object? company = _sentinel,
     Country? country,
     DateTime? createdAt,
-    Object? customFields,
-    bool? defaultBillingAddress,
-    bool? defaultShippingAddress,
-    String? fullName,
+    Object? customFields = _sentinel,
+    Object? defaultBillingAddress = _sentinel,
+    Object? defaultShippingAddress = _sentinel,
+    Object? fullName = _sentinel,
     String? id,
-    String? phoneNumber,
-    String? postalCode,
-    String? province,
+    Object? phoneNumber = _sentinel,
+    Object? postalCode = _sentinel,
+    Object? province = _sentinel,
     String? streetLine1,
-    String? streetLine2,
+    Object? streetLine2 = _sentinel,
     DateTime? updatedAt,
   });
 }

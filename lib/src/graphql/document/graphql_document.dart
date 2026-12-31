@@ -52,6 +52,7 @@ final class GraphqlOperationNode {
     required this.kind,
     required this.variables,
     required this.selection,
+    this.directives = const [],
   });
 
   /// The operation name (required by this generator: it names the emitted
@@ -66,6 +67,10 @@ final class GraphqlOperationNode {
 
   /// The root selection set.
   final GraphqlSelectionSet selection;
+
+  /// Directives on the operation definition, in source order
+  /// (`query Q @cached(ttl: 60) { ... }`).
+  final List<String> directives;
 }
 
 /// One declared variable: `$id: ID! = "1"`.
@@ -74,6 +79,7 @@ final class GraphqlVariableNode {
     required this.name,
     required this.type,
     this.defaultValue,
+    this.directives = const [],
   });
 
   /// The variable name without its `$`.
@@ -84,6 +90,11 @@ final class GraphqlVariableNode {
 
   /// The GraphQL literal default, printed verbatim, when declared.
   final String? defaultValue;
+
+  /// Directives recorded on the variable definition. Variable definitions
+  /// do not carry directives in GraphQL, so the printer omits them; the
+  /// parser still records any it encounters.
+  final List<String> directives;
 }
 
 /// One fragment definition: `fragment Name on Type { … }`.
@@ -92,6 +103,7 @@ final class GraphqlFragmentNode {
     required this.name,
     required this.onType,
     required this.selection,
+    this.directives = const [],
   });
 
   /// The fragment name.
@@ -102,6 +114,10 @@ final class GraphqlFragmentNode {
 
   /// The fragment's selection set.
   final GraphqlSelectionSet selection;
+
+  /// Directives on the fragment definition, in source order
+  /// (`fragment F on Product @deprecated`).
+  final List<String> directives;
 }
 
 /// A `{ … }` selection set.
@@ -148,10 +164,13 @@ final class GraphqlFieldNode extends GraphqlSelectionNode {
 
 /// A `...Name` fragment spread.
 final class GraphqlFragmentSpreadNode extends GraphqlSelectionNode {
-  const GraphqlFragmentSpreadNode(this.name);
+  const GraphqlFragmentSpreadNode(this.name, {this.directives = const []});
 
   /// The fragment name.
   final String name;
+
+  /// Directives on the spread, in source order (`...Frag @include(if: $x)`).
+  final List<String> directives;
 }
 
 /// An inline fragment: `... on Type { … }`.
@@ -159,6 +178,7 @@ final class GraphqlInlineFragmentNode extends GraphqlSelectionNode {
   const GraphqlInlineFragmentNode({
     required this.onType,
     required this.selection,
+    this.directives = const [],
   });
 
   /// The type condition.
@@ -166,6 +186,10 @@ final class GraphqlInlineFragmentNode extends GraphqlSelectionNode {
 
   /// The inline selection set.
   final GraphqlSelectionSet selection;
+
+  /// Directives on the inline fragment, in source order
+  /// (`... on Product @include(if: $x)` or `... @skip(if: $x)`).
+  final List<String> directives;
 }
 
 /// Raised for every malformed document or unresolved fragment.

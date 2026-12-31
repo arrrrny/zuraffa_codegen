@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -295,4 +296,23 @@ void main() {
     expect(content, contains("import 'reaction_codec.dart';"));
     expect(content, contains("group('AgentSessionIntent'"));
   });
+
+  test(
+    'escapes a dollar sign and a backslash in a discriminator (issue #2149)',
+    () {
+      // literalString(raw: false) on the discriminator (line 205) left `$` and
+      // `\` unescaped in the emitted contract assertion.
+      const disc =
+          'k'
+          r'$nd\te'; // k$nd\te
+      const trickyRoot = IntentTestTarget(
+        name: 'Root',
+        root: 'Root',
+        discriminator: disc,
+      );
+      final content = emit([trickyRoot]);
+      expect(content, contains(r"'k\$nd\\te'"));
+      expect(parseString(content: content).errors, isEmpty);
+    },
+  );
 }

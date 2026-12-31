@@ -253,31 +253,43 @@ String skinAssetConstantName(String path) {
 /// `FontFamily`: `Inter` becomes `interFontFamily`, `Open Sans` becomes
 /// `openSansFontFamily`.
 String skinFontFamilyConstantName(String family) {
-  final words = _identifierWords(family);
+  final words = _identifierWords(family, stripExtension: false);
   final name = words.isEmpty ? 'font' : _camelCase(words);
   final guarded = _needsPrefix(name) ? 'asset${_upperFirst(name)}' : name;
   return '${guarded}FontFamily';
 }
 
-/// The identifier words of [value]: the leading `assets/` segment dropped, the
-/// last segment's extension dropped, and everything split on separators.
-List<String> _identifierWords(String value) {
+/// The identifier words of [value]: the leading `assets/` segment dropped,
+/// the last segment's extension dropped (unless [stripExtension] is false —
+/// a font family name is not a path and its dots are not an extension), and
+/// everything split on separators.
+List<String> _identifierWords(String value, {bool stripExtension = true}) {
   var path = value.replaceAll(r'\', '/').trim();
   if (path.startsWith('./')) path = path.substring(2);
-  if (path.startsWith('assets/')) path = path.substring('assets/'.length);
+  if (stripExtension && path.startsWith('assets/')) {
+    path = path.substring('assets/'.length);
+  }
   final segments = path
       .split('/')
       .where((segment) => segment.isNotEmpty)
       .toList();
   if (segments.isEmpty) return const [];
   final last = segments.removeLast();
-  final dot = last.lastIndexOf('.');
-  final stem = dot > 0 ? last.substring(0, dot) : last;
+  final stem = stripExtension ? _stripExtension(last) : last;
   return [
     for (final segment in [...segments, stem])
       for (final word in segment.split(RegExp('[^A-Za-z0-9]+')))
         if (word.isNotEmpty) word.toLowerCase(),
   ];
+}
+
+/// Drops a file extension: everything after the last `.` in [last].
+///
+/// A dot at index 0 (`.well-known`) or with an empty stem keeps the segment
+/// whole, so a leading dot is not treated as an extension mark.
+String _stripExtension(String last) {
+  final dot = last.lastIndexOf('.');
+  return dot > 0 ? last.substring(0, dot) : last;
 }
 
 /// Joins [words] as `lowerCamelCase`, preserving digit runs as words.

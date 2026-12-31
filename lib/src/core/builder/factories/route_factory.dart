@@ -11,6 +11,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../errors/zfa_misuse_error.dart';
 import '../shared/spec_library.dart';
 import '../patterns/vpc_patterns.dart';
 
@@ -47,6 +48,7 @@ class RouteFactory {
     final guards = <String>{for (final route in flat) ...route.guards}.toList()
       ..sort();
     final providers = _providers(flat);
+    _validateRouteTable(routeSpecs, guards, providers);
     final needsNotFound = flat.any(
       (route) => route.guards.isNotEmpty || route.hasParameters,
     );
@@ -246,11 +248,14 @@ class RouteFactory {
     String? pathOverride,
   }) {
     if (route.isTabShell) {
+      final basePath = route.path == '/'
+          ? ''
+          : route.path.replaceFirst(RegExp(r'/+$'), '');
       final tabs = route.tabs
           .map((tab) {
             final tabPath = tab.path.startsWith('/')
                 ? tab.path
-                : '${route.path}/${tab.path}';
+                : '$basePath/${tab.path}';
             return _destinationEntry(
               tab,
               notFoundRoute,
@@ -320,9 +325,9 @@ class RouteFactory {
               .join(', ');
     final checks = <String>[
       if (route.guards.isNotEmpty)
-        'final _guard = ${route.className}Guard($guardArgument);\n'
-            '          if (!await _guard.canActivate(state, context)) {\n'
-            '            return _guard.onRejected(state, context);\n'
+        'final guard = ${route.className}Guard($guardArgument);\n'
+            '          if (!await guard.canActivate(state, context)) {\n'
+            '            return guard.onRejected(state, context);\n'
             '          }',
       if (route.hasParameters)
         'try {\n'
@@ -339,4 +344,70 @@ class RouteFactory {
 
   static String _lowerCamel(String name) =>
       '${name[0].toLowerCase()}${name.substring(1)}';
+
+  /// Rejects the route tables the emitted router cannot compile, before any
+  /// emission: a tab shell nested inside another tab shell would emit a
+  /// `ZfaDestination` where a `ZfaTabDestination` is expected, and a guard
+  /// whose `AppComposition` member collides with a view member would emit a
+  /// duplicate interface member. Both are reported as [ZfaMisuseError] with
+  /// the remediation, never as uncompilable output.
+  static void _validateRouteTable(
+    List<RouteSpec> routes,
+    List<String> guards,
+    List<RouteSpec> providers,
+  ) {
+    _validateTabShells(routes);
+    _validateCompositionMembers(guards, providers);
+  }
+
+  /// Throws when a tab shell hosts a tab shell.
+  static void _validateTabShells(List<RouteSpec> routes) {
+    for (final route in routes) {
+      if (!route.isTabShell) continue;
+      for (final tab in route.tabs) {
+        if (tab.isTabShell) {
+          throw ZfaMisuseError(
+            'Tab shell "${tab.className}" nested inside tab shell '
+            '"${route.className}": a tab shell cannot host tabs, and the '
+            'emitted destination would be a ZfaDestination where a '
+            'ZfaTabDestination is expected.',
+            fixHint:
+                'Flatten "${tab.className}" into a plain route under '
+                '"${route.className}" or hoist it to the top level.',
+          );
+        }
+      }
+      _validateTabShells(route.tabs);
+    }
+  }
+
+  /// Throws when a guard or route member name appears twice in the emitted
+  /// `AppComposition`: guard getters and view members share one namespace.
+  static void _validateCompositionMembers(
+    List<String> guards,
+    List<RouteSpec> providers,
+  ) {
+    final claimants = <String, String>{};
+    void claim(String member, String claimant) {
+      final previous = claimants[member];
+      if (previous != null) {
+        throw ZfaMisuseError(
+          'AppComposition member "$member" is claimed by both $previous and '
+          '$claimant: guard getters and route members share one namespace '
+          'and cannot collide.',
+          fixHint:
+              'Rename the guard or the route so their AppComposition '
+              'members differ.',
+        );
+      }
+      claimants[member] = claimant;
+    }
+
+    for (final guard in guards) {
+      claim(_lowerCamel(guard), 'guard $guard');
+    }
+    for (final route in providers) {
+      claim(_viewMember(route), 'view of "${route.className}"');
+    }
+  }
 }
