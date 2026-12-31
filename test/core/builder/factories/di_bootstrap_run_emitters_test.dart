@@ -489,4 +489,145 @@ void main() {
       );
     });
   });
+
+  group('ZfaBackgroundShutdownPolicy emission (#2100)', () {
+    // dev.61 ships the background scheduler port (it is > dev.51, the last
+    // kernel without it), so the policy enum, the defaulted run parameter, the
+    // constructor field and the exhaustive dispose switch are all emitted.
+    const recent = '8.0.0-dev.61';
+    // dev.51 is the last kernel WITHOUT the port: none of the new surface may
+    // appear, so the pre-#2100 output is unchanged for old kernels.
+    const legacy = '8.0.0-dev.51';
+
+    test('emits ZfaBackgroundShutdownPolicy and the defaulted run parameter '
+        'when the kernel ships the scheduler port (#2100)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: recent,
+      );
+
+      // The policy enum, both values, declared in the emitted library.
+      expect(source, contains('enum ZfaBackgroundShutdownPolicy'));
+      expect(source, contains('cancelAll'));
+      expect(source, contains('preserveScheduled'));
+
+      // ZFA007: a policy VALUE with a default, never a bool flag. The run
+      // parameter is optional and defaults to cancelAll, preserving #1452.
+      // The formatter wraps the long default across lines, so compare
+      // whitespace-normalized (as the lease/drain knob assertions do).
+      final flat = source.replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        flat,
+        contains(
+          'ZfaBackgroundShutdownPolicy backgroundShutdown = '
+          'ZfaBackgroundShutdownPolicy.cancelAll',
+        ),
+      );
+    });
+
+    test('dispose switches exhaustively on the policy and only cancels on '
+        'cancelAll (#2100)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: recent,
+      );
+
+      final disposeStart = source.indexOf('Future<void> dispose() async {');
+      expect(disposeStart, isNonNegative);
+      final dispose = source.substring(disposeStart);
+      // The policy switch sits in the scheduler block, before the drain.
+      final switchStart = dispose.indexOf('switch (_backgroundShutdownPolicy)');
+      expect(switchStart, greaterThanOrEqualTo(0));
+      final drainStart = dispose.indexOf('drainStartedAt', switchStart);
+      expect(drainStart, greaterThan(switchStart));
+      final switchRegion = dispose.substring(switchStart, drainStart);
+
+      // Exhaustive: both cases, no default.
+      expect(
+        switchRegion,
+        contains('case ZfaBackgroundShutdownPolicy.cancelAll:'),
+      );
+      expect(
+        switchRegion,
+        contains('case ZfaBackgroundShutdownPolicy.preserveScheduled:'),
+      );
+      expect(switchRegion, isNot(contains('default:')));
+
+      // cancelAll cancels; the preserveScheduled branch does not.
+      final cancelCase = switchRegion.indexOf(
+        'case ZfaBackgroundShutdownPolicy.cancelAll:',
+      );
+      final preserveCase = switchRegion.indexOf(
+        'case ZfaBackgroundShutdownPolicy.preserveScheduled:',
+      );
+      expect(cancelCase, greaterThanOrEqualTo(0));
+      expect(preserveCase, greaterThan(cancelCase));
+      expect(
+        switchRegion.substring(cancelCase, preserveCase),
+        contains('scheduler.cancelAll'),
+      );
+      expect(
+        switchRegion.substring(preserveCase),
+        isNot(contains('scheduler.cancelAll')),
+      );
+    });
+
+    test('the constructor stores the policy on a private field and the run '
+        'body passes it (#2100)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: recent,
+      );
+
+      // The private final field the dispose switch reads.
+      expect(source, contains('_backgroundShutdownPolicy'));
+      // The run body forwards the parameter into the private constructor.
+      expect(source, contains('backgroundShutdown: backgroundShutdown,'));
+      // The constructor binds the public parameter to the private field.
+      expect(
+        source,
+        contains('_backgroundShutdownPolicy = backgroundShutdown'),
+      );
+    });
+
+    test('a kernel without the scheduler port emits neither the enum, the '
+        'field nor the parameter (#2100)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: legacy,
+      );
+
+      expect(source, isNot(contains('ZfaBackgroundShutdownPolicy')));
+      expect(source, isNot(contains('_backgroundShutdownPolicy')));
+      expect(source, isNot(contains('backgroundShutdown')));
+      // The old dispose has no scheduler block at all on dev.51 (#1452
+      // negative), so no cancelAll is emitted either.
+      expect(source, isNot(contains('cancelAll')));
+    });
+
+    test('the startup-failure rollback still cancels partial registrations '
+        'regardless of the policy (#2100, AC2)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: recent,
+      );
+
+      // The run body (before dispose) contains the rollback; the policy switch
+      // lives only in dispose, so the run body must not carry it.
+      final runStart = source.indexOf(
+        'static Future<Result<ZuraffaBootstrap, AppFailure>> run(',
+      );
+      final disposeStart = source.indexOf('Future<void> dispose() async {');
+      expect(runStart, isNonNegative);
+      expect(disposeStart, greaterThan(runStart));
+      final runBody = source.substring(runStart, disposeStart);
+
+      // The rollback cancels the armed module schedules...
+      expect(runBody, contains('moduleSchedulesRegistered'));
+      expect(runBody, contains('backgroundScheduler?.cancelAll'));
+      // ...and is NOT wrapped in the new policy switch, so it stays
+      // unconditional even when the policy is preserveScheduled.
+      expect(runBody, isNot(contains('switch (_backgroundShutdownPolicy)')));
+    });
+  });
 }
