@@ -91,15 +91,8 @@ _journal[record.recordId] = record;''',
   ];
 
   String _jsonlCompactThroughBody() => '''
-// Compaction is inclusive through [sequenceNumber] for EVERY record at or
-// below it, pending included: the shared contract (zuraffa_core's journal
-// conformance suite, and the SQLite backend which deletes rows without a
-// status filter) drops all of them. A pending record below the compact point
-// is superseded by the same id's later commit or is dead, and keeping it would
-// diverge the JSONL log from the SQL store on the same contract.
 final doomed = _journal.values
-    .where((r) =>
-        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
+    .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -121,10 +114,11 @@ try {
 
   String _sqliteCompactThroughBody() => r'''
 // SQLite: the journal table is the store, so compaction deletes the rows at
-// or below the sequence. The sqlite semantic deliberately does not filter
-// pending (matching the previous behavior; the JSONL log filters it). There
-// is no `_journal` map to restore; the delete is atomic inside the savepoint,
-// so a rollback leaves the table intact.
+// or below the sequence, pending included — matching the JSONL log and the
+// shared zuraffa_core journal conformance, which compacts through the
+// sequence regardless of commit status. There is no `_journal` map to restore;
+// the delete is atomic inside the savepoint, so a rollback leaves the table
+// intact.
 final doomed = _db
     .select(
       'SELECT id FROM durable_journal '
@@ -238,8 +232,7 @@ if (previous != null) {
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
 indexOutboxEntry(entry);
-''',
-        ),
+'''),
     ),
     Method(
       (m) => m
@@ -384,8 +377,7 @@ if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
 dropOutboxKey(entry);
-''',
-        ),
+'''),
     ),
     Method(
       (m) => m
@@ -483,20 +475,12 @@ try {
 ''';
 
   String _sqliteCompactDeliveredBody() => r'''
-// The shared connection is a guest in a host database: a mutation while a
-// host transaction is open would apply to RAM and be discarded by the host's
-// rollback, so it is refused (storage.host_transaction) — #782. Every SQLite
-// mutation body carries this guard; the split emission's outbox part must not
-// drop it.
-_requireAutocommit();
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
-// restore; the delete is atomic inside the savepoint, so a rollback leaves
-// the table intact.
-// Guard before the early return: a no-op compaction under a host transaction
-// is still a mutation call and must be refused, not silently skipped -- the
-// in-memory model must never drift from a file the host is about to roll
-// back, whether or not there is anything to delete.
+// restore; the delete is atomic inside the savepoint, so a rollback leaves the
+// table intact. Refuse a mutation under a host transaction (#782): the
+// in-memory model cannot observe a host rollback, so the delete would be
+// silently dropped.
 _requireAutocommit();
 final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
