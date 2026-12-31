@@ -4,7 +4,8 @@
 /// checks three things against the [UiNodeRegistry]:
 ///
 ///  * the `contractId` names a known contract;
-///  * every binding URI uses a known scheme (`store:`, `ui:`, `domain:`);
+///  * every binding URI has a known scheme (`store:`, `ui:`, `domain:`)
+///    and a non-empty path;
 ///  * a `visibleWhen` expression is well-formed (balanced parentheses).
 ///
 /// It is pure Dart — no Flutter, no `nocterm` — so a skin's payload can be
@@ -61,9 +62,17 @@ class UiPayloadValidator {
 
     final binding = payload.binding;
     if (binding != null && binding.isNotEmpty) {
-      final scheme = binding.split(':').first;
-      if (!knownSchemes.contains(scheme)) {
-        errors.add('unknown binding scheme: $scheme');
+      final colon = binding.indexOf(':');
+      if (colon <= 0) {
+        errors.add('malformed binding URI (missing scheme): $binding');
+      } else {
+        final scheme = binding.substring(0, colon);
+        final path = binding.substring(colon + 1).trim();
+        if (!knownSchemes.contains(scheme)) {
+          errors.add('unknown binding scheme: $scheme');
+        } else if (path.isEmpty) {
+          errors.add('empty binding path: $binding');
+        }
       }
     }
 

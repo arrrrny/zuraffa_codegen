@@ -106,6 +106,22 @@ void main() {
       expect(source, isNot(contains('ZfaModule')));
       expect(source, isNot(contains('registerDescriptors')));
     });
+
+    test(
+      'escapes a dollar sign and a backslash in a feature id (issue #2149)',
+      () {
+        // literalString(raw: false) left `$` and `\` unescaped, so a feature id
+        // carrying either interpolated or mis-escaped in the generated file.
+        const tricky =
+            'pr'
+            r'$od\uct'; // pr$od\uct
+        final source = ModulePlugin(
+          module: const ModuleSpec(name: 'Catalog', features: [tricky]),
+        ).emit();
+        expect(source, contains(r"'pr\$od\\uct'"));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
   });
 
   group('descriptor imports (issue #2165)', () {

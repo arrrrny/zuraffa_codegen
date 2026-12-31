@@ -9,7 +9,7 @@ Library _appVersionGate() {
   const state = '_ZfaAppVersionGateState';
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -112,7 +112,7 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
 '''),
@@ -142,6 +142,11 @@ return ColoredBox(
   ),
 );
 '''),
+          ),
+          _rebuild(
+            'An app version status written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),

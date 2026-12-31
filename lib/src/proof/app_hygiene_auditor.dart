@@ -47,6 +47,9 @@ import 'app_hygiene_finders.dart';
 import 'boundary_hygiene_auditor.dart';
 import 'proof_diagnostic.dart';
 import 'receipt_verifier.dart';
+import '../core/errors/zfa_misuse_error.dart';
+import '../skew/package_config_reader.dart';
+import '../skew/pubspec_reader.dart';
 part 'app_hygiene_support.dart';
 
 /// Audits a consumer application for hand-written v7 architecture shapes.

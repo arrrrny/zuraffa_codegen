@@ -39,6 +39,13 @@ void main() {
       expect(response['id'], isNull);
       expect((response['error'] as Map)['code'], -32700);
     });
+
+    test('an empty or whitespace-only body is not answered', () async {
+      final server = ZfaMcpServer();
+      expect(await handleHttp(server, ''), isNull);
+      expect(await handleHttp(server, '   \n\t '), isNull);
+      expect(await handleHttp(server, '\n\n'), isNull);
+    });
   });
 
   group('serve', () {

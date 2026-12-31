@@ -15,6 +15,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/context/file_system.dart';
 import '../../core/errors/zfa_misuse_error.dart';
 import '../../core/generation/generation_context.dart';
@@ -178,7 +179,9 @@ class ModulePlugin extends ZuraffaCodegenPlugin {
           ..symbol = 'List'
           ..types.add(refer('String')),
       )
-      ..body = literalList(module.features.map(literalString).toList()).code,
+      ..body = literalList(
+        module.features.map(SpecLibrary.dartStringLiteral).toList(),
+      ).code,
   );
 
   /// `String get id` for the lifecycle facade.
@@ -188,7 +191,7 @@ class ModulePlugin extends ZuraffaCodegenPlugin {
       ..type = MethodType.getter
       ..annotations.add(refer('override'))
       ..returns = refer('String')
-      ..body = literalString(module.resolvedId).code,
+      ..body = SpecLibrary.dartStringLiteral(module.resolvedId).code,
   );
 
   /// `Set<String> get dependsOn` for the lifecycle facade.
