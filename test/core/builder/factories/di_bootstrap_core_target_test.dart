@@ -193,6 +193,24 @@ void main() {
       }
     });
 
+    test(
+      'the shared durable core carries the conformant proof.v2 header (#2282)',
+      () {
+        final shared = _emittedCoreSet().entries.where(
+          (e) => e.key == 'lib/src/infrastructure/durable/durable_shared.dart',
+        );
+        expect(shared, hasLength(1));
+        expect(
+          shared.single.value,
+          contains(
+            '// proof.v2 | package:host | layer:runtime | backend:shared | '
+            'source:zuraffa_core@$_coreVersion',
+          ),
+          reason: 'durable_shared.dart missing the conformant proof.v2 header',
+        );
+      },
+    );
+
     test('no umbrella package:zuraffa/zuraffa.dart import in the core set', () {
       final ops = const DiBootstrapFactory().emitCoreDi(
         coreVersion: _coreVersion,

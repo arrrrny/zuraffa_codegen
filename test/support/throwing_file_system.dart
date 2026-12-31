@@ -13,6 +13,11 @@ class ThrowingFileSystem implements FileSystem {
   /// Every write attempted, in order, including the one that threw.
   final List<String> writes = [];
 
+  /// Delegates to the wrapped in-memory tree, which has no project root, so
+  /// the axis emitters keep their bare-class output here (zuraffa_codegen#2476).
+  @override
+  String? get projectRoot => _inner.projectRoot;
+
   @override
   Future<String> read(String path) => _inner.read(path);
 

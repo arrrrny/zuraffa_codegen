@@ -156,10 +156,7 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       }
       fanOut = DurableFanOut(
         childMapMethod: childMethod.name,
-        childMapWrapper: DurableDdaPlugin._wrapperName(
-          node.name,
-          childMethod.name,
-        ),
+        childMapWrapper: _wrapperName(node.name, childMethod.name),
         childInputType: childTypes.input,
         childOutputType: childTypes.output,
         concurrency: concurrency,
@@ -219,13 +216,13 @@ extension _DurableDdaPluginReaders on DurableDdaPlugin {
       // A private @ZfaPhase method cannot be called from the generated library
       // (library privacy), so the emitter routes it through a same-library
       // wrapper appended to the annotated library (issue #1760).
-      executeWrapper: DurableDdaPlugin._wrapperName(node.name, method.name),
+      executeWrapper: _wrapperName(node.name, method.name),
       compensateWrapper: compensate == null
           ? null
-          : DurableDdaPlugin._wrapperName(node.name, compensate.name),
+          : _wrapperName(node.name, compensate.name),
       compensatePendingWrapper: compensatePending == null
           ? null
-          : DurableDdaPlugin._wrapperName(node.name, compensatePending.name),
+          : _wrapperName(node.name, compensatePending.name),
       call: DurablePhaseCall.phaseRuntime,
       memoized: memoized,
       fanOut: fanOut,

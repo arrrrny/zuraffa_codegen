@@ -17,6 +17,14 @@ abstract class FileSystem {
   /// The production implementation, rooted at [root] when one is given.
   static FileSystem create({String? root}) => DefaultFileSystem(root: root);
 
+  /// The project root this filesystem is confined to, or null when it is not
+  /// rooted (in-memory filesystems).
+  ///
+  /// The emitters read it to resolve the app-defined types their classes
+  /// reference (zuraffa_codegen#2476); an unrooted filesystem has no project to
+  /// resolve against, so the emitters keep their bare-class output there.
+  String? get projectRoot => null;
+
   /// Reads [path] as a string.
   Future<String> read(String path);
 
@@ -71,6 +79,9 @@ class DefaultFileSystem implements FileSystem {
 
   /// When set, relative paths resolve under this directory.
   final String? root;
+
+  @override
+  String? get projectRoot => root;
 
   /// Resolves [path] against [root] and returns the symlink-resolved absolute
   /// path.
@@ -201,6 +212,11 @@ class DefaultFileSystem implements FileSystem {
 
 /// An in-memory [FileSystem], for tests and dry runs.
 class InMemoryFileSystem implements FileSystem {
+  /// An in-memory tree has no project root, so the emitters keep their
+  /// bare-class output there (zuraffa_codegen#2476).
+  @override
+  String? get projectRoot => null;
+
   final Map<String, String> _files = {};
 
   /// The directories the tree holds, tracked so [isDirectorySync] is honest:

@@ -26,11 +26,11 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/self_host/flutter_navigation.dart</file>
-    <file>lib/src/self_host/persistence_adapter_batch_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_reconcile_emitters.dart</file>
+    <file>lib/src/self_host/persistence_config.dart</file>
     <file>lib/src/self_host/runtime_provider_emitters.dart</file>
+    <file>lib/src/self_host/sync_config.dart</file>
     <file>lib/src/self_host/sync_pull_envelope.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing.dart</file>

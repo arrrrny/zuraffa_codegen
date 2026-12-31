@@ -4,8 +4,8 @@
 /// `dispose`/`notify` and the `descriptor` getter.
 ///
 /// The serialized write arms live in
-/// `persistence_adapter_mutation_emitters.dart` (with write, batch, and
-/// reconciliation parts), the query/stream members
+/// `persistence_adapter_mutation_emitters.dart` (with its
+/// `persistence_adapter_write_emitters.dart` part), the query/stream members
 /// and the decode pair in `persistence_adapter_stream_emitters.dart`, and
 /// the atomic conditional write with the patch reconciliation in the
 /// `persistence_adapter_cas_emitters.dart` part of
@@ -15,13 +15,13 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 
 /// The default bound `dispose` gives the in-flight mutation chain.
 const String disposeTimeoutDefault = 'const Duration(seconds: 30)';
 
-extension PersistenceAdapterCrudEmitters on PersistenceFactory {
+extension PersistenceAdapterCrudEmitters on PersistenceFactoryTarget {
   /// The constructor of an adapter: the store port and descriptor, plus the
   /// rows driver and the dispose bound on a mechanism-backed one.
   Constructor adapterConstructor(
@@ -321,7 +321,21 @@ extension PersistenceAdapterCrudEmitters on PersistenceFactory {
         ),
       )
       ..body = Code(
-        'return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));',
+        'try {\n'
+        '  return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));\n'
+        '} on AppFailure catch (error) {\n'
+        '  // The store port throws AppFailure(\'key.unsupported\') for a key it\n'
+        '  // cannot address: answer a typed Result instead of letting the throw\n'
+        '  // escape the Future<Result<T?, AppFailure>> this method promises.\n'
+        '  return Result<T?, AppFailure>.err(error);\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: \'read failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+        '      code: \'store.read.failed\',\n'
+        '    ),\n'
+        '  );\n'
+        '}',
       ),
   );
 

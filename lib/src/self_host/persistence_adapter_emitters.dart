@@ -16,9 +16,10 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
+import 'package:zuraffa_codegen/src/core/ast/emission_helpers.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
@@ -48,7 +49,7 @@ bool zorphyAnnotationImportNeeded({
   required String coreVersion,
 }) => persistent || zorphyImportRequired(coreVersion);
 
-extension PersistenceAdapterEmitters on PersistenceFactory {
+extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
   /// The typed adapter class name for [mechanism].
   String adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
