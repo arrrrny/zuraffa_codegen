@@ -63,7 +63,8 @@ void main() {
         'group 4)', () async {
       // Regression: unchecked `as String?`/`as List` casts threw TypeError on
       // malformed wire maps; they must degrade to defaults/drops.
-      final plan = await BrowserRpcPlugin(spec: demoSpec).plan(browserRpcContext());
+      final plan = await BrowserRpcPlugin(spec: demoSpec)
+          .plan(browserRpcContext());
       final client = plan.operations
           .singleWhere(
             (operation) =>

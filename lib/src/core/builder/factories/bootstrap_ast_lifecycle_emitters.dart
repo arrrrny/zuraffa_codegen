@@ -65,6 +65,7 @@ extension _BootstrapAstLifecycleEmitters on BootstrapAstEmitter {
   Method _closeMethod(bool takesFile) => Method((m) {
     m
       ..name = 'close'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async;
     if (!takesFile) {

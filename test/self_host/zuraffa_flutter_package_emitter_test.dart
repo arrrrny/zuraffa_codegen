@@ -755,5 +755,34 @@ final class _ZfaContextScope extends InheritedWidget {
         );
       });
     });
+
+    group('an unsatisfiable zorphy_annotation pin is kept verbatim '
+        '(forklift #2384)', () {
+      test('a declared constraint disjoint from the floor is kept verbatim', () {
+        // Mutant `builtin.or_0` (forklift issue #2384) rewrote the selection
+        // to `intersection == declared && intersection.isEmpty`, which emits
+        // the empty intersection instead of the declared text. A disjoint pin
+        // is kept verbatim (issue #770): no emitted constraint satisfies both,
+        // and the facade must not contradict its own kernel.
+        const disjoint = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
+        );
+        final doc = loadYaml(emitMap(disjoint)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=4.0.0 <5.0.0',
+          reason:
+              'a declared constraint disjoint from the floor must be kept '
+              'verbatim, not replaced by the empty intersection '
+              '(forklift issue #2384)',
+        );
+      });
+    });
   });
 }

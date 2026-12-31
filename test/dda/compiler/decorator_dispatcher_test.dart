@@ -207,8 +207,7 @@ void main() {
   });
 
   group('issue 2214 — repeated same-name annotations', () {
-    test('a repeated annotation the same plugin handles emits one spec',
-        () {
+    test('a repeated annotation the same plugin handles emits one spec', () {
       final middleware = DecoratorDispatcher([MiddlewareDdaPlugin()]);
       const node = DecoratorAST(
         name: 'Guarded',
@@ -223,7 +222,8 @@ void main() {
       expect(
         result.results,
         hasLength(1),
-        reason: 'a repeated same-name annotation must not emit a duplicate '
+        reason:
+            'a repeated same-name annotation must not emit a duplicate '
             'spec (issue 2214: duplicate_definition)',
       );
       expect(result.results.single.annotation, 'Auth');
@@ -232,8 +232,7 @@ void main() {
   });
 
   group('issue 2214 — origin import normalization', () {
-    test('originImport returns a posix-joined URI with no backslashes',
-        () {
+    test('originImport returns a posix-joined URI with no backslashes', () {
       // Contract test: the relative origin is re-joined with posix separators
       // (issue 2214). On POSIX this equals the previous p.posix.split output;
       // the Windows backslash case (where p.split does what p.posix.split

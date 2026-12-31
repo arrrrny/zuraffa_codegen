@@ -39,14 +39,29 @@ List<_Token> _tokenize(String source) {
       continue;
     }
     if (source.startsWith('"""', index)) {
-      final end = source.indexOf('"""', index + 3);
-      if (end < 0) {
+      // Scan for the closing `"""` but skip `\"""` escapes: inside a block
+      // string that sequence is an escaped quote, not the terminator.
+      // Content and line counting match the old scan for input without
+      // escapes.
+      final buffer = <String>[];
+      var cursor = index + 3;
+      while (cursor < source.length && !source.startsWith('"""', cursor)) {
+        if (source.startsWith('\\"""', cursor)) {
+          buffer.add('"');
+          cursor += 4;
+          continue;
+        }
+        final ch = source[cursor];
+        buffer.add(ch);
+        cursor += 1;
+      }
+      if (cursor >= source.length) {
         throw SchemaParseError('Unterminated block string (line $line)');
       }
-      final raw = source.substring(index + 3, end);
+      final raw = buffer.join();
       line += '\n'.allMatches(raw).length;
       add(_TokenKind.string, raw.trim(), line);
-      index = end + 3;
+      index = cursor + 3;
       continue;
     }
     if (char == '"') {

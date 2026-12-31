@@ -81,6 +81,12 @@ abstract final class UseCaseFactory {
         fixHint: 'declare one template per use case',
       );
     }
+    if ((streaming != null || storeFreshness != null) && phases.isNotEmpty) {
+      throw ZfaMisuseError(
+        'phases cannot be combined with the streaming/storeFreshness templates',
+        fixHint: 'drop the phases, or declare one template',
+      );
+    }
     if (bodyExtension) {
       final owned = [
         if (phases.isNotEmpty) 'phases',

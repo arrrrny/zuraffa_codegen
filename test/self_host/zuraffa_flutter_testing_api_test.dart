@@ -70,27 +70,25 @@ void main() {
       expect(api, contains('ZfaE2eNode(contractId: fallbackId)'));
     });
 
-    test(
-      'a non-string children map key throws ZfaE2eProtocolError, never a '
-      'TypeError (issue #2113)',
-      () async {
-        final normalizeNodeWire = _extractFunction(
-          api,
-          'Map<String, Object?> _normalizeNodeWire(',
-        );
-        final asMap = _extractFunction(api, 'Map<String, Object?> _asMap(');
-        final normalizeRectWire = _extractFunction(
-          api,
-          'Map<String, Object?> _normalizeRectWire(',
-        );
-        final e2eDouble = _extractFunction(api, 'double _e2eDouble(');
-        final textOf = _extractFunction(api, 'String? _textOf(');
-        final workspace = await Directory.systemTemp.createTemp('zcg_norm_');
-        addTearDown(() {
-          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
-        });
-        final probe = File('${workspace.path}/normalize_probe.dart')
-          ..writeAsStringSync('''
+    test('a non-string children map key throws ZfaE2eProtocolError, never a '
+        'TypeError (issue #2113)', () async {
+      final normalizeNodeWire = _extractFunction(
+        api,
+        'Map<String, Object?> _normalizeNodeWire(',
+      );
+      final asMap = _extractFunction(api, 'Map<String, Object?> _asMap(');
+      final normalizeRectWire = _extractFunction(
+        api,
+        'Map<String, Object?> _normalizeRectWire(',
+      );
+      final e2eDouble = _extractFunction(api, 'double _e2eDouble(');
+      final textOf = _extractFunction(api, 'String? _textOf(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_norm_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/normalize_probe.dart')
+        ..writeAsStringSync('''
 class ZfaE2eProtocolError implements Exception {
   const ZfaE2eProtocolError(this.operation, this.answer, {this.detail});
   final String operation;
@@ -149,19 +147,16 @@ void main() {
   print('ok');
 }
 ''');
-        final run = await Process.run(Platform.resolvedExecutable, [
-          probe.path,
-        ]);
-        expect(
-          run.exitCode,
-          0,
-          reason:
-              'the emitted _normalizeNodeWire failed: '
-              '${run.stdout}\n${run.stderr}',
-        );
-        expect(run.stdout, contains('ok'));
-      },
-    );
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted _normalizeNodeWire failed: '
+            '${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
 
     test('encodeNode preserves the exact legacy wire shape (empty children omitted)', () {
       expect(api, contains('static Map<String, Object?> encodeNode('));

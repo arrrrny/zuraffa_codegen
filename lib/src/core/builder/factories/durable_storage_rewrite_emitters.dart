@@ -155,7 +155,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not JSON',
       code: 'storage.corrupt_record',
     );
@@ -169,7 +169,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not an envelope object',
       code: 'storage.corrupt_record',
     );
@@ -179,7 +179,7 @@ void applyLine(String line, int number, bool isLast) {
   final id = decoded['id'];
   if (kind is! String || op is! String || id is! String) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: envelope without kind/op/id',
       code: 'storage.corrupt_record',
     );
@@ -187,7 +187,7 @@ void applyLine(String line, int number, bool isLast) {
   final wire = decoded['wire'];
   if (wire is! Map<String, Object?>) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: envelope without a wire map',
       code: 'storage.corrupt_record',
     );
@@ -196,7 +196,7 @@ void applyLine(String line, int number, bool isLast) {
     _apply(kind, op, id, wire);
   } on Object catch (error) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: \$error',
       code: 'storage.corrupt_record',
     );
@@ -397,9 +397,17 @@ try {
       <String, Object?>{'cursor': cursor},
     ));
   }
-  final tmp = File('\${_file.path}.tmp');
-  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-  await tmp.rename(_file.path);
+  final tmp = File('\${_file.path}.\$_rewriteIsolateTag.\${_rewriteSeq++}.tmp');
+  try {
+    await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+    await tmp.rename(_file.path);
+  } finally {
+    try {
+      if (await tmp.exists()) await tmp.delete();
+    } on FileSystemException {
+      // Cleanup is best effort: never mask the rewrite/rename failure.
+    }
+  }
 } finally {
   _leaveInFlight();
 }
@@ -473,4 +481,43 @@ try {
   rethrow;
 }
 ''';
+
+  /// Emits the targeted compaction delete the SQLite facade uses instead of
+  /// the six-table `_rewrite`: it removes only the given ids from one table
+  /// inside one savepoint, so compaction touches O(R_del) rows instead of
+  /// re-inserting every row of all six tables. The savepoint/rollback pair is
+  /// fail-safe: a savepoint SQLite auto-rolled back (SQLITE_FULL/IOERR) must
+  /// not mask the original storage failure.
+  Method _deleteRowsByIdMethod() => Method(
+    (m) => m
+      ..name = '_deleteRowsById'
+      ..returns = refer('void')
+      ..requiredParameters.addAll([
+        _param('table', 'String'),
+        _param('ids', 'Iterable<String>'),
+      ])
+      ..body = Code(r'''
+_requireAutocommit();
+final idList = ids.toList(growable: false);
+if (idList.isEmpty) return;
+_db.execute('SAVEPOINT durable_compact');
+try {
+  // Per-id DELETE through the statement API, matching the existing _append
+  // style: no prepared statement to dispose (Statement.dispose() is deprecated
+  // in current sqlite3), still O(R_del) and still atomic inside the savepoint.
+  for (final id in idList) {
+    _db.execute('DELETE FROM $table WHERE id = ?', <Object?>[id]);
+  }
+  _db.execute('RELEASE durable_compact');
+} on Object {
+  try {
+    _db.execute('ROLLBACK TO durable_compact');
+    _db.execute('RELEASE durable_compact');
+  } on Object {
+    // Preserve original failure if SQLite already auto-rolled back.
+  }
+  rethrow;
+}
+'''),
+  );
 }

@@ -2158,11 +2158,11 @@ void main() {
         expect(registry, contains('final class AgentWorkspaceUiCodecRegistry'));
         expect(
           registry,
-          contains("'agent.workspace.workspace': 'zfa_column_node'"),
+          contains("r'agent.workspace.workspace': r'zfa_column_node'"),
         );
         expect(
           registry,
-          contains("'agent.workspace.workspace.prompt': 'zfa_text_node'"),
+          contains("r'agent.workspace.workspace.prompt': r'zfa_text_node'"),
         );
       },
     );

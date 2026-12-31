@@ -136,7 +136,7 @@ Library _syncStatusBuilder() {
             override: true,
             body: Code('''
 super.initState();
-assert(widget.interval > Duration.zero, 'interval must be greater than zero');
+if (widget.interval <= Duration.zero) { throw ArgumentError.value(widget.interval, 'interval', 'must be greater than zero'); }
 _stopEnqueued = widget.outbox.onEnqueued(_refresh);
 final worker = widget.worker;
 if (worker != null) {
@@ -153,7 +153,7 @@ _timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
-assert(widget.interval > Duration.zero, 'interval must be greater than zero');
+if (widget.interval <= Duration.zero) { throw ArgumentError.value(widget.interval, 'interval', 'must be greater than zero'); }
 if (identical(oldWidget.outbox, widget.outbox) &&
     identical(oldWidget.worker, widget.worker) &&
     oldWidget.interval == widget.interval) {
@@ -207,11 +207,18 @@ try {
   if (!mounted || generation != _generation) {
     return;
   }
+  final conflicts = widget.worker?.lastConflicts.length ?? 0;
+  final current = _slice;
+  if (current is AsyncSliceReady<ZfaSyncStatus> &&
+      current.data.pending == pending &&
+      current.data.conflicts == conflicts) {
+    return;
+  }
   setState(() {
     _slice = AsyncSlice.ready(
       data: $status(
         pending: pending,
-        conflicts: widget.worker?.lastConflicts.length ?? 0,
+        conflicts: conflicts,
       ),
       isRefreshing: false,
     );

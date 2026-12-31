@@ -184,8 +184,13 @@ String _scanRoot(
       'not both',
     );
   }
-  if (positional.isNotEmpty) return positional.first;
-  return pathOption ?? context.cwd ?? '.';
+  // Resolve an explicit relative path (positional or --path) against the run
+  // context (-C), never the process cwd; with no explicit path the root is
+  // the run context itself (issue #2217).
+  final base = context.cwd ?? Directory.current.path;
+  final explicit = positional.isNotEmpty ? positional.first : pathOption;
+  if (explicit == null) return p.absolute(base);
+  return p.isAbsolute(explicit) ? explicit : p.join(base, explicit);
 }
 
 /// Every `.dart` file under [root], sorted, skipping hidden trees and build/.

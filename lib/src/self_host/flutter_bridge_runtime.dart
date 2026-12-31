@@ -350,9 +350,13 @@ final next = widget.service
 if (!mounted) {
   return;
 }
-_value = next;
 if (_started) {
-  _rebuild();
+  if (next != _value) {
+    _value = next;
+    _rebuild();
+  }
+} else {
+  _value = next;
 }
 _started = true;
 '''),

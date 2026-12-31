@@ -58,15 +58,24 @@ void main() {
     });
 
     /// arrrrny/zuraffa_flutter#77: `Timer.periodic` accepts a zero or negative
-    /// duration, so the widget rejects one up front. The check sits in the
-    /// lifecycle assert, not the constructor: a const constructor cannot
-    /// const-evaluate a `Duration` comparison, and dropping `const` would
-    /// violate `prefer_const_constructors_in_immutables`.
-    test('the sync status rejects a non-positive interval', () {
-      final source = emit('ZfaSyncStatusBuilder');
-      expect(source, contains('widget.interval > Duration.zero'));
-      expect(source, contains("'interval must be greater than zero'"));
-    });
+    /// duration, so the widget rejects one up front. Issue #2103: the check is
+    /// a runtime `ArgumentError`, not a debug `assert` — stripped in release
+    /// builds, where a zero-duration `Timer.periodic` would spin.
+    test(
+      'the sync status rejects a non-positive interval with ArgumentError',
+      () {
+        final source = emit('ZfaSyncStatusBuilder');
+        expect(source, contains('if (widget.interval <= Duration.zero)'));
+        expect(source, contains('ArgumentError.value('));
+        expect(source, contains("'must be greater than zero'"));
+        expect(
+          source,
+          isNot(contains('assert(widget.interval > Duration.zero')),
+          reason:
+              'the debug-only assert must be gone — it is stripped in release',
+        );
+      },
+    );
 
     test('the form field resolves its violation through the scope', () {
       final source = emit('ZfaFormField');
@@ -205,6 +214,19 @@ void main() {
             'emitted matches regression failed on the unfixed emitter:\n'
             'stdout:\n${result.stdout}\nstderr:\n${result.stderr}',
       );
+    });
+  });
+
+  group('issue 2540: sync status guarded refresh (citation)', () {
+    test('ZfaSyncStatusBuilder._refresh guards setState on (pending, conflicts)', () {
+      final source = emit('ZfaSyncStatusBuilder');
+      expect(source, contains('current is AsyncSliceReady<ZfaSyncStatus>'));
+      expect(source, contains('current.data.pending == pending'));
+      expect(source, contains('current.data.conflicts == conflicts'));
+      // The error path still sets a failed slice (a genuine change).
+      expect(source, contains('AsyncSlice.failed'));
+      // And the happy path still writes a ready slice when it changes.
+      expect(source, contains('isRefreshing: false'));
     });
   });
 }

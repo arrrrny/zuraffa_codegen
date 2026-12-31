@@ -56,9 +56,12 @@ final class AppCompositionFactory {
 
   /// Plans every application file for [manifest].
   ///
-  /// [coreVersion] is the kernel this emission targets. It defaults to the
-  /// hosted [layerLine] the emitted pubspec pins, and it decides which kernel
-  /// barrels the generated smoke test imports. `ZfaVirtualClock` is testing-only
+  /// [coreVersion] is the kernel this emission targets. It defaults to
+  /// [emittedCoreVersion], the kernel floor mirrored from `pubspec.yaml`, so
+  /// the emitted `zuraffa_core` dependency never admits a kernel older than
+  /// the generated code needs; `zuraffa` stays on [layerLine] (the facade
+  /// line). It decides which kernel barrels the generated smoke test imports.
+  /// `ZfaVirtualClock` is testing-only
   /// from dev.34 through dev.52 (kernel #294/#302) and returns to the runtime
   /// barrel in dev.53 (kernel #421).
   ///
@@ -72,7 +75,7 @@ final class AppCompositionFactory {
     String? coreVersion,
     Set<String> declaredDependencies = const <String>{},
   }) {
-    final target = coreVersion ?? layerLine;
+    final target = coreVersion ?? emittedCoreVersion;
     const kernelImport = kernelBarrelUrl;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
