@@ -25,3 +25,13 @@ lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #201
 lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render-chokepoint zorphy annotation remap for dev.68+ kernels; regression test 3/3 green
 lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
 lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green
+
+# Test-after waivers for `zfa tdd verify --branch` (issue #2484).
+#
+# The #2484 review fix 2daf0cf8 changed only a doc comment in
+# lib/src/self_host/zuraffa_package_pubspec.dart (scaffold floor
+# ^1.5.1 -> ^1.5.14); there is no behaviour to re-test and the commit could
+# not be split into a red-then-green pair (force-push forbidden), so the file
+# is waived test-after. The paired test
+# test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
+lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green
