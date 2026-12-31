@@ -2,70 +2,12 @@ part of 'durable_storage_factory.dart';
 
 extension _DurableStorageRewriteTailEmitters on DurableStorageFactory {
   String _sqliteRewriteBody() => r'''
+// The sqlite backend writes every mutation straight to the database, so there
+// is no in-memory model to re-sync and no file to rewrite: compaction uses
+// targeted deletes (_deleteRowsById), and a full rewrite is unreachable on this
+// backend (issue #2098 removed the record maps the rewrite used to rebuild
+// from). Kept as a documented no-op so the emitted engine surface is stable.
 _requireAutocommit();
-_db.execute('SAVEPOINT durable_rewrite');
-try {
-  _db.execute('DELETE FROM durable_tasks');
-  _db.execute('DELETE FROM durable_checkpoints');
-  _db.execute('DELETE FROM durable_idempotency');
-  _db.execute('DELETE FROM durable_journal');
-  _db.execute('DELETE FROM durable_outbox');
-  _db.execute('DELETE FROM durable_cursor');
-  for (final e in _tasks.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_tasks (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _checkpoints.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _idempotency.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_idempotency (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _journal.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_journal (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _outbox.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
-      'VALUES (?, ?, ?)',
-      <Object?>[
-        e.key,
-        jsonEncode(e.value.toWire()),
-        _delivered.contains(e.key) ? 1 : 0,
-      ],
-    );
-  }
-  final cursor = _cursor;
-  if (cursor != null) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_cursor (id, wire) VALUES (?, ?)',
-      <Object?>[_cursorRecordId, jsonEncode(<String, Object?>{'cursor': cursor})],
-    );
-  }
-  _db.execute('RELEASE durable_rewrite');
-} on Object {
-  try {
-    _db.execute('ROLLBACK TO durable_rewrite');
-    _db.execute('RELEASE durable_rewrite');
-  } on Object {
-    // The savepoint may already have been auto-rolled-back by SQLite on
-    // SQLITE_FULL/SQLITE_IOERR, so `ROLLBACK TO` throws `no such savepoint`
-    // and would mask the original failure. Swallow it so the original error
-    // propagates untouched (mirrors the guard _migrateMethod uses).
-  }
-  rethrow;
-}
 ''';
 
   /// Emits the targeted compaction delete the SQLite facade uses instead of

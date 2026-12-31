@@ -8,8 +8,8 @@ extension _DurableStorageClassTailEmitters on DurableStorageFactory {
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
-if (_closed) return;
-_closed = true;
+if (closed) return;
+closed = true;
 ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
 '''),
   );
@@ -22,9 +22,9 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody
   /// process's fcntl lock).
   String _jsonlCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 // An in-flight write or rewrite drains BEFORE the lock is released: its
 // awaited file I/O must never land behind the replay of the next owner, and a
 // late rename must never clobber records that owner already wrote (#825).
@@ -39,7 +39,7 @@ try {
 } on FileSystemException {
   // Closing the handle releases the lock even when unlock fails.
 } finally {
-  // The arbiter is released even when a close throws: _closed is already
+  // The arbiter is released even when a close throws: closed is already
   // true, so an orphaned socket would answer storage.lock_held to every
   // later open of this store for the rest of the process.
   try {
@@ -55,12 +55,12 @@ try {
   ///
   /// Unlike the JSONL close it does not set `_lockReleased`: that field is
   /// JSONL-only (zuraffa_codegen#2119) and the SQLite close-guard is
-  /// `_serialized`'s `_closed` refusal, not a `_requireOpen` call.
+  /// `serialized`'s `closed` refusal, not a `_requireOpen` call.
   String _sqliteCloseBody() => '''
 // A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
+// setting `closed` first stops new work joining the tail, and the queue then
 // drains to completion (#824).
-await _writeTail;
+await writeTail;
 try {
   // A connection the host injected outlives this storage: the host
   // opened it for its rows store too (zuraffa_codegen#782).

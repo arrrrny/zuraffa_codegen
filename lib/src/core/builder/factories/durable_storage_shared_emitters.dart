@@ -12,7 +12,6 @@ const Set<String> _sharedProjectionMethodNames = <String>{
   'indexOutboxEntry',
   'dropOutboxKey',
   'isTerminal',
-  'noteTerminal',
 };
 
 /// Engine statics emitted once in the shared library (the checkpoint key)
@@ -27,7 +26,6 @@ const Set<String> _sharedProjectionFields = <String>{
   'closed',
   'writeTail',
   'entryIdByKey',
-  'terminalOrder',
 };
 
 /// Emits `durable_shared.dart`: the projection mixin and the checkpoint key,
@@ -85,7 +83,6 @@ extension _DurableStorageSharedEmitters on DurableStorageFactory {
           'Map<String, Map<String, String>>',
           '<String, Map<String, String>>{}',
         ),
-        _finalField('terminalOrder', 'List<String>', '<String>[]'),
       ])
       ..methods.addAll(
         <Method>[
@@ -93,7 +90,6 @@ extension _DurableStorageSharedEmitters on DurableStorageFactory {
           _indexOutboxEntryMethod(),
           _dropOutboxKeyMethod(),
           _isTerminalMethod(),
-          _noteTerminalMethod(),
         ].map(_sharedWithoutOverride),
       ),
   );

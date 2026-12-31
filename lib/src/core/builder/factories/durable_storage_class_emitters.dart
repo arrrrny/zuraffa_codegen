@@ -22,9 +22,9 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _closeMethod(backend),
             _fsyncMethod(backend),
             if (backend == DurableStorageBackend.jsonl) _leaveInFlightMethod(),
-            ..._taskMethods(),
-            _tryAcquireMethod(),
-            ..._idempotencyMethods(),
+            ..._taskMethods(backend),
+            _tryAcquireMethod(backend),
+            ..._idempotencyMethods(backend),
             ..._journalMethods(backend),
             ..._outboxMethods(backend),
             ..._engineMethods(backend),
@@ -96,19 +96,19 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
           ..type = refer('int')
           ..assignment = literalNum(1).code,
       ),
-    _mutableField('_closed', 'bool', 'false'),
+    _mutableField('closed', 'bool', 'false'),
     // Set by [close] once the write queue and the in-flight writes have
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
     // JSONL backend only (zuraffa_codegen#2119): the SQLite facade has no
-    // `_requireOpen` reader for it (its close-guard is `_serialized`'s
-    // `_closed` refusal), so leaving the field there would be unused.
+    // `_requireOpen` reader for it (its close-guard is `serialized`'s
+    // `closed` refusal), so leaving the field there would be unused.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
-    _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
+    _mutableField('writeTail', 'Future<void>', 'Future<void>.value()'),
     // The process-wide owner arbiter (#823): the bound loopback socket for
     // JSONL (a JSON-lines file has no database to hold an exclusive lock),
     // or the side-owner SQLite database for the sqlite backend (#2097 — a
@@ -128,20 +128,30 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // spinning the event loop on zero-duration delays.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_drained', 'Completer<void>?', null),
-    _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
-    _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
-    _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
-    _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
+    // Issue #2098: the SQLite backend is SQL-backed, so the journal, outbox and
+    // delivered-set record maps are gone for it (the tables are the store; the
+    // outbox `delivered` column replaces `_delivered`, and `entryIdByKey` is
+    // rebuilt by scanning `durable_outbox` on open). JSONL keeps its maps.
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_journal', 'String', 'ZfaWalRecord'),
     if (backend == DurableStorageBackend.jsonl)
       // commitId -> commitMetadata, restored from a `commit` envelope and
       // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
       // The SQLite row store has no log envelope; its metadata persistence is
       // a separate schema change, so the field is JSONL-only.
       _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
-    _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
-    _finalField('_delivered', 'Set<String>', '<String>{}'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
-      '_entryIdByKey',
+      'entryIdByKey',
       'Map<String, Map<String, String>>',
       '<String, Map<String, String>>{}',
     ),
@@ -156,7 +166,15 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     ),
 
     _mutableField('_walMaxSequence', 'int', '0'),
-    _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalField('terminalOrder', 'List<String>', '<String>[]'),
+    if (backend == DurableStorageBackend.sqlite)
+      // Issue #2098 instrumentation: counts the rows the sqlite open-time
+      // replay materialises into the record maps. It stays 0 once the maps
+      // are gone and the store reads through indexed SQL; the budget test
+      // asserts 0 after reopening a 100k-row store. JSONL keeps its maps and
+      // does not carry this field.
+      _mutableField('rowsMaterialisedOnOpen', 'int', '0'),
   ];
 
   Constructor _privateConstructor() => Constructor((c) => c..name = '_');

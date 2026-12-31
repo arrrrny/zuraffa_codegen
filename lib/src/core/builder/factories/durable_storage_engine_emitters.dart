@@ -23,13 +23,17 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
-    _applyMethod(backend),
+    // Issue #2098: the SQLite backend is SQL-backed and its replay/methods
+    // no longer call `_apply` (it only existed to rebuild the removed maps);
+    // `_apply` is JSONL-only (its log-envelope replay). Zuraffa_codegen#2010
+    // split the two; #2098 drops the sqlite one entirely.
+    if (backend == DurableStorageBackend.jsonl) _applyMethod(backend),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
     _isTerminalMethod(),
-    _noteTerminalMethod(),
-    _journalOrderedMethod(),
+    if (backend == DurableStorageBackend.jsonl) _noteTerminalMethod(),
+    _journalOrderedMethod(backend),
     _checkpointKeyMethod(),
     // The single-owner fence is backend-specific (#2097): SQLite claims it with
     // a side-owner database exclusive lock (no socket/probe/token), JSONL

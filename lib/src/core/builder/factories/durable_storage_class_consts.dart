@@ -23,7 +23,7 @@ const Set<String> _jsonlWalEngineMethodNames = <String>{
 /// to library level).
 const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
   '_encodeEnvelope',
-  '_checkpointKey',
+  'checkpointKey',
   '_acquireOwner',
   '_ownerAnswers',
   '_releaseOwner',
