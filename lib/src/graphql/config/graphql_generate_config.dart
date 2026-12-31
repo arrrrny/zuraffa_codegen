@@ -207,8 +207,14 @@ final class GraphqlGenerateConfig {
       for (final item in entries)
         if (item is String)
           item
+        else if (item is Map && item['path'] is String)
+          // The issue #2118 example writes entries as {path: <file>} mappings;
+          // a bare string or glob is accepted too.
+          item['path'] as String
         else
-          throw GraphqlConfigException('"$key" entries must be strings'),
+          throw GraphqlConfigException(
+            '"$key" entries must be strings or {path: <file>} mappings',
+          ),
     ];
   }
 
