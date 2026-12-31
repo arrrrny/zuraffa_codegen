@@ -142,10 +142,10 @@ jobs:
             | sort > expected.txt
           # Same reading as `MutationWeights.parse`: the line is trimmed, THEN
           # a leading `#` makes it a comment, so an indented comment is a
-          # comment. (`sort -u` is deliberate: the gate ADDS a repeated path's
-          # masses, so the table is a set of paths, not a list.)
+          # comment. The table is a duplicate-free list (#2201), so the diff
+          # below sees a repeated row instead of collapsing it with `sort -u`.
           awk '$1 !~ /^#/ && NF {print $1}' mutation-weights.txt \
-            | sort -u > weighted.txt
+            | sort > weighted.txt
           if ! diff -u expected.txt weighted.txt; then
             echo "FAIL: mutation-weights.txt does not describe $SCOPE (diff above)." >&2
             echo "Re-measure it: bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out" >&2

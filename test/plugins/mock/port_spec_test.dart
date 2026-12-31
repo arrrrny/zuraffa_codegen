@@ -94,7 +94,7 @@ void main() {
       );
     });
 
-    test('an omitted type prints as implicit dynamic', () {
+    test('an omitted type prints as Object?', () {
       final parameter = const PortParameterSpec(
         name: 'raw',
         named: false,
@@ -104,7 +104,7 @@ void main() {
       expect(parameter.type, isNull);
       expect(
         parameter.toString(),
-        'PortParameterSpec(raw: dynamic, named: false, required: true)',
+        'PortParameterSpec(raw: Object?, named: false, required: true)',
       );
     });
 
