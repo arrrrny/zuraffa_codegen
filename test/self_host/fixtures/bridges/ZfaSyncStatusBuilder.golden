@@ -129,12 +129,16 @@ final class _ZfaSyncStatusBuilderState<T extends ZorphyEntityBase<K>, K>
       if (!mounted || generation != _generation) {
         return;
       }
+      final conflicts = widget.worker?.lastConflicts.length ?? 0;
+      final current = _slice;
+      if (current is AsyncSliceReady<ZfaSyncStatus> &&
+          current.data.pending == pending &&
+          current.data.conflicts == conflicts) {
+        return;
+      }
       setState(() {
         _slice = AsyncSlice.ready(
-          data: ZfaSyncStatus(
-            pending: pending,
-            conflicts: widget.worker?.lastConflicts.length ?? 0,
-          ),
+          data: ZfaSyncStatus(pending: pending, conflicts: conflicts),
           isRefreshing: false,
         );
       });

@@ -452,6 +452,11 @@ try {
   if (!mounted || generation != _generation) {
     return;
   }
+  final current = _slice;
+  if (current is AsyncSliceReady<ZfaTaskProgress> &&
+      _sameRecords(current.data.records, records)) {
+    return;
+  }
   setState(() {
     _slice = AsyncSlice.ready(
       data: $progress(
@@ -477,6 +482,29 @@ try {
     }
   }
 }
+'''),
+          ),
+          _method(
+            '_sameRecords',
+            returns: refer('bool'),
+            types: [refer('T')],
+            required: [
+              _param('a', _type('List', [refer('T')])),
+              _param('b', _type('List', [refer('T')])),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a.length != b.length) {
+  return false;
+}
+for (var index = 0; index < a.length; index++) {
+  if (a[index] != b[index]) {
+    return false;
+  }
+}
+return true;
 '''),
           ),
           _method(

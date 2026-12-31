@@ -275,9 +275,56 @@ void main() {
       expect(source, contains("'interval must be greater than zero'"));
     });
   });
-}
 
-/// Cuts one declared function out of emitted source, from its signature to
+  group('issue 2540: task progress guarded refresh (citation + helper probe)', () {
+    test('ZfaTaskProgressBuilder._refresh guards setState on the task snapshot', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('current is AsyncSliceReady<ZfaTaskProgress>'));
+      expect(source, contains('_sameRecords(current.data.records, records)'));
+      expect(source, contains('bool _sameRecords<T>(List<T> a, List<T> b)'));
+    });
+
+    test('the emitted _sameRecords compares element-wise by value', () async {
+      final source = emit('ZfaTaskProgressBuilder');
+      final helper = _extractFunction(source, 'bool _sameRecords<T>(');
+      final workspace = await Directory.systemTemp.createTemp(
+        'zcg_same_records_',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/same_records_probe.dart')
+        ..writeAsStringSync('''
+$helper
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) {
+      throw StateError('failed: \$label');
+    }
+  }
+
+  check(_sameRecords<int>([1, 2, 3], [1, 2, 3]), 'equal lists equal');
+  check(!_sameRecords<int>([1, 2, 3], [1, 2, 4]), 'different element differs');
+  check(!_sameRecords<int>([1, 2], [1, 2, 3]), 'length differs');
+  check(_sameRecords<int>([], []), 'empty equals empty');
+  check(_sameRecords<String>(['a'], ['a']), 'strings compare by value');
+  check(!_sameRecords<String>(['a'], ['b']), 'different strings differ');
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted _sameRecords failed its probe:\n'
+            'STDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
+    });
+  });
+}
 /// the brace that closes it, so a probe can execute the exact emitted text.
 String _extractFunction(String source, String signature) {
   final start = source.indexOf(signature);

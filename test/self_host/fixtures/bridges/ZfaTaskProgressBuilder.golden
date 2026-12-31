@@ -131,6 +131,11 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
       if (!mounted || generation != _generation) {
         return;
       }
+      final current = _slice;
+      if (current is AsyncSliceReady<ZfaTaskProgress> &&
+          _sameRecords(current.data.records, records)) {
+        return;
+      }
       setState(() {
         _slice = AsyncSlice.ready(
           data: ZfaTaskProgress(
@@ -156,6 +161,21 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
         }
       }
     }
+  }
+
+  bool _sameRecords<T>(List<T> a, List<T> b) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @override
