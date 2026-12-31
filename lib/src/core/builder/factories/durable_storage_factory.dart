@@ -33,6 +33,8 @@ import 'package:meta/meta.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 part 'durable_storage_class_emitters.dart';
 part 'durable_storage_shared_emitters.dart';
+part 'durable_storage_class_tails.dart';
+part 'durable_storage_class_consts.dart';
 part 'durable_storage_class_emitters_jsonl.dart';
 part 'durable_storage_class_emitters_sqlite.dart';
 part 'durable_storage_task_emitters.dart';
@@ -40,6 +42,7 @@ part 'durable_storage_journal_emitters.dart';
 part 'durable_storage_engine_emitters.dart';
 part 'durable_storage_engine_apply_emitters.dart';
 part 'durable_storage_rewrite_emitters.dart';
+part 'durable_storage_rewrite_tails.dart';
 part 'durable_storage_container_emitters.dart';
 
 /// The two durable-runtime storage backends the factory emits.

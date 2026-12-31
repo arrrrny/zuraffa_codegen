@@ -108,6 +108,7 @@ part 'boundary_audit_entry_points.dart';
 part 'boundary_tree_audit.dart';
 part 'boundary_class_audit.dart';
 part 'boundary_visitors.dart';
+part 'boundary_visitors_helpers.dart';
 
 part 'boundary_hygiene_auditor.zorphy.dart';
 

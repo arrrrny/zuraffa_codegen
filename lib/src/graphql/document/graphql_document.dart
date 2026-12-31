@@ -9,6 +9,7 @@
 library;
 
 part 'graphql_document_reader.dart';
+part 'graphql_document_reader_helpers.dart';
 
 /// The three executable operation kinds.
 enum GraphqlDocumentKind { query, mutation, subscription }
