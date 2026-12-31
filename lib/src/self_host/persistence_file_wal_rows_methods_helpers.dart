@@ -2,7 +2,7 @@ part of 'persistence_file_wal_rows_emitters.dart';
 
 /// Tail of PersistenceFileWalRowsMethods moved here as whole list
 /// entries by the #2558 module-size decomposition.
-extension WalLateParts on PersistenceFactory {
+extension WalLateParts on PersistenceFactoryTarget {
   List<Method> _lateWalMethods() => [
     Method(
       (m) => m
