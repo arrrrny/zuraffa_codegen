@@ -50,10 +50,10 @@ Expression _emptyFieldViolations() =>
     literalConstList([], refer('FieldViolation'));
 
 void main() {
-  group('EmissionPatterns.requireService', () {
+  group('requireService', () {
     test('reproduces the current _require body byte-for-byte', () {
       final actual = _render(
-        EmissionPatterns.requireService(
+        requireService(
           variable: 'service',
           resolveExpression: InvokeExpression.newOf(
             refer('resolve'),
@@ -76,9 +76,9 @@ void main() {
     });
   });
 
-  group('EmissionPatterns.jsonEnvelope', () {
+  group('jsonEnvelope', () {
     test('reproduces the current envelope decode byte-for-byte', () {
-      final nonObjectReturn = EmissionPatterns.returnErr(
+      final nonObjectReturn = returnErr(
         [
           TypeReference(
             (b) => b
@@ -94,7 +94,7 @@ void main() {
         }),
       );
       final actual = _render(
-        EmissionPatterns.jsonEnvelope(
+        jsonEnvelope(
           bodyExpression: refer('response').property('body'),
           decodedVar: 'decoded',
           nonObjectReturn: nonObjectReturn,
@@ -105,7 +105,7 @@ void main() {
     });
   });
 
-  group('EmissionPatterns.tryCatch', () {
+  group('tryCatch', () {
     test('assembles a try/catch returning Result.err byte-for-byte', () {
       const current = r'''
 try {
@@ -120,15 +120,12 @@ try {
   );
 }''';
       final actual = _render(
-        EmissionPatterns.tryCatch(
+        tryCatch(
           body: Block.of([
             declareFinal('x')
                 .assign(refer('compute').call(const <Expression>[]))
                 .statement,
-            EmissionPatterns.resultOk([
-              refer('T?'),
-              refer('AppFailure'),
-            ], refer('x')),
+            resultOk([refer('T?'), refer('AppFailure')], refer('x')),
           ]),
           catches: [
             CatchSpec(
@@ -136,7 +133,7 @@ try {
               'error',
               'stackTrace',
               Block.of([
-                EmissionPatterns.resultErr(
+                resultErr(
                   [refer('T?'), refer('AppFailure')],
                   refer('AppFailure').property('storage').call(
                     const <Expression>[],
@@ -155,7 +152,7 @@ try {
     });
   });
 
-  group('EmissionPatterns.guardReturn', () {
+  group('guardReturn', () {
     test('emits an if-guard returning an Err byte-for-byte', () {
       const current = r'''
 if (decoded is! Map) {
@@ -167,9 +164,9 @@ if (decoded is! Map) {
   );
 }''';
       final actual = _render(
-        EmissionPatterns.guardReturn(
+        guardReturn(
           refer('decoded').isNotA(refer('Map')),
-          EmissionPatterns.returnErr(
+          returnErr(
             [
               TypeReference(
                 (b) => b

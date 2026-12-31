@@ -31,7 +31,7 @@ void main() {
       expect(source, contains('K'));
     });
 
-    test('EmissionPatterns.requireStoreBody: the guarded requireStore body is '
+    test('requireStoreBody: the guarded requireStore body is '
         'emitted verbatim', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,

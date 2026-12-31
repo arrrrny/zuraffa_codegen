@@ -236,6 +236,8 @@
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
     <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
     <file>lib/src/core/ast/emission_helpers.dart</file>
+    <file>lib/src/core/ast/emission_helpers_part1.dart</file>
+    <file>lib/src/core/ast/emission_helpers_part2.dart</file>
     <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
     <file>lib/src/core/builder/patterns/theme_patterns.dart</file>
     <file>lib/src/core/errors/zfa_misuse_error.dart</file>

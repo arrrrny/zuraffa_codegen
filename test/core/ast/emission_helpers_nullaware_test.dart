@@ -88,18 +88,15 @@ if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {
 }''';
 
 void main() {
-  group('EmissionPatterns.storeGetterBody (null-aware fallback, #2501)', () {
+  group('storeGetterBody (null-aware fallback, #2501)', () {
     test('reproduces the current store getter byte-for-byte', () {
-      expect(
-        _render(EmissionPatterns.storeGetterBody()),
-        _render(Code(_current168)),
-      );
+      expect(_render(storeGetterBody()), _render(Code(_current168)));
     });
   });
 
-  group('EmissionPatterns.ancestorFallbackBody (null-aware service fallback, #2501)', () {
+  group('ancestorFallbackBody (null-aware service fallback, #2501)', () {
     test('reproduces the current _resolve body byte-for-byte', () {
-      final body = EmissionPatterns.ancestorFallbackBody(
+      final body = ancestorFallbackBody(
         variable: 'own',
         initializer: refer('_services').index(refer('T')),
         guardType: _t(),
@@ -111,7 +108,7 @@ void main() {
     });
 
     test('reproduces the current _storeAdapter body byte-for-byte', () {
-      final body = EmissionPatterns.ancestorFallbackBody(
+      final body = ancestorFallbackBody(
         variable: 'adapter',
         initializer: refer('_storeAdapters')
             .index(refer('descriptor').property('typeName')),
@@ -124,7 +121,7 @@ void main() {
     });
 
     test('reproduces the current _syncOutbox body byte-for-byte', () {
-      final body = EmissionPatterns.ancestorFallbackBody(
+      final body = ancestorFallbackBody(
         variable: 'outbox',
         initializer: refer('_syncOutboxes')
             .index(refer('descriptor').property('typeName')),
@@ -137,18 +134,9 @@ void main() {
     });
   });
 
-  group(
-    'EmissionPatterns.registerStoreAdapterBody (null-aware borrow, #2501)',
-    () {
-      test(
-        'reproduces the current _registerStoreAdapter body byte-for-byte',
-        () {
-          expect(
-            _render(EmissionPatterns.registerStoreAdapterBody()),
-            _render(Code(_current292)),
-          );
-        },
-      );
-    },
-  );
+  group('registerStoreAdapterBody (null-aware borrow, #2501)', () {
+    test('reproduces the current _registerStoreAdapter body byte-for-byte', () {
+      expect(_render(registerStoreAdapterBody()), _render(Code(_current292)));
+    });
+  });
 }

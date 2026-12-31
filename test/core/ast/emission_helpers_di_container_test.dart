@@ -113,20 +113,17 @@ try {
 }''';
 
 void main() {
-  group('EmissionPatterns.diRegisterBody', () {
+  group('diRegisterBody', () {
     test('register reproduces the current _services binding byte-for-byte', () {
       final actual = _render(
-        EmissionPatterns.diRegisterBody(
-          refer('_services').index(refer('T')),
-          refer('service'),
-        ),
+        diRegisterBody(refer('_services').index(refer('T')), refer('service')),
       );
       expect(actual, _render(Code(_registerRef)));
     });
 
     test('registerOutbox reproduces the current _syncOutboxes binding byte-for-byte', () {
       final actual = _render(
-        EmissionPatterns.diRegisterBody(
+        diRegisterBody(
           refer('_syncOutboxes')
               .index(refer('descriptor').property('typeName')),
           refer('outbox'),
@@ -136,30 +133,21 @@ void main() {
     });
   });
 
-  group('EmissionPatterns.reconcilePatchBody', () {
+  group('reconcilePatchBody', () {
     test('reproduces the current best-effort reconcile byte-for-byte', () {
-      expect(
-        _render(EmissionPatterns.reconcilePatchBody()),
-        _render(Code(_reconcilePatchRef)),
-      );
+      expect(_render(reconcilePatchBody()), _render(Code(_reconcilePatchRef)));
     });
   });
 
-  group('EmissionPatterns.requireStoreBody', () {
+  group('requireStoreBody', () {
     test('reproduces the current guarded requireStore byte-for-byte', () {
-      expect(
-        _render(EmissionPatterns.requireStoreBody()),
-        _render(Code(_requireStoreRef)),
-      );
+      expect(_render(requireStoreBody()), _render(Code(_requireStoreRef)));
     });
   });
 
-  group('EmissionPatterns.disposeBody', () {
+  group('disposeBody', () {
     test('reproduces the current drain-with-finally dispose byte-for-byte', () {
-      expect(
-        _render(EmissionPatterns.disposeBody()),
-        _render(Code(_disposeRef)),
-      );
+      expect(_render(disposeBody()), _render(Code(_disposeRef)));
     });
   });
 }

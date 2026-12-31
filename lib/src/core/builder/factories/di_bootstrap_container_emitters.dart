@@ -165,7 +165,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The store this scope resolves: its own, else the nearest\n'
         "/// ancestor's.",
       )
-      ..body = EmissionPatterns.storeGetterBody(),
+      ..body = storeGetterBody(),
   );
 
   /// Rebinds this scope's own store handle.
@@ -184,7 +184,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
     (m) => m
       ..name = 'requireStore'
       ..returns = refer('ZfaStore')
-      ..body = EmissionPatterns.requireStoreBody(),
+      ..body = requireStoreBody(),
   );
 
   /// `register` binds any service under its static type (ZFA016's general DI
@@ -197,7 +197,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..returns = refer('void')
       ..docs.add('/// Binds [service] under its static type [T] in this scope.')
       ..requiredParameters.add(_param('service', 'T'))
-      ..body = EmissionPatterns.diRegisterBody(
+      ..body = diRegisterBody(
         refer('_services').index(refer('T')),
         refer('service'),
       ),
@@ -213,7 +213,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The service bound under [T] in this scope or an ancestor,\n'
         '/// or `null` when none is.',
       )
-      ..body = EmissionPatterns.ancestorFallbackBody(
+      ..body = ancestorFallbackBody(
         variable: 'own',
         initializer: refer('_services').index(refer('T')),
         guardType: TypeReference((b) => b..symbol = 'T'),
@@ -230,7 +230,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..types.add(_objectTypeParameter())
       ..returns = refer('T')
       ..docs.add('/// The service bound under [T], or a [ZfaMisuseError].')
-      ..body = EmissionPatterns.requireService(
+      ..body = requireService(
         variable: 'service',
         resolveExpression: InvokeExpression.newOf(
           refer('resolve'),
@@ -292,7 +292,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// concurrent-modify the reverse walk and leak the registration.',
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
-      ..body = EmissionPatterns.registerStoreAdapterBody(),
+      ..body = registerStoreAdapterBody(),
   );
 
   /// The adapter registered for [descriptor]'s entity type, or `null`.
@@ -308,7 +308,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = EmissionPatterns.ancestorFallbackBody(
+      ..body = ancestorFallbackBody(
         variable: 'adapter',
         initializer: refer('_storeAdapters')
             .index(refer('descriptor').property('typeName')),
@@ -341,7 +341,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
         _param('outbox', 'ZfaSyncOutbox<T, K>'),
       ])
-      ..body = EmissionPatterns.diRegisterBody(
+      ..body = diRegisterBody(
         refer('_syncOutboxes').index(refer('descriptor').property('typeName')),
         refer('outbox'),
       ),
@@ -363,7 +363,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = EmissionPatterns.ancestorFallbackBody(
+      ..body = ancestorFallbackBody(
         variable: 'outbox',
         initializer: refer('_syncOutboxes')
             .index(refer('descriptor').property('typeName')),
@@ -420,7 +420,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// is disposed, including one a later registration replaced, in\n'
         '/// reverse registration order. An ancestor scope is untouched.',
       )
-      ..body = EmissionPatterns.disposeBody(),
+      ..body = disposeBody(),
   );
 
   /// A required positional parameter of [type].

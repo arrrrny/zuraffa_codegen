@@ -308,7 +308,7 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
                   ..type = refer('String?'),
               ),
             )
-            ..body = EmissionPatterns.syncRemotePatchesBody(),
+            ..body = syncRemotePatchesBody(),
         ),
         Method(
           (m) => m
@@ -332,7 +332,7 @@ extension SyncHttpJsonEmitters on SyncFactoryTarget {
                   ..type = refer('String'),
               ),
             )
-            ..body = EmissionPatterns.syncPushBody(),
+            ..body = syncPushBody(),
         ),
         ...httpJsonSupportMethods(),
       ]),

@@ -205,19 +205,16 @@ String _render(Code body) {
 }
 
 void main() {
-  group('EmissionPatterns.sync*Bodies (string interpolation, #2501)', () {
+  group('sync*Bodies (string interpolation, #2501)', () {
     test('remotePatches body is byte-identical to the current one', () {
       expect(
-        _render(EmissionPatterns.syncRemotePatchesBody()),
+        _render(syncRemotePatchesBody()),
         _render(Code(_currentRemotePatchesBody)),
       );
     });
 
     test('push body is byte-identical to the current one', () {
-      expect(
-        _render(EmissionPatterns.syncPushBody()),
-        _render(Code(_currentPushBody)),
-      );
+      expect(_render(syncPushBody()), _render(Code(_currentPushBody)));
     });
   });
 }

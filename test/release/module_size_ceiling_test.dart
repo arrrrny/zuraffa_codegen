@@ -37,19 +37,18 @@ const int moduleSizeCeiling = 500;
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
 ///
-/// Banked at merge time for four pre-existing large emitters
-/// (`emission_helpers.dart`, `durable_storage_journal_emitters.dart`,
-/// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
-/// train accumulated; any decomposition lowers this constant in the same PR.
-/// The base-repair format pass wrapped five lines across the journal (560→562)
+/// Banked at merge time for the pre-existing large emitters the merge train
+/// accumulated; any decomposition lowers this constant in the same PR. The
+/// base-repair format pass wrapped five lines across the journal (560→562)
 /// and task (658→661) emitters; the exact counts moved with it. Two additions
 /// moved entries as well: the #2599 `resetFaults` emitter took
 /// `testing_factory_faults.dart` to 509 (+9 excess), and the #2299 AST helper
-/// migration grew `emission_helpers.dart` 1136→1395 (+259); both are recorded
-/// with the reason inline rather than left to drift. The #2554 `tryAcquire`
-/// parked-refusal guards grew `durable_storage_task_emitters.dart` 661→693
-/// (+32).
-const int moduleSizeBacklogBudget = 1255;
+/// migration grew `emission_helpers.dart` 1136→1395 (+259). The #2554
+/// `tryAcquire` parked-refusal guards grew `durable_storage_task_emitters.dart`
+/// 661→693 (+32). Issue #2608 then decomposed `emission_helpers.dart` (1395)
+/// into a root plus two parts, each under the 500 ceiling, so its baseline
+/// entry was removed and this budget lowered 1255→360 in the same PR.
+const int moduleSizeBacklogBudget = 360;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

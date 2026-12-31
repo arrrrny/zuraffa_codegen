@@ -159,12 +159,12 @@ String _render(Code body) {
 }
 
 void main() {
-  group('EmissionPatterns.cas*Body (string interpolation, #2501)', () {
+  group('cas*Body (string interpolation, #2501)', () {
     test(
       'in-memory compareAndSet body is byte-identical to the current one',
       () {
         expect(
-          _render(EmissionPatterns.casInMemoryBody()),
+          _render(casInMemoryBody()),
           _render(Code(_currentInMemoryCasBody)),
         );
       },
@@ -174,7 +174,7 @@ void main() {
       'persistent compareAndSet body is byte-identical to the current one',
       () {
         expect(
-          _render(EmissionPatterns.casPersistentBody()),
+          _render(casPersistentBody()),
           _render(Code(_currentPersistentCasBody)),
         );
       },

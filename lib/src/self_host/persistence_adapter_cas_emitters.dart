@@ -52,8 +52,8 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
         ),
       ])
       ..body = mechanism == PersistenceMechanism.inMemory
-          ? EmissionPatterns.casInMemoryBody()
-          : EmissionPatterns.casPersistentBody(),
+          ? casInMemoryBody()
+          : casPersistentBody(),
   );
 
   /// The reconciliation a mechanism-backed `patch` runs when the store did
@@ -84,6 +84,6 @@ extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
         '/// Makes the durable row agree with the mirror after a patch whose\n'
         '/// publication did not match the row it wrote.\n',
       )
-      ..body = EmissionPatterns.reconcilePatchBody(),
+      ..body = reconcilePatchBody(),
   );
 }
