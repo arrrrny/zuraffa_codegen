@@ -304,30 +304,99 @@ void main() {
         });
       });
 
-      test('issue 2079: the facade emits no testing drivers or barrel', () {
+      test('issue 2530: the facade re-adds the barrel re-exporting the '
+          'companion, while the drivers stay in the companion', () {
         final files = emitMap(manifest);
+        // The deprecation barrel returns at the OLD public path
+        // (package:zuraffa_flutter/zuraffa_flutter_testing.dart) but points at
+        // the dev-only companion package — the in-facade `lib/src/testing/`
+        // surface stayed behind in the companion (#2079/#2521).
+        final barrel = files['lib/zuraffa_flutter_testing.dart'];
+        expect(barrel, isNotNull,
+            reason: 'issue 2530: the facade re-adds the deprecation barrel '
+                'lib/zuraffa_flutter_testing.dart during the window');
         expect(
-          files.keys,
-          isNot(contains('lib/zuraffa_flutter_testing.dart')),
-          reason:
-              'issue 2079: the testing entrypoint moved to the companion '
-              'zuraffa_flutter_testing package',
+          barrel,
+          contains(
+            "export 'package:zuraffa_flutter_testing/"
+            'zuraffa_flutter_testing.dart;',
+          ),
+          reason: 'issue 2530: the barrel re-exports the companion package, '
+              'not the in-facade testing surface',
+        );
+        expect(barrel, isNot(contains('src/testing/')),
+            reason: 'issue 2530: the barrel does not re-export the in-facade '
+                'lib/src/testing/ surface (that stayed in the companion)');
+        // The drivers themselves remain in the companion, not the facade.
+        expect(files.keys,
+            isNot(contains('lib/src/testing/zfa_widget_e2e_driver.dart')),
+            reason: 'issue 2079/2530: the flutter_test backend stays in the '
+                'companion, not the facade lib/');
+        expect(files.keys,
+            isNot(contains('lib/src/testing/zfa_vm_service_e2e_driver.dart')),
+            reason: 'issue 2079/2530: the vm_service backend stays in the '
+                'companion, not the facade lib/');
+        expect(files.keys,
+            isNot(contains('test/testing/zfa_e2e_driver_test.dart')),
+            reason: 'issue 2079/2530: the generated suites stay with the '
+                'drivers in the companion');
+      });
+
+      test('issue 2530: the companion is a facade DEV dependency, never '
+          'runtime', () {
+        final files = emitMap(manifest);
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final deps = doc['dependencies'] as YamlMap;
+        final dev = doc['dev_dependencies'] as YamlMap;
+
+        expect(
+          deps.keys,
+          isNot(contains('zuraffa_flutter_testing')),
+          reason: 'issue 2530: the barrel must stay out of the facade runtime '
+              'dependencies (the companion is dev-only, per #2079)',
         );
         expect(
-          files.keys,
-          isNot(contains('lib/src/testing/zfa_widget_e2e_driver.dart')),
-          reason: 'issue 2079: the flutter_test backend left the facade lib/',
+          dev.keys,
+          contains('zuraffa_flutter_testing'),
+          reason: 'issue 2530: the facade dev-depends on the companion so the '
+              'barrel resolves in the facade build (the facade dev path)',
         );
         expect(
-          files.keys,
-          isNot(contains('lib/src/testing/zfa_vm_service_e2e_driver.dart')),
-          reason: 'issue 2079: the vm_service backend left the facade lib/',
+          dev['zuraffa_flutter_testing'],
+          isA<YamlMap>(),
+          reason: 'issue 2530: the companion is referenced by path (the facade '
+              'dev path), not a published version',
         );
         expect(
-          files.keys,
-          isNot(contains('test/testing/zfa_e2e_driver_test.dart')),
-          reason: 'issue 2079: the generated suites moved with the drivers',
+          (dev['zuraffa_flutter_testing'] as YamlMap)['path'],
+          '../zuraffa_flutter_testing',
+          reason: 'issue 2530: the path dev dependency points at the sibling '
+              'companion package',
         );
+      });
+
+      test('issue 2530: the emitted CHANGELOG carries the migration note', () {
+        final files = emitMap(manifest);
+        final changelog = files['CHANGELOG.md'];
+        expect(changelog, isNotNull,
+            reason: 'issue 2530: the facade emits a CHANGELOG with the '
+                'migration note');
+        expect(
+          changelog,
+          contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+          reason: 'issue 2530: names the OLD import path',
+        );
+        expect(
+          changelog,
+          contains(
+            'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+          ),
+          reason: 'issue 2530: names the companion path',
+        );
+        expect(changelog, contains('dev_dependencies'),
+            reason: 'issue 2530: gives the exact consumer dev_dependencies edit');
+        expect(changelog, contains('later major'),
+            reason: 'issue 2530: states removal happens in a later major');
       });
     });
 
