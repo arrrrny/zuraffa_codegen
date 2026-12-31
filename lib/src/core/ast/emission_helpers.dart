@@ -570,6 +570,11 @@ class EmissionPatterns {
       ),
     ]);
   }
+
+  // --- sync_http bodies (issue #2501, AC3): the pull/push emitters with the
+  // interpolated messages, rebuilt as AST. ---
+  static Code syncRemotePatchesBody() => throw UnimplementedError();
+  static Code syncPushBody() => throw UnimplementedError();
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
