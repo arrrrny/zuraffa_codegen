@@ -151,13 +151,20 @@ abstract final class DurableUseCaseFactory {
     }
     // The durable guard injects the kernel's journal and idempotency store as
     // ordinary required fields; they are kernel types, so they bypass the
-    // consumer-type resolution the spec dependencies go through.
-    final guardFields = <String, String>{
-      if (durableGuard != null)
+    // consumer-type resolution the spec dependencies go through. A dependency
+    // that already injects one of them must not be declared a second time
+    // (mirrors #1171, issue #2212): the injected field is the same member.
+    final guardFields = <String, String>{};
+    if (durableGuard != null) {
+      for (final entry in <String, String>{
         dependencyFieldName('ZfaIdempotencyStore'): 'ZfaIdempotencyStore',
-      if (durableGuard != null && durableGuard.journalFirst)
-        dependencyFieldName('ZfaWalJournal'): 'ZfaWalJournal',
-    };
+        if (durableGuard.journalFirst)
+          dependencyFieldName('ZfaWalJournal'): 'ZfaWalJournal',
+      }.entries) {
+        if (injected.containsKey(entry.key)) continue;
+        guardFields[entry.key] = entry.value;
+      }
+    }
     final fields = <Field>[
       for (final entry in injected.entries)
         Field(
