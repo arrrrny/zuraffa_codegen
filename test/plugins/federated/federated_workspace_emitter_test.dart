@@ -310,7 +310,9 @@ void main() {
         description: 'A share plugin: v2 # with specials',
       );
       final plan = const FederatedWorkspaceEmitter(spec: spec).plan();
-      final byPath = {for (final operation in plan) operation.path: operation.content!};
+      final byPath = {
+        for (final operation in plan) operation.path: operation.content!,
+      };
 
       for (final path in ['pubspec.yaml', 'packages/share/pubspec.yaml']) {
         expect(
@@ -339,17 +341,33 @@ void main() {
       final plan = const FederatedWorkspaceEmitter(spec: spec).plan();
       final paths = plan.map((operation) => operation.path).toList();
 
-      expect(paths.toSet().length, paths.length, reason: 'a path was emitted twice');
+      expect(
+        paths.toSet().length,
+        paths.length,
+        reason: 'a path was emitted twice',
+      );
       expect(paths, contains('packages/share_android/pubspec.yaml'));
       expect(paths, contains('packages/share_ios/pubspec.yaml'));
 
       final byPath = {for (final operation in plan) operation.path: operation};
       final root = byPath['pubspec.yaml']!.content!;
-      expect(root.split('packages/share_android').length - 1, 1, reason: 'root listed the android member once');
-      expect(root.split('packages/share_ios').length - 1, 1, reason: 'root listed the ios member once');
+      expect(
+        root.split('packages/share_android').length - 1,
+        1,
+        reason: 'root listed the android member once',
+      );
+      expect(
+        root.split('packages/share_ios').length - 1,
+        1,
+        reason: 'root listed the ios member once',
+      );
 
       final appPubspec = byPath['packages/share/pubspec.yaml']!.content!;
-      expect(appPubspec.split('share_android: ^').length - 1, 1, reason: 'dependency declared once');
+      expect(
+        appPubspec.split('share_android: ^').length - 1,
+        1,
+        reason: 'dependency declared once',
+      );
       expect(appPubspec, contains('share_ios: ^0.1.0'));
     });
 

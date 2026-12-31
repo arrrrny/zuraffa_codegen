@@ -303,11 +303,14 @@ void main() {
       expect(jsonlSource, isNot(contains("content.split('\\n')")));
     });
 
-    test('AC2: the replay streams via openRead + '
-        'Utf8Decoder(allowMalformed: false) + LineSplitter and consumes it '
-        'with an await for (1-line lookahead)', () {
+    test('AC2: the replay streams via openRead + Utf8Decoder() + LineSplitter '
+        'and consumes it with an await for (1-line lookahead)', () {
       expect(jsonlSource, contains('openRead()'));
-      expect(jsonlSource, contains('Utf8Decoder(allowMalformed: false)'));
+      // The decoder keeps the strict default: allowMalformed defaults to
+      // false, so passing it would be `avoid_redundant_argument_values`
+      // under the emitted app's `--fatal-infos` gate (zuraffa_codegen#2548).
+      expect(jsonlSource, contains('const Utf8Decoder()'));
+      expect(jsonlSource, isNot(contains('allowMalformed')));
       expect(jsonlSource, contains('LineSplitter()'));
       expect(jsonlSource, contains('await for (final line in'));
     });

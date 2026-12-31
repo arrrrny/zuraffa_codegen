@@ -332,7 +332,7 @@ _db.execute(
       ..modifier = MethodModifier.async
       ..body = Code(r'''
 if (!await _file.exists()) return const Stream<String>.empty();
-return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
+return _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());
 '''),
   );
 
