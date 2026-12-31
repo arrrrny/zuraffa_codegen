@@ -46,8 +46,10 @@ const int moduleSizeCeiling = 500;
 /// moved entries as well: the #2599 `resetFaults` emitter took
 /// `testing_factory_faults.dart` to 509 (+9 excess), and the #2299 AST helper
 /// migration grew `emission_helpers.dart` 1136→1395 (+259); both are recorded
-/// with the reason inline rather than left to drift.
-const int moduleSizeBacklogBudget = 1223;
+/// with the reason inline rather than left to drift. The #2554 `tryAcquire`
+/// parked-refusal guards grew `durable_storage_task_emitters.dart` 661→693
+/// (+32).
+const int moduleSizeBacklogBudget = 1255;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
