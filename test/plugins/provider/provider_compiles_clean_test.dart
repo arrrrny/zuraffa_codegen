@@ -27,6 +27,7 @@ void main() {
         analyzeExtraFiles: {
           'lib/src/domain/services/camera_service.dart': cameraServiceSource,
         },
+        pubspec: emitterAppPubspecForCurrentRepo(),
         plan: (rooted) async => (await ProviderPlugin(
           providers: [
             ProviderSpec(

@@ -76,6 +76,7 @@ lib/src/core/builder/patterns/service_patterns.dart 0
 lib/src/core/builder/patterns/theme_patterns.dart 0
 lib/src/core/builder/patterns/usecase_patterns.dart 45
 lib/src/core/builder/patterns/vpc_patterns.dart 1
+lib/src/core/builder/shared/emitter_imports.dart 5
 lib/src/core/builder/shared/entity_key.dart 8
 lib/src/core/builder/shared/kernel_barrels.dart 17
 lib/src/core/builder/shared/zfa_references.dart 0

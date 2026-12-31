@@ -42,6 +42,7 @@ void main() {
           'lib/src/domain/repositories/product_repository.dart': File(_contract)
               .readAsStringSync(),
         },
+        pubspec: emitterAppPubspecForCurrentRepo(),
         plan: (rooted) async => (await DataSourcePlugin(
           dataSources: [
             const DataSourceSpec(entityType: 'Product', mechanism: 'Remote'),

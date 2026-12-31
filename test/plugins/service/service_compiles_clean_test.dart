@@ -20,6 +20,7 @@ void main() {
         'lib/src/model/resolution.dart': resolutionSource,
       },
       analyzeExtraFiles: const {},
+      pubspec: emitterAppPubspecForCurrentRepo(),
       plan: (rooted) async => (await ServicePlugin(
         services: [
           ServiceSpec(

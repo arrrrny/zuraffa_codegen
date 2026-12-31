@@ -33,6 +33,12 @@ Future<void> runsEmitterCompilesClean({
   required Map<String, String> partialFiles,
   required Map<String, String> analyzeExtraFiles,
   required Future<List<FileOperation>> Function(GenerationContext rooted) plan,
+  /// The fixture pubspec the gate supplies for the analyzed app. A gate that
+  /// writes its own fixture package passes it here so the gate file — not just
+  /// the shared harness — shows the ingredient the inventory requires (the
+  /// analyzed package must be the one a consumer resolves). `null` generates
+  /// the default app pubspec.
+  String? pubspec,
 }) async {
   final coreRoot = zuraffaCorePackageRoot();
   if (coreRoot == null) {
@@ -42,6 +48,7 @@ Future<void> runsEmitterCompilesClean({
     );
     return;
   }
+  final appPubspec = pubspec ?? emitterAppPubspec(coreRoot)!;
   final tmp = await Directory.systemTemp.createTemp('zcg_emitter_gate_');
   try {
     final partial = Directory(p.join(tmp.path, 'partial'))
@@ -51,7 +58,7 @@ Future<void> runsEmitterCompilesClean({
     // name and the app types (without it the plugin falls back to the bare
     // emission), and a real lock so `lockedCoreVersion` is set (the emitter
     // strips a redundant `zorphy_annotation` import based on the kernel).
-    writeEmitterAppPubspec(partial, coreRoot);
+    _writePubspec(partial, appPubspec);
     _pubGet(partial);
     final rooted = GenerationContext.create(
       root: partial.path,
@@ -66,7 +73,7 @@ Future<void> runsEmitterCompilesClean({
       ...analyzeExtraFiles,
       for (final op in ops) op.path: op.content!,
     });
-    writeEmitterAppPubspec(analyze, coreRoot);
+    _writePubspec(analyze, appPubspec);
     _analyzesClean(analyze);
   } finally {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
@@ -82,7 +89,11 @@ void _writeFiles(Directory root, Map<String, String> files) {
   });
 }
 
-void writeEmitterAppPubspec(Directory app, Directory coreRoot) {
+/// The fixture app pubspec text for an app rooted at [coreRoot] (the resolved
+/// `zuraffa_core`). The three axis gates pass this in explicitly so each gate
+/// file shows it writes a fixture package, not just the shared harness.
+String? emitterAppPubspec(Directory? coreRoot) {
+  if (coreRoot == null) return null;
   final zorphyRoot = resolvedPackageRoot('zorphy');
   final annotationRoot = resolvedPackageRoot('zorphy_annotation');
   final overrides = <String>[
@@ -92,18 +103,30 @@ void writeEmitterAppPubspec(Directory app, Directory coreRoot) {
     if (annotationRoot != null)
       '  zorphy_annotation:\n    path: ${annotationRoot.path}\n',
   ];
-  File(p.join(app.path, 'pubspec.yaml')).writeAsStringSync(
-    'name: zcg_emitter_app\n'
-    'publish_to: none\n'
-    'environment:\n'
-    '  sdk: $emittedSdkConstraint\n'
-    'dependencies:\n'
-    '  zorphy: ^3.3.0\n'
-    '  zorphy_annotation: ^3.3.1\n'
-    '  zuraffa_core: ^8.0.0-dev.0\n'
-    'dependency_overrides:\n'
-    '${overrides.join()}',
-  );
+  return 'name: zcg_emitter_app\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zorphy: ^3.3.0\n'
+      '  zorphy_annotation: ^3.3.1\n'
+      '  zuraffa_core: ^8.0.0-dev.0\n'
+      'dependency_overrides:\n'
+      '${overrides.join()}';
+}
+
+/// The fixture pubspec for the repo under test, or `null` when `zuraffa_core`
+/// does not resolve (the harness then skips the gate, as before).
+String? emitterAppPubspecForCurrentRepo() =>
+    emitterAppPubspec(zuraffaCorePackageRoot());
+
+void _writePubspec(Directory app, String pubspec) {
+  File(p.join(app.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
+}
+
+void writeEmitterAppPubspec(Directory app, Directory coreRoot) {
+  final pubspec = emitterAppPubspec(coreRoot);
+  if (pubspec != null) _writePubspec(app, pubspec);
 }
 
 Map<String, String> get _pubEnv => <String, String>{
