@@ -62,8 +62,8 @@ final class LegacySymbolMigration {
     ),
     LegacySymbolMigration(
       v7: 'CancelToken',
-      v8: 'ZfaContext',
-      hint: 'cancellation is ZfaContext.throwIfCancelled()',
+      v8: 'CancellationToken',
+      hint: 'cancellation is CancellationToken, exposed through ZfaContext.cancellation',
     ),
     LegacySymbolMigration(
       v7: 'UnauthorizedFailure',
@@ -82,6 +82,11 @@ final class LegacySymbolMigration {
     ),
     LegacySymbolMigration(
       v7: 'GetIt.instance',
+      v8: 'ZfaScope',
+      hint: 'resolve from ZfaScope / ZfaContainer instead of GetIt',
+    ),
+    LegacySymbolMigration(
+      v7: 'GetIt.I',
       v8: 'ZfaScope',
       hint: 'resolve from ZfaScope / ZfaContainer instead of GetIt',
     ),
@@ -198,6 +203,10 @@ final class LegacyMigrationScanner {
   }
 
   /// Every `.dart` file under [directory], sorted, skipping ignored trees.
+  ///
+  /// Ignore is decided on the path RELATIVE to [directory] — only the segments
+  /// inside the scanned root — so a root that itself is `.` or sits under a
+  /// `.worktrees/`/`build/` ancestor does not mark every file ignored.
   Iterable<String> _dartFiles(Directory directory) {
     final paths =
         directory
@@ -205,21 +214,31 @@ final class LegacyMigrationScanner {
             .whereType<File>()
             .map((file) => file.path)
             .where((path) => path.endsWith('.dart'))
-            .where((path) => !_isIgnored(path))
+            .where(
+              (path) => !isIgnoredRelativePath(
+                p.relative(path, from: directory.path),
+              ),
+            )
             .toList()
           ..sort();
     return paths;
   }
+}
 
-  /// Whether [path] sits under a hidden directory or build output.
-  bool _isIgnored(String path) {
-    final segments = p.split(path);
-    for (var i = 0; i < segments.length - 1; i++) {
-      final segment = segments[i];
-      if (segment.startsWith('.') || segment == 'build') return true;
-    }
-    return false;
+/// Whether [relativePath] — a path relative to its scanned root — sits under a
+/// hidden directory or `build/` output.
+///
+/// Only the segments inside the scanned root are checked (`0 ..
+/// segments.length - 2`, the file name itself is never a directory), so a
+/// leading `.` or an ancestor such as `.worktrees/` in the absolute path does
+/// not mark every file under a root that itself starts with `.` as ignored.
+bool isIgnoredRelativePath(String relativePath) {
+  final segments = p.split(relativePath);
+  for (var i = 0; i < segments.length - 1; i++) {
+    final segment = segments[i];
+    if (segment.startsWith('.') || segment == 'build') return true;
   }
+  return false;
 }
 
 /// Records references to removed v7 symbols, once per symbol per line.
@@ -256,8 +275,28 @@ final class _LegacySymbolVisitor extends RecursiveAstVisitor<void> {
       _record(node.name.lexeme, node.offset, () => super.visitNamedType(node));
 
   @override
-  void visitSimpleIdentifier(SimpleIdentifier node) =>
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    // Only a bare identifier that is not part of a larger reference is a
+    // symbol use. A dotted name is recorded whole by visitPrefixedIdentifier
+    // and an invocation callee by visitMethodInvocation, so their parts must
+    // not be recorded here — that is what false-positived on `obj.QueryParams`
+    // and `obj.CancelToken()`. Declaration names and named-argument labels are
+    // not SimpleIdentifier references in analyzer 14 (they are tokens/other
+    // nodes), so they never reach this method.
+    if (_isBareSymbolUse(node)) {
       _record(node.name, node.offset, () => super.visitSimpleIdentifier(node));
+    }
+  }
+
+  /// Whether [node] is a bare identifier use of a symbol rather than one part
+  /// of a larger dotted name or an invocation callee (both recorded whole by
+  /// their own visitors).
+  bool _isBareSymbolUse(SimpleIdentifier node) {
+    final parent = node.parent;
+    if (parent is PrefixedIdentifier) return false;
+    if (parent is MethodInvocation) return false;
+    return true;
+  }
 
   @override
   void visitPrefixedIdentifier(PrefixedIdentifier node) => _record(
@@ -267,11 +306,43 @@ final class _LegacySymbolVisitor extends RecursiveAstVisitor<void> {
   );
 
   @override
+  void visitConstructorName(ConstructorName node) => _record(
+    _constructorDottedName(node),
+    node.offset,
+    () => super.visitConstructorName(node),
+  );
+
+  /// The dotted name a [ConstructorName] denotes, e.g. `Result.failure`.
+  ///
+  /// analyzer 14 folds a named constructor written with the `new` keyword into
+  /// the type — the class lands in `importPrefix` and the constructor in
+  /// `name` — so both shapes are reconstructed here. `type` is a [NamedType]
+  /// for every ConstructorName in analyzer 14.
+  String _constructorDottedName(ConstructorName node) {
+    final type = node.type;
+    final prefix = type.importPrefix?.toSource() ?? '';
+    final typeName = type.name.lexeme;
+    final classPrefix = prefix.replaceAll('.', '');
+    final constructor = node.name?.name;
+    final head = classPrefix.isEmpty ? typeName : '$classPrefix.$typeName';
+    return constructor == null ? head : '$head.$constructor';
+  }
+
+  @override
   void visitMethodInvocation(MethodInvocation node) {
     final target = node.target;
     if (target is SimpleIdentifier) {
       _record('${target.name}.${node.methodName.name}', node.offset, () {});
+    } else if (target == null) {
+      // An unqualified call: the callee is the whole expression (a bare
+      // `CancelToken()`); visitMethodInvocation owns it so visitSimpleIdentifier
+      // does not also record the name as a bare identifier.
+      _record(node.methodName.name, node.offset, () {});
     }
+    // Constructor calls are standalone ConstructorName nodes in analyzer 14
+    // (not MethodInvocation targets, which cannot promote from `Expression?`),
+    // so they are handled by visitConstructorName; a TypeLiteral target does
+    // not occur in a method invocation either.
     super.visitMethodInvocation(node);
   }
 }

@@ -345,12 +345,12 @@ final class Fulfillment
 abstract interface class FulfillmentCopyWith {
   Fulfillment call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? id,
     List<FulfillmentLine>? lines,
     String? method,
     String? state,
-    String? trackingCode,
+    Object? trackingCode = _sentinel,
     DateTime? updatedAt,
   });
 }

@@ -264,20 +264,97 @@ void main() {
       );
     });
 
+    /// Issue #2103: `_subscribe` called `setState` straight from the stream
+    /// callbacks — a synchronous broadcast stream, or an immediate replay
+    /// inside `didUpdateWidget`, throws "setState() called during build" — and
+    /// had no `onDone`, so a stream that closed while still loading left the
+    /// slice `AsyncSliceLoading` forever. The emitted state routes every slice
+    /// write through `_setSlice`, which defers to a post-frame callback during
+    /// the build phase, and the stream's `onDone` closes a loading-only slice
+    /// to `AsyncSliceIdle` so `CleanView` renders its empty slot.
+    test('the store query defers build-phase setState and closes loading streams to idle', () {
+      final source = emit('ZfaStoreQueryBuilder');
+      expect(source, contains('SchedulerPhase.persistentCallbacks'));
+      expect(source, contains('addPostFrameCallback'));
+      expect(source, contains('_setSlice('));
+      expect(source, contains('onDone:'));
+      expect(source, contains('_slice is! AsyncSliceLoading<List<T>>'));
+      expect(source, contains('AsyncSliceIdle'));
+    });
+
     /// arrrrny/zuraffa_flutter#77: `Timer.periodic` accepts a zero or negative
-    /// duration, so the widget rejects one up front. The check sits in the
-    /// lifecycle assert, not the constructor: a const constructor cannot
-    /// const-evaluate a `Duration` comparison, and dropping `const` would
-    /// violate `prefer_const_constructors_in_immutables`.
-    test('the task progress rejects a non-positive interval', () {
+    /// duration, so the widget rejects one up front. Issue #2103: the check is
+    /// a runtime `ArgumentError`, not a debug `assert` — an assert is stripped
+    /// in release builds, where a zero-duration `Timer.periodic` would spin.
+    /// The check sits in the lifecycle, not the constructor: a const constructor
+    /// cannot const-evaluate a `Duration` comparison, and dropping `const`
+    /// would violate `prefer_const_constructors_in_immutables`.
+    test(
+      'the task progress rejects a non-positive interval with ArgumentError',
+      () {
+        final source = emit('ZfaTaskProgressBuilder');
+        expect(source, contains('if (widget.interval <= Duration.zero)'));
+        expect(source, contains('ArgumentError.value('));
+        expect(source, contains("'must be greater than zero'"));
+        expect(
+          source,
+          isNot(contains('assert(widget.interval > Duration.zero')),
+          reason:
+              'the debug-only assert must be gone — it is stripped in release',
+        );
+      },
+    );
+  });
+
+  group('issue 2540: task progress guarded refresh (citation + helper probe)', () {
+    test('ZfaTaskProgressBuilder._refresh guards setState on the task snapshot', () {
       final source = emit('ZfaTaskProgressBuilder');
-      expect(source, contains('widget.interval > Duration.zero'));
-      expect(source, contains("'interval must be greater than zero'"));
+      expect(source, contains('current is AsyncSliceReady<ZfaTaskProgress>'));
+      expect(source, contains('_sameRecords(current.data.records, records)'));
+      expect(source, contains('bool _sameRecords<T>(List<T> a, List<T> b)'));
+    });
+
+    test('the emitted _sameRecords compares element-wise by value', () async {
+      final source = emit('ZfaTaskProgressBuilder');
+      final helper = _extractFunction(source, 'bool _sameRecords<T>(');
+      final workspace = await Directory.systemTemp.createTemp(
+        'zcg_same_records_',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/same_records_probe.dart')
+        ..writeAsStringSync('''
+$helper
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) {
+      throw StateError('failed: \$label');
+    }
+  }
+
+  check(_sameRecords<int>([1, 2, 3], [1, 2, 3]), 'equal lists equal');
+  check(!_sameRecords<int>([1, 2, 3], [1, 2, 4]), 'different element differs');
+  check(!_sameRecords<int>([1, 2], [1, 2, 3]), 'length differs');
+  check(_sameRecords<int>([], []), 'empty equals empty');
+  check(_sameRecords<String>(['a'], ['a']), 'strings compare by value');
+  check(!_sameRecords<String>(['a'], ['b']), 'different strings differ');
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted _sameRecords failed its probe:\n'
+            'STDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
   });
 }
-
-/// Cuts one declared function out of emitted source, from its signature to
 /// the brace that closes it, so a probe can execute the exact emitted text.
 String _extractFunction(String source, String signature) {
   final start = source.indexOf(signature);

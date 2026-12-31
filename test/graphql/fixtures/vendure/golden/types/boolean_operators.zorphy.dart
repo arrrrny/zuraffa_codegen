@@ -175,7 +175,7 @@ final class BooleanOperators
 }
 
 abstract interface class BooleanOperatorsCopyWith {
-  BooleanOperators call({bool? eq, bool? isNull});
+  BooleanOperators call({Object? eq = _sentinel, Object? isNull = _sentinel});
 }
 
 final class _BooleanOperatorsCopyWith implements BooleanOperatorsCopyWith {

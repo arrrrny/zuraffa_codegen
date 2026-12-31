@@ -473,6 +473,29 @@ class OrderClient { const OrderClient(); }
       );
     });
 
+    test('a quoted version: "7.2.0" in a resolved zuraffa package triggers ZFA017', () {
+      // The old line scanner captured '"7.2.0"' and int.tryParse('"7') was
+      // null, silently bypassing ZFA017 (#2043). ZfaPubspec.load parses the
+      // YAML, so the quoted value is the version pub itself would resolve.
+      appWith({
+        '.dart_tool/package_config.json': _packageConfig(<String, Object?>{
+          'zuraffa': '7.2.0',
+        }),
+        'packages/zuraffa/pubspec.yaml': 'name: zuraffa\nversion: "7.2.0"\n',
+        'lib/src/data/order_client.dart': '''
+import 'package:zuraffa/zuraffa.dart';
+
+class OrderClient { const OrderClient(); }
+''',
+      });
+      final finding = only(BoundaryRule.v7Cancellation.code);
+      expect(
+        finding.message,
+        'imports "package:zuraffa/zuraffa.dart" resolved from zuraffa 7.2.0 — '
+        'the app must be on the v8 line',
+      );
+    });
+
     test('a file:// rootUri resolves the way pub writes hosted packages', () {
       // Pub writes hosted packages as absolute file:// URIs; joining one as a
       // filesystem path silently resolves nothing.
@@ -519,6 +542,36 @@ class OrderClient { const OrderClient(); }
       expect(audit(), isEmpty);
     });
 
+    test('a workspace member app resolves the workspace-root config and sees 7.x', () {
+      // A workspace member has no .dart_tool/package_config.json of its own;
+      // ZfaPackageConfig.load walks to the workspace root (issue #2040), so
+      // the 7.x zuraffa at the root still trips ZFA017 — the old reader read
+      // only the member's own config and found nothing.
+      appWith({
+        'pubspec.yaml':
+            'name: workspace_root\nworkspace:\n  - packages/member\n',
+        '.dart_tool/package_config.json': _packageConfig(<String, Object?>{
+          'zuraffa': '7.4.0',
+        }),
+        'packages/zuraffa/pubspec.yaml': 'name: zuraffa\nversion: 7.4.0\n',
+        'packages/member/pubspec.yaml': 'name: member\nresolution: workspace\n',
+        'packages/member/lib/src/data/order_client.dart': '''
+import 'package:zuraffa/zuraffa.dart';
+
+class OrderClient { const OrderClient(); }
+''',
+      });
+      final finding = only(
+        BoundaryRule.v7Cancellation.code,
+        root: p.join(app.path, 'packages', 'member'),
+      );
+      expect(
+        finding.message,
+        'imports "package:zuraffa/zuraffa.dart" resolved from zuraffa 7.4.0 — '
+        'the app must be on the v8 line',
+      );
+    });
+
     test('a non-zuraffa 7.x package is not a finding', () {
       appWith({
         '.dart_tool/package_config.json': _packageConfig(<String, Object?>{
@@ -561,14 +614,15 @@ class OrderClient { const OrderClient(); }
       expect(audit(), isEmpty);
     });
 
-    test('entries that are not packages are skipped, real ones still resolve', () {
+    test('non-package entries are skipped, real ones still resolve', () {
+      // A non-Map entry is skipped by the strict reader too (issue #2040);
+      // an entry with a missing or non-string rootUri is not skipped — it
+      // poisons the whole config, which fails closed (the test below).
       appWith({
         '.dart_tool/package_config.json': jsonEncode(<String, Object?>{
           'configVersion': 2,
           'packages': <Object?>[
             'not a package',
-            <String, Object?>{'name': 'zuraffa'},
-            <String, Object?>{'name': 'zuraffa', 'rootUri': 7},
             <String, Object?>{'name': 'zuraffa', 'rootUri': '../packages/z'},
           ],
         }),
@@ -581,6 +635,28 @@ class OrderClient { const OrderClient(); }
         'imports "package:zuraffa/zuraffa.dart" resolved from zuraffa 7.0.1 — '
         'the app must be on the v8 line',
       );
+    });
+
+    test('a config entry with a non-string rootUri is corrupt and resolves nothing', () {
+      // ZfaPackageConfig fails closed (#2040): one malformed entry throws, so
+      // the auditor resolves no versions and invents no finding instead of
+      // silently trusting a partial list. The old ad-hoc reader skipped the
+      // malformed entries and still resolved the valid one — the silent
+      // partial read this fix replaces (#2043).
+      appWith({
+        '.dart_tool/package_config.json': jsonEncode(<String, Object?>{
+          'configVersion': 2,
+          'packages': <Object?>[
+            <String, Object?>{'name': 'zuraffa'},
+            <String, Object?>{'name': 'zuraffa', 'rootUri': 7},
+            <String, Object?>{'name': 'zuraffa', 'rootUri': '../packages/z'},
+          ],
+        }),
+        'packages/z/pubspec.yaml': 'name: zuraffa\nversion: 7.0.1\n',
+        'lib/src/data/order_client.dart':
+            "import 'package:zuraffa/zuraffa.dart';\n",
+      });
+      expect(audit(), isEmpty);
     });
 
     test('a zuraffa package without a readable pubspec resolves nothing', () {
