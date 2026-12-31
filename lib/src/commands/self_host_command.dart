@@ -138,10 +138,18 @@ Future<int> _run(
   required String sub,
   String? coreBarrelPath,
 }) async {
-  final barrel =
-      coreBarrelPath ??
-      results['core-barrel'] as String? ??
-      _resolveCoreBarrel(context.cwd);
+  // Resolve every explicit relative path option against the run
+  // context (-C), never the process cwd (issue #2217). The defaults
+  // (zuraffa/zuraffa_flutter under the context) follow the same base.
+  final base = context.cwd ?? Directory.current.path;
+  String resolve(String? explicit) => explicit == null
+      ? base
+      : (p.isAbsolute(explicit) ? explicit : p.join(base, explicit));
+
+  final barrelOption = coreBarrelPath ?? results['core-barrel'] as String?;
+  final barrel = barrelOption == null
+      ? _resolveCoreBarrel(base)
+      : resolve(barrelOption);
   if (barrel == null || !File(barrel).existsSync()) {
     context.stderr.writeln(
       'self-host: zuraffa_core allowlist barrel not found'
@@ -156,11 +164,8 @@ Future<int> _run(
   }
 
   final manifest = ManifestReader(coreBarrelPath: barrel).read();
-  final zuraffaDir =
-      results['zuraffa'] as String? ?? p.join(context.cwd ?? '.', 'zuraffa');
-  final flutterDir =
-      results['zuraffa-flutter'] as String? ??
-      p.join(context.cwd ?? '.', 'zuraffa_flutter');
+  final zuraffaDir = resolve(results['zuraffa'] as String?);
+  final flutterDir = resolve(results['zuraffa-flutter'] as String?);
   final axesRaw = results['axes'] as String?;
   final Set<SelfHostAxis> axes;
   if (axesRaw == null) {
