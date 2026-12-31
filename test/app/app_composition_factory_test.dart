@@ -322,6 +322,44 @@ void main() {
       expect(pubspec, isNot(contains('zuraffa: ^7')));
     });
 
+    test('the default emission pins zuraffa_core to the kernel floor, zuraffa to the facade line', () {
+      final doc = loadYaml(_files(_manifest())['pubspec.yaml']!) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+
+      expect(
+        dependencies['zuraffa_core'],
+        packageZuraffaCoreConstraint,
+        reason:
+            'the emitted zuraffa_core floor is the pubspec-mirrored '
+            'kernel floor, never the facade line (issue #2216)',
+      );
+      expect(
+        dependencies['zuraffa'],
+        '^$layerLine',
+        reason: 'the facade dependency is untouched by the core-floor pin',
+      );
+    });
+
+    test('an explicit coreVersion still overrides the default floor', () {
+      final files = <String, String>{
+        for (final operation
+            in const AppCompositionFactory()
+                .emit(_manifest(), coreVersion: '8.0.0-dev.70')
+                .operations)
+          operation.path: operation.content!,
+      };
+      final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+
+      expect(
+        dependencies['zuraffa_core'],
+        '^8.0.0-dev.70',
+        reason:
+            'an explicit kernel target still wins over the default floor '
+            '(negative control)',
+      );
+    });
+
     test('the smoke test boots with a virtual clock and runs one task', () {
       final smoke = _files(_manifest())['test/app_smoke_test.dart']!;
 
@@ -571,7 +609,7 @@ void main() {
       }
     });
 
-    test('without a target the header keeps the hosted layer line', () {
+    test('without a target the header keeps the kernel floor', () {
       final files = filesFor();
       final headers = <String>[
         for (final entry in files.entries)
@@ -581,7 +619,7 @@ void main() {
 
       expect(headers, isNotEmpty);
       for (final header in headers) {
-        expect(header, contains('source:zuraffa_core@$layerLine'));
+        expect(header, contains('source:zuraffa_core@$emittedCoreVersion'));
       }
     });
 
