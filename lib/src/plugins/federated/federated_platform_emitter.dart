@@ -46,6 +46,8 @@ final class FederatedPlatformEmitter {
         'dependencies:',
         if (spec.flutter) ...['  flutter:', '    sdk: flutter'],
         '  ${spec.interfacePackage}: ^${spec.version}',
+        if (spec.flutter && platform == FederatedPlatform.web)
+          ...['  flutter_web_plugins:', '    sdk: flutter'],
         'dev_dependencies:',
         '  test: ^1.25.0',
         if (spec.flutter) ...['  flutter_test:', '    sdk: flutter'],
@@ -57,7 +59,13 @@ final class FederatedPlatformEmitter {
           '      ${platform.pluginKey}:',
           if (platform == FederatedPlatform.android)
             '        package: ${spec.androidPackageId}',
-          '        pluginClass: ${spec.platformClassFor(platform)}',
+          if (platform == FederatedPlatform.web)
+            ...[
+              '        pluginClass: ${spec.platformClassFor(platform)}',
+              '        fileName: $package.dart',
+            ]
+          else
+            '        dartPluginClass: ${spec.platformClassFor(platform)}',
         ],
       ]),
     );
@@ -80,6 +88,7 @@ final class FederatedPlatformEmitter {
   FileOperation platformImplementation(FederatedPlatform platform) {
     final package = spec.platformPackage(platform);
     final type = spec.platformClassFor(platform);
+    final flutterWeb = spec.flutter && platform == FederatedPlatform.web;
     return generatedFile(
       path: 'packages/$package/lib/src/${package}_platform.dart',
       spec: Library(
@@ -87,8 +96,9 @@ final class FederatedPlatformEmitter {
           ..directives.addAll([
             if (spec.flutter)
               ...[
-                'dart:async',
                 'package:flutter/services.dart',
+                if (flutterWeb)
+                  'package:flutter_web_plugins/flutter_web_plugins.dart',
               ].map(Directive.import),
             Directive.import(
               'package:${spec.interfacePackage}/${spec.interfacePackage}.dart',
@@ -101,15 +111,7 @@ final class FederatedPlatformEmitter {
                 ..modifier = ClassModifier.final$
                 ..extend = refer(spec.platformClass)
                 ..methods.addAll([
-                  Method(
-                    (m) => m
-                      ..name = 'registerWith'
-                      ..static = true
-                      ..returns = refer('void')
-                      ..body = Code(
-                        '${spec.platformClass}.instance = $type();',
-                      ),
-                  ),
+                  _registerWith(spec, type, package, flutterWeb),
                   Method(
                     (m) => m
                       ..name = 'invoke'
@@ -139,39 +141,9 @@ final class FederatedPlatformEmitter {
                             ),
                         ),
                       )
-                      ..body = spec.flutter
-                          ? Code(
-                              'try {\n'
-                              '  await _channel.invokeMethod<void>(method, arguments);\n'
-                              '} on PlatformException catch (error, stackTrace) {\n'
-                              '  throw ${spec.pascalName}PlatformFailure(\n'
-                              '    code: error.code,\n'
-                              '    message: error.message ?? error.code,\n'
-                              '    cause: error,\n'
-                              '  );\n'
-                              '} on Object catch (error, stackTrace) {\n'
-                              '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
-                              '    error,\n'
-                              '    stackTrace,\n'
-                              '  );\n'
-                              '}',
-                            )
-                          : Code(
-                              'final handler = _handler;\n'
-                              'if (handler == null) {\n'
-                              "  throw StateError('$type._handler is not bound');\n"
-                              '}\n'
-                              'try {\n'
-                              '  await handler(method, arguments);\n'
-                              '} on Object catch (error, stackTrace) {\n'
-                              '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
-                              '    error,\n'
-                              '    stackTrace,\n'
-                              '  );\n'
-                              '}',
-                            ),
+                      ..body = _invoke(spec, type, package, flutterWeb),
                   ),
-                  if (spec.flutter)
+                  if (spec.flutter && !flutterWeb)
                     Method(
                       (m) => m
                         ..name = '_channel'
@@ -181,8 +153,8 @@ final class FederatedPlatformEmitter {
                         ..body = Code(
                           "return const MethodChannel('$package');",
                         ),
-                    )
-                  else
+                    ),
+                  if (!spec.flutter)
                     Method(
                       (m) => m
                         ..name = 'bind'
@@ -202,6 +174,13 @@ final class FederatedPlatformEmitter {
                     ),
                 ])
                 ..fields.addAll([
+                  if (flutterWeb)
+                    Field(
+                      (f) => f
+                        ..name = '_channel'
+                        ..static = true
+                        ..type = refer('MethodChannel?'),
+                    ),
                   if (!spec.flutter)
                     Field(
                       (f) => f
@@ -218,10 +197,89 @@ final class FederatedPlatformEmitter {
     );
   }
 
+  /// The `registerWith` binding: web takes the `Registrar` and wires a
+  /// registrar-bound `MethodChannel`; Flutter IO binds the static instance;
+  /// pure-Dart binds the handler seam.
+  static Method _registerWith(
+    FederatedPluginSpec spec,
+    String type,
+    String package,
+    bool flutterWeb,
+  ) {
+    if (flutterWeb) {
+      return Method(
+        (m) => m
+          ..name = 'registerWith'
+          ..static = true
+          ..returns = refer('void')
+          ..requiredParameters.add(
+            Parameter((p) => p
+              ..name = 'registrar'
+              ..type = refer('Registrar')),
+          )
+          ..body = Code(
+            '${spec.platformClass}.instance = $type();\n'
+            '  _channel = MethodChannel(\'$package\', const StandardMethodCodec(), registrar);',
+          ),
+      );
+    }
+    return Method(
+      (m) => m
+        ..name = 'registerWith'
+        ..static = true
+        ..returns = refer('void')
+        ..body = Code('${spec.platformClass}.instance = $type();'),
+    );
+  }
+
+  /// The `invoke` override. Web sends through the registrar-bound channel;
+  /// Flutter IO through the constant channel; pure-Dart through the handler
+  /// seam. The `PlatformException` clause binds no `stackTrace` it does not
+  /// use; the generic clause keeps it for the mapper.
+  static Code _invoke(
+    FederatedPluginSpec spec,
+    String type,
+    String package,
+    bool flutterWeb,
+  ) {
+    final channel = flutterWeb ? '_channel!' : '_channel';
+    final flutterBody = 'try {\n'
+        '  await $channel.invokeMethod<void>(method, arguments);\n'
+        '} on PlatformException catch (error) {\n'
+        '  throw ${spec.pascalName}PlatformFailure(\n'
+        '    code: error.code,\n'
+        '    message: error.message ?? error.code,\n'
+        '    cause: error,\n'
+        '  );\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
+        '    error,\n'
+        '    stackTrace,\n'
+        '  );\n'
+        '}';
+    final body = switch ((spec.flutter, flutterWeb)) {
+      (true, _) => flutterBody,
+      (false, _) => 'final handler = _handler;\n'
+          'if (handler == null) {\n'
+          "  throw StateError('$type._handler is not bound');\n"
+          '}\n'
+          'try {\n'
+          '  await handler(method, arguments);\n'
+          '} on Object catch (error, stackTrace) {\n'
+          '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
+          '    error,\n'
+          '    stackTrace,\n'
+          '  );\n'
+          '}',
+    };
+    return Code(body);
+  }
+
   /// `packages/<name>_<platform>/test/<name>_<platform>_test.dart`.
   FileOperation platformTest(FederatedPlatform platform) {
     final package = spec.platformPackage(platform);
     final type = spec.platformClassFor(platform);
+    final flutterWeb = spec.flutter && platform == FederatedPlatform.web;
     return generatedFile(
       path: 'packages/$package/test/${package}_test.dart',
       spec: Library(
@@ -232,6 +290,10 @@ final class FederatedPlatformEmitter {
               'package:${spec.interfacePackage}/${spec.interfacePackage}.dart',
             ),
             Directive.import('package:$package/$package.dart'),
+            if (flutterWeb)
+              Directive.import(
+                'package:flutter_web_plugins/flutter_web_plugins.dart',
+              ),
           ])
           ..body.add(
             Method(
@@ -239,7 +301,7 @@ final class FederatedPlatformEmitter {
                 ..name = 'main'
                 ..body = Code(
                   "test('$type.registerWith installs the platform', () {\n"
-                  '  $type.registerWith();\n'
+                  '  ${flutterWeb ? "$type.registerWith(Registrar());" : '$type.registerWith();'}\n'
                   '  expect(${spec.platformClass}.instance, isA<$type>());\n'
                   '});',
                 ),

@@ -303,6 +303,9 @@ class _PipelineFileSystemAdapter implements FileSystem {
   final PipelineFileSystem _inner;
 
   @override
+  String? get projectRoot => null;
+
+  @override
   Future<String> read(String path) async {
     final content = await _inner.read(path);
     if (content == null) {

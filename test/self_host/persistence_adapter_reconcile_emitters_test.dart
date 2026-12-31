@@ -37,6 +37,35 @@ void main() {
     },
   );
 
+  test('bucket reconciliation compares principal keys by canonical digest, not '
+      'raw identity (issue #2219)', () {
+    final body = factory.reconcileBucketToDurableMethod().body.toString();
+    // The durable key set is keyed by the canonical digest so a composite
+    // Map key (which compares by identity) still matches its re-read twin.
+    expect(body, contains('final durableKeys = <String>{};'));
+    expect(
+      body,
+      contains(
+        'durableKeys.add(zfaPrincipalKeyDigest(descriptor, '
+        'descriptor.zfaPrincipalKeyOf(value)));',
+      ),
+      reason: 'durable rows must be indexed by their key digest',
+    );
+    // Mirror keys are digested before any mutation, so an unaddressable key
+    // aborts the bucket before the deletion loop and the stale membership
+    // test is a digest lookup, not a raw `contains`.
+    expect(
+      body,
+      contains('staleKeys[zfaPrincipalKeyDigest(descriptor, key)] = key;'),
+    );
+    expect(body, contains('if (!durableKeys.contains(entry.key)) {'));
+    expect(
+      body,
+      isNot(contains('final durableKeys = <Object>{};')),
+      reason: 'the raw-identity key set must be gone',
+    );
+  });
+
   test('the snapshot emitter keys the durable rows by principal key', () {
     final emitted = CodeBuilderFactory.emit(
       factory.snapshotTouchedDurableMethod(),

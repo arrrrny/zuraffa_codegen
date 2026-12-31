@@ -154,6 +154,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
             typeImports: typeImports,
             coreVersion: coreVersion,
           ),
+          coreVersion: coreVersion,
         ),
         if (spec.bodyExtension &&
             !context.fileSystem.existsSync(
@@ -202,13 +203,23 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
   /// With [UseCaseSpec.bodyExtension] the class delegates to a function in the
   /// paired `<stem>.body.dart` part, so the part is consumer-owned while this
   /// library is regenerated on every run (zuraffa_codegen#1249).
+  ///
+  /// An ephemeral spec goes through `UseCaseFactory.useCase`, which applies the
+  /// shell's fields to the class it returns; the shell's imports/parts are then
+  /// wrapped around that Class in one Library (never nested — the factory
+  /// returns a Class, not a Library). A durable spec goes through
+  /// `UseCaseFactory.durableUseCase`, which returns a Library and does not
+  /// accept a shell, so [_durableShell] unwraps that Library and merges the
+  /// shell's imports/parts into it; shell FIELDS on a durable spec are refused
+  /// in [UseCaseSpec.problems] (the factory that would apply them is out of
+  /// scope) rather than silently dropped (zuraffa_codegen#2211).
   Spec _library(
     UseCaseSpec spec, {
     required Map<String, String> typeImports,
     String? coreVersion,
   }) {
     final shell = spec.shell;
-    final Spec useCase = spec.durable
+    final Spec generated = spec.durable
         ? UseCaseFactory.durableUseCase(
             name: spec.resolvedClassName,
             inputType: spec.intentType,
@@ -234,22 +245,68 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
             bodyExtension: spec.bodyExtension,
             shell: shell,
           );
-    final extraImports = shell?.imports ?? const <String>[];
-    final extraParts = shell?.parts ?? const <String>[];
-    if (!spec.bodyExtension && extraImports.isEmpty && extraParts.isEmpty) {
-      return useCase;
+    if (shell == null) {
+      // A body-extension spec still needs the body part directive even with no
+      // shell (zuraffa_codegen#2211); a durable spec with no shell is just the
+      // factory Library.
+      if (spec.durable || !spec.bodyExtension) return generated;
+      return _wrapShell(generated, const UseCaseShellSpec(), spec);
     }
+    if (!spec.durable) {
+      // The ephemeral factory returned a Class with the shell fields already
+      // applied. Wrap it in a Library only for the shell's own directives; the
+      // factory returned a Class, never a Library, so this cannot nest.
+      if (!spec.bodyExtension && shell.imports.isEmpty && shell.parts.isEmpty) {
+        return generated;
+      }
+      return _wrapShell(generated, shell, spec);
+    }
+    // Durable: the factory returned a Library with no shell applied. Unwrap it,
+    // merge the shell directives and thread the shell fields into the class.
+    return _durableShell(generated as Library, shell, spec, typeImports);
+  }
+
+  /// Wraps a Class in a Library carrying [shell]'s imports/parts/body part.
+  Library _wrapShell(Spec generated, UseCaseShellSpec shell, UseCaseSpec spec) {
     return Library(
       (b) => b
         ..directives.addAll([
-          for (final uri in extraImports) Directive.import(uri),
+          for (final uri in shell.imports) Directive.import(uri),
         ])
         ..directives.addAll([
           if (spec.bodyExtension)
             Directive.part('${_fileStem(spec.resolvedOutputPath)}.body.dart'),
-          for (final part in extraParts) Directive.part(part),
+          for (final part in shell.parts) Directive.part(part),
         ])
-        ..body.add(useCase),
+        ..body.add(generated),
+    );
+  }
+
+  /// The durable factory Library with [shell]'s imports/parts merged in
+  /// (zuraffa_codegen#2211).
+  ///
+  /// The durable factory does not accept a shell and returns a directive-free
+  /// Library, so the shell's directives are the only ones merged here; the body
+  /// — the task class and its registry helper — passes through unchanged.
+  /// Flattening into one Library is what fixes the nested-library duplicate
+  /// imports and `import`-after-`part` errors. Shell FIELDS on a durable spec
+  /// are rejected in [UseCaseSpec.problems] (the factory that would apply them
+  /// is out of scope), so this never sees them — they are refused loudly, never
+  /// silently dropped (zuraffa_codegen#2211).
+  Library _durableShell(
+    Library factory,
+    UseCaseShellSpec shell,
+    UseCaseSpec spec,
+    Map<String, String> typeImports,
+  ) {
+    return Library(
+      (b) => b
+        ..directives.addAll(factory.directives)
+        ..directives.addAll([
+          for (final uri in shell.imports) Directive.import(uri),
+          for (final part in shell.parts) Directive.part(part),
+        ])
+        ..body.addAll(factory.body),
     );
   }
 
@@ -360,15 +417,21 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final declared = <String, String>{
       for (final spec in usecases) ...?spec.shell?.typeImports,
     };
+    // Composite tokens (`List<Product>`, `String?`) resolve through their named
+    // parts (zuraffa_codegen#2211): the resolver sees `Product`, never the whole
+    // token as one unresolvable name.
     final names = _referencedTypeNames().difference(declared.keys.toSet());
     // A type the use case's own library declares (a zorphy part beside the
     // shell, a type the body part declares) needs no import: importing itself
     // is a cycle. The resolver answers the owning library for a part
-    // declaration, so its URI is filtered here.
+    // declaration, so its URI is filtered here. Only a `lib/`-prefixed path is
+    // a package-internal library; any other path is not one to filter
+    // (zuraffa_codegen#2211).
     final ownLibraries = <String>{
       if (packageName != null)
         for (final spec in usecases)
-          'package:$packageName/${spec.resolvedOutputPath.substring('lib/'.length)}',
+          if (spec.resolvedOutputPath.startsWith('lib/'))
+            'package:$packageName/${spec.resolvedOutputPath.substring('lib/'.length)}',
     };
     if (projectRoot == null) return declared;
     final resolution = await TypeLibraryResolver(root: projectRoot)
@@ -379,11 +442,29 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
         resolution: resolution,
       );
     }
-    return {
+    final resolved = <String, String>{
       for (final entry in resolution.imports.entries)
         if (!ownLibraries.contains(entry.value)) entry.key: entry.value,
-      ...declared,
     };
+    // The emitter references the full token (`List<Product>`), so the map needs
+    // the token too, pointing at the library that declares one of its named
+    // parts (zuraffa_codegen#2211). A token whose named parts are all dart:core
+    // needs no import and is left out.
+    for (final spec in usecases) {
+      for (final token in _fullTypeTokens(spec)) {
+        if (resolved.containsKey(token) || declared.containsKey(token)) {
+          continue;
+        }
+        for (final named in UseCasePatterns.namedTypesIn(token)) {
+          final uri = resolved[named] ?? declared[named];
+          if (uri != null) {
+            resolved[token] = uri;
+            break;
+          }
+        }
+      }
+    }
+    return {...resolved, ...declared};
   }
 
   /// The intent-field problems of every spec, resolved from the consumer root.
@@ -405,15 +486,37 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     ];
   }
 
-  /// Every type name the specs reference: intent, output, each phase's wire
-  /// types, and each injected interface.
+  /// Every full type token [spec] names, composites included, for emission:
+  /// the factory references the token as written, so the map needs the token
+  /// alongside its resolved named parts (zuraffa_codegen#2211).
+  Iterable<String> _fullTypeTokens(UseCaseSpec spec) => [
+    spec.intentType,
+    spec.outputType,
+    for (final phase in spec.phases) ...[phase.inputType, phase.outputType],
+    if (spec.storeFreshness?.storeType case final String storeType) storeType,
+    for (final field in spec.shell?.fields ?? const <UseCaseShellField>[])
+      field.type,
+    if (spec.shell?.entry case final UseCaseEntrySpec entry) ...[
+      entry.returnType,
+      for (final parameter in entry.parameters) parameter.type,
+    ],
+  ];
+
+  /// Every type name the specs reference: the named parts of intent, output,
+  /// each phase's wire types and store type, plus each injected interface.
+  /// Composites contribute their named parts, never the raw token
+  /// (zuraffa_codegen#2211).
   Set<String> _referencedTypeNames() => <String>{
     for (final spec in usecases) ...[
-      spec.intentType,
-      spec.outputType,
-      for (final phase in spec.phases) ...[phase.inputType, phase.outputType],
+      ...UseCasePatterns.namedTypesIn(spec.intentType),
+      ...UseCasePatterns.namedTypesIn(spec.outputType),
+      for (final phase in spec.phases) ...[
+        ...UseCasePatterns.namedTypesIn(phase.inputType),
+        ...UseCasePatterns.namedTypesIn(phase.outputType),
+      ],
       ...spec.dependencies,
-      if (spec.storeFreshness?.storeType case final String storeType) storeType,
+      if (spec.storeFreshness?.storeType case final String storeType)
+        ...UseCasePatterns.namedTypesIn(storeType),
       for (final field in spec.shell?.fields ?? const <UseCaseShellField>[])
         ...UseCasePatterns.namedTypesIn(field.type),
       if (spec.shell?.entry case final UseCaseEntrySpec entry) ...[
