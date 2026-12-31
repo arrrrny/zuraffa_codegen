@@ -44,5 +44,19 @@ void main() {
         equals(source),
       );
     });
+
+    test(
+      'emits a concrete final UiNodeDescriptor and never instantiates an '
+      'abstract class (issue #2208)',
+      () {
+        final source = VocabularySchemaExporter(registry: registry).emit();
+        expect(source, contains('final class UiNodeDescriptor'));
+        expect(source, isNot(contains('abstract class')));
+        expect(source, isNot(contains(r'$UiNode(')));
+        expect(source, contains('const UiNodeDescriptor('));
+        expect(source, contains("'zfa.button': UiNodeDescriptor("));
+        expect(parseString(content: source).errors, isEmpty);
+      },
+    );
   });
 }
