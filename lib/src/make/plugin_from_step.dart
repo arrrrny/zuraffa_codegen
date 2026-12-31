@@ -13,6 +13,8 @@ library;
 
 import 'dart:io';
 
+import '../core/context/file_system.dart';
+
 import 'package:analyzer/dart/ast/ast.dart'
     show
         ClassDeclaration,
@@ -81,6 +83,8 @@ part 'plugin_from_step_specs.dart';
 part 'plugin_from_step_ui_specs.dart';
 part 'plugin_from_step_entities.dart';
 part 'plugin_from_step_agents.dart';
+part 'plugin_from_step_phase_args.dart';
+part 'plugin_from_step_names.dart';
 part 'plugin_from_step_dependencies.dart';
 
 /// Constructs the plugin [step] names, or throws [CliUsageException].

@@ -38,6 +38,7 @@ export 'legacy_to_current_models.dart';
 
 part 'legacy_to_current_rewrites.dart';
 part 'legacy_to_current_codemod_runner.dart';
+part 'legacy_to_current_helpers.dart';
 
 /// The single-pass rewriting visitor.
 final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {

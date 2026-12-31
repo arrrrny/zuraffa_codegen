@@ -53,56 +53,6 @@ TypeReference _entityTypeParameter({
 /// The principal-key type parameter `K` of the sync-outbox methods.
 TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');
 
-extension _RuntimeTail on DiBootstrapFactory {
-  Method _startSyncWorkerMethod() => Method(
-    (m) => m
-      ..name = 'startSyncWorker'
-      ..types.add(
-        TypeReference(
-          (t) => t
-            ..symbol = 'T'
-            ..bound = refer('ZorphyEntityBase<K>'),
-        ),
-      )
-      ..types.add(refer('K'))
-      ..returns = refer('Result<ZfaSyncWorker<T, K>, AppFailure>')
-      ..requiredParameters.addAll(<Parameter>[
-        _param('outbox', 'ZfaSyncOutbox<T, K>'),
-        _param('clock', 'ClockService'),
-      ])
-      ..optionalParameters.add(
-        Parameter((p) {
-          p
-            ..name = 'policy'
-            ..named = true
-            ..type = refer('ZfaSyncDrainPolicy')
-            ..defaultTo = Code('const ZfaSyncDrainPolicy.manual()');
-        }),
-      )
-      ..body = Code(_startSyncWorkerBody().join('\n')),
-  );
-
-  List<String> _startSyncWorkerBody() => [
-    'final transport = syncTransport;',
-    'if (transport is! ZfaSyncTransport<T, K>) {',
-    '  return Err<ZfaSyncWorker<T, K>, AppFailure>(',
-    '    AppFailure.policyDenied(',
-    "      message: 'No ZfaSyncTransport<T, K> configured for this outbox',",
-    "      code: 'sync.transport_missing',",
-    '    ),',
-    '  );',
-    '}',
-    'return Ok<ZfaSyncWorker<T, K>, AppFailure>(',
-    '  ZfaSyncWorker<T, K>(',
-    '    outbox: outbox,',
-    '    clock: clock,',
-    '    transport: transport,',
-    '    policy: policy,',
-    '  ),',
-    ');',
-  ];
-}
-
 extension _ModuleStem on DiBootstrapFactory {
   String _moduleStem(DiArtifact artifact) => switch (artifact) {
     DiArtifact.zfaContainer => 'zfa_container',

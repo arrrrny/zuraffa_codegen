@@ -53,7 +53,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // by the startup failure paths. Null when the caller owns the store.
       Field((f) {
         f
-          ..name = '_ownedStore'
+          ..name = 'ownedStore'
           ..type = refer('ZfaStore?')
           ..modifier = FieldModifier.final$;
       }),
@@ -183,9 +183,15 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
             _namedThis('cachePolicy'),
             _namedThis('drainTimeout'),
             // issue #2227: the store the bootstrap constructed itself, if
-            // any. Use a positional initializing formal to avoid
-            // prefer_initializing_formals (zuraffa_codegen#776).
-            _positionalThis('_ownedStore'),
+            // any. Bound by an initializing formal (`this.ownedStore`); the
+            // field and the parameter share the public name `ownedStore`.
+            Parameter(
+              (p) => p
+                ..name = 'ownedStore'
+                ..toThis = true
+                ..named = true
+                ..required = false,
+            ),
             if (kernelShipsModuleContract(coreVersion))
               _namedThis('failureClassifier'),
             if (kernelShipsBackgroundSchedulerPort(coreVersion))

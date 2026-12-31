@@ -171,25 +171,17 @@ return scope.controller;
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-if (widget.create == null) {
-  _bind();
-}
-'''),
+            body: Code(
+              '\nsuper.initState();\nif (widget.create == null) {\n  _bind();\n}\n',
+            ),
           ),
           _method(
             'didChangeDependencies',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.didChangeDependencies();
-if (_created || widget.create == null) {
-  return;
-}
-_created = true;
-_bind();
-'''),
+            body: Code(
+              '\nsuper.didChangeDependencies();\nif (_created || widget.create == null) {\n  return;\n}\n_created = true;\n_bind();\n',
+            ),
             docs: [
               '/// Creates an owned controller here rather than in `initState`:',
               '/// `create(context)` may depend on an inherited widget, and',
@@ -200,82 +192,42 @@ _bind();
           _method(
             '_bind',
             returns: refer('void'),
-            body: Code('''
-final previous = _controller;
-final owned = _ownsController;
-final create = widget.create;
-if (create != null) {
-  _controller = create(context);
-  _ownsController = true;
-} else {
-  _controller = widget.controller;
-  _ownsController = false;
-}
-if (owned && !identical(previous, _controller)) {
-  previous?.dispose();
-}
-_effect?.dispose();
-_started = false;
-_effect = ZfaEffect(this, _onChanged);
-'''),
+            body: Code(
+              '\nfinal previous = _controller;\nfinal owned = _ownsController;\nfinal create = widget.create;\nif (create != null) {\n  _controller = create(context);\n  _ownsController = true;\n} else {\n  _controller = widget.controller;\n  _ownsController = false;\n}\nif (owned && !identical(previous, _controller)) {\n  previous?.dispose();\n}\n_effect?.dispose();\n_started = false;\n_effect = ZfaEffect(this, _onChanged);\n',
+            ),
           ),
           _method(
             'didUpdateWidget',
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', widgetType)],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if ((oldWidget.create != null) == (widget.create != null) &&
-    identical(oldWidget.controller, widget.controller)) {
-  return;
-}
-if (widget.create != null) {
-  _created = true;
-}
-_bind();
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif ((oldWidget.create != null) == (widget.create != null) &&\n    identical(oldWidget.controller, widget.controller)) {\n  return;\n}\nif (widget.create != null) {\n  _created = true;\n}\n_bind();\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-if (_ownsController) {
-  _controller?.dispose();
-}
-_controller = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_effect?.dispose();\n_effect = null;\nif (_ownsController) {\n  _controller?.dispose();\n}\n_controller = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             'build',
             override: true,
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final controller = _controller!;
-return $scope<C>(
-  controller: controller,
-  child: widget.builder(context, controller),
-);
-'''),
+            body: Code(
+              '\nfinal controller = _controller!;\nreturn $scope<C>(\n  controller: controller,\n  child: widget.builder(context, controller),\n);\n',
+            ),
           ),
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code('''
-_controller?.state.value;
-if (!mounted) {
-  return;
-}
-if (_started) {
-  _rebuild();
-}
-_started = true;
-'''),
+            body: Code(
+              '\n_controller?.state.value;\nif (!mounted) {\n  return;\n}\nif (_started) {\n  _rebuild();\n}\n_started = true;\n',
+            ),
           ),
           _rebuild(
             'A controller signal written while the tree is building must not call\n'

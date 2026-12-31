@@ -31,35 +31,51 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
     ];
     final topLevelStatics = <Method>[
       for (final m in engine)
-        if (_jsonlTopLevelStaticMethodNames.contains(m.name)) _asTopLevel(m),
+        if (_jsonlTopLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name))
+          _asTopLevel(m),
     ];
-    // The helpers bucket is everything that is neither the WAL path nor a
-    // static: the primitives every mixin calls. They live on the shared
-    // `_JsonlHelpers` mixin so the root stays a thin facade over the parts.
+    // The shared projection core and the shared arbiter statics are emitted
+    // ONCE in durable_shared.dart and mixed/imported by both facades; they
+    // must not also be emitted per-backend (zuraffa_codegen#2282).
+    final sharedProjection = <Method>[
+      for (final m in engine)
+        if (_sharedProjectionMethodNames.contains(m.name)) m,
+    ];
+    final sharedStatics = <Method>[
+      for (final m in engine)
+        if (_sharedTopLevelStaticNames.contains(m.name)) m,
+    ];
+    // The helpers bucket is everything that is neither the WAL path, nor a
+    // shared core member, nor a per-backend static: the primitives every
+    // mixin calls, including the backend-specific `_apply`.
     // `_leaveInFlight` is jsonl-only and lives here too (the WAL path calls
     // it; it is not part of the shared engine set).
     final helperMethods = <Method>[
       for (final m in engine)
         if (!_jsonlWalEngineMethodNames.contains(m.name) &&
-            !_jsonlTopLevelStaticMethodNames.contains(m.name))
+            !_jsonlTopLevelStaticMethodNames.contains(m.name) &&
+            !_sharedTopLevelStaticNames.contains(m.name) &&
+            !_sharedProjectionMethodNames.contains(m.name))
           m,
       _leaveInFlightMethod(),
     ];
-    // Every engine method must be bucketed exactly once, and the two buckets
-    // are disjoint by construction (WAL / static / complement), so the guard
-    // is a total-count check: engine methods + the one jsonl-only helper.
+    // Every engine method must be bucketed exactly once across the WAL path,
+    // the per-backend statics, the helpers, and the shared core members.
     final bucketedNames = <String>{
       for (final m in engine)
         if (_jsonlWalEngineMethodNames.contains(m.name) ||
             _jsonlTopLevelStaticMethodNames.contains(m.name))
           m.name!,
       ...helperMethods.map((m) => m.name!),
+      ...sharedProjection.map((m) => m.name!),
+      ...sharedStatics.map((m) => m.name!),
     };
     if (bucketedNames.length != engine.length + 1) {
       throw StateError(
         'jsonl split: engine methods not bucketed exactly once '
         '(${engine.length} methods, ${bucketedNames.length - 1} bucketed '
-        'engine methods)',
+        'plus the jsonl-only _leaveInFlight)',
       );
     }
 
@@ -67,6 +83,8 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
         '${_header(DurableStorageBackend.jsonl, coreVersion)}\n\n$content';
 
     return <String, String>{
+      'durable_shared.dart':
+          '${_sharedLibraryHeader(coreVersion)}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
       'jsonl_durable_storage.dart': withHeader(
         CodeBuilderFactory.emit(_jsonlSplitRoot(coreVersion)),
       ),
@@ -83,7 +101,9 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
             _jsonlJournalWalPartMixin(
               walEngine,
-              idempotencyMethods: _idempotencyMethods(),
+              idempotencyMethods: _idempotencyMethods(
+                DurableStorageBackend.jsonl,
+              ),
               journalMethods: _journalMethods(DurableStorageBackend.jsonl),
             ),
           ]),
@@ -142,6 +162,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
               .toList(growable: false),
         )
         ..directives.addAll(<Directive>[
+          Directive.import('durable_shared.dart'),
           Directive.part('jsonl_durable_storage/task_records.dart'),
           Directive.part('jsonl_durable_storage/wal_and_idempotency.dart'),
           Directive.part('jsonl_durable_storage/sync_outbox.dart'),
@@ -179,11 +200,15 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       ..docs.add(
         '/// The shared state of [JsonlDurableStorage], hoisted out of the '
         'facade so the emission splits into a root plus part files '
-        '(#1871). The mixins constrain on this base.',
+        '(#1871). The projection state and primitives come from the shared '
+        '`DurableProjectionCore` (durable_shared.dart, #2282); this base '
+        'carries only the backend-specific fields and mixes the core in. '
+        'The mixins constrain on this base.',
       )
+      ..mixins.addAll(<Reference>[refer('DurableProjectionCore')])
       ..fields.addAll(<Field>[
         for (final f in _fields(DurableStorageBackend.jsonl))
-          if (!f.static) f,
+          if (!f.static && !_sharedProjectionFields.contains(f.name)) f,
         _finalField('_cursorRecordId', 'String', "'pull'"),
       ]),
   );
@@ -222,7 +247,10 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       ..on = refer('_JsonlJournalWalPart')
       ..docs.add('/// Task records: CRUD, claims and leases.')
       ..methods.addAll(
-        <Method>[..._taskMethods(), _tryAcquireMethod()].map(_withoutOverride),
+        <Method>[
+          ..._taskMethods(DurableStorageBackend.jsonl),
+          _tryAcquireMethod(DurableStorageBackend.jsonl),
+        ].map(_withoutOverride),
       ),
   );
 
@@ -319,140 +347,12 @@ const Set<String> _walEngineMethodNames = <String>{
 };
 
 /// The engine statics emitted as top-level functions (a mixin cannot hold
-/// `static`, so the single-owner arbiter moves to library level).
+/// `static`, so the single-owner arbiter and envelope helper move to library
+/// level).
 const Set<String> _topLevelStaticMethodNames = <String>{
-  '_checkpointKey',
+  '_encodeEnvelope',
+  'checkpointKey',
   '_acquireOwner',
   '_ownerAnswers',
   '_releaseOwner',
 };
-
-extension _ClassCloseFsync on DurableStorageFactory {
-  /// The JSONL close: the OS handle goes before the arbiter.
-  ///
-  /// Closing the handle drops this process's record lock, and a new owner
-  /// must never be able to claim the arbiter while a stale handle of ours
-  /// could still be closed under it (closing ANY handle releases the
-  /// process's fcntl lock).
-  String _jsonlCloseBody() => '''
-// A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
-// drains to completion (#824).
-await _writeTail;
-// An in-flight write or rewrite drains BEFORE the lock is released: its
-// awaited file I/O must never land behind the replay of the next owner, and a
-// late rename must never clobber records that owner already wrote (#825).
-if (_inFlight > 0) {
-  // Woken by the last _leaveInFlight(), never by a spin: close() must not
-  // burn the event loop while it waits for in-flight I/O.
-  _drained ??= Completer<void>();
-  await _drained!.future;
-}
-try {
-  await _lockHandle.unlock();
-} on FileSystemException {
-  // Closing the handle releases the lock even when unlock fails.
-} finally {
-  // The arbiter is released even when a close throws: _closed is already
-  // true, so an orphaned socket would answer storage.lock_held to every
-  // later open of this store for the rest of the process.
-  try {
-    await _lockHandle.close();
-  } finally {
-    _lockReleased = true;
-    await _releaseOwner(_lockFile, _ownerSocket);
-  }
-}
-''';
-
-  /// The SQLite close, under the same ordering: database, handle, arbiter.
-  ///
-  /// Unlike the JSONL close it does not set `_lockReleased`: that field is
-  /// JSONL-only (zuraffa_codegen#2119) and the SQLite close-guard is
-  /// `_serialized`'s `_closed` refusal, not a `_requireOpen` call.
-  String _sqliteCloseBody() => '''
-// A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
-// drains to completion (#824).
-await _writeTail;
-try {
-  // A connection the host injected outlives this storage: the host
-  // opened it for its rows store too (zuraffa_codegen#782).
-  if (_ownsDatabase) {
-    _db.close();
-  }
-} finally {
-  // The lock handle is released even when closing the database throws, so
-  // a failed close can never orphan the single-owner lock.
-  try {
-    await _lockHandle.unlock();
-  } on FileSystemException {
-    // Closing the handle releases the lock even when unlock fails.
-  } finally {
-    try {
-      await _lockHandle.close();
-    } finally {
-      await _releaseOwner(_lockFile, _ownerDatabase);
-    }
-  }
-}
-''';
-
-  // ---------------------------------------------------------------------------
-  // ZfaJournalStorageDurability (issue #2226)
-  // ---------------------------------------------------------------------------
-
-  /// The facade's `ZfaJournalStorageDurability.fsync`, serialized on the write
-  /// queue so a checkpoint/flush never lands mid-mutation. After [close] the
-  /// queue refuses new work with `storage.closed`, so a journal must be
-  /// flushed before it is closed — the same ordering `ZfaWalJournal.close`
-  /// documents.
-  Method _fsyncMethod(DurableStorageBackend backend) => Method(
-    (m) => m
-      ..name = 'fsync'
-      ..returns = refer('Future<void>')
-      ..annotations.add(refer('override'))
-      ..docs.addAll([
-        '/// Flushes every written byte to durable storage.',
-        '///',
-        '/// SQLite checkpoints and truncates the WAL; JSONL re-opens and',
-        '/// flushes the log handle. Serialized on the write queue so the',
-        '/// flush never lands mid-mutation.',
-      ])
-      ..body = _serializedBody(
-        backend == DurableStorageBackend.sqlite
-            ? _sqliteFsyncBody()
-            : _jsonlFsyncBody(),
-      ),
-  );
-
-  /// The SQLite fsync: a `TRUNCATE` checkpoint moves every WAL frame the
-  /// connection can see into the main database and truncates the WAL, so a
-  /// coordinated shutdown leaves nothing committed only in the WAL. A reader
-  /// the host still holds makes the checkpoint report busy instead of
-  /// blocking; the WAL it leaves behind is still durable (`synchronous =
-  /// FULL`), and the PRAGMA reports busy rather than throwing, so a flush
-  /// cannot fail a shutdown over a host reader. (PASSIVE is the
-  /// non-blocking variant; TRUNCATE is the strongest checkpoint.)
-  String _sqliteFsyncBody() => r'''
-_db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
-''';
-
-  /// The JSONL fsync: every append already passes `flush: true`, so no Dart
-  /// buffer holds a pending byte; re-opening the log and flushing it pushes
-  /// any buffered tail (for example the renamed compaction output) out to the
-  /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
-  /// on a handle, so the flush is the durable-media step the platform allows.
-  String _jsonlFsyncBody() => r'''
-final handle = await _file.open();
-try {
-  await handle.flush();
-} finally {
-  await handle.close();
-}
-''';
-
-  // ---------------------------------------------------------------------------
-  // ZfaTaskStorage
-  // ---------------------------------------------------------------------------
-}

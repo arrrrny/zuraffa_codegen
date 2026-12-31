@@ -47,7 +47,7 @@ void main() {
         'Future<bool> updateTaskStatus(',
         'Future<bool> renewLease(',
       );
-      expect(body, contains('_isTerminal(existing.status)'));
+      expect(body, contains('isTerminal(existing.status)'));
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
@@ -57,7 +57,7 @@ void main() {
         'Future<bool> recordAttempt(',
         'Future<bool> saveCheckpoint(',
       );
-      expect(body, contains('_isTerminal(existing.status)'));
+      expect(body, contains('isTerminal(existing.status)'));
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
@@ -67,7 +67,7 @@ void main() {
         'Future<bool> saveCheckpoint(',
         'Future<void> compactCompletedBefore(',
       );
-      expect(body, contains('_isTerminal(task.status)'));
+      expect(body, contains('isTerminal(task.status)'));
       expect(body, contains('task.ownerId != ownerId'));
     });
   });
@@ -93,7 +93,7 @@ void main() {
       },
     );
 
-    test('compactCompletedBefore trims _terminalOrder by the evicted count in a finally (#2168)', () {
+    test('compactCompletedBefore trims terminalOrder by the evicted count in a finally (#2168)', () {
       final body = _bodyOf(emitted, 'Future<void> compactCompletedBefore(');
       // Ghost-ID guard: trim only what was actually evicted, in a `finally`,
       // so a mid-loop _append failure cannot trim the full count against a
@@ -101,7 +101,7 @@ void main() {
       expect(body, contains('var evicted = 0;'));
       expect(body, contains('evicted++;'));
       expect(body, contains('finally'));
-      expect(body, contains('_terminalOrder.removeRange(0, evicted);'));
+      expect(body, contains('terminalOrder.removeRange(0, evicted);'));
       expect(body, isNot(contains('removeRange(0, evictCount)')));
     });
 

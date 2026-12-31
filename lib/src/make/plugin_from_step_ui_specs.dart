@@ -426,10 +426,3 @@ Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
 }
 
 /// A Dart identifier emitted into generated code.
-final RegExp _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-
-/// A Dart type reference: an identifier optionally carrying generic arguments
-/// and a trailing nullability marker (zuraffa_codegen#2172).
-final RegExp _typeName = RegExp(
-  r'^[A-Za-z_][A-Za-z0-9_]*(<[A-Za-z0-9_,<>? ]+>)?\??$',
-);

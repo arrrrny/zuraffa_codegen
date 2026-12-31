@@ -449,3 +449,15 @@ DurablePhase _durablePhase(Map<Object?, Object?> raw, MakeStep step) {
     call: _phaseCall(raw['call'], step),
   );
 }
+
+/// The type a synthesized dependency step should be built for.
+///
+/// Target propagation is deliberately **type-aware, not blind**: a
+/// `usecase:UpdateProduct` step consumes the entity named by its own
+/// `outputType`, which is usually *not* the use case's target. Blindly
+/// forwarding `UpdateProduct` would make the closure emit an entity called
+/// `UpdateProduct` — a footgun that looks like it worked.
+///
+/// There is no verb-stripping heuristic here on purpose: an operator who names
+/// a use case after its command passes `--spec '{"outputType":"Product"}'`, and
+/// the closure diagnostic always states which target it synthesized.

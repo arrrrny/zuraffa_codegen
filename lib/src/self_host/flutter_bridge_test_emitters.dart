@@ -405,11 +405,7 @@ Method _stallingRead(
   m.annotations.add(refer('override'));
   m.returns = returns;
   m.modifier = MethodModifier.async;
-  m.body = Code('''
-reads++;
-await _gate;
-return $result;
-''');
+  m.body = Code('\nreads++;\nawait _gate;\nreturn $result;\n');
 });
 
 /// The `noSuchMethod` forwarder an interface fake declares for every member

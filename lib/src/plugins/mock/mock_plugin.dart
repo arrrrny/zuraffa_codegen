@@ -2,9 +2,12 @@
 ///
 /// For every [EntityDescriptor] it plans a
 /// `data/datasources/mock_<entity>_data_source.dart` whose
-/// `Mock<Entity>DataSource` delegates CRUD, typed [ZfaQuery] filtering and
-/// reactive watches to `ZfaStore.backend<Entity>()` seeded from
-/// `<Entity>MockData` — there is no standalone entity map and no `mockito`.
+/// `Mock<Entity>DataSource` holds an `InMemoryZfaStore<Entity>` over the
+/// consumer's `ZfaStore` (constructed from `<Entity>.descriptor`) and
+/// delegates `seed`/`read`/`upsert`/`query({ZorphyFilter<Entity>? where})` /
+/// `watch({ZorphyFilter<Entity>? where})` to it, seeded from the generated
+/// `<Entity>MockData.single` — no standalone entity map, no `mockito`,
+/// no backend seam.
 ///
 /// For every configured capability it plans a
 /// `data/providers/mock_<capability>_provider.dart` whose

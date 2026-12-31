@@ -208,81 +208,26 @@ return scope.container;
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-if (_xrayActive()) {
-  _attachXray(widget.xrayRegistrar);
-}
-unawaited(_run());
-'''),
+            body: Code(
+              '\nsuper.initState();\nif (_xrayActive()) {\n  _attachXray(widget.xrayRegistrar);\n}\nunawaited(_run());\n',
+            ),
           ),
           _method(
             'didUpdateWidget',
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', _type(widget))],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (!_xrayActive()) {
-  _detachXray(_attachedRegistrar);
-  _attachedRegistrar = null;
-  return;
-}
-final previous = oldWidget.xrayRegistrar;
-final next = widget.xrayRegistrar;
-if (identical(previous, next) && identical(_attachedRegistrar, next)) {
-  return;
-}
-if (identical(previous, next)) {
-  // The registrar is unchanged but a previous detach failed and the
-  // replacement attach never ran: re-attach to recover instead of
-  // early-returning and leaving the attachment missing.
-  _attachXray(next);
-  return;
-}
-_detachXray(_attachedRegistrar);
-_attachedRegistrar = null;
-_attachXray(next);
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif (!_xrayActive()) {\n  _detachXray(_attachedRegistrar);\n  _attachedRegistrar = null;\n  return;\n}\nfinal previous = oldWidget.xrayRegistrar;\nfinal next = widget.xrayRegistrar;\nif (identical(previous, next) && identical(_attachedRegistrar, next)) {\n  return;\n}\nif (identical(previous, next)) {\n  // The registrar is unchanged but a previous detach failed and the\n  // replacement attach never ran: re-attach to recover instead of\n  // early-returning and leaving the attachment missing.\n  _attachXray(next);\n  return;\n}\n_detachXray(_attachedRegistrar);\n_attachedRegistrar = null;\n_attachXray(next);\n',
+            ),
           ),
           _method(
             '_run',
             returns: _type('Future', [refer('void')]),
             async: true,
-            body: Code('''
-final generation = ++_generation;
-final pending = _pendingDispose;
-_pendingDispose = null;
-if (pending != null) {
-  await pending;
-}
-if (!mounted || generation != _generation) {
-  return;
-}
-try {
-  final result = await widget.bootstrap();
-  if (!mounted || generation != _generation) {
-    final stale = result.valueOrNull;
-    if (stale != null) {
-      await _disposeBootstrap(stale);
-    }
-    return;
-  }
-  setState(() {
-    _result = result;
-    _bootstrap = result.valueOrNull;
-  });
-} on Object catch (error, stack) {
-  if (!mounted || generation != _generation) {
-    return;
-  }
-  setState(() {
-    _result = Result<ZuraffaBootstrap, AppFailure>.err(
-      AppFailure.from(error, stack),
-    );
-  });
-}
-'''),
+            body: Code(
+              '\nfinal generation = ++_generation;\nfinal pending = _pendingDispose;\n_pendingDispose = null;\nif (pending != null) {\n  await pending;\n}\nif (!mounted || generation != _generation) {\n  return;\n}\ntry {\n  final result = await widget.bootstrap();\n  if (!mounted || generation != _generation) {\n    final stale = result.valueOrNull;\n    if (stale != null) {\n      await _disposeBootstrap(stale);\n    }\n    return;\n  }\n  setState(() {\n    _result = result;\n    _bootstrap = result.valueOrNull;\n  });\n} on Object catch (error, stack) {\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  setState(() {\n    _result = Result<ZuraffaBootstrap, AppFailure>.err(\n      AppFailure.from(error, stack),\n    );\n  });\n}\n',
+            ),
           ),
           _method(
             '_disposeBootstrap',
@@ -314,19 +259,9 @@ return bootstrap.dispose().catchError((Object error, StackTrace stack) {
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-if (_xrayActive()) {
-  _detachXray(_attachedRegistrar);
-  _attachedRegistrar = null;
-}
-_generation++;
-final bootstrap = _bootstrap;
-_bootstrap = null;
-if (bootstrap != null) {
-  _pendingDispose = _disposeBootstrap(bootstrap);
-}
-super.dispose();
-'''),
+            body: Code(
+              '\nif (_xrayActive()) {\n  _detachXray(_attachedRegistrar);\n  _attachedRegistrar = null;\n}\n_generation++;\nfinal bootstrap = _bootstrap;\n_bootstrap = null;\nif (bootstrap != null) {\n  _pendingDispose = _disposeBootstrap(bootstrap);\n}\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_xrayActive',
@@ -405,55 +340,18 @@ try {
             '_retry',
             returns: _type('Future', [refer('void')]),
             async: true,
-            body: Code('''
-if (_retrying) {
-  return;
-}
-_retrying = true;
-try {
-  final bootstrap = _bootstrap;
-  _bootstrap = null;
-  _generation++;
-  if (bootstrap != null) {
-    _pendingDispose = _disposeBootstrap(bootstrap);
-  }
-  final pending = _pendingDispose;
-  _pendingDispose = null;
-  if (pending != null) {
-    await pending;
-  }
-  if (!mounted) {
-    return;
-  }
-  setState(() {
-    _result = null;
-  });
-  await _run();
-} finally {
-  _retrying = false;
-}
-'''),
+            body: Code(
+              '\nif (_retrying) {\n  return;\n}\n_retrying = true;\ntry {\n  final bootstrap = _bootstrap;\n  _bootstrap = null;\n  _generation++;\n  if (bootstrap != null) {\n    _pendingDispose = _disposeBootstrap(bootstrap);\n  }\n  final pending = _pendingDispose;\n  _pendingDispose = null;\n  if (pending != null) {\n    await pending;\n  }\n  if (!mounted) {\n    return;\n  }\n  setState(() {\n    _result = null;\n  });\n  await _run();\n} finally {\n  _retrying = false;\n}\n',
+            ),
           ),
           _method(
             'build',
             override: true,
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final result = _result;
-if (result == null) {
-  return widget.loading?.call(context) ?? const SizedBox.shrink();
-}
-return result.fold(
-  (bootstrap) => $scope(
-    container: bootstrap.container,
-    child: widget.router?.call(context, bootstrap) ??
-        widget.builder!(context, bootstrap),
-  ),
-  (failure) =>
-      widget.error?.call(context, failure, _retry) ?? const SizedBox.shrink(),
-);
-'''),
+            body: Code(
+              '\nfinal result = _result;\nif (result == null) {\n  return widget.loading?.call(context) ?? const SizedBox.shrink();\n}\nreturn result.fold(\n  (bootstrap) => $scope(\n    container: bootstrap.container,\n    child: widget.router?.call(context, bootstrap) ??\n        widget.builder!(context, bootstrap),\n  ),\n  (failure) =>\n      widget.error?.call(context, failure, _retry) ?? const SizedBox.shrink(),\n);\n',
+            ),
           ),
         ],
       ),

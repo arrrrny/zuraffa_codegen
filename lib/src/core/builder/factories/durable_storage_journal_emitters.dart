@@ -8,13 +8,23 @@ extension _DurableStorageJournalEmitters on DurableStorageFactory {
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaWalRecord'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: the journal row is the store; no `_journal` map. The
+          // high-water mark is a scalar, set here and restored from the table
+          // by the replay.
+          '''
+await _append('wal', 'upsert', record.recordId, record.toWire());
+if (record.sequence > _walMaxSequence) {
+  _walMaxSequence = record.sequence;
+}''',
+          '''
 await _append('wal', 'upsert', record.recordId, record.toWire());
 if (record.sequence > _walMaxSequence) {
   _walMaxSequence = record.sequence;
 }
-_journal[record.recordId] = record;
-'''),
+_journal[record.recordId] = record;''',
+        ),
     ),
     Method(
       (m) => m
@@ -103,26 +113,22 @@ try {
 }
 ''';
 
-  String _sqliteCompactThroughBody() => '''
-final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
-    .map((r) => r.recordId)
+  String _sqliteCompactThroughBody() => r'''
+// SQLite: the journal table is the store, so compaction deletes the rows at
+// or below the sequence. The sqlite semantic deliberately does not filter
+// pending (matching the previous behavior; the JSONL log filters it). There
+// is no `_journal` map to restore; the delete is atomic inside the savepoint,
+// so a rollback leaves the table intact.
+final doomed = _db
+    .select(
+      'SELECT id FROM durable_journal '
+      "WHERE CAST(json_extract(wire, '\$.sequence') AS INTEGER) <= ?",
+      <Object?>[sequenceNumber],
+    )
+    .map((r) => r['id']! as String)
     .toList();
-final removed = <String, ZfaWalRecord>{};
-for (final recordId in doomed) {
-  final record = _journal.remove(recordId);
-  if (record != null) {
-    removed[recordId] = record;
-  }
-}
-try {
-  _deleteRowsById('durable_journal', doomed);
-} on Object {
-  // The delete is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _journal.addAll(removed);
-  rethrow;
-}
+if (doomed.isEmpty) return;
+_deleteRowsById('durable_journal', doomed);
 ''';
 
   /// JSONL `markCommitted`: appends a dedicated `commit` envelope carrying
@@ -162,12 +168,20 @@ _journal[recordId] = committed;
   /// metadata here needs a `durable_journal` schema change and is a separate
   /// concern (zuraffa_codegen#2093 follows up on the JSONL log backend, whose
   /// commit envelope carries it).
-  String _sqliteMarkCommittedBody() => '''
-final existing = _journal[recordId];
-if (existing == null) return;
-final committed = existing.copyWith(status: ZfaWalStatus.committed);
+  String _sqliteMarkCommittedBody() => r'''
+// SQLite: the journal row is the store, so commit is an upsert of the
+// committed wire (no `_journal` map). The sqlite backend has no log envelope
+// to attach commit metadata to (zuraffa_codegen#2093 follows up on the JSONL
+// log backend, whose commit envelope carries it).
+final existing = _db.select(
+  'SELECT wire FROM durable_journal WHERE id = ?',
+  <Object?>[recordId],
+);
+if (existing.isEmpty) return;
+final committed = ZfaWalRecord.fromWire(
+  _decodeWire(existing.first['wire']! as String),
+).getOrThrow().copyWith(status: ZfaWalStatus.committed);
 await _append('wal', 'upsert', recordId, committed.toWire());
-_journal[recordId] = committed;
 ''';
 
   // ---------------------------------------------------------------------------
@@ -190,15 +204,34 @@ _journal[recordId] = committed;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: the outbox row is the store (`delivered` column); the key
+          // index `entryIdByKey` is updated, no `_outbox`/`_delivered` maps.
+          // Read the previous row BEFORE the upsert (the upsert overwrites it)
+          // so its key can be dropped.
+          '''
+final previousRow = _db.select(
+  'SELECT wire FROM durable_outbox WHERE id = ?',
+  <Object?>[entry.entryId],
+);
+if (previousRow.isNotEmpty) {
+  final previous = ZfaOutboxEntry.fromWire(
+    _decodeWire(previousRow.first['wire']! as String),
+  ).getOrThrow();
+  dropOutboxKey(previous);
+}
+await _append('out', 'upsert', entry.entryId, entry.toWire());
+indexOutboxEntry(entry);''',
+          '''
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
-  _dropOutboxKey(previous);
+  dropOutboxKey(previous);
 }
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
-_indexOutboxEntry(entry);
+indexOutboxEntry(entry);
 '''),
     ),
     Method(
@@ -211,12 +244,25 @@ _indexOutboxEntry(entry);
           _param('entityType', 'String'),
           _param('entityKeyWire', 'Map<String, Object?>'),
         ])
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: resolve the id from the key index, then read the row.
+          '''
 final entryId =
-    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
 if (entryId == null) return null;
-return _outbox[entryId];
-'''),
+final row = _db.select(
+  'SELECT wire FROM durable_outbox WHERE id = ?',
+  <Object?>[entryId],
+);
+if (row.isEmpty) return null;
+return ZfaOutboxEntry.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
+          '''
+final entryId =
+    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+if (entryId == null) return null;
+return _outbox[entryId];''',
+        ),
     ),
     Method(
       (m) => m
@@ -224,7 +270,23 @@ return _outbox[entryId];
         ..returns = refer('Future<List<ZfaOutboxEntry>>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: the `delivered = 0` index is the pending set; sort to
+          // match the JSONL order (createdAt, entryId).
+          '''
+final rows = _db.select(
+  'SELECT wire FROM durable_outbox WHERE delivered = 0',
+);
+final pending = rows
+    .map((r) => ZfaOutboxEntry.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(pending);''',
+          '''
 final pending = _outbox.values
     .where((e) => !_delivered.contains(e.entryId))
     .toList()
@@ -232,8 +294,8 @@ final pending = _outbox.values
     final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
     return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
   });
-return List<ZfaOutboxEntry>.unmodifiable(pending);
-'''),
+return List<ZfaOutboxEntry>.unmodifiable(pending);''',
+        ),
     ),
     Method(
       (m) => m
@@ -250,7 +312,29 @@ return List<ZfaOutboxEntry>.unmodifiable(pending);
               ..type = refer('int?'),
           ),
         )
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: the due set is `delivered = 0` and the (optional) next
+          // retry time inside the wire; the limit applies after the sort.
+          r'''
+final rows = _db.select(
+  'SELECT wire FROM durable_outbox '
+  'WHERE delivered = 0 '
+  "AND (json_extract(wire, '\$.nextRetryAtMillis') IS NULL "
+  "OR CAST(json_extract(wire, '\$.nextRetryAtMillis') AS INTEGER) <= ?)",
+  <Object?>[nowMillis],
+);
+final due = rows
+    .map((r) => ZfaOutboxEntry.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(
+  limit == null ? due : due.take(limit),
+);''',
+          '''
 final due = _outbox.values
     .where((e) => !_delivered.contains(e.entryId))
     .where((e) {
@@ -264,8 +348,8 @@ final due = _outbox.values
   });
 return List<ZfaOutboxEntry>.unmodifiable(
   limit == null ? due : due.take(limit),
-);
-'''),
+);''',
+        ),
     ),
     Method(
       (m) => m
@@ -273,12 +357,26 @@ return List<ZfaOutboxEntry>.unmodifiable(
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entryId', 'String'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: flip the `delivered` column and drop the key index entry.
+          '''
+final row = _db.select(
+  'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
+  <Object?>[entryId],
+);
+if (row.isEmpty) return;
+final entry = ZfaOutboxEntry.fromWire(
+  _decodeWire(row.first['wire']! as String),
+).getOrThrow();
+await _append('out', 'deliver', entryId, const <String, Object?>{});
+dropOutboxKey(entry);''',
+          '''
 final entry = _outbox[entryId];
 if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
-_dropOutboxKey(entry);
+dropOutboxKey(entry);
 '''),
     ),
     Method(
@@ -310,7 +408,28 @@ _dropOutboxKey(entry);
               ..type = refer('String'),
           ),
         ])
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: re-stamp each undelivered row in place (key unchanged, so
+          // the index stays valid); no `_outbox`/`_delivered` maps.
+          '''
+for (final entryId in entryIds) {
+  final row = _db.select(
+    'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
+    <Object?>[entryId],
+  );
+  if (row.isEmpty) continue;
+  final entry = ZfaOutboxEntry.fromWire(
+    _decodeWire(row.first['wire']! as String),
+  ).getOrThrow();
+  final stamped = entry.copyWith(
+    attemptCount: entry.attemptCount + attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  await _append('out', 'upsert', entryId, stamped.toWire());
+}''',
+          '''
 for (final entryId in entryIds) {
   final entry = _outbox[entryId];
   if (entry == null || _delivered.contains(entryId)) continue;
@@ -321,8 +440,8 @@ for (final entryId in entryIds) {
   );
   await _append('out', 'upsert', entryId, stamped.toWire());
   _outbox[entryId] = stamped;
-}
-'''),
+}''',
+        ),
     ),
     Method(
       (m) => m
@@ -355,22 +474,17 @@ try {
 }
 ''';
 
-  String _sqliteCompactDeliveredBody() => '''
-final removed = <String, ZfaOutboxEntry>{
-  for (final id in _delivered) id: ?_outbox[id],
-};
-final deliveredIds = _delivered.toList();
-_outbox.removeWhere((id, _) => _delivered.contains(id));
-_delivered.clear();
-try {
-  _deleteRowsById('durable_outbox', deliveredIds);
-} on Object {
-  // The delete is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _outbox.addAll(removed);
-  _delivered.addAll(removed.keys);
-  rethrow;
-}
+  String _sqliteCompactDeliveredBody() => r'''
+// SQLite: the outbox `delivered` column is the store, so compaction deletes
+// the delivered rows directly. There is no `_outbox`/`_delivered` map to
+// restore; the delete is atomic inside the savepoint, so a rollback leaves
+// the table intact.
+final deliveredIds = _db
+    .select('SELECT id FROM durable_outbox WHERE delivered = 1')
+    .map((r) => r['id']! as String)
+    .toList();
+if (deliveredIds.isEmpty) return;
+_deleteRowsById('durable_outbox', deliveredIds);
 ''';
 
   // ---------------------------------------------------------------------------

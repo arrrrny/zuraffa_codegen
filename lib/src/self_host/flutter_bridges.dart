@@ -33,6 +33,7 @@ import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 part 'flutter_bridge_resilience.dart';
+part 'flutter_bridge_resilience_helpers.dart';
 part 'flutter_bridge_runtime.dart';
 part 'flutter_bridge_controlled_widgets.dart';
 part 'flutter_bridge_widgets.dart';
@@ -47,6 +48,7 @@ part 'flutter_bridge_test_emitters_compute.dart';
 part 'flutter_bridge_test_suites.dart';
 part 'flutter_bridge_test_suites_group.dart';
 part 'flutter_bridge_test_suites_tail.dart';
+part 'flutter_bridge_test_suites_helpers.dart';
 part 'flutter_bridge_shortcuts.dart';
 
 /// The Flutter widgets runtime every bridge is built on.
@@ -389,17 +391,7 @@ Library _library(List<Directive> directives, List<Spec> body) => Library((b) {
 Method _rebuild(String whenBuilding) => _method(
   '_rebuild',
   returns: refer('void'),
-  body: Code('''
-if (SchedulerBinding.instance.schedulerPhase ==
-    SchedulerPhase.persistentCallbacks) {
-  // $whenBuilding
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) {
-      setState(() {});
-    }
-  });
-  return;
-}
-setState(() {});
-'''),
+  body: Code(
+    '\nif (SchedulerBinding.instance.schedulerPhase ==\n    SchedulerPhase.persistentCallbacks) {\n  // $whenBuilding\n  WidgetsBinding.instance.addPostFrameCallback((_) {\n    if (mounted) {\n      setState(() {});\n    }\n  });\n  return;\n}\nsetState(() {});\n',
+  ),
 );

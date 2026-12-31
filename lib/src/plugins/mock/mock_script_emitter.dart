@@ -326,31 +326,9 @@ return _steps[_consumed++];''');
               }),
           ),
         ]);
-        m.body = Code('''
-switch (policy) {
-  case MockScenarioPolicy.happyPath:
-    return nominal();
-  case MockScenarioPolicy.empty:
-    return onEmpty?.call() ?? nominal();
-  case MockScenarioPolicy.failure:
-    return onFailure(
-      AppFailure.network(
-        message: 'scenario failing',
-        code: 'port.unavailable',
-      ),
-    );
-  case MockScenarioPolicy.timeout:
-    return onFailure(
-      AppFailure.timeout(message: 'scenario timed out', code: 'port.timeout'),
-    );
-  case MockScenarioPolicy.cancelled:
-    return onFailure(
-      AppFailure.cancelled(
-        message: 'scenario cancelled',
-        code: 'port.cancelled',
-      ),
-    );
-}''');
+        m.body = Code(
+          '\nswitch (policy) {\n  case MockScenarioPolicy.happyPath:\n    return nominal();\n  case MockScenarioPolicy.empty:\n    return onEmpty?.call() ?? nominal();\n  case MockScenarioPolicy.failure:\n    return onFailure(\n      AppFailure.network(\n        message: \'scenario failing\',\n        code: \'port.unavailable\',\n      ),\n    );\n  case MockScenarioPolicy.timeout:\n    return onFailure(\n      AppFailure.timeout(message: \'scenario timed out\', code: \'port.timeout\'),\n    );\n  case MockScenarioPolicy.cancelled:\n    return onFailure(\n      AppFailure.cancelled(\n        message: \'scenario cancelled\',\n        code: \'port.cancelled\',\n      ),\n    );\n}',
+        );
       }),
     );
     // Synchronous twin of [run]: a port with sync scripted methods replays
@@ -396,31 +374,9 @@ switch (policy) {
               }),
           ),
         ]);
-        m.body = Code('''
-switch (policy) {
-  case MockScenarioPolicy.happyPath:
-    return nominal();
-  case MockScenarioPolicy.empty:
-    return onEmpty?.call() ?? nominal();
-  case MockScenarioPolicy.failure:
-    return onFailure(
-      AppFailure.network(
-        message: 'scenario failing',
-        code: 'port.unavailable',
-      ),
-    );
-  case MockScenarioPolicy.timeout:
-    return onFailure(
-      AppFailure.timeout(message: 'scenario timed out', code: 'port.timeout'),
-    );
-  case MockScenarioPolicy.cancelled:
-    return onFailure(
-      AppFailure.cancelled(
-        message: 'scenario cancelled',
-        code: 'port.cancelled',
-      ),
-    );
-}''');
+        m.body = Code(
+          '\nswitch (policy) {\n  case MockScenarioPolicy.happyPath:\n    return nominal();\n  case MockScenarioPolicy.empty:\n    return onEmpty?.call() ?? nominal();\n  case MockScenarioPolicy.failure:\n    return onFailure(\n      AppFailure.network(\n        message: \'scenario failing\',\n        code: \'port.unavailable\',\n      ),\n    );\n  case MockScenarioPolicy.timeout:\n    return onFailure(\n      AppFailure.timeout(message: \'scenario timed out\', code: \'port.timeout\'),\n    );\n  case MockScenarioPolicy.cancelled:\n    return onFailure(\n      AppFailure.cancelled(\n        message: \'scenario cancelled\',\n        code: \'port.cancelled\',\n      ),\n    );\n}',
+        );
       }),
     );
   });

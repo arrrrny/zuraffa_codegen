@@ -248,19 +248,9 @@ Library _computePoolLibrary() => _library(
           ],
           named: [_namedParam('context', _nullable(_zfa('ZfaContext')))],
           override: true,
-          body: Code(r'''
-final failure = context?.abortFailure;
-if (failure != null) {
-return Err<O, AppFailure>(failure);
-}
-final result = await _pool.withResource<O>(
-() => Isolate.run(() => work(input)),
-);
-final aborted = context?.abortFailure;
-if (aborted != null) {
-return Err<O, AppFailure>(aborted);
-}
-return result;'''),
+          body: Code(
+            '\nfinal failure = context?.abortFailure;\nif (failure != null) {\nreturn Err<O, AppFailure>(failure);\n}\nfinal result = await _pool.withResource<O>(\n() => Isolate.run(() => work(input)),\n);\nfinal aborted = context?.abortFailure;\nif (aborted != null) {\nreturn Err<O, AppFailure>(aborted);\n}\nreturn result;',
+          ),
         ),
       ],
     ),

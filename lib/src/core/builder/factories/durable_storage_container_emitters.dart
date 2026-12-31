@@ -2,20 +2,34 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageContainerEmitters on DurableStorageFactory {
-  Method _journalOrderedMethod() => Method(
+  Method _journalOrderedMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = '_journalOrdered'
       ..returns = refer('List<ZfaWalRecord>')
-      ..body = Code('''
+      ..body = Code(
+        backend == DurableStorageBackend.sqlite
+            ? r'''
+// SQLite: the journal table is the store; order by the decoded sequence (the
+// same order the JSONL map sort produces) and decode each row.
+final rows = _db.select(
+  'SELECT wire FROM durable_journal '
+  "ORDER BY CAST(json_extract(wire, '\$.sequence') AS INTEGER)",
+);
+return List<ZfaWalRecord>.unmodifiable(
+  rows
+      .map((r) => ZfaWalRecord.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
+      .toList(growable: false),
+);'''
+            : '''
 final records = _journal.values.toList()
   ..sort((a, b) => a.sequence.compareTo(b.sequence));
-return records;
-'''),
+return records;''',
+      ),
   );
 
   Method _checkpointKeyMethod() => Method(
     (m) => m
-      ..name = '_checkpointKey'
+      ..name = 'checkpointKey'
       ..returns = refer('String')
       ..static = true
       ..requiredParameters.addAll([
@@ -93,7 +107,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
       // never a reason to abort the claim.
     },
   );
-  final token = File('\$tokenPrefix\$socket.port');
+  final token = File('\$tokenPrefix\${socket.port}');
   try {
     await token.create(exclusive: true);
   } on FileSystemException {
@@ -258,7 +272,7 @@ try {
       ..body = Code(r'''
 final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
 try {
-  await File('$lockPath.owner.$socket.port').delete();
+  await File('$lockPath.owner.${socket.port}').delete();
 } on FileSystemException {
   // Already reclaimed: a dead port let the next owner in after a crash.
 }
