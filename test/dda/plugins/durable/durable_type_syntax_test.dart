@@ -4,6 +4,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_type_syntax.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
 /// The type-syntax helpers the durable plugin splits type arguments with, and
 /// the declared-task model its first/last phase types project.

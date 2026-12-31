@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -10,6 +9,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_facto
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 import 'locked_zorphy_annotation.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Compiles-clean gate for [DiBootstrapFactory] (AGENTS.md rule 4, #106/#233).
 ///
@@ -48,14 +48,8 @@ Map<String, String> bootstrapSplit(
 );
 
 void main() {
-  final coreRoot = _packageRoot('zuraffa_core');
-  if (coreRoot == null) {
-    markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the compiles-clean gate needs the resolved runtime dependency',
-    );
-    return;
-  }
+  final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+  if (coreRoot == null) return;
 
   /// The hand-written types the emitted code names: the durable use case's
   /// input and output on the generated wire surface, the supervised intent,
@@ -2069,6 +2063,48 @@ Future<void> main() async {
 }
 ''', marker: 'MODULES_OK');
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  // #2205: the dev.68+ bootstrap declares its own ZfaStartupReport and imports
+  // the dev.68+ umbrella; with the barrel copy hidden the emitted bootstrap is
+  // still a clean, self-contained library. Regression for the #2205 fix.
+  test('the dev.68+ bootstrap that declares ZfaStartupReport analyzes clean (#2205)', () async {
+    final kernelVersion = _packageVersion(coreRoot);
+    await analyzeEmitted(emittedPackageFiles(coreVersion: kernelVersion));
+  });
+
+  // #2205 negative control: a consumer that imports ONLY the generated bootstrap
+  // still sees its ZfaStartupReport — the fix did not break callers or the
+  // bootstrap's own surface.
+  test('a consumer importing only the generated bootstrap still uses ZfaStartupReport (#2205)', () async {
+    final kernelVersion = _packageVersion(coreRoot);
+    await analyzeEmitted(<String, String>{
+      ...emittedPackageFiles(coreVersion: kernelVersion),
+      'lib/consumer.dart': '''
+import 'bootstrap.g.dart';
+
+ZfaStartupReport? peek() => null;
+''',
+    });
+  });
+
+  // #2205 negative control: pre-dev.68 kernels have no umbrella import, so the
+  // #2205 hide must not leak into their emission — still clean, and no umbrella
+  // import hides ZfaStartupReport (that hide is dev.68+ only).
+  test('a pre-dev.68 bootstrap is unaffected by the #2205 hide (#2205)', () async {
+    const preKernel = '8.0.0-dev.67';
+    final files = emittedPackageFiles(coreVersion: preKernel);
+    await analyzeEmitted(files);
+    final root = files['lib/bootstrap.g.dart']!;
+    expect(
+      RegExp(
+        r"package:zuraffa_core/zuraffa_core\.dart'\s*hide[^;]*ZfaStartupReport",
+      ).hasMatch(root),
+      isFalse,
+      reason:
+          'the #2205 umbrella hide is dev.68+ only and must not appear on '
+          'a pre-dev.68 bootstrap',
+    );
+  });
 }
 
 /// The `version:` the package rooted at [root] declares.
@@ -2077,27 +2113,4 @@ String _packageVersion(Directory root) {
     File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
   ) as YamlMap;
   return doc['version'] as String;
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-/// The resolved package root for [name] from this package's package_config.
-Directory? _packageRoot(String name) {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == name) {
-      final uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
-      return dir.existsSync() ? dir : null;
-    }
-  }
-  return null;
 }
