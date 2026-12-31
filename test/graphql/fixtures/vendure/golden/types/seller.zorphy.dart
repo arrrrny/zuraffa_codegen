@@ -243,7 +243,7 @@ final class Seller
 abstract interface class SellerCopyWith {
   Seller call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? id,
     String? name,
     DateTime? updatedAt,

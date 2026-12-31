@@ -217,6 +217,7 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
       : _requiredPath(step, 'outputPath', suffix: '_test.dart');
   final largeTextScale = step.spec['largeTextScale'];
   final frameBudget = step.spec['frameBudget'];
+  final rawGoldenDirectory = step.spec['goldenDirectory'];
   return PresentationTestSpec(
     groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
     screenPath: screenPath,
@@ -230,7 +231,9 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
     visual: step.spec['visual'] == true,
     largeTextScale: _positiveNumber(step, 'largeTextScale', largeTextScale, 2),
     frameBudget: _positiveInt(step, 'frameBudget', frameBudget, 8),
-    goldenDirectory: _trimmed(step.spec['goldenDirectory']),
+    goldenDirectory: rawGoldenDirectory is String
+        ? _relativePath(step, 'goldenDirectory', rawGoldenDirectory)
+        : null,
     registryImportOverride: _trimmed(step.spec['registryImport']),
   );
 }
@@ -259,9 +262,20 @@ double _positiveNumber(
   return raw.toDouble();
 }
 
-/// [_positiveNumber] narrowed to an `int`.
-int _positiveInt(MakeStep step, String key, Object? raw, int fallback) =>
-    _positiveNumber(step, key, raw, fallback.toDouble()).toInt();
+/// [_positiveNumber] narrowed to a positive `int`.
+///
+/// A frame budget is a whole count: a positive fraction would truncate to 0
+/// (zuraffa_codegen#2172), so a non-integer or non-positive value is a usage
+/// error rather than a silently rounded-down budget.
+int _positiveInt(MakeStep step, String key, Object? raw, int fallback) {
+  if (raw == null) return fallback;
+  if (raw is! int || raw <= 0) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which must be a positive integer',
+    );
+  }
+  return raw;
+}
 
 /// A required package-relative path spec value ending with [suffix].
 String _requiredPath(MakeStep step, String key, {required String suffix}) {
@@ -414,9 +428,10 @@ Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
 /// A Dart identifier emitted into generated code.
 final RegExp _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
-/// A Dart type reference: an identifier optionally carrying generic arguments.
+/// A Dart type reference: an identifier optionally carrying generic arguments
+/// and a trailing nullability marker (zuraffa_codegen#2172).
 final RegExp _typeName = RegExp(
-  r'^[A-Za-z_][A-Za-z0-9_]*(<[A-Za-z0-9_,<>? ]+>)?$',
+  r'^[A-Za-z_][A-Za-z0-9_]*(<[A-Za-z0-9_,<>? ]+>)?\??$',
 );
 
 /// [value] as one safe path segment and Dart identifier, or exit `2`.

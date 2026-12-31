@@ -4,12 +4,9 @@
 /// `dispose`/`notify` and the `descriptor` getter.
 ///
 /// The serialized write arms live in
-/// `persistence_adapter_mutation_emitters.dart` (with its
-/// `persistence_adapter_write_chain_emitters.dart`,
-/// `persistence_adapter_batch_emitters.dart` and
-/// `persistence_adapter_reconcile_emitters.dart` parts), the query/stream
-/// members and the decode pair in
-/// `persistence_adapter_stream_emitters.dart`, and
+/// `persistence_adapter_mutation_emitters.dart` (with write, batch, and
+/// reconciliation parts), the query/stream members
+/// and the decode pair in `persistence_adapter_stream_emitters.dart`, and
 /// the atomic conditional write with the patch reconciliation in the
 /// `persistence_adapter_cas_emitters.dart` part of
 /// `persistence_adapter_emitters.dart`; this file holds the construction and
