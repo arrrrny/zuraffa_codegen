@@ -266,7 +266,7 @@ final class TaxCategory
 abstract interface class TaxCategoryCopyWith {
   TaxCategory call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? id,
     bool? isDefault,
     String? name,

@@ -219,7 +219,11 @@ final class SearchResultAsset
 }
 
 abstract interface class SearchResultAssetCopyWith {
-  SearchResultAsset call({Coordinate? focalPoint, String? id, String? preview});
+  SearchResultAsset call({
+    Object? focalPoint = _sentinel,
+    String? id,
+    String? preview,
+  });
 }
 
 final class _SearchResultAssetCopyWith implements SearchResultAssetCopyWith {
