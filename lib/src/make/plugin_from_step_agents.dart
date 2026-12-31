@@ -84,20 +84,87 @@ Map<String, MockSeed> _mockSeeds(
   return seeds;
 }
 
+/// [raw] as a nullable string, or exit `2`.
+///
+/// A JSON value that is neither a string nor null is a usage error: the raw
+/// `as` cast used to throw an uncaught `TypeError` (exit 1) instead (#2172).
+String? _optionalString(MakeStep step, String key, Object? raw) {
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has $key that is not a string '
+      '(${raw.runtimeType})',
+    );
+  }
+  return raw;
+}
+
+/// [raw] as a nullable boolean, or exit `2`.
+///
+/// A JSON value that is neither a boolean nor null is a usage error, not an
+/// uncaught `TypeError` (#2172).
+bool? _optionalBool(MakeStep step, String key, Object? raw) {
+  if (raw == null) return null;
+  if (raw is! bool) {
+    throw CliUsageException(
+      'step "${step.label}" has $key that is not a boolean '
+      '(${raw.runtimeType})',
+    );
+  }
+  return raw;
+}
+
+/// [raw] as a positive-integer use-case version, or exit `2`.
+///
+/// Absent means the legacy default `1`; `0`, a negative, or a non-integer is a
+/// usage error, so an invalid version never reaches the emitted use case
+/// (#2172).
+int _useCaseVersion(MakeStep step, Object? raw) {
+  if (raw == null) return 1;
+  if (raw is! int || raw < 1) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "version" that is not a positive integer '
+      '($raw)',
+    );
+  }
+  return raw;
+}
+
+/// [raw] as a list, or an empty list when null, or exit `2`.
+///
+/// A non-null non-list is a usage error rather than the uncaught `TypeError`
+/// the raw `as List` cast used to throw (#2172).
+List<Object?> _listOrEmpty(MakeStep step, String key, Object? raw) {
+  if (raw == null) return const <Object?>[];
+  if (raw is! List) {
+    throw CliUsageException('step "${step.label}" has $key that is not a list');
+  }
+  return raw;
+}
+
 /// The `@ZorphyIntent` command types a spec declares.
-List<IntentSpec> _intentsFrom(Object? raw) {
+///
+/// A field whose JSON type does not match its slot is a usage error, not an
+/// uncaught `TypeError` (#2172). A null name is still skipped, as before.
+List<IntentSpec> _intentsFrom(MakeStep step, Object? raw) {
   final intents = <IntentSpec>[];
   if (raw is! List) return intents;
   for (final item in raw) {
     if (item is! Map) continue;
-    final name = item['name'] as String?;
+    final name = _optionalString(step, 'intents[].name', item['name']);
     if (name == null) continue;
     intents.add(
       IntentSpec(
         name: name,
         fields: _fieldsFrom(item['fields']),
-        replaySafe: item['replaySafe'] as bool? ?? false,
-        intentName: item['intentName'] as String?,
+        replaySafe:
+            _optionalBool(step, 'intents[].replaySafe', item['replaySafe']) ??
+            false,
+        intentName: _optionalString(
+          step,
+          'intents[].intentName',
+          item['intentName'],
+        ),
       ),
     );
   }
@@ -118,14 +185,22 @@ AgentToolPackSpec _agentToolPack(MakeStep step) {
     agent: _trimmed(spec['agent']) ?? target,
     description: _trimmed(spec['description']) ?? '',
     tools: [
-      for (final raw in (spec['tools'] as List? ?? const []))
+      for (final raw in _listOrEmpty(step, 'tools', spec['tools']))
         if (raw is Map && raw['name'] is String)
           AgentToolSpec(
             name: raw['name'] as String,
-            description: (raw['description'] as String?) ?? '',
+            description:
+                _optionalString(
+                  step,
+                  'tools[].description',
+                  raw['description'],
+                ) ??
+                '',
             arguments: _fieldsFrom(raw['arguments']),
             outputType: _trimmed(raw['outputType']) ?? 'Object?',
-            replaySafe: raw['replaySafe'] as bool? ?? false,
+            replaySafe:
+                _optionalBool(step, 'tools[].replaySafe', raw['replaySafe']) ??
+                false,
           ),
     ],
   );
@@ -134,7 +209,7 @@ AgentToolPackSpec _agentToolPack(MakeStep step) {
 UseCaseSpec _useCaseSpec(MakeStep step) {
   final target = _requireTarget(step);
   final spec = _mergeDefaults(step);
-  final kindName = spec['kind'] as String? ?? 'use';
+  final kindName = _optionalString(step, 'kind', spec['kind']) ?? 'use';
   final kind = UseCaseKind.values.firstWhere(
     (k) => k.name == kindName,
     orElse: () => throw CliUsageException(
@@ -143,7 +218,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     ),
   );
   final dependencies = <String>[
-    for (final dep in (spec['dependencies'] as List? ?? const []))
+    for (final dep in _listOrEmpty(step, 'dependencies', spec['dependencies']))
       if (dep is String && dep.trim().isNotEmpty) dep.trim(),
   ];
 
@@ -160,11 +235,15 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   // `execute` body wires (zuraffa_codegen#574). More than one phase is a
   // durable task, and identity fields have no ephemeral meaning.
   final identityFields = <String>[
-    for (final field in (spec['identityFields'] as List? ?? const []))
+    for (final field in _listOrEmpty(
+      step,
+      'identityFields',
+      spec['identityFields'],
+    ))
       if (field is String && field.isNotEmpty) field,
   ];
   final phases = <DurablePhase>[
-    for (final raw in (spec['phases'] as List? ?? const []))
+    for (final raw in _listOrEmpty(step, 'phases', spec['phases']))
       if (raw is Map) _durablePhase(raw, step),
   ];
   final requestedDurable = spec['durable'];
@@ -231,7 +310,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     kind: kind,
     dependencies: resolvedDependencies,
     durable: durable,
-    version: spec['version'] as int? ?? 1,
+    version: _useCaseVersion(step, spec['version']),
     identityFields: identityFields,
     phases: phases,
     streaming: streaming,

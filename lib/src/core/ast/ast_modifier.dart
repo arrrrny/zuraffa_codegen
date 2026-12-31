@@ -168,7 +168,12 @@ abstract final class AstModifier {
       }
       if (c == '/' && i + 1 < len && source[i + 1] == '/') {
         final newline = source.indexOf('\n', i);
-        if (newline < 0) break;
+        if (newline < 0) {
+          // A trailing line comment with no final newline: the header runs
+          // to the end of the file, so the anchor is the end itself.
+          i = len;
+          break;
+        }
         i = newline + 1;
         continue;
       }

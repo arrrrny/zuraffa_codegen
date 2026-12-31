@@ -40,5 +40,41 @@ class User {
       );
       expect(strategy.apply(source), source);
     });
+
+    test('adds a setter when the class has a getter of the same name', () {
+      const getterSource = '''
+class User {
+  final String name;
+
+  int get age => 1;
+}
+''';
+      const strategy = MethodAppendStrategy(
+        className: 'User',
+        methodName: 'age',
+        methodSource: 'set age(int value) {}',
+      );
+      final out = strategy.apply(getterSource);
+      expect(out, contains('set age(int value) {}'));
+      expect(out, contains('int get age => 1;'));
+    });
+
+    test('adds a getter when the class has a setter of the same name', () {
+      const setterSource = '''
+class User {
+  final String name;
+
+  set age(int value) {}
+}
+''';
+      const strategy = MethodAppendStrategy(
+        className: 'User',
+        methodName: 'age',
+        methodSource: 'int get age => 1;',
+      );
+      final out = strategy.apply(setterSource);
+      expect(out, contains('int get age => 1;'));
+      expect(out, contains('set age(int value) {}'));
+    });
   });
 }
