@@ -156,7 +156,8 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       return;
     }
     try {
-      final redirected = await _redirect(configuration, context);
+      final callContext = context.withoutCancellation();
+      final redirected = await _redirect(configuration, callContext);
       if (_disposed || generation != _navigationGeneration) {
         return;
       }
@@ -177,31 +178,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       if (!_states.isClosed) {
         _states.addError(aborted.failure);
       }
-    }
-  }
-
-  Future<void> _replayDeepLinks() async {
-    if (_disposed) {
-      return;
-    }
-    if (_replaying) {
-      return;
-    }
-    _replaying = true;
-    try {
-      while (!_disposed) {
-        final ready = isReady;
-        if (ready != null && !ready()) {
-          return;
-        }
-        final next = _deepLinks.take();
-        if (next == null) {
-          return;
-        }
-        await setNewRoutePath(next);
-      }
-    } finally {
-      _replaying = false;
     }
   }
 

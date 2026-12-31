@@ -3,6 +3,8 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../core/builder/shared/spec_library.dart';
+
 /// The Flutter-only `MethodChannel<Pkg>Platform` stub.
 ///
 /// [pascal] is the platform's PascalCase name, [stem] its snake-case file
@@ -102,7 +104,7 @@ Library methodChannelPlatformLibrary({
               ..initializers.addAll([
                 Code(
                   '_channel = channel ?? '
-                  'const MethodChannel(${literalString(channel).code})',
+                  'const MethodChannel(${SpecLibrary.dartStringLiteral(channel).code})',
                 ),
                 const Code('_desktop = desktop'),
               ]),
