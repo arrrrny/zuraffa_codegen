@@ -366,6 +366,11 @@ class EmissionPatterns {
     }
     return out.join();
   }
+
+  // --- compareAndSet bodies (issue #2501, AC3): the read-check-write arms
+  // with the interpolated AppFailure.storage messages, rebuilt as AST. ---
+  static Code casInMemoryBody() => throw UnimplementedError();
+  static Code casPersistentBody() => throw UnimplementedError();
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
