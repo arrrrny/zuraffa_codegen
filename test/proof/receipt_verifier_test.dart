@@ -172,6 +172,11 @@ void main() {
           .writeAsStringSync(jsonEncode({'sha256': 'x'}));
       File('${root.path}/.zfa/receipts/nodigest.json')
           .writeAsStringSync(jsonEncode({'artifact': 'lib/x.zfa.dart'}));
+      File('${root.path}/.zfa/receipts/emptyartifact.json')
+          .writeAsStringSync(jsonEncode({'artifact': '', 'sha256': 'x'}));
+      File('${root.path}/.zfa/receipts/emptysha.json').writeAsStringSync(
+        jsonEncode({'artifact': 'lib/x.zfa.dart', 'sha256': ''}),
+      );
       File('${root.path}/.zfa/receipts/ghost.json').writeAsStringSync(
         jsonEncode({'artifact': 'lib/ghost.zfa.dart', 'sha256': 'abc'}),
       );
@@ -187,7 +192,9 @@ void main() {
         'lib__generated__product.zfa.json',
         'lib__generated__tamed.zfa.json',
         'noartifact.json',
+        'emptyartifact.json',
         'nodigest.json',
+        'emptysha.json',
         'ghost.json',
         'escape.json',
       ]) {
