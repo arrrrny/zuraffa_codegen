@@ -96,6 +96,11 @@ void main() {
       '  build_runner: ^2.16.1\n'
       '  zorphy: ^3.11.6\n'
       '  flutter_lints: ^6.0.0\n'
+      '  # Issue 2530: the facade deprecation barrel re-exports the dev-only\n'
+      '  # zuraffa_flutter_testing companion, so the fixture dev-depends the\n'
+      '  # facade on it by path (the facade dev path).\n'
+      '  zuraffa_flutter_testing:\n'
+      '    path: ../zuraffa_flutter_testing\n'
       'dependency_overrides:\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
@@ -112,6 +117,49 @@ void main() {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(op.content!);
     }
+
+    // Issue 2530: the facade deprecation barrel re-exports the dev-only
+    // companion, so the fixture materializes it beside the facade (the real
+    // self-host emit writes both under zuraffa_flutter/) and dev-depends the
+    // facade on it by path. Its pubspec is fixture-owned (zuraffa_core path
+    // override), like the standalone companion gate.
+    final companion = Directory('${workspace.path}/zuraffa_flutter_testing')
+      ..createSync();
+    File('${companion.path}/pubspec.yaml').writeAsStringSync(
+      'name: zuraffa_flutter_testing\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: ^3.13.0\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n'
+      '  zorphy_annotation: ^3.11.6\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      '  flutter_test:\n'
+      '    sdk: flutter\n'
+      '  vm_service: ^15.4.0\n'
+      'dev_dependencies:\n'
+      '  build_runner: ^2.16.1\n'
+      '  zorphy: ^3.11.6\n'
+      '  material_ui: ^1.14.0\n'
+      '  flutter_lints: ^6.0.0\n'
+      'dependency_overrides:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      if (op.path == 'pubspec.yaml') continue;
+      final file = File('${companion.path}/${op.path}');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(op.content!);
+    }
+    File('${companion.path}/analysis_options.yaml').writeAsStringSync(
+      File('test/self_host/fixtures/zuraffa_flutter_analysis_options.yaml')
+          .readAsStringSync(),
+    );
 
     // The consumer's OWN lint rule set, mirrored from arrrrny/zuraffa_flutter
     // (issue #871, zuraffa_flutter#80): the fixture includes flutter_lints 6
@@ -161,6 +209,70 @@ void main() {
       reason:
           'zorroof build failed to generate the *.zorphy.dart parts:\n'
           '${build.stdout}\n${build.stderr}',
+    );
+
+    // The companion carries the zfa_e2e_driver.zorphy.dart archetype part
+    // (#1998); build it in its own package so the facade barrel (which
+    // re-exports the companion) resolves against the generated part.
+    final companionGet = await Process.run(
+      Platform.resolvedExecutable,
+      const ['pub', 'get'],
+      workingDirectory: companion.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      companionGet.exitCode,
+      0,
+      reason: 'companion pub get failed:\n${companionGet.stdout}',
+    );
+    final companionBuild = await Process.run(
+      Platform.resolvedExecutable,
+      const ['run', 'zorphy:zorphy_cli', 'build'],
+      workingDirectory: companion.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      companionBuild.exitCode,
+      0,
+      reason:
+          'companion zorphy build failed to generate the parts:\n'
+          '${companionBuild.stdout}',
+    );
+
+    // Issue 2530: drop the facade lock + package_config before the refresh so
+    // the final resolution is fresh and re-includes the companion path
+    // dependency (a build must not leave a stale lock/config behind that
+    // would drop the companion the barrel re-exports — issue #2530).
+    if (File('${app.path}/pubspec.lock').existsSync()) {
+      File('${app.path}/pubspec.lock').deleteSync();
+    }
+    if (File('${app.path}/.dart_tool/package_config.json').existsSync()) {
+      File('${app.path}/.dart_tool/package_config.json').deleteSync();
+    }
+
+    // Issue 2530: refresh the facade resolution after the companion build so
+    // the package_config the analyzer reads is current and includes the
+    // companion path dependency the deprecation barrel re-exports — a build
+    // must not leave the facade resolving without it (issue #2530).
+    final appRefresh = await Process.run(
+      Platform.resolvedExecutable,
+      const ['pub', 'get'],
+      workingDirectory: app.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      appRefresh.exitCode,
+      0,
+      reason: 'facade pub get (refresh) failed:\n${appRefresh.stdout}',
     );
 
     final analyze = await Process.run(Platform.resolvedExecutable, const [

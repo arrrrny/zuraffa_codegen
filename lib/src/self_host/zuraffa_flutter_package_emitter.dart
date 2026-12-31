@@ -44,6 +44,13 @@ final class ZuraffaFlutterPackageEmitter {
     final files = <String, String>{
       'pubspec.yaml': _pubspec(manifest),
       'lib/zuraffa_flutter.dart': _barrel(manifest),
+      // Issue 2530: the deprecation barrel — the OLD public path
+      // `package:zuraffa_flutter/zuraffa_flutter_testing.dart` now re-exports
+      // the dev-only companion package (the in-facade `lib/src/testing/`
+      // surface stayed behind in the companion, #2079/#2521).
+      'lib/zuraffa_flutter_testing.dart': _companionBarrel(manifest),
+      // Issue 2530: the migration note for the deprecation window.
+      'CHANGELOG.md': _changelog(),
     };
     for (final bridge in manifest.bridges) {
       final path = 'lib/src/bridges/${bridge.moduleStem}.dart';
@@ -175,6 +182,12 @@ final class ZuraffaFlutterPackageEmitter {
       // `dart run zuraffa_ci:zci manifest-check` / `workspace all` from this
       // package's own resolution, so the engine must be declared here.
       '  zuraffa_ci: ^1.5.12',
+      // Issue 2530: the deprecation barrel re-exports the dev-only
+      // zuraffa_flutter_testing companion, so the facade dev-depends on it by
+      // path (the facade dev path). It stays out of `dependencies:` — the
+      // companion adds no production dependency (issue #2079).
+      '  zuraffa_flutter_testing:',
+      '    path: ../zuraffa_flutter_testing',
       '',
       // Workspace: the zuraffa_background* federated-plugin family and the
       // verification harness resolve as workspace members so the root `dart pub get`
@@ -228,6 +241,53 @@ final class ZuraffaFlutterPackageEmitter {
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
   }
+
+  /// Issue 2530: the deprecation barrel — a thin re-export of the dev-only
+  /// `zuraffa_flutter_testing` companion at the OLD public path, so #2001
+  /// consumers keep compiling during the migration window. It re-exports the
+  /// companion package (not the in-facade `lib/src/testing/` surface, which
+  /// stayed behind in the companion, #2079/#2521) and adds no production
+  /// dependency: the facade dev-depends on the companion by path (see
+  /// `_pubspec`) and consumers add it to their own `dev_dependencies`.
+  String _companionBarrel(Manifest manifest) {
+    final library = CodeBuilderFactory.buildLibrary(
+      directives: [
+        Directive.export(
+          'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+        ),
+      ],
+    );
+    return _withHeader(manifest, CodeBuilderFactory.emit(library));
+  }
+
+  /// Issue 2530: the facade `CHANGELOG.md` migration note — the old import
+  /// path now re-exports the companion, the exact consumer `dev_dependencies:`
+  /// edit, and the later-major removal policy.
+  String _changelog() => '''
+# Changelog
+
+## Unreleased — deprecation window for the `zuraffa_flutter_testing` import path
+
+The E2E testing drivers moved to the dev-only `zuraffa_flutter_testing`
+companion package (issues #2079 / #2521). During the deprecation window the
+legacy import path keeps working:
+
+- Old path: `package:zuraffa_flutter/zuraffa_flutter_testing.dart`
+- Companion path: `package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart`
+
+`lib/zuraffa_flutter_testing.dart` is a thin re-export of the companion, so
+existing #2001 consumers keep compiling.
+
+Consumers add the companion to their dev dependencies:
+
+```yaml
+dev_dependencies:
+  zuraffa_flutter_testing: <companion version>
+```
+
+The legacy barrel is removed in a later major, after the window has been
+announced and consumers have migrated (issue #2530).
+''';
 
   /// One Flutter bridge widget, e.g. `CleanView`.
   ///
