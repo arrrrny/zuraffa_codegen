@@ -298,6 +298,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
       if (persistent) reconcileMirrorToDurableMethod(coreTarget: coreTarget),
+      if (persistent) reconcileBucketToDurableMethod(coreTarget: coreTarget),
+      if (persistent) snapshotTouchedDurableMethod(),
+      if (persistent) restoreDurableSnapshotMethod(),
       if (persistent) ...[
         decodeAllMethod(coreTarget: coreTarget),
         persistMethod(mechanism),
