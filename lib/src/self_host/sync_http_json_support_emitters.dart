@@ -28,6 +28,8 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           'if (authorize != null) {\n'
           '  final token = await authorize();\n'
           '  if (token != null && token.isNotEmpty) {\n'
+          '    headers.removeWhere((key, _) => key.toLowerCase() == '
+          '\'authorization\');\n'
           '    headers[\'authorization\'] = \'Bearer \$token\';\n'
           '  }\n'
           '}\n'

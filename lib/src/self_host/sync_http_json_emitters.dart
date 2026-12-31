@@ -357,7 +357,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '}\n'
               'final Object? decoded;\n'
               'try {\n'
-              '  decoded = jsonDecode(response.body);\n'
+              '  decoded = jsonDecode(utf8.decode(response.bodyBytes));\n'
               '} on FormatException catch (error) {\n'
               '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.boundaryViolation(\n'

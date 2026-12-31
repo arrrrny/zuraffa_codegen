@@ -150,7 +150,7 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
     }
     final Object? decoded;
     try {
-      decoded = jsonDecode(response.body);
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException catch (error) {
       return Err<ZfaSyncPull<T, K>, AppFailure>(
         AppFailure.boundaryViolation(
@@ -311,6 +311,7 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
     if (authorize != null) {
       final token = await authorize();
       if (token != null && token.isNotEmpty) {
+        headers.removeWhere((key, _) => key.toLowerCase() == 'authorization');
         headers['authorization'] = 'Bearer $token';
       }
     }
