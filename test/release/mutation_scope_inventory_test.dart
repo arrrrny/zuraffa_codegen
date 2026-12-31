@@ -171,7 +171,17 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// exempt entry count, 69 -> 70, the same #1160 pattern (a new part from a
 /// module-size decomposition, with the constant following). Reviewed per
 /// AGENTS.md rule 13.
-const int mutationBacklogBudget = 70;
+///
+/// Then to 72 by the PR #2534 module-size decomposition: the three files over
+/// the 500-line ceiling were split into new parts of the same libraries, which
+/// is why no entry was added for the X-Ray-style VM client part — it joins its
+/// swept siblings in `mutation-scope-di-bootstrap.xml` like
+/// `zuraffa_flutter_testing_vm.dart`. The two new `plugin_from_step.dart`
+/// parts join the exempt widening backlog under #184 exactly like their six
+/// sibling parts (parts of the swept parent, unswept until killed), adding no
+/// unswept mutants — only the exempt entry count, 70 -> 72, the same #2010
+/// pattern with the constant following. Reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

@@ -74,8 +74,10 @@ import 'package_config_lookup.dart';
 part 'plugin_from_step_wiring.dart';
 part 'plugin_from_step_specs.dart';
 part 'plugin_from_step_ui_specs.dart';
+part 'plugin_from_step_ui_specs_paths.dart';
 part 'plugin_from_step_entities.dart';
 part 'plugin_from_step_agents.dart';
+part 'plugin_from_step_agents_durable.dart';
 part 'plugin_from_step_dependencies.dart';
 
 /// Constructs the plugin [step] names, or throws [CliUsageException].
