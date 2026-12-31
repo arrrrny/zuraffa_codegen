@@ -53,10 +53,15 @@ switch (kind) {
       // The task's checkpoint rows are keyed `$id|<phaseIndex>` and `_apply`
       // drops them too: leaving them in the table would replay them back into
       // _checkpoints on the next open and grow the table without bound.
-      // substr, not LIKE: task ids may contain `%` or `_`.
+      // substr, not LIKE: task ids may contain `%` or `_`. The `instr(...)`
+      // guard keeps a sibling id with a `|` in it ('a|b' when evicting 'a'):
+      // the key is `$id|<phaseIndex>` and `phaseIndex` is an integer with no
+      // `|`, so after the matched prefix any second `|` would mean a sibling
+      // task id and the row must be kept.
       _db.execute(
-        'DELETE FROM durable_checkpoints WHERE substr(id, 1, ?) = ?',
-        <Object?>[id.length + 1, '$id|'],
+        "DELETE FROM durable_checkpoints "
+        "WHERE substr(id, 1, ?) = ? AND instr(substr(id, ?), '|') = 0",
+        <Object?>[id.length + 1, '$id|', id.length + 2],
       );
       return;
     }
@@ -157,11 +162,11 @@ void applyLine(String line, int number, bool isLast) {
   }
   if (decoded is! Map<String, Object?>) {
     // A crash-truncated trailing line that parses as valid JSON (e.g. "123")
-    // is a torn tail, not corruption: discard it and continue. A non-Map
+    // is a torn tail, not corruption: discard it and return. A non-Map
     // before the last content line is still corruption and throws below.
-    if (index == lastContentIndex) {
+    if (isLast) {
       discardedTornTail = true;
-      continue;
+      return;
     }
     throw AppFailure.storage(
       message: 'Corrupt durable record at line \${number} of '

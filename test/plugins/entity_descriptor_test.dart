@@ -67,5 +67,22 @@ void main() {
       expect(snakeOf('ProductZebra'), 'product_zebra');
       expect(snakeOf('A'), 'a');
     });
+
+    test(
+      'resolves a pure acronym to one stem, not one underscore per letter',
+      () {
+        String snakeOf(String name) {
+          final src = '@ZorphyEntity(principalKey: #id)\nclass \$$name {}';
+          final info = EntityFieldResolver.resolve(src)!;
+          return EntityDescriptor.fromIntrospection(info)!.snakeName;
+        }
+
+        // A contiguous acronym run collapses to a single stem: `APIKey` is
+        // `api_key`, never `a_p_i_k_e_y`.
+        expect(snakeOf('APIKey'), 'api_key');
+        expect(snakeOf('HTTPRequest'), 'http_request');
+        expect(snakeOf('UserID'), 'user_id');
+      },
+    );
   });
 }

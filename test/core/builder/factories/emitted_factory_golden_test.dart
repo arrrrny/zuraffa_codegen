@@ -12,6 +12,7 @@ import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart'
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 
 import '../../../support/zuraffa_core_gate.dart';
+import '../../../support/sibling_package_guard.dart';
 
 /// Golden pins for the use-case and service emitters (review finding on #55).
 ///
@@ -175,15 +176,8 @@ final class CameraCameraProvider implements CameraService {
     });
 
     test('the emitted service provider analyzes clean against the real kernel', () async {
-      final coreRoot = zuraffaCorePackageRoot();
-      if (coreRoot == null) {
-        markTestSkipped(
-          'zuraffa_core package root not resolvable from '
-          'package_config.json: the compiles-clean golden needs the '
-          'resolved dependency',
-        );
-        return;
-      }
+      final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+      if (coreRoot == null) return;
 
       final provider = emit(
         ServiceFactory.provider('Camera', 'Camera', [
@@ -294,15 +288,8 @@ abstract interface class CameraService {
 
     test('the emitted repository data source analyzes clean against the real '
         'kernel', () async {
-      final coreRoot = zuraffaCorePackageRoot();
-      if (coreRoot == null) {
-        markTestSkipped(
-          'zuraffa_core package root not resolvable from '
-          'package_config.json: the compiles-clean golden needs the '
-          'resolved dependency',
-        );
-        return;
-      }
+      final coreRoot = requireSiblingPackageOrFailInCi('zuraffa_core');
+      if (coreRoot == null) return;
 
       final contract = emit(
         RepositoryFactory.repositoryInterface(

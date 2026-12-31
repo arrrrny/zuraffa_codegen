@@ -567,6 +567,37 @@ final class _ZfaContextScope extends InheritedWidget {
               'constant (issue #2059)',
         );
       });
+
+      test('a partial overlap emits the intersection itself (issue #2383)', () {
+        // The mutant builtin.op.eq_0 (issue #2383) flips `==` to `!=` in
+        // ZuraffaFlutterPackageEmitter._zorphyAnnotationConstraint's `selected`
+        // line. For a partial overlap (non-empty intersection that is neither
+        // the declared line nor the floor) the original emits the narrowed
+        // intersection; the mutant would emit the declared string instead. The
+        // below-floor test (#2059) cannot catch this: an empty intersection
+        // makes both sides emit the declared string, so it passes under the
+        // mutant too.
+        const partial = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [CapabilityDescriptor(name: 'session')],
+          bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+          zorphyAnnotationConstraint: '>=3.11.5 <3.11.9',
+        );
+        final doc = loadYaml(emitMap(partial)['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=3.11.8 <3.11.9',
+          reason:
+              'a partial overlap between the declared constraint '
+              '(>=3.11.5 <3.11.9) and the floor (^3.11.8) emits the narrowed '
+              'intersection (>=3.11.8 <3.11.9), not the declared line — the '
+              'builtin.op.eq_0 mutant (issue #2383) would emit the declared '
+              'string',
+        );
+      });
     });
 
     group('issue #2382 — builtin.op.eq_0 survivor on the floor branch', () {
