@@ -506,19 +506,21 @@ void main() {
       );
     });
 
-    test('a file that is not a YAML mapping still reports text-visible pins',
-        () {
+    test('an unpinned step action is reported', () {
       writeWiring();
-      // Unclosed flow mapping: invalid YAML, so only the text checks can see
-      // the pin. The caller check still fails closed on it.
       write(
         '.github/workflows/ci.yml',
         'name: CI\n'
             'permissions:\n'
             '  contents: read\n'
             'jobs:\n'
-            '  ci: [\n'
-            '    uses: actions/checkout@v4\n',
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  test:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    steps:\n'
+            '      - uses: actions/checkout@v4\n',
       );
 
       expect(
@@ -526,5 +528,76 @@ void main() {
         contains('unpinned action "actions/checkout@v4"'),
       );
     });
+
+    test(
+      'a local composite action or docker image is not a repository ref',
+      () {
+        writeWiring();
+        write(
+          '.github/workflows/ci.yml',
+          'name: CI\n'
+              'permissions:\n'
+              '  contents: read\n'
+              'jobs:\n'
+              '  ci:\n'
+              '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+              '${pinnedRef()}\n'
+              '  test:\n'
+              '    runs-on: ubuntu-latest\n'
+              '    steps:\n'
+              '      - uses: ./.github/actions/local\n'
+              '      - uses: docker://alpine:3.19\n',
+        );
+
+        expect(findings(), isEmpty);
+      },
+    );
+
+    test('a job-level write-all is not least privilege', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'permissions:\n'
+            '  contents: read\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n'
+            '  deploy:\n'
+            '    runs-on: ubuntu-latest\n'
+            '    permissions: write-all\n'
+            '    steps:\n'
+            '      - run: echo hi\n',
+      );
+
+      expect(
+        findings().join('\n'),
+        contains('`permissions: write-all` is not least privilege'),
+      );
+    });
+
+    test(
+      'a file that is not a YAML mapping still reports text-visible pins',
+      () {
+        writeWiring();
+        // Unclosed flow mapping: invalid YAML, so only the text checks can see
+        // the pin. The caller check still fails closed on it.
+        write(
+          '.github/workflows/ci.yml',
+          'name: CI\n'
+              'permissions:\n'
+              '  contents: read\n'
+              'jobs:\n'
+              '  ci: [\n'
+              '    uses: actions/checkout@v4\n',
+        );
+
+        expect(
+          findings().join('\n'),
+          contains('unpinned action "actions/checkout@v4"'),
+        );
+      },
+    );
   });
 }
