@@ -338,5 +338,146 @@ void main() {
         );
       },
     );
+
+    /// The emitted `mock_product_data_source.dart` bytes, or fail if the plan
+    /// did not carry exactly one data source.
+    Future<String> dataSourceContent() async {
+      final plan = await MockPlugin(entities: [_product()]).plan(generation);
+      return plan.operations
+          .firstWhere((o) => o.path.endsWith('mock_product_data_source.dart'))
+          .content!;
+    }
+
+    group('the emitted data source speaks the real ZfaStore API', () {
+      test('no nonexistent ZfaBackend type or backend/watch/get calls', () async {
+        final content = await dataSourceContent();
+
+        // Ground-truth defect: `ZfaBackend<T>` does not exist in zuraffa_core,
+        // and `ZfaStore.backend/watch/get` do not exist either.
+        expect(content, isNot(contains('ZfaBackend')));
+        expect(content, isNot(contains('_backend')));
+        expect(content, isNot(contains('.backend<')));
+        expect(content, isNot(contains('.watch<')));
+        expect(content, isNot(contains('.get<')));
+      });
+
+      test(
+        'delegates through InMemoryZfaStore and seeds via seedMocks',
+        () async {
+          final content = await dataSourceContent();
+
+          // The fix: the real in-memory adapter over the ZfaStore, seeded from
+          // the generated `<Entity>MockData.single` tear-off (not `.list`).
+          expect(content, contains('InMemoryZfaStore<Product>'));
+          expect(content, contains('Product.descriptor'));
+          expect(
+            content,
+            contains('_dataSource.seedMocks(ProductMockData.single)'),
+          );
+          expect(content, isNot(contains('.list(count:')));
+
+          // The real adapter surface: read/upsert/query/watch/watchDocument.
+          expect(content, contains('_dataSource.read(key)'));
+          expect(content, contains('_dataSource.upsert(value)'));
+          expect(content, contains('_dataSource.query(where: where)'));
+          expect(content, contains('_dataSource.watch(where: where)'));
+          expect(content, contains('watchDocument'));
+        },
+      );
+
+      test(
+        'imports the entity library and drops the unused facade alias',
+        () async {
+          final content = await dataSourceContent();
+
+          // Entity + <Entity>MockData live in the app's entity library (the
+          // zorphy shared part); the kernel API comes from zuraffa_core.
+          expect(
+            content,
+            contains("import '../../domain/entities/product/product.dart';"),
+          );
+          expect(
+            content,
+            contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          );
+          // Ground-truth defect: the unused `as zfa` facade import.
+          expect(content, isNot(contains('as zfa')));
+          expect(
+            content,
+            isNot(contains("import 'package:zuraffa/zuraffa.dart'")),
+          );
+        },
+      );
+    });
+
+    group('the emitted provider imports its service contract', () {
+      test('imports ../../domain/services/<snake>_service.dart', () async {
+        final plan = await MockPlugin(
+          entities: const [],
+          capabilities: ['Pricing'],
+        ).plan(generation);
+        final content = plan.operations.single.content!;
+
+        // Ground-truth defect: the provider `implements PricingService`
+        // without importing the app's service interface (masked before by an
+        // appended stub in the compiles-clean gate).
+        expect(
+          content,
+          contains("import '../../domain/services/pricing_service.dart';"),
+        );
+        // It still implements the service and keeps the helper surface.
+        expect(content, contains('implements PricingService'));
+        expect(content, contains('PricingService asService()'));
+        expect(content, contains('Future<void> simulateLatency()'));
+        expect(content, contains('AppFailure failWith(Object error)'));
+      });
+    });
+
+    group('negative control — the fix leaves unaffected emission intact', () {
+      test(
+        'the data source name, path and no-Impl rule are unchanged',
+        () async {
+          final plan = await MockPlugin(entities: [_product()])
+              .plan(generation);
+          expect(plan.operations, hasLength(1));
+          expect(
+            plan.operations.single.path,
+            'lib/src/data/datasources/mock_product_data_source.dart',
+          );
+          final content = plan.operations.single.content!;
+          expect(content, contains('class MockProductDataSource'));
+          expect(content, isNot(contains('Impl')));
+        },
+      );
+
+      test(
+        'the provider helper surface is unchanged by the import fix',
+        () async {
+          final plan = await MockPlugin(
+            entities: const [],
+            capabilities: ['Pricing'],
+          ).plan(generation);
+          final content = plan.operations.single.content!;
+          // The helper methods the fix did not touch are all still emitted.
+          expect(content, contains('Future<void> simulateLatency()'));
+          expect(content, contains('AppFailure failWith(Object error)'));
+          expect(content, contains('PricingService asService()'));
+          expect(
+            content,
+            contains('Future<Result<T, AppFailure>> respond<T>('),
+          );
+          // …and the scenario handling is exhaustive, as before.
+          for (final scenario in [
+            'happyPath',
+            'empty',
+            'failure',
+            'timeout',
+            'cancelled',
+          ]) {
+            expect(content, contains('MockScenarioPolicy.$scenario'));
+          }
+        },
+      );
+    });
   });
 }
