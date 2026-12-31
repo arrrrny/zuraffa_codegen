@@ -163,6 +163,22 @@ class EmissionPatterns {
             ..types.addAll(typeArgs))
           .property(selector)
           .call(arguments);
+
+  // --- null-aware builders (code_builder 4.13 has no `?.`/`??` nodes) ---
+  // STUBS for the red commit; the green commit implements these and migrates
+  // the di_bootstrap null-aware hotspots to them.
+  static Code storeGetterBody() => const Code('');
+
+  static Block registerStoreAdapterBody() => Block.of([]);
+
+  static Block ancestorFallbackBody({
+    required String variable,
+    required Expression initializer,
+    required TypeReference guardType,
+    required String fallbackMethod,
+    required List<TypeReference> fallbackTypeArgs,
+    required List<Expression> fallbackArgs,
+  }) => Block.of([]);
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
