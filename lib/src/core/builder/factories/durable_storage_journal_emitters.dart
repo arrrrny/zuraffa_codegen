@@ -91,6 +91,12 @@ _journal[record.recordId] = record;''',
   ];
 
   String _jsonlCompactThroughBody() => '''
+// Compaction is inclusive through [sequenceNumber] for EVERY record at or
+// below it, pending included: the shared contract (zuraffa_core's journal
+// conformance suite, and the SQLite backend which deletes rows without a
+// status filter) drops all of them. A pending record below the compact point
+// is superseded by the same id's later commit or is dead, and keeping it would
+// diverge the JSONL log from the SQL store on the same contract.
 final doomed = _journal.values
     .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
