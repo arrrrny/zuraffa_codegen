@@ -65,6 +65,26 @@ void main() {
       );
     });
 
+    test('apiPath names the emitted E2E API parent (issue #2421)', () {
+      // The constant must be the literal the emitter ships under, and the
+      // emitter must emit the API parent under it — an orphaned constant
+      // (declared but never consumed) lets a path mutation pass silently.
+      const emitter = ZuraffaFlutterTestingEmitter();
+      expect(
+        ZuraffaFlutterTestingEmitter.apiPath,
+        'lib/src/testing/zfa_e2e_driver.dart',
+        reason: 'apiPath is the E2E API parent the emitter ships',
+      );
+      final emittedPaths = <String>{
+        for (final op in emitter.emit(manifest)) op.path,
+      };
+      expect(
+        emittedPaths,
+        contains(ZuraffaFlutterTestingEmitter.apiPath),
+        reason: 'the API parent must be emitted under apiPath',
+      );
+    });
+
     test('the entrypoint exports the API, the widget backend and the VM backend (issue 2001)', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
       expect(barrel, contains("export 'src/testing/zfa_e2e_driver.dart';"));
