@@ -29,6 +29,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
        },
        _navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>(),
        _deepLinks = ZfaDeepLinkBuffer(homePath: homePath) {
+    this._buildLiteralMaps();
     final initial = _resolve(initialLocation ?? homePath);
     _stack.add(_StackEntry(_nextStackId++, initial.state));
     _currentTab = initial.tabIndex ?? 0;
@@ -43,6 +44,10 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   final Map<ZfaDestination, ZfaRoutePattern> _destinationPatterns;
 
   final Map<ZfaTabDestination, ZfaRoutePattern> _tabPatterns;
+
+  late final Map<String, ZfaDestination> _literalFirstAny;
+
+  late final Map<String, ZfaDestination> _literalFirstShell;
 
   /// The location treated as home (the parked deep links'
   /// placeholder).
@@ -353,6 +358,10 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   }
 
   ZfaDestination? _shellOf(ZfaRouteState state) {
+    final fast = _literalFirstShell[state.location];
+    if (fast != null) {
+      return fast;
+    }
     for (final destination in _destinations) {
       if (!destination.isTabShell) {
         continue;
@@ -370,6 +379,10 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   }
 
   ZfaDestination? _destinationFor(ZfaRouteState state) {
+    final fast = _literalFirstAny[state.location];
+    if (fast != null) {
+      return fast;
+    }
     for (final destination in _destinations) {
       if (_destinationPatterns[destination]!.match(state.location) != null) {
         return destination;
@@ -405,14 +418,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         null,
       );
     }
-    return _ResolvedMatch(
-      state.copyWith(
-        path: _uriPath(Uri.parse(location)),
-        matchedLocation: _uriPath(Uri.parse(location)),
-      ),
-      null,
-      null,
-    );
+    return _ResolvedMatch(state, null, null);
   }
 
   _ResolvedMatch? _match(String location) {
