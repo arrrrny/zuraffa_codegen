@@ -11,8 +11,6 @@
 /// discover the graph by trial and error.
 library;
 
-import 'package:path/path.dart' as p;
-
 import '../cli/cli_runner.dart';
 import '../core/context/file_system.dart';
 import '../core/generation/generation_context.dart';
@@ -42,9 +40,11 @@ export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
 /// same run it is staged, not on disk, and the resolver would fall back to the
 /// annotated source library and emit a use case that cannot compile
 /// (zuraffa_codegen#2470). This overlay serves the planned content for those
-/// paths — reads, existence and listings — so the resolver and scanner see the
-/// same tree the commit will produce, while the commit still writes the real
-/// filesystem. Only the `dda.durable` step plans against it (see [runMake]).
+/// paths — reads and existence — so the resolver sees the sibling-generated
+/// entity library, while the commit still writes the real filesystem. Listings
+/// delegate to the real filesystem (a planned library is not a task declaration,
+/// so the scanner does not need it listed; the resolver reads it by path).
+/// Only the `dda.durable` step plans against it (see [runMake]).
 class PlannedOverlayFileSystem implements FileSystem {
   PlannedOverlayFileSystem(this._base, this._planned);
 
@@ -65,16 +65,6 @@ class PlannedOverlayFileSystem implements FileSystem {
     };
   }
 
-  /// The planned files under [dir], as absolute paths, recursively.
-  List<String> _plannedUnder(String dir) {
-    final prefix = p.normalize(_base.resolve(dir));
-    final withSep = prefix.endsWith('/') ? prefix : '$prefix/';
-    return _planned.keys
-        .where((path) => path == prefix || path.startsWith(withSep))
-        .toList()
-      ..sort();
-  }
-
   @override
   String readSync(String path) =>
       _planned[_base.resolve(path)] ?? _base.readSync(path);
@@ -89,9 +79,7 @@ class PlannedOverlayFileSystem implements FileSystem {
 
   @override
   Future<bool> exists(String path) async =>
-      _planned.containsKey(_base.resolve(path))
-          ? true
-          : _base.exists(path);
+      _planned.containsKey(_base.resolve(path)) ? true : _base.exists(path);
 
   @override
   String resolve(String path) => _base.resolve(path);
@@ -196,7 +184,7 @@ Future<MakeOutcome> runMake({
   /// step therefore plans against an overlay that serves the planned content of
   /// the steps already planned; the commit still writes the real filesystem and
   /// every other step keeps the real session filesystem (#500 unchanged).
-  GenerationContext _planContextFor(
+  GenerationContext planStepContext(
     MakeStep step,
     GenerationContext context,
     List<FileOperation> planned,
@@ -220,7 +208,7 @@ Future<MakeOutcome> runMake({
     context.store.set(plannedOutputPathsKey, <String>{
       for (final operation in operations) operation.path,
     });
-    final stepContext = _planContextFor(step, context, operations);
+    final stepContext = planStepContext(step, context, operations);
     final plugin = pluginResolver(
       step,
       root: root,

@@ -14,6 +14,7 @@ library;
 import 'dart:io';
 
 import '../core/context/file_system.dart';
+
 import 'package:analyzer/dart/ast/ast.dart'
     show ClassDeclaration, CompilationUnit, MethodDeclaration, PartDirective;
 import 'package:path/path.dart' as p;

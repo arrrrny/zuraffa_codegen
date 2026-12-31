@@ -432,7 +432,7 @@ class TypeImportResolver {
     // `build_runner` emits after this step. During `zfa make` the part is not
     // generated yet, but the library that owns the archetype is where the
     // concrete type lives, so it declares it (zuraffa_codegen#2470).
-    if (names.contains('\$${name}') && _hasPart(unit)) return true;
+    if (names.contains('\$$name') && _hasPart(unit)) return true;
     for (final directive in unit.directives) {
       final uri = switch (directive) {
         ExportDirective() => directive.uri.stringValue,
