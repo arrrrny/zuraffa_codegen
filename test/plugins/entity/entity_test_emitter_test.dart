@@ -279,5 +279,25 @@ void main() {
     test('emission is deterministic', () {
       expect(emit(), emit());
     });
+
+    test('escapes a dollar sign in a principal-key name (issue #2149)', () {
+      // Principal-key names reach literalString (lines 180/213) as string
+      // literals. Real names are identifiers, but the emitter must escape any
+      // dynamic name it interpolates into a literal, so a `$` is emitted
+      // escaped (defense-in-depth for a non-identifier spec name).
+      const key =
+          'id'
+          r'$x'; // id$x
+      final content = emit(
+        entities: [
+          EntityTestTarget(
+            name: 'User',
+            principalKey: [key],
+            fields: [PatternField(name: 'id', type: 'String')],
+          ),
+        ],
+      );
+      expect(content, contains(r"'id\$x'"));
+    });
   });
 }

@@ -33,6 +33,7 @@ Library _intentShortcuts() {
               _namedToThis('bindings'),
               _namedToThis('child'),
               _namedToThis('context', required: false),
+              _namedDefault('autofocus', Code('false')),
             ]);
           }),
         ],
@@ -43,6 +44,7 @@ Library _intentShortcuts() {
           ),
           _field('child', _flutter('Widget')),
           _field('context', _nullable(_zfa('ZfaContext'))),
+          _field('autofocus', _flutter('bool')),
         ],
         methods: [
           _method(
@@ -55,16 +57,38 @@ return CallbackShortcuts(
   bindings: {
     for (final binding in bindings.entries)
       binding.key: () {
-        unawaited(
-          ControlledWidget.dispatch<C>(
-            context,
-            binding.value(),
-            ctx: this.context,
-          ),
-        );
+        try {
+          unawaited(
+            ControlledWidget.dispatch<C>(
+              context,
+              binding.value(),
+              ctx: this.context,
+            )
+                .then<void>((_) {})
+                .catchError((Object error, StackTrace stack) {
+                  FlutterError.reportError(FlutterErrorDetails(
+                    exception: error,
+                    stack: stack,
+                    library: 'zuraffa_flutter',
+                    context: ErrorDescription(
+                      'while dispatching a ZfaIntentShortcuts intent',
+                    ),
+                  ));
+                }),
+          );
+        } on Object catch (error, stack) {
+          FlutterError.reportError(FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'zuraffa_flutter',
+            context: ErrorDescription(
+              'while dispatching a ZfaIntentShortcuts intent',
+            ),
+          ));
+        }
       },
   },
-  child: Focus(autofocus: true, child: child),
+  child: Focus(autofocus: autofocus, child: child),
 );
 '''),
           ),

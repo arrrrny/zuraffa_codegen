@@ -85,7 +85,7 @@ class PubspecAssetScanner {
         continue;
       }
       for (final file in await _filesUnder(fileSystem, normalized)) {
-        final assetPath = _joinUnder(normalized, file);
+        final assetPath = _joinUnder(normalized, file, fileSystem);
         assets.add(
           SkinAsset(
             name: _uniqueName(skinAssetConstantName(assetPath), usedNames),
@@ -186,13 +186,24 @@ class PubspecAssetScanner {
   /// [listed] (which a real filesystem resolves absolutely) re-rooted under the
   /// declared [directory], so an absolute claim-stamp path can never leak into
   /// the emitted constant.
-  String _joinUnder(String directory, String listed) {
-    final normalized = listed.replaceAll(r'\', '/');
-    final index = normalized.indexOf(directory);
-    if (index < 0) return p.posix.join(directory, p.posix.basename(normalized));
-    final tail = normalized
-        .substring(index + directory.length)
-        .replaceFirst(RegExp(r'^/+'), '');
+  ///
+  /// The tail is computed against `fileSystem.resolve(directory)`, not a
+  /// substring search: the declared directory name can appear earlier in an
+  /// absolute path (e.g. `/Users/dev/my_assets_app/assets/logo.png` under a
+  /// directory named `assets`), and the first occurrence corrupts the tail.
+  String _joinUnder(String directory, String listed, FileSystem fileSystem) {
+    final normalizedListed = listed.replaceAll(r'\', '/');
+    final resolvedDirectory = fileSystem
+        .resolve(directory)
+        .replaceAll(r'\', '/');
+    final resolvedListed = fileSystem.resolve(listed).replaceAll(r'\', '/');
+    final root = resolvedDirectory.replaceFirst(RegExp(r'^/+'), '');
+    final listedClean = resolvedListed.replaceFirst(RegExp(r'^/+'), '');
+    final tail = listedClean == root
+        ? ''
+        : listedClean.startsWith('$root/')
+        ? listedClean.substring(root.length + 1)
+        : p.posix.basename(normalizedListed);
     // One join over a separator-free tail: spelling the two cases out by hand
     // gave the rules a ternary whose branches the only reachable input cannot
     // tell apart.
