@@ -33,7 +33,8 @@ dependencies:
 dev_dependencies:
   delta: ^3.4.0
 ''');
-    // Mirror the script's python rewrite: bump alpha and delta, leave the rest.
+    // Mirror the script's scoped python rewrite: bump alpha and delta within
+    // dependencies/dev_dependencies only, never dependency_overrides.
     final result = Process.runSync('python3', [
       '-c',
       r'''
@@ -42,8 +43,11 @@ pubspec = sys.argv[1]
 bumps = dict(a.split(":", 1) for a in sys.argv[2:])
 lines = open(pubspec).read().splitlines(keepends=True)
 out = []
+in_scope = False
 for line in lines:
-    m = re.match(r"^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$", line.rstrip("\n"))
+    if re.match(r"^[A-Za-z0-9_-]+:[ \t]*$", line):
+        in_scope = line.split(":", 1)[0] in ("dependencies", "dev_dependencies")
+    m = re.match(r"^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$", line.rstrip("\n")) if in_scope else None
     if m and m.group(1) in bumps:
         nl = "\n" if line.endswith("\n") else ""
         out.append(f"  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}")

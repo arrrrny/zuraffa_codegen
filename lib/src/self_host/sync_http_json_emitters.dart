@@ -9,6 +9,23 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_support_emitters.dart';
+import 'package:zuraffa_codegen/src/self_host/sync_pull_envelope.dart';
+
+const String _httpPullKeySetup =
+    '  final key = entry[\'key\'];\n'
+    '  final K? decodedKey;\n'
+    '  try {\n'
+    '    decodedKey = _keyFromWire(key);\n'
+    '  } on Object {\n'
+    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+    '      _keyFailure(key),\n'
+    '    );\n'
+    '  }\n'
+    '  if (decodedKey == null) {\n'
+    '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+    '      _keyFailure(key),\n'
+    '    );\n'
+    '  }\n';
 
 extension SyncHttpJsonEmitters on SyncFactory {
   /// The HTTP-JSON transport module.
@@ -69,10 +86,6 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '/// an authentication rejection and a stale cursor become their',
               '/// own failure kinds, so `ZfaSyncWorker` backs off, asks for a',
               '/// login or drops the cursor instead of retrying blindly.',
-              '///',
-              '/// Pass [decodeKey] to decode a non-primitive key (a composite,',
-              '/// an enum, a `DateTime` or a `Uri`) on pull; without it the',
-              '/// key must already be a `K`.',
             ])
             ..requiredParameters.addAll([
               Parameter(
@@ -134,12 +147,6 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
               Parameter(
                 (p) => p
-                  ..name = 'decodeKey'
-                  ..named = true
-                  ..type = refer('K? Function(Object? json)?'),
-              ),
-              Parameter(
-                (p) => p
                   ..name = 'encodePatch'
                   ..named = true
                   ..required = true
@@ -163,7 +170,6 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_authorize = authorize'),
               Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
-              Code('_decodeKey = decodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
             ]),
@@ -223,12 +229,6 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..name = '_encodeKey'
             ..modifier = FieldModifier.final$
             ..type = refer('Object? Function(K key)'),
-        ),
-        Field(
-          (f) => f
-            ..name = '_decodeKey'
-            ..modifier = FieldModifier.final$
-            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f
@@ -359,79 +359,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '    ),\n'
               '  );\n'
               '}\n'
-              'final envelope = Map<String, Object?>.from(decoded);\n'
-              'final next = envelope[\'cursor\'];\n'
-              'if (next != null && next is! String) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull cursor is not a string\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.cursor\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'final elements = envelope[\'entries\'];\n'
-              'if (elements is! List) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered a non-list entries\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'final patches = <K, ZorphyPatch<T>>{};\n'
-              'for (final element in elements) {\n'
-              '  if (element is! Map) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull entry is not a JSON object\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.entry\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  final entry = Map<String, Object?>.from(element);\n'
-              '  final key = entry[\'key\'];\n'
-              '  final K? decodedKey;\n'
-              '  try {\n'
-              '    decodedKey = _keyFromWire(key);\n'
-              '  } on Object {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      _keyFailure(key),\n'
-              '    );\n'
-              '  }\n'
-              '  if (decodedKey == null) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      _keyFailure(key),\n'
-              '    );\n'
-              '  }\n'
-              '  final ZorphyPatch<T> patch;\n'
-              '  try {\n'
-              '    patch = _decodePatch(entry[\'patch\']);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull patch is corrupt: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.patch\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  if (patches.containsKey(decodedKey)) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull entry repeats a key\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.duplicate\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  patches[decodedKey] = patch;\n'
-              '}\n'
-              'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '  ZfaSyncPull<T, K>(patches: patches, cursor: next as String?),\n'
-              ');',
+              "${pullEnvelopeCode(payloadVar: 'decoded', messagePrefix: 'sync pull', codePrefix: 'sync.pull', entriesErrorCode: 'sync.pull.body', entriesVar: 'elements', keySetup: _httpPullKeySetup, keyVar: 'decodedKey')}",
             ),
         ),
         Method(

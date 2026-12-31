@@ -189,6 +189,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
 
   /// `register` binds any service under its static type (ZFA016's general DI
   /// seam): repositories, domain services, profile-scoped collaborators.
+  /// Throws [ZfaMisuseError] when the scope has been disposed.
   Method _registerServiceMethod() => Method(
     (m) => m
       ..name = 'register'
@@ -196,7 +197,15 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..returns = refer('void')
       ..docs.add('/// Binds [service] under its static type [T] in this scope.')
       ..requiredParameters.add(_param('service', 'T'))
-      ..body = const Code('_services[T] = service;'),
+      ..body = const Code(
+        'if (_disposed) {\n'
+        '  throw const ZfaMisuseError(\n'
+        "    'ZfaContainer has been disposed',\n"
+        '    fixHint: \'Register bindings before dispose, or create a new container\',\n'
+        '  );\n'
+        '}\n'
+        '_services[T] = service;',
+      ),
   );
 
   /// `resolve` reads this scope's binding, then walks to its ancestors.
@@ -260,6 +269,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// is BORROWED, never claimed: the owning scope releases it, so a child
   /// disposal cannot break the parent's resolved adapter (zuraffa#2540
   /// finding 2).
+  /// Throws [ZfaMisuseError] when disposed, before the `_disposing` drain guard.
   Method _registerStoreAdapterMethod() => Method(
     (m) => m
       ..name = 'registerStoreAdapter'
@@ -279,6 +289,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
       ..body = const Code(
+        'if (_disposed) {\n'
+        '  throw const ZfaMisuseError(\n'
+        "    'ZfaContainer has been disposed',\n"
+        '    fixHint: \'Register adapters before dispose, or create a new container\',\n'
+        '  );\n'
+        '}\n'
         'if (_disposing) {\n'
         '  throw ZfaMisuseError(\n'
         "    'ZfaContainer.registerStoreAdapter during dispose',\n"
@@ -330,6 +346,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   );
 
   /// `registerSyncOutbox` keeps ONE outbox per entity type on the container.
+  /// Throws [ZfaMisuseError] when the scope has been disposed.
   Method _registerSyncOutboxMethod() => Method(
     (m) => m
       ..name = 'registerSyncOutbox'
@@ -346,7 +363,15 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
         _param('outbox', 'ZfaSyncOutbox<T, K>'),
       ])
-      ..body = const Code('_syncOutboxes[descriptor.typeName] = outbox;'),
+      ..body = const Code(
+        'if (_disposed) {\n'
+        '  throw const ZfaMisuseError(\n'
+        "    'ZfaContainer has been disposed',\n"
+        '    fixHint: \'Register bindings before dispose, or create a new container\',\n'
+        '  );\n'
+        '}\n'
+        '_syncOutboxes[descriptor.typeName] = outbox;',
+      ),
   );
 
   /// The sync outbox registered for [descriptor]'s entity type, or `null`.

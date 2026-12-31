@@ -171,6 +171,18 @@ void main() {
       expect(payload['code'], 'invalid_arguments');
     });
 
+    test(
+      'a non-bool strict is an invalid_arguments failure, not an escape',
+      () async {
+        final response = await tools.proofCheck(1, {
+          'projectPath': root.path,
+          'strict': 'yes',
+        });
+        final payload = structured(response) as Map<String, Object?>;
+        expect(payload['code'], 'invalid_arguments');
+      },
+    );
+
     test('a failing project names every finding in the failure text', () async {
       final source = File(p.join(root.path, 'lib', 'src', 'annotated.dart'))
         ..createSync(recursive: true)

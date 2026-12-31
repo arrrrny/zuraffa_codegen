@@ -75,8 +75,7 @@ final class LinkFactory {
 
   /// The directives the emitted file imports, in deterministic order.
   List<Directive> _imports(ZfaLinkDescriptor transport) => [
-    if (transport != ZfaLinkDescriptor.inProcess)
-      Directive.import('dart:async'),
+    Directive.import('dart:async'),
     if (transport == ZfaLinkDescriptor.isolate)
       Directive.import('dart:isolate'),
     if (transport == ZfaLinkDescriptor.socket) Directive.import('dart:io'),
@@ -193,27 +192,23 @@ final class LinkFactory {
 
   /// The `patches` getter.
   ///
-  /// The in-process transport is a local loopback: the delegate's stream is
-  /// returned as is. A boundary transport (isolate, socket) forwards frames
-  /// that arrive from ANOTHER isolate or process, so the adapter binds that
-  /// stream to `_context`: a context already aborted (cancelled, past its
-  /// deadline, out of budget) answers an empty stream, and a context aborted
-  /// later cancels the delegate subscription and closes the stream instead of
-  /// forwarding one more frame (issue #2522). The abort itself stays with
-  /// [send], which raises the kernel's typed failure, and with the context a
-  /// caller already holds; pause and resume are forwarded so the delegate's
-  /// backpressure policy still sees a slow consumer.
+  /// All three transports bridge the delegate's single-subscription stream
+  /// through one controller that also observes `_context`, so the cancellation
+  /// seam is uniform across the transport axis. A context already aborted
+  /// (cancelled, past its deadline, out of budget) answers an empty stream,
+  /// and a context aborted later cancels the delegate subscription and closes
+  /// the stream instead of forwarding one more frame (issue #2133; the same
+  /// bridge as #2522 for the boundary transports). The abort itself stays
+  /// with [send], which raises the kernel's typed failure, and with the
+  /// context a caller already holds; pause and resume are forwarded so the
+  /// delegate's backpressure policy still sees a slow consumer.
   Method _patchesGetter(ZfaLinkDescriptor transport) => Method(
     (m) => m
       ..name = 'patches'
       ..type = MethodType.getter
       ..returns = refer('Stream<ZorphyPatch<T>>')
       ..annotations.add(refer('override'))
-      ..body = Code(
-        transport == ZfaLinkDescriptor.inProcess
-            ? 'return _delegate.patches;'
-            : _cancellablePatchesBody,
-      ),
+      ..body = Code(_cancellablePatchesBody),
   );
 
   /// The `patches` body a boundary transport emits: bridge the delegate's

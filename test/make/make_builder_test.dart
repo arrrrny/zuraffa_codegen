@@ -9,7 +9,6 @@ import 'package:zuraffa_codegen/src/make/make_builder.dart';
 
 import '../support/consumer_package.dart';
 
-import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
 import '../support/file_matchers.dart';

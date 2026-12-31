@@ -30,7 +30,8 @@ List<Method> navigationPortMethods() {
         '  return;\n'
         '}\n'
         'try {\n'
-        '  final redirected = await _redirect(configuration, context);\n'
+        '  final callContext = context.withoutCancellation();\n'
+        '  final redirected = await _redirect(configuration, callContext);\n'
         '  if (_disposed || generation != _navigationGeneration) {\n'
         '    return;\n'
         '  }\n'
@@ -49,35 +50,6 @@ List<Method> navigationPortMethods() {
         '  if (!_states.isClosed) {\n'
         '    _states.addError(aborted.failure);\n'
         '  }\n'
-        '}',
-      ),
-    ),
-    navMethod(
-      '_replayDeepLinks',
-      returns: navType('Future', [refer('void')]),
-      async: true,
-      body: const Code(
-        'if (_disposed) {\n'
-        '  return;\n'
-        '}\n'
-        'if (_replaying) {\n'
-        '  return;\n'
-        '}\n'
-        '_replaying = true;\n'
-        'try {\n'
-        '  while (!_disposed) {\n'
-        '    final ready = isReady;\n'
-        '    if (ready != null && !ready()) {\n'
-        '      return;\n'
-        '    }\n'
-        '    final next = _deepLinks.take();\n'
-        '    if (next == null) {\n'
-        '      return;\n'
-        '    }\n'
-        '    await setNewRoutePath(next);\n'
-        '  }\n'
-        '} finally {\n'
-        '  _replaying = false;\n'
         '}',
       ),
     ),
@@ -172,6 +144,17 @@ List<Method> navigationPortMethods() {
       ],
       override: true,
       body: const Code(
+        "if (windowId != 'main' || tabId != null || profileId != null) {\n"
+        '  return Future<Result<void, AppFailure>>.value(\n'
+        '    Result<void, AppFailure>.err(\n'
+        '      AppFailure.policyDenied(\n'
+        '        message:\n'
+        "            'single-window ZfaRouterDelegate cannot scope navigation to '\n"
+        "            'windowId=\$windowId, tabId=\$tabId, profileId=\$profileId',\n"
+        '      ),\n'
+        '    ),\n'
+        '  );\n'
+        '}\n'
         'return goNamed(\n'
         '  name,\n'
         '  pathParameters: pathParameters,\n'
@@ -242,6 +225,41 @@ List<Method> navigationPortMethods() {
     ...navigationPortSupportMethods(),
   ];
 }
+
+/// The extracted `_replayDeepLinks` method, emitted as a private member of
+/// the private `_ZfaRouterDelegateActions` extension (issue #2108): lifting it
+/// out of the class part frees the ~26 lines the 600-LOC facade ceiling needs
+/// for the `setNewRoutePath` context fix. Privacy is library-wide, so the
+/// class body's unqualified calls still resolve through the extension.
+Method replayDeepLinksMethod() => navMethod(
+  '_replayDeepLinks',
+  returns: navType('Future', [refer('void')]),
+  async: true,
+  body: const Code(
+    'if (_disposed) {\n'
+    '  return;\n'
+    '}\n'
+    'if (_replaying) {\n'
+    '  return;\n'
+    '}\n'
+    '_replaying = true;\n'
+    'try {\n'
+    '  while (!_disposed) {\n'
+    '    final ready = isReady;\n'
+    '    if (ready != null && !ready()) {\n'
+    '      return;\n'
+    '    }\n'
+    '    final next = _deepLinks.take();\n'
+    '    if (next == null) {\n'
+    '      return;\n'
+    '    }\n'
+    '    await setNewRoutePath(next);\n'
+    '  }\n'
+    '} finally {\n'
+    '  _replaying = false;\n'
+    '}',
+  ),
+);
 
 /// The extracted `_navigate` method, emitted as a private method
 /// (issue #1865).
