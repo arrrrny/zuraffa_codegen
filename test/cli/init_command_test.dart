@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
+import 'package:path/path.dart' as p;
 
 import '../support/fake_zfa_process_manager.dart';
 import '../support/file_matchers.dart';
@@ -173,6 +174,85 @@ void main() {
 
       expect(code, ExitProtocol.conflict);
       expect(File('${appDir.path}/keep.txt').readAsStringSync(), 'keep');
+    });
+
+    test(
+      '--with-flutter runs the pub get step through the flutter tool',
+      () async {
+        final manager = FakeZfaProcessManager.succeeding();
+        final initRunner = CliRunner(staleness: quietStaleness())
+          ..add(initCommand(processManager: manager));
+
+        final code = await initRunner.run(
+          ['init', 'flutter_tool', '--with-flutter', '-C', temp.path],
+          out: out,
+          err: err,
+        );
+
+        expect(code, ExitProtocol.success, reason: err.toString());
+        final pubGet = manager.commands.where(
+          (c) => c.length >= 3 && c[1] == 'pub' && c[2] == 'get',
+        );
+        expect(pubGet, hasLength(1));
+        expect(
+          p.basename(pubGet.single[0]),
+          'flutter',
+          reason:
+              'issue #2180: a Flutter scaffold resolves dependencies with '
+              'the flutter tool, not the Dart VM (`dart pub get` fails on the '
+              'flutter SDK dependency when FLUTTER_ROOT is unset)',
+        );
+      },
+    );
+
+    test('--with-flutter prints the failing pub get child output', () async {
+      final manager = FakeZfaProcessManager(
+        onRun: (executable, arguments, workingDirectory) async =>
+            arguments.join(' ') == 'pub get'
+            ? ZfaProcessResult(
+                exitCode: 1,
+                stdout: 'pub get stdout line',
+                stderr: 'pub get stderr line',
+              )
+            : const ZfaProcessResult(exitCode: 0, stdout: 'ok'),
+      );
+      final initRunner = CliRunner(staleness: quietStaleness())
+        ..add(initCommand(processManager: manager));
+
+      final code = await initRunner.run(
+        ['init', 'flutter_fail', '--with-flutter', '-C', temp.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.failure);
+      // The failing child's own output must reach the operator, not just the
+      // exit code — issue #2180 discards stdout/stderr on failure.
+      expect(err.toString(), contains('pub get stdout line'));
+      expect(err.toString(), contains('pub get stderr line'));
+    });
+
+    test('a pure-Dart init keeps the Dart tool for pub get', () async {
+      final manager = FakeZfaProcessManager.succeeding();
+      final initRunner = CliRunner(staleness: quietStaleness())
+        ..add(initCommand(processManager: manager));
+
+      final code = await initRunner.run(
+        ['init', 'dart_tool', '-C', temp.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      final pubGet = manager.commands.where(
+        (c) => c.length >= 3 && c[1] == 'pub' && c[2] == 'get',
+      );
+      expect(pubGet, hasLength(1));
+      expect(
+        p.basename(pubGet.single[0]),
+        'dart',
+        reason: 'without --with-flutter the Dart VM still drives pub get',
+      );
     });
   });
 }

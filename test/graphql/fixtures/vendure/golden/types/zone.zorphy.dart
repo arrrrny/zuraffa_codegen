@@ -292,7 +292,7 @@ final class Zone
 abstract interface class ZoneCopyWith {
   Zone call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? id,
     List<Region>? members,
     String? name,

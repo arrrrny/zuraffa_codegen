@@ -205,6 +205,70 @@ void main() {
       );
     });
 
+    group('ControllerPlugin — entityImport gating (issue #2162)', () {
+      test('does not import the entity library when no intent types it', () {
+        const voidOnlySeparate = VpcFeature(
+          entity: 'Product',
+          feature: 'product',
+          outputRoot: 'lib/src/presentation',
+          intentsPath: 'lib/src/domain/intents/product_intents.dart',
+          intents: [
+            VpcIntent(
+              name: 'ResetProduct',
+              usecase: 'ResetProductUseCase',
+              resultType: 'void',
+              slice: 'resetSlice',
+            ),
+          ],
+        );
+
+        final source = ControllerPlugin().emitController(voidOnlySeparate);
+
+        // The intents library is still imported — the command class is named.
+        expect(
+          source,
+          contains("import '../../domain/intents/product_intents.dart';"),
+        );
+        // But the entity library is not: no intent result types Product, so the
+        // entity import would be an unused_import (issue #2162).
+        expect(
+          source,
+          isNot(
+            contains("import '../../domain/entities/product/product.dart';"),
+          ),
+        );
+      });
+
+      test(
+        'imports the entity library when a slice type names it composite',
+        () {
+          const composite = VpcFeature(
+            entity: 'Product',
+            feature: 'product',
+            outputRoot: 'lib/src/presentation',
+            intentsPath: 'lib/src/domain/intents/product_intents.dart',
+            intents: [
+              VpcIntent(
+                name: 'ListProducts',
+                usecase: 'ListProductsUseCase',
+                resultType: 'List<Product>',
+                slice: 'listSlice',
+              ),
+            ],
+          );
+
+          final source = ControllerPlugin().emitController(composite);
+
+          expect(
+            source,
+            contains("import '../../domain/entities/product/product.dart';"),
+            reason:
+                'a composite type naming the entity still needs its library',
+          );
+        },
+      );
+    });
+
     test('derives the use-case import from the feature use-case root', () {
       const withRoot = VpcFeature(
         entity: 'AgentSessionDocument',

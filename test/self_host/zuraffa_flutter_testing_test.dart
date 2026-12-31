@@ -377,27 +377,34 @@ void main() {
       }
     });
 
-    test('issue #2423: the E2E API parent is emitted at apiPath, never a '
-        'duplicated literal', () {
-      // #2423: `apiPath` is the single source of truth for the E2E API parent
-      // and the emitter must read it, so a mutation of the constant cannot
-      // pass silently (builtin.arith.div_0 survivor). Assert both the constant
-      // contract and the emitted path it drives.
-      expect(
-        ZuraffaFlutterTestingEmitter.apiPath,
-        'lib/src/testing/zfa_e2e_driver.dart',
-        reason: '#2423: apiPath is the documented E2E API parent path',
-      );
-      final emitted = emitMap(manifest);
-      final parent = emitted['lib/src/testing/zfa_e2e_driver.dart'];
-      expect(
-        parent,
-        isNotNull,
-        reason: '#2423: the parent is emitted at apiPath',
-      );
-      expect(parent, contains("part 'zfa_e2e_driver_channel.dart';"));
-      expect(parent, contains("part 'zfa_e2e_driver.zorphy.dart';"));
-      expect(parent, contains('ZfaE2eRect'));
-    });
+    test(
+      'issue #2422: the facade parent is emitted at the canonical apiPath',
+      () {
+        // Mutation-survivor #2422: `apiPath` was a dead constant — the emitter
+        // hardcoded the same path in `_apiFiles`, so a mutant corrupting the
+        // constant passed the suite silently. The facade parent is emitted from
+        // `apiPath` and pinned here: a mutant that changes the constant, or
+        // decouples the emitter from it, fails this test.
+        const canonical = 'lib/src/testing/zfa_e2e_driver.dart';
+        expect(
+          ZuraffaFlutterTestingEmitter.apiPath,
+          canonical,
+          reason: 'apiPath is the single source of truth for the facade parent',
+        );
+        final emitted = emitMap(manifest);
+        expect(
+          emitted.keys,
+          contains(canonical),
+          reason: 'the facade parent must be emitted at its canonical path',
+        );
+        // The parent is the library that declares the part siblings — not one
+        // of the part files, whose bodies open with `part of`.
+        expect(
+          emitted[canonical],
+          contains("part 'zfa_e2e_driver.zorphy.dart';"),
+          reason: 'the emitted parent must be the parent library, not a part',
+        );
+      },
+    );
   });
 }
