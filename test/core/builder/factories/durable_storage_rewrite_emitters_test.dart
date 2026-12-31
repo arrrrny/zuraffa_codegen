@@ -101,24 +101,25 @@ void main() {
     );
   });
 
-  // Issue #2168: the SQLite rewrite must wrap ROLLBACK TO/RELEASE in its own
+  // Issue #2168: the SQLite savepoint must wrap ROLLBACK TO/RELEASE in its own
   // nested try/on Object so a savepoint SQLite already auto-rolled-back on
   // SQLITE_FULL/SQLITE_IOERR cannot throw `no such savepoint` and mask the
-  // original storage failure.
-  group('DurableStorageFactory sqlite rewrite savepoint guard (#2168)', () {
+  // original storage failure. The live SQLite savepoint is `durable_compact`
+  // (`_deleteRowsById`, #2283); SQLite no longer emits the six-table rewrite.
+  group('DurableStorageFactory sqlite savepoint guard (#2168)', () {
     test('ROLLBACK TO/RELEASE are guarded by a nested try/on Object', () {
       final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
-      final start = sqlite.indexOf('SAVEPOINT durable_rewrite');
+      final start = sqlite.indexOf('SAVEPOINT durable_compact');
       expect(
         start,
         greaterThan(0),
-        reason: 'emitted sqlite lacks the rewrite savepoint',
+        reason: 'emitted sqlite lacks the compaction savepoint',
       );
       final rethrowIdx = sqlite.indexOf('rethrow;', start);
       expect(
         rethrowIdx,
         greaterThan(start),
-        reason: 'emitted rewrite lacks its rethrow',
+        reason: 'emitted sqlite savepoint lacks its rethrow',
       );
       final region = sqlite.substring(start, rethrowIdx);
       // The outer `on Object` plus the inner guard that swallows an
@@ -128,14 +129,14 @@ void main() {
         2,
         reason: 'the rollback/release must be wrapped in a nested try/on Object guard',
       );
-      expect(region, contains("_db.execute('ROLLBACK TO durable_rewrite');"));
-      expect(region, contains("_db.execute('RELEASE durable_rewrite');"));
+      expect(region, contains("_db.execute('ROLLBACK TO durable_compact');"));
+      expect(region, contains("_db.execute('RELEASE durable_compact');"));
       // The nested guard must actually wrap the rollback: a `try {` opens
       // inside the outer on Object before the ROLLBACK TO executes.
       final outerOn = region.indexOf('} on Object {');
       final nestedTry = region.indexOf('try {', outerOn);
       final rollback = region.indexOf(
-        "_db.execute('ROLLBACK TO durable_rewrite');",
+        "_db.execute('ROLLBACK TO durable_compact');",
       );
       expect(
         nestedTry,
