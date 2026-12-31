@@ -216,9 +216,7 @@ abstract final class CodeBuilderFactory {
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
-    return _formatEmitted(
-      deduped.accept<StringSink>(reEmitter).toString(),
-    );
+    return _formatEmitted(deduped.accept<StringSink>(reEmitter).toString());
   }
 
   /// Formats emitted [source], rethrowing a [FormatterException]: a spec whose

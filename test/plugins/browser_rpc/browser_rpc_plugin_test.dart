@@ -374,50 +374,51 @@ void main() {
       expect(findings, isEmpty, reason: findings.join('\n'));
     });
 
-    test('rejects a method whose name is a Dart keyword (#2209 group 3a)',
-        () async {
-      // Regression: the method-name check only reserved invoke/transport/
-      // capabilities, so a keyword method name passed validation and emitted
-      // invalid Dart. _reserved now carries dartReservedWords.
-      for (final keyword in const ['class', 'if', 'for']) {
-        final result = await BrowserRpcPlugin(
-          spec: BrowserRpcSpec(
-            capability: 'BrowserRpc',
-            methods: [
-              BrowserRpcMethodSpec(name: keyword, description: 'Keyword.'),
-            ],
-          ),
-        ).validate(
-          PluginContext(generation: context(), capabilities: const {}),
-        );
-        expect(result.isValid, isFalse, reason: 'keyword method $keyword');
-      }
-    });
-
     test(
-      'rejects an argument named invoke, which shadows the invoke call '
-      '(#2209 group 3b)',
+      'rejects a method whose name is a Dart keyword (#2209 group 3a)',
       () async {
-        // Regression: an argument named invoke became a named parameter that
-        // shadowed the unqualified invoke() in the emitted typed body.
-        final result = await BrowserRpcPlugin(
-          spec: BrowserRpcSpec(
-            capability: 'BrowserRpc',
-            methods: [
-              BrowserRpcMethodSpec(
-                name: 'browser_focus',
-                description: 'Focus.',
-                arguments: [
-                  BrowserRpcArgumentSpec(name: 'invoke', type: 'String'),
-                ],
-              ),
-            ],
-          ),
-        ).validate(
-          PluginContext(generation: context(), capabilities: const {}),
-        );
-        expect(result.isValid, isFalse, reason: 'invoke argument');
+        // Regression: the method-name check only reserved invoke/transport/
+        // capabilities, so a keyword method name passed validation and emitted
+        // invalid Dart. _reserved now carries dartReservedWords.
+        for (final keyword in const ['class', 'if', 'for']) {
+          final result =
+              await BrowserRpcPlugin(
+                spec: BrowserRpcSpec(
+                  capability: 'BrowserRpc',
+                  methods: [
+                    BrowserRpcMethodSpec(
+                      name: keyword,
+                      description: 'Keyword.',
+                    ),
+                  ],
+                ),
+              ).validate(
+                PluginContext(generation: context(), capabilities: const {}),
+              );
+          expect(result.isValid, isFalse, reason: 'keyword method $keyword');
+        }
       },
     );
+
+    test('rejects an argument named invoke, which shadows the invoke call '
+        '(#2209 group 3b)', () async {
+      // Regression: an argument named invoke became a named parameter that
+      // shadowed the unqualified invoke() in the emitted typed body.
+      final result = await BrowserRpcPlugin(
+        spec: BrowserRpcSpec(
+          capability: 'BrowserRpc',
+          methods: [
+            BrowserRpcMethodSpec(
+              name: 'browser_focus',
+              description: 'Focus.',
+              arguments: [
+                BrowserRpcArgumentSpec(name: 'invoke', type: 'String'),
+              ],
+            ),
+          ],
+        ),
+      ).validate(PluginContext(generation: context(), capabilities: const {}));
+      expect(result.isValid, isFalse, reason: 'invoke argument');
+    });
   });
 }
