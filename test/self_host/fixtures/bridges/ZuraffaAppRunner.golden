@@ -116,6 +116,8 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
   void didUpdateWidget(ZuraffaAppRunner oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_xrayActive()) {
+      _detachXray(_attachedRegistrar);
+      _attachedRegistrar = null;
       return;
     }
     final previous = oldWidget.xrayRegistrar;
@@ -130,7 +132,8 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
       _attachXray(next);
       return;
     }
-    _detachXray(previous);
+    _detachXray(_attachedRegistrar);
+    _attachedRegistrar = null;
     _attachXray(next);
   }
 
@@ -147,7 +150,10 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
     try {
       final result = await widget.bootstrap();
       if (!mounted || generation != _generation) {
-        await result.valueOrNull?.dispose();
+        final stale = result.valueOrNull;
+        if (stale != null) {
+          await _disposeBootstrap(stale);
+        }
         return;
       }
       setState(() {

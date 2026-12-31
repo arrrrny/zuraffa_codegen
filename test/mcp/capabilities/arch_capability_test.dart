@@ -18,7 +18,7 @@ void main() {
 
     // The description and the fixHint are the whole surface a client reads
     // before it calls the tool, so the sweep grades them operator by operator
-    // (`mutation-scope-catalog.xml`): a `+` that quietly became a `-` or a `*`,
+    // (`mutation-scope.xml`): a `+` that quietly became a `-` or a `*`,
     // or an `and/or` that became `and*or`, is a wrong instruction with no
     // behaviour behind it to notice. Pinned verbatim, not by fragment.
     test('zfa_make advertises its stack in words, verbatim', () {

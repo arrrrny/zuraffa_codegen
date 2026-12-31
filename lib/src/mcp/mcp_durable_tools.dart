@@ -189,68 +189,81 @@ final class McpDurableTools {
     Object? rawArguments,
   ) async {
     final args = McpToolArguments.mapOf(rawArguments);
-    final strict = McpToolArguments.optionalBool(args, 'strict');
-    final Object? rawProject = args['projectPath'] ?? args['project'];
-    if (rawProject != null && rawProject is! String) {
+    try {
+      final strict = McpToolArguments.optionalBool(args, 'strict');
+      final Object? rawProject = args['projectPath'] ?? args['project'];
+      if (rawProject != null && rawProject is! String) {
+        return JsonRpcEnvelope.result(
+          id,
+          McpToolResult.failure(<String, Object?>{
+            'code': 'invalid_arguments',
+            'message': '"projectPath" must be a string',
+          }),
+        );
+      }
+      final projectInput = rawProject as String? ?? workingDirectory.path;
+      final projectRoot = p.normalize(
+        p.absolute(workingDirectory.path, projectInput),
+      );
+      // Confine the project to the server's working directory: a `projectPath`
+      // that escapes it is refused before the proof chain runs. A not-yet-
+      // existing in-base path passes this check and falls through to
+      // `project_not_found` below, so an ordinary missing directory is unchanged.
+      try {
+        resolveConfinedDirectory(projectRoot, baseDir: workingDirectory.path);
+      } on ZfaMisuseError catch (error) {
+        return JsonRpcEnvelope.result(
+          id,
+          McpToolResult.failure(<String, Object?>{
+            'code': 'path_outside_working_directory',
+            'message': error.message,
+            'fixHint': error.fixHint,
+          }),
+        );
+      }
+      if (!await Directory(projectRoot).exists()) {
+        return JsonRpcEnvelope.result(
+          id,
+          McpToolResult.failure(<String, Object?>{
+            'code': 'project_not_found',
+            'message': 'no directory at "$projectRoot"',
+            'fixHint':
+                '--> fix: pass an existing Dart/Flutter project root in '
+                '`projectPath`.',
+          }),
+        );
+      }
+      final report = await ProofChainRunner(
+        root: projectRoot,
+        strict: strict,
+      ).runReport(projectRoot: projectRoot, strict: strict);
+      final wire = report.toJson();
+      if (!report.passed) {
+        final lines = <String>[
+          for (final diagnostic in report.diagnostics) diagnostic.reportLine,
+        ];
+        return JsonRpcEnvelope.result(
+          id,
+          McpToolResult.failure(
+            wire,
+            text:
+                'FAIL (${report.diagnostics.length} finding(s)):\n'
+                '${lines.join('\n')}',
+          ),
+        );
+      }
+      return JsonRpcEnvelope.result(id, McpToolResult.structured(wire));
+    } on ArgumentError catch (error) {
+      // A bad-typed argument (e.g. a string `strict`) is the caller's to fix,
+      // not a defect: answer the isError tool result instead of letting the
+      // ArgumentError escape as -32603 Internal Error.
       return JsonRpcEnvelope.result(
         id,
         McpToolResult.failure(<String, Object?>{
           'code': 'invalid_arguments',
-          'message': '"projectPath" must be a string',
-        }),
-      );
-    }
-    final projectInput = rawProject as String? ?? workingDirectory.path;
-    final projectRoot = p.normalize(
-      p.absolute(workingDirectory.path, projectInput),
-    );
-    // Confine the project to the server's working directory: a `projectPath`
-    // that escapes it is refused before the proof chain runs. A not-yet-
-    // existing in-base path passes this check and falls through to
-    // `project_not_found` below, so an ordinary missing directory is unchanged.
-    try {
-      resolveConfinedDirectory(projectRoot, baseDir: workingDirectory.path);
-    } on ZfaMisuseError catch (error) {
-      return JsonRpcEnvelope.result(
-        id,
-        McpToolResult.failure(<String, Object?>{
-          'code': 'path_outside_working_directory',
           'message': error.message,
-          'fixHint': error.fixHint,
         }),
       );
     }
-    if (!await Directory(projectRoot).exists()) {
-      return JsonRpcEnvelope.result(
-        id,
-        McpToolResult.failure(<String, Object?>{
-          'code': 'project_not_found',
-          'message': 'no directory at "$projectRoot"',
-          'fixHint':
-              '--> fix: pass an existing Dart/Flutter project root in '
-              '`projectPath`.',
-        }),
-      );
-    }
-    final report = await ProofChainRunner(
-      root: projectRoot,
-      strict: strict,
-    ).runReport(projectRoot: projectRoot, strict: strict);
-    final wire = report.toJson();
-    if (!report.passed) {
-      final lines = <String>[
-        for (final diagnostic in report.diagnostics) diagnostic.reportLine,
-      ];
-      return JsonRpcEnvelope.result(
-        id,
-        McpToolResult.failure(
-          wire,
-          text:
-              'FAIL (${report.diagnostics.length} finding(s)):\n'
-              '${lines.join('\n')}',
-        ),
-      );
-    }
-    return JsonRpcEnvelope.result(id, McpToolResult.structured(wire));
   }
 }

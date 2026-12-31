@@ -95,6 +95,9 @@ final class _MemoryPipelineFs implements PipelineFileSystem {
   Future<void> write(String path, String content) async {
     files[path] = content;
   }
+
+  @override
+  Future<void> delete(String path) async => files.remove(path);
 }
 
 final class _FakeArchetypeValidator implements ArchetypeValidator {
@@ -549,7 +552,7 @@ Future<void> verifyReq03PipelineAndTransactions() async {
   final pipeOk = await pipeline.run(
     plan: const PlanBatch(
       pluginLabel: 'demo',
-      operations: [PlannedFile(path: 'lib/a.dart', content: 'class A {}')],
+      operations: [PlannedFile(path: 'lib/a.zfa.dart', content: 'class A {}')],
     ),
     fileSystem: pipeFs,
   );

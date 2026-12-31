@@ -241,6 +241,71 @@ void main() {
     });
   });
 
+  group('StatePlugin — fixed-getter vs slice collision (issue #2162)', () {
+    // The UI state declares fixed `editDraft` / `submitSlice` getters AND one
+    // getter per intent slice. A slice named after a fixed getter used to emit
+    // both, producing `duplicate_definition` in the emitted consumer. The guard
+    // resolves the collision in favour of the owning slice.
+
+    test(
+      'a slice named submitSlice emits one submitSlice getter, not a duplicate',
+      () {
+        const feature = VpcFeature(
+          entity: 'Product',
+          feature: 'product',
+          intents: [
+            VpcIntent(
+              name: 'SubmitProduct',
+              usecase: 'SubmitProductUseCase',
+              resultType: 'void',
+              slice: 'submitSlice',
+            ),
+          ],
+        );
+
+        final source = StatePlugin().emitUiState(feature);
+
+        expect(
+          'AsyncSlice<void> get submitSlice'.allMatches(source).length,
+          1,
+          reason:
+              'the slice owns submitSlice; the fixed default must not repeat',
+        );
+        expect(
+          parseString(content: source).errors,
+          isEmpty,
+          reason: 'no duplicate_definition may reach the emitted consumer',
+        );
+      },
+    );
+
+    test('a slice named editDraft emits one editDraft getter, not a duplicate', () {
+      const feature = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        intents: [
+          VpcIntent(
+            name: 'EditProduct',
+            usecase: 'EditProductUseCase',
+            resultType: 'Product',
+            slice: 'editDraft',
+          ),
+        ],
+      );
+
+      final source = StatePlugin().emitUiState(feature);
+
+      expect(
+        'get editDraft'.allMatches(source).length,
+        1,
+        reason:
+            'the slice owns editDraft; the fixed draft getter must not repeat',
+      );
+      expect(source, contains('AsyncSlice<Product> get editDraft'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+  });
+
   group('StatePlugin — emitted imports', () {
     test('imports the Layer-1 kernel, zorphy and the entity library', () {
       // Exact list, not contains: a duplicate URI is an analyze info the
@@ -340,6 +405,27 @@ void main() {
       ).emitDomainState(feature);
 
       expect(source, contains("import '../../domain/model/product.dart';"));
+    });
+
+    test('honors a feature-level entity path in libraryOf (issue #2162)', () {
+      const withFeaturePath = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        entityPath: 'lib/src/domain/model/product.dart',
+      );
+
+      final source = StatePlugin().emitDomainState(withFeaturePath);
+
+      expect(
+        source,
+        contains("import '../../domain/model/product.dart';"),
+        reason: 'libraryOf must prefer feature.entityPath over the default',
+      );
+      expect(
+        source,
+        isNot(contains("import '../../domain/entities/product/product.dart';")),
+        reason: 'the default entity path must not also be imported',
+      );
     });
 
     test('plans nothing without a target', () async {
