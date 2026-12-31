@@ -366,5 +366,36 @@ type Query {
       );
       expect(schema.getQueryType()!.name, 'Query');
     });
+
+    test('parses a federation schema header carrying directives', () {
+      // Apollo Federation v2 headers put directives before the root block:
+      // `schema @link(...) { query: Query }` used to fail with
+      // "Expected '{', got '@'" (issue #2191).
+      final schema = SdlParser.parse('''
+schema @link(url: "https://apollo.dev/graphql/link/v1.0") {
+  query: Query
+}
+type Query {
+  id: ID!
+}
+''');
+
+      expect(schema.queryTypeName, 'Query');
+      expect(schema.getQueryType()?.name, 'Query');
+    });
+
+    test('parses a schema header with several directives', () {
+      final schema = SdlParser.parse('''
+schema @link(url: "https://apollo.dev/graphql/link/v1.0")
+    @contact(name: "team") {
+  query: Query
+}
+type Query {
+  id: ID
+}
+''');
+
+      expect(schema.queryTypeName, 'Query');
+    });
   });
 }

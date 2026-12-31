@@ -110,5 +110,35 @@ void main() {
         }
       }
     });
+
+    test('on dev.68+ the emitted zuraffa_core bootstrap hides ZfaStartupReport '
+        'from the zuraffa_core barrel (#2205)', () {
+      // #2205: from dev.68 the kernel umbrella re-exports ZfaStartupReport as
+      // well as the bootstrap's own declaration. The umbrella import must hide
+      // it so the barrel copy is not left unhidden next to the bootstrap's own
+      // (which is what made the old hide list ambiguous on dev.68+ kernels).
+      final ops = const DiBootstrapFactory().emitCoreDi(
+        coreVersion: '8.0.0-dev.72',
+      );
+      final root = ops.firstWhere(
+        (o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart',
+      );
+      final hideBlock = RegExp(
+        r"import 'package:zuraffa_core/zuraffa_core\.dart'\s*hide([^;]*);",
+      ).firstMatch(root.content!);
+      expect(
+        hideBlock,
+        isNotNull,
+        reason: 'dev.68+ umbrella import expected in the real bootstrap root',
+      );
+      expect(
+        hideBlock!.group(1),
+        contains('ZfaStartupReport'),
+        reason:
+            'the zuraffa_core umbrella import must hide ZfaStartupReport '
+            '(#2205); omitting it leaves the barrel copy unhidden next to the '
+            "bootstrap's own declaration",
+      );
+    });
   });
 }

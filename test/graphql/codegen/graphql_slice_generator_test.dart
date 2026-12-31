@@ -100,4 +100,98 @@ type NoActiveOrderError { message: String! }
       isEmpty,
     );
   });
+
+  test('an unknown typeName in typeNames is a hard ArgumentError', () {
+    final schema = SdlParser.parse(
+      'type Query { product: Product }\ntype Product { id: ID! }\n',
+    );
+    expect(
+      () => GraphqlSliceGenerator(schema: schema)
+          .generate(const GraphqlSliceConfig(typeNames: {'Product', 'Ghost'})),
+      throwsArgumentError,
+    );
+  });
+
+  test('a deprecated field does not pull its type into the slice', () {
+    final schema = SdlParser.parse('''
+type Query { product: Product }
+type Product { id: ID!, old: LegacyType @deprecated }
+type LegacyType { id: ID! }
+''');
+    final files = GraphqlSliceGenerator(schema: schema)
+        .generate(const GraphqlSliceConfig(typeNames: {'Product'}));
+    final paths = files.map((file) => file.path).toSet();
+    // LegacyType is referenced only by the deprecated `old` field, which the
+    // emitted contract omits, so it must not be generated into the slice.
+    expect(paths, contains('types/product.dart'));
+    expect(paths, isNot(contains('types/legacy_type.dart')));
+  });
+
+  test('the query root is not emitted as a generated entity', () {
+    final schema = SdlParser.parse(
+      'type Query { product: Product }\ntype Product { id: ID! }\n',
+    );
+    final files = GraphqlSliceGenerator(schema: schema)
+        .generate(const GraphqlSliceConfig(typeNames: {'Query'}));
+    final paths = files.map((file) => file.path).toSet();
+    // The root is an operation root, not a generated entity type.
+    expect(paths, isNot(contains('types/query.dart')));
+  });
+  test('typeNames null with documents still emits every generated type, '
+      'not just the operation closure', () {
+    final schema = SdlParser.parse(r'''
+type Query { product: Product }
+type Product { id: ID! }
+type Orphaned { id: ID!, peer: Peer }
+type Peer { id: ID! }
+''');
+    final files = GraphqlSliceGenerator(schema: schema).generate(
+      GraphqlSliceConfig(
+        documents: [
+          GraphqlDocumentParser.parse('query GetProduct { product { id } }'),
+        ],
+      ),
+    );
+    final paths = {for (final file in files) file.path};
+
+    // GraphqlSliceConfig.typeNames documents "null generates every
+    // non-root type"; documents must not narrow that to the operation
+    // closure and drop unreferenced types.
+    expect(paths, contains('types/orphaned.dart'));
+    expect(paths, contains('types/peer.dart'));
+    expect(paths, contains('types/product.dart'));
+  });
+
+  test(
+    'customFields insertion order does not change the emitted slice bytes',
+    () {
+      final schema = SdlParser.parse(r'''
+type Query { a: A b: B }
+type A { id: ID! customFields: JSON }
+type B { id: ID! customFields: JSON }
+scalar JSON
+''');
+      List<GraphqlGeneratedFile> generateIn(
+        Map<String, Map<String, String>> customFields,
+      ) => GraphqlSliceGenerator(schema: schema).generate(
+        GraphqlSliceConfig(typeNames: {'A', 'B'}, customFields: customFields),
+      );
+
+      final alphabetical = generateIn({
+        'A': {'alpha': 'String', 'beta': 'String'},
+        'B': {'gamma': 'String'},
+      });
+      final reverse = generateIn({
+        'B': {'gamma': 'String'},
+        'A': {'beta': 'String', 'alpha': 'String'},
+      });
+
+      // Same paths, same order, same bytes, regardless of map insertion
+      // order — the file set must be deterministic (AGENTS.md rule 3).
+      expect(
+        reverse.map((f) => [f.path, f.content]),
+        alphabetical.map((f) => [f.path, f.content]),
+      );
+    },
+  );
 }

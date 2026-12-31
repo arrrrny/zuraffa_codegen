@@ -144,9 +144,14 @@ final class CliCommand {
           ..writeln(ExitProtocol.fixLine('run `zfa $name --help`'));
         return Future.value(ExitProtocol.usage);
       }
+      // #2181: locate the subcommand by walking the option grammar. argv.indexOf
+      // would match an earlier option VALUE equal to the subcommand name
+      // (`proof --target verify verify`) and re-pass the subcommand to the
+      // child as a positional.
+      final subcommand = results.rest.first;
       return nested.run([
         ..._inheritedTokens(results, parser, nested),
-        ...args.sublist(args.indexOf(results.rest.first) + 1),
+        ...args.sublist(_subcommandIndex(args, parser, subcommand) + 1),
       ], context);
     }
     if (!acceptsPositionals && results.rest.isNotEmpty) {
@@ -181,4 +186,54 @@ final class CliCommand {
           ...optionTokens(option, results[option.name]),
     ];
   }
+}
+
+/// The index in [argv] of the subcommand token: the first positional, found by
+/// walking the real option grammar rather than `argv.indexOf`, which matches
+/// an earlier option VALUE equal to the subcommand name and slices from there
+/// — `proof --target verify verify` re-passed the subcommand to the child as a
+/// positional (#2181). After `--` the rest is positional by grammar.
+int _subcommandIndex(List<String> argv, ArgParser parser, String subcommand) {
+  for (var index = 0; index < argv.length; index++) {
+    if (argv[index] != subcommand) continue;
+    // A token equal to the subcommand that sits immediately after a valued
+    // option is that option's value, not the subcommand.
+    final previous = index == 0 ? '' : argv[index - 1];
+    if (previous.isEmpty || !_optionConsumesNext(parser, previous)) {
+      return index;
+    }
+  }
+  return argv.length;
+}
+
+/// Whether [optionToken] is a non-flag option whose value is the next token.
+bool _optionConsumesNext(ArgParser parser, String optionToken) {
+  if (optionToken == '--') return false; // terminator: the rest is positional
+  if (optionToken.startsWith('-') && optionToken.indexOf('=') > 0) {
+    return false; // an inline `--name=value` carries its own value
+  }
+  final option = _optionNamed(parser, optionToken);
+  return option != null && !option.isFlag;
+}
+
+/// The [Option] a token declares, or null when it is not an option.
+Option? _optionNamed(ArgParser parser, String token) {
+  if (token.startsWith('--no-')) {
+    // A negated flag re-asserts the option with false and takes no value.
+    final negated = parser.options[token.substring(6)];
+    if (negated != null && negated.isFlag) return negated;
+    return null;
+  }
+  final body = token.startsWith('--')
+      ? token.substring(2)
+      : token.startsWith('-') && token.length > 1
+      ? token.substring(1)
+      : token;
+  final byName = parser.options[body];
+  if (byName != null) return byName;
+  // A short option, matched by abbreviation.
+  for (final option in parser.options.values) {
+    if (option.abbr == body) return option;
+  }
+  return null;
 }

@@ -323,14 +323,16 @@ extension XrayTestClientEmitter on XraySeamFactory {
       ..returns = refer('Future<Map<String, Object?>>')
       ..optionalParameters.addAll(params)
       ..docs.add('/// Calls `$probe` and decodes its answer.')
-      ..body = Code(
-        (prelude == null ? '' : '$prelude\n') +
-            'final answer = await transport.evaluate(\n'
-            "  '$probe',\n"
-            '  jsonEncode($request),\n'
-            ');\n'
-            'return _decodeAnswer(answer);',
-      );
+      ..body = Block.of([
+        if (prelude != null) Code(prelude),
+        Code(
+          'final answer = await transport.evaluate(\n'
+          "  '$probe',\n"
+          '  jsonEncode($request),\n'
+          ');',
+        ),
+        Code('return _decodeAnswer(answer);'),
+      ]);
   });
 
   Method _decodeAnswer() => Method((m) {

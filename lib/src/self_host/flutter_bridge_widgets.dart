@@ -83,12 +83,6 @@ Library _signalBuilder() {
             _nullable(_zfa('ZfaSignalLeakDetector')),
             finalField: false,
           ),
-          _field(
-            '_started',
-            refer('bool'),
-            assignment: Code('false'),
-            finalField: false,
-          ),
         ],
         methods: [
           _method(
@@ -120,7 +114,6 @@ if (effect != null) {
   _leaks?.unwatch(effect);
   effect.dispose();
 }
-_started = false;
 _effect = ZfaEffect(this, _onChanged);
 _leaks?.watch(_effect!);
 '''),
@@ -175,14 +168,10 @@ return leaks;
             '_onChanged',
             returns: refer('void'),
             body: Code('''
-widget._read();
 if (!mounted) {
   return;
 }
-if (_started) {
-  _rebuild();
-}
-_started = true;
+_rebuild();
 '''),
           ),
           _rebuild(

@@ -10,6 +10,7 @@ import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 import 'graphql_custom_fields_emitter.dart';
 import 'graphql_data_source_emitter.dart';
+import 'graphql_document_validator.dart';
 import 'graphql_entity_emitter.dart';
 import 'graphql_enum_emitter.dart';
 import 'graphql_operation_emitter.dart';
@@ -76,6 +77,10 @@ final class GraphqlSliceGenerator {
       typeMapper: typeMapper,
       coreVersion: config.coreVersion,
     );
+    // Fail closed before emitting: reject any document that spreads a type the
+    // schema does not declare or a spread impossible on its parent, so a dead
+    // operation never reaches the operation library (issue #2179).
+    GraphqlDocumentValidator(schema: schema).validateAll(config.documents);
     // operation + referenced type names, computed before types are emitted so
     // the closure contains everything the operation libraries import.
     final operations = <(GraphqlOperationNode, GraphqlDocument, Set<String>)>[];
@@ -129,7 +134,11 @@ final class GraphqlSliceGenerator {
       }
     }
 
-    for (final entry in config.customFields.entries) {
+    // Sort the custom-field declarations by key: the emitted file set must
+    // not depend on map insertion order (deterministic output).
+    final customFieldEntries = config.customFields.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    for (final entry in customFieldEntries) {
       final type = schema.getType(entry.key);
       if (type is! GraphQLObjectType) {
         throw ArgumentError(
@@ -147,7 +156,12 @@ final class GraphqlSliceGenerator {
               coreVersion: config.coreVersion,
             ).emit(
               type,
-              entry.value,
+              // The emitter declares one getter per field in map order, so
+              // the inner map is sorted too — file bytes must be stable.
+              Map<String, String>.fromEntries(
+                entry.value.entries.toList()
+                  ..sort((a, b) => a.key.compareTo(b.key)),
+              ),
               partName: _partName(path),
               imports: {entry.key: _relative(path, _typePath(entry.key))},
             ),
@@ -198,19 +212,29 @@ final class GraphqlSliceGenerator {
     return files;
   }
 
-  /// The seeds plus every type they reference, in schema order.
+  /// Every generated type when `typeNames` is null (the documented
+  /// "generate all"), else the seeds plus every type they reference, in
+  /// schema order.
   Set<String> _closure(
     GraphqlSliceConfig config,
     List<(GraphqlOperationNode, GraphqlDocument, Set<String>)> operations,
   ) {
     final included = <String>{};
-    if (config.typeNames == null &&
-        config.documents.isEmpty &&
-        config.customFields.isEmpty) {
+    if (config.typeNames == null) {
       for (final name in schema.types.keys) {
         if (_isGenerated(name)) included.add(name);
       }
       return included;
+    }
+    // A type name the schema does not declare is a hard error, not a silent
+    // no-op: dropping it hides a config typo in a generated slice.
+    for (final name in config.typeNames ?? const <String>[]) {
+      if (!schema.types.containsKey(name)) {
+        throw ArgumentError(
+          'GraphqlSliceConfig.typeNames contains "$name", which the schema '
+          'does not declare.',
+        );
+      }
     }
     final queue = <String>[
       ...?config.typeNames,
@@ -220,7 +244,12 @@ final class GraphqlSliceGenerator {
     while (queue.isNotEmpty) {
       final name = queue.removeLast();
       final type = schema.getType(name);
-      if (type == null || !included.add(name)) continue;
+      // Only generated types are emitted: the query/mutation/subscription
+      // roots and scalars are not generated types and must not enter the
+      // closure (a root emitted as an entity is wrong, a scalar never makes a
+      // file anyway).
+      if (type == null || !_isGenerated(name)) continue;
+      if (!included.add(name)) continue;
       queue.addAll(_referencedNames(type));
     }
     return {
@@ -233,6 +262,10 @@ final class GraphqlSliceGenerator {
   Iterable<String> _referencedNames(GraphQLType type) sync* {
     Iterable<String> ofFields(Iterable<GraphQLField> fields) sync* {
       for (final field in fields) {
+        // A deprecated field is omitted from the emitted contract, so the
+        // types only it references are not needed and must not be pulled into
+        // the slice. (Args/input fields carry no deprecation in this model.)
+        if (field.isDeprecated) continue;
         yield field.type.innerType.name;
         for (final arg in field.args) {
           yield arg.type.innerType.name;

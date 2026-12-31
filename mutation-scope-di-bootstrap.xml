@@ -25,100 +25,19 @@
 
 <mutations version="1.2">
   <files>
-    <file>lib/src/self_host/barrel_factory.dart</file>
-    <file>lib/src/self_host/capability_clock_identity_members.dart</file>
-    <file>lib/src/self_host/capability_emit_support.dart</file>
-    <file>lib/src/self_host/capability_factory.dart</file>
-    <file>lib/src/self_host/capability_key_value_store_members.dart</file>
-    <file>lib/src/self_host/capability_localization_members.dart</file>
-    <file>lib/src/self_host/capability_session_store_members.dart</file>
-    <file>lib/src/self_host/flutter_bridge_controlled_widgets.dart</file>
-    <file>lib/src/self_host/flutter_bridge_data.dart</file>
-    <file>lib/src/self_host/flutter_bridge_reactions.dart</file>
-    <file>lib/src/self_host/flutter_bridge_forms.dart</file>
-    <file>lib/src/self_host/flutter_bridge_shortcuts.dart</file>
-    <file>lib/src/self_host/flutter_bridge_platform.dart</file>
-    <file>lib/src/self_host/flutter_bridge_platform_windows.dart</file>
-    <file>lib/src/self_host/flutter_bridge_resilience.dart</file>
-    <file>lib/src/self_host/flutter_bridge_runtime.dart</file>
-    <file>lib/src/self_host/flutter_bridge_screens.dart</file>
-    <file>lib/src/self_host/flutter_bridge_test_emitters.dart</file>
-    <file>lib/src/self_host/flutter_bridge_test_suites.dart</file>
-    <file>lib/src/self_host/flutter_bridge_test_suites_tail.dart</file>
-    <file>lib/src/self_host/flutter_bridge_widgets.dart</file>
-    <file>lib/src/self_host/flutter_bridges.dart</file>
     <file>lib/src/self_host/flutter_navigation.dart</file>
-    <file>lib/src/self_host/flutter_navigation_engine.dart</file>
-    <file>lib/src/self_host/flutter_navigation_port.dart</file>
-    <file>lib/src/self_host/flutter_navigation_port_support.dart</file>
-    <file>lib/src/self_host/flutter_navigation_route_model.dart</file>
-    <file>lib/src/self_host/flutter_navigation_router.dart</file>
-    <file>lib/src/self_host/flutter_navigation_router_methods.dart</file>
-    <file>lib/src/self_host/flutter_navigation_router_support.dart</file>
-    <file>lib/src/self_host/flutter_navigation_shell.dart</file>
-    <file>lib/src/self_host/flutter_navigation_support.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_core.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_delegate.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_parser.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_pattern.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_redirects.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_routing.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_routing_support.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_stack.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_suite.dart</file>
-    <file>lib/src/self_host/flutter_navigation_test_tab_shell.dart</file>
-    <file>lib/src/self_host/link_factory.dart</file>
-    <file>lib/src/self_host/manifest_reader.dart</file>
+    <file>lib/src/self_host/persistence_adapter_batch_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
-    <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
-    <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>
-    <file>lib/src/self_host/persistence_factory.dart</file>
-    <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
-    <file>lib/src/self_host/persistence_file_wal_rows_methods.dart</file>
-    <file>lib/src/self_host/persistence_file_wal_rows_segments.dart</file>
-    <file>lib/src/self_host/persistence_rows_seam_emitters.dart</file>
-    <file>lib/src/self_host/persistence_wal_corruption_emitters.dart</file>
-    <file>lib/src/self_host/runtime_factory.dart</file>
-    <file>lib/src/self_host/runtime_spec_helpers.dart</file>
+    <file>lib/src/self_host/persistence_adapter_reconcile_emitters.dart</file>
     <file>lib/src/self_host/runtime_provider_emitters.dart</file>
-    <file>lib/src/self_host/self_host_axes.dart</file>
-    <file>lib/src/self_host/self_host_verifier.dart</file>
-    <file>lib/src/self_host/sync_coordinator_emitters.dart</file>
-    <file>lib/src/self_host/sync_emit_support.dart</file>
-    <file>lib/src/self_host/sync_graphql_emitters.dart</file>
-    <file>lib/src/self_host/sync_http_json_emitters.dart</file>
-    <file>lib/src/self_host/sync_http_json_support_emitters.dart</file>
-    <file>lib/src/self_host/sync_in_memory_emitters.dart</file>
-    <file>lib/src/self_host/sync_report_emitters.dart</file>
-    <file>lib/src/self_host/sync_factory.dart</file>
-    <file>lib/src/self_host/testing_factory.dart</file>
-    <file>lib/src/self_host/testing_factory_emit.dart</file>
-    <file>lib/src/self_host/testing_factory_faulted.dart</file>
-    <file>lib/src/self_host/testing_factory_faults.dart</file>
-    <file>lib/src/self_host/testing_factory_refresh_cycle.dart</file>
-    <file>lib/src/self_host/testing_factory_world.dart</file>
-    <file>lib/src/self_host/zfa_layer_spec.dart</file>
+    <file>lib/src/self_host/sync_pull_envelope.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_testing.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_api.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_api_channel.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_api_diagnostics.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_api_driver.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_api_ui.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_test.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_test_fixtures.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_facet.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_vm.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_widget.dart</file>
-    <file>lib/src/self_host/zuraffa_flutter_testing_xray.dart</file>
-    <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
-    <file>lib/src/self_host/zuraffa_package_pubspec.dart</file>
-    <file>lib/src/self_host/zuraffa_package_smoke_emitter.dart</file>
+  <!-- The 5 entries below are open mutation survivors held for their
+       issues (#2390, #2382-2384, #2361, #2421-2423, #2330-2331). They
+       stay in this nightly shard until each is killed, then promote.
+       The other 89 clean files moved to mutation-scope.xml under #2316. -->
   </files>
   <commands>
     <command group="test" timeout="900">dart test -j 2 test/self_host</command>

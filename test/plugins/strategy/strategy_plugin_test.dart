@@ -75,4 +75,62 @@ void main() {
       }
     });
   });
+
+  group('coreVersion threading (issue #2164)', () {
+    late GenerationContext generation;
+    setUp(
+      () => generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      ),
+    );
+
+    test(
+      'a pinned dev.68+ core routes the strategy to the umbrella barrel',
+      () async {
+        final fs = InMemoryFileSystem();
+        fs.seed(
+          'pubspec.lock',
+          'packages:\n'
+              '  zuraffa_core:\n'
+              '    dependency: "direct main"\n'
+              '    version: "8.0.0-dev.72"\n'
+              'version: 1\n',
+        );
+        final pinned = GenerationContext.create(fileSystem: fs);
+        final plan = await StrategyPlugin(entities: [_product()]).plan(pinned);
+        final content = plan.operations
+            .firstWhere((o) => o.path.endsWith('product_sync_strategy.dart'))
+            .content!;
+        expect(
+          content,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+        );
+        expect(
+          content,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'without a pinned core the historical direct annotation import stays',
+      () async {
+        final plan = await StrategyPlugin(entities: [_product()])
+            .plan(generation);
+        final content = plan.operations
+            .firstWhere((o) => o.path.endsWith('product_sync_strategy.dart'))
+            .content!;
+        expect(
+          content,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
+  });
 }

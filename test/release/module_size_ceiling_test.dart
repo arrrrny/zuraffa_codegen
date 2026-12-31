@@ -36,7 +36,12 @@ const int moduleSizeCeiling = 500;
 /// The ratchet: it only moves DOWN. A decomposition that lowers a file's size
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
-const int moduleSizeBacklogBudget = 0;
+///
+/// Raised to 2 by PR #2445 (fix/issue-2103): `lib/src/self_host/flutter_bridge_data.dart`
+/// is banked at its 502 lines (excess 2) for the build-phase-safe `_setSlice` /
+/// `onDone` logic the issue's in-scope floor requires; any further growth
+/// raises this constant, any decomposition lowers it.
+const int moduleSizeBacklogBudget = 2;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
