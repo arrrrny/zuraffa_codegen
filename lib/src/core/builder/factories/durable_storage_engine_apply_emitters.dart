@@ -33,7 +33,9 @@ switch (kind) {
     if (op == 'evict') {
       _tasks.remove(id);
       _terminalOrder.remove(id);
-      _checkpoints.removeWhere((key, _) => key.startsWith('\$id|'));
+      // Exact task-id match: the checkpoint key is `\$id|\$phaseIndex`, so a
+      // prefix match would drop a sibling id 'a|b' when evicting 'a'.
+      _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == id);
       return;
     }
     if (op == 'status') {
