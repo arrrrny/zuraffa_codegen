@@ -472,6 +472,8 @@ extension _TestingFactoryFaults on TestingFactory {
         '}\n'
         'if (fault.signal != null) {\n'
         '  await fault.signal!;\n'
+        "  _faultLog.add('\${op.name}:hang');\n"
+        '  return null;\n'
         '}\n'
         'if (fault.torn) {\n'
         "  _faultLog.add('\${op.name}:tornWrite');\n"

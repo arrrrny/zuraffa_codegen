@@ -23,6 +23,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
@@ -224,12 +225,32 @@ final class ZuraffaFlutterPackageEmitter {
     return selected.startsWith('^') ? selected : "'$selected'";
   }
 
+  /// The compiler-only `Zfa*Descriptor` symbols hidden from the
+  /// `zuraffa_core` umbrella export of the `lib/zuraffa_flutter.dart` barrel.
+  ///
+  /// Derived from `ZfaLayerSpec.hiddenExports` — the single owner of the
+  /// facade's public surface — so the flutter barrel cannot drift from the
+  /// core facade's hide list. The umbrella re-exports exactly `runtime.dart`
+  /// and `durable.dart` (ZFC-024) and every hidden name lives in one of them,
+  /// so hiding the spec's hidden names from the umbrella is equivalent to the
+  /// core facade's curated hide (issue #2189).
+  static List<String> _coreHiddenSymbols() {
+    final names = <String>{
+      for (final hidden in ZfaLayerSpec.fromTrusted().hiddenExports.values)
+        ...hidden,
+    };
+    return names.toList()..sort();
+  }
+
   /// The `zuraffa_flutter` barrel: the `zuraffa_core` surface plus each
   /// bridge.
   String _barrel(Manifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        Directive.export(SpecUrls.zuraffaCore),
+        // The core surface is exported with the compiler-only
+        // `Zfa*Descriptor` specs hidden, via `ZfaLayerSpec` — the bare
+        // umbrella export leaked them (issue #2189).
+        Directive.export(SpecUrls.zuraffaCore, hide: _coreHiddenSymbols()),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
         for (final navigation in flutterNavigationFiles())

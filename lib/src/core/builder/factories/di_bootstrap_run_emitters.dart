@@ -215,6 +215,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
+      '      taskRunnerForTeardown?.dispose();',
       '      await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
@@ -302,9 +303,14 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
       // The scheduled half of the retry loop: a waiting task whose next attempt
       // is due resumes now, under the same bounded pool as the sweep above.
+      '  final dueStartedAt = effectiveContext.clock.now;',
       '  final dueOutcomes = recovery is RecoverOnStartupPolicy',
       '      ? await taskRunner.resumeDue(effectiveContext, pool: pool)',
       '      : const <ZfaTaskResumeOutcome>[];',
+      '  final dueElapsedRaw = effectiveContext.clock.now',
+      '      .difference(dueStartedAt)',
+      '      .inMilliseconds;',
+      '  final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;',
       '  if (recoveryPool == null) {',
       '    await pool.close();',
       '  }',
@@ -349,7 +355,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      ZfaTaskRecoveryOutcome.fromTrusted(',
       '        taskId: outcome.taskId,',
       '        taskName: outcome.taskName,',
-      '        durationMillis: durationsMillis[outcome.taskId] ?? 0,',
+      '        durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,',
       '        failureWire: <String, Object?>{',
       "          'message': failure.message,",
       "          'code': failure.code,",
@@ -399,6 +405,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         '      backgroundScheduler: backgroundScheduler,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundShutdown: backgroundShutdown,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',

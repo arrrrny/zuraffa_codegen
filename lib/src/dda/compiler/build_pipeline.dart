@@ -164,19 +164,25 @@ class BuildPipeline {
     return PipelineResult(plan: plan, commit: commit);
   }
 
-  /// Groups the dispatched specs into one `code_builder` library per file.
+  /// Groups the dispatched specs into one `code_builder` library per file,
+  /// refusing two specs that claim the same top-level name in one file
+  /// (issue 2214: `duplicate_definition` with no diagnostic).
   ///
   /// Iterates the dispatched files, not the plugin list: a plugin that emits
   /// one file per annotated declaration produces file keys the plugin's own
   /// [DdaPlugin.outputFile] never names.
   Map<String, String> _assemble(DispatchResult dispatch) {
     final specsByFile = <String, List<Spec>>{};
+    final originsByFile = <String, List<String?>>{};
     final headersByFile = <String, Set<String>>{};
     final importsByFile = <String, Set<String>>{};
     for (final result in dispatch.results) {
       specsByFile
           .putIfAbsent(result.outputFile, () => <Spec>[])
           .add(result.spec);
+      originsByFile
+          .putIfAbsent(result.outputFile, () => <String?>[])
+          .add(result.origin);
       final header = result.header;
       if (header != null) {
         headersByFile
@@ -189,6 +195,11 @@ class BuildPipeline {
     }
     final outputs = <String, String>{};
     for (final entry in specsByFile.entries) {
+      _assertNoDuplicateTopLevelNames(
+        entry.key,
+        entry.value,
+        originsByFile[entry.key] ?? const <String?>[],
+      );
       // Sorted so the same inputs assemble byte-identical directives.
       final imports =
           (importsByFile[entry.key] ?? const <String>{})
@@ -205,4 +216,43 @@ class BuildPipeline {
     }
     return outputs;
   }
+
+  /// Throws [ZfaMisuseError] naming every source origin when [specs] in
+  /// [outputFile] hold two specs with the same top-level name (issue 2214):
+  /// the emitted file would not compile, and the duplicate must be a visible
+  /// diagnostic rather than silent output.
+  void _assertNoDuplicateTopLevelNames(
+    String outputFile,
+    List<Spec> specs,
+    List<String?> origins,
+  ) {
+    final originsByName = <String, List<String?>>{};
+    for (var i = 0; i < specs.length; i++) {
+      final name = _topLevelSpecName(specs[i]);
+      if (name == null) continue;
+      originsByName.putIfAbsent(name, () => <String?>[]).add(origins[i]);
+    }
+    for (final entry in originsByName.entries) {
+      if (entry.value.length < 2) continue;
+      throw ZfaMisuseError(
+        'duplicate top-level spec "${entry.key}" in output "$outputFile": '
+        'declared by '
+        '${entry.value.map((o) => o ?? '<unknown origin>').join(', ')}',
+        fixHint: 'give the colliding declarations distinct names or emit '
+            'them into separate output files (issue 2214)',
+      );
+    }
+  }
+
+  /// The top-level symbol name of [spec], or null when [spec] is not a named
+  /// top-level declaration.
+  String? _topLevelSpecName(Spec spec) => switch (spec) {
+        Class c => c.name,
+        Enum e => e.name,
+        Mixin m => m.name,
+        ExtensionType et => et.name,
+        TypeDef t => t.name,
+        Extension e => e.name,
+        _ => null,
+      };
 }

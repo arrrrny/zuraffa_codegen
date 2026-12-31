@@ -568,6 +568,12 @@ final class ZfaContainer {
 
   /// Binds [service] under its static type [T] in this scope.
   void register<T extends Object>(T service) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register bindings before dispose, or create a new container',
+      );
+    }
     _services[T] = service;
   }
 
@@ -612,6 +618,12 @@ final class ZfaContainer {
   void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreAdapter<T> adapter,
   ) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register adapters before dispose, or create a new container',
+      );
+    }
     if (_disposing) {
       throw ZfaMisuseError(
         'ZfaContainer.registerStoreAdapter during dispose',
@@ -657,6 +669,12 @@ final class ZfaContainer {
     ZorphyEntityDescriptor<T> descriptor,
     ZfaSyncOutbox<T, K> outbox,
   ) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register bindings before dispose, or create a new container',
+      );
+    }
     _syncOutboxes[descriptor.typeName] = outbox;
   }
 
@@ -1136,9 +1154,14 @@ final class ZuraffaBootstrap {
             }),
         ],
       );
+      final dueStartedAt = effectiveContext.clock.now;
       final dueOutcomes = recovery is RecoverOnStartupPolicy
           ? await taskRunner.resumeDue(effectiveContext, pool: pool)
           : const <ZfaTaskResumeOutcome>[];
+      final dueElapsedRaw = effectiveContext.clock.now
+          .difference(dueStartedAt)
+          .inMilliseconds;
+      final dueElapsedMillis = dueElapsedRaw < 0 ? 0 : dueElapsedRaw;
       if (recoveryPool == null) {
         await pool.close();
       }
@@ -1179,7 +1202,7 @@ final class ZuraffaBootstrap {
           ZfaTaskRecoveryOutcome.fromTrusted(
             taskId: outcome.taskId,
             taskName: outcome.taskName,
-            durationMillis: durationsMillis[outcome.taskId] ?? 0,
+            durationMillis: durationsMillis[outcome.taskId] ?? dueElapsedMillis,
             failureWire: <String, Object?>{
               'message': failure.message,
               'code': failure.code,
