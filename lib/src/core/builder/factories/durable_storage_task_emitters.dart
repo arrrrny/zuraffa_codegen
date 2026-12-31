@@ -55,7 +55,9 @@ final row = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[taskId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+    return null;
+  }
 return zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           'return _tasks[taskId];',
         ),
@@ -77,9 +79,13 @@ final row = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[taskId],
 );
-if (row.isEmpty) return false;
+if (row.isEmpty) {
+    return false;
+  }
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) {
+      return false;
+    }
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 return true;''',
@@ -115,9 +121,13 @@ final row = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[taskId],
 );
-if (row.isEmpty) return false;
+if (row.isEmpty) {
+    return false;
+  }
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) {
+      return false;
+    }
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('task', 'upsert', taskId, renewed.toWire());
 return true;''',
@@ -225,7 +235,9 @@ return List<ZfaTaskRecord>.unmodifiable(
           '''
 final due = _tasks.values
     .where((t) {
-      if (t.status != ZfaTaskStatus.waiting) return false;
+      if (t.status != ZfaTaskStatus.waiting) {
+        return false;
+      }
       final next = t.nextAttemptAtMillis;
       return next != null && next <= nowMillis;
     })
@@ -257,9 +269,13 @@ final row = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[taskId],
 );
-if (row.isEmpty) return false;
+if (row.isEmpty) {
+    return false;
+  }
 final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) {
+      return false;
+    }
 final parked = nextAttemptAtMillis != null;
 final recorded = existing.copyWith(
   attemptCount: attemptCount,
@@ -306,9 +322,13 @@ final task = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[checkpoint.taskId],
 );
-if (task.isEmpty) return false;
+if (task.isEmpty) {
+    return false;
+  }
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+if (isTerminal(existing.status) || existing.ownerId != ownerId) {
+      return false;
+    }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 return true;''',
@@ -341,7 +361,9 @@ final total = _db.select(
   "WHERE json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted')",
 ).first['c'] as int;
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-if (total <= keepCount) return;
+if (total <= keepCount) {
+    return;
+  }
 final evictCount = total - keepCount;
 final doomed = _db
     .select(
@@ -415,12 +437,16 @@ if (record is ZfaTaskRecord) {
     return true;
   }
   final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
-  if (existing.status == ZfaTaskStatus.completed) return false;
+  if (existing.status == ZfaTaskStatus.completed) {
+    return false;
+  }
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
-  if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+  if (!sameOwner && !leaseExpired && !parkedForRecovery) {
+    return false;
+  }
   // The wait is over the moment a runner owns the task again: keeping the
   // instant would leave an acquired task looking parked to listDueTasks.
   // `copyWith` sentinel-defaults this parameter, so omitting it KEEPS the
@@ -464,12 +490,16 @@ if (record is ZfaTaskRecord) {
     noteTerminal(record);
     return true;
   }
-  if (existing.status == ZfaTaskStatus.completed) return false;
+  if (existing.status == ZfaTaskStatus.completed) {
+    return false;
+  }
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
-  if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+  if (!sameOwner && !leaseExpired && !parkedForRecovery) {
+    return false;
+  }
   // The wait is over the moment a runner owns the task again: keeping the
   // instant would leave an acquired task looking parked to listDueTasks.
   // `copyWith` sentinel-defaults this parameter, so omitting it KEEPS the
@@ -524,7 +554,9 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+    return null;
+  }
 return ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           'return _idempotency[requestId];',
         ),
@@ -546,9 +578,13 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return false;
+if (row.isEmpty) {
+    return false;
+  }
 final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return false;
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) {
+      return false;
+    }
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('idem', 'upsert', requestId, renewed.toWire());
 return true;''',
@@ -598,7 +634,9 @@ final row = _db.select(
 );
 if (row.isEmpty) return;
 final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return;
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) {
+      return;
+    }
 await _append('idem', 'delete', requestId, const <String, Object?>{});''',
           '''
 final existing = _idempotency[requestId];
