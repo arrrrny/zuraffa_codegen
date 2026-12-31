@@ -46,19 +46,29 @@ void main() {
     );
   });
 
-  test('a self-host tree exempts the additive hygiene rules', () async {
-    final root = Directory.systemTemp.createTempSync('zfa_self_');
-    addTearDown(() => root.deleteSync(recursive: true));
-    File('${root.path}/pubspec.yaml')
-        .writeAsStringSync('name: zuraffa_codegen\n');
-    File('${root.path}/lib/src/a.dart')
-      ..createSync(recursive: true)
-      ..writeAsStringSync('dynamic value;\n');
+  test(
+    'a self-host tree grades ZFA011 but still exempts ZFA012 (#2200)',
+    () async {
+      final root = Directory.systemTemp.createTempSync('zfa_self_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File('${root.path}/pubspec.yaml')
+          .writeAsStringSync('name: zuraffa_codegen\n');
+      File('${root.path}/lib/src/a.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          'dynamic value;\n'
+          'Map<String, Object?> toJson() => <String, Object?>{};\n',
+        );
 
-    final diagnostics = await BoundaryHygieneAuditor(root: root.path)
-        .auditDirectory(root);
-    expect(diagnostics.map((d) => d.code), isNot(contains('ZFA011')));
-  });
+      final diagnostics = await BoundaryHygieneAuditor(root: root.path)
+          .auditDirectory(root);
+      final codes = diagnostics.map((d) => d.code).toSet();
+      // #2200 lifted the self-host exemption: ZFA011 fires on the generator's
+      // own tree; ZFA012 (fromJson/toJson) stays exempt (#143).
+      expect(codes, contains('ZFA011'));
+      expect(codes, isNot(contains('ZFA012')));
+    },
+  );
 
   group('kernel scoping (#1183)', () {
     late Directory root;

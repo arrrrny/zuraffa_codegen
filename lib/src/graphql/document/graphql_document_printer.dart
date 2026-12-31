@@ -40,7 +40,10 @@ abstract final class GraphqlDocumentPrinter {
     final variables = op.variables.isEmpty
         ? ''
         : '(${op.variables.map(_printVariable).join(', ')})';
-    lines.add('${op.kind.name} ${op.name}$variables {');
+    final directives = op.directives.isEmpty
+        ? ''
+        : ' ${op.directives.join(' ')}';
+    lines.add('${op.kind.name} ${op.name}$variables$directives {');
     _printSelectionSet(lines, op.selection, 1);
     lines.add('}');
   }
@@ -76,12 +79,18 @@ abstract final class GraphqlDocumentPrinter {
             lines.add('$indent}');
           }
         case GraphqlFragmentSpreadNode():
-          lines.add('$indent...${selection.name}');
+          final directives = selection.directives.isEmpty
+              ? ''
+              : ' ${selection.directives.join(' ')}';
+          lines.add('$indent...${selection.name}$directives');
         case GraphqlInlineFragmentNode():
           final condition = selection.onType.isEmpty
               ? ''
               : ' on ${selection.onType}';
-          lines.add('$indent...$condition {');
+          final directives = selection.directives.isEmpty
+              ? ''
+              : ' ${selection.directives.join(' ')}';
+          lines.add('$indent...$condition$directives {');
           _printSelectionSet(lines, selection.selection, depth + 1);
           lines.add('$indent}');
       }
@@ -103,7 +112,12 @@ abstract final class GraphqlDocumentPrinter {
         );
       }
       lines.add('');
-      lines.add('fragment ${fragment.name} on ${fragment.onType} {');
+      final fragmentDirectives = fragment.directives.isEmpty
+          ? ''
+          : ' ${fragment.directives.join(' ')}';
+      lines.add(
+        'fragment ${fragment.name} on ${fragment.onType}$fragmentDirectives {',
+      );
       _printSelectionSet(lines, fragment.selection, 1);
       lines.add('}');
       _printReferencedFragments(lines, fragment.selection, fragments, emitted);

@@ -1,7 +1,11 @@
 /// The adapter mutation emitters: the serialized write chain — `upsert`,
 /// `patch`, the rows write with its store-key preflight, the per-key and bulk
 /// chains those ride, and the `delete` / `batch` / `flush` arms (split out of
-/// `PersistenceFactory`).
+/// `PersistenceFactory` into write, batch, and reconciliation parts).
+///
+/// The write arms — the serialized chains, the single-entity write arms, the
+/// batch commit and flush, and the reconciliation and snapshot helpers — live
+/// in `persistence_adapter_write_emitters.dart`, part of this library.
 ///
 /// The adapter class and its read surface stay in
 /// `persistence_adapter_emitters.dart`. Every durable write here is ordered
@@ -12,11 +16,11 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 part 'persistence_adapter_write_emitters.dart';
+part 'persistence_adapter_reconcile_emitters.dart';
 
-extension PersistenceAdapterMutationEmitters on PersistenceFactory {
+extension PersistenceAdapterMutationEmitters on PersistenceFactoryTarget {
   Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'upsert'
@@ -187,8 +191,20 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
               '    if (published != next) {\n'
               '      // The mirror moved under the durable write (a bulk mutation\n'
               '      // landed): make the row agree with what was published, never\n'
-              '      // report [next] as a success.\n'
-              '      await _persist(published);\n'
+              '      // report [next] as a success. When that re-persist fails the\n'
+              '      // bucket is rebuilt from the durable rows, so RAM cannot stay\n'
+              '      // ahead of disk (#2219).\n'
+              '      try {\n'
+              '        await _persist(published);\n'
+              '      } on Object catch (error, stackTrace) {\n'
+              '        await _reconcileBucketToDurable(_descriptor.typeName);\n'
+              '        return Result<T, AppFailure>.err(\n'
+              '          AppFailure.storage(\n'
+              '            message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '            code: \'store.patch.failed\',\n'
+              '          ),\n'
+              '        );\n'
+              '      }\n'
               '    }\n'
               '    _notify();\n'
               '    return Result<T, AppFailure>.ok(published);\n'

@@ -22,13 +22,57 @@ void main() {
       expect(source, contains('Future<void> sleep(Duration duration)'));
     });
 
-    test('virtualClock pins a duration-free now from _nowMs', () {
+    // #2184: the virtual clock must ADVANCE time, SUSPEND sleep() until
+    // advanced, and return UTC DateTime. These assert the fixed emission; the
+    // old test pinned the buggy one (final _nowMs, const ctor, local-time
+    // now, instant Future.value() sleep, no advance).
+    test('virtualClock: _nowMs is mutable and the constructor is non-const', () {
       final source = emit((b) => b.configureVirtualClock());
-      expect(source, contains('final int _nowMs;'));
-      expect(source, contains('const Probe(int nowMs)'));
-      expect(source, contains('_nowMs = nowMs'));
-      expect(source, contains('DateTime.fromMillisecondsSinceEpoch(_nowMs)'));
-      expect(source, contains('Future<void>.value()'));
+      // #2184: _nowMs must be MUTABLE so advance() can move it, which makes the
+      // constructor non-const (a const constructor requires final fields).
+      expect(source, contains('int _nowMs;'));
+      expect(source, isNot(contains('final int _nowMs;')));
+      expect(source, contains(': _nowMs = nowMs'));
+      expect(source, isNot(contains('const Probe(int nowMs)')));
+    });
+
+    test('virtualClock: now() is UTC from _nowMs', () {
+      final source = emit((b) => b.configureVirtualClock());
+      // #2184: now() is UTC — it used to be local-timezone (no isUtc: true).
+      expect(
+        source,
+        contains('DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true)'),
+      );
+      expect(
+        source,
+        isNot(contains('DateTime.fromMillisecondsSinceEpoch(_nowMs);')),
+      );
+    });
+
+    test('virtualClock: sleep suspends through a completer (zero/negative complete at once)', () {
+      final source = emit((b) => b.configureVirtualClock());
+      // #2184: sleep must SUSPEND until advance(), not return Future.value()
+      // at once; only duration <= zero completes immediately (the carve-out).
+      expect(source, contains('Completer<void>'));
+      // #2406 review fix: a duplicate target must not drop the first completer,
+      // so sleep appends per target instead of assigning the map slot.
+      expect(source, contains('_sleepers.putIfAbsent(targetMs'));
+      expect(source, contains('if (duration <= Duration.zero)'));
+      expect(source, contains('return completer.future'));
+    });
+
+    test('virtualClock: advance() moves _nowMs and completes due sleepers chronologically', () {
+      final source = emit((b) => b.configureVirtualClock());
+      // #2184: advance() exists, moves _nowMs, and completes due sleepers in
+      // chronological order from the pending-sleeper map.
+      expect(source, contains('void advance(Duration delta)'));
+      expect(source, contains('_nowMs += delta.inMilliseconds'));
+      expect(source, contains('_sleepers.remove(target)'));
+      expect(source, contains('.sort()'));
+      // #2406 review fix: advance completes EVERY completer for a due target
+      // (a list per target), so a duplicate target cannot orphan the first.
+      expect(source, contains('Map<int, List<Completer<void>>> _sleepers'));
+      expect(source, contains('for (final completer in completers)'));
     });
 
     test('uuidRandomId and seededRandomId differ in their id source', () {

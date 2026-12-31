@@ -150,6 +150,36 @@ final class UseCaseAstValidator {
       }
     }
 
+    // Conflicting templates are refused, not silently precedence-resolved:
+    // emitting one while the other is declared leaves an unused import and a
+    // phase chain that never runs (zuraffa_codegen#2167).
+    if (spec.streaming != null && spec.storeFreshness != null) {
+      throw ArgumentError(
+        'A use case declares both "streaming" and "storeFreshness" '
+        '--> fix: declare one template per use case',
+      );
+    }
+    if (spec.isDurable &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'A durable use case cannot use the streaming/storeFreshness templates '
+        '--> fix: drop the template, or model the phases explicitly',
+      );
+    }
+    if (!spec.isDurable && spec.durableGuard != null) {
+      throw ArgumentError(
+        'A durable guard requires a durable use case '
+        '--> fix: set isDurable, or drop the durableGuard',
+      );
+    }
+    if (spec.phases.isNotEmpty &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'phases cannot be combined with the streaming/storeFreshness templates '
+        '--> fix: drop the phases, or declare one template',
+      );
+    }
+
     if (!spec.isDurable) {
       // A template (streaming / store freshness) owns the execute body, so an
       // explicit expression is optional there (zuraffa_codegen#1167).
@@ -272,16 +302,39 @@ final class UseCaseAstValidator {
         .first
         .functionExpression
         .body;
-    final inspector = IdentityExpressionAstInspector();
-    body.accept(inspector);
+    // The identity source may itself be a closure with its own parameters
+    // (`(order) => {'id': order.id}`): those parameters, not the wrapper's
+    // `input`, are the identity inputs (issue #2212). The probe wrapper is
+    // arrow-formed, so its body is an expression body.
+    final expression = body is ast.ExpressionFunctionBody
+        ? body.expression
+        : null;
+    final rootExpression = expression == null
+        ? null
+        : expression is ast.ParenthesizedExpression
+        ? expression.expression
+        : expression;
+    final closure = rootExpression is ast.FunctionExpression
+        ? rootExpression
+        : null;
+    final paramNames = closure == null
+        ? const <String>{'input'}
+        : _closureParameterNames(closure);
+    // Inspect the closure's body when the source is one, otherwise the
+    // expression; the inspected root is never a nested function, so a lambda
+    // inside it is correctly not the root's return (issue #2212).
+    final inspected = closure?.body ?? expression ?? body;
+    final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
+    inspected.accept(inspector);
 
     // Non-determinism is decided by the single shared ZFA009 detector, so the
     // emitter's `validate`, the proof-chain source seam and the boundary
-    // auditor cannot drift. The wrapper's parameter is always `input`.
+    // auditor cannot drift. The wrapper's parameter is always `input`; a
+    // closure's own parameters are extracted above (issue #2212).
     inspector.nonDeterministicConstructs.addAll(
       scanIdentityDeterminism(
-        body,
-        intentParamNames: const <String>{'input'},
+        inspected,
+        intentParamNames: paramNames,
       ).map((finding) => finding.token),
     );
 
@@ -321,6 +374,23 @@ final class UseCaseAstValidator {
       );
     }
     return diagnostics;
+  }
+
+  /// The parameter names of a closure expression, in source order. A closure
+  /// with no parameters contributes an empty set — it references nothing.
+  /// Parameters without a simple identifier (patterns) contribute nothing: the
+  /// identity inputs of a closure expression are plain named parameters.
+  Set<String> _closureParameterNames(ast.FunctionExpression closure) {
+    final names = <String>{};
+    for (final parameter
+        in closure.parameters?.parameters ?? const <ast.FormalParameter>[]) {
+      // The same AST read the resolver uses (`parameter.name?.lexeme`): a
+      // simple parameter contributes its name; a function-typed or pattern
+      // parameter has none and contributes nothing.
+      final name = parameter.name?.lexeme;
+      if (name != null) names.add(name);
+    }
+    return names;
   }
 
   ProofDiagnostic _zfa009(String message, String fixHint) =>

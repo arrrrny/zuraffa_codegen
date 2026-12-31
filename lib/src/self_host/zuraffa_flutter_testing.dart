@@ -21,18 +21,22 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 part 'zuraffa_flutter_testing_api.dart';
+part 'zuraffa_flutter_testing_api_helpers.dart';
 part 'zuraffa_flutter_testing_api_channel.dart';
 part 'zuraffa_flutter_testing_api_diagnostics.dart';
 part 'zuraffa_flutter_testing_api_driver.dart';
 part 'zuraffa_flutter_testing_api_ui.dart';
 part 'zuraffa_flutter_testing_widget.dart';
 part 'zuraffa_flutter_testing_vm.dart';
+part 'zuraffa_flutter_testing_vm_helpers.dart';
 part 'zuraffa_flutter_testing_xray.dart';
 part 'zuraffa_flutter_testing_facet.dart';
 part 'zuraffa_flutter_testing_test.dart';
@@ -77,6 +81,109 @@ final class ZuraffaFlutterTestingEmitter {
 
   /// The facet's test.
   static const String facetTestPath = 'test/testing/hydrate_facet_test.dart';
+
+  /// The companion package name consumers add to their `dev_dependencies`
+  /// (issue 2079): the dev-only home of the E2E drivers.
+  static const String companionPackageName = 'zuraffa_flutter_testing';
+
+  /// The companion's repository — the companion ships in the facade's
+  /// repository, so it declares the same URL (issue #267).
+  static const String companionRepositoryUrl =
+      'https://github.com/arrrrny/zuraffa_flutter';
+
+  /// Plans the standalone `zuraffa_flutter_testing` companion package:
+  /// its pubspec plus the testing entrypoint, the E2E drivers and their
+  /// suites, with every package identity repointed from the facade to the
+  /// companion so the drivers resolve inside the dev-only package (issue 2079).
+  ///
+  /// The companion is what lets the facade drop `flutter_test`/`vm_service`
+  /// from its runtime `dependencies:` while the drivers stay available — a
+  /// consumer adds `zuraffa_flutter_testing` to `dev_dependencies` and imports
+  /// `package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart`.
+  List<FileOperation> emitCompanionPackage(Manifest manifest) {
+    final files = <String, String>{'pubspec.yaml': _companionPubspec(manifest)};
+    for (final op in emit(manifest)) {
+      files[op.path] = _repointToCompanion(op.content!);
+    }
+    final paths = files.keys.toList()..sort();
+    return [
+      for (final path in paths)
+        FileOperation.create(path: path, content: files[path]!),
+    ];
+  }
+
+  /// The companion pubspec: a dev-only package whose `dependencies` carry the
+  /// backends the drivers import (`flutter_test`, `vm_service`) and whose
+  /// `dev_dependencies` carry the zorphy build for the
+  /// `zfa_e2e_driver.zorphy.dart` archetype part plus the test-only Material
+  /// API and lints. No tool-time package is a runtime dependency.
+  String _companionPubspec(Manifest manifest) {
+    final coreVersion = manifest.coreVersion;
+    final lines = <String>[
+      'name: $companionPackageName',
+      'description: Dev-only companion to zuraffa_flutter carrying the E2E '
+          'drivers (issue 2079).',
+      'version: $coreVersion',
+      'repository: $companionRepositoryUrl',
+      'environment:',
+      '  sdk: $emittedSdkConstraint',
+      "  flutter: '$emittedFlutterConstraint'",
+      'dependencies:',
+      '  flutter:',
+      '    sdk: flutter',
+      '  zuraffa_core: \'>=$coreVersion <${Version.parse(coreVersion).major + 1}.0.0\'',
+      '  zorphy_annotation: ${_companionZorphyAnnotationConstraint(manifest)}',
+      // The backends the drivers import (issue 2079): the in-process
+      // flutter_test backend and the live vm_service backend. The companion
+      // is a dev-only package, but its `lib/` imports them, so they are
+      // regular dependencies of the companion — a consumer puts the
+      // companion in its own dev_dependencies and pays them there.
+      '  flutter_test:',
+      '    sdk: flutter',
+      '  vm_service: ^15.4.0',
+      'dev_dependencies:',
+      // Issue #1998: `zfa_e2e_driver.dart` is a ZORPHY archetype (part
+      // 'zfa_e2e_driver.zorphy.dart'), so the companion runs the zorphy build
+      // for that part. The parts are build output — never emitter-emitted,
+      // never hand-written (repo rules 7/12).
+      '  build_runner: ^2.16.1',
+      '  zorphy: $packageZorphyConstraint',
+      // Issue #1940: the generated suites import the current Material API.
+      '  material_ui: ^1.14.0',
+      '  flutter_lints: ^6.0.0',
+    ];
+    return '${lines.join('\n')}\n';
+  }
+
+  /// The `zorphy_annotation` constraint the companion pubspec pins — the same
+  /// intersection policy as the facade (`_zorphyAnnotationConstraint`):
+  /// never below the kernel's pin nor the generator's floor.
+  String _companionZorphyAnnotationConstraint(Manifest manifest) {
+    final declared = VersionConstraint.parse(
+      manifest.zorphyAnnotationConstraint,
+    );
+    final floorConstraint = VersionConstraint.parse(
+      packageZorphyAnnotationConstraint,
+    );
+    final intersection = declared.intersect(floorConstraint);
+    if (intersection == floorConstraint) {
+      return packageZorphyAnnotationConstraint;
+    }
+    final selected = intersection == declared || intersection.isEmpty
+        ? manifest.zorphyAnnotationConstraint
+        : intersection.toString();
+    return selected.startsWith('^') ? selected : "'$selected'";
+  }
+
+  /// Repoints the package identity in emitted testing content from the facade
+  /// (`package:zuraffa_flutter`) to the companion
+  /// (`package:zuraffa_flutter_testing`): the barrel imports and the `proof.v2`
+  /// provenance headers. The facade-scoped content carries no other
+  /// `package:zuraffa_flutter_testing` reference, so this cannot double-append.
+  String _repointToCompanion(String content) => content.replaceAll(
+    'package:zuraffa_flutter',
+    'package:$companionPackageName',
+  );
 
   /// Plans the testing entrypoint files, in sorted path order.
   List<FileOperation> emit(Manifest manifest) {

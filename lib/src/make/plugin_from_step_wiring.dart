@@ -4,6 +4,8 @@ ZuraffaCodegenPlugin pluginFromStep(
   MakeStep step, {
   String? root,
   Map<String, PortSpec> ports = const <String, PortSpec>{},
+  FileSystem? fileSystem,
+  String? coreVersion,
 }) {
   switch (step.plugin) {
     case 'entity':
@@ -34,7 +36,7 @@ ZuraffaCodegenPlugin pluginFromStep(
       final target = _requireTarget(step);
       return StatePlugin(
         target: target,
-        entityPath: _trimmed(step.spec['entityPath']),
+        entityPath: _relativePathOrNull(step, 'entityPath'),
         feature: feature == null
             ? null
             : _pathSegment(step, 'feature', feature),
@@ -121,11 +123,11 @@ ZuraffaCodegenPlugin pluginFromStep(
     case 'test':
       return PresentationTestPlugin(spec: _presentationTestSpec(step));
     case 'form':
-      return FormPlugin(spec: FormSpec(entity: _requireTarget(step)));
+      return FormPlugin(spec: _formSpec(step));
     case 'skin':
       return SkinPlugin();
     case 'theme':
-      return ThemePlugin(spec: const ThemeSpec());
+      return ThemePlugin(spec: _themeSpec(step));
     case 'tui':
       return TuiPlugin(screen: _tuiScreen(step));
     case 'dda.durable':
@@ -142,7 +144,12 @@ ZuraffaCodegenPlugin pluginFromStep(
           'step "${step.label}" takes no --spec: it scans the source tree',
         );
       }
-      return DdaMakePlugin(plugin: DurableDdaPlugin());
+      return DdaMakePlugin(
+        plugin: DurableDdaPlugin(
+          fileSystem: fileSystem,
+          coreVersion: coreVersion,
+        ),
+      );
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',
@@ -157,10 +164,18 @@ ZuraffaCodegenPlugin pluginFromStep(
 /// `zfa make browser_rpc:BrowserRpc --spec …` and
 /// `zfa make browser_rpc --spec '{"capability":"BrowserRpc", …}'` work.
 BrowserRpcSpec _browserRpcSpec(MakeStep step) {
-  final capability =
-      step.target ?? _trimmed(step.spec['capability']) ?? 'Example';
+  // The default payload (defaultSpecFor) supplies the capability, the version
+  // and the default `ping` method, so a bare `browser_rpc:<Target>` step is a
+  // usable capability instead of an empty one.
+  final spec = _mergeDefaults(step);
+  final capability = step.target ?? _trimmed(spec['capability']) ?? 'Example';
   final methods = <BrowserRpcMethodSpec>[];
-  final rawMethods = step.spec['methods'];
+  final rawMethods = spec['methods'];
+  if (rawMethods != null && rawMethods is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "methods" that is not a list',
+    );
+  }
   if (rawMethods is List) {
     for (final raw in rawMethods) {
       if (raw is! Map) {
@@ -193,17 +208,22 @@ BrowserRpcSpec _browserRpcSpec(MakeStep step) {
   }
   return BrowserRpcSpec(
     capability: capability,
-    version: _trimmed(step.spec['version']) ?? '1.0.0',
+    version: _trimmed(spec['version']) ?? '1.0.0',
     methods: methods,
-    transports: step.spec.containsKey('transports')
-        ? _stringList(step.spec['transports'])
+    transports: spec.containsKey('transports')
+        ? _stringList(spec['transports'])
         : const ['embedded', 'bridge'],
   );
 }
 
 /// The argument list of one browser RPC method.
 List<BrowserRpcArgumentSpec> _browserRpcArguments(MakeStep step, Object? raw) {
-  if (raw is! List) return const [];
+  if (raw == null) return const [];
+  if (raw is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has a method "arguments" that is not a list',
+    );
+  }
   return [
     for (final entry in raw)
       if (entry is Map)
@@ -220,6 +240,61 @@ List<BrowserRpcArgumentSpec> _browserRpcArguments(MakeStep step, Object? raw) {
           'step "${step.label}" has an argument that is not a JSON object',
         ),
   ];
+}
+
+/// The theme spec a `theme` step declares, or exit `2`.
+///
+/// The step's `tokens` are the design tokens of the emitted `$ZfaThemeSpec`
+/// (name/type pairs); a step without them keeps the empty default, so a bare
+/// `theme:<Target>` step still emits the default theme.
+ThemeSpec _themeSpec(MakeStep step) {
+  final rawTokens = step.spec['tokens'];
+  if (rawTokens == null) return const ThemeSpec();
+  if (rawTokens is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "tokens" that is not a list',
+    );
+  }
+  return ThemeSpec(
+    tokens: [
+      for (final raw in rawTokens)
+        if (raw is Map)
+          PatternField(
+            name: _tokenField(step, 'tokens[].name', raw['name']),
+            type: _tokenField(step, 'tokens[].type', raw['type']),
+          )
+        else
+          throw CliUsageException(
+            'step "${step.label}" has a token that is not a JSON object',
+          ),
+    ],
+  );
+}
+
+/// One theme token's name or type, or exit `2`.
+String _tokenField(MakeStep step, String key, Object? raw) {
+  if (raw is! String || raw.isEmpty) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which is not a non-empty string',
+    );
+  }
+  return raw;
+}
+
+/// The form spec a `form` step declares, or exit `2`.
+///
+/// `debounceMs` moves the emitted form's debounce away from the 300ms default
+/// and must be a positive integer; a step without it keeps the default.
+FormSpec _formSpec(MakeStep step) {
+  final entity = _requireTarget(step);
+  final rawDebounce = step.spec['debounceMs'];
+  if (rawDebounce == null) return FormSpec(entity: entity);
+  return FormSpec(
+    entity: entity,
+    debounce: Duration(
+      milliseconds: _positiveInt(step, 'debounceMs', rawDebounce, 300),
+    ),
+  );
 }
 
 /// The package name a `package:` step declares, or exit `2`.
@@ -255,6 +330,18 @@ String _requireTarget(MakeStep step) {
     );
   }
   return target;
+}
+
+/// [key]'s package-relative path, or `null` when absent or not a string.
+///
+/// The state plugin's `entityPath` is a package-relative path into the entity
+/// library, so it is validated like every other path-shaped key: an absolute
+/// or `..` path is a usage error instead of an emitted escape (#2172). A
+/// non-string value is `null`, matching the previous trim-to-null behaviour.
+String? _relativePathOrNull(MakeStep step, String key) {
+  final raw = step.spec[key];
+  if (raw is! String) return null;
+  return _relativePath(step, key, raw);
 }
 
 /// Minimal valid default payload for a step with no `--spec`

@@ -2,7 +2,11 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_specs.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_template_specs.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+
+/// Counts [needle] occurrences in [source] (emitted-shape assertions).
+int _count(String source, String needle) => source.split(needle).length - 1;
 
 void main() {
   group('DurableUseCaseFactory', () {
@@ -319,5 +323,171 @@ void main() {
         ),
       );
     });
+
+    test(
+      'a phase output typed as a non-wire SDK type is refused without a codec',
+      () {
+        // Issue #2290: these six built-ins were missing from
+        // _nonWireTypeNames, so a phase output of one without a custom codec
+        // emitted uncompilable `<Type>.fromWire(...)`. (The issue also names
+        // Function/void/dynamic; they are refused today by dartReservedWords.)
+        const blocked = <String>[
+          'BigInt',
+          'Uint8List',
+          'Record',
+          'FutureOr',
+          'StreamSubscription',
+          'Completer',
+        ];
+        for (final type in blocked) {
+          expect(
+            () => DurableUseCaseFactory.durableUseCase(
+              name: 'Run',
+              inputType: 'RunInput',
+              outputType: 'RunReceipt',
+              version: 1,
+              identityFields: const ['id'],
+              dependencies: const ['RunRepository'],
+              phases: [
+                DurablePhase(
+                  name: 'run',
+                  inputType: 'RunInput',
+                  outputType: type,
+                  serviceField: '_runRepository',
+                  executeMethod: 'execute',
+                ),
+              ],
+            ),
+            throwsA(
+              isA<ZfaMisuseError>().having(
+                (error) => error.fixHint,
+                'fixHint',
+                allOf(
+                  contains('decodeOutput on @ZfaPhase "run"'),
+                  contains(type),
+                ),
+              ),
+            ),
+            reason: 'phase output "$type" without a codec must be refused',
+          );
+        }
+      },
+    );
+
+    test('a phase output typed as a non-wire SDK type is allowed with a codec', () {
+      // Negative control for the refusal above: AC1 refuses "without a custom
+      // codec", so a method codec on the output sidesteps the default codec and
+      // BigInt must still be accepted.
+      final out = CodeBuilderFactory.emit(
+        DurableUseCaseFactory.durableUseCase(
+          name: 'Run',
+          inputType: 'RunInput',
+          outputType: 'BigInt',
+          decodeFinalOutput: const DurableCodec(
+            'decodeBigInt',
+            receiver: '_runRepository',
+          ),
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['RunRepository'],
+          phases: [
+            DurablePhase(
+              name: 'run',
+              inputType: 'RunInput',
+              outputType: 'BigInt',
+              serviceField: '_runRepository',
+              executeMethod: 'execute',
+              decodeOutput: const DurableCodec(
+                'decodeBigInt',
+                receiver: '_runRepository',
+              ),
+              encodeOutput: const DurableCodec(
+                'encodeBigInt',
+                receiver: '_runRepository',
+              ),
+            ),
+          ],
+        ),
+      );
+      final flat = out.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains('_runRepository.decodeBigInt(input, wire)'));
+      expect(flat, contains('_runRepository.encodeBigInt(input, value)'));
+    });
+    test(
+      'a durableGuard overlapping a declared dependency is not duplicated',
+      () {
+        // Issue #2212: the guard injects ZfaIdempotencyStore and ZfaWalJournal;
+        // when the consumer declared them as dependencies, the old code emitted
+        // each twice as a field and constructor parameter.
+        final out = CodeBuilderFactory.emit(
+          DurableUseCaseFactory.durableUseCase(
+            name: 'ShipOrder',
+            inputType: 'ShipIntent',
+            outputType: 'ShipReceipt',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const [
+              'ShippingRepository',
+              'ZfaIdempotencyStore',
+              'ZfaWalJournal',
+            ],
+            phases: const [
+              DurablePhase(
+                name: 'ship',
+                inputType: 'ShipIntent',
+                outputType: 'ShipReceipt',
+                serviceField: '_shippingRepository',
+                executeMethod: 'ship',
+              ),
+            ],
+            durableGuard: const UseCaseDurableGuardSpec(),
+          ),
+        );
+        // Each overlapping kernel dependency is declared once: one field, one
+        // constructor parameter — not duplicated by the guard.
+        expect(
+          _count(out, 'final ZfaIdempotencyStore _zfaIdempotencyStore'),
+          1,
+        );
+        expect(_count(out, 'this._zfaIdempotencyStore'), 1);
+        expect(_count(out, 'final ZfaWalJournal _zfaWalJournal'), 1);
+        expect(_count(out, 'this._zfaWalJournal'), 1);
+      },
+    );
+
+    test(
+      'a durableGuard without overlap still injects its kernel fields once',
+      () {
+        // Negative control: with no overlapping dependency the guard's own two
+        // fields are still declared exactly once each.
+        final out = CodeBuilderFactory.emit(
+          DurableUseCaseFactory.durableUseCase(
+            name: 'ShipOrder',
+            inputType: 'ShipIntent',
+            outputType: 'ShipReceipt',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const ['ShippingRepository'],
+            phases: const [
+              DurablePhase(
+                name: 'ship',
+                inputType: 'ShipIntent',
+                outputType: 'ShipReceipt',
+                serviceField: '_shippingRepository',
+                executeMethod: 'ship',
+              ),
+            ],
+            durableGuard: const UseCaseDurableGuardSpec(),
+          ),
+        );
+        expect(
+          _count(out, 'final ZfaIdempotencyStore _zfaIdempotencyStore'),
+          1,
+        );
+        expect(_count(out, 'this._zfaIdempotencyStore'), 1);
+        expect(_count(out, 'final ZfaWalJournal _zfaWalJournal'), 1);
+        expect(_count(out, 'this._zfaWalJournal'), 1);
+      },
+    );
   });
 }

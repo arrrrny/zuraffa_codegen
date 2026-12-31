@@ -96,6 +96,93 @@ void main() {
         throwsA(isA<CliUsageException>()),
       );
     });
+
+    test('rejects an unsafe plugin name (path escape)', () async {
+      await expectLater(
+        pluginCommand(root: root.path)
+            .run(['create', '--name', '../../escape'], context()),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('rejects an unsafe plugin name (not an identifier)', () async {
+      await expectLater(
+        pluginCommand(root: root.path)
+            .run(['create', '--name', '123-bad'], context()),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('accepts a valid package name (negative control)', () async {
+      final code = await pluginCommand(root: root.path)
+          .run(['create', '--name', 'my_app'], context());
+
+      expect(code, ExitProtocol.success);
+      expect(
+        File(p.join(root.path, 'packages', 'my_app', 'pubspec.yaml'))
+            .existsSync(),
+        isTrue,
+      );
+    });
+
+    test('a relative --output resolves against the run context, not the process cwd', () async {
+      final code = await pluginCommand(
+        root: root.path,
+      ).run(['create', '--name', 'share', '--output', 'rel-output'], context());
+
+      expect(code, ExitProtocol.success);
+      expect(
+        File(
+          p.join(root.path, 'rel-output', 'packages', 'share', 'pubspec.yaml'),
+        ).existsSync(),
+        isTrue,
+      );
+    });
+  });
+
+  group('relative path options resolve against the run context', () {
+    test('verify --root relative resolves against the run context', () async {
+      final command = pluginCommand(root: root.path);
+      // Absolute output so the create itself does not depend on the fix.
+      expect(
+        await command.run([
+          'create',
+          '--name',
+          'share',
+          '--output',
+          '${root.path}/ws',
+        ], context()),
+        ExitProtocol.success,
+      );
+      out.clear();
+
+      expect(
+        await command.run(['verify', '--root', 'ws'], context()),
+        ExitProtocol.success,
+      );
+      expect(out.toString(), contains('ZFA019 clean'));
+    });
+
+    test('ci --root relative resolves against the run context', () async {
+      final command = pluginCommand(root: root.path);
+      expect(
+        await command.run([
+          'create',
+          '--name',
+          'share',
+          '--output',
+          '${root.path}/ws',
+        ], context()),
+        ExitProtocol.success,
+      );
+      out.clear();
+
+      expect(
+        await command.run(['ci', '--root', 'ws', '--force'], context()),
+        ExitProtocol.success,
+      );
+      expect(out.toString(), contains('Refreshed'));
+    });
   });
 
   group('zfa plugin verify', () {

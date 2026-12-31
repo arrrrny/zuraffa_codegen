@@ -3,11 +3,12 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 part 'persistence_file_wal_rows_methods.dart';
+part 'persistence_file_wal_rows_methods_helpers.dart';
 part 'persistence_file_wal_rows_segments.dart';
 
-extension PersistenceFileWalRowsEmitters on PersistenceFactory {
+extension PersistenceFileWalRowsEmitters on PersistenceFactoryTarget {
   /// The real `dart:io` rows driver: one append-only segment per collection,
   /// one JSON record per line, last record wins, `erased` records are
   /// tombstones, a torn tail is reported as [WalCorruption] (and repaired by
@@ -31,6 +32,10 @@ extension PersistenceFileWalRowsEmitters on PersistenceFactory {
         'through `toString()` would silently collapse two rows into one. A key '
         '`jsonEncode` cannot represent is rejected by the write rather than '
         'flattened.\n'
+        '///\n'
+        '/// Composite `Map` keys are canonicalized (keys sorted) for slot\n'
+        '/// identity, so equal keys erase together regardless of insertion\n'
+        '/// order.\n'
         '///\n'
         '/// The log is append-only between compactions: a segment grows with '
         'the number of writes, not the number of live rows, so [rows] '

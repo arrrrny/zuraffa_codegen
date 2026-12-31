@@ -16,6 +16,27 @@ final class _DocumentReader {
   final List<_Token> _tokens;
   int _index = 0;
 
+  /// The recursion budget (issue 2292): nesting deeper than this throws a
+  /// bounded [FormatException] instead of overflowing the stack.
+  static const int _maxNestingDepth = 64;
+  int _depth = 0;
+
+  /// Runs [body] one nesting level deeper, throwing a bounded
+  /// [FormatException] past [_maxNestingDepth].
+  T _descend<T>(T Function() body) {
+    if (++_depth > _maxNestingDepth) {
+      throw FormatException(
+        'Maximum nesting depth of $_maxNestingDepth exceeded '
+        '(line ${_peek.line})',
+      );
+    }
+    try {
+      return body();
+    } finally {
+      _depth--;
+    }
+  }
+
   GraphqlDocument parse() {
     final operations = <GraphqlOperationNode>[];
     final fragments = <String, GraphqlFragmentNode>{};
@@ -77,12 +98,13 @@ final class _DocumentReader {
     final variables = _checkPunctuation('(')
         ? _parseVariables()
         : const <GraphqlVariableNode>[];
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlOperationNode(
       name: name,
       kind: kind,
       variables: variables,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -99,9 +121,14 @@ final class _DocumentReader {
         _advance();
         defaultValue = _parseValue();
       }
-      _skipDirectives();
+      final directives = _skipDirectives();
       variables.add(
-        GraphqlVariableNode(name: name, type: type, defaultValue: defaultValue),
+        GraphqlVariableNode(
+          name: name,
+          type: type,
+          defaultValue: defaultValue,
+          directives: directives,
+        ),
       );
     }
     _expectPunctuation(')');
@@ -112,7 +139,7 @@ final class _DocumentReader {
   String _parseTypeText() {
     if (_checkPunctuation('[')) {
       _advance();
-      final inner = _parseTypeText();
+      final inner = _descend(_parseTypeText);
       _expectPunctuation(']');
       final list = '[$inner]';
       if (_checkPunctuation('!')) {
@@ -137,11 +164,12 @@ final class _DocumentReader {
     }
     _advance();
     final onType = _expectName();
-    _skipDirectives();
+    final directives = _skipDirectives();
     return GraphqlFragmentNode(
       name: name,
       onType: onType,
       selection: _parseSelectionSet(),
+      directives: directives,
     );
   }
 
@@ -162,19 +190,31 @@ final class _DocumentReader {
       if (_checkName('on')) {
         _advance();
         final onType = _expectName();
-        _skipDirectives();
+        final directives = _skipDirectives();
         return GraphqlInlineFragmentNode(
           onType: onType,
-          selection: _parseSelectionSet(),
+          selection: _descend(_parseSelectionSet),
+          directives: directives,
+        );
+      }
+      if (_checkPunctuation('@')) {
+        // Typeless inline fragment with directives: `... @skip(if: $x) { }`.
+        final directives = _skipDirectives();
+        return GraphqlInlineFragmentNode(
+          onType: '',
+          selection: _descend(_parseSelectionSet),
+          directives: directives,
         );
       }
       if (_checkPunctuation('{')) {
         return GraphqlInlineFragmentNode(
           onType: '',
-          selection: _parseSelectionSet(),
+          selection: _descend(_parseSelectionSet),
         );
       }
-      return GraphqlFragmentSpreadNode(_expectName());
+      final name = _expectName();
+      final directives = _skipDirectives();
+      return GraphqlFragmentSpreadNode(name, directives: directives);
     }
 
     final first = _expectName();
@@ -196,7 +236,9 @@ final class _DocumentReader {
       _expectPunctuation(')');
     }
     final directives = _skipDirectives();
-    final selection = _checkPunctuation('{') ? _parseSelectionSet() : null;
+    final selection = _checkPunctuation('{')
+        ? _descend(_parseSelectionSet)
+        : null;
     return GraphqlFieldNode(
       name: name,
       alias: alias,
@@ -231,7 +273,7 @@ final class _DocumentReader {
         _advance();
         final values = <String>[];
         while (!_checkPunctuation(']')) {
-          values.add(_parseValue());
+          values.add(_descend(_parseValue));
         }
         _expectPunctuation(']');
         return '[${values.join(', ')}]';
@@ -241,7 +283,7 @@ final class _DocumentReader {
         while (!_checkPunctuation('}')) {
           final key = _expectName();
           _expectPunctuation(':');
-          values.add('$key: ${_parseValue()}');
+          values.add('$key: ${_descend(_parseValue)}');
         }
         _expectPunctuation('}');
         return '{${values.join(', ')}}';
@@ -274,7 +316,7 @@ final class _DocumentReader {
   }
 
   static String _quote(String value) =>
-      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"').replaceAll('\n', r'\n').replaceAll('\r', r'\r').replaceAll('\t', r'\t')}"';
 
   bool get _atEnd => _peek.kind == _TokenKind.eof;
 
@@ -310,94 +352,4 @@ final class _DocumentReader {
   }
 }
 
-/// Splits [source] into tokens, dropping whitespace, commas and comments.
-List<_Token> _tokenize(String source) {
-  final tokens = <_Token>[];
-  var index = 0;
-  var line = 1;
-
-  void add(_TokenKind kind, String value, int atLine) =>
-      tokens.add(_Token(kind, value, atLine));
-
-  while (index < source.length) {
-    final char = source[index];
-    if (char == '\n') {
-      line += 1;
-      index += 1;
-      continue;
-    }
-    if (char == ' ' || char == '\t' || char == '\r' || char == ',') {
-      index += 1;
-      continue;
-    }
-    if (char == '#') {
-      while (index < source.length && source[index] != '\n') {
-        index += 1;
-      }
-      continue;
-    }
-    if (source.startsWith('"""', index)) {
-      final end = source.indexOf('"""', index + 3);
-      if (end < 0) {
-        throw GraphqlDocumentError('Unterminated block string (line $line)');
-      }
-      final raw = source.substring(index + 3, end);
-      line += '\n'.allMatches(raw).length;
-      add(_TokenKind.blockString, raw.trim(), line);
-      index = end + 3;
-      continue;
-    }
-    if (char == '"') {
-      var cursor = index + 1;
-      final value = <String>[];
-      while (cursor < source.length && source[cursor] != '"') {
-        if (source[cursor] == r'\' && cursor + 1 < source.length) {
-          value.add(source.substring(cursor, cursor + 2));
-          cursor += 2;
-          continue;
-        }
-        value.add(source[cursor]);
-        cursor += 1;
-      }
-      if (cursor >= source.length) {
-        throw GraphqlDocumentError('Unterminated string (line $line)');
-      }
-      add(_TokenKind.string, value.join(), line);
-      index = cursor + 1;
-      continue;
-    }
-    if (RegExp(r'[0-9-]').hasMatch(char)) {
-      var cursor = index + 1;
-      while (cursor < source.length &&
-          RegExp(r'[0-9.eE+-]').hasMatch(source[cursor])) {
-        cursor += 1;
-      }
-      add(_TokenKind.number, source.substring(index, cursor), line);
-      index = cursor;
-      continue;
-    }
-    if (RegExp(r'[_A-Za-z]').hasMatch(char)) {
-      var cursor = index + 1;
-      while (cursor < source.length &&
-          RegExp(r'[_0-9A-Za-z]').hasMatch(source[cursor])) {
-        cursor += 1;
-      }
-      add(_TokenKind.name, source.substring(index, cursor), line);
-      index = cursor;
-      continue;
-    }
-    if (source.startsWith('...', index)) {
-      add(_TokenKind.punctuation, '...', line);
-      index += 3;
-      continue;
-    }
-    if (r'!$&():=@[]{|}'.contains(char)) {
-      add(_TokenKind.punctuation, char, line);
-      index += 1;
-      continue;
-    }
-    throw GraphqlDocumentError("Unexpected character '$char' (line $line)");
-  }
-  tokens.add(_Token(_TokenKind.eof, '', line));
-  return tokens;
-}
+/// True when [code] is an ASCII digit (`0`-`9`).

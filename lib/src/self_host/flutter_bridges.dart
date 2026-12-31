@@ -33,6 +33,7 @@ import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 part 'flutter_bridge_resilience.dart';
+part 'flutter_bridge_resilience_helpers.dart';
 part 'flutter_bridge_runtime.dart';
 part 'flutter_bridge_controlled_widgets.dart';
 part 'flutter_bridge_widgets.dart';
@@ -43,8 +44,11 @@ part 'flutter_bridge_data.dart';
 part 'flutter_bridge_reactions.dart';
 part 'flutter_bridge_forms.dart';
 part 'flutter_bridge_test_emitters.dart';
+part 'flutter_bridge_test_emitters_compute.dart';
 part 'flutter_bridge_test_suites.dart';
+part 'flutter_bridge_test_suites_group.dart';
 part 'flutter_bridge_test_suites_tail.dart';
+part 'flutter_bridge_test_suites_helpers.dart';
 part 'flutter_bridge_shortcuts.dart';
 
 /// The Flutter widgets runtime every bridge is built on.

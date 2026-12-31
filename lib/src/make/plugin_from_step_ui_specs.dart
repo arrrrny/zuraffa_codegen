@@ -217,6 +217,7 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
       : _requiredPath(step, 'outputPath', suffix: '_test.dart');
   final largeTextScale = step.spec['largeTextScale'];
   final frameBudget = step.spec['frameBudget'];
+  final rawGoldenDirectory = step.spec['goldenDirectory'];
   return PresentationTestSpec(
     groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
     screenPath: screenPath,
@@ -230,7 +231,9 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
     visual: step.spec['visual'] == true,
     largeTextScale: _positiveNumber(step, 'largeTextScale', largeTextScale, 2),
     frameBudget: _positiveInt(step, 'frameBudget', frameBudget, 8),
-    goldenDirectory: _trimmed(step.spec['goldenDirectory']),
+    goldenDirectory: rawGoldenDirectory is String
+        ? _relativePath(step, 'goldenDirectory', rawGoldenDirectory)
+        : null,
     registryImportOverride: _trimmed(step.spec['registryImport']),
   );
 }
@@ -259,9 +262,20 @@ double _positiveNumber(
   return raw.toDouble();
 }
 
-/// [_positiveNumber] narrowed to an `int`.
-int _positiveInt(MakeStep step, String key, Object? raw, int fallback) =>
-    _positiveNumber(step, key, raw, fallback.toDouble()).toInt();
+/// [_positiveNumber] narrowed to a positive `int`.
+///
+/// A frame budget is a whole count: a positive fraction would truncate to 0
+/// (zuraffa_codegen#2172), so a non-integer or non-positive value is a usage
+/// error rather than a silently rounded-down budget.
+int _positiveInt(MakeStep step, String key, Object? raw, int fallback) {
+  if (raw == null) return fallback;
+  if (raw is! int || raw <= 0) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which must be a positive integer',
+    );
+  }
+  return raw;
+}
 
 /// A required package-relative path spec value ending with [suffix].
 String _requiredPath(MakeStep step, String key, {required String suffix}) {
@@ -412,80 +426,3 @@ Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
 }
 
 /// A Dart identifier emitted into generated code.
-final RegExp _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-
-/// A Dart type reference: an identifier optionally carrying generic arguments.
-final RegExp _typeName = RegExp(
-  r'^[A-Za-z_][A-Za-z0-9_]*(<[A-Za-z0-9_,<>? ]+>)?$',
-);
-
-/// [value] as one safe path segment and Dart identifier, or exit `2`.
-///
-/// User input that reaches a filesystem path must not carry a separator or
-/// `..`: `VpcFeature.directory` is `lib/src/features/$value`, and the file
-/// system resolves that join without a containment check.
-String _pathSegment(MakeStep step, String key, String value) {
-  if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(value)) {
-    throw CliUsageException(
-      'step "${step.label}" has $key "$value", which is not a safe path '
-      'segment: expected a letter followed by letters, digits or "_"',
-    );
-  }
-  return value;
-}
-
-/// [value] as a Dart identifier, or exit `2`.
-String _identifierValue(MakeStep step, String key, String value) {
-  if (!_identifier.hasMatch(value)) {
-    throw CliUsageException(
-      'step "${step.label}" has $key "$value", which is not a Dart identifier',
-    );
-  }
-  return value;
-}
-
-/// [value] as a Dart type reference, or exit `2`.
-String _typeValue(MakeStep step, String key, String value) {
-  if (!_typeName.hasMatch(value)) {
-    throw CliUsageException(
-      'step "${step.label}" has $key "$value", which is not a Dart type',
-    );
-  }
-  return value;
-}
-
-/// `pool-task` from `PoolTask`.
-String _kebab(String name) => snakeCase(name).replaceAll('_', '-');
-
-/// The archetype specs one `entity:` step emits.
-///
-/// The step itself is the hierarchy ROOT; an optional `hierarchy` list adds
-/// branches (each `implements` a node by name) that share the root's output
-/// path unless they override it. A `value` root emits `@ZorphyValue` with its
-/// `discriminator` / `explicitSubTypes` instead of `@ZorphyEntity` (#306).
-
-/// The `zuraffa_tui` screen one `tui:` step declares.
-///
-/// The target names the screen; `widgets` is the widget contract id list the
-/// emitted screen composes, and `outputDir` moves the scaffold out of
-/// `lib/src/tui` when the consumer keeps its screens elsewhere (#1252).
-TuiScreen _tuiScreen(MakeStep step) {
-  return TuiScreen(
-    name: _requireTarget(step),
-    widgets: _stringList(step.spec['widgets']),
-    outputDir: _tuiOutputDir(step),
-  );
-}
-
-/// The package-relative screen directory a `tui:` step declares, or the
-/// default `lib/src/tui`.
-String _tuiOutputDir(MakeStep step) {
-  final raw = step.spec['outputDir'];
-  if (raw == null) return TuiScreen.defaultOutputDir;
-  if (raw is! String) {
-    throw CliUsageException(
-      'step "${step.label}" has outputDir that is not a string',
-    );
-  }
-  return _relativePath(step, 'outputDir', raw);
-}

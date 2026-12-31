@@ -18,9 +18,9 @@ abstract class $ResetPasswordData {
 }
 
 const String resetPasswordDocument =
-    'mutation ResetPassword(\$token: String!, \$password: String!) {\n  resetPassword(token: \$token, password: \$password) {\n    ... on CurrentUser {\n      id\n      identifier\n      channels {\n        id\n        token\n        code\n      }\n    }\n    ... on PasswordResetTokenInvalidError {\n      errorCode\n      message\n    }\n    ... on PasswordResetTokenExpiredError {\n      errorCode\n      message\n    }\n    ... on PasswordValidationFailedError {\n      errorCode\n      message\n      validationErrorMessage\n    }\n    ... on NativeAuthStrategyError {\n      errorCode\n      message\n    }\n    ... on NotVerifiedError {\n      errorCode\n      message\n    }\n    ... on ErrorResult {\n      errorCode\n      message\n    }\n  }\n}\n';
+    'mutation ResetPassword(\$token: String!, \$password: String!) {\n  resetPassword(token: \$token, password: \$password) {\n    ... on CurrentUser {\n      id\n      identifier\n      channels {\n        id\n        token\n        code\n      }\n    }\n    ... on PasswordResetTokenInvalidError {\n      errorCode\n      message\n    }\n    ... on PasswordResetTokenExpiredError {\n      errorCode\n      message\n    }\n    ... on PasswordValidationError {\n      errorCode\n      message\n      validationErrorMessage\n    }\n    ... on NativeAuthStrategyError {\n      errorCode\n      message\n    }\n    ... on NotVerifiedError {\n      errorCode\n      message\n    }\n    ... on ErrorResult {\n      errorCode\n      message\n    }\n  }\n}\n';
 const String resetPasswordApqHash =
-    'bea093ea42c8af61b8ae62f3c6c163a54213c395bdbcacfd24490627b3ddf13b';
+    '7f29fffaadf68c7dada6752005d857a3b1953c09045b224d282dd0df116b7643';
 const GraphqlOperation<ResetPasswordVariables, ResetPasswordData>
 resetPasswordOperation =
     GraphqlOperation<ResetPasswordVariables, ResetPasswordData>(

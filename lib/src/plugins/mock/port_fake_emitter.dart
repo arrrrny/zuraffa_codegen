@@ -22,6 +22,8 @@ import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'port_spec.dart';
 
 /// Emits `Fake<Port>` for one [PortSpec].
+part 'port_fake_emitter_helpers.dart';
+
 final class FakePortEmitter {
   /// Creates an emitter for [port].
   const FakePortEmitter({required this.port});
@@ -47,10 +49,22 @@ final class FakePortEmitter {
       reference.accept(DartEmitter(useNullSafetySyntax: true)).toString();
 
   /// The `Result<…>` type inside [reference], when it is one (or a
-  /// `Future`/`Stream` of one).
+  /// `Future`/`Stream` of one) **and its error channel is `AppFailure`**.
+  ///
+  /// The cassette carries an `AppFailure` (`MockThrow.failure`), so a `Result`
+  /// with any other error type cannot be scripted: emitting
+  /// `Result<T, E>.err(AppFailure)` would not assign when `E` is not a
+  /// supertype of `AppFailure` (`argument_type_not_assignable`). Such a member
+  /// is left unscripted instead of emitting code that cannot compile.
   Reference? _resultOf(Reference reference) {
     if (reference is! TypeReference) return null;
-    if (reference.symbol == 'Result') return reference;
+    if (reference.symbol == 'Result') {
+      if (reference.types.length != 2) return null;
+      final error = reference.types[1];
+      return error is TypeReference && error.symbol == 'AppFailure'
+          ? reference
+          : null;
+    }
     if (reference.symbol == 'Future' || reference.symbol == 'Stream') {
       return reference.types.length == 1
           ? _resultOf(reference.types.single)
@@ -65,11 +79,22 @@ final class FakePortEmitter {
   bool _isStream(Reference reference) =>
       reference is TypeReference && reference.symbol == 'Stream';
 
-  Set<String> _namedTypesIn(String source) {
+  /// Whether [source] is exactly a `ZfaContext` (or `ZfaContext?`) at the top
+  /// level — not a wrapper around it.
+  ///
+  /// `List<ZfaContext>` / `void Function(ZfaContext)` contain a `ZfaContext`
+  /// but are not one; treating them as the abort context emits a nonexistent
+  /// `x.abortFailure` (`undefined_getter`). Only a top-level `ZfaContext`
+  /// parameter may carry the abort guard.
+  bool _isZfaContextType(String source) {
     try {
-      return UseCasePatterns.namedTypesIn(source);
+      final reference = UseCasePatterns.typeReference(
+        source,
+        const <String, String>{},
+      );
+      return reference is TypeReference && reference.symbol == 'ZfaContext';
     } on ZfaMisuseError {
-      return const <String>{};
+      return false;
     }
   }
 
@@ -90,7 +115,13 @@ final class FakePortEmitter {
   bool _resultNamesOwnTypeParameter(PortMemberSpec member, Reference result) {
     if (member.typeParameters.isEmpty) return false;
     final own = {for (final parameter in member.typeParameters) parameter.name};
-    return _namedTypesIn(_render(result)).any(own.contains);
+    Set<String> named;
+    try {
+      named = UseCasePatterns.namedTypesIn(_render(result));
+    } on ZfaMisuseError {
+      return false;
+    }
+    return named.any(own.contains);
   }
 
   /// Members the emitter had to leave unscripted, with the reason.
@@ -115,6 +146,35 @@ final class FakePortEmitter {
     final optionalParameters = <Parameter>[];
     final initializers = <Code>[];
 
+    // Collision-aware names for the members the emitter invents, so a port that
+    // itself declares `calls`/`policy` cannot shadow or duplicate them
+    // (issue #2151).
+    final memberNames = {for (final member in port.members) member.name};
+    final allParamNames = <String>{
+      for (final member in port.methods)
+        for (final parameter in member.parameters) parameter.name,
+    };
+    final logField = memberNames.contains('calls') ? '_calls' : 'calls';
+    final logReceiver =
+        (memberNames.contains('calls') || allParamNames.contains('calls'))
+        ? 'this.$logField'
+        : logField;
+    final policyParam = port.getters.any((getter) => getter.name == 'policy')
+        ? 'scenarioPolicy'
+        : 'policy';
+
+    // Only scripted members reference the driver, the per-script cassettes and
+    // the call log. A port with none of them would emit unused fields/parameters
+    // (`unused_field`/`unused_parameter` under --fatal-infos), so they are
+    // omitted entirely (issue #2151).
+    final scripted = <PortMemberSpec>[];
+    for (final member in port.methods) {
+      final result = _resultOf(_reference(member.returnType ?? 'void'));
+      if (result != null && !_resultNamesOwnTypeParameter(member, result)) {
+        scripted.add(member);
+      }
+    }
+
     for (final getter in port.getters) {
       final mutable = port.hasSetterFor(getter);
       fields.add(
@@ -124,6 +184,9 @@ final class FakePortEmitter {
             f.type = _reference(getter.returnType!);
           }
           if (!mutable) f.modifier = FieldModifier.final$;
+          // A field implementing a port getter overrides the interface member
+          // and needs @override under annotate_overrides (issue #2151).
+          f.annotations.add(refer('override'));
         }),
       );
       optionalParameters.add(
@@ -137,23 +200,25 @@ final class FakePortEmitter {
       );
     }
 
-    fields.add(
-      Field(
-        (f) => f
-          ..name = 'calls'
-          ..modifier = FieldModifier.final$
-          ..type = refer('MockCallLog')
-          ..assignment = Code('MockCallLog()'),
-      ),
-    );
-    fields.add(
-      Field(
-        (f) => f
-          ..name = '_driver'
-          ..modifier = FieldModifier.final$
-          ..type = refer('MockScenarioDriver'),
-      ),
-    );
+    if (scripted.isNotEmpty) {
+      fields.add(
+        Field(
+          (f) => f
+            ..name = logField
+            ..modifier = FieldModifier.final$
+            ..type = refer('MockCallLog')
+            ..assignment = Code('MockCallLog()'),
+        ),
+      );
+      fields.add(
+        Field(
+          (f) => f
+            ..name = '_driver'
+            ..modifier = FieldModifier.final$
+            ..type = refer('MockScenarioDriver'),
+        ),
+      );
+    }
 
     for (final member in port.methods) {
       final returnType = _reference(member.returnType ?? 'void');
@@ -196,7 +261,9 @@ final class FakePortEmitter {
           "port: '${port.name}', steps: const [])",
         ),
       );
-      methods.add(_scriptedMethod(member, returnType, result, scriptField));
+      methods.add(
+        _scriptedMethod(member, returnType, result, scriptField, logReceiver),
+      );
     }
 
     // A setter with no matching getter cannot be satisfied by a field (there
@@ -210,16 +277,21 @@ final class FakePortEmitter {
       methods.add(_setterStub(setter));
     }
 
-    optionalParameters.add(
-      Parameter(
-        (p) => p
-          ..name = 'policy'
-          ..named = true
-          ..type = refer('MockScenarioPolicy')
-          ..defaultTo = Code('MockScenarioPolicy.happyPath'),
-      ),
-    );
-    initializers.insert(0, Code('_driver = MockScenarioDriver(policy)'));
+    if (scripted.isNotEmpty) {
+      optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = policyParam
+            ..named = true
+            ..type = refer('MockScenarioPolicy')
+            ..defaultTo = Code('MockScenarioPolicy.happyPath'),
+        ),
+      );
+      initializers.insert(
+        0,
+        Code('_driver = MockScenarioDriver($policyParam)'),
+      );
+    }
 
     return Library((b) {
       b.directives.addAll(_fakeImports());
@@ -321,100 +393,4 @@ final class FakePortEmitter {
     }
     body(m);
   });
-
-  Method _scriptedMethod(
-    PortMemberSpec member,
-    Reference returnType,
-    Reference result,
-    String scriptField,
-  ) {
-    final resultSource = _render(result);
-    final arguments =
-        '<String, Object?>{'
-        '${member.parameters.map((parameter) => "'${parameter.name}': "
-            "${parameter.name}").join(', ')}}';
-    PortParameterSpec? context;
-    var contextNullable = false;
-    for (final parameter in member.parameters) {
-      if (parameter.type == null) continue;
-      if (!_namedTypesIn(parameter.type!).contains('ZfaContext')) continue;
-      context = parameter;
-      final reference = _reference(parameter.type!);
-      contextNullable =
-          reference is TypeReference && (reference.isNullable ?? false);
-      break;
-    }
-    final record =
-        '''calls.add(
-  MockCall(
-    port: '${port.name}',
-    operation: '${member.name}',
-    arguments: $arguments,
-  ),
-);''';
-    final replay =
-        '''final step = $scriptField.next();
-return switch (step) {
-  MockReturn<$resultSource>(:final value) => value,
-  MockThrow<$resultSource>(:final failure) => $resultSource.err(failure),
-};''';
-    final nominal =
-        '''_driver.run<$resultSource>(
-  port: '${port.name}',
-  nominal: () async {
-    $replay
-  },
-  onFailure: (failure) => $resultSource.err(failure),
-  onEmpty: () => $resultSource.err(
-    AppFailure.notFound(
-      message: 'scenario empty for ${port.name}.${member.name}',
-      code: 'port.empty',
-    ),
-  ),
-)''';
-
-    return _method(member, returnType, (m) {
-      if (_isFuture(returnType)) {
-        m.modifier = MethodModifier.async;
-        m.body = Code(
-          '${_abortGuard(context, contextNullable, 'return $resultSource.err(abort);')}'
-          '$record\n'
-          'return $nominal;',
-        );
-      } else if (_isStream(returnType)) {
-        m.modifier = MethodModifier.asyncStar;
-        m.body = Code(
-          '${_abortGuard(context, contextNullable, 'yield $resultSource.err(abort);\nreturn;')}'
-          '$record\n'
-          'yield await $nominal;',
-        );
-      } else {
-        m.body = Code(
-          '${_abortGuard(context, contextNullable, 'return $resultSource.err(abort);')}'
-          '$record\n'
-          'final step = $scriptField.next();\n'
-          'return switch (step) {\n'
-          '  MockReturn<$resultSource>(:final value) => value,\n'
-          '  MockThrow<$resultSource>(:final failure) => '
-          '$resultSource.err(failure),\n'
-          '};',
-        );
-      }
-    });
-  }
-
-  String _abortGuard(
-    PortParameterSpec? context,
-    bool nullable,
-    String onAbort,
-  ) {
-    if (context == null) return '';
-    final accessor = nullable
-        ? '${context.name}?.abortFailure'
-        : '${context.name}.abortFailure';
-    return 'final abort = $accessor;\n'
-        'if (abort != null) {\n'
-        '  $onAbort\n'
-        '}\n';
-  }
 }

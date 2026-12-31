@@ -164,4 +164,108 @@ void main() {
       reason: 'authorize keeps its existing Future<String?> Function()? type',
     );
   });
+
+  // #2129: the transport gains an optional decodeKey hook so a non-primitive
+  // key (composite, enum, DateTime, Uri) round-trips on pull after push
+  // encoded it; omitting it keeps the `key is K` behavior.
+  test('the HTTP-JSON transport declares an optional decodeKey hook', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // Constructor: an optional named callback — not required, so every
+    // existing caller compiles unchanged.
+    expect(
+      body,
+      contains('K? Function(Object? json)? decodeKey'),
+      reason: 'the constructor must take an optional named decodeKey',
+    );
+    expect(
+      body,
+      isNot(contains('required K? Function(Object? json)? decodeKey')),
+      reason: 'decodeKey must stay optional',
+    );
+    // Field: the hook is stored beside _encodeKey.
+    expect(
+      body,
+      contains('final K? Function(Object? json)? _decodeKey'),
+      reason: 'the class must hold an _decodeKey field',
+    );
+    // Initializer: the constructor parameter is wired to the field.
+    expect(
+      body,
+      contains('_decodeKey = decodeKey'),
+      reason: 'the constructor must initialize _decodeKey from the parameter',
+    );
+    // Backwards compatibility: encodeKey keeps its exact required type.
+    expect(
+      body,
+      contains('required Object? Function(K key) encodeKey'),
+      reason: 'encodeKey keeps its exact required type',
+    );
+  });
+
+  test('the emitted pull loop catches a throwing decodeKey and answers sync.pull.key', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // The pull loop must route the key decode through _keyFromWire inside a
+    // try, so a throwing decodeKey never escapes remotePatches: it becomes
+    // the typed boundaryViolation with code 'sync.pull.key'.
+    expect(
+      body,
+      contains('decodedKey = _keyFromWire(key);'),
+      reason: 'the pull loop must decode the entry key through _keyFromWire',
+    );
+    expect(
+      body,
+      contains('} on Object {'),
+      reason: 'the pull loop must catch a throwing _keyFromWire',
+    );
+    expect(
+      body,
+      contains('if (decodedKey == null) {'),
+      reason: 'a null decode stays a typed pull failure',
+    );
+    expect(
+      body,
+      contains("code: 'sync.pull.key',"),
+      reason: 'the key failure keeps the sync.pull.key code',
+    );
+  });
+
+  test('the emitted pull decodes the body as UTF-8 via bodyBytes', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    // #2187: Response.body falls back to latin1 when the server omits
+    // `; charset=utf-8`, corrupting non-ASCII UTF-8. The generated pull
+    // must decode the bytes as UTF-8 explicitly.
+    expect(
+      body,
+      contains('jsonDecode(utf8.decode(response.bodyBytes))'),
+      reason: 'the generated pull must decode UTF-8 via bodyBytes',
+    );
+    expect(
+      body,
+      isNot(contains('jsonDecode(response.body)')),
+      reason: 'the latin1 Response.body decode must be gone',
+    );
+  });
+
+  test(
+    'the emitted bearer replaces a differently-cased static Authorization',
+    () {
+      final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+      // #2187: the static header set is copied first; assigning
+      // `headers['authorization']` without stripping a differently-cased
+      // existing key would send two Authorization values joined by a comma.
+      expect(
+        body,
+        contains(
+          "removeWhere((key, _) => key.toLowerCase() == 'authorization')",
+        ),
+        reason:
+            'the bearer must strip a case-insensitive existing authorization',
+      );
+      expect(
+        body,
+        contains("headers['authorization'] = 'Bearer \$token';"),
+        reason: 'the bearer assignment itself stays',
+      );
+    },
+  );
 }

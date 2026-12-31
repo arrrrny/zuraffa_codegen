@@ -16,9 +16,10 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
+import 'package:zuraffa_codegen/src/core/ast/emission_helpers.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 
-import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_config.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_crud_emitters.dart';
@@ -33,7 +34,22 @@ const String persistentAdapterClass = 'PersistentStoreDataSource';
 /// mechanism drives them.
 const PersistenceMechanism _durableShape = PersistenceMechanism.fileWal;
 
-extension PersistenceAdapterEmitters on PersistenceFactory {
+/// Whether the emitted library for a [persistent] mechanism over kernel
+/// [coreVersion] must carry its own `zorphy_annotation` import.
+///
+/// A durable mechanism imports no `zuraffa_core` umbrella, so it needs the
+/// annotation import on every kernel; the in-memory mechanism follows the
+/// kernel, because it imports the umbrella which re-exports the surface on
+/// dev.68+. (zuraffa_codegen#2361 — the `||` is the durable seam. The allocator
+/// dedups the resulting import away on dev.68+, so the emitted bytes there are
+/// identical to the mutant's; this predicate, not the bytes, is what the
+/// survivor had to be pinned through.)
+bool zorphyAnnotationImportNeeded({
+  required bool persistent,
+  required String coreVersion,
+}) => persistent || zorphyImportRequired(coreVersion);
+
+extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
   /// The typed adapter class name for [mechanism].
   String adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
@@ -67,7 +83,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         // non-core bytes — review F2.)
         if (!persistent) Directive.import('dart:async'),
         if (!persistent) Directive.import(zuraffaCoreUrl),
-        if (persistent || zorphyImportRequired(coreVersion))
+        if (zorphyAnnotationImportNeeded(
+          persistent: persistent,
+          coreVersion: coreVersion,
+        ))
           Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
@@ -238,6 +257,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       readMethod(),
       readAllMethod(),
       decodeMethod(),
+      decodeStrictHelperMethod(),
       upsertMethod(mechanism),
       patchMethod(mechanism, coreVersion),
       compareAndSetMethod(mechanism),
@@ -272,6 +292,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     readMethod(),
     readAllMethod(),
     decodeMethod(),
+    decodeStrictHelperMethod(),
     upsertMethod(mechanism),
     patchMethod(mechanism, coreVersion),
     compareAndSetMethod(mechanism),
@@ -298,6 +319,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       if (persistent) serializedAllMethod(),
       if (persistent) reconcileMethod(),
       if (persistent) reconcileMirrorToDurableMethod(coreTarget: coreTarget),
+      if (persistent) reconcileBucketToDurableMethod(coreTarget: coreTarget),
+      if (persistent) snapshotTouchedDurableMethod(),
+      if (persistent) restoreDurableSnapshotMethod(),
       if (persistent) ...[
         decodeAllMethod(coreTarget: coreTarget),
         persistMethod(mechanism),

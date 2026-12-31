@@ -149,7 +149,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -171,15 +185,53 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
+    final descriptor = _descriptor;
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
-      (input) =>
-          _store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict),
+      (input) => _decodeStrict<T>(descriptor, input),
     );
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
     );
+  }
+
+  /// Pure strict decode mirroring [ZfaStore.decode]: applies [ZorphyEntityDescriptor.migrateWire] for older schemas, wrapping a throw in [AppFailure.boundaryViolation], then decodes with [ZorphyWireMode.strict]. Static and descriptor-parameterised so the `computePool` closure captures only the descriptor (issue #2123).
+  static Result<E, AppFailure> _decodeStrict<
+    E extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<E> descriptor, Map<String, Object?> raw) {
+    final current = descriptor.schemaVersion;
+    final rawVersion = raw['schemaVersion'];
+    final fromVersion = rawVersion is int ? rawVersion : 1;
+    final migrate = descriptor.migrateWire;
+    var effective = raw;
+    if (migrate != null && fromVersion < current) {
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<E, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
+    }
+    return descriptor
+        .fromWire(effective, mode: ZorphyWireMode.strict)
+        .fold(
+          (value) => Result<E, AppFailure>.ok(value),
+          (error) => Result<E, AppFailure>.err(
+            AppFailure.boundaryViolation(
+              message: 'decode failed for ${descriptor.typeName}',
+              violations: error.violations,
+            ),
+          ),
+        );
   }
 
   @override
@@ -354,8 +406,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      subscription?.cancel();
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -363,9 +424,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      subscription?.cancel();
+    };
     return controller.stream;
   }
 
@@ -622,15 +691,18 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           content,
-          contains('await _rows.erase(_descriptor.typeName, key);'),
-          reason: '${op.path} must erase the persisted row on delete',
+          contains('await _rows.erase(_descriptor.typeName, keyDigest);'),
+          reason:
+              '${op.path} must erase the persisted row under its canonical '
+              'principal-key digest on delete',
         );
         expect(
           content,
           matches(
             RegExp(
               r'_serialized\(key, \(\) async \{\s*'
-              r'await _rows\.erase\(_descriptor\.typeName, key\);',
+              r'final keyDigest = zfaPrincipalKeyDigest\(_descriptor, key\);\s*'
+              r'await _rows\.erase\(_descriptor\.typeName, keyDigest\);',
             ),
           ),
           reason:
@@ -764,7 +836,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           op.content,
-          contains('_store.registry.require(entry.typeName).toWire(entity),'),
+          contains('descriptor.toWire(entity),'),
           reason:
               '${op.path} must encode each entry through the descriptor its '
               'typeName names, so a batch spanning types persists all of them',
@@ -2022,7 +2094,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -2044,15 +2130,53 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
+    final descriptor = _descriptor;
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
-      (input) =>
-          _store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict),
+      (input) => _decodeStrict<T>(descriptor, input),
     );
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
     );
+  }
+
+  /// Pure strict decode mirroring [ZfaStore.decode]: applies [ZorphyEntityDescriptor.migrateWire] for older schemas, wrapping a throw in [AppFailure.boundaryViolation], then decodes with [ZorphyWireMode.strict]. Static and descriptor-parameterised so the `computePool` closure captures only the descriptor (issue #2123).
+  static Result<E, AppFailure> _decodeStrict<
+    E extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<E> descriptor, Map<String, Object?> raw) {
+    final current = descriptor.schemaVersion;
+    final rawVersion = raw['schemaVersion'];
+    final fromVersion = rawVersion is int ? rawVersion : 1;
+    final migrate = descriptor.migrateWire;
+    var effective = raw;
+    if (migrate != null && fromVersion < current) {
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<E, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
+    }
+    return descriptor
+        .fromWire(effective, mode: ZorphyWireMode.strict)
+        .fold(
+          (value) => Result<E, AppFailure>.ok(value),
+          (error) => Result<E, AppFailure>.err(
+            AppFailure.boundaryViolation(
+              message: 'decode failed for ${descriptor.typeName}',
+              violations: error.violations,
+            ),
+          ),
+        );
   }
 
   @override
@@ -2229,8 +2353,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      subscription?.cancel();
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -2238,9 +2371,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      subscription?.cancel();
+    };
     return controller.stream;
   }
 

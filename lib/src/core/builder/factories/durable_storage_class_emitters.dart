@@ -12,6 +12,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             refer('ZfaIdempotencyStorage'),
             refer('ZfaJournalStorage'),
             refer('ZfaOutboxStorage'),
+            refer('ZfaJournalStorageDurability'),
           ])
           ..fields.addAll(_fields(backend))
           ..constructors.add(_privateConstructor())
@@ -19,12 +20,13 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _openMethod(className, backend),
             if (backend == DurableStorageBackend.sqlite) _databaseGetter(),
             _closeMethod(backend),
+            _fsyncMethod(backend),
             if (backend == DurableStorageBackend.jsonl) _leaveInFlightMethod(),
             ..._taskMethods(),
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
-            ..._journalMethods(),
-            ..._outboxMethods(),
+            ..._journalMethods(backend),
+            ..._outboxMethods(backend),
             ..._engineMethods(backend),
           ]);
       });
@@ -65,6 +67,15 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
   // Fields + constructor
   // ---------------------------------------------------------------------------
 
+  /// The process-wide owner field: a side-owner SQLite `Database` for the
+  /// sqlite backend (#2097 — no listening socket), or the bound loopback
+  /// `ServerSocket` for JSONL (a JSON-lines file has no database to hold an
+  /// exclusive lock). Exactly one is emitted, chosen by the backend.
+  List<Field> _ownerArbiterFields(DurableStorageBackend backend) =>
+      backend == DurableStorageBackend.sqlite
+      ? [_lateFinalField('_ownerDatabase', 'Database')]
+      : [_lateFinalField('_ownerSocket', 'ServerSocket')];
+
   List<Field> _fields(DurableStorageBackend backend) => [
     if (backend == DurableStorageBackend.jsonl)
       _lateFinalField('_file', 'File'),
@@ -90,13 +101,20 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // drained, immediately before the single-owner lock changes hands: from
     // then on every mutation refuses instead of writing behind the next owner
     // (zuraffa_codegen#825), while work admitted before close still drained.
-    _mutableField('_lockReleased', 'bool', 'false'),
+    // JSONL backend only (zuraffa_codegen#2119): the SQLite facade has no
+    // `_requireOpen` reader for it (its close-guard is `_serialized`'s
+    // `_closed` refusal), so leaving the field there would be unused.
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_lockReleased', 'bool', 'false'),
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
     _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
-    // The process-wide owner arbiter (#823): the bound loopback socket that
-    // outlives the OS record lock, which POSIX scopes per process.
-    _lateFinalField('_ownerSocket', 'ServerSocket'),
+    // The process-wide owner arbiter (#823): the bound loopback socket for
+    // JSONL (a JSON-lines file has no database to hold an exclusive lock),
+    // or the side-owner SQLite database for the sqlite backend (#2097 — a
+    // database exclusive lock needs no listening socket, so the store opens
+    // inside a macOS App Sandbox without the network-server entitlement).
+    ..._ownerArbiterFields(backend),
     // Mutations that passed the guard but have not finished their awaited
     // file I/O: [close] drains them before it releases the single-owner lock,
     // so no write or rename lands behind the next owner's replay (#825).
@@ -114,6 +132,12 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    if (backend == DurableStorageBackend.jsonl)
+      // commitId -> commitMetadata, restored from a `commit` envelope and
+      // re-emitted by the JSONL rewrite so compaction never loses it (#2093).
+      // The SQLite row store has no log envelope; its metadata persistence is
+      // a separate schema change, so the field is JSONL-only.
+      _finalMapField('_commitMetadata', 'String', 'Map<String, Object?>'),
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
     _finalField(
@@ -139,6 +163,16 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
 
   Method _openMethod(String className, DurableStorageBackend backend) {
     final lockMessage = _lockMessage(className);
+    // The owner handle: a side-owner SQLite database for the sqlite backend
+    // (#2097), the bound loopback socket for JSONL. The open prologue and
+    // both tails thread the same names so the fence claim and its release
+    // agree, and the emitted field is backend-conditional (_fields).
+    final ownerVar = backend == DurableStorageBackend.sqlite
+        ? 'ownerDatabase'
+        : 'ownerSocket';
+    final ownerField = backend == DurableStorageBackend.sqlite
+        ? '_ownerDatabase'
+        : '_ownerSocket';
     final openDocs = <String>[
       '/// Opens the single-owner durable store on [file].',
       if (backend == DurableStorageBackend.sqlite) ...<String>[
@@ -188,12 +222,12 @@ final lockFile = File('\${file.path}.lock');
 // closing ANY handle to the file drops it for the whole process. The
 // process-wide arbiter is acquired first, and it is the only thing that may
 // open a lock handle:
-final ownerSocket = await _acquireOwner(file);
+final $ownerVar = await _acquireOwner(file);
 final RandomAccessFile lockHandle;
 try {
   lockHandle = await lockFile.open(mode: FileMode.writeOnly);
 } on Object {
-  await _releaseOwner(lockFile, ownerSocket);
+  await _releaseOwner(lockFile, $ownerVar);
   rethrow;
 }
 try {
@@ -207,14 +241,14 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await _releaseOwner(lockFile, $ownerVar);
   }
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
   );
 }
-${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
+${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className, ownerVar, ownerField) : _jsonlOpenTail(className, ownerVar, ownerField)}
 '''),
     );
   }
@@ -226,13 +260,13 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlO
       "        '\$file --> fix: close the current handle before '\n"
       "        'opening another.'";
 
-  String _jsonlOpenTail(String className) =>
+  String _jsonlOpenTail(String className, String ownerVar, String ownerField) =>
       '''
 final storage = $className._();
 storage._file = file;
 storage._lockFile = lockFile;
 storage._lockHandle = lockHandle;
-storage._ownerSocket = ownerSocket;
+storage.$ownerField = $ownerVar;
 try {
   await storage._replay();
 } on Object {
@@ -242,25 +276,33 @@ try {
   try {
     await lockHandle.close();
   } finally {
-    await _releaseOwner(lockFile, ownerSocket);
+    await _releaseOwner(lockFile, $ownerVar);
   }
   rethrow;
 }
 return storage;''';
 
-  String _sqliteOpenTail(String className) =>
+  String _sqliteOpenTail(
+    String className,
+    String ownerVar,
+    String ownerField,
+  ) =>
       '''
 Database? db;
 final ownsDatabase = database == null;
 try {
   db = database ?? sqlite3.open(file.path);
-  db.execute('PRAGMA journal_mode = WAL;');
-  db.execute('PRAGMA synchronous = FULL;');
-  // A second connection waits for a busy database instead of failing a
-  // write at once, and foreign keys are enforced for every table. Set on
-  // the injected connection too: the wait policy belongs to the store.
-  db.execute('PRAGMA busy_timeout = 5000;');
-  db.execute('PRAGMA foreign_keys = ON;');
+  final storage = $className._();
+  storage._lockFile = lockFile;
+  storage._lockHandle = lockHandle;
+  storage.$ownerField = $ownerVar;
+  storage._db = db;
+  storage._ownsDatabase = ownsDatabase;
+  storage._requireAutocommit();
+  // #2226: the identity and transaction checks run BEFORE any PRAGMA, so a
+  // mismatched or in-transaction host connection is refused without being
+  // reconfigured (journal_mode/synchronous/busy_timeout/foreign_keys are
+  // writes to the host's database) and a host rollback is never observed.
   // The file is the identity of the store, and it is what the single-owner
   // lock was taken on: a connection backing a DIFFERENT database would lock
   // one file while writing another, so two processes injecting one host
@@ -292,13 +334,13 @@ try {
       }
     }
   }
-  final storage = $className._();
-  storage._lockFile = lockFile;
-  storage._lockHandle = lockHandle;
-  storage._ownerSocket = ownerSocket;
-  storage._db = db;
-  storage._ownsDatabase = ownsDatabase;
-  storage._requireAutocommit();
+  db.execute('PRAGMA journal_mode = WAL;');
+  db.execute('PRAGMA synchronous = FULL;');
+  // A second connection waits for a busy database instead of failing a
+  // write at once, and foreign keys are enforced for every table. Set on
+  // the injected connection too: the wait policy belongs to the store.
+  db.execute('PRAGMA busy_timeout = 5000;');
+  db.execute('PRAGMA foreign_keys = ON;');
   storage._migrate();
   await storage._replay();
   return storage;
@@ -315,7 +357,7 @@ try {
     try {
       await lockHandle.close();
     } finally {
-      await _releaseOwner(lockFile, ownerSocket);
+      await _releaseOwner(lockFile, $ownerVar);
     }
   }
   rethrow;
@@ -367,115 +409,4 @@ if (drained != null && !drained.isCompleted) drained.complete();
 '''),
   );
 
-  Method _closeMethod(DurableStorageBackend backend) => Method(
-    (m) => m
-      ..name = 'close'
-      ..returns = refer('Future<void>')
-      ..modifier = MethodModifier.async
-      ..body = Code('''
-if (_closed) return;
-_closed = true;
-${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
-'''),
-  );
-
-  /// The JSONL close: the OS handle goes before the arbiter.
-  ///
-  /// Closing the handle drops this process's record lock, and a new owner
-  /// must never be able to claim the arbiter while a stale handle of ours
-  /// could still be closed under it (closing ANY handle releases the
-  /// process's fcntl lock).
-  String _jsonlCloseBody() => '''
-// A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
-// drains to completion (#824).
-await _writeTail;
-// An in-flight write or rewrite drains BEFORE the lock is released: its
-// awaited file I/O must never land behind the replay of the next owner, and a
-// late rename must never clobber records that owner already wrote (#825).
-if (_inFlight > 0) {
-  // Woken by the last _leaveInFlight(), never by a spin: close() must not
-  // burn the event loop while it waits for in-flight I/O.
-  _drained ??= Completer<void>();
-  await _drained!.future;
 }
-try {
-  await _lockHandle.unlock();
-} on FileSystemException {
-  // Closing the handle releases the lock even when unlock fails.
-} finally {
-  // The arbiter is released even when a close throws: _closed is already
-  // true, so an orphaned socket would answer storage.lock_held to every
-  // later open of this store for the rest of the process.
-  try {
-    await _lockHandle.close();
-  } finally {
-    _lockReleased = true;
-    await _releaseOwner(_lockFile, _ownerSocket);
-  }
-}
-''';
-
-  /// The SQLite close, under the same ordering: database, handle, arbiter.
-  String _sqliteCloseBody() => '''
-// A mutation queued just before close still writes under this owner's lock:
-// setting `_closed` first stops new work joining the tail, and the queue then
-// drains to completion (#824).
-await _writeTail;
-try {
-  // A connection the host injected outlives this storage: the host
-  // opened it for its rows store too (zuraffa_codegen#782).
-  if (_ownsDatabase) {
-    _db.close();
-  }
-} finally {
-  // The lock handle is released even when closing the database throws, so
-  // a failed close can never orphan the single-owner lock.
-  try {
-    await _lockHandle.unlock();
-  } on FileSystemException {
-    // Closing the handle releases the lock even when unlock fails.
-  } finally {
-    try {
-      await _lockHandle.close();
-    } finally {
-      _lockReleased = true;
-      await _releaseOwner(_lockFile, _ownerSocket);
-    }
-  }
-}
-''';
-
-  // ---------------------------------------------------------------------------
-  // ZfaTaskStorage
-  // ---------------------------------------------------------------------------
-}
-
-// ---------------------------------------------------------------------------
-// Split emission (issue #1871): the jsonl backend as a library root + part
-// files. The helpers live here so the method groups stay reachable from one
-// place; the public entry point is `DurableStorageFactory
-// .emitJsonlDurableStorageFiles`.
-// ---------------------------------------------------------------------------
-
-/// The engine methods emitted into the `wal_and_idempotency` part: the WAL
-/// append/replay/rewrite path and the ordered journal read. Everything else
-/// in the engine set is a primitive the mixins call and therefore lives on
-/// the shared base (`_jsonlHelpersMethodNames` is the complement).
-const Set<String> _jsonlWalEngineMethodNames = <String>{
-  '_append',
-  '_replay',
-  '_rewrite',
-  '_journalOrdered',
-};
-
-/// The engine statics emitted as top-level functions (a mixin cannot hold
-/// `static`, so the single-owner arbiter and the envelope/key helpers move
-/// to library level).
-const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
-  '_encodeEnvelope',
-  '_checkpointKey',
-  '_acquireOwner',
-  '_ownerAnswers',
-  '_releaseOwner',
-};

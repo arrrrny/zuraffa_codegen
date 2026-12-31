@@ -1,6 +1,6 @@
 part of 'persistence_file_wal_rows_emitters.dart';
 
-extension PersistenceFileWalRowsMethods on PersistenceFactory {
+extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
   List<Method> fileWalRowsMethods() => [
     Method(
       (m) => m
@@ -74,7 +74,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ])
         ..body = Code(
           'return _serialized(collection, () async {\n'
-          '  if (!await _isLive(collection, jsonEncode(key))) return false;\n'
+          '  if (!await _isLive(collection, _canonicalKeySlot(key))) return false;\n'
           '  await _append(collection, <String, Object?>{\n'
           "    'key': key,\n"
           "    'erased': true,\n"
@@ -289,7 +289,14 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           "without a 'key', or one whose 'row' is neither a map nor an "
           'explicit tombstone — raises [WalCorruption] carrying its line '
           'number; the final line is flagged as a torn tail only when the '
-          'segment does not end with a newline.',
+          'segment does not end with a newline.\n'
+          '///\n'
+          '/// A crash-torn final line — a final line the segment does not '
+          'end with a newline that raises [WalCorruption] — is truncated '
+          'back to the last complete record and the fold re-runs, so a '
+          'torn tail recovers instead of bricking a load; non-final corrupt '
+          "lines and complete final lines missing a 'key' still raise "
+          '[WalCorruption].',
         )
         ..requiredParameters.add(
           Parameter(
@@ -305,18 +312,16 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'var records = 0;\n'
           'var lineNumber = 0;\n'
           'String? pending;\n'
+          'final size = await segment.length();\n'
           'bool endsWithNewline = false;\n'
-          '{\n'
-          '  final size = await segment.length();\n'
-          '  if (size > 0) {\n'
-          '    final reader = await segment.open();\n'
-          '    try {\n'
-          '      await reader.setPosition(size - 1);\n'
-          '      final last = await reader.read(1);\n'
-          '      endsWithNewline = last.isNotEmpty && last.first == 0x0A;\n'
-          '    } finally {\n'
-          '      await reader.close();\n'
-          '    }\n'
+          'if (size > 0) {\n'
+          '  final reader = await segment.open();\n'
+          '  try {\n'
+          '    await reader.setPosition(size - 1);\n'
+          '    final last = await reader.read(1);\n'
+          '    endsWithNewline = last.isNotEmpty && last.first == 0x0A;\n'
+          '  } finally {\n'
+          '    await reader.close();\n'
           '  }\n'
           '}\n'
           'void fold(String line, int number, bool tornTail) {\n'
@@ -351,12 +356,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  }\n'
           "  final row = record['row'];\n"
           '  if (row is Map) {\n'
-          "    latest[jsonEncode(record['key'])] = <String, Object?>{\n"
+          "    latest[_canonicalKeySlot(record['key'])] = <String, Object?>{\n"
           '      for (final entry in record.entries)\n'
           "        '\${entry.key}': entry.value,\n"
           '    };\n'
           "  } else if (record['erased'] == true && !record.containsKey('row')) {\n"
-          '    latest.remove(jsonEncode(record[\'key\']));\n'
+          '    latest.remove(_canonicalKeySlot(record[\'key\']));\n'
           '  } else {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
@@ -386,7 +391,21 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  );\n'
           '}\n'
           'final tail = pending;\n'
-          'if (tail != null) fold(tail, lineNumber, !endsWithNewline);\n'
+          'if (tail != null) {\n'
+          '  try {\n'
+          '    fold(tail, lineNumber, !endsWithNewline);\n'
+          '  } on WalCorruption {\n'
+          '    if (endsWithNewline) rethrow;\n'
+          '    final tornBytes = utf8.encode(tail);\n'
+          '    final handle = await segment.open(mode: FileMode.append);\n'
+          '    try {\n'
+          '      await handle.truncate(size - tornBytes.length);\n'
+          '    } finally {\n'
+          '      await handle.close();\n'
+          '    }\n'
+          '    return _fold(collection);\n'
+          '  }\n'
+          '}\n'
           'return (latest, records);',
         ),
     ),
@@ -439,25 +458,6 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '}',
         ),
     ),
-    Method(
-      (m) => m
-        ..name = '_seedStagingSequence'
-        ..static = true
-        ..returns = refer('int')
-        ..docs.add(
-          '/// A random starting point for [_stagingSequence].\n'
-          '///\n'
-          '/// Isolates of one process share [pid], and a wall-clock seed '
-          'lets two\n'
-          '/// of them reach the same staging name, so each isolate starts '
-          'at a\n'
-          '/// random point of the sequence instead.',
-        )
-        ..body = Code(
-          'final random = Random();\n'
-          'return random.nextInt(1 << 30) * (1 << 30) +\n'
-          '    random.nextInt(1 << 30);',
-        ),
-    ),
+    ..._lateWalMethods(),
   ];
 }

@@ -108,14 +108,19 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | Command | What it does |
 |---|---|
 | `app` | Compose from `.zfa.json`: an application (`{"app": …}` — bootstrap, barrel, v8 pubspec, smoke test), a package (`{"package": …}`), or a v7 project-defaults document with `--migrate`. |
+| `audit` | Run the doctor health checks plus architecture/codegen hygiene. |
 | `catalog` | List the symbols a build can emit (`--json` for machine output). |
 | `doctor` | Run the proof chain + three-layer skew health check, and report removed v7 symbols with their v8 replacements (`--strict` makes them part of the verdict). |
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |
 | `graphql generate --config <file>` | Generate GraphQL types, operations and barrels from a config: merge the SDL in `schema`, validate the executable `documents`, and write a deterministic `out` tree with an `exports.dart` barrel per tree. Byte-identical to the vendure shop-API codegen tool on its goldens. |
 | `init <app> [--with-flutter]` | Scaffold a compiling, `zfa verify`-clean starter app. |
+| `make` | Run one plugin atomically, chainable with --then (--check to verify). |
+| `mcp` | Serve the MCP tool surface over stdio (JSON-RPC 2.0). |
 | `migrate [--path <dir>] [--json]` | Scan a tree for removed v7 symbols and print each one's v8 replacement (drift exit when any is found). |
 | `migrate v7-to-v8 [--path <dir>] [--apply] [--json]` | Rewrite the mechanical v7 shapes onto v8 (removed `zuraffa` shard imports, `CancelToken` → `CancellationToken`, `provider` lookups → `ZfaScope`) and report the rest with its exact `ZFA0NN` proof code; `--apply` writes the files (drift exit while anything is left). |
+| `plugin` | Create, verify or harden a federated plugin workspace. |
 | `proof check\|boundary\|skew` | Audit trust boundaries, receipts and layer skew. |
+| `tdd` | Audit test-first evidence (verify). |
 | `test --matrix --screen <json> --registry <dart> --registry-class <Name> [--output <dart>] [--locales …] [--viewports …] [--brightness light,dark] [--animations both\|on\|off] [--goldens] [--run]` | Emit (and with `--run`, run) the global QA matrix suite: every cell crosses locale/direction/text scale × viewport × brightness × `disableAnimations` and asserts no overflow, every contract id rendered, RTL direction when the locale is RTL, screen-reader text, and an opt-in per-cell golden. |
 | `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |

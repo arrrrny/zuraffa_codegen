@@ -280,6 +280,67 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
       _replaying = false;
     }
   }
+
+  void _buildLiteralMaps() {
+    final literalPaths = <String>{};
+    for (final destination in _destinations) {
+      if (!destination.path.contains(":")) literalPaths.add(destination.path);
+      for (final tab in destination.tabs) {
+        if (!tab.path.contains(":")) literalPaths.add(tab.path);
+      }
+    }
+    _literalFirstAny = <String, ZfaDestination>{};
+    _literalFirstShell = <String, ZfaDestination>{};
+    for (final path in literalPaths) {
+      for (final destination in _destinations) {
+        final matches =
+            _destinationPatterns[destination]!.match(path) != null ||
+            destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);
+        if (matches) _literalFirstAny.putIfAbsent(path, () => destination);
+        if (destination.isTabShell && matches)
+          _literalFirstShell.putIfAbsent(path, () => destination);
+      }
+    }
+  }
+
+  ZfaDestination? _shellOf(ZfaRouteState state) {
+    final fast = _literalFirstShell[state.location];
+    if (fast != null) {
+      return fast;
+    }
+    for (final destination in _destinations) {
+      if (!destination.isTabShell) {
+        continue;
+      }
+      if (_destinationPatterns[destination]!.match(state.location) != null) {
+        return destination;
+      }
+      for (final tab in destination.tabs) {
+        if (_tabPatterns[tab]!.match(state.location) != null) {
+          return destination;
+        }
+      }
+    }
+    return null;
+  }
+
+  ZfaDestination? _destinationFor(ZfaRouteState state) {
+    final fast = _literalFirstAny[state.location];
+    if (fast != null) {
+      return fast;
+    }
+    for (final destination in _destinations) {
+      if (_destinationPatterns[destination]!.match(state.location) != null) {
+        return destination;
+      }
+      for (final tab in destination.tabs) {
+        if (_tabPatterns[tab]!.match(state.location) != null) {
+          return destination;
+        }
+      }
+    }
+    return null;
+  }
 }
 
 /// The navigation modes a [ZfaNavigationPort] call maps to.

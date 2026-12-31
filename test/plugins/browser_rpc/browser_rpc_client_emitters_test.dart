@@ -58,5 +58,25 @@ void main() {
       expect(client, contains("'transport': transport!.name"));
       expect(client, contains("'availability': {"));
     });
+
+    test('CapabilitySet.fromWire uses is checks, not unsafe as casts (#2209 '
+        'group 4)', () async {
+      // Regression: unchecked `as String?`/`as List` casts threw TypeError on
+      // malformed wire maps; they must degrade to defaults/drops.
+      final plan = await BrowserRpcPlugin(spec: demoSpec)
+          .plan(browserRpcContext());
+      final client = plan.operations
+          .singleWhere(
+            (operation) =>
+                operation.path ==
+                'lib/src/domain/browser_rpc/browser_rpc_client.dart',
+          )
+          .content!;
+
+      expect(client, isNot(contains("wire['version'] as String?")));
+      expect(client, isNot(contains("wire['platform'] as String?")));
+      expect(client, isNot(contains("wire['capabilities'] as List")));
+      expect(client, contains('is String'));
+    });
   });
 }

@@ -43,6 +43,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 part 'runtime_provider_emitters.dart';
+part 'runtime_provider_market_context.dart';
 part 'runtime_spec_helpers.dart';
 
 /// The deterministic Layer 3 runtime-axis factory (issue #789).
@@ -264,6 +265,21 @@ return completer.future;''');
             ),
           ),
           _field('file', _type('File')),
+          Field(
+            (f) => f
+              ..name = '_tempSeq'
+              ..type = refer('int')
+              ..static = true
+              ..assignment = Code('0'),
+          ),
+          Field(
+            (f) => f
+              ..name = '_isolateTag'
+              ..modifier = FieldModifier.final$
+              ..static = true
+              ..type = refer('int')
+              ..assignment = Code('identityHashCode(Object())'),
+          ),
         ],
         methods: [
           _method(
@@ -308,11 +324,21 @@ try {
             override: true,
             body: Code(r'''
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp');
+try {
 temp.writeAsStringSync(
   jsonEncode(<Object?>[for (final flag in flags) flag.toWire()]),
 );
-temp.renameSync(file.path);'''),
+temp.renameSync(file.path);
+} finally {
+if (temp.existsSync()) {
+try {
+temp.deleteSync();
+} on FileSystemException {
+// Cleanup is best effort: never mask the write/rename failure.
+}
+}
+}'''),
           ),
         ],
       ),
