@@ -521,6 +521,21 @@ void main() {
       );
     });
 
+    test('the scope floor (issue #2316): mutation-scope.xml declares at least 320 files', () {
+      // The ratchet: the up-front scope never shrinks below the committed floor.
+      // It sat at 223 when the floor was raised; the #2316 promotion carried it
+      // to 329 (77.4% of the 425 hand-written lib sources, >= the 75% target).
+      final scope = File(_scopeManifests).readAsStringSync();
+      final declared = RegExp(r'<file>([^<]+)</file>').allMatches(scope).length;
+      expect(
+        declared,
+        greaterThanOrEqualTo(320),
+        reason:
+            'issue #2316: the up-front mutation scope must stay at or above 320 '
+            'guarded files (75% of the hand-written lib sources). Found $declared.',
+      );
+    });
+
     test('every exemption carries a reason', () {
       expect(
         unreasonedExemptions(exempt),
