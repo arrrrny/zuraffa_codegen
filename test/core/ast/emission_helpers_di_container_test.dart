@@ -127,7 +127,8 @@ void main() {
     test('registerOutbox reproduces the current _syncOutboxes binding byte-for-byte', () {
       final actual = _render(
         EmissionPatterns.diRegisterBody(
-          refer('_syncOutboxes').index(refer('descriptor').property('typeName')),
+          refer('_syncOutboxes')
+              .index(refer('descriptor').property('typeName')),
           refer('outbox'),
         ),
       );

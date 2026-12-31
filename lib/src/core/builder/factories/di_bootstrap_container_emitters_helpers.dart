@@ -5,29 +5,6 @@ part of 'di_bootstrap_factory.dart';
 /// (chore #1936). Each is a pure `code_builder` value constructor or a literal
 /// body fragment; none emits on its own.
 
-/// The body of the guarded `requireStore` accessor: throws [ZfaMisuseError]
-/// when the store is resolved before bootstrap, defers to the parent scope for
-/// profile children, and otherwise builds and caches the root store.
-List<String> _requireStoreBody() => [
-  'if (registry.typeNames.isEmpty) {',
-  '  throw const ZfaMisuseError(',
-  "    'ZfaContainer.store was resolved before bootstrap',",
-  "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',",
-  '  );',
-  '}',
-  'final existing = store;',
-  'if (existing != null) {',
-  '  return existing;',
-  '}',
-  'final parent = this.parent;',
-  'if (parent != null) {',
-  '  // A profile child never owns a store: the root store is the',
-  '  // family one.',
-  '  return parent.requireStore();',
-  '}',
-  'return _store = ZfaStore(registry: registry);',
-];
-
 /// The `T` type parameter of the general service registry.
 TypeReference _objectTypeParameter() => TypeReference(
   (t) => t
