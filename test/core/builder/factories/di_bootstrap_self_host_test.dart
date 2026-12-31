@@ -44,6 +44,9 @@ void main() {
         // and the infra tree ('.' < 'f' < 'l').
         'lib/src/di/zuraffa_bootstrap/facade.dart',
         'lib/src/di/zuraffa_bootstrap/lifecycle.dart',
+        // The shared projection core, emitted once and imported by both
+        // facades (#2282); it sorts before the jsonl backend ('d' < 'j').
+        'lib/src/infrastructure/durable/durable_shared.dart',
         // The jsonl backend emits as a root + part files (#1871); the parts
         // sit in their own subdirectory and sort between the root and sqlite.
         'lib/src/infrastructure/durable/jsonl_durable_storage.dart',

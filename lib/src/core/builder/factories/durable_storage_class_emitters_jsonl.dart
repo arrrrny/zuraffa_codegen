@@ -84,7 +84,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
 
     return <String, String>{
       'durable_shared.dart':
-          '${_sharedLibraryHeader()}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
+          '${_sharedLibraryHeader(coreVersion)}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
       'jsonl_durable_storage.dart': withHeader(
         CodeBuilderFactory.emit(_jsonlSplitRoot(coreVersion)),
       ),

@@ -76,7 +76,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
 
     return <String, String>{
       'durable_shared.dart':
-          '${_sharedLibraryHeader()}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
+          '${_sharedLibraryHeader(coreVersion)}\n\n${CodeBuilderFactory.emit(emitDurableSharedLibrary())}',
       'sqlite_durable_storage.dart': withHeader(
         CodeBuilderFactory.emit(_splitRoot(coreVersion)),
       ),
