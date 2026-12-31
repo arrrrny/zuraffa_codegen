@@ -129,4 +129,90 @@ void main() {
     expect(check.ok, isFalse);
     expect(check.reason, contains('escapes'));
   });
+
+  group('checkParsed (issue #2308): digest verification from decoded JSON', () {
+    /// The decoded JSON of [receiptPath] in [root].
+    Map<String, Object?> decodedOf(String receiptPath) =>
+        jsonDecode(File('${root.path}/$receiptPath').readAsStringSync())
+            as Map<String, Object?>;
+
+    test('a matching receipt verifies ok from its decoded JSON', () {
+      receiptFor('lib/generated/product.zfa.dart');
+
+      final check = verifier().checkParsed(
+        decodedOf('.zfa/receipts/lib__generated__product.zfa.json'),
+        '.zfa/receipts/lib__generated__product.zfa.json',
+      );
+
+      expect(check.ok, isTrue);
+      expect(check.reason, isEmpty);
+      expect(check.artifact, 'lib/generated/product.zfa.dart');
+    });
+
+    test('checkParsed never reads the receipt file: a deleted receipt still verdicts from the decoded map', () {
+      receiptFor('lib/generated/product.zfa.dart');
+      final receiptPath = '.zfa/receipts/lib__generated__product.zfa.json';
+      final decoded = decodedOf(receiptPath);
+      // The receipt bytes are gone; the verdict must come from the decoded map
+      // alone, proving digest verification reuses the parsed artifact/sha256.
+      File('${root.path}/$receiptPath').deleteSync();
+
+      final check = verifier().checkParsed(decoded, receiptPath);
+
+      expect(check.ok, isTrue);
+      expect(check.reason, isEmpty);
+    });
+
+    test('checkParsed agrees with check on every verdict', () {
+      receiptFor('lib/generated/product.zfa.dart');
+      receiptFor('lib/generated/tamed.zfa.dart');
+      File('${root.path}/lib/generated/tamed.zfa.dart')
+          .writeAsStringSync('tampered\n');
+      File('${root.path}/.zfa/receipts/noartifact.json')
+          .writeAsStringSync(jsonEncode({'sha256': 'x'}));
+      File('${root.path}/.zfa/receipts/nodigest.json')
+          .writeAsStringSync(jsonEncode({'artifact': 'lib/x.zfa.dart'}));
+      File('${root.path}/.zfa/receipts/ghost.json').writeAsStringSync(
+        jsonEncode({'artifact': 'lib/ghost.zfa.dart', 'sha256': 'abc'}),
+      );
+      final outside = File('${root.path}_outside/secret.zfa.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('outside\n');
+      final digest = sha256.convert(outside.readAsBytesSync()).toString();
+      File('${root.path}/.zfa/receipts/escape.json').writeAsStringSync(
+        jsonEncode({'artifact': outside.path, 'sha256': digest}),
+      );
+
+      for (final name in [
+        'lib__generated__product.zfa.json',
+        'lib__generated__tamed.zfa.json',
+        'noartifact.json',
+        'nodigest.json',
+        'ghost.json',
+        'escape.json',
+      ]) {
+        final receiptPath = '.zfa/receipts/$name';
+        final viaParsed = verifier().checkParsed(
+          decodedOf(receiptPath),
+          receiptPath,
+        );
+        final viaCheck = verifier().check(receiptPath);
+        expect(viaParsed.ok, viaCheck.ok, reason: 'ok for $name');
+        expect(viaParsed.reason, viaCheck.reason, reason: 'reason for $name');
+        expect(
+          viaParsed.artifact,
+          viaCheck.artifact,
+          reason: 'artifact for $name',
+        );
+      }
+    });
+
+    test('checkParsed rejects a JSON document that is not an object', () {
+      final check = verifier().checkParsed(null, '.zfa/receipts/null.json');
+
+      expect(check.ok, isFalse);
+      expect(check.reason, contains('not a JSON object'));
+      expect(check.artifact, '.zfa/receipts/null.json');
+    });
+  });
 }
