@@ -30,7 +30,7 @@ lib/src/core/ast/append_executor.dart 0
 lib/src/core/ast/file_parser.dart 1
 lib/src/core/ast/strategies/append_strategy.dart 0
 lib/src/core/ast/strategies/export_append_strategy.dart 0
-lib/src/core/ast/strategies/method_append_strategy.dart 8
+lib/src/core/ast/strategies/method_append_strategy.dart 2
 lib/src/core/builder/factories/bootstrap_ast_emitter.dart 27
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 12
@@ -51,7 +51,7 @@ lib/src/core/builder/factories/durable_usecase_factory.dart 35
 lib/src/core/builder/factories/durable_usecase_helpers.dart 32
 lib/src/core/builder/factories/identity_expression_inspector.dart 23
 lib/src/core/builder/factories/repository_factory.dart 4
-lib/src/core/builder/factories/route_factory.dart 12
+lib/src/core/builder/factories/route_factory.dart 20
 lib/src/core/builder/factories/service_factory.dart 1
 lib/src/core/builder/factories/store_binding_data_source_emitter.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 1
@@ -92,14 +92,14 @@ lib/src/core/plugin_system/cycle_exception.dart 2
 lib/src/core/plugin_system/default_registry.dart 0
 lib/src/core/plugin_system/plugin_context.dart 0
 lib/src/core/plugin_system/plugin_interface.dart 0
-lib/src/core/plugin_system/plugin_lifecycle.dart 6
+lib/src/core/plugin_system/plugin_lifecycle.dart 14
 lib/src/core/plugin_system/zfa_plugin_contract.dart 24
 lib/src/core/transaction/conflict_detector.dart 14
 lib/src/core/transaction/file_operation.dart 16
 lib/src/core/transaction/source_formatter.dart 0
 lib/src/core/transaction/transaction_result.dart 0
 lib/src/dda/compiler/ast_scanner.dart 21
-lib/src/dda/compiler/build_pipeline.dart 4
+lib/src/dda/compiler/build_pipeline.dart 5
 lib/src/dda/compiler/decorator_dispatcher.dart 17
 lib/src/dda/compiler/plugin_discovery.dart 1
 lib/src/dda/compiler/zorphy_decorator_plugin.dart 1
@@ -126,6 +126,23 @@ lib/src/make/port_spec_resolver.dart 88
 lib/src/make/type_import_resolution.dart 1
 lib/src/make/type_library_resolver.dart 54
 lib/src/make/type_library_resolver_part.dart 57
+lib/src/mcp/capabilities/arch_capability.dart 21
+lib/src/mcp/capabilities/code_capability.dart 7
+lib/src/mcp/capabilities/test_capability.dart 7
+lib/src/mcp/capabilities/xray_capability.dart 5
+lib/src/mcp/mcp_durable_tools.dart 17
+lib/src/mcp/mcp_output_writer.dart 28
+lib/src/mcp/mcp_spec_parsers.dart 29
+lib/src/mcp/mcp_tool_descriptors.dart 0
+lib/src/mcp/mcp_tool_support.dart 22
+lib/src/mcp/mcp_transports.dart 3
+lib/src/mcp/vm_service_xray_connection.dart 63
+lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 46
+lib/src/mcp/xray_bridge/xray_diff.dart 19
+lib/src/mcp/xray_store_query.dart 32
+lib/src/mcp/xray_vm_bridge.dart 20
+lib/src/mcp/zfa_mcp_server.dart 24
+lib/src/mcp/zfa_mcp_server_catalog.dart 7
 lib/src/migration/legacy_symbol_migration.dart 24
 lib/src/mutation/mutation_gate.dart 8
 lib/src/plugins/agent_tools/agent_tool_command_emitters.dart 1
@@ -218,7 +235,96 @@ lib/src/proof/proof_chain_models.dart 1
 lib/src/proof/proof_chain_visitors.dart 56
 lib/src/proof/proof_diagnostic.dart 6
 lib/src/proof/receipt_verifier.dart 8
+lib/src/self_host/barrel_factory.dart 1
+lib/src/self_host/capability_clock_identity_members.dart 0
+lib/src/self_host/capability_emit_support.dart 7
+lib/src/self_host/capability_factory.dart 48
+lib/src/self_host/capability_key_value_store_members.dart 0
+lib/src/self_host/capability_localization_members.dart 0
+lib/src/self_host/capability_session_store_members.dart 0
+lib/src/self_host/flutter_bridge_controlled_widgets.dart 0
+lib/src/self_host/flutter_bridge_data.dart 0
+lib/src/self_host/flutter_bridge_forms.dart 2
+lib/src/self_host/flutter_bridge_platform.dart 0
+lib/src/self_host/flutter_bridge_platform_windows.dart 0
+lib/src/self_host/flutter_bridge_reactions.dart 0
+lib/src/self_host/flutter_bridge_resilience.dart 2
+lib/src/self_host/flutter_bridge_runtime.dart 0
+lib/src/self_host/flutter_bridge_screens.dart 0
+lib/src/self_host/flutter_bridge_shortcuts.dart 0
+lib/src/self_host/flutter_bridge_test_emitters.dart 15
+lib/src/self_host/flutter_bridge_test_suites.dart 0
+lib/src/self_host/flutter_bridge_test_suites_tail.dart 0
+lib/src/self_host/flutter_bridge_widgets.dart 0
+lib/src/self_host/flutter_bridges.dart 16
+lib/src/self_host/flutter_navigation_engine.dart 1
+lib/src/self_host/flutter_navigation_port.dart 0
+lib/src/self_host/flutter_navigation_port_support.dart 0
+lib/src/self_host/flutter_navigation_route_model.dart 0
+lib/src/self_host/flutter_navigation_router.dart 3
+lib/src/self_host/flutter_navigation_router_methods.dart 0
+lib/src/self_host/flutter_navigation_router_support.dart 1
+lib/src/self_host/flutter_navigation_shell.dart 1
+lib/src/self_host/flutter_navigation_support.dart 13
+lib/src/self_host/flutter_navigation_test_core.dart 0
+lib/src/self_host/flutter_navigation_test_delegate.dart 0
+lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart 0
+lib/src/self_host/flutter_navigation_test_parser.dart 0
+lib/src/self_host/flutter_navigation_test_pattern.dart 0
+lib/src/self_host/flutter_navigation_test_redirects.dart 0
+lib/src/self_host/flutter_navigation_test_routing.dart 0
+lib/src/self_host/flutter_navigation_test_routing_support.dart 0
+lib/src/self_host/flutter_navigation_test_stack.dart 0
+lib/src/self_host/flutter_navigation_test_suite.dart 0
+lib/src/self_host/flutter_navigation_test_tab_shell.dart 0
+lib/src/self_host/link_factory.dart 7
+lib/src/self_host/manifest_reader.dart 40
+lib/src/self_host/persistence_adapter_cas_emitters.dart 1
+lib/src/self_host/persistence_adapter_mutation_emitters.dart 2
+lib/src/self_host/persistence_adapter_stream_emitters.dart 0
+lib/src/self_host/persistence_adapter_stream_emitters_load.dart 1
+lib/src/self_host/persistence_adapter_stream_emitters_read.dart 1
+lib/src/self_host/persistence_adapter_write_emitters.dart 3
+lib/src/self_host/persistence_factory.dart 8
+lib/src/self_host/persistence_file_wal_rows_emitters.dart 0
+lib/src/self_host/persistence_file_wal_rows_methods.dart 0
+lib/src/self_host/persistence_file_wal_rows_segments.dart 0
+lib/src/self_host/persistence_rows_seam_emitters.dart 0
+lib/src/self_host/persistence_wal_corruption_emitters.dart 0
+lib/src/self_host/runtime_factory.dart 1
+lib/src/self_host/runtime_spec_helpers.dart 6
+lib/src/self_host/self_host_axes.dart 6
 lib/src/self_host/self_host_lockstep.dart 40
+lib/src/self_host/self_host_verifier.dart 27
+lib/src/self_host/sync_coordinator_emitters.dart 1
+lib/src/self_host/sync_emit_support.dart 0
+lib/src/self_host/sync_factory.dart 1
+lib/src/self_host/sync_graphql_emitters.dart 0
+lib/src/self_host/sync_http_json_emitters.dart 0
+lib/src/self_host/sync_http_json_support_emitters.dart 0
+lib/src/self_host/sync_in_memory_emitters.dart 0
+lib/src/self_host/sync_report_emitters.dart 1
+lib/src/self_host/testing_factory.dart 4
+lib/src/self_host/testing_factory_emit.dart 23
+lib/src/self_host/testing_factory_faulted.dart 2
+lib/src/self_host/testing_factory_faults.dart 1
+lib/src/self_host/testing_factory_refresh_cycle.dart 1
+lib/src/self_host/testing_factory_world.dart 1
+lib/src/self_host/zfa_layer_spec.dart 9
+lib/src/self_host/zuraffa_flutter_testing_api.dart 7
+lib/src/self_host/zuraffa_flutter_testing_api_channel.dart 1
+lib/src/self_host/zuraffa_flutter_testing_api_diagnostics.dart 0
+lib/src/self_host/zuraffa_flutter_testing_api_driver.dart 0
+lib/src/self_host/zuraffa_flutter_testing_api_ui.dart 0
+lib/src/self_host/zuraffa_flutter_testing_facet.dart 0
+lib/src/self_host/zuraffa_flutter_testing_test.dart 0
+lib/src/self_host/zuraffa_flutter_testing_test_fixtures.dart 0
+lib/src/self_host/zuraffa_flutter_testing_vm.dart 0
+lib/src/self_host/zuraffa_flutter_testing_widget.dart 0
+lib/src/self_host/zuraffa_flutter_testing_xray.dart 0
+lib/src/self_host/zuraffa_package_emitter.dart 23
+lib/src/self_host/zuraffa_package_pubspec.dart 1
+lib/src/self_host/zuraffa_package_smoke_emitter.dart 7
 lib/src/skew/pubspec_reader.dart 8
 lib/src/version.dart 2
 lib/tdd_verify_models.dart 8
@@ -451,6 +557,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/commands/test_command.dart 248 1
 # mutant-line lib/src/core/ast/file_parser.dart 14 1
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 31 6
+# mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 32 2
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 34 2
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 1
@@ -590,10 +697,22 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 39 2
 # mutant-line lib/src/core/builder/factories/repository_factory.dart 54 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 47 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 48 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 50 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 51 4
+# mutant-line lib/src/core/builder/factories/route_factory.dart 53 4
 # mutant-line lib/src/core/builder/factories/route_factory.dart 248 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 250 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 251 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 276 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 281 1
 # mutant-line lib/src/core/builder/factories/route_factory.dart 315 5
+# mutant-line lib/src/core/builder/factories/route_factory.dart 320 5
+# mutant-line lib/src/core/builder/factories/route_factory.dart 358 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 359 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 368 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 379 1
+# mutant-line lib/src/core/builder/factories/route_factory.dart 393 2
 # mutant-line lib/src/core/builder/factories/service_factory.dart 27 1
 # mutant-line lib/src/core/builder/factories/store_binding_data_source_emitter.dart 73 2
 # mutant-line lib/src/core/builder/factories/store_binding_factory.dart 68 1
@@ -762,6 +881,8 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 16 2
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 33 1
 # mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 36 1
+# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 37 8
+# mutant-line lib/src/core/plugin_system/plugin_lifecycle.dart 40 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 73 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 97 1
 # mutant-line lib/src/core/plugin_system/zfa_plugin_contract.dart 106 4
@@ -800,8 +921,12 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 234 1
 # mutant-line lib/src/dda/compiler/ast_scanner.dart 252 7
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 58 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 60 1
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 85 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 87 1
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 133 1
 # mutant-line lib/src/dda/compiler/build_pipeline.dart 135 2
+# mutant-line lib/src/dda/compiler/build_pipeline.dart 181 2
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 59 1
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 131 1
 # mutant-line lib/src/dda/compiler/decorator_dispatcher.dart 148 1
@@ -1103,6 +1228,174 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/make/type_library_resolver_part.dart 291 1
 # mutant-line lib/src/make/type_library_resolver_part.dart 293 4
 # mutant-line lib/src/make/type_library_resolver_part.dart 305 2
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 41 3
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 107 2
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 116 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 120 2
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 124 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 128 2
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 136 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 139 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 158 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 187 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 195 1
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 203 4
+# mutant-line lib/src/mcp/capabilities/arch_capability.dart 224 1
+# mutant-line lib/src/mcp/capabilities/code_capability.dart 109 1
+# mutant-line lib/src/mcp/capabilities/code_capability.dart 117 1
+# mutant-line lib/src/mcp/capabilities/code_capability.dart 148 4
+# mutant-line lib/src/mcp/capabilities/code_capability.dart 165 1
+# mutant-line lib/src/mcp/capabilities/test_capability.dart 91 1
+# mutant-line lib/src/mcp/capabilities/test_capability.dart 107 1
+# mutant-line lib/src/mcp/capabilities/test_capability.dart 113 3
+# mutant-line lib/src/mcp/capabilities/test_capability.dart 123 2
+# mutant-line lib/src/mcp/capabilities/xray_capability.dart 26 1
+# mutant-line lib/src/mcp/capabilities/xray_capability.dart 80 2
+# mutant-line lib/src/mcp/capabilities/xray_capability.dart 87 1
+# mutant-line lib/src/mcp/capabilities/xray_capability.dart 92 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 77 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 101 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 104 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 110 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 194 7
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 205 2
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 211 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 223 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 240 1
+# mutant-line lib/src/mcp/mcp_durable_tools.dart 241 1
+# mutant-line lib/src/mcp/mcp_output_writer.dart 36 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 37 3
+# mutant-line lib/src/mcp/mcp_output_writer.dart 63 1
+# mutant-line lib/src/mcp/mcp_output_writer.dart 80 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 89 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 94 1
+# mutant-line lib/src/mcp/mcp_output_writer.dart 96 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 98 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 101 1
+# mutant-line lib/src/mcp/mcp_output_writer.dart 136 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 151 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 159 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 164 1
+# mutant-line lib/src/mcp/mcp_output_writer.dart 166 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 168 2
+# mutant-line lib/src/mcp/mcp_output_writer.dart 171 1
+# mutant-line lib/src/mcp/mcp_spec_parsers.dart 21 7
+# mutant-line lib/src/mcp/mcp_spec_parsers.dart 29 7
+# mutant-line lib/src/mcp/mcp_spec_parsers.dart 37 7
+# mutant-line lib/src/mcp/mcp_spec_parsers.dart 211 6
+# mutant-line lib/src/mcp/mcp_spec_parsers.dart 218 2
+# mutant-line lib/src/mcp/mcp_tool_support.dart 14 1
+# mutant-line lib/src/mcp/mcp_tool_support.dart 17 1
+# mutant-line lib/src/mcp/mcp_tool_support.dart 20 1
+# mutant-line lib/src/mcp/mcp_tool_support.dart 23 1
+# mutant-line lib/src/mcp/mcp_tool_support.dart 46 2
+# mutant-line lib/src/mcp/mcp_tool_support.dart 53 5
+# mutant-line lib/src/mcp/mcp_tool_support.dart 58 4
+# mutant-line lib/src/mcp/mcp_tool_support.dart 71 2
+# mutant-line lib/src/mcp/mcp_tool_support.dart 81 2
+# mutant-line lib/src/mcp/mcp_tool_support.dart 91 2
+# mutant-line lib/src/mcp/mcp_tool_support.dart 123 1
+# mutant-line lib/src/mcp/mcp_transports.dart 40 1
+# mutant-line lib/src/mcp/mcp_transports.dart 59 1
+# mutant-line lib/src/mcp/mcp_transports.dart 78 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 34 3
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 35 3
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 41 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 43 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 65 8
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 77 2
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 100 8
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 102 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 107 2
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 127 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 128 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 133 4
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 143 2
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 144 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 188 5
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 189 3
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 190 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 250 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 260 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 278 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 285 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 294 2
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 350 2
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 362 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 387 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 414 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 437 1
+# mutant-line lib/src/mcp/vm_service_xray_connection.dart 466 4
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 46 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 88 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 97 2
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 121 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 122 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 123 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 138 2
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 139 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 148 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 163 2
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 164 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 171 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 178 6
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 204 2
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 213 6
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 219 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 227 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 229 5
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 231 5
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 246 1
+# mutant-line lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 269 4
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 48 6
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 52 1
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 57 1
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 59 2
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 151 2
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 153 2
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 158 1
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 167 3
+# mutant-line lib/src/mcp/xray_bridge/xray_diff.dart 186 1
+# mutant-line lib/src/mcp/xray_store_query.dart 58 4
+# mutant-line lib/src/mcp/xray_store_query.dart 94 1
+# mutant-line lib/src/mcp/xray_store_query.dart 95 1
+# mutant-line lib/src/mcp/xray_store_query.dart 102 2
+# mutant-line lib/src/mcp/xray_store_query.dart 111 4
+# mutant-line lib/src/mcp/xray_store_query.dart 129 2
+# mutant-line lib/src/mcp/xray_store_query.dart 138 7
+# mutant-line lib/src/mcp/xray_store_query.dart 152 2
+# mutant-line lib/src/mcp/xray_store_query.dart 163 1
+# mutant-line lib/src/mcp/xray_store_query.dart 170 1
+# mutant-line lib/src/mcp/xray_store_query.dart 177 2
+# mutant-line lib/src/mcp/xray_store_query.dart 178 5
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 154 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 155 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 196 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 206 7
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 242 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 255 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 330 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 360 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 370 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 374 1
+# mutant-line lib/src/mcp/xray_vm_bridge.dart 399 4
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 159 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 169 9
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 177 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 199 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 237 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 239 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 255 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 270 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 321 2
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 355 2
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 384 1
+# mutant-line lib/src/mcp/zfa_mcp_server.dart 385 3
+# mutant-line lib/src/mcp/zfa_mcp_server_catalog.dart 64 1
+# mutant-line lib/src/mcp/zfa_mcp_server_catalog.dart 69 1
+# mutant-line lib/src/mcp/zfa_mcp_server_catalog.dart 79 2
+# mutant-line lib/src/mcp/zfa_mcp_server_catalog.dart 105 2
+# mutant-line lib/src/mcp/zfa_mcp_server_catalog.dart 115 1
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 139 1
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 140 2
 # mutant-line lib/src/migration/legacy_symbol_migration.dart 141 3
@@ -1952,13 +2245,135 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/proof/receipt_verifier.dart 201 1
 # mutant-line lib/src/proof/receipt_verifier.dart 206 1
 # mutant-line lib/src/proof/receipt_verifier.dart 208 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 32 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 40 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 159 3
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 198 3
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 237 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 258 1
-# mutant-line lib/src/self_host/persistence_adapter_crud_emitters.dart 361 1
+# mutant-line lib/src/self_host/barrel_factory.dart 38 1
+# mutant-line lib/src/self_host/capability_emit_support.dart 76 2
+# mutant-line lib/src/self_host/capability_emit_support.dart 79 1
+# mutant-line lib/src/self_host/capability_emit_support.dart 82 1
+# mutant-line lib/src/self_host/capability_emit_support.dart 85 2
+# mutant-line lib/src/self_host/capability_emit_support.dart 88 1
+# mutant-line lib/src/self_host/capability_factory.dart 100 1
+# mutant-line lib/src/self_host/capability_factory.dart 104 1
+# mutant-line lib/src/self_host/capability_factory.dart 108 1
+# mutant-line lib/src/self_host/capability_factory.dart 112 1
+# mutant-line lib/src/self_host/capability_factory.dart 116 1
+# mutant-line lib/src/self_host/capability_factory.dart 120 1
+# mutant-line lib/src/self_host/capability_factory.dart 151 1
+# mutant-line lib/src/self_host/capability_factory.dart 163 2
+# mutant-line lib/src/self_host/capability_factory.dart 170 1
+# mutant-line lib/src/self_host/capability_factory.dart 188 8
+# mutant-line lib/src/self_host/capability_factory.dart 195 1
+# mutant-line lib/src/self_host/capability_factory.dart 257 1
+# mutant-line lib/src/self_host/capability_factory.dart 259 1
+# mutant-line lib/src/self_host/capability_factory.dart 263 1
+# mutant-line lib/src/self_host/capability_factory.dart 267 1
+# mutant-line lib/src/self_host/capability_factory.dart 275 1
+# mutant-line lib/src/self_host/capability_factory.dart 277 3
+# mutant-line lib/src/self_host/capability_factory.dart 400 4
+# mutant-line lib/src/self_host/capability_factory.dart 401 3
+# mutant-line lib/src/self_host/capability_factory.dart 402 3
+# mutant-line lib/src/self_host/capability_factory.dart 403 3
+# mutant-line lib/src/self_host/capability_factory.dart 404 3
+# mutant-line lib/src/self_host/capability_factory.dart 405 1
+# mutant-line lib/src/self_host/capability_factory.dart 407 1
+# mutant-line lib/src/self_host/capability_factory.dart 409 1
+# mutant-line lib/src/self_host/capability_factory.dart 412 1
+# mutant-line lib/src/self_host/capability_factory.dart 414 1
+# mutant-line lib/src/self_host/flutter_bridge_forms.dart 55 1
+# mutant-line lib/src/self_host/flutter_bridge_forms.dart 96 1
+# mutant-line lib/src/self_host/flutter_bridge_resilience.dart 361 1
+# mutant-line lib/src/self_host/flutter_bridge_resilience.dart 408 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 23 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 25 2
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 26 2
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 27 2
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 28 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 64 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 71 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 112 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 131 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 155 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 171 1
+# mutant-line lib/src/self_host/flutter_bridge_test_emitters.dart 234 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 202 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 205 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 229 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 319 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 344 2
+# mutant-line lib/src/self_host/flutter_bridges.dart 346 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 348 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 351 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 368 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 369 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 370 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 372 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 374 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 379 1
+# mutant-line lib/src/self_host/flutter_bridges.dart 380 1
+# mutant-line lib/src/self_host/flutter_navigation_engine.dart 12 1
+# mutant-line lib/src/self_host/flutter_navigation_router.dart 13 1
+# mutant-line lib/src/self_host/flutter_navigation_router.dart 24 1
+# mutant-line lib/src/self_host/flutter_navigation_router.dart 54 1
+# mutant-line lib/src/self_host/flutter_navigation_router_support.dart 10 1
+# mutant-line lib/src/self_host/flutter_navigation_shell.dart 9 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 23 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 26 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 40 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 100 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 114 2
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 130 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 146 2
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 149 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 151 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 156 1
+# mutant-line lib/src/self_host/flutter_navigation_support.dart 157 1
+# mutant-line lib/src/self_host/link_factory.dart 78 1
+# mutant-line lib/src/self_host/link_factory.dart 80 1
+# mutant-line lib/src/self_host/link_factory.dart 82 1
+# mutant-line lib/src/self_host/link_factory.dart 91 1
+# mutant-line lib/src/self_host/link_factory.dart 156 1
+# mutant-line lib/src/self_host/link_factory.dart 168 1
+# mutant-line lib/src/self_host/link_factory.dart 213 1
+# mutant-line lib/src/self_host/manifest_reader.dart 335 1
+# mutant-line lib/src/self_host/manifest_reader.dart 379 2
+# mutant-line lib/src/self_host/manifest_reader.dart 382 2
+# mutant-line lib/src/self_host/manifest_reader.dart 392 2
+# mutant-line lib/src/self_host/manifest_reader.dart 393 1
+# mutant-line lib/src/self_host/manifest_reader.dart 396 1
+# mutant-line lib/src/self_host/manifest_reader.dart 398 1
+# mutant-line lib/src/self_host/manifest_reader.dart 402 2
+# mutant-line lib/src/self_host/manifest_reader.dart 406 1
+# mutant-line lib/src/self_host/manifest_reader.dart 408 1
+# mutant-line lib/src/self_host/manifest_reader.dart 420 6
+# mutant-line lib/src/self_host/manifest_reader.dart 423 6
+# mutant-line lib/src/self_host/manifest_reader.dart 445 1
+# mutant-line lib/src/self_host/manifest_reader.dart 457 12
+# mutant-line lib/src/self_host/manifest_reader.dart 468 1
+# mutant-line lib/src/self_host/persistence_adapter_cas_emitters.dart 55 1
+# mutant-line lib/src/self_host/persistence_adapter_mutation_emitters.dart 35 1
+# mutant-line lib/src/self_host/persistence_adapter_mutation_emitters.dart 125 1
+# mutant-line lib/src/self_host/persistence_adapter_stream_emitters_load.dart 36 1
+# mutant-line lib/src/self_host/persistence_adapter_stream_emitters_read.dart 152 1
+# mutant-line lib/src/self_host/persistence_adapter_write_emitters.dart 131 1
+# mutant-line lib/src/self_host/persistence_adapter_write_emitters.dart 180 1
+# mutant-line lib/src/self_host/persistence_adapter_write_emitters.dart 237 1
+# mutant-line lib/src/self_host/persistence_factory.dart 63 1
+# mutant-line lib/src/self_host/persistence_factory.dart 80 1
+# mutant-line lib/src/self_host/persistence_factory.dart 84 2
+# mutant-line lib/src/self_host/persistence_factory.dart 111 1
+# mutant-line lib/src/self_host/persistence_factory.dart 152 1
+# mutant-line lib/src/self_host/persistence_factory.dart 185 2
+# mutant-line lib/src/self_host/runtime_factory.dart 82 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 44 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 47 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 61 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 167 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 168 1
+# mutant-line lib/src/self_host/runtime_spec_helpers.dart 189 1
+# mutant-line lib/src/self_host/self_host_axes.dart 88 1
+# mutant-line lib/src/self_host/self_host_axes.dart 112 1
+# mutant-line lib/src/self_host/self_host_axes.dart 127 1
+# mutant-line lib/src/self_host/self_host_axes.dart 131 2
+# mutant-line lib/src/self_host/self_host_axes.dart 133 1
 # mutant-line lib/src/self_host/self_host_lockstep.dart 40 1
 # mutant-line lib/src/self_host/self_host_lockstep.dart 41 2
 # mutant-line lib/src/self_host/self_host_lockstep.dart 42 3
@@ -1982,6 +2397,75 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/self_host/self_host_lockstep.dart 255 2
 # mutant-line lib/src/self_host/self_host_lockstep.dart 256 1
 # mutant-line lib/src/self_host/self_host_lockstep.dart 300 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 59 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 60 2
+# mutant-line lib/src/self_host/self_host_verifier.dart 61 3
+# mutant-line lib/src/self_host/self_host_verifier.dart 62 3
+# mutant-line lib/src/self_host/self_host_verifier.dart 63 3
+# mutant-line lib/src/self_host/self_host_verifier.dart 73 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 130 2
+# mutant-line lib/src/self_host/self_host_verifier.dart 149 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 150 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 153 2
+# mutant-line lib/src/self_host/self_host_verifier.dart 158 2
+# mutant-line lib/src/self_host/self_host_verifier.dart 168 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 222 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 240 2
+# mutant-line lib/src/self_host/self_host_verifier.dart 323 1
+# mutant-line lib/src/self_host/self_host_verifier.dart 325 1
+# mutant-line lib/src/self_host/sync_coordinator_emitters.dart 23 1
+# mutant-line lib/src/self_host/sync_factory.dart 76 1
+# mutant-line lib/src/self_host/sync_report_emitters.dart 25 1
+# mutant-line lib/src/self_host/testing_factory.dart 126 1
+# mutant-line lib/src/self_host/testing_factory.dart 130 1
+# mutant-line lib/src/self_host/testing_factory.dart 134 1
+# mutant-line lib/src/self_host/testing_factory.dart 141 1
+# mutant-line lib/src/self_host/testing_factory_emit.dart 75 2
+# mutant-line lib/src/self_host/testing_factory_emit.dart 84 3
+# mutant-line lib/src/self_host/testing_factory_emit.dart 89 3
+# mutant-line lib/src/self_host/testing_factory_emit.dart 97 3
+# mutant-line lib/src/self_host/testing_factory_emit.dart 101 3
+# mutant-line lib/src/self_host/testing_factory_emit.dart 129 2
+# mutant-line lib/src/self_host/testing_factory_emit.dart 155 2
+# mutant-line lib/src/self_host/testing_factory_emit.dart 167 2
+# mutant-line lib/src/self_host/testing_factory_emit.dart 176 2
+# mutant-line lib/src/self_host/testing_factory_emit.dart 396 1
+# mutant-line lib/src/self_host/testing_factory_faulted.dart 18 1
+# mutant-line lib/src/self_host/testing_factory_faulted.dart 43 1
+# mutant-line lib/src/self_host/testing_factory_faults.dart 16 1
+# mutant-line lib/src/self_host/testing_factory_refresh_cycle.dart 457 1
+# mutant-line lib/src/self_host/testing_factory_world.dart 9 1
+# mutant-line lib/src/self_host/zfa_layer_spec.dart 146 1
+# mutant-line lib/src/self_host/zfa_layer_spec.dart 149 7
+# mutant-line lib/src/self_host/zfa_layer_spec.dart 151 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 28 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 32 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 47 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 127 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 178 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 220 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api.dart 238 1
+# mutant-line lib/src/self_host/zuraffa_flutter_testing_api_channel.dart 17 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 97 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 102 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 111 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 120 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 123 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 134 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 138 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 148 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 154 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 165 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 168 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 187 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 273 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 280 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 281 2
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 325 1
+# mutant-line lib/src/self_host/zuraffa_package_emitter.dart 339 1
+# mutant-line lib/src/self_host/zuraffa_package_pubspec.dart 93 1
+# mutant-line lib/src/self_host/zuraffa_package_smoke_emitter.dart 80 2
+# mutant-line lib/src/self_host/zuraffa_package_smoke_emitter.dart 93 5
 # mutant-line lib/src/skew/pubspec_reader.dart 20 1
 # mutant-line lib/src/skew/pubspec_reader.dart 21 2
 # mutant-line lib/src/skew/pubspec_reader.dart 43 2
@@ -2220,6 +2704,7 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/commands/test_command.dart 248 248
 # mutant-span lib/src/core/ast/file_parser.dart 14 15
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 31 31
+# mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 32 32
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 34 34
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 71
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 82
@@ -2359,10 +2844,22 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 39 41
 # mutant-span lib/src/core/builder/factories/repository_factory.dart 54 54
 # mutant-span lib/src/core/builder/factories/route_factory.dart 47 48
+# mutant-span lib/src/core/builder/factories/route_factory.dart 48 49
+# mutant-span lib/src/core/builder/factories/route_factory.dart 50 51
 # mutant-span lib/src/core/builder/factories/route_factory.dart 51 52
+# mutant-span lib/src/core/builder/factories/route_factory.dart 53 54
 # mutant-span lib/src/core/builder/factories/route_factory.dart 248 248
+# mutant-span lib/src/core/builder/factories/route_factory.dart 250 250
+# mutant-span lib/src/core/builder/factories/route_factory.dart 251 251
 # mutant-span lib/src/core/builder/factories/route_factory.dart 276 276
+# mutant-span lib/src/core/builder/factories/route_factory.dart 281 281
 # mutant-span lib/src/core/builder/factories/route_factory.dart 315 315
+# mutant-span lib/src/core/builder/factories/route_factory.dart 320 320
+# mutant-span lib/src/core/builder/factories/route_factory.dart 358 359
+# mutant-span lib/src/core/builder/factories/route_factory.dart 359 360
+# mutant-span lib/src/core/builder/factories/route_factory.dart 368 368
+# mutant-span lib/src/core/builder/factories/route_factory.dart 379 380
+# mutant-span lib/src/core/builder/factories/route_factory.dart 393 393
 # mutant-span lib/src/core/builder/factories/service_factory.dart 27 28
 # mutant-span lib/src/core/builder/factories/store_binding_data_source_emitter.dart 73 75
 # mutant-span lib/src/core/builder/factories/store_binding_factory.dart 68 68
@@ -2531,6 +3028,8 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 16 16
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 33 33
 # mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 36 36
+# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 37 37
+# mutant-span lib/src/core/plugin_system/plugin_lifecycle.dart 40 40
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 73 73
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 97 97
 # mutant-span lib/src/core/plugin_system/zfa_plugin_contract.dart 106 106
@@ -2569,8 +3068,12 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 234 234
 # mutant-span lib/src/dda/compiler/ast_scanner.dart 252 253
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 58 64
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 60 66
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 85 86
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 87 88
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 133 136
 # mutant-span lib/src/dda/compiler/build_pipeline.dart 135 135
+# mutant-span lib/src/dda/compiler/build_pipeline.dart 181 181
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 59 59
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 131 132
 # mutant-span lib/src/dda/compiler/decorator_dispatcher.dart 148 149
@@ -2872,6 +3375,174 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/make/type_library_resolver_part.dart 291 291
 # mutant-span lib/src/make/type_library_resolver_part.dart 293 293
 # mutant-span lib/src/make/type_library_resolver_part.dart 305 306
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 41 44
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 107 107
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 116 117
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 120 120
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 124 125
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 128 128
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 136 137
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 139 139
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 158 158
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 187 187
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 195 196
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 203 203
+# mutant-span lib/src/mcp/capabilities/arch_capability.dart 224 224
+# mutant-span lib/src/mcp/capabilities/code_capability.dart 109 109
+# mutant-span lib/src/mcp/capabilities/code_capability.dart 117 118
+# mutant-span lib/src/mcp/capabilities/code_capability.dart 148 148
+# mutant-span lib/src/mcp/capabilities/code_capability.dart 165 165
+# mutant-span lib/src/mcp/capabilities/test_capability.dart 91 91
+# mutant-span lib/src/mcp/capabilities/test_capability.dart 107 107
+# mutant-span lib/src/mcp/capabilities/test_capability.dart 113 114
+# mutant-span lib/src/mcp/capabilities/test_capability.dart 123 123
+# mutant-span lib/src/mcp/capabilities/xray_capability.dart 26 26
+# mutant-span lib/src/mcp/capabilities/xray_capability.dart 80 80
+# mutant-span lib/src/mcp/capabilities/xray_capability.dart 87 88
+# mutant-span lib/src/mcp/capabilities/xray_capability.dart 92 92
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 77 77
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 101 101
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 104 104
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 110 110
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 194 194
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 205 206
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 211 212
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 223 223
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 240 240
+# mutant-span lib/src/mcp/mcp_durable_tools.dart 241 243
+# mutant-span lib/src/mcp/mcp_output_writer.dart 36 37
+# mutant-span lib/src/mcp/mcp_output_writer.dart 37 37
+# mutant-span lib/src/mcp/mcp_output_writer.dart 63 63
+# mutant-span lib/src/mcp/mcp_output_writer.dart 80 80
+# mutant-span lib/src/mcp/mcp_output_writer.dart 89 89
+# mutant-span lib/src/mcp/mcp_output_writer.dart 94 94
+# mutant-span lib/src/mcp/mcp_output_writer.dart 96 96
+# mutant-span lib/src/mcp/mcp_output_writer.dart 98 106
+# mutant-span lib/src/mcp/mcp_output_writer.dart 101 102
+# mutant-span lib/src/mcp/mcp_output_writer.dart 136 136
+# mutant-span lib/src/mcp/mcp_output_writer.dart 151 151
+# mutant-span lib/src/mcp/mcp_output_writer.dart 159 159
+# mutant-span lib/src/mcp/mcp_output_writer.dart 164 164
+# mutant-span lib/src/mcp/mcp_output_writer.dart 166 166
+# mutant-span lib/src/mcp/mcp_output_writer.dart 168 176
+# mutant-span lib/src/mcp/mcp_output_writer.dart 171 172
+# mutant-span lib/src/mcp/mcp_spec_parsers.dart 21 21
+# mutant-span lib/src/mcp/mcp_spec_parsers.dart 29 29
+# mutant-span lib/src/mcp/mcp_spec_parsers.dart 37 37
+# mutant-span lib/src/mcp/mcp_spec_parsers.dart 211 211
+# mutant-span lib/src/mcp/mcp_spec_parsers.dart 218 221
+# mutant-span lib/src/mcp/mcp_tool_support.dart 14 14
+# mutant-span lib/src/mcp/mcp_tool_support.dart 17 17
+# mutant-span lib/src/mcp/mcp_tool_support.dart 20 20
+# mutant-span lib/src/mcp/mcp_tool_support.dart 23 23
+# mutant-span lib/src/mcp/mcp_tool_support.dart 46 46
+# mutant-span lib/src/mcp/mcp_tool_support.dart 53 53
+# mutant-span lib/src/mcp/mcp_tool_support.dart 58 58
+# mutant-span lib/src/mcp/mcp_tool_support.dart 71 72
+# mutant-span lib/src/mcp/mcp_tool_support.dart 81 82
+# mutant-span lib/src/mcp/mcp_tool_support.dart 91 92
+# mutant-span lib/src/mcp/mcp_tool_support.dart 123 123
+# mutant-span lib/src/mcp/mcp_transports.dart 40 44
+# mutant-span lib/src/mcp/mcp_transports.dart 59 59
+# mutant-span lib/src/mcp/mcp_transports.dart 78 78
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 34 34
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 35 35
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 41 41
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 43 43
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 65 66
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 77 77
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 100 100
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 102 102
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 107 107
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 127 127
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 128 128
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 133 133
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 143 143
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 144 145
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 188 190
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 189 190
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 190 190
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 250 250
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 260 260
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 278 280
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 285 286
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 294 294
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 350 350
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 362 362
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 387 393
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 414 414
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 437 438
+# mutant-span lib/src/mcp/vm_service_xray_connection.dart 466 466
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 46 46
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 88 88
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 97 99
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 121 121
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 122 122
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 123 123
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 138 138
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 139 139
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 148 148
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 163 163
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 164 164
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 171 171
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 178 178
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 204 205
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 213 213
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 219 220
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 227 227
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 229 229
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 231 231
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 246 246
+# mutant-span lib/src/mcp/xray_bridge/xray_bridge_handlers.dart 269 269
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 48 48
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 52 52
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 57 57
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 59 60
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 151 153
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 153 156
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 158 159
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 167 167
+# mutant-span lib/src/mcp/xray_bridge/xray_diff.dart 186 188
+# mutant-span lib/src/mcp/xray_store_query.dart 58 58
+# mutant-span lib/src/mcp/xray_store_query.dart 94 94
+# mutant-span lib/src/mcp/xray_store_query.dart 95 95
+# mutant-span lib/src/mcp/xray_store_query.dart 102 102
+# mutant-span lib/src/mcp/xray_store_query.dart 111 111
+# mutant-span lib/src/mcp/xray_store_query.dart 129 129
+# mutant-span lib/src/mcp/xray_store_query.dart 138 138
+# mutant-span lib/src/mcp/xray_store_query.dart 152 153
+# mutant-span lib/src/mcp/xray_store_query.dart 163 163
+# mutant-span lib/src/mcp/xray_store_query.dart 170 171
+# mutant-span lib/src/mcp/xray_store_query.dart 177 178
+# mutant-span lib/src/mcp/xray_store_query.dart 178 178
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 154 154
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 155 155
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 196 196
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 206 206
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 242 242
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 255 255
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 330 330
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 360 360
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 370 370
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 374 374
+# mutant-span lib/src/mcp/xray_vm_bridge.dart 399 399
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 159 159
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 169 169
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 177 177
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 199 199
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 237 237
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 239 239
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 255 255
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 270 278
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 321 322
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 355 355
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 384 384
+# mutant-span lib/src/mcp/zfa_mcp_server.dart 385 385
+# mutant-span lib/src/mcp/zfa_mcp_server_catalog.dart 64 64
+# mutant-span lib/src/mcp/zfa_mcp_server_catalog.dart 69 69
+# mutant-span lib/src/mcp/zfa_mcp_server_catalog.dart 79 79
+# mutant-span lib/src/mcp/zfa_mcp_server_catalog.dart 105 105
+# mutant-span lib/src/mcp/zfa_mcp_server_catalog.dart 115 115
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 139 139
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 140 141
 # mutant-span lib/src/migration/legacy_symbol_migration.dart 141 142
@@ -3721,13 +4392,135 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/proof/receipt_verifier.dart 201 201
 # mutant-span lib/src/proof/receipt_verifier.dart 206 215
 # mutant-span lib/src/proof/receipt_verifier.dart 208 208
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 32 32
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 40 40
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 159 162
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 198 202
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 237 237
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 258 258
-# mutant-span lib/src/self_host/persistence_adapter_crud_emitters.dart 361 361
+# mutant-span lib/src/self_host/barrel_factory.dart 38 39
+# mutant-span lib/src/self_host/capability_emit_support.dart 76 77
+# mutant-span lib/src/self_host/capability_emit_support.dart 79 79
+# mutant-span lib/src/self_host/capability_emit_support.dart 82 82
+# mutant-span lib/src/self_host/capability_emit_support.dart 85 85
+# mutant-span lib/src/self_host/capability_emit_support.dart 88 88
+# mutant-span lib/src/self_host/capability_factory.dart 100 103
+# mutant-span lib/src/self_host/capability_factory.dart 104 106
+# mutant-span lib/src/self_host/capability_factory.dart 108 111
+# mutant-span lib/src/self_host/capability_factory.dart 112 115
+# mutant-span lib/src/self_host/capability_factory.dart 116 118
+# mutant-span lib/src/self_host/capability_factory.dart 120 123
+# mutant-span lib/src/self_host/capability_factory.dart 151 151
+# mutant-span lib/src/self_host/capability_factory.dart 163 163
+# mutant-span lib/src/self_host/capability_factory.dart 170 171
+# mutant-span lib/src/self_host/capability_factory.dart 188 188
+# mutant-span lib/src/self_host/capability_factory.dart 195 195
+# mutant-span lib/src/self_host/capability_factory.dart 257 257
+# mutant-span lib/src/self_host/capability_factory.dart 259 259
+# mutant-span lib/src/self_host/capability_factory.dart 263 263
+# mutant-span lib/src/self_host/capability_factory.dart 267 267
+# mutant-span lib/src/self_host/capability_factory.dart 275 276
+# mutant-span lib/src/self_host/capability_factory.dart 277 278
+# mutant-span lib/src/self_host/capability_factory.dart 400 401
+# mutant-span lib/src/self_host/capability_factory.dart 401 402
+# mutant-span lib/src/self_host/capability_factory.dart 402 403
+# mutant-span lib/src/self_host/capability_factory.dart 403 404
+# mutant-span lib/src/self_host/capability_factory.dart 404 405
+# mutant-span lib/src/self_host/capability_factory.dart 405 405
+# mutant-span lib/src/self_host/capability_factory.dart 407 407
+# mutant-span lib/src/self_host/capability_factory.dart 409 409
+# mutant-span lib/src/self_host/capability_factory.dart 412 412
+# mutant-span lib/src/self_host/capability_factory.dart 414 414
+# mutant-span lib/src/self_host/flutter_bridge_forms.dart 55 55
+# mutant-span lib/src/self_host/flutter_bridge_forms.dart 96 96
+# mutant-span lib/src/self_host/flutter_bridge_resilience.dart 361 361
+# mutant-span lib/src/self_host/flutter_bridge_resilience.dart 408 408
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 23 23
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 25 25
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 26 26
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 27 27
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 28 28
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 64 64
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 71 75
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 112 113
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 131 132
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 155 156
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 171 172
+# mutant-span lib/src/self_host/flutter_bridge_test_emitters.dart 234 235
+# mutant-span lib/src/self_host/flutter_bridges.dart 202 202
+# mutant-span lib/src/self_host/flutter_bridges.dart 205 205
+# mutant-span lib/src/self_host/flutter_bridges.dart 229 230
+# mutant-span lib/src/self_host/flutter_bridges.dart 319 319
+# mutant-span lib/src/self_host/flutter_bridges.dart 344 345
+# mutant-span lib/src/self_host/flutter_bridges.dart 346 347
+# mutant-span lib/src/self_host/flutter_bridges.dart 348 348
+# mutant-span lib/src/self_host/flutter_bridges.dart 351 352
+# mutant-span lib/src/self_host/flutter_bridges.dart 368 368
+# mutant-span lib/src/self_host/flutter_bridges.dart 369 369
+# mutant-span lib/src/self_host/flutter_bridges.dart 370 371
+# mutant-span lib/src/self_host/flutter_bridges.dart 372 373
+# mutant-span lib/src/self_host/flutter_bridges.dart 374 375
+# mutant-span lib/src/self_host/flutter_bridges.dart 379 380
+# mutant-span lib/src/self_host/flutter_bridges.dart 380 381
+# mutant-span lib/src/self_host/flutter_navigation_engine.dart 12 22
+# mutant-span lib/src/self_host/flutter_navigation_router.dart 13 17
+# mutant-span lib/src/self_host/flutter_navigation_router.dart 24 32
+# mutant-span lib/src/self_host/flutter_navigation_router.dart 54 57
+# mutant-span lib/src/self_host/flutter_navigation_router_support.dart 10 15
+# mutant-span lib/src/self_host/flutter_navigation_shell.dart 9 13
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 23 23
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 26 26
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 40 41
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 100 100
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 114 115
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 130 131
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 146 147
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 149 149
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 151 152
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 156 157
+# mutant-span lib/src/self_host/flutter_navigation_support.dart 157 158
+# mutant-span lib/src/self_host/link_factory.dart 78 78
+# mutant-span lib/src/self_host/link_factory.dart 80 80
+# mutant-span lib/src/self_host/link_factory.dart 82 82
+# mutant-span lib/src/self_host/link_factory.dart 91 92
+# mutant-span lib/src/self_host/link_factory.dart 156 156
+# mutant-span lib/src/self_host/link_factory.dart 168 168
+# mutant-span lib/src/self_host/link_factory.dart 213 213
+# mutant-span lib/src/self_host/manifest_reader.dart 335 336
+# mutant-span lib/src/self_host/manifest_reader.dart 379 379
+# mutant-span lib/src/self_host/manifest_reader.dart 382 382
+# mutant-span lib/src/self_host/manifest_reader.dart 392 392
+# mutant-span lib/src/self_host/manifest_reader.dart 393 394
+# mutant-span lib/src/self_host/manifest_reader.dart 396 402
+# mutant-span lib/src/self_host/manifest_reader.dart 398 398
+# mutant-span lib/src/self_host/manifest_reader.dart 402 403
+# mutant-span lib/src/self_host/manifest_reader.dart 406 407
+# mutant-span lib/src/self_host/manifest_reader.dart 408 409
+# mutant-span lib/src/self_host/manifest_reader.dart 420 420
+# mutant-span lib/src/self_host/manifest_reader.dart 423 423
+# mutant-span lib/src/self_host/manifest_reader.dart 445 445
+# mutant-span lib/src/self_host/manifest_reader.dart 457 458
+# mutant-span lib/src/self_host/manifest_reader.dart 468 469
+# mutant-span lib/src/self_host/persistence_adapter_cas_emitters.dart 55 55
+# mutant-span lib/src/self_host/persistence_adapter_mutation_emitters.dart 35 35
+# mutant-span lib/src/self_host/persistence_adapter_mutation_emitters.dart 125 125
+# mutant-span lib/src/self_host/persistence_adapter_stream_emitters_load.dart 36 36
+# mutant-span lib/src/self_host/persistence_adapter_stream_emitters_read.dart 152 152
+# mutant-span lib/src/self_host/persistence_adapter_write_emitters.dart 131 131
+# mutant-span lib/src/self_host/persistence_adapter_write_emitters.dart 180 180
+# mutant-span lib/src/self_host/persistence_adapter_write_emitters.dart 237 237
+# mutant-span lib/src/self_host/persistence_factory.dart 63 63
+# mutant-span lib/src/self_host/persistence_factory.dart 80 80
+# mutant-span lib/src/self_host/persistence_factory.dart 84 84
+# mutant-span lib/src/self_host/persistence_factory.dart 111 111
+# mutant-span lib/src/self_host/persistence_factory.dart 152 153
+# mutant-span lib/src/self_host/persistence_factory.dart 185 185
+# mutant-span lib/src/self_host/runtime_factory.dart 82 89
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 44 44
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 47 47
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 61 62
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 167 167
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 168 168
+# mutant-span lib/src/self_host/runtime_spec_helpers.dart 189 189
+# mutant-span lib/src/self_host/self_host_axes.dart 88 96
+# mutant-span lib/src/self_host/self_host_axes.dart 112 112
+# mutant-span lib/src/self_host/self_host_axes.dart 127 127
+# mutant-span lib/src/self_host/self_host_axes.dart 131 131
+# mutant-span lib/src/self_host/self_host_axes.dart 133 134
 # mutant-span lib/src/self_host/self_host_lockstep.dart 40 40
 # mutant-span lib/src/self_host/self_host_lockstep.dart 41 42
 # mutant-span lib/src/self_host/self_host_lockstep.dart 42 43
@@ -3751,6 +4544,75 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/self_host/self_host_lockstep.dart 255 255
 # mutant-span lib/src/self_host/self_host_lockstep.dart 256 256
 # mutant-span lib/src/self_host/self_host_lockstep.dart 300 300
+# mutant-span lib/src/self_host/self_host_verifier.dart 59 59
+# mutant-span lib/src/self_host/self_host_verifier.dart 60 61
+# mutant-span lib/src/self_host/self_host_verifier.dart 61 62
+# mutant-span lib/src/self_host/self_host_verifier.dart 62 63
+# mutant-span lib/src/self_host/self_host_verifier.dart 63 64
+# mutant-span lib/src/self_host/self_host_verifier.dart 73 73
+# mutant-span lib/src/self_host/self_host_verifier.dart 130 130
+# mutant-span lib/src/self_host/self_host_verifier.dart 149 149
+# mutant-span lib/src/self_host/self_host_verifier.dart 150 150
+# mutant-span lib/src/self_host/self_host_verifier.dart 153 154
+# mutant-span lib/src/self_host/self_host_verifier.dart 158 160
+# mutant-span lib/src/self_host/self_host_verifier.dart 168 168
+# mutant-span lib/src/self_host/self_host_verifier.dart 222 222
+# mutant-span lib/src/self_host/self_host_verifier.dart 240 240
+# mutant-span lib/src/self_host/self_host_verifier.dart 323 323
+# mutant-span lib/src/self_host/self_host_verifier.dart 325 325
+# mutant-span lib/src/self_host/sync_coordinator_emitters.dart 23 24
+# mutant-span lib/src/self_host/sync_factory.dart 76 82
+# mutant-span lib/src/self_host/sync_report_emitters.dart 25 26
+# mutant-span lib/src/self_host/testing_factory.dart 126 126
+# mutant-span lib/src/self_host/testing_factory.dart 130 130
+# mutant-span lib/src/self_host/testing_factory.dart 134 134
+# mutant-span lib/src/self_host/testing_factory.dart 141 141
+# mutant-span lib/src/self_host/testing_factory_emit.dart 75 75
+# mutant-span lib/src/self_host/testing_factory_emit.dart 84 85
+# mutant-span lib/src/self_host/testing_factory_emit.dart 89 94
+# mutant-span lib/src/self_host/testing_factory_emit.dart 97 98
+# mutant-span lib/src/self_host/testing_factory_emit.dart 101 106
+# mutant-span lib/src/self_host/testing_factory_emit.dart 129 129
+# mutant-span lib/src/self_host/testing_factory_emit.dart 155 155
+# mutant-span lib/src/self_host/testing_factory_emit.dart 167 167
+# mutant-span lib/src/self_host/testing_factory_emit.dart 176 176
+# mutant-span lib/src/self_host/testing_factory_emit.dart 396 397
+# mutant-span lib/src/self_host/testing_factory_faulted.dart 18 18
+# mutant-span lib/src/self_host/testing_factory_faulted.dart 43 46
+# mutant-span lib/src/self_host/testing_factory_faults.dart 16 16
+# mutant-span lib/src/self_host/testing_factory_refresh_cycle.dart 457 458
+# mutant-span lib/src/self_host/testing_factory_world.dart 9 10
+# mutant-span lib/src/self_host/zfa_layer_spec.dart 146 146
+# mutant-span lib/src/self_host/zfa_layer_spec.dart 149 149
+# mutant-span lib/src/self_host/zfa_layer_spec.dart 151 151
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 28 28
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 32 37
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 47 51
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 127 128
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 178 179
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 220 221
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api.dart 238 238
+# mutant-span lib/src/self_host/zuraffa_flutter_testing_api_channel.dart 17 18
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 97 97
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 102 109
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 111 118
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 120 121
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 123 123
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 134 136
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 138 146
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 148 152
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 154 154
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 165 166
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 168 169
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 187 188
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 273 273
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 280 280
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 281 281
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 325 326
+# mutant-span lib/src/self_host/zuraffa_package_emitter.dart 339 339
+# mutant-span lib/src/self_host/zuraffa_package_pubspec.dart 93 93
+# mutant-span lib/src/self_host/zuraffa_package_smoke_emitter.dart 80 82
+# mutant-span lib/src/self_host/zuraffa_package_smoke_emitter.dart 93 93
 # mutant-span lib/src/skew/pubspec_reader.dart 20 21
 # mutant-span lib/src/skew/pubspec_reader.dart 21 21
 # mutant-span lib/src/skew/pubspec_reader.dart 43 43
