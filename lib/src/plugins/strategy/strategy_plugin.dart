@@ -9,6 +9,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
@@ -38,17 +39,19 @@ final class StrategyPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
       for (final entity in entities)
         generatedFile(
           path: 'lib/src/strategy/${entity.snakeName}_sync_strategy.dart',
-          spec: _syncStrategy(entity),
+          spec: _syncStrategy(entity, coreVersion),
+          coreVersion: coreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
   }
 
-  Library _syncStrategy(EntityDescriptor entity) {
+  Library _syncStrategy(EntityDescriptor entity, String? coreVersion) {
     final resolveMethod = method(
       name: 'resolve',
       returns: refer('Set<String>'),
@@ -71,7 +74,11 @@ final class StrategyPlugin extends ZuraffaCodegenPlugin {
 
     return Library((b) {
       b.directives.addAll([
-        Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        // The strategy names no `Field` and carries no `.zorphy.dart` part, so
+        // it takes the umbrella barrel from dev.68. The root-only
+        // `zorphyRootAnnotationUri` would keep the direct import for the
+        // Field-hide case that does not apply here (zuraffa_codegen#2164).
+        Directive.import(zorphyAnnotationSurfaceUri(coreVersion)),
         Directive.import(
           '../domain/entities/${entity.snakeName}/${entity.snakeName}.dart',
         ),

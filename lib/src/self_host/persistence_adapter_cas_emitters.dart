@@ -1,6 +1,6 @@
 part of 'persistence_adapter_emitters.dart';
 
-extension PersistenceAdapterCasEmitters on PersistenceFactory {
+extension PersistenceAdapterCasEmitters on PersistenceFactoryTarget {
   /// The `compareAndSet` arm of [emitAdapter] — the kernel's atomic
   /// conditional write (`ZfaStoreAdapter.compareAndSet`, zuraffa_core#374).
   ///
@@ -88,7 +88,10 @@ extension PersistenceAdapterCasEmitters on PersistenceFactory {
         'try {\n'
         '  await _rows.erase(\n'
         '    _descriptor.typeName,\n'
-        '    _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    zfaPrincipalKeyDigest(\n'
+        '      _descriptor,\n'
+        '      _descriptor.zfaPrincipalKeyOf(written),\n'
+        '    ),\n'
         '  );\n'
         '  final T? mirror = _store.read<T>(_descriptor, key);\n'
         '  if (mirror != null) await _persist(mirror);\n'

@@ -178,4 +178,73 @@ void main() {
     expect(pack.tools.single.intentName, 'BrowserOpenIntent');
     expect(pack.tools.single.arguments.single.name, 'url');
   });
+
+  // --- issue #2172: a use-case version must be a positive integer, and a
+  // non-integer version is a usage error, not an uncaught TypeError.
+  test('a usecase step with a non-positive or non-integer version is a usage error', () {
+    for (final version in <Object>[0, -1, '1', 1.5]) {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ClaimTask',
+            spec: <String, Object?>{'version': version},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+        reason: 'version $version must be refused',
+      );
+    }
+  });
+
+  test('a usecase step with a non-string kind is a usage error', () {
+    expect(
+      () => pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ClaimTask',
+          spec: const {'kind': 5},
+        ),
+      ),
+      throwsA(isA<CliUsageException>()),
+    );
+  });
+
+  test('an entity intent with a non-boolean replaySafe is a usage error', () {
+    expect(
+      () => pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Task',
+          spec: const {
+            'fields': {'id': 'String'},
+            'intents': [
+              {'name': 'load', 'replaySafe': 'yes'},
+            ],
+          },
+        ),
+      ),
+      throwsA(isA<CliUsageException>()),
+    );
+  });
+
+  test(
+    'an agent-tools tool with a non-string description is a usage error',
+    () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'agent_tools',
+            target: 'BrowserToolPack',
+            spec: const {
+              'tools': [
+                {'name': 'browser_open', 'description': 5},
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    },
+  );
 }

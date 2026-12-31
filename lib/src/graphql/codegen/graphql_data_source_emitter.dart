@@ -191,6 +191,10 @@ class GraphqlDataSourceEmitter {
     final variables = hasVariables ? ', variables: variables' : '';
     const decode =
         'final data = envelope.data;\n'
+        'if (envelope.errors.isNotEmpty) {\n'
+        '  return Err(GraphqlFailureMapper.fromGraphqlErrors('
+        'envelope.errors, statusCode: envelope.statusCode));\n'
+        '}\n'
         'if (data == null) {\n'
         "  return Err(AppFailure.unexpected(message: 'GraphQL response carried "
         "no data'));\n"

@@ -154,6 +154,17 @@ void main() {
     });
   });
 
+  group('ViewPlugin — Layer-1 import (issue #2162)', () {
+    test('imports zuraffa_core, never the Layer-3 umbrella', () {
+      final source = ViewPlugin().emitView(feature);
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(source, isNot(contains("import 'package:zuraffa/zuraffa.dart';")));
+    });
+  });
+
   group('VpcFactory — view shell', () {
     test('builds the view class with its read-only signal field', () {
       final spec = VpcFactory().viewClass(

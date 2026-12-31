@@ -32,8 +32,10 @@ switch (kind) {
   case 'task':
     if (op == 'evict') {
       _tasks.remove(id);
-      _terminalOrder.remove(id);
-      _checkpoints.removeWhere((key, _) => key.startsWith('\$id|'));
+      terminalOrder.remove(id);
+      // Exact task-id match: the checkpoint key is `\$id|\$phaseIndex`, so a
+      // prefix match would drop a sibling id 'a|b' when evicting 'a'.
+      _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == id);
       return;
     }
     if (op == 'status') {
@@ -42,13 +44,13 @@ switch (kind) {
         final status = ZfaTaskStatus.values.byName(wire['status']! as String);
         final updated = existing.copyWith(status: status);
         _tasks[id] = updated;
-        _noteTerminal(updated);
+        noteTerminal(updated);
       }
       return;
     }
     final task = zfaDecodeTaskRecord(wire).getOrThrow();
     _tasks[id] = task;
-    _noteTerminal(task);
+    noteTerminal(task);
   case 'cp':
     _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
   case 'idem':
@@ -58,24 +60,41 @@ switch (kind) {
     }
     _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
   case 'wal':
+    if (op == 'commit') {
+      // A commit envelope (zuraffa_codegen#2093): restore the metadata and
+      // the committed status without decoding the envelope as a record wire.
+      // A commit envelope carrying explicit null metadata clears any stale
+      // metadata for the id (null re-commit — the review finding on #2335).
+      final metadata = wire['commitMetadata'];
+      if (metadata is Map<String, Object?>) {
+        _commitMetadata[id] = metadata;
+      } else {
+        _commitMetadata.remove(id);
+      }
+      final existing = _journal[id];
+      if (existing != null) {
+        _journal[id] = existing.copyWith(status: ZfaWalStatus.committed);
+      }
+      return;
+    }
     _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
   case 'out':
     if (op == 'deliver') {
       _delivered.add(id);
       final deliveredEntry = _outbox[id];
       if (deliveredEntry != null) {
-        _dropOutboxKey(deliveredEntry);
+        dropOutboxKey(deliveredEntry);
       }
       return;
     }
     final previousEntry = _outbox[id];
     if (previousEntry != null) {
-      _dropOutboxKey(previousEntry);
+      dropOutboxKey(previousEntry);
     }
-    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    final appliedEntry = zfaDecodeOutboxEntry(wire).getOrThrow();
     _outbox[id] = appliedEntry;
     _delivered.remove(id);
-    _indexOutboxEntry(appliedEntry);
+    indexOutboxEntry(appliedEntry);
   case 'cursor':
     _cursor = op == 'clear' ? null : wire['cursor']! as String;
 }
@@ -91,7 +110,7 @@ switch (kind) {
   case 'task':
     final task = zfaDecodeTaskRecord(wire).getOrThrow();
     _tasks[id] = task;
-    _noteTerminal(task);
+    noteTerminal(task);
   case 'cp':
     _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
   case 'idem':
@@ -103,14 +122,14 @@ switch (kind) {
       _delivered.add(id);
       final deliveredEntry = _outbox[id];
       if (deliveredEntry != null) {
-        _dropOutboxKey(deliveredEntry);
+        dropOutboxKey(deliveredEntry);
       }
       return;
     }
-    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    final appliedEntry = zfaDecodeOutboxEntry(wire).getOrThrow();
     _outbox[id] = appliedEntry;
     _delivered.remove(id);
-    _indexOutboxEntry(appliedEntry);
+    indexOutboxEntry(appliedEntry);
   case 'cursor':
     _cursor = wire['cursor']! as String;
 }''';

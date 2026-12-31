@@ -6,6 +6,64 @@ import 'package:code_builder/code_builder.dart';
 
 import 'flutter_navigation_support.dart';
 
+/// The `_shellOf` helper: an O(1) literal-path fast path first, then the
+/// unchanged linear scan — the exact optimization behind #188. Emitted into
+/// the private `_ZfaRouterDelegateActions` extension (issue #1865) so the
+/// router class part stays under the 600-LOC ceiling; the class calls it
+/// unqualified inside the one library.
+Method shellOfMethod() => navMethod(
+  '_shellOf',
+  returns: navNullable(refer('ZfaDestination')),
+  required: [navParam('state', refer('ZfaRouteState'))],
+  body: const Code(
+    'final fast = _literalFirstShell[state.location];\n'
+    'if (fast != null) {\n'
+    '  return fast;\n'
+    '}\n'
+    'for (final destination in _destinations) {\n'
+    '  if (!destination.isTabShell) {\n'
+    '    continue;\n'
+    '  }\n'
+    '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
+    '    return destination;\n'
+    '  }\n'
+    '  for (final tab in destination.tabs) {\n'
+    '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
+    '      return destination;\n'
+    '    }\n'
+    '  }\n'
+    '}\n'
+    'return null;',
+  ),
+);
+
+/// The `_destinationFor` helper: the O(1) literal-path fast path for any
+/// destination, then the unchanged linear scan (#188). Emitted into the
+/// private extension (issue #1865) like [shellOfMethod]; the class calls it
+/// unqualified inside the one library.
+Method destinationForMethod() => navMethod(
+  '_destinationFor',
+  returns: navNullable(refer('ZfaDestination')),
+  required: [navParam('state', refer('ZfaRouteState'))],
+  body: const Code(
+    'final fast = _literalFirstAny[state.location];\n'
+    'if (fast != null) {\n'
+    '  return fast;\n'
+    '}\n'
+    'for (final destination in _destinations) {\n'
+    '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
+    '    return destination;\n'
+    '  }\n'
+    '  for (final tab in destination.tabs) {\n'
+    '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
+    '      return destination;\n'
+    '    }\n'
+    '  }\n'
+    '}\n'
+    'return null;',
+  ),
+);
+
 /// The helper half of `ZfaRouterDelegate`'s navigation port: matching,
 /// resolution, redirects, stack commits, tab selection and notification.
 List<Method> navigationPortSupportMethods() {
@@ -21,45 +79,8 @@ List<Method> navigationPortSupportMethods() {
       ),
     ),
     lookupMethod(),
-    navMethod(
-      '_shellOf',
-      returns: navNullable(refer('ZfaDestination')),
-      required: [navParam('state', refer('ZfaRouteState'))],
-      body: const Code(
-        'for (final destination in _destinations) {\n'
-        '  if (!destination.isTabShell) {\n'
-        '    continue;\n'
-        '  }\n'
-        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
-        '    return destination;\n'
-        '  }\n'
-        '  for (final tab in destination.tabs) {\n'
-        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
-        '      return destination;\n'
-        '    }\n'
-        '  }\n'
-        '}\n'
-        'return null;',
-      ),
-    ),
-    navMethod(
-      '_destinationFor',
-      returns: navNullable(refer('ZfaDestination')),
-      required: [navParam('state', refer('ZfaRouteState'))],
-      body: const Code(
-        'for (final destination in _destinations) {\n'
-        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
-        '    return destination;\n'
-        '  }\n'
-        '  for (final tab in destination.tabs) {\n'
-        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
-        '      return destination;\n'
-        '    }\n'
-        '  }\n'
-        '}\n'
-        'return null;',
-      ),
-    ),
+    shellOfMethod(),
+    destinationForMethod(),
     navMethod(
       '_activeTabNavigator',
       returns: navNullable(navType('NavigatorState')),
@@ -89,14 +110,7 @@ List<Method> navigationPortSupportMethods() {
         '    null,\n'
         '  );\n'
         '}\n'
-        'return _ResolvedMatch(\n'
-        '  state.copyWith(\n'
-        '    path: _uriPath(Uri.parse(location)),\n'
-        '    matchedLocation: _uriPath(Uri.parse(location)),\n'
-        '  ),\n'
-        '  null,\n'
-        '  null,\n'
-        ');',
+        'return _ResolvedMatch(state, null, null);',
       ),
     ),
     redirectMethod(),

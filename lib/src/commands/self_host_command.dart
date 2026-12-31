@@ -8,7 +8,6 @@
 /// is exercised end-to-end against temp directories.
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -23,7 +22,11 @@ import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_lockstep.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+import '../core/errors/zfa_misuse_error.dart';
+import '../skew/package_config_reader.dart';
 
 /// Builds the `self-host` command.
 ///
@@ -138,10 +141,18 @@ Future<int> _run(
   required String sub,
   String? coreBarrelPath,
 }) async {
-  final barrel =
-      coreBarrelPath ??
-      results['core-barrel'] as String? ??
-      _resolveCoreBarrel(context.cwd);
+  // Resolve every explicit relative path option against the run
+  // context (-C), never the process cwd (issue #2217). The defaults
+  // (zuraffa/zuraffa_flutter under the context) follow the same base.
+  final base = context.cwd ?? Directory.current.path;
+  String resolve(String? explicit) => explicit == null
+      ? base
+      : (p.isAbsolute(explicit) ? explicit : p.join(base, explicit));
+
+  final barrelOption = coreBarrelPath ?? results['core-barrel'] as String?;
+  final barrel = barrelOption == null
+      ? _resolveCoreBarrel(base)
+      : resolve(barrelOption);
   if (barrel == null || !File(barrel).existsSync()) {
     context.stderr.writeln(
       'self-host: zuraffa_core allowlist barrel not found'
@@ -156,11 +167,8 @@ Future<int> _run(
   }
 
   final manifest = ManifestReader(coreBarrelPath: barrel).read();
-  final zuraffaDir =
-      results['zuraffa'] as String? ?? p.join(context.cwd ?? '.', 'zuraffa');
-  final flutterDir =
-      results['zuraffa-flutter'] as String? ??
-      p.join(context.cwd ?? '.', 'zuraffa_flutter');
+  final zuraffaDir = resolve(results['zuraffa'] as String?);
+  final flutterDir = resolve(results['zuraffa-flutter'] as String?);
   final axesRaw = results['axes'] as String?;
   final Set<SelfHostAxis> axes;
   if (axesRaw == null) {
@@ -200,10 +208,17 @@ Future<int> _run(
         ZuraffaFlutterPackageEmitter().emit(manifest),
         flutterDir,
       );
+      // Issue 2079: the E2E drivers ship in the dev-only companion package,
+      // emitted beside the facade under zuraffa_flutter_testing/.
+      await _writePackage(
+        const ZuraffaFlutterTestingEmitter().emitCompanionPackage(manifest),
+        p.join(flutterDir, 'zuraffa_flutter_testing'),
+      );
       context.stdout.writeln(
         'self-host emit: zuraffa (${manifest.capabilities.length} '
-        'capabilities) + zuraffa_flutter '
-        '(${manifest.bridges.length} bridges)${_axesSuffix(axes)} -> '
+        'capabilities) + zuraffa_flutter (${manifest.bridges.length} bridges)'
+        ' + zuraffa_flutter_testing (companion) '
+        '${_axesSuffix(axes)} -> '
         '$zuraffaDir, $flutterDir',
       );
       return ExitProtocol.success;
@@ -255,6 +270,11 @@ Future<int> _run(
       await _writePackage(
         ZuraffaFlutterPackageEmitter().emit(manifest),
         flutterDir,
+      );
+      // Issue 2079: the dev-only companion travels with the facade.
+      await _writePackage(
+        const ZuraffaFlutterTestingEmitter().emitCompanionPackage(manifest),
+        p.join(flutterDir, 'zuraffa_flutter_testing'),
       );
       final verify = await SelfHostVerifier().verify(
         manifest: manifest,
@@ -358,41 +378,21 @@ Future<void> _writePackage(
 }
 
 /// Resolves the `zuraffa_core` allowlist barrel from [cwd]'s resolved
-/// `package_config.json`, or `null` when it cannot be found.
+/// `package_config.json`, or `null` when it cannot be found. The path comes
+/// from the shared [ZfaPackageConfig] reader, which percent-decodes a
+/// relative `rootUri` and resolves it against the config's own directory
+/// (issue #2222).
 String? _resolveCoreBarrel(String? cwd) {
-  final config = File(p.join(cwd ?? '.', '.dart_tool', 'package_config.json'));
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  // A `rootUri` is written relative to the `package_config.json` file itself
-  // (e.g. `../../zuraffa_core` for a path dep), so it must be resolved against
-  // the config's own directory — not the process CWD, which from the package
-  // root lands two levels too high.
-  final configDir = p.dirname(config.absolute.path);
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
-      final root = _resolveRootUri(
-        entry['rootUri'] as String? ?? '',
-        configDir,
-      );
-      return p.join(root, 'lib', 'zuraffa_core.dart');
-    }
+  final ZfaPackageConfig config;
+  try {
+    config = ZfaPackageConfig.load(cwd ?? '.');
+  } on ZfaMisuseError {
+    // Unreadable config: no barrel to resolve (unchanged contract).
+    return null;
+  } on FileSystemException {
+    return null;
   }
-  return null;
-}
-
-/// Resolves a `package_config.json` `rootUri` against [configDir].
-///
-/// `file://` URIs are percent-decoded to a filesystem path; relative URIs are
-/// joined against [configDir]; absolute paths pass through unchanged.
-String _resolveRootUri(String rootUri, String configDir) {
-  if (rootUri.startsWith('file://')) {
-    final path = Uri.file(
-      Uri.decodeComponent(rootUri.substring('file://'.length)),
-    ).toFilePath();
-    return p.isAbsolute(path) ? path : p.join(configDir, path);
-  }
-  return p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri);
+  final coreRoot = config.rootOf('zuraffa_core');
+  if (coreRoot == null) return null;
+  return p.join(coreRoot, 'lib', 'zuraffa_core.dart');
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
@@ -32,6 +33,18 @@ void main() {
     final err = StringBuffer();
     final code = await testCommand(processManager: processes)
         .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return (code, out.toString(), err.toString());
+  }
+
+  Future<(int, String, String)> runWithCwd(
+    List<String> args,
+    String cwd, {
+    ZfaProcessManager? processes,
+  }) async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await testCommand(processManager: processes)
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: cwd));
     return (code, out.toString(), err.toString());
   }
 
@@ -177,6 +190,58 @@ void main() {
         expect(err, contains('flutter test could not run'));
       },
     );
+
+    group('a relative -C resolves against the run context', () {
+      test('--run passes one absolute suite path and working directory (no double prefix)', () async {
+        // A relative -C: the emitted suite and the flutter child must both
+        // resolve against the same absolute base, or the path double-prefixes
+        // (apps/demo/apps/demo/...).
+        final rel = p.relative('${root.path}/apps/demo');
+        final base = p.normalize(p.absolute(rel));
+        final processes = FakeZfaProcessManager.succeeding();
+
+        final (code, _, _) = await runWithCwd(
+          matrix(extra: ['--run']),
+          rel,
+          processes: processes,
+        );
+
+        expect(code, ExitProtocol.success);
+        final invocation = processes.invocations.single;
+        final expected = p.join(
+          base,
+          'test/presentation/dynamic_ui/'
+          'agent_workspace_ui_matrix_test.dart',
+        );
+        expect(invocation.arguments, ['test', '--concurrency=2', expected]);
+        expect(invocation.workingDirectory, base);
+      });
+
+      test('a relative -C emits the golden directory under the run context', () async {
+        final rel = p.relative('${root.path}/apps/demo');
+        final base = p.normalize(p.absolute(rel));
+        final out = StringBuffer();
+
+        await testCommand().run(
+          matrix(extra: ['--goldens']),
+          CliRunContext(stdout: out, stderr: StringBuffer(), cwd: rel),
+        );
+
+        final emitted = File(
+          p.join(
+            base,
+            'test/presentation/dynamic_ui/'
+            'agent_workspace_ui_matrix_test.dart',
+          ),
+        ).readAsStringSync();
+        expect(
+          emitted,
+          contains(p.join(base, 'test/presentation/dynamic_ui/goldens')),
+          reason:
+              'the golden directory must resolve under -C, not the process cwd',
+        );
+      });
+    });
 
     test('rejects a malformed locale', () async {
       await expectLater(

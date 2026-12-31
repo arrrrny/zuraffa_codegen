@@ -3,10 +3,19 @@ part of 'durable_storage_factory.dart';
 extension _DurableStorageEngineEmitters on DurableStorageFactory {
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
-    _requireOpenMethod(),
+    // The close-guard is JSONL-only (#2119/#2282): on SQLite every mutation
+    // already runs inside serialized, which refuses a closed store with the
+    // same typed AppFailure, so the explicit _lockReleased guard is dead there
+    // and would need a coverage exemption. The SQLite facade relies on
+    // serialized's closed refusal for its close-guard.
+    if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
-    _rewriteMethod(backend),
+    // The SQLite compaction deletes only the compacted rows (see
+    // _deleteRowsById) and no longer re-emits the full-table _rewrite; the
+    // JSONL path has no row-level delete, so it keeps rewriting the file.
+    if (backend == DurableStorageBackend.sqlite) _deleteRowsByIdMethod(),
+    if (backend == DurableStorageBackend.jsonl) _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateLegacyTablesMethod(),
@@ -22,9 +31,21 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
-    _acquireOwnerMethod(className(backend)),
-    _ownerAnswersMethod(),
-    _releaseOwnerMethod(),
+    // The single-owner fence is backend-specific (#2097): SQLite claims it with
+    // a side-owner database exclusive lock (no socket/probe/token), JSONL
+    // keeps the loopback socket + `<lock>.owner.<port>` token arbiter (a
+    // JSON-lines file has no database). Routing here keeps the JSONL emission
+    // byte-identical while the SQLite emission carries the database arbiter.
+    ...(backend == DurableStorageBackend.sqlite
+        ? [
+            _acquireOwnerDatabaseMethod(className(backend)),
+            _releaseOwnerDatabaseMethod(),
+          ]
+        : [
+            _acquireOwnerMethod(className(backend)),
+            _ownerAnswersMethod(),
+            _releaseOwnerMethod(),
+          ]),
   ];
 
   /// Refuses a mutation while the shared connection carries an open
@@ -59,14 +80,18 @@ if (!_db.autocommit) {
   /// lands behind the lock's new owner, whose replay already ran and can never
   /// see the record (zuraffa_codegen#825).
   ///
-  /// The predicate is [_lockReleased], not the `_closed` flag, because the two
-  /// mechanisms have to agree on the seam: `_closed` stops NEW work from
+  /// The predicate is [_lockReleased], not the `closed` flag, because the two
+  /// mechanisms have to agree on the seam: `closed` stops NEW work from
   /// joining the write queue (zuraffa_codegen#824), while a mutation admitted
-  /// before that still drains under this owner's lock. Refusing on `_closed`
+  /// before that still drains under this owner's lock. Refusing on `closed`
   /// would abort the very write `close` is waiting to finish; [_lockReleased]
   /// is only set once the queue and the in-flight writes have drained and the
   /// lock is about to change hands, so #825's guarantee and #824's drain
   /// guarantee hold at the same time.
+  ///
+  /// Emitted for the JSONL backend only (zuraffa_codegen#2119): the SQLite
+  /// facade no longer emits this guard — its mutations run inside `serialized`,
+  /// which refuses when `closed`, which is the #825 close-guard there.
   Method _requireOpenMethod() => Method(
     (m) => m
       ..name = '_requireOpen'
@@ -110,9 +135,17 @@ _db.execute(
 final stamp = _db.select(
   "SELECT value FROM durable_meta WHERE key = 'schema_version'",
 );
-final current = stamp.isEmpty
-    ? 0
-    : int.parse(stamp.first.columnAt(0) as String);
+final rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;
+final current = rawStamp == null ? 0 : int.tryParse(rawStamp);
+if (current == null) {
+  throw AppFailure.storage(
+    message:
+        'SqliteDurableStorage.open refused: the durable schema stamp in '
+        'durable_meta.schema_version is not an integer ($rawStamp) --> fix: '
+        'restore a valid schema_version.',
+    code: 'storage.corrupt_record',
+  );
+}
 if (current > _schemaVersion) {
   throw AppFailure.storage(
     message:
@@ -284,26 +317,29 @@ _db.execute(
       ),
   );
 
+  /// Streams the JSONL file one line at a time instead of loading the whole
+  /// file plus a split list into RAM at once (issue #2126). Invalid UTF-8
+  /// throws a `FormatException` from the strict decoder, which `_replay` maps
+  /// to `storage.corrupt_record`; an absent file is an empty stream.
   Method _readLinesMethod() => Method(
     (m) => m
       ..name = '_readLines'
-      ..returns = refer('Future<List<String>>')
+      ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
       ..body = Code(r'''
-if (!await _file.exists()) return const <String>[];
-final content = await _file.readAsString();
-return content.split('\n');
+if (!await _file.exists()) return const Stream<String>.empty();
+return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
 '''),
   );
 
   /// Records [entry]'s `(entityType, keyDigest)` row in the keyed-read index.
   Method _indexOutboxEntryMethod() => Method(
     (m) => m
-      ..name = '_indexOutboxEntry'
+      ..name = 'indexOutboxEntry'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
       ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
+final byKey = entryIdByKey[entry.entityType] ??= <String, String>{};
 byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
 '''),
   );
@@ -312,18 +348,18 @@ byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
   /// a delivered tombstone and a newer entry can share the same key.
   Method _dropOutboxKeyMethod() => Method(
     (m) => m
-      ..name = '_dropOutboxKey'
+      ..name = 'dropOutboxKey'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
       ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType];
+final byKey = entryIdByKey[entry.entityType];
 if (byKey == null) return;
 final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
 if (byKey[digest] == entry.entryId) {
   byKey.remove(digest);
 }
 if (byKey.isEmpty) {
-  _entryIdByKey.remove(entry.entityType);
+  entryIdByKey.remove(entry.entityType);
 }
 '''),
   );
@@ -351,24 +387,24 @@ return jsonEncode(<String, Object?>{
 
   Method _noteTerminalMethod() => Method(
     (m) => m
-      ..name = '_noteTerminal'
+      ..name = 'noteTerminal'
       ..returns = refer('void')
       ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
       ..body = Code('''
-final terminal = _isTerminal(record.status);
-_terminalOrder.remove(record.taskId);
+final terminal = isTerminal(record.status);
+terminalOrder.remove(record.taskId);
 if (terminal) {
-  _terminalOrder.add(record.taskId);
+  terminalOrder.add(record.taskId);
 }
 '''),
   );
 
   /// The one terminal-status predicate: the kernel keeps a single
-  /// `_isTerminal`, and re-encoding its set per call site drifts the moment a
+  /// `isTerminal`, and re-encoding its set per call site drifts the moment a
   /// kernel release adds a terminal status.
   Method _isTerminalMethod() => Method(
     (m) => m
-      ..name = '_isTerminal'
+      ..name = 'isTerminal'
       ..returns = refer('bool')
       ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
       ..body = Code('''
@@ -398,7 +434,7 @@ return status == ZfaTaskStatus.completed ||
   /// already queued before it are drained by `close` itself.
   Method _serializedMethod() => Method(
     (m) => m
-      ..name = '_serialized'
+      ..name = 'serialized'
       ..types.add(refer('T'))
       ..returns = refer('Future<T>')
       ..requiredParameters.add(
@@ -409,7 +445,7 @@ return status == ZfaTaskStatus.completed ||
         ),
       )
       ..body = Code('''
-if (_closed) {
+if (closed) {
   return Future<T>.error(
     AppFailure.storage(
       message:
@@ -419,10 +455,10 @@ if (_closed) {
     ),
   );
 }
-final result = _writeTail.then((_) => action());
+final result = writeTail.then((_) => action());
 // A failed mutation reaches its own caller, but never wedges the queue:
 // the next queued action still runs.
-_writeTail = result.then<void>((_) {}, onError: (Object _) {});
+writeTail = result.then<void>((_) {}, onError: (Object _) {});
 return result;
 '''),
   );

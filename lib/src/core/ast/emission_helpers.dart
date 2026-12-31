@@ -1,8 +1,4 @@
 import 'package:code_builder/code_builder.dart';
-// code_builder does not re-export `toClosure`; the CAS bodies need the
-// arrow/async closures as expression arguments (issue #2501). This direct
-// import is the only route to it.
-import 'package:code_builder/src/specs/expression.dart';
 
 import '../builder/code_builder_factory.dart';
 
@@ -299,6 +295,12 @@ class EmissionPatterns {
     );
     return Block.of([
       Code(
+        'if (_disposed) {\n'
+        '  throw const ZfaMisuseError(\n'
+        "    'ZfaContainer has been disposed',\n"
+        "    fixHint: 'Register adapters before dispose, or create a new container',\n"
+        '  );\n'
+        '}\n'
         'if (_disposing) {\n'
         '  throw ZfaMisuseError(\n'
         "    'ZfaContainer.registerStoreAdapter during dispose',\n"
@@ -548,13 +550,11 @@ class EmissionPatterns {
 
     if (!asPersistent) return inner;
 
-    final closure = toClosure(
-      Method(
-        (m) => m
-          ..modifier = MethodModifier.async
-          ..body = inner,
-      ),
-    );
+    final closure = Method(
+      (m) => m
+        ..modifier = MethodModifier.async
+        ..body = inner,
+    ).closure;
     return Block.of([
       tryCatch(
         body: Block.of([
@@ -733,9 +733,31 @@ class EmissionPatterns {
           declareFinal('key')
               .assign(refer('entry').index(literalString('key')))
               .statement,
-          declareFinal('decodedKey')
-              .assign(refer('_keyFromWire').call([refer('key')]))
-              .statement,
+          declareFinal(
+            'decodedKey',
+            type: TypeReference(
+              (b) => b
+                ..symbol = 'K'
+                ..isNullable = true,
+            ),
+          ).statement,
+          tryCatch(
+            body: Block.of([
+              refer('decodedKey')
+                  .assign(refer('_keyFromWire').call([refer('key')]))
+                  .statement,
+            ]),
+            catches: [
+              CatchSpec(
+                refer('Object'),
+                '',
+                '',
+                Block.of([
+                  errOf(refer('_keyFailure').call([refer('key')])),
+                ]),
+              ),
+            ],
+          ),
           Conditional(
             (b) => b.branches.add(
               Branch(

@@ -43,14 +43,19 @@
 /// record's `value` is the descriptor's own `toWire` form.
 ///
 /// An intent dispatch request is `{"intent":"AddToCart","arguments":{…}}` and
-/// its answer is either `{"intent":"AddToCart","accepted":true,"data":{…}}` or
+/// its answer is either `{"intent":"AddToCart","accepted":true,"data":{…}}`,
+/// `{"intent":"AddToCart","accepted":true,"pending":true}` for an asynchronous
+/// use case a VM-service evaluate cannot await, or
 /// `{"intent":"AddToCart","accepted":false,"rejection":"…"}` — the same
 /// accepted/rejected split the runtime's intent registry exposes, where a
 /// rejection is a `fromWire` verdict rather than a bridge failure.
 ///
-/// Either answer may instead be `{"error":"…","fixHint":"…"}`, which the bridge
-/// renders as a [ZfaMisuseError] carrying that hint, so an agent gets the app's
-/// own remediation instead of a bare stack frame.
+/// Either answer may instead be a structured failure
+/// `{"failure":{"code":…,"message":…,"fixHint":…}}` — what the emitted seam
+/// renders for every escape — or the legacy `{"error":"…","fixHint":"…"}`
+/// string shape, both of which the bridge renders as a [ZfaMisuseError]
+/// carrying the code/message and the hint, so an agent gets the app's own
+/// remediation instead of a bare stack frame.
 library;
 
 import 'dart:convert';
@@ -121,7 +126,8 @@ abstract interface class XrayVmConnection {
 ///
 /// [accepted] `false` is the app REJECTING the payload (a `fromWire` verdict,
 /// carried in [rejection]) — a legitimate answer the app delivered, never a
-/// bridge failure.
+/// bridge failure. [pending] `true` marks an asynchronous dispatch whose
+/// result is not in this answer (a VM-service evaluate cannot await it).
 @ZorphyValue()
 class $XrayIntentOutcome {
   /// An intent dispatch answer.
@@ -130,6 +136,7 @@ class $XrayIntentOutcome {
     required this.accepted,
     this.data,
     this.rejection,
+    this.pending,
   });
 
   /// The intent the app dispatched.
@@ -143,6 +150,11 @@ class $XrayIntentOutcome {
 
   /// Why the app rejected the payload, when [accepted] is `false`.
   final String? rejection;
+
+  /// Whether the app dispatched the intent asynchronously — the use case
+  /// returned a `Future`, which a VM-service evaluate cannot await, so the
+  /// probe answers `pending: true` and the result is not in this answer.
+  final bool? pending;
 }
 
 /// The tool JSON spelling of [XrayIntentOutcome].
@@ -153,6 +165,7 @@ extension XrayIntentOutcomeJson on XrayIntentOutcome {
     'accepted': accepted,
     if (data != null) 'data': data,
     if (rejection != null) 'rejection': rejection,
+    if (pending != null) 'pending': pending,
   };
 }
 
@@ -263,12 +276,14 @@ final class XrayVmBridge {
     }
     final data = answer['data'];
     final rejection = answer['rejection'];
+    final pending = answer['pending'];
     final answered = answer['intent'];
     return XrayIntentOutcome(
       intent: answered is String ? answered : name,
       accepted: accepted,
       data: data is Map<String, Object?> ? data : null,
       rejection: rejection is String ? rejection : null,
+      pending: pending is bool ? pending : null,
     );
   }
 
@@ -364,6 +379,22 @@ final class XrayVmBridge {
         fixHint:
             'answer the probe with a JSON object — {"records":[…]} for a store '
             'query, {"accepted":…} for an intent dispatch',
+      );
+    }
+    // The emitted seam answers every escape as {"failure": <toWire>} with a
+    // code and a message; the legacy "error" string shape is still tolerated.
+    final failure = decoded['failure'];
+    if (failure is Map<String, Object?>) {
+      final message = failure['message'];
+      final code = failure['code'];
+      final hint = failure['fixHint'];
+      throw ZfaMisuseError(
+        '$probe in ${library.uri} refused: '
+        '${message is String && message.isNotEmpty ? message : jsonEncode(failure)}'
+        '${code is String && code.isNotEmpty ? ' [$code]' : ''}',
+        fixHint: hint is String && hint.isNotEmpty
+            ? hint
+            : 'fix the app-side probe failure the message names, then retry',
       );
     }
     final error = decoded['error'];

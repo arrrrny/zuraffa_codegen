@@ -27,6 +27,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
@@ -40,6 +41,7 @@ import 'durable_type_syntax.dart';
 part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
 part 'durable_dda_plugin_readers_helpers.dart';
+part 'durable_dda_plugin_wrappers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
@@ -433,6 +435,8 @@ class DurableDdaPlugin extends DdaPlugin {
         (phase.executeWrapper, phase.executeMethod),
         (phase.compensateWrapper, phase.compensateMethod),
         (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+        if (phase.fanOut != null)
+          (phase.fanOut!.childMapWrapper, phase.fanOut!.childMapMethod),
       ];
       for (final role in roles) {
         final wrapper = role.$1;

@@ -55,6 +55,12 @@ if (outbox is ZfaSyncOutbox<T, K>) {
 }
 return parent?.syncOutbox<T, K>(descriptor);''';
 const _current292 = r'''
+if (_disposed) {
+  throw const ZfaMisuseError(
+    'ZfaContainer has been disposed',
+    fixHint: 'Register adapters before dispose, or create a new container',
+  );
+}
 if (_disposing) {
   throw ZfaMisuseError(
     'ZfaContainer.registerStoreAdapter during dispose',
