@@ -34,7 +34,9 @@ void main() {
       final source = RoutePlugin().emitRouteArgs(detail);
 
       expect(source, contains('@ZorphyValue'));
-      expect(source, contains('class ProductDetailViewArgs'));
+      // The abstract schema is `$ProductDetailViewArgs` (AGENTS.md rule 7);
+      // zorphy generates the concrete `ProductDetailViewArgs` sibling.
+      expect(source, contains('class \$ProductDetailViewArgs'));
       expect(source, contains('final String id;'));
       expect(source, contains('final int tab;'));
     });
@@ -42,7 +44,7 @@ void main() {
     test('the args schema decodes a deep-link map via fromWire', () {
       final source = RoutePlugin().emitRouteArgs(detail);
 
-      expect(source, contains('factory ProductDetailViewArgs.fromState('));
+      expect(source, contains('factory \$ProductDetailViewArgs.fromState('));
       expect(source, contains('ProductDetailViewArgs.fromWire('));
       expect(source, contains("state.pathParameters['id']"));
       expect(source, contains("state.queryParameters['tab']"));

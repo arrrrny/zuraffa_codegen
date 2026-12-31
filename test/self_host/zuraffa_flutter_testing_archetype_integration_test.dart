@@ -27,7 +27,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
-import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// The emitted facade files that form the self-contained E2E driver library
 /// (the parent and its `part of` siblings) — enough to compile and exercise
@@ -40,7 +40,7 @@ const String _driverCorePrefix = 'lib/src/testing/zfa_e2e_driver';
 /// literal in the generated file.
 const String _probe = r'''
 import 'dart:io';
-import 'package:zuraffa_flutter/src/testing/zfa_e2e_driver.dart';
+import 'package:zuraffa_flutter_testing/src/testing/zfa_e2e_driver.dart';
 
 Map<String, Object?> oldRectToJson(ZfaE2eRect r) => {'left': r.left, 'top': r.top, 'width': r.width, 'height': r.height};
 Map<String, Object?> oldNodeToJson(ZfaE2eNode n) => {
@@ -122,7 +122,60 @@ void main() {
   final rt = decode({'contractId': 'r', 'text': 't', 'enabled': true, 'visible': true, 'children': {'c1': {'text': 'x'}}});
   check('round-trip encode(decode(map-children))', sameMap(oldNodeToJson(rt), ZfaE2eWireCodec.encodeNode(rt)));
 
-  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
+  // Issue 2121: equal collection-valued node state must not false-change.
+  // The generated ZfaE2eNode.== compares `value` with `==`, which is identity
+  // for a Map/List, so two decodes of equal collection-valued state report a
+  // false "changed". treeDiffBetween must use a structural node equality.
+  // Two separate literals keep the decoded Map/List instances distinct (the
+  // bug needs distinct-but-equal collections, not one shared instance).
+  ZfaE2eNode freshCollectionsTree() => ZfaE2eWireCodec.decodeNode(<String, Object?>{
+    'contractId': 'r',
+    'text': 't',
+    'value': {'selected': ['a']},
+    'enabled': true,
+    'visible': true,
+    'children': [
+      {'contractId': 'c1', 'value': [1, 2], 'enabled': true, 'visible': true},
+    ],
+  });
+  ZfaE2eNode freshChangedTree() => ZfaE2eWireCodec.decodeNode(<String, Object?>{
+    'contractId': 'r',
+    'text': 't',
+    'value': {'selected': ['b']}, // differs from freshCollectionsTree's ['a']
+    'enabled': true,
+    'visible': true,
+    'children': [
+      {'contractId': 'c1', 'value': [1, 2], 'enabled': true, 'visible': true},
+    ],
+  });
+  final diffEqualCollections = ZfaE2eWireCodec.treeDiffBetween(
+    freshCollectionsTree(),
+    freshCollectionsTree(),
+  );
+  final collectionsOk = !diffEqualCollections.changed.contains('r') &&
+      !diffEqualCollections.changed.contains('c1');
+  if (!collectionsOk) _fails++;
+  print('${collectionsOk ? "SAME" : "DIFF"}  treeDiff equal collection-valued state -> no changed ${diffEqualCollections.changed}');
+  // anti-mask: a genuinely different collection still changes, and its equal
+  // sibling does not false-change (no masking, no blanket no-op).
+  final diffChanged = ZfaE2eWireCodec.treeDiffBetween(
+    freshCollectionsTree(),
+    freshChangedTree(),
+  );
+  final changedOk = diffChanged.changed.contains('r') &&
+      !diffChanged.changed.contains('c1');
+  if (!changedOk) _fails++;
+  print('${changedOk ? "SAME" : "DIFF"}  treeDiff different collection value -> changed ${diffChanged.changed}');
+  // equal primitives still not changed (the fix is not a blanket no-op).
+  final diffPrimitives = ZfaE2eWireCodec.treeDiffBetween(
+    ZfaE2eWireCodec.decodeNode({'contractId': 'p', 'value': 7, 'enabled': true, 'visible': true}),
+    ZfaE2eWireCodec.decodeNode({'contractId': 'p', 'value': 7, 'enabled': true, 'visible': true}),
+  );
+  final primitivesOk = !diffPrimitives.changed.contains('p');
+  if (!primitivesOk) _fails++;
+  print('${primitivesOk ? "SAME" : "DIFF"}  treeDiff equal primitive value -> no changed ${diffPrimitives.changed}');
+
+  print(_fails == 0 ? '\nALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED' : '\n$_fails CHECK(S) FAILED');
   if (_fails != 0) exit(1);
 }
 ''';
@@ -217,10 +270,12 @@ void main() {
       if (workspace.existsSync()) workspace.deleteSync(recursive: true);
     });
 
-    // 1. Emit the driver-core facade (parent + part siblings) via the real
-    //    emitter and assert the archetypes / no legacy codec / part directive.
-    final emitted = ZuraffaFlutterPackageEmitter()
-        .emit(manifest)
+    // 1. Emit the driver-core companion package (parent + part siblings) via
+    //    the real companion emitter and assert the archetypes / no legacy
+    //    codec / part directive. Issue 2079: the E2E driver core lives in the
+    //    dev-only zuraffa_flutter_testing companion, not the facade.
+    final emitted = const ZuraffaFlutterTestingEmitter()
+        .emitCompanionPackage(manifest)
         .where(
           (op) =>
               op.path.startsWith(_driverCorePrefix) &&
@@ -248,10 +303,10 @@ void main() {
     expect(parent, isNot(contains('factory ZfaE2eRect.fromJson(')));
     expect(parent, isNot(contains("name: 'toJson'")));
 
-    // 2. Pubspec: the facade plus the ZORPHY build toolchain the emitter
-    //    declares (mirrors the emitted zuraffa_flutter pubspec).
+    // 2. Pubspec: the companion plus the ZORPHY build toolchain the emitter
+    //    declares (mirrors the emitted zuraffa_flutter_testing pubspec).
     File('${workspace.path}/pubspec.yaml').writeAsStringSync(
-      'name: zuraffa_flutter\n'
+      'name: zuraffa_flutter_testing\n'
       'publish_to: none\n'
       'environment:\n'
       '  sdk: ^3.13.0\n'
@@ -326,7 +381,9 @@ void main() {
     );
     expect(
       probe.out,
-      contains('ALL BYTE-COMPAT / LENIENT-DECODE CHECKS PASSED'),
+      contains(
+        'ALL BYTE-COMPAT / LENIENT-DECODE / STRUCTURAL-EQUALITY CHECKS PASSED',
+      ),
     );
     expect(probe.out, isNot(contains('DIFF')));
   }, timeout: const Timeout(Duration(minutes: 10)));

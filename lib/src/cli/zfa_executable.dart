@@ -21,7 +21,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -232,6 +231,12 @@ abstract final class ZfaExecutable {
     required Map<String, String> environment,
     Duration? compileTimeout,
   }) async {
+    // Canonicalize first: a relative candidate/sourceRoot must not be
+    // reinterpreted relative to the (possibly relative) workingDirectory,
+    // which double-prefixes the compile argv (issue #2217).
+    candidate = p.normalize(p.absolute(candidate));
+    sourceRoot = p.normalize(p.absolute(sourceRoot));
+
     final cacheDir = Directory(
       p.join(sourceRoot, p.joinAll(kZfaBinaryCacheDir)),
     );
@@ -283,36 +288,19 @@ abstract final class ZfaExecutable {
       ];
       final budget = _compileTimeout(environment, override: compileTimeout);
       final ZfaProcessResult result;
-      ZfaProcess? child;
       try {
-        // `Process.run` cannot terminate its child when the future times out,
-        // so a slow compile leaked `dart build cli` and raced the temp-dir
-        // cleanup. A live child can be killed, and its exit awaited.
-        child = await processManager.start(
+        // Run to completion through the seam with a budget. The seam's
+        // LocalZfaProcessManager.run terminates a child that overruns it
+        // (SIGTERM, then SIGKILL after a short grace) and cancels the drain
+        // subscriptions, so a timed-out compiler is escalated and reaped
+        // instead of orphaned, and no pipe futures leak (issue #2217).
+        result = await processManager.run(
           argv.first,
           argv.skip(1).toList(),
           workingDirectory: sourceRoot,
-        );
-        final stdoutText = child.stdout.transform(utf8.decoder).join();
-        final stderrText = child.stderr.transform(utf8.decoder).join();
-        final exitCode = await child.exitCode.timeout(budget);
-        result = ZfaProcessResult(
-          exitCode: exitCode,
-          stdout: await stdoutText,
-          stderr: await stderrText,
+          timeout: budget,
         );
       } on TimeoutException {
-        final timedOut = child;
-        if (timedOut != null) {
-          timedOut.kill();
-          // Wait for the child to actually die before deleting the directory
-          // it was writing, so it cannot recreate or keep writing to it.
-          try {
-            await timedOut.exitCode.timeout(const Duration(seconds: 5));
-          } on TimeoutException {
-            // It ignored the kill; the host reaps the pid eventually.
-          }
-        }
         _deleteQuietly(attemptDir);
         throw ZfaCompilationException(
           reason:

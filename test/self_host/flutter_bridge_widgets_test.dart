@@ -26,4 +26,23 @@ void main() {
       );
     });
   });
+
+  group('issue 2540: signal builder single read (citation)', () {
+    test('ZfaSignalBuilder._onChanged has no discarded widget._read()', () {
+      final source = emit('ZfaSignalBuilder');
+      // build still reads once per rebuild (the fix removed the duplicate
+      // read in _onChanged, not the read in build).
+      expect(source, contains('widget.builder(context, widget._read())'));
+      // The discarded read in _onChanged is gone: no standalone
+      // `widget._read();` statement remains (the only `_read()` calls are
+      // build's argument and the constructor initializer, neither a bare
+      // statement).
+      expect(source, isNot(contains('widget._read();')));
+      // The rebuild must fire on change: the redundant read was the de-facto
+      // rebuild trigger, so the ineffective `_started` gate (which skipped the
+      // first change) is gone and `_rebuild()` fires unconditionally. No
+      // `_started` machinery remains in the emitted signal builder.
+      expect(source, isNot(contains('_started')));
+    });
+  });
 }

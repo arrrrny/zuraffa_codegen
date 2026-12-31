@@ -30,13 +30,11 @@ _journal[record.recordId] = record;
               ..type = refer('Map<String, Object?>?'),
           ),
         )
-        ..body = _serializedBody('''
-final existing = _journal[recordId];
-if (existing == null) return;
-final committed = existing.copyWith(status: ZfaWalStatus.committed);
-await _append('wal', 'upsert', recordId, committed.toWire());
-_journal[recordId] = committed;
-'''),
+        ..body = _serializedBody(
+          backend == DurableStorageBackend.jsonl
+              ? _jsonlMarkCommittedBody()
+              : _sqliteMarkCommittedBody(),
+        ),
     ),
     Method(
       (m) => m
@@ -84,7 +82,8 @@ _journal[recordId] = committed;
 
   String _jsonlCompactThroughBody() => '''
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) =>
+        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -124,6 +123,51 @@ try {
   _journal.addAll(removed);
   rethrow;
 }
+''';
+
+  /// JSONL `markCommitted`: appends a dedicated `commit` envelope carrying
+  /// [commitMetadata] when it is non-null (and records it in the in-memory
+  /// map), so the metadata survives a rewrite/replay instead of being dropped
+  /// into a record upsert — the bug this replaces (zuraffa_codegen#2093). With
+  /// no metadata it appends a commit envelope carrying explicit null metadata
+  /// so replay can observe the clear — a plain upsert would leave any stale
+  /// metadata replay (the review finding on #2335).
+  String _jsonlMarkCommittedBody() => '''
+final existing = _journal[recordId];
+if (existing == null) return;
+final committed = existing.copyWith(status: ZfaWalStatus.committed);
+if (commitMetadata == null) {
+  _commitMetadata.remove(recordId);
+  await _append(
+    'wal',
+    'commit',
+    recordId,
+    <String, Object?>{'commitMetadata': null},
+  );
+  _journal[recordId] = committed;
+  return;
+}
+await _append(
+  'wal',
+  'commit',
+  recordId,
+  <String, Object?>{'commitMetadata': commitMetadata},
+);
+_commitMetadata[recordId] = commitMetadata;
+_journal[recordId] = committed;
+''';
+
+  /// SQLite `markCommitted`: the row store has no log envelope to attach
+  /// metadata to, so it keeps the previous committed upsert. Persisting
+  /// metadata here needs a `durable_journal` schema change and is a separate
+  /// concern (zuraffa_codegen#2093 follows up on the JSONL log backend, whose
+  /// commit envelope carries it).
+  String _sqliteMarkCommittedBody() => '''
+final existing = _journal[recordId];
+if (existing == null) return;
+final committed = existing.copyWith(status: ZfaWalStatus.committed);
+await _append('wal', 'upsert', recordId, committed.toWire());
+_journal[recordId] = committed;
 ''';
 
   // ---------------------------------------------------------------------------
