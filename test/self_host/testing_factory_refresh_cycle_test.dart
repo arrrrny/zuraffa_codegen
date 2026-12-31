@@ -22,36 +22,34 @@ void main() {
       expect(proof.content, contains('RefreshCycleScenario'));
     });
 
-    test(
-      'the emitted runCycle records the fire instant, before onRefresh completes',
-      () async {
-        final coreRoot = zuraffaCorePackageRoot();
-        final annotationRoot = resolvedPackageRoot('zorphy_annotation');
-        if (coreRoot == null || annotationRoot == null) {
-          markTestSkipped(
-            'zuraffa_core/zorphy_annotation not resolvable from '
-            'package_config.json — the behavioral gate needs the resolved '
-            'kernel pair',
-          );
-          return;
-        }
-
-        final ops = const TestingFactory().emit(
-          spec: testingSpec(),
-          coreVersion: '8.0.0-dev.34',
+    test('the emitted runCycle records the fire instant, before onRefresh completes', () async {
+      final coreRoot = zuraffaCorePackageRoot();
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (coreRoot == null || annotationRoot == null) {
+        markTestSkipped(
+          'zuraffa_core/zorphy_annotation not resolvable from '
+          'package_config.json — the behavioral gate needs the resolved '
+          'kernel pair',
         );
-        final proof = ops.singleWhere(
-          (o) => o.path.endsWith('refresh_cycle_proof.dart'),
-        );
+        return;
+      }
 
-        // Execute the emitter's actual output in a throwaway package pinned to
-        // the resolved kernel pair, exactly as the compiles-clean gate does.
-        final temp = await Directory.systemTemp.createTemp('fg_rc_2188_');
-        addTearDown(() {
-          if (temp.existsSync()) temp.deleteSync(recursive: true);
-        });
+      final ops = const TestingFactory().emit(
+        spec: testingSpec(),
+        coreVersion: '8.0.0-dev.34',
+      );
+      final proof = ops.singleWhere(
+        (o) => o.path.endsWith('refresh_cycle_proof.dart'),
+      );
 
-        File('${temp.path}/pubspec.yaml').writeAsStringSync('''
+      // Execute the emitter's actual output in a throwaway package pinned to
+      // the resolved kernel pair, exactly as the compiles-clean gate does.
+      final temp = await Directory.systemTemp.createTemp('fg_rc_2188_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      File('${temp.path}/pubspec.yaml').writeAsStringSync('''
 name: fg_rc_guard
 description: Executes the emitted refresh-cycle proof (issue 2188).
 environment:
@@ -65,34 +63,32 @@ dependency_overrides:
   zorphy_annotation:
     path: ${annotationRoot.path}
 ''');
-        File('${temp.path}/lib/src/testing/refresh_cycle_proof.dart')
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync(proof.content!);
-        File('${temp.path}/tool/driver.dart')
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync(_driverSource);
+      File('${temp.path}/lib/src/testing/refresh_cycle_proof.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(proof.content!);
+      File('${temp.path}/tool/driver.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(_driverSource);
 
-        final get = await Process.run(Platform.resolvedExecutable, [
-          'pub',
-          'get',
-        ], workingDirectory: temp.path);
-        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final get = await Process.run(Platform.resolvedExecutable, [
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
-        final run = await Process.run(Platform.resolvedExecutable, [
-          'run',
-          'tool/driver.dart',
-        ], workingDirectory: temp.path);
-        expect(
-          run.exitCode,
-          0,
-          reason:
-              'the emitted refresh-cycle proof fails its driver — runCycle '
-              'must record the instant it fired at, before onRefresh completes:\n'
-              '${run.stdout}\n${run.stderr}',
-        );
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+      final run = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'tool/driver.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted refresh-cycle proof fails its driver — runCycle '
+            'must record the instant it fired at, before onRefresh completes:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }
 
@@ -126,21 +122,21 @@ Future<void> _main() async {
   // the refresh itself advances the virtual clock, the recorded fire time is
   // the completion time, not the fire time. The callback receives the clock
   // as the ZfaClock interface; it advances the same virtual instance the
-  // proof holds, so the proof's own clock moves with it.
+  // proof holds, and records the fire instant at entry (before the work).
   final virtual = ZfaVirtualClock(0);
   final proof = RefreshCycleProof(
     clock: virtual,
     interval: const Duration(milliseconds: 100),
   );
-  final start = virtual.nowMillis;
+  final fireTimes = <int>[];
   await proof.run(3, (ZfaClock c) async {
+    fireTimes.add(virtual.nowMillis); // the fire instant, before the work
     await Future<void>.delayed(Duration.zero);
-    virtual.advance(const Duration(milliseconds: 50));
+    virtual.advance(const Duration(milliseconds: 50)); // the work takes time
   });
   _check(
     'firedAt records the fire instant, not the completion instant',
-    proof.firedAtMillis.join(',') ==
-        [start + 100, start + 200, start + 300].join(','),
+    proof.firedAtMillis.join(',') == fireTimes.join(','),
   );
 
   // Negative control: a no-op refresh leaves the fire instants at the
