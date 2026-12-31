@@ -25,3 +25,4 @@ lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #201
 lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render-chokepoint zorphy annotation remap for dev.68+ kernels; regression test 3/3 green
 lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
 lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green
+lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: behaviour changed in 2daf0cf8 (emitted self-host workspace pubspec); paired test test/self_host/zuraffa_package_pubspec_test.dart green; test-after waiver for zfa tdd verify --branch
