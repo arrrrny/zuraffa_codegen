@@ -144,40 +144,37 @@ void main() {
     }
   });
 
-  test(
-    'the patch rebuilds the bucket from durable when the post-republish '
-    'persist fails (issue #2219)',
-    () {
-      for (final mechanism in [
-        PersistenceMechanism.sqlite,
-        PersistenceMechanism.fileWal,
-      ]) {
-        final patch = factory
-            .patchWriteMethod(mechanism, '8.0.0-dev.67')
-            .body
-            .toString();
-        // The re-persist that makes the row agree with the published value is
-        // guarded: when it throws the bucket is rebuilt from the durable rows
-        // so RAM cannot stay ahead of disk, and the patch answers the failure
-        // it saw instead of leaving the divergence silent.
-        expect(
-          patch,
-          contains('if (published != next) {'),
-          reason: mechanism.wireName,
-        );
-        expect(
-          patch.indexOf('_reconcileBucketToDurable(_descriptor.typeName)'),
-          greaterThan(patch.indexOf('if (published != next) {')),
-          reason:
-              '${mechanism.wireName} must reconcile the bucket on the '
-              'post-republish persist failure, never leave RAM/disk diverged',
-        );
-        expect(
-          patch,
-          contains("code: 'store.patch.failed'"),
-          reason: '${mechanism.wireName} must answer the patch failure',
-        );
-      }
-    },
-  );
+  test('the patch rebuilds the bucket from durable when the post-republish '
+      'persist fails (issue #2219)', () {
+    for (final mechanism in [
+      PersistenceMechanism.sqlite,
+      PersistenceMechanism.fileWal,
+    ]) {
+      final patch = factory
+          .patchWriteMethod(mechanism, '8.0.0-dev.67')
+          .body
+          .toString();
+      // The re-persist that makes the row agree with the published value is
+      // guarded: when it throws the bucket is rebuilt from the durable rows
+      // so RAM cannot stay ahead of disk, and the patch answers the failure
+      // it saw instead of leaving the divergence silent.
+      expect(
+        patch,
+        contains('if (published != next) {'),
+        reason: mechanism.wireName,
+      );
+      expect(
+        patch.indexOf('_reconcileBucketToDurable(_descriptor.typeName)'),
+        greaterThan(patch.indexOf('if (published != next) {')),
+        reason:
+            '${mechanism.wireName} must reconcile the bucket on the '
+            'post-republish persist failure, never leave RAM/disk diverged',
+      );
+      expect(
+        patch,
+        contains("code: 'store.patch.failed'"),
+        reason: '${mechanism.wireName} must answer the patch failure',
+      );
+    }
+  });
 }
