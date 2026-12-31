@@ -106,7 +106,6 @@ final class ZfaSignalBuilderState<T> extends State<ZfaSignalBuilder<T>> {
   }
 
   void _onChanged() {
-    widget._read();
     if (!mounted) {
       return;
     }

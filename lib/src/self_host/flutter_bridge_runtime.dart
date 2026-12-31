@@ -346,7 +346,9 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() => _value = next);
+  if (next != _value) {
+    setState(() => _value = next);
+  }
 } else {
   _value = next;
 }

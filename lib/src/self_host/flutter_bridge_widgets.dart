@@ -175,7 +175,6 @@ return leaks;
             '_onChanged',
             returns: refer('void'),
             body: Code('''
-widget._read();
 if (!mounted) {
   return;
 }

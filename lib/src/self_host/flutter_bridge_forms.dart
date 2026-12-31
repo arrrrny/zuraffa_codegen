@@ -207,11 +207,18 @@ try {
   if (!mounted || generation != _generation) {
     return;
   }
+  final conflicts = widget.worker?.lastConflicts.length ?? 0;
+  final current = _slice;
+  if (current is AsyncSliceReady<ZfaSyncStatus> &&
+      current.data.pending == pending &&
+      current.data.conflicts == conflicts) {
+    return;
+  }
   setState(() {
     _slice = AsyncSlice.ready(
       data: $status(
         pending: pending,
-        conflicts: widget.worker?.lastConflicts.length ?? 0,
+        conflicts: conflicts,
       ),
       isRefreshing: false,
     );
