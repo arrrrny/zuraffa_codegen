@@ -148,4 +148,41 @@ void main() {
       expect(source, contains(signature), reason: 'missing $signature');
     }
   });
+
+  // --- issue #2146: a composite outbox codec must not hand the record to the
+  // rejecting core codec; it re-encodes the components map via the descriptor.
+
+  test('a composite outbox codec encodes the key through the descriptor', () {
+    final source = emit(
+      StoreBindingFactory().outboxCodec(
+        'Listing',
+        EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']),
+      ),
+    ).replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(source, contains('implements ZfaOutboxCodec<Listing, ListingKey>'));
+    // The composite encodeKey rebuilds the components map and lets the
+    // descriptor shape the wire, instead of calling _codec.encodeKey on the
+    // record (which core rejects with key.unsupported).
+    expect(source, contains('zfaEncodePrincipalKey(Listing.descriptor,'));
+    expect(source, contains('<String, Object?>{'));
+    expect(source, contains("'sellerId': key.sellerId"));
+    expect(source, contains("'sku': key.sku"));
+    expect(source, isNot(contains('_codec.encodeKey(key)')));
+    // The non-key codecs still delegate to the shared codec.
+    expect(source, contains('_codec.encodePatch(patch)'));
+    expect(source, contains('_codec.decodeKey(wire)'));
+  });
+
+  test('negative control: a scalar outbox codec still delegates encodeKey', () {
+    final source = emit(
+      const StoreBindingFactory().outboxCodec(
+        'Product',
+        const EntityKey.scalar(),
+      ),
+    ).replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(source, contains('_codec.encodeKey(key)'));
+    expect(source, isNot(contains('zfaEncodePrincipalKey')));
+  });
 }
