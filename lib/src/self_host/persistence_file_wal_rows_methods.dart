@@ -74,7 +74,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ])
         ..body = Code(
           'return _serialized(collection, () async {\n'
-          '  if (!await _isLive(collection, jsonEncode(key))) return false;\n'
+          '  if (!await _isLive(collection, _canonicalKeySlot(key))) return false;\n'
           '  await _append(collection, <String, Object?>{\n'
           "    'key': key,\n"
           "    'erased': true,\n"

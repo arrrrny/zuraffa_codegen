@@ -358,4 +358,29 @@ void main() {
       expect(diagnostics.single.filePath, 'lib/t.dart');
     });
   });
+
+  group('backslash receipt artifacts', () {
+    test('a receipt naming its artifact with backslashes still pairs clean', () async {
+      // The generated artifact on disk is POSIX; the receipt JSON names it
+      // with Windows separators (a cross-platform copy / hand edit). The proof
+      // chain must fold the receipt artifact to POSIX before pairing, or it
+      // reports a spurious drift instead of clean (zuraffa_codegen#2293).
+      final gen = File('${root.path}/lib/generated/product.zfa.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('generated: product\n');
+      final digest = sha256.convert(gen.readAsBytesSync()).toString();
+      final receiptName =
+          '${sha256.convert(utf8.encode('lib/generated/product.zfa.dart'))}.json';
+      File('${receipts.path}/$receiptName').writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'artifact': r'lib\generated\product.zfa.dart',
+          'sha256': digest,
+        }),
+      );
+
+      final report = await runReport();
+      expect(report.exitCode, ProofChainRunner.exitClean);
+      expect(report.diagnostics, isEmpty);
+    });
+  });
 }

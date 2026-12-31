@@ -462,6 +462,199 @@ class MapKeyDescriptor extends WidgetDescriptor {
   @override
   Map<String, Object?> encodeKey(Widget entity) => {'id': keyFor(entity)};
 }
+
+/// A second entity type, so a batch can span buckets: the #2279 regression
+/// needs a batch whose flush fails on a type the adapter is NOT parameterized
+/// by, which is what the single-type reconcile could never revert.
+final class Gadget implements ZorphyEntityBase<String> {
+  const Gadget({required this.id, required this.label});
+
+  final String id;
+
+  final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Gadget && other.id == id && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(id, label);
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id, 'label': label};
+}
+
+Object? _gadgetIdOf(Gadget gadget) => gadget.id;
+
+Object? _gadgetLabelOf(Gadget gadget) => gadget.label;
+
+Gadget _setGadgetId(Gadget gadget, Object? value) =>
+    Gadget(id: value! as String, label: gadget.label);
+
+/// The descriptor the emitted adapters receive for [Gadget] — the same real
+/// `ZorphyEntityDescriptor` seam as [WidgetDescriptor], under its own type name.
+class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
+  const GadgetDescriptor({this.schemaVersion = 1, this.migrateWire});
+
+  @override
+  String get typeName => 'Gadget';
+
+  @override
+  final int schemaVersion;
+
+  @override
+  final Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire;
+
+  @override
+  Field<Gadget, Object?> get principalKeyField =>
+      const Field<Gadget, Object?>('id', _gadgetIdOf);
+
+  @override
+  List<Field<Gadget, Object?>> get fields => const <Field<Gadget, Object?>>[
+    Field<Gadget, Object?>('id', _gadgetIdOf),
+    Field<Gadget, Object?>('label', _gadgetLabelOf),
+  ];
+
+  @override
+  ZorphyPatch<Gadget> diff(Gadget previous, Gadget next) =>
+      GadgetRenamePatch(next.label);
+
+  @override
+  Gadget applyPatch(Gadget entity, ZorphyPatch<Gadget> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Gadget entity) =>
+      <String, Object?>{'id': entity.id, 'label': entity.label};
+
+  @override
+  ZorphyBoundaryResult<Gadget> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    final violations = <FieldViolation>[];
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!const <String>{'id', 'label', 'schemaVersion'}.contains(key)) {
+          violations.add(FieldViolation(
+            path: '/$key',
+            expected: 'a declared field',
+            actual: 'unknown key',
+            code: 'unknown_field',
+          ));
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<Gadget>(
+        targetType: 'Gadget',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<Gadget>(
+      Gadget(
+        id: raw['id']! as String,
+        label: raw['label'] as String? ?? '<unmigrated>',
+      ),
+    );
+  }
+
+  @override
+  Object principalKeyOf(Gadget entity) => entity.id;
+
+  @override
+  List<Field<Gadget, Object?>> get principalKeyFields =>
+      <Field<Gadget, Object?>>[principalKeyField];
+
+  @override
+  Map<String, Object?> encodeKey(Gadget entity) => <String, Object?>{
+        principalKeyField.name: entity.id,
+      };
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Gadget entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(Gadget entity) {
+    final String text = '${entity.id}';
+    final String name = principalKeyField.name;
+    return '${name.length}:$name^@=${text.length}:$text|';
+  }
+
+  @override
+  Object? keyComponent(Gadget entity, String field) =>
+      field == principalKeyField.name ? entity.id : null;
+
+  @override
+  List<ZorphyIndex<Gadget>> get indexes => const <ZorphyIndex<Gadget>>[];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final id = key[principalKeyField.name];
+    if (id is String) return BoundaryOk<Object?>(id);
+    return const BoundaryErr<Object?>(
+      targetType: 'Gadget',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/id',
+          expected: 'a String',
+          actual: 'missing or ill-typed',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Field<Gadget, Object?>? fieldByPath(String jsonPointer) => null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Gadget> a,
+    ZorphyPatch<Gadget> b,
+  ) =>
+      const <String>{};
+
+  @override
+  ZorphyPatch<Gadget> composePatches(
+    ZorphyPatch<Gadget> a,
+    ZorphyPatch<Gadget> b,
+  ) =>
+      a.compose(b);
+}
+
+/// A rename patch for [Gadget]: it carries one real change.
+final class GadgetRenamePatch implements ZorphyPatch<Gadget> {
+  const GadgetRenamePatch(this.label);
+
+  final String label;
+
+  @override
+  bool get isEmpty => false;
+
+  @override
+  bool get isNotEmpty => true;
+
+  @override
+  Gadget apply(Gadget target) => Gadget(id: target.id, label: label);
+
+  @override
+  ZorphyPatch<Gadget> compose(ZorphyPatch<Gadget> next) => next;
+
+  @override
+  ZorphyPatch<Gadget> invert(Gadget before) => GadgetRenamePatch(before.label);
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{'label': label};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/label'};
+}
+
+/// A distinct entity per seed (distinct principal keys).
+Gadget gadgetEntity(int seed) => Gadget(id: 'g$seed', label: 'label-$seed');
+
+const GadgetDescriptor gadgetDescriptor = GadgetDescriptor();
 ''';
 
 /// The sandbox test that wires the kernel conformance suite to the emitted
@@ -766,6 +959,90 @@ void main() {
       snapshots.last.map((w) => w.id).toList(),
       <String>['w0'],
       reason: 'the notified snapshot must be the reconciled mirror',
+    );
+  });
+
+  test(
+      'a failed multi-entity batch leaves mirror and durable at pre-batch state '
+      '(#2279)',
+      () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_batch_multi_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final inner = FileWalRows(directoryPath: dir.path);
+    // Fails the Gadget write (the 2nd entity type in the batch) after the
+    // Widget write already landed — the partial durable write #2279 is about.
+    final rows = KeyFailingRows(inner, 'g1');
+    final store = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      descriptor,
+      gadgetDescriptor,
+    ]));
+    final adapter = FileWalStoreDataSource<Widget>(
+      store,
+      descriptor,
+      rows: rows,
+    );
+    addTearDown(adapter.dispose);
+
+    // Pre-batch baseline: Widget w0 durable and mirrored.
+    await adapter.upsert(widgetEntity(0));
+
+    // The batch flushes the Widget row and then fails on the Gadget row.
+    final result = await adapter.batch((batch) {
+      batch.upsert(descriptor, widgetEntity(1));
+      batch.upsert(gadgetDescriptor, gadgetEntity(1));
+    });
+    expect(
+      result.isErr,
+      isTrue,
+      reason: 'the failed Gadget flush must answer Err, not a silent success',
+    );
+
+    // Mirror == pre-batch for BOTH buckets: the Widget w1 write reverted and
+    // the Gadget g1 entry (committed by the batch, never flushed) gone.
+    final widgets = (await adapter.readAll()).valueOrNull!;
+    expect(
+      widgets.map((w) => w.id).toList(),
+      <String>['w0'],
+      reason: 'the Widget mirror must revert the flushed w1',
+    );
+    final gadgetAdapter = FileWalStoreDataSource<Gadget>(
+      store,
+      gadgetDescriptor,
+      rows: rows,
+    );
+    addTearDown(gadgetAdapter.dispose);
+    final gadgets = (await gadgetAdapter.readAll()).valueOrNull!;
+    expect(
+      gadgets,
+      isEmpty,
+      reason: 'the Gadget mirror must drop the phantom g1 the batch committed '
+          'but did not flush — the reconcile must cover every touched bucket, '
+          'not only the adapter\'s own type',
+    );
+
+    // Durable == pre-batch for both buckets: the partial Widget w1 write is
+    // undone, and the failed Gadget row never landed. Cold adapters (fresh
+    // mirror) load from the rows driver, which is the durable store.
+    final coldWidgets =
+        FileWalStoreDataSource<Widget>(freshStore(), descriptor, rows: inner);
+    addTearDown(coldWidgets.dispose);
+    expect(
+      (await coldWidgets.load()).valueOrNull!.map((w) => w.id).toList(),
+      <String>['w0'],
+      reason: 'durable Widget must not hold the partial w1 from the failed batch',
+    );
+    final coldGadgets = FileWalStoreDataSource<Gadget>(
+      freshStore(),
+      gadgetDescriptor,
+      rows: inner,
+    );
+    addTearDown(coldGadgets.dispose);
+    expect(
+      (await coldGadgets.load()).valueOrNull,
+      isEmpty,
+      reason: 'durable Gadget must not hold g1 from the failed batch',
     );
   });
 

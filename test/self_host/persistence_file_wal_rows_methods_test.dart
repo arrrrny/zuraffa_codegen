@@ -684,6 +684,136 @@ Future<void> main() async {
   );
 
   group(
+    'the emitted driver canonicalizes composite Map slot keys (issue #2286)',
+    () {
+      test(
+        'put with one key order erases with a different order, zero live rows',
+        () async {
+          final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', {'a': 1, 'b': 2}, <String, Object?>{'v': 1});
+  final erased = await driver.erase('C', {'b': 2, 'a': 1});
+  final rows = await driver.rows('C');
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+          expect(walLinesOf(run), <String>[
+            'ERASED=true',
+            'COUNT=0',
+          ], reason: 'reordered composite keys must address the same slot');
+        },
+      );
+
+      test('a nested Map key with reordered inner keys still erases', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_nested_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', {'a': {'b': 1, 'c': 2}, 'd': 3}, <String, Object?>{'v': 1});
+  final erased = await driver.erase('C', {'d': 3, 'a': {'c': 2, 'b': 1}});
+  final rows = await driver.rows('C');
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'ERASED=true',
+          'COUNT=0',
+        ], reason: 'nested Map keys canonicalize recursively');
+      });
+
+      test('a corrupt line newer than the key raises WalCorruption instead of returning false', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_livecorrupt_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  // A corrupt line NEWER than k1's record: _isLive must surface
+  // WalCorruption instead of silently skipping it and erasing.
+  File('${dir.path}/C.wal').writeAsStringSync('not json\n', mode: FileMode.append);
+  var verdict = 'NO-THROW';
+  try {
+    await driver.erase('C', 'k1');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  } on Object catch (error) {
+    verdict = 'OTHER:${error.runtimeType}';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'VERDICT=WAL_CORRUPTION',
+        ], reason: '_isLive must report corruption like _fold does');
+      });
+
+      test('an invalid-UTF-8 line is skipped leniently while a valid-UTF-8 corrupt line throws', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  // Invalid-UTF-8 (torn/prefix byte artifact) newer than the key: skipped
+  // leniently, so erasing the older key still answers bool (#192/#418).
+  final dir = Directory.systemTemp.createTempSync('wal_live_utf8_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  await File('${dir.path}/C.wal')
+      .writeAsBytes(<int>[0xFF, 0xFE, 0x0A], mode: FileMode.append);
+  var older = '';
+  try {
+    older = '${await driver.erase('C', 'k1')}';
+  } on Object catch (error) {
+    older = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('OLDER=$older');
+  // Valid-UTF-8 corrupt line newer than the key: throws WalCorruption (#2286c).
+  final dir2 = Directory.systemTemp.createTempSync('wal_live_utf8b_');
+  final driver2 = FileWalRows(directoryPath: dir2.path);
+  await driver2.put('C', 'k2', <String, Object?>{'v': 2});
+  File('${dir2.path}/C.wal').writeAsStringSync('not json\n', mode: FileMode.append);
+  var verdict = 'NO-THROW';
+  try {
+    await driver2.erase('C', 'k2');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  } on Object catch (error) {
+    verdict = 'OTHER:${error.runtimeType}';
+  }
+  stdout.writeln('VALID_CORRUPT=$verdict');
+  dir.deleteSync(recursive: true);
+  dir2.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'OLDER=true',
+          'VALID_CORRUPT=WAL_CORRUPTION',
+        ], reason: 'invalid-UTF-8 skipped, valid-UTF-8 corruption throws');
+      });
+    },
+  );
+
+  group(
     'the emitted fold buckets a reordered composite Map key by canonical slot',
     () {
       test(
