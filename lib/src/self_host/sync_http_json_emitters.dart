@@ -159,6 +159,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..required = true
                   ..type = refer('ZorphyPatch<T> Function(Object? json)'),
               ),
+              Parameter(
+                (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
+              ),
             ])
             ..initializers.addAll([
               Code('_endpoint = baseUri.resolve(resource)'),
@@ -170,6 +176,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_authorize = authorize'),
               Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
+              Code('_decodeKey = decodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
             ]),
@@ -229,6 +236,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..name = '_encodeKey'
             ..modifier = FieldModifier.final$
             ..type = refer('Object? Function(K key)'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_decodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f

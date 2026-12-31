@@ -270,38 +270,7 @@ abstract final class UseCaseResultBoundary {
     // The kernel's `call` runs this checkpoint before the body; the boundary
     // override owns it now, so a cancelled, expired or over-budget context
     // never reaches the port or commits a value (zuraffa_codegen#1338, #1343).
-    return '''
-  final abort = ctx.abortFailure;
-  if (abort != null) return Result.err(abort);
-  final key = ${spec.keyExpression};
-  final cached = $storeField.read<$storeType>($storeType.descriptor, key);
-  if (cached != null &&
-      ctx.clock.now.difference(cached.${spec.freshField}) <=
-          const Duration(
-            milliseconds: ${spec.freshnessWindow.inMilliseconds},
-          )) {
-    return Result.ok(cached);
-  }
-  final outcome = await $call;
-  switch (outcome) {
-    case Err(:final failure):
-      return Result.err(failure);
-    case Ok(:final value):
-      final current = $storeField.read<$storeType>(
-        $storeType.descriptor,
-        key,
-      );
-      if (current == null) {
-        $storeField.upsert<$storeType>($storeType.descriptor, value);
-      } else {
-        $storeField.patch<$storeType>(
-          $storeType.descriptor,
-          key,
-          $storeType.descriptor.diff(current, value),
-        );
-      }
-      return Result.ok(value);
-  }''';
+    return '\n  final abort = ctx.abortFailure;\n  if (abort != null) return Result.err(abort);\n  final key = ${spec.keyExpression};\n  final cached = $storeField.read<$storeType>($storeType.descriptor, key);\n  if (cached != null &&\n      ctx.clock.now.difference(cached.${spec.freshField}) <=\n          const Duration(\n            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n          )) {\n    return Result.ok(cached);\n  }\n  final outcome = await $call;\n  switch (outcome) {\n    case Err(:final failure):\n      return Result.err(failure);\n    case Ok(:final value):\n      final current = $storeField.read<$storeType>(\n        $storeType.descriptor,\n        key,\n      );\n      if (current == null) {\n        $storeField.upsert<$storeType>($storeType.descriptor, value);\n      } else {\n        $storeField.patch<$storeType>(\n          $storeType.descriptor,\n          key,\n          $storeType.descriptor.diff(current, value),\n        );\n      }\n      return Result.ok(value);\n  }';
   }
 
   /// The injection map of a wired chain, validating that every phase names an

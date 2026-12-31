@@ -94,29 +94,7 @@ String storeFreshnessExecuteBody({
   final call =
       '$serviceField.${spec.portMethod}(intent'
       '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
-  return '''
-  final key = ${spec.keyExpression};
-  final cached = $storeField.read<$storeType>($storeType.descriptor, key);
-  if (cached != null &&
-      ctx.clock.now.difference(cached.${spec.freshField}) <=
-          const Duration(
-            milliseconds: ${spec.freshnessWindow.inMilliseconds},
-          )) {
-    return cached;
-  }
-  final outcome = await $call;
-  final value = outcome.fold((value) => value, (failure) => throw failure);
-  final current = $storeField.read<$storeType>($storeType.descriptor, key);
-  if (current == null) {
-    $storeField.upsert<$storeType>($storeType.descriptor, value);
-  } else {
-    $storeField.patch<$storeType>(
-      $storeType.descriptor,
-      key,
-      $storeType.descriptor.diff(current, value),
-    );
-  }
-  return value;''';
+  return '\n  final key = ${spec.keyExpression};\n  final cached = $storeField.read<$storeType>($storeType.descriptor, key);\n  if (cached != null &&\n      ctx.clock.now.difference(cached.${spec.freshField}) <=\n          const Duration(\n            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n          )) {\n    return cached;\n  }\n  final outcome = await $call;\n  final value = outcome.fold((value) => value, (failure) => throw failure);\n  final current = $storeField.read<$storeType>($storeType.descriptor, key);\n  if (current == null) {\n    $storeField.upsert<$storeType>($storeType.descriptor, value);\n  } else {\n    $storeField.patch<$storeType>(\n      $storeType.descriptor,\n      key,\n      $storeType.descriptor.diff(current, value),\n    );\n  }\n  return value;';
 }
 
 /// The trailing convention arguments for [call], with [context] as the context

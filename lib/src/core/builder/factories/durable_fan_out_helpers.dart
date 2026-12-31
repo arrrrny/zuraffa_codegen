@@ -40,157 +40,38 @@ String _fanOutExecute(
   final poolRef = refer('ZfaPool', SpecUrls.zuraffaCore);
   final childResult = '${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>';
   final childTask =
-      '''runtime
-                .childTask<${a(childInRef)}, ${a(childOutRef)}>(
-                  childKey: entry.key,
-                  build: (parentId, childKey) {
-                    final child = entry.value;
-                    return ${a(taskRef)}<${a(childInRef)}, ${a(childOutRef)}>(
-                      name: child.name,
-                      version: child.version,
-                      input: child.input,
-                      extractIdentity: child.extractIdentity,
-                      encodeInitialInput: child.encodeInitialInput,
-                      decodeFinalOutput: child.decodeFinalOutput,
-                      phases: child.phases,
-                      retryPolicy: child.retryPolicy,
-                      parentId: parentId,
-                      childKey: childKey,
-                    );
-                  },
-                )''';
+      'runtime\n                .childTask<${a(childInRef)}, ${a(childOutRef)}>(\n                  childKey: entry.key,\n                  build: (parentId, childKey) {\n                    final child = entry.value;\n                    return ${a(taskRef)}<${a(childInRef)}, ${a(childOutRef)}>(\n                      name: child.name,\n                      version: child.version,\n                      input: child.input,\n                      extractIdentity: child.extractIdentity,\n                      encodeInitialInput: child.encodeInitialInput,\n                      decodeFinalOutput: child.decodeFinalOutput,\n                      phases: child.phases,\n                      retryPolicy: child.retryPolicy,\n                      parentId: parentId,\n                      childKey: childKey,\n                    );\n                  },\n                )';
   final aggregate = fanOut.partialFailures
-      ? '''${phase.serviceField}.${phase.executeMethod}(
-            stepInput,
-            committed,
-            failed,
-            runtime,
-          )'''
-      : '''${phase.serviceField}.${phase.executeMethod}(
-            stepInput,
-            committed,
-            runtime,
-          )''';
+      ? '${phase.serviceField}.${phase.executeMethod}(\n            stepInput,\n            committed,\n            failed,\n            runtime,\n          )'
+      : '${phase.serviceField}.${phase.executeMethod}(\n            stepInput,\n            committed,\n            runtime,\n          )';
   final childMapCall = fanOut.childMapWrapper != null
       ? '${fanOut.childMapWrapper}(${phase.serviceField}, stepInput)'
       : '${phase.serviceField}.${fanOut.childMapMethod}(stepInput)';
-  final open = '''(stepInput, runtime) async {
-          final children = $childMapCall;''';
+  final open =
+      '(stepInput, runtime) async {\n          final children = $childMapCall;';
 
   if (fanOut.concurrency == 1) {
     final declarations = fanOut.partialFailures
-        ? '''          final committed = <String, ${a(childOutRef)}>{};
-          final failed = <String, ${a(failureRef)}>{};'''
-        : '''          final committed = <String, ${a(childOutRef)}>{};''';
+        ? '          final committed = <String, ${a(childOutRef)}>{};\n          final failed = <String, ${a(failureRef)}>{};'
+        : '          final committed = <String, ${a(childOutRef)}>{};';
     final onFailure = fanOut.partialFailures
-        ? '''failed[entry.key] = failure;
-              continue;'''
-        : '''return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);''';
-    return '''$open
-$declarations
-          for (final entry in children.entries) {
-            final outcome = await $childTask;
-            final failure = outcome.errorOrNull;
-            if (failure != null) {
-              $onFailure
-            }
-            committed[entry.key] = outcome.valueOrNull!;
-          }
-          return $aggregate;
-        }''';
+        ? 'failed[entry.key] = failure;\n              continue;'
+        : 'return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);';
+    return '$open\n$declarations\n          for (final entry in children.entries) {\n            final outcome = await $childTask;\n            final failure = outcome.errorOrNull;\n            if (failure != null) {\n              $onFailure\n            }\n            committed[entry.key] = outcome.valueOrNull!;\n          }\n          return $aggregate;\n        }';
   }
 
   final pool =
-      '''          final pool = ${a(poolRef)}(${fanOut.concurrency});
-          final pending = <String, Future<$childResult>>{
-            for (final entry in children.entries)
-              entry.key: pool
-                  .withResource<$childResult>(
-                    () => $childTask,
-                  )
-                  .then(
-                    (outcome) => outcome.fold(
-                      (child) => child,
-                      (failure) =>
-                          ${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>.err(
-                            failure,
-                          ),
-                    ),
-                  ),
-          };
-          final settled = <String, $childResult>{};
-          for (final entry in children.entries) {
-            settled[entry.key] = await pending[entry.key]!;
-          }
-          await pool.close();''';
+      '          final pool = ${a(poolRef)}(${fanOut.concurrency});\n          final pending = <String, Future<$childResult>>{\n            for (final entry in children.entries)\n              entry.key: pool\n                  .withResource<$childResult>(\n                    () => $childTask,\n                  )\n                  .then(\n                    (outcome) => outcome.fold(\n                      (child) => child,\n                      (failure) =>\n                          ${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>.err(\n                            failure,\n                          ),\n                    ),\n                  ),\n          };\n          final settled = <String, $childResult>{};\n          for (final entry in children.entries) {\n            settled[entry.key] = await pending[entry.key]!;\n          }\n          await pool.close();';
   final committed =
-      '''          final committed = <String, ${a(childOutRef)}>{};''';
+      '          final committed = <String, ${a(childOutRef)}>{};';
   if (!fanOut.partialFailures) {
     // A sliding window keeps both the bound and the fail-fast: admit at most
     // `concurrency` children, settle them in child order, admit the next only
     // after a success, and on the first failure stop admitting, drain the
     // in-flight ones through `pool.close()`, then return.
     final failFastPool =
-        '''          final pool = ${a(poolRef)}(${fanOut.concurrency});
-          final entries = children.entries.toList(growable: false);
-          final inFlight = <Future<$childResult>>[];
-          var next = 0;
-          void admit() {
-            final entry = entries[next++];
-            inFlight.add(
-              pool
-                  .withResource<$childResult>(
-                    () => $childTask,
-                  )
-                  .then(
-                    (outcome) => outcome.fold(
-                      (child) => child,
-                      (failure) =>
-                          ${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>.err(
-                            failure,
-                          ),
-                    ),
-                  ),
-            );
-          }
-          while (next < entries.length &&
-              inFlight.length < ${fanOut.concurrency}) {
-            admit();
-          }
-          final committed = <String, ${a(childOutRef)}>{};
-          for (var index = 0; index < entries.length; index++) {
-            final outcome = await inFlight.removeAt(0);
-            final failure = outcome.errorOrNull;
-            if (failure != null) {
-              await pool.close();
-              return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
-                failure,
-              );
-            }
-            committed[entries[index].key] = outcome.valueOrNull!;
-            if (next < entries.length) {
-              admit();
-            }
-          }
-          await pool.close();''';
-    return '''$open
-$failFastPool
-          return $aggregate;
-        }''';
+        '          final pool = ${a(poolRef)}(${fanOut.concurrency});\n          final entries = children.entries.toList(growable: false);\n          final inFlight = <Future<$childResult>>[];\n          var next = 0;\n          void admit() {\n            final entry = entries[next++];\n            inFlight.add(\n              pool\n                  .withResource<$childResult>(\n                    () => $childTask,\n                  )\n                  .then(\n                    (outcome) => outcome.fold(\n                      (child) => child,\n                      (failure) =>\n                          ${a(resultRef)}<${a(childOutRef)}, ${a(failureRef)}>.err(\n                            failure,\n                          ),\n                    ),\n                  ),\n            );\n          }\n          while (next < entries.length &&\n              inFlight.length < ${fanOut.concurrency}) {\n            admit();\n          }\n          final committed = <String, ${a(childOutRef)}>{};\n          for (var index = 0; index < entries.length; index++) {\n            final outcome = await inFlight.removeAt(0);\n            final failure = outcome.errorOrNull;\n            if (failure != null) {\n              await pool.close();\n              return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(\n                failure,\n              );\n            }\n            committed[entries[index].key] = outcome.valueOrNull!;\n            if (next < entries.length) {\n              admit();\n            }\n          }\n          await pool.close();';
+    return '$open\n$failFastPool\n          return $aggregate;\n        }';
   }
-  return '''$open
-$pool
-$committed
-          final failed = <String, ${a(failureRef)}>{};
-          for (final entry in children.entries) {
-            final outcome = settled[entry.key]!;
-            final failure = outcome.errorOrNull;
-            if (failure != null) {
-              failed[entry.key] = failure;
-            } else {
-              committed[entry.key] = outcome.valueOrNull!;
-            }
-          }
-          return $aggregate;
-        }''';
+  return '$open\n$pool\n$committed\n          final failed = <String, ${a(failureRef)}>{};\n          for (final entry in children.entries) {\n            final outcome = settled[entry.key]!;\n            final failure = outcome.errorOrNull;\n            if (failure != null) {\n              failed[entry.key] = failure;\n            } else {\n              committed[entry.key] = outcome.valueOrNull!;\n            }\n          }\n          return $aggregate;\n        }';
 }

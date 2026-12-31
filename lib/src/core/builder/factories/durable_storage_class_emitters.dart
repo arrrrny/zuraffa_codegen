@@ -261,26 +261,7 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className, ownerVar,
       "        'opening another.'";
 
   String _jsonlOpenTail(String className, String ownerVar, String ownerField) =>
-      '''
-final storage = $className._();
-storage._file = file;
-storage._lockFile = lockFile;
-storage._lockHandle = lockHandle;
-storage.$ownerField = $ownerVar;
-try {
-  await storage._replay();
-} on Object {
-  // A refused open must not leak the single-owner lock: every step after
-  // acquisition runs under this ONE cleanup, so a caller that receives the
-  // failure can never be told `storage.lock_held` by its own retry.
-  try {
-    await lockHandle.close();
-  } finally {
-    await _releaseOwner(lockFile, $ownerVar);
-  }
-  rethrow;
-}
-return storage;''';
+      '\nfinal storage = $className._();\nstorage._file = file;\nstorage._lockFile = lockFile;\nstorage._lockHandle = lockHandle;\nstorage.$ownerField = $ownerVar;\ntry {\n  await storage._replay();\n} on Object {\n  // A refused open must not leak the single-owner lock: every step after\n  // acquisition runs under this ONE cleanup, so a caller that receives the\n  // failure can never be told `storage.lock_held` by its own retry.\n  try {\n    await lockHandle.close();\n  } finally {\n    await _releaseOwner(lockFile, $ownerVar);\n  }\n  rethrow;\n}\nreturn storage;';
 
   String _sqliteOpenTail(
     String className,
@@ -400,13 +381,9 @@ try {
         '/// Leaves the in-flight set, completing the drain [close] awaits\n'
         '/// when the last awaited write finishes.',
       )
-      ..body = const Code('''
-_inFlight--;
-if (_inFlight > 0) return;
-final drained = _drained;
-_drained = null;
-if (drained != null && !drained.isCompleted) drained.complete();
-'''),
+      ..body = const Code(
+        '\n_inFlight--;\nif (_inFlight > 0) return;\nfinal drained = _drained;\n_drained = null;\nif (drained != null && !drained.isCompleted) drained.complete();\n',
+      ),
   );
 
   Method _closeMethod(DurableStorageBackend backend) => Method(
@@ -414,11 +391,10 @@ if (drained != null && !drained.isCompleted) drained.complete();
       ..name = 'close'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = Code('''
-if (_closed) return;
-_closed = true;
-${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
-'''),
+      ..annotations.add(refer('override'))
+      ..body = Code(
+        '\nif (_closed) return;\n_closed = true;\n${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}\n',
+      ),
   );
 
   /// The JSONL close: the OS handle goes before the arbiter.
@@ -536,14 +512,8 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// any buffered tail (for example the renamed compaction output) out to the
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
-  String _jsonlFsyncBody() => r'''
-final handle = await _file.open(mode: FileMode.read);
-try {
-  await handle.flush();
-} finally {
-  await handle.close();
-}
-''';
+  String _jsonlFsyncBody() =>
+      '\nfinal handle = await _file.open();\ntry {\n  await handle.flush();\n} finally {\n  await handle.close();\n}\n';
 
   // ---------------------------------------------------------------------------
   // ZfaTaskStorage

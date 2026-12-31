@@ -53,7 +53,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // by the startup failure paths. Null when the caller owns the store.
       Field((f) {
         f
-          ..name = '_ownedStore'
+          ..name = 'ownedStore'
           ..type = refer('ZfaStore?')
           ..modifier = FieldModifier.final$;
       }),
@@ -183,14 +183,14 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
             _namedThis('cachePolicy'),
             _namedThis('drainTimeout'),
             // issue #2227: the store the bootstrap constructed itself, if
-            // any. Not `this.`-shortened (the field is `_ownedStore`); it is
-            // assigned in the initializer list below.
+            // any. Bound by an initializing formal (`this.ownedStore`); the
+            // field and the parameter share the public name `ownedStore`.
             Parameter(
               (p) => p
                 ..name = 'ownedStore'
+                ..toThis = true
                 ..named = true
-                ..required = false
-                ..type = refer('ZfaStore?'),
+                ..required = false,
             ),
             if (kernelShipsModuleContract(coreVersion))
               _namedThis('failureClassifier'),
@@ -208,7 +208,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           ..initializers.addAll(const <Code>[
             Code('_container = container'),
             Code('_registry = registry'),
-            Code('_ownedStore = ownedStore'),
           ]);
         if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
           // #2100: bind the public constructor parameter to the private

@@ -179,67 +179,17 @@ _timer = Timer.periodic(widget.interval, (_) => unawaited(_refresh()));
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_timer?.cancel();
-_timer = null;
-_generation++;
-_stopEnqueued?.call();
-_stopEnqueued = null;
-_stopConflict?.call();
-_stopConflict = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_timer?.cancel();\n_timer = null;\n_generation++;\n_stopEnqueued?.call();\n_stopEnqueued = null;\n_stopConflict?.call();\n_stopConflict = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_refresh',
             returns: _type('Future', [refer('void')]),
             async: true,
-            body: Code('''
-final generation = _generation;
-if (_refreshingGeneration == generation) {
-  _queuedGeneration = generation;
-  return;
-}
-_refreshingGeneration = generation;
-_queuedGeneration = null;
-try {
-  final pending = await widget.outbox.pendingCount;
-  if (!mounted || generation != _generation) {
-    return;
-  }
-  final conflicts = widget.worker?.lastConflicts.length ?? 0;
-  final current = _slice;
-  if (current is AsyncSliceReady<ZfaSyncStatus> &&
-      current.data.pending == pending &&
-      current.data.conflicts == conflicts) {
-    return;
-  }
-  setState(() {
-    _slice = AsyncSlice.ready(
-      data: $status(
-        pending: pending,
-        conflicts: conflicts,
-      ),
-      isRefreshing: false,
-    );
-  });
-} on Object catch (error, stack) {
-  if (!mounted || generation != _generation) {
-    return;
-  }
-  setState(() {
-    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
-  });
-} finally {
-  if (_refreshingGeneration == generation) {
-    _refreshingGeneration = null;
-    if (_queuedGeneration == generation && mounted) {
-      _queuedGeneration = null;
-      unawaited(_refresh());
-    }
-  }
-}
-'''),
+            body: Code(
+              '\nfinal generation = _generation;\nif (_refreshingGeneration == generation) {\n  _queuedGeneration = generation;\n  return;\n}\n_refreshingGeneration = generation;\n_queuedGeneration = null;\ntry {\n  final pending = await widget.outbox.pendingCount;\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  final conflicts = widget.worker?.lastConflicts.length ?? 0;\n  final current = _slice;\n  if (current is AsyncSliceReady<ZfaSyncStatus> &&\n      current.data.pending == pending &&\n      current.data.conflicts == conflicts) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.ready(\n      data: $status(\n        pending: pending,\n        conflicts: conflicts,\n      ),\n      isRefreshing: false,\n    );\n  });\n} on Object catch (error, stack) {\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n  });\n} finally {\n  if (_refreshingGeneration == generation) {\n    _refreshingGeneration = null;\n    if (_queuedGeneration == generation && mounted) {\n      _queuedGeneration = null;\n      unawaited(_refresh());\n    }\n  }\n}\n',
+            ),
           ),
           _method(
             'build',
@@ -293,11 +243,9 @@ Library _formField() {
             static: true,
             returns: _type('List', [_zfa('FieldViolation')]),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final scope =
-    context.dependOnInheritedWidgetOfExactType<$scope>();
-return scope?.violations ?? const <FieldViolation>[];
-'''),
+            body: Code(
+              '\nfinal scope =\n    context.dependOnInheritedWidgetOfExactType<$scope>();\nreturn scope?.violations ?? const <FieldViolation>[];\n',
+            ),
           ),
           _method(
             'violationFor',
@@ -307,14 +255,9 @@ return scope?.violations ?? const <FieldViolation>[];
               _param('context', _flutter('BuildContext')),
               _param('field', refer('String')),
             ],
-            body: Code('''
-for (final violation in of(context)) {
-  if (violation.matches(field)) {
-    return violation;
-  }
-}
-return null;
-'''),
+            body: Code(
+              '\nfor (final violation in of(context)) {\n  if (violation.matches(field)) {\n    return violation;\n  }\n}\nreturn null;\n',
+            ),
           ),
           _method(
             'updateShouldNotify',
@@ -431,19 +374,9 @@ Library _platformMenuBar() {
           _method(
             'toPlatform',
             returns: _flutter('PlatformMenuItem'),
-            body: Code('''
-if (items.isEmpty) {
-  return PlatformMenuItem(
-    label: label,
-    shortcut: shortcut,
-    onSelected: onSelected,
-  );
-}
-return PlatformMenu(
-  label: label,
-  menus: [for (final item in items) item.toPlatform()],
-);
-'''),
+            body: Code(
+              '\nif (items.isEmpty) {\n  return PlatformMenuItem(\n    label: label,\n    shortcut: shortcut,\n    onSelected: onSelected,\n  );\n}\nreturn PlatformMenu(\n  label: label,\n  menus: [for (final item in items) item.toPlatform()],\n);\n',
+            ),
           ),
         ],
       ),
@@ -476,20 +409,9 @@ return PlatformMenu(
             override: true,
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-return PlatformMenuBar(
-  menus: [
-    for (final entry in entries)
-      PlatformMenu(
-        label: entry.label,
-        menus: entry.items.isEmpty
-            ? [entry.toPlatform()]
-            : [for (final item in entry.items) item.toPlatform()],
-      ),
-  ],
-  child: child,
-);
-'''),
+            body: Code(
+              '\nreturn PlatformMenuBar(\n  menus: [\n    for (final entry in entries)\n      PlatformMenu(\n        label: entry.label,\n        menus: entry.items.isEmpty\n            ? [entry.toPlatform()]\n            : [for (final item in entry.items) item.toPlatform()],\n      ),\n  ],\n  child: child,\n);\n',
+            ),
           ),
         ],
       ),

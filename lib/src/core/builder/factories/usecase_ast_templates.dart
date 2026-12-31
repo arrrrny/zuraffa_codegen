@@ -185,25 +185,8 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
         ? 'outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'
         : 'outcome.isOk';
     final commit = guard.journalFirst
-        ? '''if ($commitCondition) {
-            await $wal.markCommitted(journal.recordId);
-          }'''
+        ? 'if ($commitCondition) {\n            await $wal.markCommitted(journal.recordId);\n          }'
         : '';
-    return '''(phaseInput, runtime) async {
-      $journal
-      final outcome = await ${idempotency.name}.executeOnce<$outputType>(
-        requestId: $requestId,
-        context: runtime.context,
-        encode: (value) => value.toWire(),
-        decode: (wire) => $outputType.fromWire(
-          wire,
-          mode: ZorphyWireMode.strict,
-        ).getOrThrow(),
-        replayPolicy: ZfaReplayPolicy.${guard.replayPolicy.kernelName},
-        action: (_) async => await ($source)(phaseInput, runtime),
-      );
-      $commit
-      return outcome;
-    }''';
+    return '(phaseInput, runtime) async {\n      $journal\n      final outcome = await ${idempotency.name}.executeOnce<$outputType>(\n        requestId: $requestId,\n        context: runtime.context,\n        encode: (value) => value.toWire(),\n        decode: (wire) => $outputType.fromWire(\n          wire,\n          mode: ZorphyWireMode.strict,\n        ).getOrThrow(),\n        replayPolicy: ZfaReplayPolicy.${guard.replayPolicy.kernelName},\n        action: (_) async => await ($source)(phaseInput, runtime),\n      );\n      $commit\n      return outcome;\n    }';
   }
 }

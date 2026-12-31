@@ -257,11 +257,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           docs: [
             '/// Every node of this subtree, depth first, this one included.',
           ],
-          body: r'''
-      yield this;
-      for (final child in children) {
-        yield* child.flattened;
-      }''',
+          body: '\n      yield this;\n      for (final child in children) {\n        yield* child.flattened;\n      }',
         ),
       )
       ..methods.add(
@@ -270,11 +266,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           returns: 'ZfaE2eNode?',
           docs: ['/// The node carrying [contractId], or `null`.'],
           required: [_positional('contractId', 'String')],
-          body: r'''
-      for (final node in flattened) {
-        if (node.contractId == contractId) return node;
-      }
-      return null;''',
+          body: '\n      for (final node in flattened) {\n        if (node.contractId == contractId) return node;\n      }\n      return null;',
         ),
       );
   });
@@ -336,34 +328,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _positional('before', 'ZfaE2eNode'),
           _positional('after', 'ZfaE2eNode'),
         ],
-        body: r'''
-    final beforeById = <String, ZfaE2eNode>{
-      for (final node in before.flattened) node.contractId: node,
-    };
-    final afterById = <String, ZfaE2eNode>{
-      for (final node in after.flattened) node.contractId: node,
-    };
-    final added = <String>[
-      for (final id in afterById.keys)
-        if (!beforeById.containsKey(id)) id,
-    ]..sort();
-    final removed = <String>[
-      for (final id in beforeById.keys)
-        if (!afterById.containsKey(id)) id,
-    ]..sort();
-    final changed = <String>[];
-    for (final entry in afterById.entries) {
-      final previous = beforeById[entry.key];
-      if (previous != null && !_sameZfaE2eNode(previous, entry.value)) {
-        changed.add(entry.key);
-      }
-    }
-    changed.sort();
-    return ZfaE2eTreeDiff(
-      added: added,
-      removed: removed,
-      changed: changed,
-    );''',
+        body: '\n    final beforeById = <String, ZfaE2eNode>{\n      for (final node in before.flattened) node.contractId: node,\n    };\n    final afterById = <String, ZfaE2eNode>{\n      for (final node in after.flattened) node.contractId: node,\n    };\n    final added = <String>[\n      for (final id in afterById.keys)\n        if (!beforeById.containsKey(id)) id,\n    ]..sort();\n    final removed = <String>[\n      for (final id in beforeById.keys)\n        if (!afterById.containsKey(id)) id,\n    ]..sort();\n    final changed = <String>[];\n    for (final entry in afterById.entries) {\n      final previous = beforeById[entry.key];\n      if (previous != null && !_sameZfaE2eNode(previous, entry.value)) {\n        changed.add(entry.key);\n      }\n    }\n    changed.sort();\n    return ZfaE2eTreeDiff(\n      added: added,\n      removed: removed,\n      changed: changed,\n    );',
       ),
       _method(
         'encodeNode',
@@ -448,8 +413,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
         static: true,
         returns: 'Map<String, Object?>',
         required: [_positional('value', 'Object?')],
-        body: r'''
-    return value is Map<String, Object?> ? value : <String, Object?>{};''',
+        body: '\n    return value is Map<String, Object?> ? value : <String, Object?>{};',
       ),
       _method(
         '_normalizeRectWire',
@@ -491,8 +455,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
         static: true,
         returns: 'double',
         required: [_positional('value', 'Object?')],
-        body: r'''
-    return value is num ? value.toDouble() : 0;''',
+        body: '\n    return value is num ? value.toDouble() : 0;',
       ),
       _method(
         '_sameZfaE2eNode',
@@ -510,20 +473,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _positional('a', 'ZfaE2eNode'),
           _positional('b', 'ZfaE2eNode'),
         ],
-        body: r'''
-    if (a.contractId != b.contractId ||
-        a.text != b.text ||
-        a.enabled != b.enabled ||
-        a.visible != b.visible) {
-      return false;
-    }
-    if (!_sameZfaE2eValue(a.value, b.value)) return false;
-    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) return false;
-    if (a.children.length != b.children.length) return false;
-    for (var i = 0; i < a.children.length; i++) {
-      if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;
-    }
-    return true;''',
+        body: '\n    if (a.contractId != b.contractId ||\n        a.text != b.text ||\n        a.enabled != b.enabled ||\n        a.visible != b.visible) {\n      return false;\n    }\n    if (!_sameZfaE2eValue(a.value, b.value)) return false;\n    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) return false;\n    if (a.children.length != b.children.length) return false;\n    for (var i = 0; i < a.children.length; i++) {\n      if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;\n    }\n    return true;',
       ),
       _method(
         '_sameZfaE2eValue',
@@ -534,24 +484,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           '/// (issue #2121): maps and lists recurse, primitives use `==`.',
         ],
         required: [_positional('a', 'Object?'), _positional('b', 'Object?')],
-        body: r'''
-    if (identical(a, b)) return true;
-    if (a is Map && b is Map) {
-      if (a.length != b.length) return false;
-      for (final entry in a.entries) {
-        if (!b.containsKey(entry.key)) return false;
-        if (!_sameZfaE2eValue(entry.value, b[entry.key])) return false;
-      }
-      return true;
-    }
-    if (a is List && b is List) {
-      if (a.length != b.length) return false;
-      for (var i = 0; i < a.length; i++) {
-        if (!_sameZfaE2eValue(a[i], b[i])) return false;
-      }
-      return true;
-    }
-    return a == b;''',
+        body: '\n    if (identical(a, b)) return true;\n    if (a is Map && b is Map) {\n      if (a.length != b.length) return false;\n      for (final entry in a.entries) {\n        if (!b.containsKey(entry.key)) return false;\n        if (!_sameZfaE2eValue(entry.value, b[entry.key])) return false;\n      }\n      return true;\n    }\n    if (a is List && b is List) {\n      if (a.length != b.length) return false;\n      for (var i = 0; i < a.length; i++) {\n        if (!_sameZfaE2eValue(a[i], b[i])) return false;\n      }\n      return true;\n    }\n    return a == b;',
       ),
       _method(
         '_sameZfaE2eBounds',
@@ -566,12 +499,7 @@ extension ZuraffaFlutterTestingApi on ZuraffaFlutterTestingEmitter {
           _positional('a', 'ZfaE2eRect?'),
           _positional('b', 'ZfaE2eRect?'),
         ],
-        body: r'''
-    if (a == null || b == null) return a == b;
-    return a.left == b.left &&
-        a.top == b.top &&
-        a.width == b.width &&
-        a.height == b.height;''',
+        body: '\n    if (a == null || b == null) return a == b;\n    return a.left == b.left &&\n        a.top == b.top &&\n        a.width == b.width &&\n        a.height == b.height;',
       ),
     ]);
   });

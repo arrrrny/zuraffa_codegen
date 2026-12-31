@@ -64,28 +64,9 @@ _journal[record.recordId] = record;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('sequenceNumber', 'int'))
-        ..body = _serializedBody('''
-final doomed = _journal.values
-    .where((r) =>
-        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
-    .map((r) => r.recordId)
-    .toList();
-final removed = <String, ZfaWalRecord>{};
-for (final recordId in doomed) {
-  final record = _journal.remove(recordId);
-  if (record != null) {
-    removed[recordId] = record;
-  }
-}
-try {
-  await _rewrite();
-} on Object {
-  // The rewrite is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _journal.addAll(removed);
-  rethrow;
-}
-'''),
+        ..body = _serializedBody(
+          '\nfinal doomed = _journal.values\n    .where((r) =>\n        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)\n    .map((r) => r.recordId)\n    .toList();\nfinal removed = <String, ZfaWalRecord>{};\nfor (final recordId in doomed) {\n  final record = _journal.remove(recordId);\n  if (record != null) {\n    removed[recordId] = record;\n  }\n}\ntry {\n  await _rewrite();\n} on Object {\n  // The rewrite is the durable half: a failure restores the in-memory entries\n  // so RAM never claims a compaction the file does not hold.\n  _journal.addAll(removed);\n  rethrow;\n}\n',
+        ),
     ),
     Method(
       (m) => m
@@ -183,12 +164,9 @@ _indexOutboxEntry(entry);
           _param('entityType', 'String'),
           _param('entityKeyWire', 'Map<String, Object?>'),
         ])
-        ..body = Code('''
-final entryId =
-    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
-return _outbox[entryId];
-'''),
+        ..body = Code(
+          '\nfinal entryId =\n    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];\nif (entryId == null) return null;\nreturn _outbox[entryId];\n',
+        ),
     ),
     Method(
       (m) => m
@@ -196,16 +174,9 @@ return _outbox[entryId];
         ..returns = refer('Future<List<ZfaOutboxEntry>>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code('''
-final pending = _outbox.values
-    .where((e) => !_delivered.contains(e.entryId))
-    .toList()
-  ..sort((a, b) {
-    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
-    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
-  });
-return List<ZfaOutboxEntry>.unmodifiable(pending);
-'''),
+        ..body = Code(
+          '\nfinal pending = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(pending);\n',
+        ),
     ),
     Method(
       (m) => m
@@ -222,22 +193,9 @@ return List<ZfaOutboxEntry>.unmodifiable(pending);
               ..type = refer('int?'),
           ),
         )
-        ..body = Code('''
-final due = _outbox.values
-    .where((e) => !_delivered.contains(e.entryId))
-    .where((e) {
-      final retryAt = e.nextRetryAtMillis;
-      return retryAt == null || retryAt <= nowMillis;
-    })
-    .toList()
-  ..sort((a, b) {
-    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
-    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
-  });
-return List<ZfaOutboxEntry>.unmodifiable(
-  limit == null ? due : due.take(limit),
-);
-'''),
+        ..body = Code(
+          '\nfinal due = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .where((e) {\n      final retryAt = e.nextRetryAtMillis;\n      return retryAt == null || retryAt <= nowMillis;\n    })\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(\n  limit == null ? due : due.take(limit),\n);\n',
+        ),
     ),
     Method(
       (m) => m
@@ -301,22 +259,9 @@ for (final entryId in entryIds) {
         ..name = 'compactDelivered'
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
-        ..body = _serializedBody('''
-final removed = <String, ZfaOutboxEntry>{
-  for (final id in _delivered) id: ?_outbox[id],
-};
-_outbox.removeWhere((id, _) => _delivered.contains(id));
-_delivered.clear();
-try {
-  await _rewrite();
-} on Object {
-  // The rewrite is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _outbox.addAll(removed);
-  _delivered.addAll(removed.keys);
-  rethrow;
-}
-'''),
+        ..body = _serializedBody(
+          '\nfinal removed = <String, ZfaOutboxEntry>{\n  for (final id in _delivered) id: ?_outbox[id],\n};\n_outbox.removeWhere((id, _) => _delivered.contains(id));\n_delivered.clear();\ntry {\n  await _rewrite();\n} on Object {\n  // The rewrite is the durable half: a failure restores the in-memory entries\n  // so RAM never claims a compaction the file does not hold.\n  _outbox.addAll(removed);\n  _delivered.addAll(removed.keys);\n  rethrow;\n}\n',
+        ),
     ),
     ..._cursorMethods(),
   ];

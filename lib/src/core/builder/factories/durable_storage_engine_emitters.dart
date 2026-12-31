@@ -135,7 +135,7 @@ if (current == null) {
   throw AppFailure.storage(
     message:
         'SqliteDurableStorage.open refused: the durable schema stamp in '
-        'durable_meta.schema_version is not an integer (${rawStamp}) --> fix: '
+        'durable_meta.schema_version is not an integer ($rawStamp) --> fix: '
         'restore a valid schema_version.',
     code: 'storage.corrupt_record',
   );
@@ -320,10 +320,9 @@ _db.execute(
       ..name = '_readLines'
       ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
-      ..body = Code(r'''
-if (!await _file.exists()) return Stream<String>.empty();
-return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
-'''),
+      ..body = Code(
+        '\nif (!await _file.exists()) return const Stream<String>.empty();\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
+      ),
   );
 
   /// Records [entry]'s `(entityType, keyDigest)` row in the keyed-read index.
@@ -332,10 +331,9 @@ return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).tran
       ..name = '_indexOutboxEntry'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-      ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
-byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
-'''),
+      ..body = Code(
+        '\nfinal byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};\nbyKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;\n',
+      ),
   );
 
   /// Drops [entry]'s keyed-read row, but only while it still names [entry] —
@@ -345,17 +343,9 @@ byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
       ..name = '_dropOutboxKey'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-      ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType];
-if (byKey == null) return;
-final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
-if (byKey[digest] == entry.entryId) {
-  byKey.remove(digest);
-}
-if (byKey.isEmpty) {
-  _entryIdByKey.remove(entry.entityType);
-}
-'''),
+      ..body = Code(
+        '\nfinal byKey = _entryIdByKey[entry.entityType];\nif (byKey == null) return;\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  _entryIdByKey.remove(entry.entityType);\n}\n',
+      ),
   );
 
   Method _encodeEnvelopeMethod() => Method(
@@ -384,13 +374,9 @@ return jsonEncode(<String, Object?>{
       ..name = '_noteTerminal'
       ..returns = refer('void')
       ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
-      ..body = Code('''
-final terminal = _isTerminal(record.status);
-_terminalOrder.remove(record.taskId);
-if (terminal) {
-  _terminalOrder.add(record.taskId);
-}
-'''),
+      ..body = Code(
+        '\nfinal terminal = _isTerminal(record.status);\n_terminalOrder.remove(record.taskId);\nif (terminal) {\n  _terminalOrder.add(record.taskId);\n}\n',
+      ),
   );
 
   /// The one terminal-status predicate: the kernel keeps a single
@@ -401,11 +387,9 @@ if (terminal) {
       ..name = '_isTerminal'
       ..returns = refer('bool')
       ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
-      ..body = Code('''
-return status == ZfaTaskStatus.completed ||
-    status == ZfaTaskStatus.failed ||
-    status == ZfaTaskStatus.aborted;
-'''),
+      ..body = Code(
+        '\nreturn status == ZfaTaskStatus.completed ||\n    status == ZfaTaskStatus.failed ||\n    status == ZfaTaskStatus.aborted;\n',
+      ),
   );
 
   /// The one write queue every mutation and every compaction rewrite runs on.

@@ -387,17 +387,7 @@ Library _library(List<Directive> directives, List<Spec> body) => Library((b) {
 Method _rebuild(String whenBuilding) => _method(
   '_rebuild',
   returns: refer('void'),
-  body: Code('''
-if (SchedulerBinding.instance.schedulerPhase ==
-    SchedulerPhase.persistentCallbacks) {
-  // $whenBuilding
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) {
-      setState(() {});
-    }
-  });
-  return;
-}
-setState(() {});
-'''),
+  body: Code(
+    '\nif (SchedulerBinding.instance.schedulerPhase ==\n    SchedulerPhase.persistentCallbacks) {\n  // $whenBuilding\n  WidgetsBinding.instance.addPostFrameCallback((_) {\n    if (mounted) {\n      setState(() {});\n    }\n  });\n  return;\n}\nsetState(() {});\n',
+  ),
 );

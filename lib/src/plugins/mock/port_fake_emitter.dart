@@ -435,11 +435,7 @@ final class FakePortEmitter {
         ');';
 
     final replay =
-        '''final $localStep = $scriptField.next();
-return switch ($localStep) {
-  MockReturn<$resultSource>(:final value) => value,
-  MockThrow<$resultSource>(:final failure) => $resultSource.err(failure),
-};''';
+        'final $localStep = $scriptField.next();\nreturn switch ($localStep) {\n  MockReturn<$resultSource>(:final value) => value,\n  MockThrow<$resultSource>(:final failure) => $resultSource.err(failure),\n};';
 
     // Async/stream methods replay through the async driver; sync methods through
     // the synchronous driver so the scenario policy still applies (#2151).

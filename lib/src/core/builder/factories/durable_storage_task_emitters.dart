@@ -78,11 +78,9 @@ return true;
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('taskId', 'String'))
-        ..body = Code('''
-final hits = _checkpoints.values.where((c) => c.taskId == taskId).toList()
-  ..sort((a, b) => a.phaseIndex.compareTo(b.phaseIndex));
-return List<ZfaTaskCheckpoint>.unmodifiable(hits);
-'''),
+        ..body = Code(
+          '\nfinal hits = _checkpoints.values.where((c) => c.taskId == taskId).toList()\n  ..sort((a, b) => a.phaseIndex.compareTo(b.phaseIndex));\nreturn List<ZfaTaskCheckpoint>.unmodifiable(hits);\n',
+        ),
     ),
     Method(
       (m) => m
@@ -90,13 +88,9 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
         ..returns = refer('Future<List<ZfaTaskRecord>>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code('''
-final pending = _tasks.values
-    .where((t) => !_isTerminal(t.status))
-    .toList()
-  ..sort((a, b) => a.taskId.compareTo(b.taskId));
-return List<ZfaTaskRecord>.unmodifiable(pending);
-'''),
+        ..body = Code(
+          '\nfinal pending = _tasks.values\n    .where((t) => !_isTerminal(t.status))\n    .toList()\n  ..sort((a, b) => a.taskId.compareTo(b.taskId));\nreturn List<ZfaTaskRecord>.unmodifiable(pending);\n',
+        ),
     ),
     Method(
       (m) => m
@@ -105,20 +99,9 @@ return List<ZfaTaskRecord>.unmodifiable(pending);
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('nowMillis', 'int'))
-        ..body = Code('''
-final due = _tasks.values
-    .where((t) {
-      if (t.status != ZfaTaskStatus.waiting) return false;
-      final next = t.nextAttemptAtMillis;
-      return next != null && next <= nowMillis;
-    })
-    .toList()
-  ..sort((a, b) {
-    final byDue = a.nextAttemptAtMillis!.compareTo(b.nextAttemptAtMillis!);
-    return byDue != 0 ? byDue : a.taskId.compareTo(b.taskId);
-  });
-return List<ZfaTaskRecord>.unmodifiable(due);
-'''),
+        ..body = Code(
+          '\nfinal due = _tasks.values\n    .where((t) {\n      if (t.status != ZfaTaskStatus.waiting) return false;\n      final next = t.nextAttemptAtMillis;\n      return next != null && next <= nowMillis;\n    })\n    .toList()\n  ..sort((a, b) {\n    final byDue = a.nextAttemptAtMillis!.compareTo(b.nextAttemptAtMillis!);\n    return byDue != 0 ? byDue : a.taskId.compareTo(b.taskId);\n  });\nreturn List<ZfaTaskRecord>.unmodifiable(due);\n',
+        ),
     ),
     Method(
       (m) => m
