@@ -200,10 +200,10 @@ void main() {
   test('detectConflict delegates to the shared detector', () async {
     final fs = InMemoryFileSystem()..seed('a.dart', 'old');
     expect(
-      await FileOperation.create(
-        path: 'a.dart',
-        content: 'x',
-      ).detectConflict(fs),
+      await ConflictDetector.detectConflict(
+        FileOperation.create(path: 'a.dart', content: 'x'),
+        fs,
+      ),
       'File already exists',
     );
   });

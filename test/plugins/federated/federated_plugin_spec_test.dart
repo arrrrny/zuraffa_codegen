@@ -36,6 +36,28 @@ void main() {
       ]);
     });
 
+    test('memberDirectories deduplicate repeated platforms', () {
+      const spec = FederatedPluginSpec(
+        name: 'share',
+        platforms: [
+          FederatedPlatform.android,
+          FederatedPlatform.android,
+          FederatedPlatform.ios,
+        ],
+      );
+
+      expect(spec.memberDirectories, [
+        'packages/share',
+        'packages/share_platform_interface',
+        'packages/share_android',
+        'packages/share_ios',
+      ]);
+      expect(spec.dedupedPlatforms, [
+        FederatedPlatform.android,
+        FederatedPlatform.ios,
+      ]);
+    });
+
     test('defaults to a Flutter plugin versioned in lockstep', () {
       const spec = FederatedPluginSpec(name: 'share');
 

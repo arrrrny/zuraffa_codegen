@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -43,13 +44,6 @@ void main() {
     final r = await runVersion(['--help']);
     expect(r.code, ExitProtocol.success);
     expect(r.out.toLowerCase(), contains('version'));
-  });
-
-  test('trimmedVersion strips surrounding quotes', () {
-    expect(trimmedVersion(' "1.2.3"'), '1.2.3');
-    expect(trimmedVersion(" '1.2.3'"), '1.2.3');
-    expect(trimmedVersion(' 1.2.3 '), '1.2.3');
-    expect(trimmedVersion(' ""'), '');
   });
 
   test(
@@ -140,5 +134,90 @@ void main() {
       expect(err.toString(), isEmpty);
       expect(probe.invocations, isEmpty);
     });
+  });
+
+  // issue #2222: the inline version reader scanned pubspec lines, so a trailing
+  // comment on a quoted version leaked into the reported version. The shared
+  // ZfaPubspec reader parses YAML and returns 8.0.0-dev.1.
+  test('a trailing comment on a quoted version is not part of it', () async {
+    final tmp = Directory.systemTemp.createTempSync('version_cmd_2222_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
+    File('${tmp.path}/.dart_tool/package_config.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'configVersion': 2,
+          'packages': [
+            {
+              'name': 'zuraffa_core',
+              'rootUri': '../zuraffa_core',
+              'packageUri': 'lib/',
+            },
+            {'name': 'zorphy', 'rootUri': '../zorphy', 'packageUri': 'lib/'},
+          ],
+        }),
+      );
+    File('${tmp.path}/zuraffa_core/pubspec.yaml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        'name: zuraffa_core\nversion: "8.0.0-dev.1" # build 7\n',
+      );
+    File('${tmp.path}/zorphy/pubspec.yaml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('name: zorphy\nversion: 3.9.1\n');
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await versionCommand().run(
+      [],
+      CliRunContext(stdout: out, stderr: err, cwd: tmp.path),
+    );
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString(), contains('zuraffa_core 8.0.0-dev.1'));
+    expect(out.toString(), isNot(contains('#')));
+  });
+
+  // issue #2222: a relative rootUri is percent-decoded by the shared reader;
+  // the inline _resolveRoot joined it raw, so a space in the path (%20) was
+  // not found and the version read `unknown`.
+  test('a percent-encoded relative rootUri resolves', () async {
+    final tmp = Directory.systemTemp.createTempSync('version_cmd_2222_pct_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
+    File('${tmp.path}/.dart_tool/package_config.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'configVersion': 2,
+          'packages': [
+            {
+              'name': 'zuraffa_core',
+              'rootUri': '../my%20pkg/zuraffa_core',
+              'packageUri': 'lib/',
+            },
+            {'name': 'zorphy', 'rootUri': '../zorphy', 'packageUri': 'lib/'},
+          ],
+        }),
+      );
+    File('${tmp.path}/my pkg/zuraffa_core/pubspec.yaml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('name: zuraffa_core\nversion: 8.0.0-dev.1\n');
+    File('${tmp.path}/zorphy/pubspec.yaml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('name: zorphy\nversion: 3.9.1\n');
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await versionCommand().run(
+      [],
+      CliRunContext(stdout: out, stderr: err, cwd: tmp.path),
+    );
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString(), contains('zuraffa_core 8.0.0-dev.1'));
   });
 }

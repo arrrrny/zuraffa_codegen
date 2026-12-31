@@ -12,6 +12,25 @@ String _methodSlice(String emitted, String from, String to) {
   return emitted.substring(start, end);
 }
 
+/// Returns the balanced-brace body of the method whose declaration starts
+/// with [signature], so a guard asserted here belongs to exactly one method.
+String _bodyOf(String emitted, String signature) {
+  final start = emitted.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source lacks $signature');
+  final openBrace = emitted.indexOf('{', start + signature.length);
+  expect(openBrace, isNot(-1));
+  var depth = 0;
+  for (var index = openBrace; index < emitted.length; index++) {
+    final character = emitted[index];
+    if (character == '{') depth++;
+    if (character == '}') {
+      depth--;
+      if (depth == 0) return emitted.substring(openBrace + 1, index);
+    }
+  }
+  fail('unbalanced braces while extracting: $signature');
+}
+
 void main() {
   final emitted = const DurableStorageFactory().emitJsonlDurableStorage();
 
@@ -28,7 +47,7 @@ void main() {
         'Future<bool> updateTaskStatus(',
         'Future<bool> renewLease(',
       );
-      expect(body, contains('_isTerminal(existing.status)'));
+      expect(body, contains('isTerminal(existing.status)'));
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
@@ -38,7 +57,7 @@ void main() {
         'Future<bool> recordAttempt(',
         'Future<bool> saveCheckpoint(',
       );
-      expect(body, contains('_isTerminal(existing.status)'));
+      expect(body, contains('isTerminal(existing.status)'));
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
@@ -48,8 +67,57 @@ void main() {
         'Future<bool> saveCheckpoint(',
         'Future<void> compactCompletedBefore(',
       );
-      expect(body, contains('_isTerminal(task.status)'));
+      expect(body, contains('isTerminal(task.status)'));
       expect(body, contains('task.ownerId != ownerId'));
+    });
+  });
+
+  // #2168: durable idempotency/task compaction guards — the commit seal, the
+  // terminal-order trim on eviction failure, and the compactExpired null
+  // completion contract that #2226 landed on master.
+  group('durable storage #2168 compaction/commit guards', () {
+    test(
+      'commit() seals the record to committed before persisting (#2168)',
+      () {
+        final body = _bodyOf(emitted, 'Future<void> commit(');
+        // A caller-passing inFlight record must be sealed to committed and the
+        // SEALED copy persisted — writing `record` as-is left it unsealed on
+        // disk (the unsafe-replay bug).
+        expect(
+          body,
+          contains('copyWith(status: ZfaIdempotencyStatus.committed)'),
+        );
+        expect(body, contains('committed.toWire()'));
+        expect(body, contains('_idempotency[record.requestId] = committed;'));
+        expect(body, isNot(contains('record.toWire()')));
+      },
+    );
+
+    test('compactCompletedBefore trims terminalOrder by the evicted count in a finally (#2168)', () {
+      final body = _bodyOf(emitted, 'Future<void> compactCompletedBefore(');
+      // Ghost-ID guard: trim only what was actually evicted, in a `finally`,
+      // so a mid-loop _append failure cannot trim the full count against a
+      // partial eviction and leave ghost terminal-order IDs.
+      expect(body, contains('var evicted = 0;'));
+      expect(body, contains('evicted++;'));
+      expect(body, contains('finally'));
+      expect(body, contains('terminalOrder.removeRange(0, evicted);'));
+      expect(body, isNot(contains('removeRange(0, evictCount)')));
+    });
+
+    test('compactExpired() evicts committed rows with null completedAt and keeps the rest (contract, #2226)', () {
+      // Contract guard on the emitted JSONL backend (the null-completion match
+      // already landed via #2226): the doomed filter is scoped to committed
+      // records and matches null or old completedAt. These three tokens are
+      // unique to compactExpired's filter in the emitted backend (compactExpired
+      // takes a NAMED parameter, so the body slice is taken from the whole
+      // emission rather than a brace slice).
+      expect(emitted, contains('completedAtMillis == null'));
+      expect(
+        emitted,
+        contains('record.status == ZfaIdempotencyStatus.committed'),
+      );
+      expect(emitted, contains('completedAtMillis! < beforeMillis'));
     });
   });
 }

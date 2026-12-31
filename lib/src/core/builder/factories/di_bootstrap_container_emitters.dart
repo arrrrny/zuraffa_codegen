@@ -165,7 +165,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The store this scope resolves: its own, else the nearest\n'
         "/// ancestor's.",
       )
-      ..body = const Code('return _store ?? parent?.store;'),
+      ..body = EmissionPatterns.storeGetterBody(),
   );
 
   /// Rebinds this scope's own store handle.
@@ -218,12 +218,13 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The service bound under [T] in this scope or an ancestor,\n'
         '/// or `null` when none is.',
       )
-      ..body = const Code(
-        'final own = _services[T];\n'
-        'if (own is T) {\n'
-        '  return own;\n'
-        '}\n'
-        'return parent?.resolve<T>();',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'own',
+        initializer: refer('_services').index(refer('T')),
+        guardType: TypeReference((b) => b..symbol = 'T'),
+        fallbackMethod: 'resolve',
+        fallbackTypeArgs: [TypeReference((b) => b..symbol = 'T')],
+        fallbackArgs: const [],
       ),
   );
 
@@ -234,15 +235,23 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..types.add(_objectTypeParameter())
       ..returns = refer('T')
       ..docs.add('/// The service bound under [T], or a [ZfaMisuseError].')
-      ..body = const Code(
-        'final service = resolve<T>();\n'
-        'if (service == null) {\n'
-        '  throw ZfaMisuseError(\n'
-        "    'ZfaContainer has no \$T service registered',\n"
-        "    fixHint: 'Register it with ZfaContainer.register before resolving',\n"
-        '  );\n'
-        '}\n'
-        'return service;',
+      ..body = EmissionPatterns.requireService(
+        variable: 'service',
+        resolveExpression: InvokeExpression.newOf(
+          refer('resolve'),
+          const <Expression>[],
+          const <String, Expression>{},
+          [refer('T')],
+        ),
+        throwExpression: refer('ZfaMisuseError').call(
+          [literalString('ZfaContainer has no \$T service registered')],
+          {
+            'fixHint': literalString(
+              'Register it with ZfaContainer.register before resolving',
+            ),
+          },
+        ),
+        returnExpression: refer('service'),
       ),
   );
 
@@ -288,39 +297,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// concurrent-modify the reverse walk and leak the registration.',
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
-      ..body = const Code(
-        'if (_disposed) {\n'
-        '  throw const ZfaMisuseError(\n'
-        "    'ZfaContainer has been disposed',\n"
-        '    fixHint: \'Register adapters before dispose, or create a new container\',\n'
-        '  );\n'
-        '}\n'
-        'if (_disposing) {\n'
-        '  throw ZfaMisuseError(\n'
-        "    'ZfaContainer.registerStoreAdapter during dispose',\n"
-        "    fixHint: 'Register adapters before dispose, not while it drains',\n"
-        '  );\n'
-        '}\n'
-        'final previous = _storeAdapters[adapter.descriptor.typeName];\n'
-        'if (identical(previous, adapter)) {\n'
-        '  return;\n'
-        '}\n'
-        'if (identical(parent?.storeAdapter<T>(adapter.descriptor), adapter)) {\n'
-        '  // The ancestor owns this adapter: borrow it and drop any adapter\n'
-        '  // this scope bound for the same descriptor. The displaced adapter\n'
-        '  // stays owned by this scope (its disposal stays queued here), and\n'
-        '  // the parent-owned adapter is not enqueued for disposal here.\n'
-        '  _storeAdapters.remove(adapter.descriptor.typeName);\n'
-        '  return;\n'
-        '}\n'
-        '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
-        '// A re-registration of an adapter already queued (for example restoring\n'
-        '// one the borrow path displaced) must not queue it twice: one drain\n'
-        '// disposes it once, in reverse registration order.\n'
-        'if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {\n'
-        '  _storeAdapterDisposals.add(adapter);\n'
-        '}',
-      ),
+      ..body = EmissionPatterns.registerStoreAdapterBody(),
   );
 
   /// The adapter registered for [descriptor]'s entity type, or `null`.
@@ -336,12 +313,18 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = const Code(
-        'final adapter = _storeAdapters[descriptor.typeName];\n'
-        'if (adapter is ZfaStoreAdapter<T>) {\n'
-        '  return adapter;\n'
-        '}\n'
-        'return parent?.storeAdapter<T>(descriptor);',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'adapter',
+        initializer: refer('_storeAdapters')
+            .index(refer('descriptor').property('typeName')),
+        guardType: TypeReference(
+          (b) => b
+            ..symbol = 'ZfaStoreAdapter'
+            ..types.add(TypeReference((b) => b..symbol = 'T')),
+        ),
+        fallbackMethod: 'storeAdapter',
+        fallbackTypeArgs: [TypeReference((b) => b..symbol = 'T')],
+        fallbackArgs: [refer('descriptor')],
       ),
   );
 
@@ -390,12 +373,24 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = const Code(
-        'final outbox = _syncOutboxes[descriptor.typeName];\n'
-        'if (outbox is ZfaSyncOutbox<T, K>) {\n'
-        '  return outbox;\n'
-        '}\n'
-        'return parent?.syncOutbox<T, K>(descriptor);',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'outbox',
+        initializer: refer('_syncOutboxes')
+            .index(refer('descriptor').property('typeName')),
+        guardType: TypeReference(
+          (b) => b
+            ..symbol = 'ZfaSyncOutbox'
+            ..types.addAll([
+              TypeReference((b) => b..symbol = 'T'),
+              TypeReference((b) => b..symbol = 'K'),
+            ]),
+        ),
+        fallbackMethod: 'syncOutbox',
+        fallbackTypeArgs: [
+          TypeReference((b) => b..symbol = 'T'),
+          TypeReference((b) => b..symbol = 'K'),
+        ],
+        fallbackArgs: [refer('descriptor')],
       ),
   );
 
