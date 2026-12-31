@@ -156,7 +156,14 @@ extension _EntityPluginSpecs on EntityPlugin {
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..directives.add(
           Directive.import(
-            EntityPlugin._importUri(intentPath, codecPath, packageName),
+            // Normalise a doubled `domain` segment a durable resolution may
+            // hand the intent path (issue #2499) before building the package
+            // URI; correct paths pass through unchanged.
+            EntityPlugin._importUri(
+              EntityPlugin._normalizePath(intentPath),
+              codecPath,
+              packageName,
+            ),
           ),
         )
         ..body.add(_reactionIntentCodec(root)),

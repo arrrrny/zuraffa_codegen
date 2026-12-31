@@ -322,14 +322,17 @@ void main() {
       // The codec imports the intent at the corrected single-domain path, and
       // never at the doubled path that does not exist.
       final codec = plan.operations.singleWhere(
-        (operation) => operation.path ==
+        (operation) =>
+            operation.path ==
             'lib/src/data/reaction/'
                 'place_order_intent_reaction_intent_codec.dart',
       );
       expect(
         codec.content,
-        contains("import 'package:demo_app/src/domain/intents/"
-            'place_order_intent.dart\''),
+        contains(
+          "import 'package:demo_app/src/domain/intents/"
+          'place_order_intent.dart\'',
+        ),
       );
       expect(codec.content, isNot(contains('domain/domain')));
     },

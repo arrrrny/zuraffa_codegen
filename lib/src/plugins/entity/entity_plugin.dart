@@ -89,9 +89,17 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     // ROOT's path owns the hierarchy.
     final byPath = <String, List<EntitySpec>>{};
     for (final entity in entities) {
-      byPath
-          .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
-          .add(entity);
+      // An intent-rooted group's path can arrive doubled through a durable
+      // resolution (issue #2499): the intent library and its reaction codec
+      // would both be emitted under a nonexistent `domain/domain` path. Normalise
+      // the key so they use the real single-domain path. Entity-rooted groups
+      // carry no codec and keep their path byte-for-byte.
+      final root = _hierarchyRoot(entity);
+      final path = _hierarchyPath(entity);
+      final key = root.archetype == ZorphyArchetype.intent
+          ? _normalizePath(path)
+          : path;
+      byPath.putIfAbsent(key, () => <EntitySpec>[]).add(entity);
     }
     final pubspec = context.pubspec;
     final packageName = GenerationContext.packageNameOf(pubspec);
@@ -370,6 +378,28 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   static String _packageUriOf(String path, String packageName) =>
       'package:$packageName/'
       '${p.posix.relative(path.replaceAll(r'\', '/'), from: 'lib')}';
+
+  /// Collapses a duplicated `domain` segment in an emitted library path.
+  ///
+  /// A durable-referenced single-intent intent can reach the codec root with a
+  /// doubled `domain` segment (`lib/src/domain/domain/intents/x.dart`), so the
+  /// emitted library and its codec must use the real single-domain path
+  /// (issue #2499). Only adjacent duplicate `domain` segments collapse; every
+  /// other path — including correct ones — is returned byte-identical, so the
+  /// change is a no-op for healthy input.
+  static String _normalizePath(String path) {
+    final parts = path.split('/');
+    final out = <String>[];
+    for (final part in parts) {
+      if (part == 'domain' &&
+          out.isNotEmpty &&
+          out[out.length - 1] == 'domain') {
+        continue;
+      }
+      out.add(part);
+    }
+    return out.join('/');
+  }
 
   /// Every type name the fields of [group] reference.
   ///
