@@ -12,7 +12,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 /// `ZuraffaFlutterTestingEmitter.emit`, which generates the VM E2E driver from
 /// these helpers.
 void main() {
-  const Manifest _manifest = Manifest(
+  const Manifest manifest = Manifest(
     coreVersion: '8.0.0-dev.67',
     publicSurface: <String>[],
     capabilities: <CapabilityDescriptor>[],
@@ -20,7 +20,7 @@ void main() {
   );
 
   test('emit generates the VM E2E driver from the split helpers', () {
-    final ops = ZuraffaFlutterTestingEmitter().emit(_manifest);
+    final ops = ZuraffaFlutterTestingEmitter().emit(manifest);
     final byPath = {for (final op in ops) op.path: op.content};
 
     final vmDriver = byPath['lib/src/testing/zfa_vm_service_e2e_driver.dart'];

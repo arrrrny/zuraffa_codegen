@@ -196,46 +196,32 @@ void main() {
 
 void main() {
   group('DurableStorageFactory engine emitters', () {
-    test('emit the sqlite schema, migration and apply path', () {
+    test('emit the sqlite schema and migration path', () {
       final source = const DurableStorageFactory().emitSqliteDurableStorage();
 
       expect(source, contains('CREATE TABLE'));
       expect(source, contains('_migrate'));
-      expect(source, contains('_apply'));
+      // #2098: the SQLite backend is SQL-backed and emits no `_apply` — that
+      // method is JSONL-only now.
+      expect(source, isNot(contains('void _apply(')));
     });
   });
 
   group('DurableStorageFactory durable _apply op split (#2010)', () {
-    // The ops _sqliteReplayBody can pass: task/cp/idem/wal upsert, out
-    // upsert/deliver, cursor save. A cleared cursor is a DELETED row (never a
-    // 'clear' op), and evict/status/idem-delete/outbox-previousEntry are
-    // JSONL-replay-only, so they must not appear in the SQLite _apply.
-    test('SQLite _apply carries only the ops SQLite replay can emit', () {
+    // #2098: the SQLite backend is SQL-backed — its replay validates rows via
+    // SQL and never calls `_apply`, so `_apply` is JSONL-only now. No SQLite
+    // file may declare it; the JSONL full-op guard and the SQLite replay
+    // contract live in durable_storage_engine_apply_emitters_test.dart.
+    test('SQLite emits no _apply; the method is JSONL-only after #2098', () {
       final files = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
-      final taskRecords = files['sqlite_durable_storage/task_records.dart']!;
-      final apply = _extractMethodBody(taskRecords, 'void _apply(String kind');
-
-      // Dead on the SQLite path — must be gone from the SQLite _apply.
-      expect(apply, isNot(contains("op == 'evict'")));
-      expect(apply, isNot(contains("op == 'status'")));
-      expect(apply, isNot(contains("op == 'delete'")));
-      expect(apply, isNot(contains('previousEntry')));
-      expect(apply, isNot(contains("op == 'clear'")));
-
-      // Live on the SQLite path — must be present.
-      expect(apply, contains("op == 'deliver'"));
-      expect(apply, contains('zfaDecodeTaskRecord(wire)'));
-      expect(apply, contains('ZfaTaskCheckpoint.fromWire(wire)'));
-      expect(apply, contains('ZfaIdempotencyRecord.fromWire(wire)'));
-      expect(apply, contains('ZfaWalRecord.fromWire(wire)'));
-      // #2168: outbox rows decode via the tolerant decoder on the SQLite arm
-      // too, so a legacy row lacking attemptCount replays instead of bricking
-      // open(); the strict raw fromWire must be gone (sibling: both-arms test
-      // in durable_storage_engine_apply_emitters_test.dart).
-      expect(apply, contains('zfaDecodeOutboxEntry(wire)'));
-      expect(apply, isNot(contains('ZfaOutboxEntry.fromWire(wire)')));
-      expect(apply, contains("wire['cursor']! as String"));
+      for (final entry in files.entries) {
+        expect(
+          entry.value,
+          isNot(contains('void _apply(')),
+          reason: '${entry.key} must not declare the JSONL-only _apply',
+        );
+      }
     });
 
     test(
@@ -267,8 +253,8 @@ void main() {
       // #2119: the _lockReleased _requireOpen is unreachable on SQLite — the
       // close-guard is serialized's closed refusal (the #825 guarantee), so
       // the method, the _lockReleased field and the sqlite close setter are
-      // all JSONL-only. The #2010 _apply op-split (SQLite _apply carries only
-      // replayable ops) is enforced by the dedicated lean-ops test above.
+      // all JSONL-only. The #2098 SQLite replay is SQL-backed and carries no
+      // `_apply` (guarded in the group above).
       expect(sqliteTaskRecords, isNot(contains('_requireOpen')));
       // The _lockReleased field is JSONL-only too (#2119) — leaving it in the
       // SQLite facade would be an unused field (--fatal-infos gate).
@@ -303,11 +289,14 @@ void main() {
       expect(jsonlSource, isNot(contains("content.split('\\n')")));
     });
 
-    test('AC2: the replay streams via openRead + '
-        'Utf8Decoder(allowMalformed: false) + LineSplitter and consumes it '
-        'with an await for (1-line lookahead)', () {
+    test('AC2: the replay streams via openRead + Utf8Decoder() + LineSplitter '
+        'and consumes it with an await for (1-line lookahead)', () {
       expect(jsonlSource, contains('openRead()'));
-      expect(jsonlSource, contains('Utf8Decoder(allowMalformed: false)'));
+      // The decoder keeps the strict default: allowMalformed defaults to
+      // false, so passing it would be `avoid_redundant_argument_values`
+      // under the emitted app's `--fatal-infos` gate (zuraffa_codegen#2548).
+      expect(jsonlSource, contains('const Utf8Decoder()'));
+      expect(jsonlSource, isNot(contains('allowMalformed')));
       expect(jsonlSource, contains('LineSplitter()'));
       expect(jsonlSource, contains('await for (final line in'));
     });

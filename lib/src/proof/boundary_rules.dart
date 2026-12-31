@@ -47,7 +47,10 @@ enum BoundaryRule {
   /// No Hive persistence descriptors or `hiveCe(...)` calls (`ZFA013`).
   noHivePersistence('ZFA013'),
 
-  /// No `// ignore:` / `// ignore_for_file:` suppressions (`ZFA014`).
+  /// No `// ignore:` / `// ignore_for_file:` suppressions (`ZFA014`), except a
+  /// floor-compat `// ignore: deprecated_member_use` on a tree whose `xml`
+  /// floor is below 7.4.0, where `XmlNodeBuilder` does not exist and the
+  /// suppression is necessary (#2669).
   noLintSuppression('ZFA014'),
 
   /// Consumer apps hold no hand-written architecture glue (`ZFA015`).
@@ -120,7 +123,9 @@ enum BoundaryRule {
           'ZfaPersistenceDescriptor.fileWal(...) — the Hive backend is out of '
           'scope',
     noLintSuppression =>
-      'remove the suppression and fix the underlying analyzer finding',
+      'remove the suppression and fix the underlying analyzer finding; a '
+          '// ignore: deprecated_member_use is exempt only when the tree declares '
+          'an xml floor below 7.4.0 (#2669)',
     handWrittenGlue =>
       'regenerate with zfa make; if the shape cannot be generated, that is a '
           'zuraffa_codegen gap — file it, do not hand-write',

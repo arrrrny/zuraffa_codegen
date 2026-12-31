@@ -53,6 +53,7 @@ Future<void> main(List<String> args) async {
 /// Explicit and documented (issue #2047) — never silent.
 const _pairingAllowlist = <String>{
   'lib/builder.dart',
+  'lib/graphql.dart',
   'lib/zuraffa_codegen.dart',
 };
 

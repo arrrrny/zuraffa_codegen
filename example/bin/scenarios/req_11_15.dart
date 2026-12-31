@@ -13,6 +13,7 @@ import 'package:vm_service/vm_service.dart' as vm;
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/builder.dart';
 import 'package:zuraffa_codegen/zuraffa_codegen.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 import 'support.dart';
 
@@ -321,6 +322,17 @@ class Result<T, E> {}
     }
     for (final op in flutterOps1) {
       File(p.join(zfDir.path, op.path))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(op.content!);
+    }
+    // Issue 2079 companion: the E2E drivers live in the dev-only
+    // zuraffa_flutter_testing package, emitted beside the facade. Materialize
+    // it before SelfHostVerifier runs, or the verifier reports the whole
+    // companion package as drift (#2596).
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      File(p.join(zfDir.path, 'zuraffa_flutter_testing', op.path))
         ..parent.createSync(recursive: true)
         ..writeAsStringSync(op.content!);
     }

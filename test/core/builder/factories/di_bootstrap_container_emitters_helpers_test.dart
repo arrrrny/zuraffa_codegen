@@ -31,29 +31,24 @@ void main() {
       expect(source, contains('K'));
     });
 
-    test(
-      '_requireStoreBody: the guarded requireStore body is emitted verbatim',
-      () {
-        final source = const DiBootstrapFactory().emitBootstrap(
-          demoBootstrapSpec,
-        );
-        expect(
-          source,
-          contains('ZfaContainer.store was resolved before bootstrap'),
-        );
-        expect(
-          source,
-          contains(
-            "fixHint: 'Call ZuraffaBootstrap.run before resolving the store'",
-          ),
-        );
-        expect(source, contains('return parent.requireStore();'));
-        expect(
-          source,
-          contains('return _store = ZfaStore(registry: registry);'),
-        );
-      },
-    );
+    test('EmissionPatterns.requireStoreBody: the guarded requireStore body is '
+        'emitted verbatim', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+      expect(
+        source,
+        contains('ZfaContainer.store was resolved before bootstrap'),
+      );
+      expect(
+        source,
+        contains(
+          "fixHint: 'Call ZuraffaBootstrap.run before resolving the store'",
+        ),
+      );
+      expect(source, contains('return parent.requireStore();'));
+      expect(source, contains('return _store = ZfaStore(registry: registry);'));
+    });
 
     test(
       '_entityTypeParameter default bound stays strict-raw clean (#1225)',

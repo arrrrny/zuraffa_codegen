@@ -12,7 +12,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 /// `ZuraffaFlutterTestingEmitter.emit`, which generates the API driver files
 /// from these helpers.
 void main() {
-  const Manifest _manifest = Manifest(
+  const Manifest manifest = Manifest(
     coreVersion: '8.0.0-dev.67',
     publicSurface: <String>[],
     capabilities: <CapabilityDescriptor>[],
@@ -20,7 +20,7 @@ void main() {
   );
 
   test('emit generates the API driver from the split helpers', () {
-    final ops = ZuraffaFlutterTestingEmitter().emit(_manifest);
+    final ops = ZuraffaFlutterTestingEmitter().emit(manifest);
     final byPath = {for (final op in ops) op.path: op.content};
 
     final apiDriver = byPath['lib/src/testing/zfa_e2e_driver.dart'];
@@ -33,7 +33,7 @@ void main() {
   });
 
   test('the emitted API surface parses and exports the driver barrel', () {
-    final ops = ZuraffaFlutterTestingEmitter().emit(_manifest);
+    final ops = ZuraffaFlutterTestingEmitter().emit(manifest);
     expect(ops, isNotEmpty);
     for (final op in ops) {
       expect(op.content, isNotEmpty, reason: '${op.path} must have content');

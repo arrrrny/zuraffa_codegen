@@ -132,7 +132,10 @@ flutter:
       expect(read!.packageName, 'share');
       expect(read.flutter, isTrue);
       expect(read.version, '0.1.0');
-      expect(read.platforms, [FederatedPlatform.android, FederatedPlatform.web]);
+      expect(read.platforms, [
+        FederatedPlatform.android,
+        FederatedPlatform.web,
+      ]);
       expect(read.org, 'com.example');
       expect(read.description, 'A share plugin.');
     });

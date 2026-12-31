@@ -9,7 +9,9 @@ import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 /// exercised through `I18nPlugin.plan` / `validate`.
 void main() {
   test('I18nPlugin exercises the split locale accessors', () async {
-    final plugin = I18nPlugin(spec: const I18nSpec(className: 'AppStrings', defaultLocale: 'en'));
+    final plugin = I18nPlugin(
+      spec: const I18nSpec(className: 'AppStrings', defaultLocale: 'en'),
+    );
     final plan = await plugin.plan(GenerationContext.create());
     expect(plan, isNotNull);
   });

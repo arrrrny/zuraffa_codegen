@@ -193,37 +193,20 @@ void main() {
 
 void main() {
   group('DurableStorageFactory apply emitters (#2010)', () {
-    // The apply emitters part holds the two `_apply` bodies split by backend:
-    // the JSONL full op surface and the SQLite replay-only op surface. These
-    // pin the split the part emits, so the part is paired with this suite.
+    // The apply emitters part holds the `_apply` body. After #2098 the SQLite
+    // backend is SQL-backed and emits no `_apply`, so the part is JSONL-only;
+    // these pin that contract, so the part is paired with this suite.
 
-    test('SQLite _apply carries only the ops SQLite replay can emit', () {
+    test('SQLite emits no _apply; the apply emitter is JSONL-only (#2098)', () {
       final files = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
-      final apply = _extractMethodBody(
-        files['sqlite_durable_storage/task_records.dart']!,
-        'void _apply(String kind',
-      );
-
-      // Dead on the SQLite path — absent.
-      expect(apply, isNot(contains("op == 'evict'")));
-      expect(apply, isNot(contains("op == 'status'")));
-      expect(apply, isNot(contains("op == 'delete'")));
-      expect(apply, isNot(contains('previousEntry')));
-      expect(apply, isNot(contains("op == 'clear'")));
-
-      // Live on the SQLite path — present.
-      expect(apply, contains("op == 'deliver'"));
-      expect(apply, contains('zfaDecodeTaskRecord(wire)'));
-      expect(apply, contains('ZfaTaskCheckpoint.fromWire(wire)'));
-      expect(apply, contains('ZfaIdempotencyRecord.fromWire(wire)'));
-      expect(apply, contains('ZfaWalRecord.fromWire(wire)'));
-      // Outbox rows decode through the tolerant boundary decoder so a legacy row
-      // lacking `attemptCount` replays instead of bricking open() (#2168); the
-      // strict raw fromWire must not appear on the outbox upsert.
-      expect(apply, contains('zfaDecodeOutboxEntry(wire)'));
-      expect(apply, isNot(contains('ZfaOutboxEntry.fromWire(wire)')));
-      expect(apply, contains("wire['cursor']! as String"));
+      for (final entry in files.entries) {
+        expect(
+          entry.value,
+          isNot(contains('void _apply(')),
+          reason: '${entry.key} must not declare the JSONL-only _apply',
+        );
+      }
     });
 
     test(
@@ -246,32 +229,24 @@ void main() {
       },
     );
 
-    test('outbox upsert decodes via zfaDecodeOutboxEntry on BOTH arms (#2168)', () {
-      // The bug: replay used the strict ZfaOutboxEntry.fromWire on both the
-      // JSONL and SQLite arms, so a legacy row lacking `attemptCount` threw
-      // BoundaryErr and bricked open(). The tolerant decoder must be used on
-      // both arms and the strict raw fromWire must be gone.
-      for (final entry in <String, Map<String, String>>{
-        'jsonl': const DurableStorageFactory().emitJsonlDurableStorageFiles(),
-        'sqlite': const DurableStorageFactory().emitSqliteDurableStorageFiles(),
-      }.entries) {
+    test(
+      'JSONL _apply decodes the outbox via zfaDecodeOutboxEntry (#2168)',
+      () {
+        // #2168: the JSONL replay used the strict ZfaOutboxEntry.fromWire, so a
+        // legacy row lacking `attemptCount` threw BoundaryErr and bricked
+        // open(). The tolerant decoder must be used and the strict raw fromWire
+        // must be gone. (#2098: SQLite is SQL-backed and emits no `_apply`, so
+        // only the JSONL arm remains.)
+        final files = const DurableStorageFactory()
+            .emitJsonlDurableStorageFiles();
         final apply = _extractMethodBody(
-          entry.value['${entry.key}_durable_storage/task_records.dart']!,
+          files['jsonl_durable_storage/task_records.dart']!,
           'void _apply(String kind',
         );
-        expect(
-          apply,
-          contains('zfaDecodeOutboxEntry(wire)'),
-          reason:
-              '${entry.key} arm must decode outbox rows via zfaDecodeOutboxEntry',
-        );
-        expect(
-          apply,
-          isNot(contains('ZfaOutboxEntry.fromWire(wire)')),
-          reason: '${entry.key} arm must not use the strict outbox fromWire',
-        );
-      }
-    });
+        expect(apply, contains('zfaDecodeOutboxEntry(wire)'));
+        expect(apply, isNot(contains('ZfaOutboxEntry.fromWire(wire)')));
+      },
+    );
 
     // #2119: the `_lockReleased` `_requireOpen` is unreachable on SQLite — close()
     // sets `closed` before `_lockReleased` and every mutation already runs
@@ -293,25 +268,28 @@ void main() {
       expect(jsonl, contains('_requireOpen'));
     });
 
-    test('SQLite _replay carries the _sqliteReplayBody marker and replays with replay ops only (#2119 AC2/AC4)', () {
+    test('SQLite _replay is SQL-backed and validates rows instead of _apply (#2098)', () {
       final wal = const DurableStorageFactory().emitSqliteDurableStorageFiles();
-      // AC2: the fixed emitter's replay body is emitted under its marker.
-      expect(
-        wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
-        contains('_sqliteReplayBody'),
-      );
       final replay = _extractMethodBody(
         wal['sqlite_durable_storage/wal_and_idempotency.dart']!,
         'Future<void> _replay()',
       );
-      // The replay body re-applies committed rows with replay ops only —
-      // no dead branches and no close-guard.
+      // #2098: the replay reads the tables through SQL and validates every
+      // row; it rebuilds the outbox key index and the cursor scalar, never
+      // calls `_apply`, and carries no JSONL-only op branches or close-guard.
+      expect(
+        replay,
+        contains("_db.select('SELECT id, wire FROM durable_tasks')"),
+      );
+      expect(
+        replay,
+        contains('SELECT id, wire, delivered FROM durable_outbox'),
+      );
+      expect(replay, contains('indexOutboxEntry(entry)'));
+      expect(replay, contains("_cursor = wire['cursor']! as String;"));
+      expect(replay, isNot(contains('_apply(')));
       expect(replay, isNot(contains("op == 'evict'")));
-      expect(replay, isNot(contains("op == 'status'")));
-      expect(replay, isNot(contains('previousEntry')));
       expect(replay, isNot(contains('_requireOpen')));
-      expect(replay, contains('_apply('));
-      expect(replay, contains("'upsert'"));
     });
   });
 
