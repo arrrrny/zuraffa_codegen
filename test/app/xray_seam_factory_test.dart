@@ -77,10 +77,7 @@ void main() {
 
     test('the path constants are pinned literally, so a slash mutation cannot hide', () {
       expect(XraySeamFactory.seamPath, 'lib/src/xray/zfa_xray.dart');
-      expect(
-        XraySeamFactory.testClientPath,
-        'lib/src/xray/xray_test_client.dart',
-      );
+      expect(XraySeamFactory.testClientPath, 'test/xray/xray_test_client.dart');
       expect(XraySeamFactory.testPath, 'test/xray/zfa_xray_test.dart');
       expect(XraySeamFactory.seamPartPaths, <String>[
         'lib/src/xray/zfa_xray/bindings.dart',
@@ -89,6 +86,45 @@ void main() {
         'lib/src/xray/zfa_xray/poll_open_stream.dart',
         'lib/src/xray/zfa_xray/registrar.dart',
       ]);
+    });
+
+    test(
+      'the test client is emitted under test/, never in production lib/',
+      () {
+        final paths = files().keys.toList();
+        expect(
+          paths,
+          contains('test/xray/xray_test_client.dart'),
+          reason: 'the E2E client is emitted into the consumer\'s test/ tree',
+        );
+        expect(
+          paths,
+          isNot(contains('lib/src/xray/xray_test_client.dart')),
+          reason:
+              'the client must not land in the consumer\'s production lib/ '
+              '(issue #2221)',
+        );
+      },
+    );
+
+    test('the emitted suite imports the test client by relative path', () {
+      final suite = files()[XraySeamFactory.testPath]!;
+      expect(
+        suite,
+        contains("import 'xray_test_client.dart';"),
+        reason:
+            'the suite and the client share test/xray/, so the import is '
+            'relative, not a package: import into production src/',
+      );
+      expect(
+        suite,
+        isNot(
+          contains("import 'package:demo_app/src/xray/xray_test_client.dart'"),
+        ),
+        reason:
+            'the client is not in the consumer\'s production lib/ '
+            '(issue #2221)',
+      );
     });
 
     test('the seam exposes the four documented probes', () {
