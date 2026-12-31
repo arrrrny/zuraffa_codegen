@@ -22,9 +22,9 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _closeMethod(backend),
             _fsyncMethod(backend),
             if (backend == DurableStorageBackend.jsonl) _leaveInFlightMethod(),
-            ..._taskMethods(),
-            _tryAcquireMethod(),
-            ..._idempotencyMethods(),
+            ..._taskMethods(backend),
+            _tryAcquireMethod(backend),
+            ..._idempotencyMethods(backend),
             ..._journalMethods(backend),
             ..._outboxMethods(backend),
             ..._engineMethods(backend),
@@ -128,9 +128,9 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // spinning the event loop on zero-duration delays.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_drained', 'Completer<void>?', null),
-    _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
-    _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
-    _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
+    if (backend == DurableStorageBackend.jsonl) _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
+    if (backend == DurableStorageBackend.jsonl) _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
+    if (backend == DurableStorageBackend.jsonl) _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
     if (backend == DurableStorageBackend.jsonl)
       // commitId -> commitMetadata, restored from a `commit` envelope and
@@ -156,7 +156,8 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     ),
 
     _mutableField('_walMaxSequence', 'int', '0'),
-    _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+    if (backend == DurableStorageBackend.jsonl)
+      _finalField('_terminalOrder', 'List<String>', '<String>[]'),
     if (backend == DurableStorageBackend.sqlite)
       // Issue #2098 instrumentation: counts the rows the sqlite open-time
       // replay materialises into the record maps. It stays 0 once the maps

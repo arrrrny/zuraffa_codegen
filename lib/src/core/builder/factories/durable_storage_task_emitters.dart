@@ -1,18 +1,47 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageTaskEmitters on DurableStorageFactory {
-  List<Method> _taskMethods() => [
+  /// Splits a method body: SQLite reads/writes go through indexed SQL on the
+  /// existing tables (issue #2098 — no record maps materialised on open or
+  /// held process-lifetime), the JSONL backend keeps its in-memory maps and the
+  /// log-rewrite path (out of scope for #2098). SQLite inners are raw strings
+  /// (the emitted SQL contains `$` json paths and single quotes; a non-raw
+  /// emitter string would try to interpolate them) and double-quote the emitted
+  /// Dart strings that carry SQL single quotes.
+  Code _split(
+    DurableStorageBackend backend,
+    String sqlite,
+    String jsonl,
+  ) =>
+      Code(backend == DurableStorageBackend.sqlite ? sqlite : jsonl);
+
+  /// The serialized inner body for a write, split per backend.
+  Code _serializedSplit(
+    DurableStorageBackend backend,
+    String sqliteInner,
+    String jsonlInner,
+  ) =>
+      _serializedBody(
+        backend == DurableStorageBackend.sqlite ? sqliteInner : jsonlInner,
+      );
+
+  List<Method> _taskMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'upsertTask'
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: one committed INSERT OR REPLACE; no in-memory record map.
+          r'''
+await _append('task', 'upsert', record.taskId, record.toWire());''',
+          '''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
-_noteTerminal(record);
-'''),
+_noteTerminal(record);''',
+        ),
     ),
     Method(
       (m) => m
@@ -21,7 +50,19 @@ _noteTerminal(record);
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('taskId', 'String'))
-        ..body = Code('return _tasks[taskId];'),
+        ..body = _split(
+          backend,
+          // SQLite: indexed PRIMARY KEY lookup; the row is decoded on demand
+          // and never held in a map.
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_tasks WHERE id = ?',
+  <Object?>[taskId],
+);
+if (row.isEmpty) return null;
+return zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
+          'return _tasks[taskId];',
+        ),
     ),
     Method(
       (m) => m
@@ -33,7 +74,20 @@ _noteTerminal(record);
           _param('status', 'ZfaTaskStatus'),
         ])
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_tasks WHERE id = ?',
+  <Object?>[taskId],
+);
+if (row.isEmpty) return false;
+final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
+if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+final updated = existing.copyWith(status: status);
+await _append('task', 'upsert', taskId, updated.toWire());
+return true;''',
+          '''
 final existing = _tasks[taskId];
 if (existing == null ||
     _isTerminal(existing.status) ||
@@ -44,8 +98,8 @@ final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 _noteTerminal(updated);
-return true;
-'''),
+return true;''',
+        ),
     ),
     Method(
       (m) => m
@@ -57,7 +111,20 @@ return true;
           _requiredNamed('ownerId', 'String'),
           _requiredNamed('newLeaseExpiresAtMillis', 'int'),
         ])
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_tasks WHERE id = ?',
+  <Object?>[taskId],
+);
+if (row.isEmpty) return false;
+final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
+if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
+await _append('task', 'upsert', taskId, renewed.toWire());
+return true;''',
+          '''
 final existing = _tasks[taskId];
 if (existing == null ||
     _isTerminal(existing.status) ||
@@ -68,8 +135,8 @@ final renewed =
     existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('task', 'upsert', taskId, renewed.toWire());
 _tasks[taskId] = renewed;
-return true;
-'''),
+return true;''',
+        ),
     ),
     Method(
       (m) => m
@@ -78,11 +145,29 @@ return true;
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('taskId', 'String'))
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: indexed by the wire's taskId, ordered by phaseIndex —
+          // exactly the map filter/sort it replaces, with no map scan. The query
+          // text is a double-quoted Dart string (it carries SQL single
+          // quotes); the json path `\$.taskId` stays a literal `$`.
+          r'''
+final rows = _db.select(
+  "SELECT wire FROM durable_checkpoints "
+  "WHERE json_extract(wire, '\$.taskId') = ? "
+  "ORDER BY CAST(json_extract(wire, '\$.phaseIndex') AS INTEGER)",
+  <Object?>[taskId],
+);
+return List<ZfaTaskCheckpoint>.unmodifiable(
+  rows
+      .map((r) => ZfaTaskCheckpoint.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
+      .toList(growable: false),
+);''',
+          '''
 final hits = _checkpoints.values.where((c) => c.taskId == taskId).toList()
   ..sort((a, b) => a.phaseIndex.compareTo(b.phaseIndex));
-return List<ZfaTaskCheckpoint>.unmodifiable(hits);
-'''),
+return List<ZfaTaskCheckpoint>.unmodifiable(hits);''',
+        ),
     ),
     Method(
       (m) => m
@@ -90,13 +175,29 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
         ..returns = refer('Future<List<ZfaTaskRecord>>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: the terminal set is the same three statuses _isTerminal
+          // uses; ordered by taskId to match the map sort it replaces.
+          r'''
+final rows = _db.select(
+  "SELECT wire FROM durable_tasks "
+  "WHERE json_extract(wire, '\$.status') NOT IN "
+  "('completed', 'failed', 'aborted') "
+  "ORDER BY json_extract(wire, '\$.taskId')",
+);
+return List<ZfaTaskRecord>.unmodifiable(
+  rows
+      .map((r) => zfaDecodeTaskRecord(_decodeWire(r['wire']! as String)).getOrThrow())
+      .toList(growable: false),
+);''',
+          '''
 final pending = _tasks.values
     .where((t) => !_isTerminal(t.status))
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
-return List<ZfaTaskRecord>.unmodifiable(pending);
-'''),
+return List<ZfaTaskRecord>.unmodifiable(pending);''',
+        ),
     ),
     Method(
       (m) => m
@@ -105,7 +206,26 @@ return List<ZfaTaskRecord>.unmodifiable(pending);
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('nowMillis', 'int'))
-        ..body = Code('''
+        ..body = _split(
+          backend,
+          // SQLite: indexed due scan — waiting, due, oldest first, ties by
+          // taskId — matching the map filter/sort it replaces exactly.
+          r'''
+final rows = _db.select(
+  "SELECT wire FROM durable_tasks "
+  "WHERE json_extract(wire, '\$.status') = 'waiting' "
+  "AND json_extract(wire, '\$.nextAttemptAtMillis') IS NOT NULL "
+  "AND CAST(json_extract(wire, '\$.nextAttemptAtMillis') AS INTEGER) <= ? "
+  "ORDER BY CAST(json_extract(wire, '\$.nextAttemptAtMillis') AS INTEGER), "
+  "json_extract(wire, '\$.taskId')",
+  <Object?>[nowMillis],
+);
+return List<ZfaTaskRecord>.unmodifiable(
+  rows
+      .map((r) => zfaDecodeTaskRecord(_decodeWire(r['wire']! as String)).getOrThrow())
+      .toList(growable: false),
+);''',
+          '''
 final due = _tasks.values
     .where((t) {
       if (t.status != ZfaTaskStatus.waiting) return false;
@@ -117,8 +237,8 @@ final due = _tasks.values
     final byDue = a.nextAttemptAtMillis!.compareTo(b.nextAttemptAtMillis!);
     return byDue != 0 ? byDue : a.taskId.compareTo(b.taskId);
   });
-return List<ZfaTaskRecord>.unmodifiable(due);
-'''),
+return List<ZfaTaskRecord>.unmodifiable(due);''',
+        ),
     ),
     Method(
       (m) => m
@@ -133,7 +253,28 @@ return List<ZfaTaskRecord>.unmodifiable(due);
           _requiredNamed('lastFailure', 'Map<String, Object?>'),
           _requiredNamed('updatedAtMillis', 'int'),
         ])
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_tasks WHERE id = ?',
+  <Object?>[taskId],
+);
+if (row.isEmpty) return false;
+final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
+if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+final parked = nextAttemptAtMillis != null;
+final recorded = existing.copyWith(
+  attemptCount: attemptCount,
+  nextAttemptAtMillis: nextAttemptAtMillis,
+  lastFailure: lastFailure,
+  updatedAtMillis: updatedAtMillis,
+  status: parked ? ZfaTaskStatus.waiting : existing.status,
+  leaseExpiresAtMillis: parked ? 0 : existing.leaseExpiresAtMillis,
+);
+await _append('task', 'upsert', taskId, recorded.toWire());
+return true;''',
+          '''
 final existing = _tasks[taskId];
 if (existing == null ||
     _isTerminal(existing.status) ||
@@ -151,8 +292,8 @@ final recorded = existing.copyWith(
 );
 await _append('task', 'upsert', taskId, recorded.toWire());
 _tasks[taskId] = recorded;
-return true;
-'''),
+return true;''',
+        ),
     ),
     Method(
       (m) => m
@@ -161,7 +302,20 @@ return true;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('checkpoint', 'ZfaTaskCheckpoint'))
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final task = _db.select(
+  'SELECT wire FROM durable_tasks WHERE id = ?',
+  <Object?>[checkpoint.taskId],
+);
+if (task.isEmpty) return false;
+final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
+if (_isTerminal(existing.status) || existing.ownerId != ownerId) return false;
+final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+await _append('cp', 'upsert', key, checkpoint.toWire());
+return true;''',
+          '''
 final task = _tasks[checkpoint.taskId];
 if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
   return false;
@@ -169,8 +323,8 @@ if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
 final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
-return true;
-'''),
+return true;''',
+        ),
     ),
     Method(
       (m) => m
@@ -178,7 +332,34 @@ return true;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: evict the oldest terminal tasks by updatedAtMillis (the
+          // completion time the wire carries), each through the evict append
+          // which also removes that task's checkpoint rows. The in-memory
+          // _terminalOrder list is gone; the database is the order.
+          r'''
+final total = _db.select(
+  "SELECT COUNT(*) AS c FROM durable_tasks "
+  "WHERE json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted')",
+).first['c'] as int;
+final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
+if (total <= keepCount) return;
+final evictCount = total - keepCount;
+final doomed = _db
+    .select(
+      'SELECT id FROM durable_tasks '
+      "WHERE json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted') "
+      "ORDER BY CAST(json_extract(wire, '\$.updatedAtMillis') AS INTEGER) ASC, id ASC "
+      'LIMIT ?',
+      <Object?>[evictCount],
+    )
+    .map((r) => r['id']! as String)
+    .toList();
+for (final taskId in doomed) {
+  await _append('task', 'evict', taskId, const <String, Object?>{});
+}''',
+          '''
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
 if (_terminalOrder.length <= keepCount) return;
 final evictCount = _terminalOrder.length - keepCount;
@@ -186,13 +367,13 @@ final toEvict = _terminalOrder.sublist(0, evictCount);
 for (final taskId in toEvict) {
   await _append('task', 'evict', taskId, const <String, Object?>{});
   _tasks.remove(taskId);
-  // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+  // Match the checkpoint's task id, not a `\$taskId|` key prefix: a task id
   // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
   // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
   _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
 }
-_terminalOrder.removeRange(0, evictCount);
-'''),
+_terminalOrder.removeRange(0, evictCount);''',
+        ),
     ),
   ];
 
@@ -207,14 +388,68 @@ _terminalOrder.removeRange(0, evictCount);
   /// implementing both can only override them with a parameter type that is a
   /// supertype of both, so the emitted method takes `Object` and dispatches on
   /// what it was handed (an unrelated record is refused).
-  Method _tryAcquireMethod() => Method(
+  Method _tryAcquireMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'tryAcquire'
       ..returns = refer('Future<bool>')
       ..annotations.add(refer('override'))
       ..requiredParameters.add(_param('record', 'Object'))
       ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
-      ..body = _serializedBody('''
+      ..body = _serializedSplit(
+        backend,
+        // SQLite: indexed lookups by id; no record maps.
+        r'''
+if (record is ZfaTaskRecord) {
+  final row = _db.select(
+    'SELECT wire FROM durable_tasks WHERE id = ?',
+    <Object?>[record.taskId],
+  );
+  if (row.isEmpty) {
+    await _append('task', 'upsert', record.taskId, record.toWire());
+    return true;
+  }
+  final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
+  if (existing.status == ZfaTaskStatus.completed) return false;
+  final sameOwner = existing.ownerId == record.ownerId;
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  final parkedForRecovery =
+      existing.status == ZfaTaskStatus.compensationFailed;
+  if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+  // The wait is over the moment a runner owns the task again: keeping the
+  // instant would leave an acquired task looking parked to listDueTasks.
+  // `copyWith` sentinel-defaults this parameter, so omitting it KEEPS the
+  // parked instant and the clear is an explicit null. It travels through a
+  // local because `avoid_redundant_argument_values` reads a null argument as
+  // the default (it cannot see the sentinel), and the proof rules forbid a
+  // suppression comment.
+  int? clearedInstant;
+  final acquired = existing.copyWith(
+    ownerId: record.ownerId,
+    leaseExpiresAtMillis: record.leaseExpiresAtMillis,
+    status: record.status,
+    nextAttemptAtMillis: clearedInstant,
+  );
+  await _append('task', 'upsert', record.taskId, acquired.toWire());
+  return true;
+}
+if (record is ZfaIdempotencyRecord) {
+  final row = _db.select(
+    'SELECT wire FROM durable_idempotency WHERE id = ?',
+    <Object?>[record.requestId],
+  );
+  if (row.isNotEmpty) {
+    final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
+    if (existing.status == ZfaIdempotencyStatus.committed ||
+        existing.replayPolicy == ZfaReplayPolicy.unsafe ||
+        existing.leaseExpiresAtMillis > nowMillis) {
+      return false;
+    }
+  }
+  await _append('idem', 'upsert', record.requestId, record.toWire());
+  return true;
+}
+return false;''',
+          '''
 if (record is ZfaTaskRecord) {
   final existing = _tasks[record.taskId];
   if (existing == null) {
@@ -260,15 +495,15 @@ if (record is ZfaIdempotencyRecord) {
   _idempotency[record.requestId] = record;
   return true;
 }
-return false;
-'''),
-  );
+return false;''',
+        ),
+    );
 
   // ---------------------------------------------------------------------------
   // ZfaIdempotencyStorage
   // ---------------------------------------------------------------------------
 
-  List<Method> _idempotencyMethods() => [
+  List<Method> _idempotencyMethods(DurableStorageBackend backend) => [
     Method(
       (m) => m
         ..name = 'load'
@@ -276,7 +511,17 @@ return false;
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('requestId', 'String'))
-        ..body = Code('return _idempotency[requestId];'),
+        ..body = _split(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_idempotency WHERE id = ?',
+  <Object?>[requestId],
+);
+if (row.isEmpty) return null;
+return ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
+          'return _idempotency[requestId];',
+        ),
     ),
     Method(
       (m) => m
@@ -288,7 +533,20 @@ return false;
           _requiredNamed('ownerId', 'String'),
           _requiredNamed('newLeaseExpiresAtMillis', 'int'),
         ])
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_idempotency WHERE id = ?',
+  <Object?>[requestId],
+);
+if (row.isEmpty) return false;
+final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return false;
+final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
+await _append('idem', 'upsert', requestId, renewed.toWire());
+return true;''',
+          '''
 final existing = _idempotency[requestId];
 if (existing == null ||
     existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -298,8 +556,8 @@ if (existing == null ||
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('idem', 'upsert', requestId, renewed.toWire());
 _idempotency[requestId] = renewed;
-return true;
-'''),
+return true;''',
+        ),
     ),
     Method(
       (m) => m
@@ -307,10 +565,13 @@ return true;
         ..returns = refer('Future<void>')
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''await _append('idem', 'upsert', record.requestId, record.toWire());''',
+          '''
 await _append('idem', 'upsert', record.requestId, record.toWire());
-_idempotency[record.requestId] = record;
-'''),
+_idempotency[record.requestId] = record;''',
+        ),
     ),
     Method(
       (m) => m
@@ -319,7 +580,18 @@ _idempotency[record.requestId] = record;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('requestId', 'String'))
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          r'''
+final row = _db.select(
+  'SELECT wire FROM durable_idempotency WHERE id = ?',
+  <Object?>[requestId],
+);
+if (row.isEmpty) return;
+final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return;
+await _append('idem', 'delete', requestId, const <String, Object?>{});''',
+          '''
 final existing = _idempotency[requestId];
 if (existing == null ||
     existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -327,8 +599,8 @@ if (existing == null ||
   return;
 }
 await _append('idem', 'delete', requestId, const <String, Object?>{});
-_idempotency.remove(requestId);
-'''),
+_idempotency.remove(requestId);''',
+        ),
     ),
     Method(
       (m) => m
@@ -336,7 +608,26 @@ _idempotency.remove(requestId);
         ..returns = refer('Future<int>')
         ..annotations.add(refer('override'))
         ..optionalParameters.add(_requiredNamed('beforeMillis', 'int'))
-        ..body = _serializedBody('''
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: one indexed select for the doomed rows, then a delete per
+          // id through the append path; returns the count, as before.
+          r'''
+final doomed = _db
+    .select(
+      'SELECT id FROM durable_idempotency '
+      "WHERE json_extract(wire, '\$.status') = 'committed' "
+      "AND (json_extract(wire, '\$.completedAtMillis') IS NULL "
+      "OR CAST(json_extract(wire, '\$.completedAtMillis') AS INTEGER) < ?)",
+      <Object?>[beforeMillis],
+    )
+    .map((r) => r['id']! as String)
+    .toList();
+for (final requestId in doomed) {
+  await _append('idem', 'delete', requestId, const <String, Object?>{});
+}
+return doomed.length;''',
+          '''
 final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
@@ -350,8 +641,8 @@ for (final requestId in doomed) {
   await _append('idem', 'delete', requestId, const <String, Object?>{});
   _idempotency.remove(requestId);
 }
-return doomed.length;
-'''),
+return doomed.length;''',
+        ),
     ),
   ];
 

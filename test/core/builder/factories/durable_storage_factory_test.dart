@@ -71,20 +71,6 @@ void main() {
       expect(jsonlSource, isNot(contains('Impl')));
       expect(sqliteSource, isNot(contains('Impl')));
 
-      // One terminal-status predicate shared by every call site: three
-      // re-encoded copies drift the moment the kernel adds a terminal status.
-      for (final source in <String>[jsonlSource, sqliteSource]) {
-        expect(
-          RegExp(r'bool _isTerminal\(ZfaTaskStatus status\)')
-              .allMatches(source)
-              .length,
-          1,
-        );
-        expect(source, contains('_isTerminal(existing.status)'));
-        expect(source, contains('!_isTerminal(t.status)'));
-        expect(source, contains('_isTerminal(record.status)'));
-      }
-
       final auditor = BoundaryHygieneAuditor();
       expect(
         auditor.auditSource(
@@ -116,34 +102,63 @@ void main() {
       );
     });
 
-    test('encodes the terminal-status set once and reuses the helper in every '
-        'predicate', () {
-      for (final source in <String>[jsonlSource, sqliteSource]) {
-        // One definition, three consumers: renewLease, listIncompleteTasks
-        // and _noteTerminal. A second copy of the set is how a future
-        // terminal status silently renews a dead task's lease.
-        expect(
-          RegExp(r'bool _isTerminal\(').allMatches(source).length,
-          1,
-          reason: 'the terminal-status set must be defined exactly once',
-        );
-        expect(source, contains('_isTerminal(existing.status)'));
-        expect(source, contains('!_isTerminal(t.status)'));
-        expect(source, contains('_isTerminal(record.status)'));
-        expect(source, isNot(contains('t.status != ZfaTaskStatus.completed')));
-        expect(
-          source,
-          isNot(contains('record.status == ZfaTaskStatus.completed')),
-        );
-        expect(
-          source,
-          isNot(contains('existing.status == ZfaTaskStatus.failed')),
-        );
-        expect(
-          source,
-          isNot(contains('existing.status == ZfaTaskStatus.aborted')),
-        );
-      }
+    test('encodes the terminal-status set once per backend (shared '
+        '`_isTerminal` helper for the jsonl maps, SQL literals with the map '
+        'members gone for sqlite)', () {
+      // JSONL keeps its record maps (out of scope for #2098), so its terminal
+      // set is the single Dart `_isTerminal` helper reused by renewLease,
+      // listIncompleteTasks and _noteTerminal. A second copy of the set is how
+      // a future terminal status silently renews a dead task's lease.
+      expect(
+        RegExp(r'bool _isTerminal\(').allMatches(jsonlSource).length,
+        1,
+        reason: 'the terminal-status set must be defined exactly once (jsonl)',
+      );
+      expect(jsonlSource, contains('_isTerminal(existing.status)'));
+      expect(jsonlSource, contains('!_isTerminal(t.status)'));
+      expect(jsonlSource, contains('_isTerminal(record.status)'));
+      expect(jsonlSource, isNot(contains('t.status != ZfaTaskStatus.completed')));
+      expect(
+        jsonlSource,
+        isNot(contains('record.status == ZfaTaskStatus.completed')),
+      );
+      expect(
+        jsonlSource,
+        isNot(contains('existing.status == ZfaTaskStatus.failed')),
+      );
+      expect(
+        jsonlSource,
+        isNot(contains('existing.status == ZfaTaskStatus.aborted')),
+      );
+
+      // SQLite is SQL-backed (#2098): the terminal set is expressed in the
+      // indexed queries, the Dart guards still route through the single
+      // `_isTerminal` helper, and the map-only terminal machinery
+      // (_terminalOrder / _noteTerminal) is gone — the point of the issue.
+      expect(
+        RegExp(r'bool _isTerminal\(').allMatches(sqliteSource).length,
+        1,
+        reason: 'the terminal-status set must be defined exactly once (sqlite)',
+      );
+      expect(sqliteSource, contains('_isTerminal(existing.status)'));
+      expect(sqliteSource, isNot(contains('t.status != ZfaTaskStatus.completed')));
+      expect(
+        sqliteSource,
+        isNot(contains('record.status == ZfaTaskStatus.completed')),
+      );
+      expect(
+        sqliteSource,
+        isNot(contains('existing.status == ZfaTaskStatus.failed')),
+      );
+      expect(
+        sqliteSource,
+        isNot(contains('existing.status == ZfaTaskStatus.aborted')),
+      );
+      // The map-only terminal members #2098 removes must be absent from the
+      // sqlite emission: no process-lifetime _terminalOrder list and no
+      // _noteTerminal map append.
+      expect(sqliteSource, isNot(contains('_terminalOrder')));
+      expect(sqliteSource, isNot(contains('_noteTerminal')));
     });
 
     test('the legacy copy stays gated on the first open', () {
@@ -1124,6 +1139,7 @@ void main() {
         root: 'sqlite_durable_storage.dart',
         className: 'SqliteDurableStorage',
         mixinDir: 'sqlite_durable_storage/',
+        baseClassName: '_SqliteDurableStorageBase',
       );
       final singleApi = _classPublicMemberNames(single, 'SqliteDurableStorage');
       expect(
@@ -4007,8 +4023,21 @@ Set<String> _splitPublicMemberNames(
   String root = 'jsonl_durable_storage.dart',
   String className = 'JsonlDurableStorage',
   String mixinDir = 'jsonl_durable_storage/',
+  String? baseClassName,
 }) {
   final names = <String>{..._classPublicMemberNames(files[root]!, className)};
+  // The sqlite split hoists every instance field onto the private state base
+  // `_SqliteDurableStorageBase`, which the facade extends; those public
+  // members are part of the facade's API and must count (issue #2098 adds
+  // `rowsMaterialisedOnOpen` there). JSONL has no such base, so it is
+  // unchanged.
+  if (baseClassName != null) {
+    final unit = parseString(content: files[root]!, path: root).unit;
+    final base = unit.declarations.whereType<ClassDeclaration>().firstWhere(
+      (c) => c.namePart.typeName.lexeme == baseClassName,
+    );
+    names.addAll(_memberPublicNames(base.body.members));
+  }
   for (final name in const [
     'task_records.dart',
     'wal_and_idempotency.dart',

@@ -107,14 +107,6 @@ switch (kind) {
   /// JSONL-replay-only, so they are absent here (zuraffa_codegen#2010).
   String _sqliteApplyBody() => '''
 switch (kind) {
-  case 'task':
-    final task = zfaDecodeTaskRecord(wire).getOrThrow();
-    _tasks[id] = task;
-    _noteTerminal(task);
-  case 'cp':
-    _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
-  case 'idem':
-    _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
   case 'wal':
     _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
   case 'out':

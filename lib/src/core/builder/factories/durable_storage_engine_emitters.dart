@@ -26,7 +26,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
     _isTerminalMethod(),
-    _noteTerminalMethod(),
+    if (backend == DurableStorageBackend.jsonl) _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     // The single-owner fence is backend-specific (#2097): SQLite claims it with

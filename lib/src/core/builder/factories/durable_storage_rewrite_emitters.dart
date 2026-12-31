@@ -249,51 +249,6 @@ if (discardedTornTail) await _rewrite();
 // longer materialises them and the counter stays 0.
 final skipped = <String>[];
 for (final row in _db.select(
-  'SELECT id, wire FROM durable_tasks ORDER BY rowid',
-)) {
-  rowsMaterialisedOnOpen++;
-  try {
-    _apply(
-      'task',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
-  } on Object catch (error) {
-    skipped.add('durable_tasks ${row['id']}: $error');
-  }
-}
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_checkpoints ORDER BY rowid',
-)) {
-  rowsMaterialisedOnOpen++;
-  try {
-    _apply(
-      'cp',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
-  } on Object catch (error) {
-    skipped.add('durable_checkpoints ${row['id']}: $error');
-  }
-}
-for (final row in _db.select(
-  'SELECT id, wire FROM durable_idempotency ORDER BY rowid',
-)) {
-  rowsMaterialisedOnOpen++;
-  try {
-    _apply(
-      'idem',
-      'upsert',
-      row['id']! as String,
-      _decodeWire(row['wire']! as String),
-    );
-  } on Object catch (error) {
-    skipped.add('durable_idempotency ${row['id']}: $error');
-  }
-}
-for (final row in _db.select(
   'SELECT id, wire FROM durable_journal ORDER BY rowid',
 )) {
   rowsMaterialisedOnOpen++;
@@ -432,63 +387,12 @@ try {
   /// [_requireAutocommit] at every mutation. The close-guard is `_serialized`'s
   /// `_closed` refusal, not a `_requireOpen` call (zuraffa_codegen#2119).
   String _sqliteRewriteBody() => r'''
+// The sqlite backend writes every mutation straight to the database, so there
+// is no in-memory model to re-sync and no file to rewrite: compaction uses
+// targeted deletes (_deleteRowsById), and a full rewrite is unreachable on this
+// backend (issue #2098 removed the record maps the rewrite used to rebuild
+// from). Kept as a documented no-op so the emitted engine surface is stable.
 _requireAutocommit();
-_db.execute('SAVEPOINT durable_rewrite');
-try {
-  _db.execute('DELETE FROM durable_tasks');
-  _db.execute('DELETE FROM durable_checkpoints');
-  _db.execute('DELETE FROM durable_idempotency');
-  _db.execute('DELETE FROM durable_journal');
-  _db.execute('DELETE FROM durable_outbox');
-  _db.execute('DELETE FROM durable_cursor');
-  for (final e in _tasks.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_tasks (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _checkpoints.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _idempotency.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_idempotency (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _journal.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_journal (id, wire) VALUES (?, ?)',
-      <Object?>[e.key, jsonEncode(e.value.toWire())],
-    );
-  }
-  for (final e in _outbox.entries) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
-      'VALUES (?, ?, ?)',
-      <Object?>[
-        e.key,
-        jsonEncode(e.value.toWire()),
-        _delivered.contains(e.key) ? 1 : 0,
-      ],
-    );
-  }
-  final cursor = _cursor;
-  if (cursor != null) {
-    _db.execute(
-      'INSERT OR REPLACE INTO durable_cursor (id, wire) VALUES (?, ?)',
-      <Object?>[_cursorRecordId, jsonEncode(<String, Object?>{'cursor': cursor})],
-    );
-  }
-  _db.execute('RELEASE durable_rewrite');
-} on Object {
-  _db.execute('ROLLBACK TO durable_rewrite');
-  _db.execute('RELEASE durable_rewrite');
-  rethrow;
-}
 ''';
 
   /// Emits the targeted compaction delete the SQLite facade uses instead of

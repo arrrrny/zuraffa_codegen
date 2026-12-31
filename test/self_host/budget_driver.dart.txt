@@ -1,0 +1,88 @@
+import 'dart:io';
+
+import 'package:zcg_budget_durable/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+int _fail = 0;
+void _ok(String m) => stdout.writeln('BUDGET OK: $m');
+void _bad(String m) {
+  _fail++;
+  stdout.writeln('BUDGET FAIL: $m');
+}
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_budget_run_');
+  final file = File('${dir.path}/store.db');
+  final t0 = DateTime.now().millisecondsSinceEpoch;
+  const taskCount = 50000;
+  const entryCount = 50000;
+
+  final seed = await SqliteDurableStorage.open(file);
+  try {
+    for (var i = 0; i < taskCount; i++) {
+      await seed.upsertTask(ZfaTaskRecord.fromTrusted(
+        taskId: 'task-$i',
+        taskName: 'n$i',
+        taskVersion: 1,
+        status: ZfaTaskStatus.waiting,
+        initialWireInput: const {},
+        ownerId: 'owner',
+        leaseExpiresAtMillis: 0,
+        nextAttemptAtMillis: t0 + 100000,
+        createdAtMillis: t0,
+        updatedAtMillis: t0,
+      ));
+    }
+    for (var i = 0; i < entryCount; i++) {
+      await seed.enqueue(ZfaOutboxEntry.fromTrusted(
+        entryId: 'entry-$i',
+        entityType: 'widget',
+        entityKeyWire: {'id': 'k$i'},
+        requestId: 'req-$i',
+        patchWire: {'i': i},
+        createdAtMillis: t0 + i,
+      ));
+    }
+  } finally {
+    await seed.close();
+  }
+
+  final reopened = await SqliteDurableStorage.open(file);
+  try {
+    if (reopened.rowsMaterialisedOnOpen != 0) {
+      _bad('rowsMaterialisedOnOpen == ${reopened.rowsMaterialisedOnOpen} '
+          'after reopening $taskCount tasks + $entryCount outbox entries '
+          '(expected 0)');
+    } else {
+      _ok('rowsMaterialisedOnOpen == 0 after reopening '
+          '$taskCount tasks + $entryCount outbox entries');
+    }
+    final sample = await reopened.loadTask('task-12345');
+    if (sample == null || sample.taskId != 'task-12345') {
+      _bad('loadTask(sample) returned null/wrong after reopen');
+    } else {
+      _ok('loadTask sample round-trips after reopen');
+    }
+    final pending = await reopened.readPending();
+    if (pending.length != entryCount) {
+      _bad('readPending returned ${pending.length} != $entryCount after reopen');
+    } else {
+      _ok('readPending returns all $entryCount entries after reopen');
+    }
+    final due = await reopened.listDueTasks(t0 + 200000);
+    if (due.length != taskCount) {
+      _bad('listDueTasks returned ${due.length} != $taskCount after reopen');
+    } else {
+      _ok('listDueTasks returns all $taskCount due tasks after reopen');
+    }
+  } finally {
+    await reopened.close();
+  }
+
+  if (_fail > 0) {
+    stdout.writeln('BUDGET FAIL: $_fail check(s)');
+    exit(1);
+  }
+  stdout.writeln('BUDGET PASS');
+}

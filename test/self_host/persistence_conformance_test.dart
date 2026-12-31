@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
 import '../support/zuraffa_core_gate.dart';
 
@@ -128,6 +129,75 @@ void main() {
             'STDOUT:\n${run.stdout}\n'
             'STDERR:\n${run.stderr}',
       );
+    },
+  );
+
+  test(
+    'emitted sqlite durable storage materialises 0 rows on open after a '
+    '100k-row reopen (issue #2098)',
+    timeout: const Timeout(Duration(minutes: 10)),
+    () async {
+      final coreRoot = resolvedPackageRoot('zuraffa_core');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (coreRoot == null || annotationRoot == null) {
+        fail('zuraffa_core / zorphy_annotation not resolvable from '
+            'package_config.json');
+      }
+      final temp = await Directory.systemTemp.createTemp('zcg_budget_durable_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      // Emit the REAL split sqlite durable storage into a sandbox package and
+      // run a driver against it with a real sqlite3 file: seed 50k tasks and
+      // 50k outbox entries through the public API, close, reopen, and assert
+      // the open-time replay materialised no record rows (the counter) while
+      // the reads still round-trip. Red before the SQL rewrite (the counter
+      // reads 100000), green after.
+      final files = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      for (final entry in files.entries) {
+        final f = File(p.join(temp.path, 'lib', entry.key));
+        f.parent.createSync(recursive: true);
+        f.writeAsStringSync(entry.value);
+      }
+      await File(p.join(temp.path, 'pubspec.yaml')).writeAsString(
+        'name: zcg_budget_durable\n'
+        'publish_to: none\n'
+        'environment:\n'
+        "  sdk: '>=3.9.0 <4.0.0'\n"
+        'dependencies:\n'
+        '  sqlite3: ^3.0.0\n'
+        '  zorphy_annotation: any\n'
+        '  zuraffa_core: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['pub', 'get'],
+        workingDirectory: temp.path,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      File(p.join(temp.path, 'bin', 'main.dart'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          File('test/self_host/budget_driver.dart.txt').readAsStringSync(),
+        );
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['run', 'bin/main.dart'],
+        workingDirectory: temp.path,
+      );
+      stdout.writeln(run.stdout);
+      expect(
+        run.exitCode,
+        0,
+        reason: 'budget driver failed:\nSTDOUT:\n${run.stdout}\n'
+            'STDERR:\n${run.stderr}',
+      );
+      expect(run.stdout, contains('BUDGET PASS'));
     },
   );
 }
