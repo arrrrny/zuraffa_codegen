@@ -607,6 +607,47 @@ void main() {
     },
   );
 
+  test(
+    'resolves the core barrel from a percent-encoded relative rootUri',
+    () async {
+      // issue #2222: the inline _resolveRootUri joined a relative rootUri raw,
+      // so %20 (a space in the vendor path) was not found and the barrel
+      // resolved to a non-existent path. The shared reader percent-decodes.
+      final coreRoot = Directory('${root.path}/vendor/my core/zuraffa_core');
+      await coreRoot.create(recursive: true);
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .createSync(recursive: true);
+      File('${coreRoot.path}/lib/zuraffa_core.dart').writeAsStringSync(
+        "export 'src/core.dart' show Result;\n",
+      );
+      File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
+      File('${coreRoot.path}/lib/src/core.dart')
+          .writeAsStringSync('class Result {}\n');
+
+      final toolDir = Directory('${root.path}/.dart_tool');
+      await toolDir.create(recursive: true);
+      File('${toolDir.path}/package_config.json').writeAsStringSync(
+        '{"configVersion":2,"packages":['
+        '{"name":"zuraffa_core","rootUri":"../vendor/my%20core/zuraffa_core",'
+        '"packageUri":"lib/","languageVersion":"3.0"}]}',
+      );
+
+      // No coreBarrelPath override — the command must resolve it from cwd.
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
+    },
+  );
+
   group('relative path options resolve against the run context', () {
     // The full facade's emit hits a PRE-EXISTING, unrelated dart_format bug
     // in the durable-storage (di/persistence) emitter — reproducible on clean

@@ -342,4 +342,53 @@ void main() {
 
     expect(result.ok, isTrue, reason: result.report);
   });
+
+  // issue #2222: _resolvePackages must read only SkewLayer packages. A
+  // malformed TRANSITIVE pubspec used to be read by the same loop and threw
+  // ZfaMisuseError out of run() — the contract crashed on an unrelated
+  // dependency instead of ignoring it.
+  test('a malformed transitive pubspec does not crash the contract', () {
+    // Non-layer package with invalid YAML: the old _resolvePackages read it
+    // and threw ZfaMisuseError out of run(); the fix filters to the layers.
+    writePackageRaw('transitive_dep', 'name: transitive_dep\nversion: [unclosed\n');
+    writePackage('zuraffa_core', '8.0.0-dev.1');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    expect(() => run(), returnsNormally); // RED: threw ZfaMisuseError pre-fix
+    final result = run();
+    expect(result.ok, isTrue, reason: result.report);
+  });
+
+  // issue #2222: the refusal returned the skewed list alone and dropped the
+  // unavailable required layer, so a tree with both reported only the drift.
+  test('an unavailable required layer is reported alongside a skewed one', () {
+    removePackage('zuraffa_core'); // required Layer 1 unavailable
+    writePackage('zorphy', '2.5.2'); // Layer 0 on the wrong major
+    writePackage('zorphy_annotation', '2.5.2');
+
+    final result = run();
+
+    expect(result.ok, isFalse);
+    // Assert the unavailable FINDING, not the word: the skewed refusal's fix
+    // line also names zuraffa_core, which would mask a dropped unavailable.
+    expect(result.report, contains('zuraffa_core: not resolved from package_config'));
+    expect(result.report, contains('zorphy')); // the skewed finding is kept
+  });
+
+  // Negative control for the filtering: a well-formed non-layer package must
+  // not change the clean verdict — the fix filters to the layers, it does not
+  // start checking them.
+  test('valid transitive packages do not affect the verdict (negative control)',
+      () {
+    writePackageRaw('some_dep', 'name: some_dep\nversion: 1.2.3\n');
+    writePackage('zuraffa_core', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+    writePackage('zuraffa', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
 }
