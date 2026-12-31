@@ -615,17 +615,17 @@ final class ProductVariantFilterParameter
 
 abstract interface class ProductVariantFilterParameterCopyWith {
   ProductVariantFilterParameter call({
-    DateOperators? createdAt,
-    StringOperators? currencyCode,
-    IDOperators? id,
-    StringOperators? languageCode,
-    StringOperators? name,
-    NumberOperators? price,
-    NumberOperators? priceWithTax,
-    IDOperators? productId,
-    StringOperators? sku,
-    StringOperators? stockLevel,
-    DateOperators? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? currencyCode = _sentinel,
+    Object? id = _sentinel,
+    Object? languageCode = _sentinel,
+    Object? name = _sentinel,
+    Object? price = _sentinel,
+    Object? priceWithTax = _sentinel,
+    Object? productId = _sentinel,
+    Object? sku = _sentinel,
+    Object? stockLevel = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 

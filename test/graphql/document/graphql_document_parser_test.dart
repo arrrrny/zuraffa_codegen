@@ -168,4 +168,38 @@ fragment F on Product { name }
       );
     });
   });
+
+  group('block strings', () {
+    test('escapes newlines and tabs when a block string becomes a value', () {
+      final document = GraphqlDocumentParser.parse(
+        'query Q { f(note: """line1\nline2\tend""") }',
+      );
+      final field =
+          document.operation().selection.selections.single as GraphqlFieldNode;
+      // The value is a quoted string with the control characters escaped,
+      // not a raw newline/tab inside the quotes.
+      expect(field.arguments['note'], contains(r'line1\nline2\tend'));
+      expect(field.arguments['note'], isNot(contains('line1\nline2')));
+    });
+
+    test('scans a block string containing \\""" without terminating early', () {
+      // On the unfixed tree this throws "Unterminated block string".
+      final document = GraphqlDocumentParser.parse(
+        r'query Q { f(a: """x\"""y""") }',
+      );
+      final field =
+          document.operation().selection.selections.single as GraphqlFieldNode;
+      // The quotes survived the scan and are escaped in the value.
+      expect(field.arguments['a'], contains(r'\"'));
+    });
+
+    test('normalizes a plain block string unchanged (negative control)', () {
+      final document = GraphqlDocumentParser.parse(
+        'query Q { f(note: """plain""") }',
+      );
+      final field =
+          document.operation().selection.selections.single as GraphqlFieldNode;
+      expect(field.arguments['note'], '"plain"');
+    });
+  });
 }
