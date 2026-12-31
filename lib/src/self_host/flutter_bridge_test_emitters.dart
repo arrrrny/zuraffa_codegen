@@ -25,8 +25,12 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
       if (widget == 'ZuraffaAppRunner' ||
           widget == 'ZfaReactionListener' ||
           widget == 'ZfaTaskProgressBuilder' ||
-          widget == 'ZfaSyncStatusBuilder')
+          widget == 'ZfaSyncStatusBuilder' ||
+          widget == 'ZfaStoreQueryBuilder')
         Directive.import(_dartAsync),
+      if (widget == 'ZfaAppLifecycleBridge') Directive.import('dart:io'),
+      if (widget == 'ZfaIntentShortcuts')
+        Directive.import('package:flutter/services.dart'),
       Directive.import('package:zuraffa_flutter/zuraffa_flutter.dart'),
     ],
     [
@@ -61,7 +65,170 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZfaReactionListener',
   'ZfaTaskProgressBuilder',
   'ZfaSyncStatusBuilder',
+  'ControlledWidget',
+  'ZfaAppLifecycleBridge',
+  'ZfaAppVersionGate',
+  'ZfaFeatureFlagBuilder',
+  'ZfaIntentShortcuts',
+  'ZfaPlatformMenuBar',
+  'ZfaStoreQueryBuilder',
+  'ZfaWindowScope',
 }.contains(widget);
+
+// --- Stubs for the remaining bridges (issue #2115) ---
+
+/// A minimal [ZfaController] whose state signal the ControlledWidget mount
+/// test writes to prove the widget rebuilds. `final` because `ZfaController`
+/// is a base class and the stub is a leaf.
+Class _stubController() => Class((c) {
+  c.name = '_StubController';
+  c.modifier = ClassModifier.final$;
+  c.extend = _generic('ZfaController', [
+    refer('Object'),
+    refer('ZorphyIntentBase'),
+    refer('Object'),
+  ]);
+  c.fields.add(Field((f) {
+    f.name = '_state';
+    f.type = _generic('ZfaSignal', [refer('Object')]);
+    f.modifier = FieldModifier.final$;
+    f.late = true;
+  }));
+  c.constructors.add(Constructor((k) {
+    k.body = Code('_state = ZfaSignal<Object>(this, 0);');
+  }));
+  c.methods.addAll([
+    _getter(
+      'state',
+      _generic('ZfaSignal', [refer('Object')]),
+      Code('return _state;'),
+    ),
+    _method(
+      'dispatch',
+      returns: _generic('Future', [
+        _generic('Result', [refer('Object?'), refer('AppFailure')]),
+      ]),
+      required: [
+        _param('intent', refer('ZorphyIntentBase')),
+        _param('context', refer('ZfaContext')),
+      ],
+      body: Code('return const Ok<Object?, AppFailure>(null);'),
+      async: true,
+      override: true,
+    ),
+    _method('dispose', returns: refer('void'), body: Code(''), override: true),
+  ]);
+});
+
+/// The recording controller the intent-shortcuts test dispatches through: it
+/// keeps every dispatched intent so the test can assert the binding fired.
+Class _stubControllerRecording() => Class((c) {
+  c.name = '_StubController';
+  c.modifier = ClassModifier.final$;
+  c.extend = _generic('ZfaController', [
+    refer('Object'),
+    refer('ZorphyIntentBase'),
+    refer('Object'),
+  ]);
+  c.fields.add(Field((f) {
+    f.name = '_state';
+    f.type = _generic('ZfaSignal', [refer('Object')]);
+    f.modifier = FieldModifier.final$;
+    f.late = true;
+  }));
+  c.fields.add(Field((f) {
+    f.name = 'dispatched';
+    f.type = _generic('List', [refer('ZorphyIntentBase')]);
+    f.assignment = Code('<ZorphyIntentBase>[]');
+  }));
+  c.constructors.add(Constructor((k) {
+    k.body = Code('_state = ZfaSignal<Object>(this, 0);');
+  }));
+  c.methods.addAll([
+    _getter(
+      'state',
+      _generic('ZfaSignal', [refer('Object')]),
+      Code('return _state;'),
+    ),
+    _method(
+      'dispatch',
+      returns: _generic('Future', [
+        _generic('Result', [refer('Object?'), refer('AppFailure')]),
+      ]),
+      required: [
+        _param('intent', refer('ZorphyIntentBase')),
+        _param('context', refer('ZfaContext')),
+      ],
+      body: Code('dispatched.add(intent);\n'
+          '    return const Ok<Object?, AppFailure>(null);'),
+      async: true,
+      override: true,
+    ),
+    _method('dispose', returns: refer('void'), body: Code(''), override: true),
+  ]);
+});
+
+/// A concrete intent the shortcuts test dispatches; `ZorphyIntentBase` is an
+/// interface class, so the stub implements it rather than extending it.
+Class _myIntent() => Class((c) {
+  c.name = '_MyIntent';
+  c.implements.add(refer('ZorphyIntentBase'));
+  c.constructors.add(Constructor((k) {
+    k.constant = true;
+  }));
+});
+
+/// The entity stand-in the store adapter is parameterized with; the query
+/// builder never touches its members.
+Class _storeTestEntity() => Class((c) {
+  c.name = '_TestEntity';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(
+    _generic('ZorphyEntityBase', [_nullable(refer('Object'))]),
+  );
+  c.constructors.add(Constructor((k) {
+    k.constant = true;
+  }));
+  c.methods.add(_missingMember());
+});
+
+/// A [ZfaStoreAdapter] whose watch stream the test drives: ready on `add`,
+/// failed on `addError`; every other member is never called.
+Class _stubStoreAdapter() => Class((c) {
+  c.name = '_StubStoreAdapter';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(_generic('ZfaStoreAdapter', [refer('_TestEntity')]));
+  c.fields.add(Field((f) {
+    f.name = '_controller';
+    f.type =
+        _generic('StreamController', [_generic('List', [refer('_TestEntity')])]);
+    f.modifier = FieldModifier.final$;
+  }));
+  c.constructors.add(Constructor((k) {
+    k.requiredParameters.add(Parameter((p) {
+      p.name = '_controller';
+      p.toThis = true;
+      p.type =
+          _generic('StreamController', [_generic('List', [refer('_TestEntity')])]);
+    }));
+  }));
+  c.methods.addAll([
+    _method(
+      'watch',
+      returns: _generic('Stream', [_generic('List', [refer('_TestEntity')])]),
+      named: [
+        _namedParam(
+          'where',
+          _nullable(_generic('ZorphyFilter', [refer('_TestEntity')])),
+          required: false,
+        ),
+      ],
+      body: Code('return _controller.stream;'),
+      override: true,
+    ),
+    _missingMember(),
+  ]);
+});
 
 /// The top-level fakes the refresh-ownership widget tests mount with: Dart has
 /// no local classes, so they are emitted beside `main`, never inside it.
@@ -73,6 +240,9 @@ List<Class> _bridgeTestSupport(String widget) => switch (widget) {
     _testCodec(),
     _stallingOutboxStorage(),
   ],
+  'ControlledWidget' => [_stubController()],
+  'ZfaIntentShortcuts' => [_stubControllerRecording(), _myIntent()],
+  'ZfaStoreQueryBuilder' => [_storeTestEntity(), _stubStoreAdapter()],
   _ => const [],
 };
 
