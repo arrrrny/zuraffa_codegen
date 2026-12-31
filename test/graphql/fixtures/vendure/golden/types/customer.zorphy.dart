@@ -480,18 +480,18 @@ final class Customer
 
 abstract interface class CustomerCopyWith {
   Customer call({
-    List<Address>? addresses,
+    Object? addresses = _sentinel,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? emailAddress,
     String? firstName,
     String? id,
     String? lastName,
     OrderList? orders,
-    String? phoneNumber,
-    String? title,
+    Object? phoneNumber = _sentinel,
+    Object? title = _sentinel,
     DateTime? updatedAt,
-    User? user,
+    Object? user = _sentinel,
   });
 }
 

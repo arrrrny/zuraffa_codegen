@@ -105,10 +105,7 @@ Future<void> main() async {
   await runner.runReq(
     'REQ-08',
     'Emitter Plugins — Domain, Data & Infra',
-    () => verifyReq08DomainDataInfraPlugins(
-      onWorkaround: (issueRef, summary) =>
-          runner.recordWorkaround('REQ-08', issueRef, summary),
-    ),
+    verifyReq08DomainDataInfraPlugins,
   );
   await runner.runReq(
     'REQ-09',

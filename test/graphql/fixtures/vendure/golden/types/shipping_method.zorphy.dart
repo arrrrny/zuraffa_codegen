@@ -498,7 +498,7 @@ abstract interface class ShippingMethodCopyWith {
     ConfigurableOperation? checker,
     String? code,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     String? description,
     String? fulfillmentHandlerCode,
     String? id,
