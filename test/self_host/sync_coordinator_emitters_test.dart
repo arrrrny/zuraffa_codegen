@@ -72,16 +72,32 @@ void main() {
       );
     });
 
-    test('a throwing pendingKeys read stays inside the pool callback', () {
+    /// Issue #2135: the coordinator performs zero `outbox.pendingKeys` reads
+    /// per tick and folds on the tick's own `value.pushed.length` — a conflicted
+    /// `Ok` reports that count, an `Err` reports `0` through the constructor
+    /// default. The retired key-delta parameter and the two full-queue snapshots
+    /// are gone.
+    test('folds on the tick pushed count with zero pendingKeys reads', () {
       final body = CodeBuilderFactory.emit(factory.coordinatorLibrary());
-      // The pool normalizes a throwing callback into Err, so the read must
-      // stay inside withResource to become a deferred report.
-      final pooled = body.indexOf('_pool.withResource(');
-      final before = body.indexOf('registration.outbox.pendingKeys');
-      final after = body.indexOf('registration.outbox.pendingKeys', before + 1);
-      expect(pooled, isNonNegative);
-      expect(before, greaterThan(pooled));
-      expect(after, greaterThan(before));
+      // Whitespace-normalized so the assertions do not depend on dart_style
+      // re-indentation of the emitted unit.
+      final flat = body.replaceAll(RegExp(r'\s+'), ' ');
+      // Acceptance: no outbox.pendingKeys read per tick.
+      expect(flat, isNot(contains('pendingKeys')));
+      // Acceptance: the retired key-delta parameter and its two uses are gone.
+      expect(flat, isNot(contains('delivered: retired')));
+      // Acceptance: a conflicted Ok reports value.pushed.length.
+      expect(
+        flat,
+        contains('ZfaSyncOutcome.conflicted, delivered: value.pushed.length'),
+        reason: 'the conflicted fold reports the tick pushed count',
+      );
+      // Acceptance: an Err reports 0 via the constructor default — the _fold
+      // Err arm passes no delivered. ('case Err<' is unique to _fold; the
+      // pool-level arm in _drainOne is a switch expression with no case keyword.)
+      final errIdx = flat.indexOf('case Err<');
+      expect(errIdx, isNonNegative);
+      expect(flat.substring(errIdx), isNot(contains('delivered:')));
     });
   });
 }

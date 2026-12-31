@@ -300,7 +300,7 @@ final class CustomerGroup
 abstract interface class CustomerGroupCopyWith {
   CustomerGroup call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     CustomerList? customers,
     String? id,
     String? name,

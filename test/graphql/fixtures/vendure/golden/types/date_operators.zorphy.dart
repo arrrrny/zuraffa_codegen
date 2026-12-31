@@ -271,11 +271,11 @@ final class DateOperators
 
 abstract interface class DateOperatorsCopyWith {
   DateOperators call({
-    DateTime? after,
-    DateTime? before,
-    DateRange? between,
-    DateTime? eq,
-    bool? isNull,
+    Object? after = _sentinel,
+    Object? before = _sentinel,
+    Object? between = _sentinel,
+    Object? eq = _sentinel,
+    Object? isNull = _sentinel,
   });
 }
 

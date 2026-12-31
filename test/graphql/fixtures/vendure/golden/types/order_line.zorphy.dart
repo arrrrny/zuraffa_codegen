@@ -1217,14 +1217,14 @@ final class OrderLine
 abstract interface class OrderLineCopyWith {
   OrderLine call({
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     ZfaMoney? discountedLinePrice,
     ZfaMoney? discountedLinePriceWithTax,
     ZfaMoney? discountedUnitPrice,
     ZfaMoney? discountedUnitPriceWithTax,
     List<Discount>? discounts,
-    Asset? featuredAsset,
-    List<FulfillmentLine>? fulfillmentLines,
+    Object? featuredAsset = _sentinel,
+    Object? fulfillmentLines = _sentinel,
     String? id,
     ZfaMoney? linePrice,
     ZfaMoney? linePriceWithTax,
