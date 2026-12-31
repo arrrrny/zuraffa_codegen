@@ -165,7 +165,11 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           Directive.part('jsonl_durable_storage/wal_and_idempotency.dart'),
           Directive.part('jsonl_durable_storage/sync_outbox.dart'),
         ])
-        ..body.addAll(<Spec>[_jsonlSplitBase(), facade, ..._jsonlRewriteStatics()]),
+        ..body.addAll(<Spec>[
+          _jsonlSplitBase(),
+          facade,
+          ..._jsonlRewriteStatics(),
+        ]),
     );
   }
 
