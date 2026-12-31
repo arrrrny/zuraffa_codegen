@@ -4,6 +4,8 @@ ZuraffaCodegenPlugin pluginFromStep(
   MakeStep step, {
   String? root,
   Map<String, PortSpec> ports = const <String, PortSpec>{},
+  FileSystem? fileSystem,
+  String? coreVersion,
 }) {
   switch (step.plugin) {
     case 'entity':
@@ -142,7 +144,12 @@ ZuraffaCodegenPlugin pluginFromStep(
           'step "${step.label}" takes no --spec: it scans the source tree',
         );
       }
-      return DdaMakePlugin(plugin: DurableDdaPlugin());
+      return DdaMakePlugin(
+        plugin: DurableDdaPlugin(
+          fileSystem: fileSystem,
+          coreVersion: coreVersion,
+        ),
+      );
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',

@@ -1301,7 +1301,7 @@ final class Listing {}
           steps: [parseStepToken('entity:Product')],
           root: temp.path,
           withDeps: false,
-          pluginResolver: (step, {root, ports = const {}}) => _StubPlugin(
+          pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _StubPlugin(
             plan: GenerationPlan(
               operations: [
                 FileOperation.create(
@@ -1387,8 +1387,14 @@ final class Listing {}
         steps: const [MakeStep(plugin: 'dda.durable')],
         root: _ddaConsumerTemp().path,
         force: true,
-        pluginResolver: (step, {root, ports = const {}}) => _CapturingPlugin(
-          inner: pluginFromStep(step, root: root, ports: ports),
+        pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _CapturingPlugin(
+          inner: pluginFromStep(
+            step,
+            root: root,
+            ports: ports,
+            fileSystem: fileSystem,
+            coreVersion: coreVersion,
+          ),
           onContext: (context) => forced = context,
         ),
       );
@@ -1419,8 +1425,14 @@ final class Listing {}
         steps: const [MakeStep(plugin: 'dda.durable')],
         root: _ddaConsumerTemp().path,
         force: false,
-        pluginResolver: (step, {root, ports = const {}}) => _CapturingPlugin(
-          inner: pluginFromStep(step, root: root, ports: ports),
+        pluginResolver: (step, {root, ports = const {}, fileSystem, coreVersion}) => _CapturingPlugin(
+          inner: pluginFromStep(
+            step,
+            root: root,
+            ports: ports,
+            fileSystem: fileSystem,
+            coreVersion: coreVersion,
+          ),
           onContext: (context) => plain = context,
         ),
       );
@@ -1436,9 +1448,16 @@ final class Listing {}
 /// emitter can produce the diagnostics / empty-reason shapes the runner must
 /// handle on a fully-reused step (zuraffa_codegen#547).
 MakePluginResolver _stubEntityResolver(GenerationPlan plan) =>
-    (step, {root, ports = const {}}) => step.plugin == 'entity'
-    ? _StubPlugin(plan: plan)
-    : pluginFromStep(step, root: root, ports: ports);
+    (step, {root, ports = const {}, fileSystem, coreVersion}) =>
+        step.plugin == 'entity'
+        ? _StubPlugin(plan: plan)
+        : pluginFromStep(
+            step,
+            root: root,
+            ports: ports,
+            fileSystem: fileSystem,
+            coreVersion: coreVersion,
+          );
 
 /// A plugin with a fixed plan.
 class _StubPlugin extends ZuraffaCodegenPlugin {

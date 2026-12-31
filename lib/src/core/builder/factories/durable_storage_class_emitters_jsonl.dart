@@ -92,7 +92,9 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       'jsonl_durable_storage/sync_outbox.dart': withHeader(
         CodeBuilderFactory.emit(
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
-            _jsonlOutboxPartMixin(outboxMethods: _outboxMethods()),
+            _jsonlOutboxPartMixin(
+              outboxMethods: _outboxMethods(DurableStorageBackend.jsonl),
+            ),
             // The single-owner arbiter statics move to library level (a mixin
             // cannot hold `static`); they live here to keep the journal part
             // under the 600-LOC ceiling.

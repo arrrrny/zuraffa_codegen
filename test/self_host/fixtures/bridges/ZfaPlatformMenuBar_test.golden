@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuraffa_flutter/zuraffa_flutter.dart';
 
@@ -5,5 +6,29 @@ void main() {
   test('ZfaPlatformMenuBar is exported from the zuraffa_flutter barrel', () {
     const Type bridge = ZfaPlatformMenuBar;
     expect(bridge, isNotNull);
+  });
+  testWidgets('ZfaPlatformMenuBar renders its child above the menu entries', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ZfaPlatformMenuBar(
+          entries: [
+            ZfaMenuEntry(
+              label: 'File',
+              items: [
+                ZfaMenuEntry(label: 'Open', onSelected: () {}),
+                ZfaMenuEntry(label: 'Quit', onSelected: () {}),
+              ],
+            ),
+            ZfaMenuEntry(label: 'Edit', onSelected: () {}),
+          ],
+          child: const Text('content'),
+        ),
+      ),
+    );
+    expect(find.text('content'), findsOneWidget);
+    expect(find.byType(PlatformMenuBar), findsOneWidget);
   });
 }

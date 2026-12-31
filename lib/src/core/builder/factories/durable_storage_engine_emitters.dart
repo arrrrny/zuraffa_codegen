@@ -9,7 +9,11 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
-    _rewriteMethod(backend),
+    // The SQLite compaction deletes only the compacted rows (see
+    // _deleteRowsById) and no longer re-emits the full-table _rewrite; the
+    // JSONL path has no row-level delete, so it keeps rewriting the file.
+    if (backend == DurableStorageBackend.sqlite) _deleteRowsByIdMethod(),
+    if (backend == DurableStorageBackend.jsonl) _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateLegacyTablesMethod(),

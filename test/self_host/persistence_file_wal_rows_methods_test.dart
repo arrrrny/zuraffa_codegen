@@ -576,7 +576,7 @@ Future<void> main() async {
       expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
     });
 
-    test('a newline-terminated corrupt final line reports tornTail false, a torn one true', () async {
+    test('a newline-terminated corrupt final line throws, a torn one recovers (issues #2038/#2225)', () async {
       final run = await runWalDriverScript(r'''
 import 'dart:io';
 
@@ -590,8 +590,10 @@ Future<void> main() async {
     );
     final outcome = <String, Object?>{};
     try {
-      await FileWalRows(directoryPath: dir.path).rows('C');
-      outcome['VERDICT'] = 'NO-THROW';
+      final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+      outcome['VERDICT'] = 'RECOVERED';
+      outcome['COUNT'] = rows.length;
+      outcome['HAS_OK'] = rows.any((row) => row['v'] == 1);
     } on WalCorruption catch (error) {
       outcome['VERDICT'] = 'WAL_CORRUPTION';
       outcome['LINE'] = error.lineNumber;
@@ -607,13 +609,13 @@ Future<void> main() async {
   );
   final torn = await runCase('');
   stdout.writeln(
-    'TORNONLY=${torn['VERDICT']}/line${torn['LINE']}/torn${torn['TORN']}',
+    'TORNONLY=${torn['VERDICT']}/count${torn['COUNT']}/ok${torn['HAS_OK']}',
   );
 }
 ''');
       expect(walLinesOf(run), <String>[
         'TERMINATED=WAL_CORRUPTION/line2/tornfalse',
-        'TORNONLY=WAL_CORRUPTION/line2/torntrue',
+        'TORNONLY=RECOVERED/count1/oktrue',
       ], reason: '${run.stdout}');
     });
   });
@@ -848,4 +850,93 @@ Future<void> main() async {
       );
     },
   );
+
+  /// Issue #2225: `_fold` must truncate/recover a crash-torn final line
+  /// instead of throwing `WalCorruption` (which bricked `adapter.load()` and
+  /// `ZuraffaBootstrap.run()` after a crash mid-append), while still throwing
+  /// for non-final corrupt lines and complete lines missing `'key'`.
+  group('the emitted fold recovers a crash-torn final line (issue #2225)', () {
+    test('a torn corrupt final line is truncated and the load succeeds (issue #2225)', () async {
+      final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_torn_recover_');
+  // A complete valid record followed by a crash-torn, incomplete JSON line
+  // with no trailing newline: a crash mid-append must not brick the load.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\n{"key":"half","ro',
+  );
+  final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+  stdout.writeln('COUNT=${rows.length}');
+  stdout.writeln('HAS_OK=${rows.any((row) => row['v'] == 1)}');
+  stdout.writeln(
+    'TAIL_CLEAN='
+    '${!File('${dir.path}/C.wal').readAsStringSync().contains('half')}',
+  );
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(walLinesOf(run), <String>[
+        'COUNT=1',
+        'HAS_OK=true',
+        'TAIL_CLEAN=true',
+      ], reason: '${run.stdout}');
+    });
+
+    test(
+      'a corrupt non-final line still throws WalCorruption (issue #2225)',
+      () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_nonfinal_');
+  // The corrupt line is not the final one: it must still raise.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\nnot json\n{"key":"ok2","row":{"v":2}}\n',
+  );
+  var verdict = 'NO-THROW';
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
+      },
+    );
+
+    test('a complete final line missing key still throws WalCorruption (issue #2225)', () async {
+      final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_missingkey_');
+  // Newline-terminated (complete) final line with no 'key': must still throw.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"ok","row":{"v":1}}\n{"row":{"v":2}}\n',
+  );
+  var verdict = 'NO-THROW';
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('C');
+  } on WalCorruption {
+    verdict = 'WAL_CORRUPTION';
+  }
+  stdout.writeln('VERDICT=$verdict');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
+    });
+  });
 }

@@ -61,4 +61,28 @@ query GetProduct($id: ID!) {
       expect(code, contains('List<String?>? get tags;'));
     });
   });
+
+  test('a typeOverride on an enum is honored in the operation dart types', () {
+    final schema = SdlParser.parse(
+      'type Query { ping: Status }\nenum Status { ACTIVE INACTIVE }\n',
+    );
+    final document = GraphqlDocumentParser.parse('query Q { ping }');
+    final code =
+        GraphqlOperationEmitter(
+              schema: schema,
+              typeMapper: TypeMapper(typeOverrides: {'Status': 'CustomStatus'}),
+            )
+            .emit(
+              document.operation(),
+              fragments: document.fragments,
+              partName: 'operation.zorphy.dart',
+            )
+            .accept(DartEmitter())
+            .toString();
+
+    // The overridden enum is used instead of the generated spec type.
+    // (No negative on the bare name: the original enum still appears in the
+    // emitted wire context, so only the data-class override is asserted.)
+    expect(code, contains('CustomStatus? get ping;'));
+  });
 }

@@ -68,7 +68,7 @@ abstract final class UseCaseResultBoundary {
       );
     }
     final body = storeFreshness != null
-        ? Code(boundaryTry(freshnessBoundaryBody(outputType, storeFreshness)))
+        ? freshnessBoundaryBody(outputType, storeFreshness, typeImports)
         : wiredBoundaryBody(dependencies, phases, typeImports);
     final parameters = [
       Parameter(
@@ -255,11 +255,20 @@ abstract final class UseCaseResultBoundary {
       '  return Result.err(failure);\n'
       '}';
 
-  /// The store-freshness body in `Result` space: the cached row answers `Ok`,
-  /// the port's failure answers `Err`, and only an `Ok` is committed back.
-  static String freshnessBoundaryBody(
+  /// The store-freshness body in `Result` space, as a `code_builder` block.
+  ///
+  /// The cache read is a real typed reference, so the emitter's allocator
+  /// imports [spec.storeType] when it is a distinct type; interpolating it
+  /// into a raw string left the emitted library without its import
+  /// (zuraffa_codegen#2167). The switch keeps its pattern text verbatim and
+  /// resolves through that import. The explicit `abortFailure` checkpoint
+  /// short-circuits an already-cancelled context before the port; port
+  /// failures are not contained here — containment is out of #2167's scope
+  /// (zuraffa_codegen#1338, #1343) and stays with their own issue.
+  static Block freshnessBoundaryBody(
     String outputType,
     UseCaseStoreFreshnessSpec spec,
+    Map<String, String> typeImports,
   ) {
     final storeType = spec.storeType ?? outputType;
     final storeField = dependencyFieldName('ZfaStore');
@@ -267,10 +276,50 @@ abstract final class UseCaseResultBoundary {
     final call =
         '${spec.serviceField}.${spec.portMethod}(intent'
         '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
-    // The kernel's `call` runs this checkpoint before the body; the boundary
-    // override owns it now, so a cancelled, expired or over-budget context
-    // never reaches the port or commits a value (zuraffa_codegen#1338, #1343).
-    return '\n  final abort = ctx.abortFailure;\n  if (abort != null) return Result.err(abort);\n  final key = ${spec.keyExpression};\n  final cached = $storeField.read<$storeType>($storeType.descriptor, key);\n  if (cached != null &&\n      ctx.clock.now.difference(cached.${spec.freshField}) <=\n          const Duration(\n            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n          )) {\n    return Result.ok(cached);\n  }\n  final outcome = await $call;\n  switch (outcome) {\n    case Err(:final failure):\n      return Result.err(failure);\n    case Ok(:final value):\n      final current = $storeField.read<$storeType>(\n        $storeType.descriptor,\n        key,\n      );\n      if (current == null) {\n        $storeField.upsert<$storeType>($storeType.descriptor, value);\n      } else {\n        $storeField.patch<$storeType>(\n          $storeType.descriptor,\n          key,\n          $storeType.descriptor.diff(current, value),\n        );\n      }\n      return Result.ok(value);\n  }';
+    final storeTypeRef = refer(storeType, typeImports[storeType]);
+    final read = refer(storeField).call(
+      [storeTypeRef.property('descriptor'), refer('key')],
+      const <String, Expression>{},
+      <Reference>[storeTypeRef],
+    );
+    return Block.of([
+      Code('  final abort = ctx.abortFailure;'),
+      Code('  if (abort != null) return Result.err(abort);'),
+      Code('  final key = ${spec.keyExpression};'),
+      // The typed cache read allocates the storeType import (#2167).
+      declareFinal('cached').assign(read).statement,
+      Code(
+        '  if (cached != null &&\n'
+        '      ctx.clock.now.difference(cached.${spec.freshField}) <=\n'
+        '          const Duration(\n'
+        '            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n'
+        '          )) {\n'
+        '    return Result.ok(cached);\n'
+        '  }',
+      ),
+      Code('  final outcome = await $call;'),
+      // The switch keeps its pattern text verbatim; its storeType references
+      // resolve through the import the cached read above allocates.
+      Code('''  switch (outcome) {
+    case Err(:final failure):
+      return Result.err(failure);
+    case Ok(:final value):
+      final current = $storeField.read<$storeType>(
+        $storeType.descriptor,
+        key,
+      );
+      if (current == null) {
+        $storeField.upsert<$storeType>($storeType.descriptor, value);
+      } else {
+        $storeField.patch<$storeType>(
+          $storeType.descriptor,
+          key,
+          $storeType.descriptor.diff(current, value),
+        );
+      }
+      return Result.ok(value);
+  }'''),
+    ]);
   }
 
   /// The injection map of a wired chain, validating that every phase names an

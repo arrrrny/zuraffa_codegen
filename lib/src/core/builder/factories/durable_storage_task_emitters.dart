@@ -166,15 +166,23 @@ final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
 if (_terminalOrder.length <= keepCount) return;
 final evictCount = _terminalOrder.length - keepCount;
 final toEvict = _terminalOrder.sublist(0, evictCount);
-for (final taskId in toEvict) {
-  await _append('task', 'evict', taskId, const <String, Object?>{});
-  _tasks.remove(taskId);
-  // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
-  // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
-  // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
-  _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
+var evicted = 0;
+try {
+  for (final taskId in toEvict) {
+    await _append('task', 'evict', taskId, const <String, Object?>{});
+    _tasks.remove(taskId);
+    // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+    // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
+    // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
+    _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
+    evicted++;
+  }
+} finally {
+  // Trim only what was actually evicted. If `_append` throws mid-loop, earlier
+  // tasks are already gone from disk and memory; trimming the full count would
+  // leave ghost IDs in `_terminalOrder` (#2168).
+  _terminalOrder.removeRange(0, evicted);
 }
-_terminalOrder.removeRange(0, evictCount);
 '''),
     ),
   ];
@@ -291,8 +299,9 @@ return true;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
         ..body = _serializedBody('''
-await _append('idem', 'upsert', record.requestId, record.toWire());
-_idempotency[record.requestId] = record;
+final committed = record.copyWith(status: ZfaIdempotencyStatus.committed);
+await _append('idem', 'upsert', record.requestId, committed.toWire());
+_idempotency[record.requestId] = committed;
 '''),
     ),
     Method(

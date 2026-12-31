@@ -199,7 +199,13 @@ for line in lines:
         # blocks the plan reads — never dependency_overrides or any other
         # section (the unscoped rewrite could change an override's pin).
         in_scope = line.split(':', 1)[0] in ('dependencies', 'dev_dependencies')
-    m = re.match(r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$', line.rstrip('\n')) if in_scope else None
+    # Group 3 is the full caret constraint including any prerelease/build
+    # suffix; the bump replaces it whole. Appending the old line's suffix (the
+    # old group 4) corrupted ^8.0.0-dev.69 -> 8.0.1 into ^8.0.1-dev.69.
+    m = re.match(
+        r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(\s*)$',
+        line.rstrip('\n'),
+    ) if in_scope else None
     if m and m.group(1) in bumps:
         nl = '\n' if line.endswith('\n') else ''
         out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}')

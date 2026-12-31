@@ -31,6 +31,7 @@ lib/src/core/ast/file_parser.dart 1
 lib/src/core/ast/strategies/append_strategy.dart 0
 lib/src/core/ast/strategies/export_append_strategy.dart 0
 lib/src/core/ast/strategies/method_append_strategy.dart 2
+lib/src/core/ast/type_reference_names.dart 23
 lib/src/core/builder/factories/bootstrap_ast_emitter.dart 27
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 1
 lib/src/core/builder/factories/bootstrap_specs.dart 12
@@ -253,7 +254,9 @@ lib/src/self_host/flutter_bridge_runtime.dart 0
 lib/src/self_host/flutter_bridge_screens.dart 0
 lib/src/self_host/flutter_bridge_shortcuts.dart 0
 lib/src/self_host/flutter_bridge_test_emitters.dart 15
+lib/src/self_host/flutter_bridge_test_emitters_compute.dart 0
 lib/src/self_host/flutter_bridge_test_suites.dart 0
+lib/src/self_host/flutter_bridge_test_suites_group.dart 0
 lib/src/self_host/flutter_bridge_test_suites_tail.dart 0
 lib/src/self_host/flutter_bridge_widgets.dart 0
 lib/src/self_host/flutter_bridges.dart 16
@@ -559,6 +562,13 @@ lib/zuraffa_codegen.dart 0
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 31 6
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 32 2
 # mutant-line lib/src/core/ast/strategies/method_append_strategy.dart 34 2
+# mutant-line lib/src/core/ast/type_reference_names.dart 125 3
+# mutant-line lib/src/core/ast/type_reference_names.dart 126 3
+# mutant-line lib/src/core/ast/type_reference_names.dart 140 13
+# mutant-line lib/src/core/ast/type_reference_names.dart 150 1
+# mutant-line lib/src/core/ast/type_reference_names.dart 158 1
+# mutant-line lib/src/core/ast/type_reference_names.dart 163 1
+# mutant-line lib/src/core/ast/type_reference_names.dart 164 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 1
 # mutant-line lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 1
@@ -2706,6 +2716,13 @@ lib/zuraffa_codegen.dart 0
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 31 31
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 32 32
 # mutant-span lib/src/core/ast/strategies/method_append_strategy.dart 34 34
+# mutant-span lib/src/core/ast/type_reference_names.dart 125 126
+# mutant-span lib/src/core/ast/type_reference_names.dart 126 127
+# mutant-span lib/src/core/ast/type_reference_names.dart 140 140
+# mutant-span lib/src/core/ast/type_reference_names.dart 150 151
+# mutant-span lib/src/core/ast/type_reference_names.dart 158 160
+# mutant-span lib/src/core/ast/type_reference_names.dart 163 164
+# mutant-span lib/src/core/ast/type_reference_names.dart 164 165
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 71 71
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 81 82
 # mutant-span lib/src/core/builder/factories/bootstrap_ast_emitter.dart 82 86

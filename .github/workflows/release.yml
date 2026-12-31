@@ -51,10 +51,10 @@ jobs:
         run: dart pub get --enforce-lockfile --no-example
 
       - name: Formatter
-        run: dart format --set-exit-if-changed lib bin test
+        run: dart format --set-exit-if-changed lib bin test tool example
 
       - name: Analyze
-        run: dart analyze lib bin test --fatal-infos
+        run: dart analyze lib bin test tool example --fatal-infos
 
       - name: Test
         run: dart test -j 2
@@ -65,6 +65,18 @@ jobs:
         # consumer package built from the emitted slices resolves, analyzes
         # clean and tests green.
         run: ./scripts/verify_consumer_fixtures.sh
+
+      - name: Proof check (boundary hygiene)
+        run: dart run bin/zfa.dart proof check
+
+      - name: Zorphy parts freshness
+        run: bash scripts/check_zorphy_parts.sh
+
+      - name: Snippets validate
+        run: dart run snippets validate
+
+      - name: TDD pairing gate (whole tree)
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
 
       - name: Publish dry-run
         # BLOCKING: `zuraffa_core` is hosted (`8.0.0-dev.N` on pub.dev), so the

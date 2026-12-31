@@ -26,7 +26,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
             ..._journalMethods(backend),
-            ..._outboxMethods(),
+            ..._outboxMethods(backend),
             ..._engineMethods(backend),
           ]);
       });
@@ -389,6 +389,7 @@ try {
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'close'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..annotations.add(refer('override'))

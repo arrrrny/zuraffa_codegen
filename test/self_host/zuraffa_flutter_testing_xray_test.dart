@@ -159,6 +159,33 @@ void main() {
     expect(flat, isNot(contains(r"label.startsWith('zfa:')")));
   });
 
+  test('the dispatch error context carries the X-Ray pointer message '
+      '(kills the arg4_0 stranded-message variant; arg4_1 / #2482 is a '
+      'whitespace-only re-indent of the closing parens — equivalent for the '
+      'formatted driver, not killable by this formatted assertion; #2482 '
+      'stays open)', () {
+    final driver =
+        emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+    // Collapse whitespace so the assertion does not depend on formatter layout.
+    final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
+    // The message must sit INSIDE the context ErrorDescription(...) — the
+    // arg4_0 mutant empties it (`ErrorDescription(),` then a stray string), so
+    // this fails while arg4_0 is in place and passes on the correct
+    // emitter. (arg4_1 / #2482 is a whitespace-only re-indentation of the
+    // closing parens — equivalent for the formatted driver, not killable by
+    // this assertion; see the PR and #2482.)
+    expect(
+      flat,
+      contains(
+        'context: ErrorDescription( '
+        "'while dispatching an X-Ray pointer event', )",
+      ),
+      reason:
+          'the X-Ray dispatch error lost its ErrorDescription message '
+          '(arg4_0 stranded-message mutant; arg4_1/#2482 is whitespace-equivalent)',
+    );
+  });
+
   test('xray emission is byte-deterministic', () {
     expect(emitTesting(), emitTesting());
   });
