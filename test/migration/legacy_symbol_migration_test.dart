@@ -417,5 +417,13 @@ void main() {
 
       expect(scan().single.v7, 'QueryParams');
     });
+
+    test('still finds a bare identifier use recorded by visitSimpleIdentifier', () {
+      write('lib/tearoff.dart', 'void f() { final x = CancelToken; }\n');
+
+      // Exercises the bare-identifier recording path directly (the guard
+      // returns true and the _record call fires), not a dotted name or callee.
+      expect(scan().single.v7, 'CancelToken');
+    });
   });
 }
