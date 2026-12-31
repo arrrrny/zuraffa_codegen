@@ -5,6 +5,7 @@ library;
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/service_factory.dart';
 import '../../core/builder/patterns/service_patterns.dart';
+import '../../core/builder/shared/emitter_imports.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -42,17 +43,77 @@ class ServicePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final root = context.fileSystem.projectRoot;
+    final packageName = root == null
+        ? null
+        : GenerationContext.packageNameOf(context.pubspec);
+    final useImports = root != null && packageName != null;
+    final imports = useImports
+        ? await resolveEmitterImports(
+            root: root,
+            packageName: packageName,
+            emittingDirRelativeToLib: _serviceDir,
+            typeNames: _referencedTypes(services),
+            conventionalRelativeFiles: const <String, String>{},
+          )
+        : const <String, String>{};
     final operations = <FileOperation>[
       for (final spec in services)
         FileOperation.create(
-          path:
-              'lib/src/domain/services/'
-              '${snakeCase('${spec.capability}Service')}.dart',
-          content: CodeBuilderFactory.emit(
-            ServiceFactory.serviceInterface(spec.capability, spec.methods),
-          ),
+          path: _path(spec),
+          content: useImports
+              ? emitEmitterClass(
+                  ServiceFactory.serviceInterface(
+                    spec.capability,
+                    spec.methods,
+                  ),
+                  _referencedTypesFor(spec),
+                  imports,
+                  usesAsync: spec.methods.any(
+                    (method) => method.kind == ServiceReturnKind.stream,
+                  ),
+                  coreVersion: context.lockedCoreVersion,
+                )
+              : CodeBuilderFactory.emit(
+                  ServiceFactory.serviceInterface(
+                    spec.capability,
+                    spec.methods,
+                  ),
+                ),
         ),
     ];
     return GenerationPlan(operations: operations);
   }
+
+  /// The lib-relative directory the services emit to.
+  static const _serviceDir = 'src/domain/services';
+
+  /// The file one service emits to.
+  static String _path(ServiceSpec spec) =>
+      'lib/src/domain/services/'
+      '${snakeCase('${spec.capability}Service')}.dart';
+
+  /// The app-defined types one service contract references: its method
+  /// payloads. The contract is the file being emitted, so it imports no
+  /// self-reference; the payloads are consumer types that are on disk, so they
+  /// are resolved, never faked.
+  static List<String> _referencedTypesFor(ServiceSpec spec) =>
+      _payloadTypes(spec);
+
+  /// The union of [specs]' referenced types.
+  static Set<String> _referencedTypes(List<ServiceSpec> specs) => {
+    for (final spec in specs) ..._referencedTypesFor(spec),
+  };
+
+  /// The method payload types a service contract's signatures carry,
+  /// deduplicated.
+  static List<String> _payloadTypes(ServiceSpec spec) => spec.methods
+      .expand(
+        (method) => [
+          for (final input in method.inputs) input.type,
+          method.outputType,
+        ],
+      )
+      .toSet()
+      .toList();
 }

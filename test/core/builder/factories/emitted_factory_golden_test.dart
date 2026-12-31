@@ -273,14 +273,20 @@ abstract interface class CameraBackend {
           coreVersion: zuraffaCoreVersion(),
         ),
       );
-
+      // The hand-written `User` double below decodes through the zorphy boundary
+      // result (the real zorphy convention the datasource factory body unwraps
+      // with `.getOrThrow`), so the fixture needs the zorphy annotation package.
+      // A plain dependency (not a path override): zuraffa_core pins
+      // `zorphy_annotation ^3.11.8` and the resolved 3.3.x path copy cannot
+      // satisfy it.
       File('${temp.path}/pubspec.yaml').writeAsStringSync(
         'name: zcg_factory_golden\n'
         'environment:\n'
         '  sdk: ${repoSdkConstraint()}\n'
         'dependencies:\n'
         '  zuraffa_core:\n'
-        '    path: ${coreRoot.path}\n',
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation: ^3.11.8\n',
       );
       Directory('${temp.path}/lib').createSync();
       File('${temp.path}/lib/support.dart').writeAsStringSync(r'''
@@ -291,7 +297,11 @@ final class User implements ZorphyEntityBase<String> {
 
   final String id;
 
-  static User fromWire(Object? raw) => User((raw as Map)['id'] as String);
+  // Real zorphy entities decode through a boundary result; the datasource
+  // factory body unwraps it with `.getOrThrow`, so the double matches that
+  // convention (zuraffa_codegen#2476).
+  static ZorphyBoundaryResult<User> fromWire(Object? raw) =>
+      BoundaryOk(User((raw as Map)['id'] as String));
 
   // `zorphy_annotation` 3.7.0 narrowed `ZorphyPolymorphicBase.toWire` to carry
   // the recursion policy across a generic hop, and made it return the wire map

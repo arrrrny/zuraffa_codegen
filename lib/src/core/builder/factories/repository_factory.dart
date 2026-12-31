@@ -64,18 +64,18 @@ abstract final class RepositoryFactory {
       _override(
         RepositoryPatterns.pointRead(entityType, key: key),
         "final raw = await backend.read('/$path/\$id');\n"
-        'return Result.ok($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw).getOrThrow());',
       ),
       _override(
         RepositoryPatterns.query(entityType),
         'final rows = await backend.query(query);\n'
-        'return Result.ok(rows.map($entityType.fromWire).toList());',
+        'return Result.ok(rows.map((raw) => $entityType.fromWire(raw).getOrThrow()).toList());',
       ),
       _streamOverride(RepositoryPatterns.watch(entityType), entityType),
       _override(
         RepositoryPatterns.save(entityType),
         'final raw = await backend.write(entity.toWire());\n'
-        'return Result.ok($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw).getOrThrow());',
       ),
       _override(
         RepositoryPatterns.patch(
@@ -84,7 +84,7 @@ abstract final class RepositoryFactory {
           coreVersion: coreVersion,
         ),
         'final raw = await backend.patch(id, delta);\n'
-        'return Result.ok($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw).getOrThrow());',
       ),
       // The conditional write is the backend's to make atomic: this data
       // source forwards the predicate and the builder untouched, so a backend
@@ -94,7 +94,7 @@ abstract final class RepositoryFactory {
         RepositoryPatterns.compareAndSet(entityType, key: key),
         'final raw = await backend.compareAndSet(id, predicate, next);\n'
         'return Result<$entityType?, AppFailure>.ok(\n'
-        '  raw == null ? null : $entityType.fromWire(raw),\n'
+        '  raw == null ? null : $entityType.fromWire(raw).getOrThrow(),\n'
         ');',
       ),
       _override(
@@ -179,7 +179,7 @@ abstract final class RepositoryFactory {
         '    return;\n'
         '  }\n'
         '  yield Result<List<$entityType>, AppFailure>.ok(\n'
-        '    rows.map($entityType.fromWire).toList(),\n'
+        '    rows.map((raw) => $entityType.fromWire(raw).getOrThrow()).toList(),\n'
         '  );\n'
         '}',
       ),
