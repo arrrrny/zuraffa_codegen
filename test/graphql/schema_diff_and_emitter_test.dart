@@ -40,7 +40,10 @@ GraphQLSchema buildSchema() {
         name: 'title',
         type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
       ),
-      GraphQLField(name: 'reviews', type: GraphQLListType(ofType: review)),
+      GraphQLField(
+        name: 'reviews',
+        type: GraphQLListType(ofType: review),
+      ),
     ],
   );
   final renameProductResult = GraphQLUnionType(
@@ -60,12 +63,7 @@ GraphQLSchema buildSchema() {
   );
   final mutation = GraphQLObjectType(
     name: 'Mutation',
-    fields: [
-      GraphQLField(
-        name: 'renameProduct',
-        type: renameProductResult,
-      ),
-    ],
+    fields: [GraphQLField(name: 'renameProduct', type: renameProductResult)],
   );
   return GraphQLSchema(
     types: {

@@ -294,11 +294,11 @@ final class HistoryEntryListOptions
 
 abstract interface class HistoryEntryListOptionsCopyWith {
   HistoryEntryListOptions call({
-    HistoryEntryFilterParameter? filter,
-    LogicalOperator? filterOperator,
-    int? skip,
-    HistoryEntrySortParameter? sort,
-    int? take,
+    Object? filter = _sentinel,
+    Object? filterOperator = _sentinel,
+    Object? skip = _sentinel,
+    Object? sort = _sentinel,
+    Object? take = _sentinel,
   });
 }
 
