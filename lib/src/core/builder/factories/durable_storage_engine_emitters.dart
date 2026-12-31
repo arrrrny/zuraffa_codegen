@@ -135,7 +135,7 @@ if (current == null) {
   throw AppFailure.storage(
     message:
         'SqliteDurableStorage.open refused: the durable schema stamp in '
-        'durable_meta.schema_version is not an integer (${rawStamp}) --> fix: '
+        'durable_meta.schema_version is not an integer ($rawStamp) --> fix: '
         'restore a valid schema_version.',
     code: 'storage.corrupt_record',
   );
@@ -321,8 +321,8 @@ _db.execute(
       ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
       ..body = Code(r'''
-if (!await _file.exists()) return Stream<String>.empty();
-return _file.openRead().transform(const Utf8Decoder(allowMalformed: false)).transform(const LineSplitter());
+if (!await _file.exists()) return const Stream<String>.empty();
+return _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());
 '''),
   );
 

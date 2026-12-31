@@ -155,7 +155,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not JSON',
       code: 'storage.corrupt_record',
     );
@@ -169,7 +169,7 @@ void applyLine(String line, int number, bool isLast) {
       return;
     }
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: not an envelope object',
       code: 'storage.corrupt_record',
     );
@@ -179,7 +179,7 @@ void applyLine(String line, int number, bool isLast) {
   final id = decoded['id'];
   if (kind is! String || op is! String || id is! String) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record at line \${number} of '
+      message: 'Corrupt durable record at line \$number of '
           '\${_file.path}: envelope without kind/op/id',
       code: 'storage.corrupt_record',
     );
@@ -187,7 +187,7 @@ void applyLine(String line, int number, bool isLast) {
   final wire = decoded['wire'];
   if (wire is! Map<String, Object?>) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: envelope without a wire map',
       code: 'storage.corrupt_record',
     );
@@ -196,7 +196,7 @@ void applyLine(String line, int number, bool isLast) {
     _apply(kind, op, id, wire);
   } on Object catch (error) {
     throw AppFailure.storage(
-      message: 'Corrupt durable record "\$id" at line \${number} of '
+      message: 'Corrupt durable record "\$id" at line \$number of '
           '\${_file.path}: \$error',
       code: 'storage.corrupt_record',
     );
