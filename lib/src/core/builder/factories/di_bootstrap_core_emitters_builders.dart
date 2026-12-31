@@ -236,9 +236,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _registerUseCaseMethod(),
     _cachePipelineMethod(),
     _startSyncWorkerMethod(),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
     _disposeMethod(),
     _shutdownMethod(coreVersion),
   ];
@@ -303,9 +300,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _registerUseCaseMethod(),
     _cachePipelineMethod(),
     _startSyncWorkerMethod(),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
     _disposeMethod(),
     _shutdownMethod(coreVersion),
   ];
@@ -338,6 +332,14 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           _startupReportClass(),
           if (kernelShipsBackgroundSchedulerPort(coreVersion))
             _backgroundShutdownPolicyEnum(),
+          // #2556: the private statics and the phase-1 helper live in the ROOT
+          // as top-level functions so the facade class stays under the
+          // 450-LOC cap (zuraffa_core#575); the single-file view emits them
+          // there too, so the full `run` body resolves unqualified.
+          _sortModulesMethod(),
+          _moduleFailureMethod(),
+          _teardownModulesMethod(),
+          _registerDescriptorsPhaseMethod(),
         ]);
       });
 

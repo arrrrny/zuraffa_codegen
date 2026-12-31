@@ -1,6 +1,11 @@
 part of 'di_bootstrap_factory.dart';
 
 extension _DiBootstrapRuntimeTailEmitters on DiBootstrapFactory {
+  /// The cache pipeline (ZFC-009): the bootstrap's [CachePolicy] as the
+  /// outermost [ZfaStoreCacheMiddleware], over the caller's own layers.
+  ///
+  /// A bootstrap without a cache policy answers the pipeline unchanged, so a
+  /// host opts into caching by passing one to `run`.
   Method _cachePipelineMethod() => Method(
     (m) => m
       ..name = 'cachePipeline'
