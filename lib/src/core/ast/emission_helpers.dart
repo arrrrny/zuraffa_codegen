@@ -326,9 +326,46 @@ class EmissionPatterns {
 
   // --- string-interpolation builder (code_builder 4.13 has no interpolation
   // AST node; the exact, test-proven alternative) ---
-  // STUB for the red commit; the green commit implements this and rebuilds the
-  // CAS/sync_http interpolation hotspots.
-  static String interpolatedStringSource(String quote, List<Object> segments) => '';
+  /// The source of an interpolated string literal, built exactly from its
+  /// segments: a `String` is literal text (escaped for [quote]), an
+  /// [Expression] interpolates — a bare [Reference] as `$name`, any other
+  /// expression as `${expr}`. Proven byte-identical by
+  /// test/core/ast/emission_helpers_interpolation_test.dart.
+  static String interpolatedStringSource(String quote, List<Object> segments) {
+    final pieces = <String>[quote];
+    for (final seg in segments) {
+      if (seg is String) {
+        pieces.add(_escapeLiteral(seg, quote));
+      } else if (seg is Expression) {
+        if (seg is Reference) {
+          pieces.add('\$');
+          pieces.add(_renderExpr(seg));
+        } else {
+          pieces.add('\${');
+          pieces.add(_renderExpr(seg));
+          pieces.add('}');
+        }
+      }
+    }
+    pieces.add(quote);
+    return pieces.join();
+  }
+
+  static String _escapeLiteral(String s, String quote) {
+    final out = <String>[];
+    for (final i in s.codeUnits) {
+      final c = String.fromCharCode(i);
+      if (c == '\\') {
+        out.add('\\\\');
+      } else if (c == quote) {
+        out.add('\\');
+        out.add(quote);
+      } else {
+        out.add(c);
+      }
+    }
+    return out.join();
+  }
 }
 
 /// One `on <on> catch (<exception>, <stackTrace>) { <body> }` clause of a
