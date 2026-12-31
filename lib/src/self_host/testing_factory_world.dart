@@ -45,26 +45,23 @@ extension _TestingFactoryWorld on TestingFactory {
       ..modifier = FieldModifier.constant
       ..type = refer('List<String>')
       ..docs.add(
-        '/// The four storage worlds a self-host proof runs, in canonical '
+        '/// The three storage worlds a self-host proof runs, in canonical '
         'order.',
       )
-      ..assignment = literalList(<String>[
-        'InMemory',
-        'Hive',
-        'SQLite',
-        'FileWal',
-      ]).code,
+      ..assignment = literalList(<String>['InMemory', 'SQLite', 'FileWal'])
+          .code,
   );
 
   /// The `run` method: one behavior program across every world binding.
   Method _runMethod() => Method(
     (m) => m
       ..name = 'run'
-      ..returns = refer('Map<String, Object?>')
+      ..returns = refer('Map<String, ZfaDiffOutcome>')
       ..docs.add(
-        '/// Runs [bindings] once per world and returns each world\'s outcome. '
-        'A world that throws is contained as its error payload via '
-        '[ZfaDiffOutcome], so a broken world never crashes the gate.',
+        '/// Runs [bindings] once per world and returns each world\'s full '
+        '[ZfaDiffOutcome] — passed flag and payload — so a world that throws '
+        'is contained as its outcome, never flattened to its payload, and a '
+        'broken world never crashes the gate.',
       )
       ..requiredParameters.add(
         Parameter(
@@ -75,7 +72,7 @@ extension _TestingFactoryWorld on TestingFactory {
       )
       ..body = Block.of([
         declareFinal('outcomes')
-            .assign(literalMap({}, refer('String'), refer('Object?')))
+            .assign(literalMap({}, refer('String'), refer('ZfaDiffOutcome')))
             .statement,
         ForInLoop(
           (f) => f
@@ -87,8 +84,7 @@ extension _TestingFactoryWorld on TestingFactory {
                   .assign(
                     refer('ZfaDiffOutcome')
                         .property('of')
-                        .call([refer('entry').property('value')])
-                        .property('payload'),
+                        .call([refer('entry').property('value')]),
                   )
                   .statement,
             ]),
@@ -97,22 +93,23 @@ extension _TestingFactoryWorld on TestingFactory {
       ]),
   );
 
-  /// The `isParity` method: every world landed the same payload.
+  /// The `isParity` method: every world landed the same outcome.
   Method _isParityMethod() => Method(
     (m) => m
       ..name = 'isParity'
       ..returns = refer('bool')
       ..docs.add(
-        '/// Whether every world landed the same payload — the parity '
-        'verdict. The key set must match [worlds] exactly, and payloads '
-        'are compared with deep equality so structurally-equal '
+        '/// Whether every world landed the same outcome — the parity '
+        'verdict. The key set must match [worlds] exactly, every outcome '
+        'must have passed (a thrown world never reads as parity), and '
+        'payloads are compared with deep equality so structurally-equal '
         'collections do not read as drift.',
       )
       ..requiredParameters.add(
         Parameter(
           (p) => p
             ..name = 'outcomes'
-            ..type = refer('Map<String, Object?>'),
+            ..type = refer('Map<String, ZfaDiffOutcome>'),
         ),
       )
       ..body = Code(
@@ -121,7 +118,9 @@ extension _TestingFactoryWorld on TestingFactory {
         '  if (!outcomes.containsKey(world)) return false;\n'
         '}\n'
         'final first = outcomes.values.first;\n'
-        'return outcomes.values.every((payload) => _deepEquals(payload, first));',
+        'if (!first.passed) return false;\n'
+        'return outcomes.values.every((outcome) =>\n'
+        '      outcome.passed && _deepEquals(outcome.payload, first.payload));',
       ),
   );
 
@@ -133,9 +132,11 @@ extension _TestingFactoryWorld on TestingFactory {
       ..modifier = MethodModifier.async
       ..docs.add(
         '/// Runs [program] once per world and reports whether every world '
-        'ended with identical task-store contents and identical outbox '
-        'state. A world missing its outbox binding is not comparable and '
-        'answers `false`.',
+        'ended with identical task-store contents (including checkpoints) '
+        'and identical outbox state (including the cursor). The world keys '
+        'must match between the task and outbox maps; a world with an '
+        'outbox but no task binding — or the reverse — is not comparable '
+        'and answers `false`.',
       )
       ..optionalParameters.addAll([
         Parameter(
@@ -164,6 +165,10 @@ extension _TestingFactoryWorld on TestingFactory {
         ),
       ])
       ..body = Code(
+        'if (tasks.length != outboxes.length) return false;\n'
+        'for (final key in tasks.keys) {\n'
+        '  if (!outboxes.containsKey(key)) return false;\n'
+        '}\n'
         'if (tasks.isEmpty) return true;\n'
         'for (final entry in tasks.entries) {\n'
         '  final outbox = outboxes[entry.key];\n'
@@ -176,6 +181,7 @@ extension _TestingFactoryWorld on TestingFactory {
         '  snapshots[entry.key] = zfaCanonicalJson(<String, Object?>{\n'
         "    'tasks': await taskSnapshot(entry.value),\n"
         "    'outbox': await outboxSnapshot(outbox),\n"
+        "    'cursor': await outbox.loadCursor(),\n"
         '  });\n'
         '}\n'
         'final first = snapshots.values.first;\n'
@@ -183,15 +189,16 @@ extension _TestingFactoryWorld on TestingFactory {
       ),
   );
 
-  /// The `taskSnapshot` method: canonical, sorted task wires.
+  /// The `taskSnapshot` method: canonical, sorted task and checkpoint wires.
   Method _taskSnapshotMethod() => Method(
     (m) => m
       ..name = 'taskSnapshot'
       ..returns = refer('Future<List<String>>')
       ..modifier = MethodModifier.async
       ..docs.add(
-        '/// The canonical wire of every incomplete task, sorted, so two '
-        'worlds compare by value instead of by iteration order.',
+        '/// The canonical wire of every incomplete task and its checkpoints, '
+        'sorted, so two worlds compare by value instead of by iteration '
+        'order.',
       )
       ..requiredParameters.add(
         Parameter(
@@ -202,9 +209,14 @@ extension _TestingFactoryWorld on TestingFactory {
       )
       ..body = Code(
         'final records = await storage.listIncompleteTasks();\n'
-        'final wires = <String>[\n'
-        '  for (final record in records) zfaCanonicalJson(record.toWire()),\n'
-        ']..sort();\n'
+        'final wires = <String>[];\n'
+        'for (final record in records) {\n'
+        '  wires.add(zfaCanonicalJson(record.toWire()));\n'
+        '  for (final checkpoint in await storage.loadCheckpoints(record.taskId)) {\n'
+        '    wires.add(zfaCanonicalJson(checkpoint.toWire()));\n'
+        '  }\n'
+        '}\n'
+        'wires.sort();\n'
         'return wires;',
       ),
   );

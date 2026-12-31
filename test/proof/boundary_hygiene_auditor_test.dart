@@ -837,14 +837,13 @@ void main() {
     });
   });
 
-  group('self-host scoping — ZFA011/ZFA012 exempt on generator own tree', () {
-    test('ZFA011 and ZFA012 do not fire on the generator own lib/ tree', () {
+  group('self-host scoping — ZFA011 lifted, ZFA012 still exempt (#2200)', () {
+    test('ZFA011 fires on the generator own lib/ tree (exemption lifted)', () {
       write('pubspec.yaml', 'name: zuraffa_codegen\n');
       write(
         'lib/src/mcp/zfa_mcp_server.dart',
         'class ZfaMcpServer {\n'
             '  dynamic handle(dynamic msg) => msg;\n'
-            '  Map<String, Object?> toJson() => <String, Object?>{};\n'
             '}\n',
       );
       write(
@@ -853,6 +852,22 @@ void main() {
             '  dynamic parse(dynamic raw) => raw;\n'
             '}\n',
       );
+
+      final violations = audit();
+      // #2200 lifted the self-host exemption: the generator's own tree is no
+      // longer exempt from ZFA011. Two files x (return type + parameter) = 4.
+      expect(violations.where((v) => v.code == 'ZFA011'), hasLength(4));
+      expect(
+        violations.map((v) => v.path),
+        containsAll([
+          'lib/src/mcp/zfa_mcp_server.dart',
+          'lib/src/graphql/schema/schema_parser.dart',
+        ]),
+      );
+    });
+
+    test('ZFA012 still exempt on the generator own lib/ tree (#143)', () {
+      write('pubspec.yaml', 'name: zuraffa_codegen\n');
       write(
         'lib/src/core/plugin_system/zfa_plugin_contract.dart',
         'class ZfaPluginContract {\n'
@@ -863,7 +878,6 @@ void main() {
       );
 
       final violations = audit();
-      expect(violations.where((v) => v.code == 'ZFA011'), isEmpty);
       expect(violations.where((v) => v.code == 'ZFA012'), isEmpty);
     });
 

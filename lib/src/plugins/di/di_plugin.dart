@@ -21,6 +21,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -48,18 +49,7 @@ class CapabilityBinding {
   String get mockProviderName => 'Mock${name}Provider';
 
   /// The snake_case module stem.
-  String get snakeName => _snake(name);
-
-  static String _snake(String pascal) {
-    final chars = <String>[];
-    for (var i = 0; i < pascal.length; i++) {
-      final char = pascal[i];
-      final code = char.codeUnitAt(0);
-      if (i > 0 && code >= 0x41 && code <= 0x5A) chars.add('_');
-      chars.add(char.toLowerCase());
-    }
-    return chars.join();
-  }
+  String get snakeName => snakeCase(name);
 }
 
 /// The two-axis DI emitter.
