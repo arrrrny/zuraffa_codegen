@@ -29,6 +29,7 @@ import 'make_step.dart';
 import 'plugin_from_step.dart';
 import 'port_spec_resolver.dart';
 import 'type_library_resolver.dart';
+part 'make_runner_report.dart';
 
 export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
 
@@ -336,34 +337,6 @@ Future<MakeOutcome> runMake({
     operations: result.operations,
     diagnostics: diagnostics,
   );
-}
-
-List<String> _checkLines(
-  CheckOutcome outcome, {
-  required List<MakeStep> ordered,
-  required List<FileOperation> operations,
-}) => [
-  'make --check: ${ordered.map((s) => s.label).join(' → ')}',
-  '  ${operations.length} file(s) staged in a sandbox',
-  if (outcome.sandboxPath != null) '  sandbox kept at ${outcome.sandboxPath}',
-  outcome.ok ? 'check: OK' : 'check: FAILED',
-  ...outcome.report.split('\n'),
-];
-
-List<String> _planLines(
-  List<MakeStep> ordered,
-  List<FileOperation> operations, {
-  required bool dryRun,
-}) {
-  final lines = <String>[
-    'make${dryRun ? ' --dry-run' : ''}: '
-        '${ordered.map((s) => s.label).join(' → ')}',
-  ];
-  for (final operation in operations) {
-    lines.add('  ${dryRun ? 'would write' : 'wrote'} ${operation.path}');
-  }
-  lines.add('${operations.length} file(s) ${dryRun ? 'planned' : 'written'}');
-  return lines;
 }
 
 /// Adds the transitive capability closure of [steps].

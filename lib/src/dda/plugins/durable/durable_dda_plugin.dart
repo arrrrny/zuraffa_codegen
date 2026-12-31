@@ -41,6 +41,7 @@ import 'durable_type_syntax.dart';
 part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
 part 'durable_dda_plugin_readers_helpers.dart';
+part 'durable_dda_plugin_wrappers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
