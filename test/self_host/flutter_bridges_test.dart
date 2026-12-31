@@ -491,4 +491,36 @@ void main() {
       );
     });
   });
+
+  /// Issue #2541: the two Layer-3 facade defects — a stale bootstrap disposal
+  /// swallowed by the surrounding catch (A) and a synchronous notify during
+  /// the build phase (B, pinned in the navigation suite). These fail on the
+  /// unfixed emission and pass once the templates are fixed.
+  group('issue #2541 facade defects', () {
+    test(
+      'ZuraffaAppRunner stale branch disposes through _disposeBootstrap',
+      () {
+        final source = emit('ZuraffaAppRunner');
+        // A superseded or unmounted run must dispose the bootstrap it
+        // resolved through the reporting helper: a throwing dispose is
+        // reported via FlutterError.reportError and never swallowed by the
+        // surrounding `on Object catch` (issue #2541, defect A).
+        expect(
+          source,
+          contains('_disposeBootstrap(result.valueOrNull!)'),
+          reason:
+              'the stale branch must dispose through _disposeBootstrap so a '
+              'throwing stale dispose is reported, not swallowed',
+        );
+        expect(
+          source,
+          isNot(contains('await result.valueOrNull?.dispose();')),
+          reason:
+              'the stale branch must not dispose the bootstrap directly — a '
+              'direct dispose throws into the surrounding catch and is '
+              'swallowed (issue #2541, defect A)',
+        );
+      },
+    );
+  });
 }
