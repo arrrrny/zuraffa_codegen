@@ -308,19 +308,24 @@ final task = _db.select(
 );
 if (task.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) return false;
-final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
-await _append('cp', 'upsert', key, checkpoint.toWire());
-return true;''',
+// Owner fence only (matching the core contract: refuse a missing task or a
+  // foreign owner, but NOT a terminal one — a completed task owned by
+  // [ownerId] still accepts its checkpoints so compactCompletedBefore can seed
+  // a terminal task's phases before sweeping it).
+  if (existing.ownerId != ownerId) return false;
+  final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+  await _append('cp', 'upsert', key, checkpoint.toWire());
+  return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
-  return false;
-}
-final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
-await _append('cp', 'upsert', key, checkpoint.toWire());
-_checkpoints[key] = checkpoint;
-return true;''',
+  // Owner fence only (no terminal refusal), matching the core contract.
+  if (task == null || task.ownerId != ownerId) {
+    return false;
+  }
+  final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+  await _append('cp', 'upsert', key, checkpoint.toWire());
+  _checkpoints[key] = checkpoint;
+  return true;''',
         ),
     ),
     Method(
@@ -403,8 +408,12 @@ try {
       ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
       ..body = _serializedSplit(
         backend,
-        // SQLite: indexed lookups by id; no record maps.
+        // SQLite: indexed lookups by id; no record maps. Refuse a mutation under
+        // a host transaction (the shared-connection #782 contract): the
+        // in-memory model cannot observe a host rollback, so the write would
+        // be silently dropped.
         r'''
+_requireAutocommit();
 if (record is ZfaTaskRecord) {
   final row = _db.select(
     'SELECT wire FROM durable_tasks WHERE id = ?',
