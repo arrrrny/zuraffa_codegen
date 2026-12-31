@@ -1125,12 +1125,12 @@ final class ZuraffaBootstrap {
           }
         } on Object catch (error, stackTrace) {
           final failure = AppFailure.from(error, stackTrace);
+          taskRunnerForTeardown.dispose();
           await _teardownModules(
             startedModules,
             hydratedAdapters,
             closeStorage,
           );
-          taskRunnerForTeardown.dispose();
           bootstrapStore?.dispose();
           return Err<ZuraffaBootstrap, AppFailure>(failure);
         }
