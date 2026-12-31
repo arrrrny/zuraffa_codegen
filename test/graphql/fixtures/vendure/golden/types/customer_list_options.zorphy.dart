@@ -291,11 +291,11 @@ final class CustomerListOptions
 
 abstract interface class CustomerListOptionsCopyWith {
   CustomerListOptions call({
-    CustomerFilterParameter? filter,
-    LogicalOperator? filterOperator,
-    int? skip,
-    CustomerSortParameter? sort,
-    int? take,
+    Object? filter = _sentinel,
+    Object? filterOperator = _sentinel,
+    Object? skip = _sentinel,
+    Object? sort = _sentinel,
+    Object? take = _sentinel,
   });
 }
 

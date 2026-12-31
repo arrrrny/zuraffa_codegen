@@ -145,16 +145,39 @@ Future<int> _run(
   final force = results['force'] == true;
   String? chainFile;
 
+  // `--` terminates option parsing: everything after it is positional
+  // (a step), never an option. The manual walk re-reads results.arguments,
+  // which still carries the terminator, so it must honor it here — otherwise a
+  // token after `--` is misread as a dangling option and crashes with a
+  // RangeError (#2181). Every value-taking option also bounds its read.
+  var afterDoubleDash = false;
   for (var i = 0; i < argv.length; i++) {
     final arg = argv[i];
+    if (afterDoubleDash) {
+      steps.add(_stepFrom(arg));
+      continue;
+    }
     switch (arg) {
+      case '--':
+        afterDoubleDash = true;
       case '--then':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--then requires a step token');
+        }
         i++;
         steps.add(_stepFrom(argv[i]));
       case '--from':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--from requires a chain file');
+        }
         i++;
         chainFile = argv[i];
       case '--spec':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException(
+            '--spec requires a JSON object or a file path',
+          );
+        }
         i++;
         _bindSpec(steps, argv[i], base);
       case '--store':
@@ -162,6 +185,9 @@ Future<int> _run(
       case '--sync':
         _foldAxis(steps, 'sync', 'true');
       case '--persistence':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--persistence requires a mechanism');
+        }
         i++;
         _foldAxis(steps, 'persistence', argv[i]);
       default:

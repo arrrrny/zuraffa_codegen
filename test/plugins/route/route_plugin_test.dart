@@ -262,4 +262,71 @@ void main() {
       expect(params.every((p) => p.required), isTrue);
     });
   });
+
+  group('RoutePlugin — route-args schema + route file wiring (issue #2154)', () {
+    // `route` has no explicit argsSchema, so argsSchemaClass is the derived
+    // `ProductDetailViewArgs`; the fix must emit it as the abstract
+    // `$ProductDetailViewArgs` spec (AGENTS.md rule 7) so zorphy generates the
+    // concrete sibling instead of colliding.
+    test('the args schema is emitted as a dollar-prefixed abstract spec', () {
+      final source = RoutePlugin().emitRouteArgs(route);
+
+      expect(source, contains('abstract class \$ProductDetailViewArgs'));
+      expect(
+        source,
+        isNot(contains('abstract class ProductDetailViewArgs')),
+        reason:
+            'the abstract schema must not carry the concrete name verbatim '
+            '(it would collide with the class zorphy generates)',
+      );
+    });
+
+    test('emitRoute imports the generated route_params library the '
+        'paramsFrom factory references', () {
+      final source = RoutePlugin().emitRoute(route);
+
+      expect(
+        source,
+        contains(RegExp(r"import '[^']*route_params\.zfa\.dart'")),
+        reason:
+            'routeDefinition.paramsFrom returns ProductDetailViewRouteParams, '
+            'which lives in the sibling product_detail_route_params.zfa.dart; '
+            'without the import the emitted route file does not compile',
+      );
+    });
+
+    test('the guard adapter overrides canActivate and onRejected', () {
+      final source = RoutePlugin().emitGuardedActivation(route);
+
+      // Both members implement ZfaRouteGuard's contract and must carry
+      // @override (annotate_overrides); the emitted class previously omitted it.
+      expect(source, contains('@override'));
+      expect(
+        RegExp(r'@override\s+Future<bool> canActivate\(').hasMatch(source),
+        isTrue,
+        reason: 'canActivate must be annotated @override',
+      );
+      expect(
+        RegExp(r'@override\s+Future<String\?> onRejected\(').hasMatch(source),
+        isTrue,
+        reason: 'onRejected must be annotated @override',
+      );
+    });
+
+    test('the args schema fromState parses scalar strings before fromWire '
+        'and throws a boundary violation on bad input', () {
+      final source = RoutePlugin().emitRouteArgs(route);
+
+      // `tab` is an int query parameter: it must be parsed before fromWire,
+      // and a bad/missing value must surface as a boundary violation (which
+      // the router turns into the NotFoundRoute redirect), not a raw pass-through.
+      expect(source, contains('AppFailure.boundaryViolation'));
+      expect(source, contains('fromWire'));
+      expect(
+        source,
+        contains(RegExp(r'tryParse|parse\(')),
+        reason: 'the int query parameter must be parsed before fromWire',
+      );
+    });
+  });
 }
