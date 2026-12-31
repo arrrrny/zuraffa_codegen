@@ -412,6 +412,7 @@ if (drained != null && !drained.isCompleted) drained.complete();
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'close'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
@@ -537,7 +538,7 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
   String _jsonlFsyncBody() => r'''
-final handle = await _file.open(mode: FileMode.read);
+final handle = await _file.open();
 try {
   await handle.flush();
 } finally {
