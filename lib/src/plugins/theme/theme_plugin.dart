@@ -186,7 +186,7 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
   );
 
   /// Emits the `@ZorphyValue` theme spec as a standalone compilation unit.
-  String emitThemeSpec() => CodeBuilderFactory.emit(
+  String emitThemeSpec({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
@@ -196,24 +196,26 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         ..directives.add(Directive.part('zfa_theme_spec.zorphy.dart'))
         ..body.add(themeSpecClass()),
     ),
+    coreVersion: coreVersion,
   );
 
   /// Emits the `ThemeService` contract on its own: the interface lives under
   /// `domain/services/` (`ZFA002`), so it is no longer colocated with the
   /// providers.
-  String emitThemeService() => CodeBuilderFactory.emit(
+  String emitThemeService({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..directives.add(Directive.import('../../theme/zfa_theme_spec.dart'))
         ..body.add(themeServiceInterface()),
     ),
+    coreVersion: coreVersion,
   );
 
   /// Emits the two concrete providers as their own compilation unit under
   /// `data/providers/` (`ZFA002`): a concrete `*Provider` must live there,
   /// beside the `ThemeService` it implements.
-  String emitThemeProviders() => CodeBuilderFactory.emit(
+  String emitThemeProviders({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
@@ -223,6 +225,7 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
         ..directives.add(Directive.import('../../theme/zfa_theme_spec.dart'))
         ..body.addAll([systemProvider(), overrideProvider()]),
     ),
+    coreVersion: coreVersion,
   );
 
   /// The generated file header every file this plugin writes carries, so a
@@ -240,15 +243,19 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
-      generatedFile('lib/src/theme/zfa_theme_spec.dart', emitThemeSpec()),
+      generatedFile(
+        'lib/src/theme/zfa_theme_spec.dart',
+        emitThemeSpec(coreVersion: coreVersion),
+      ),
       generatedFile(
         'lib/src/domain/services/theme_service.dart',
-        emitThemeService(),
+        emitThemeService(coreVersion: coreVersion),
       ),
       generatedFile(
         'lib/src/data/providers/theme_providers.dart',
-        emitThemeProviders(),
+        emitThemeProviders(coreVersion: coreVersion),
       ),
     ];
     return GenerationPlan(operations: operations);

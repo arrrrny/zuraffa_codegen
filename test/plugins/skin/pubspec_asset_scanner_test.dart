@@ -109,6 +109,35 @@ void main() {
       },
     );
 
+    test(
+      'reroots a directory expansion when an ancestor path contains the '
+      'directory name (issue #2208: my_assets_app/assets/logo.png)',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zcg_my_assets_app_');
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+        Directory(p.join(temp.path, 'assets')).createSync(recursive: true);
+        File(p.join(temp.path, 'assets', 'logo.png')).writeAsStringSync('png');
+        File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+          'name: sample_app\n'
+          'flutter:\n'
+          '  assets:\n'
+          '    - assets/\n',
+        );
+        final fileSystem = DefaultFileSystem(root: temp.path);
+
+        final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+        // The declared directory is `assets`, but the absolute listing contains
+        // the substring "assets" inside the ancestor "my_assets_app" before the
+        // real directory. The tail must be computed against the resolved
+        // directory, not the first substring occurrence, or the emitted path is
+        // corrupted to something like assets/_app.../assets/logo.png.
+        expect(spec.assets.map((asset) => asset.path), ['assets/logo.png']);
+      },
+    );
+
     test('a map-shaped asset entry contributes its path', () async {
       final fileSystem = InMemoryFileSystem()
         ..seed(

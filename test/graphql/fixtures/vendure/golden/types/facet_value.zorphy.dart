@@ -392,7 +392,7 @@ abstract interface class FacetValueCopyWith {
   FacetValue call({
     String? code,
     DateTime? createdAt,
-    Object? customFields,
+    Object? customFields = _sentinel,
     Facet? facet,
     String? id,
     LanguageCode? languageCode,

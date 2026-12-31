@@ -110,6 +110,13 @@ class User {
       expect(again, out);
     });
 
+    test('an unnamed constructor is idempotent on itself', () {
+      const ctorSource = 'class Foo {\n  Foo();\n}\n';
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo();'), ctorSource);
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo() {}'), ctorSource);
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo();'), ctorSource);
+    });
+
     test('indents the new member like the existing ones', () {
       const twoSpace = 'class A {\n  void a() {}\n}\n';
       final out = AstModifier.addMethod(twoSpace, 'A', 'void b() {}');
@@ -207,6 +214,13 @@ class User {
       final out = AstModifier.addImport(source, "import 'dart:async';");
       expect(out, startsWith('// Copyright 2026.\n\nimport'));
       expect(out, isNot(contains('\n\n\n')));
+    });
+
+    test('addImport lands after a trailing comment with no final newline', () {
+      const source = '// only a comment';
+      final out = AstModifier.addImport(source, "import 'dart:async';");
+      expect(out, startsWith('// only a comment\nimport \'dart:async\';\n'));
+      expect(out, isNot(contains('\nimport \'dart:async\';\n// only')));
     });
 
     test('addImport does not double the break between adjacent imports', () {

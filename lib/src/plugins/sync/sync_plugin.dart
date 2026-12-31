@@ -41,17 +41,33 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final coreVersion = context.lockedCoreVersion;
     final operations = <FileOperation>[
       for (final entity in entities)
         generatedFile(
           path: 'lib/src/sync/${entity.snakeName}_sync_adapter.dart',
           spec: _syncAdapter(entity),
+          coreVersion: coreVersion,
         ),
     ];
     return GenerationPlan(operations: operations);
   }
 
   Library _syncAdapter(EntityDescriptor entity) {
+    // A composite principal key has no single key type the two-parameter
+    // ZfaSyncOutbox<Entity, Key> can bind: collapsing it to the first
+    // component would emit an invalid type argument (zuraffa_codegen#2164).
+    if (entity.principalKeyComponents.length > 1) {
+      throw ZfaMisuseError(
+        'SyncPlugin: entity "${entity.name}" declares a composite principalKey '
+        '[${entity.principalKeyComponents.map((c) => '#$c').join(', ')}]; '
+        'the sync adapter needs a scalar key so ZfaSyncOutbox<Entity, Key> '
+        'binds one key type',
+        fixHint:
+            'split the composite key into a scalar id, or model the composite '
+            'identity as a single key value type',
+      );
+    }
     // The outbox is generic over the entity AND its principal-key type: the
     // key field the descriptor declares is the `K` the codec encodes. A
     // descriptor whose principalKey has no matching field is a caller error,

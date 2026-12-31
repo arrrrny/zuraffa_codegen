@@ -24,6 +24,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../proof/mutation_gate_wiring.dart';
+
 /// One CI health diagnostic: where it was found and what is wrong.
 class CiHealthFinding {
   const CiHealthFinding(this.path, this.message);
@@ -148,11 +150,15 @@ class CiHealth {
                 'missing: no mutation caller',
               ),
       );
-    } else if (!mutationCallers.any((text) => text.contains('mode: diff'))) {
+    } else if (!mutationCallers.any((text) {
+      final document = loadYaml(text);
+      final workflow = document is YamlMap ? document : null;
+      return mutationGateWiringGap(workflow, root: repository) == null;
+    })) {
       findings.add(
         const CiHealthFinding(
           '.github/workflows/mutation.yml',
-          'does not run the gate in diff mode',
+          'does not run the gate in a wired mode: diff, or sharded with a scope manifest',
         ),
       );
     }
