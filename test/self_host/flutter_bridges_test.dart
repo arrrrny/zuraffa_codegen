@@ -341,7 +341,9 @@ void main() {
       'ZuraffaAppRunner disposes a bootstrap that resolves after unmount',
       () {
         final source = emit('ZuraffaAppRunner');
-        expect(source, contains('await result.valueOrNull?.dispose();'));
+        // The late disposal is routed through the reporting helper: a
+        // throwing dispose is reported, not swallowed (issue #2541, defect A).
+        expect(source, contains('_disposeBootstrap(result.valueOrNull!)'));
       },
     );
   });

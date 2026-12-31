@@ -259,7 +259,10 @@ if (!mounted || generation != _generation) {
 try {
   final result = await widget.bootstrap();
   if (!mounted || generation != _generation) {
-    await result.valueOrNull?.dispose();
+    // Superseded or unmounted: dispose through the reporting helper so a
+    // throwing dispose is reported via FlutterError.reportError and never
+    // swallowed by the surrounding catch (issue #2541, defect A).
+    unawaited(_disposeBootstrap(result.valueOrNull!));
     return;
   }
   setState(() {

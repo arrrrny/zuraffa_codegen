@@ -11,6 +11,12 @@ void main() {
     navLibrary([
       Directive.import('dart:async'),
       Directive.import('package:flutter/widgets.dart'),
+      // The router defers an in-build-phase page removal (issue #2541,
+      // defect B); the emitted part sees the parent's scheduler import.
+      Directive.import(
+        'package:flutter/scheduler.dart',
+        show: ['SchedulerBinding', 'SchedulerPhase'],
+      ),
       Directive.import('package:zuraffa/zuraffa.dart'),
     ], flutterNavigationRouterBody()),
   );
@@ -100,8 +106,7 @@ void main() {
         expect(
           builder,
           contains('WidgetsBinding.instance.addPostFrameCallback'),
-          reason:
-              'the notify is deferred via addPostFrameCallback in the build phase',
+          reason: 'the notify is deferred via addPostFrameCallback in the build phase',
         );
         expect(
           builder,

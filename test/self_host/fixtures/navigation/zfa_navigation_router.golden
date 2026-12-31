@@ -515,7 +515,18 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           _navigationGeneration++;
           _stack.removeAt(index);
           _currentTab = _tabIndexFor(currentState) ?? _currentTab;
-          _notify();
+          // A removal during the build phase (persistentCallbacks)
+          // would notify listeners synchronously and risk notifying
+          // them while they build; defer the notify to the end of
+          // the frame. Outside the build phase it stays synchronous.
+          if (SchedulerBinding.instance.schedulerPhase ==
+              SchedulerPhase.persistentCallbacks) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _notify();
+            });
+          } else {
+            _notify();
+          }
           return;
         }
       },

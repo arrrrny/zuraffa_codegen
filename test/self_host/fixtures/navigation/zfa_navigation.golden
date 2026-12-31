@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -463,31 +464,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
   }
 
-  Future<void> _replayDeepLinks() async {
-    if (_disposed) {
-      return;
-    }
-    if (_replaying) {
-      return;
-    }
-    _replaying = true;
-    try {
-      while (!_disposed) {
-        final ready = isReady;
-        if (ready != null && !ready()) {
-          return;
-        }
-        final next = _deepLinks.take();
-        if (next == null) {
-          return;
-        }
-        await setNewRoutePath(next);
-      }
-    } finally {
-      _replaying = false;
-    }
-  }
-
   @override
   Future<Result<void, AppFailure>> goNamed(
     String name, {
@@ -822,7 +798,18 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           _navigationGeneration++;
           _stack.removeAt(index);
           _currentTab = _tabIndexFor(currentState) ?? _currentTab;
-          _notify();
+          // A removal during the build phase (persistentCallbacks)
+          // would notify listeners synchronously and risk notifying
+          // them while they build; defer the notify to the end of
+          // the frame. Outside the build phase it stays synchronous.
+          if (SchedulerBinding.instance.schedulerPhase ==
+              SchedulerPhase.persistentCallbacks) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _notify();
+            });
+          } else {
+            _notify();
+          }
           return;
         }
       },
@@ -1136,6 +1123,31 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
     }
     return null;
   }
+
+  Future<void> _replayDeepLinks() async {
+    if (_disposed) {
+      return;
+    }
+    if (_replaying) {
+      return;
+    }
+    _replaying = true;
+    try {
+      while (!_disposed) {
+        final ready = isReady;
+        if (ready != null && !ready()) {
+          return;
+        }
+        final next = _deepLinks.take();
+        if (next == null) {
+          return;
+        }
+        await setNewRoutePath(next);
+      }
+    } finally {
+      _replaying = false;
+    }
+  }
 }
 
 /// The navigation modes a [ZfaNavigationPort] call maps to.
@@ -1375,3 +1387,4 @@ final class ZfaAppRouter {
     }
   }
 }
+
