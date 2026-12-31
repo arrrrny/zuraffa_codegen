@@ -190,6 +190,22 @@ void main() {
     expect(source, contains('_store.read<T>(_descriptor, key)'));
   });
 
+  test(
+    'readMethod turns an unaddressable key into Result.err instead of an '
+    'uncaught throw (issue #2219)',
+    () {
+      final source = _renderMethod(factory.readMethod());
+      // The store port throws AppFailure('key.unsupported') synchronously for a
+      // key it cannot address; read() must answer a typed Result, never let
+      // the throw escape the Future<Result<T?, AppFailure>> it promises.
+      expect(source, contains('try {'));
+      expect(source, contains('on AppFailure catch (error)'));
+      expect(source, contains('Result<T?, AppFailure>.err(error)'));
+      expect(source, contains('AppFailure.storage('));
+      expect(source, contains("code: 'store.read.failed'"));
+    },
+  );
+
   test('readAllMethod reads every row and returns an unmodifiable list', () {
     final source = _renderMethod(factory.readAllMethod());
     expect(source, contains('Future<Result<List<T>, AppFailure>> readAll('));
