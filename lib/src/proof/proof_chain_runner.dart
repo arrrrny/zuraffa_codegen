@@ -247,12 +247,12 @@ final class ProofChainRunner {
       );
     }
 
-    final receipts = _readReceipts();
+    final parsed = _readReceipts();
     final generated = _generatedArtifacts();
 
     final missing = <String>[];
     for (final artifact in generated) {
-      if (receipts.containsKey(artifact)) continue;
+      if (parsed.receipts.containsKey(artifact)) continue;
       // A receipt file that exists but did not parse or shape is drift, not
       // a missing receipt (#2036): the artifact is pinned by something on
       // disk, it is just unreadable. Only an absent receipt file is missing.
@@ -286,7 +286,7 @@ final class ProofChainRunner {
 
     final expected = Version.parse(expectedVersion ?? packageVersion);
     final skewed = <ProofDiagnostic>[];
-    for (final receipt in receipts.values) {
+    for (final receipt in parsed.receipts.values) {
       final version = receipt.version;
       // A receipt with no pinned version carries no skew to grade.
       if (version == null) continue;
@@ -325,19 +325,24 @@ final class ProofChainRunner {
 
     final drifted = <String>[];
     final verifier = ReceiptVerifier(root: root);
-    for (final receiptFile in _receiptFiles()) {
-      // A retained proof.v1 record is history, not drift: it carries
-      // `command`/`repro`/`files` and no proof.v2 `artifact`/`sha256`, so the
-      // digest verifier has nothing to check it against.
-      if (_isLegacyReceipt(receiptFile)) continue;
-      final check = verifier.check(receiptFile.path);
+    // The drift phase grades the entries the single pass already decoded:
+    // each receipt file was read and jsonDecode'd exactly once, in
+    // _readReceipts, so nothing is re-read or re-decoded here (#2308).
+    for (final entry in parsed.files) {
+      final check = entry.malformed
+          ? ReceiptCheck.fromTrusted(
+              artifact: entry.file.path,
+              ok: false,
+              reason: 'receipt is not valid JSON',
+            )
+          : verifier.checkParsed(entry.decoded, entry.file.path);
       if (check.ok) continue;
-      final artifact = receipts[check.artifact]?.artifact;
+      final artifact = parsed.receipts[check.artifact]?.artifact;
       drifted.add(
         artifact != null && artifact.isNotEmpty
             ? artifact
             : ReceiptWriter.normalizeArtifact(
-                p.relative(receiptFile.path, from: root),
+                p.relative(entry.file.path, from: root),
               ),
       );
     }
@@ -381,28 +386,11 @@ final class ProofChainRunner {
     return files;
   }
 
-  /// Whether [file] is a retained proof.v1 record.
+  /// Whether [decoded] is the proof.v1 shape the drift phase treats as
+  /// history.
   ///
-  /// A proof.v1 receipt is a JSON object carrying the legacy
-  /// `command`/`repro`/`files` fields and no proof.v2 top-level
-  /// `artifact`/`sha256`. It documents a superseded generator major and is
-  /// kept for traceability, so the drift phase skips it. Anything else that
-  /// is not the proof.v2 shape stays actionable drift: a malformed file, or
-  /// a receipt that names an artifact but no digest, is still reported.
-  bool _isLegacyReceipt(File file) {
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(file.readAsStringSync());
-    } on FormatException {
-      return false;
-    }
-    return _isLegacyJson(decoded);
-  }
-
-  /// Whether [decoded] is the proof.v1 shape [_isLegacyReceipt] recognizes.
-  ///
-  /// Split out so [_readReceipts] grades a file from the JSON it already
-  /// decoded instead of reading it a second time.
+  /// Split out so the single pass grades every file from the JSON it already
+  /// decoded instead of reading it a second time (issue #2308).
   bool _isLegacyJson(Object? decoded) {
     if (decoded is! Map) return false;
     final artifact = decoded['artifact'];
@@ -418,33 +406,42 @@ final class ProofChainRunner {
         decoded.containsKey('files');
   }
 
-  /// Parses the receipts keyed by artifact, skipping any that are unreadable
-  /// or retained proof.v1 records.
+  /// Parses every receipt file exactly once: the in-memory receipts keyed by
+  /// artifact for the missing/skew phases, and the decoded entries the drift
+  /// phase grades through [ReceiptVerifier.checkParsed].
   ///
-  /// A malformed receipt is not a parse failure here: [ReceiptVerifier] reports
-  /// it as actionable drift in the drift phase, so this only collects the
-  /// well-formed receipts the missing/skew phases need. A proof.v1 record is
-  /// history: its `version` (when present) names a superseded generator major,
-  /// so grading it in the skew phase would fail a tree whose v2 receipts are
-  /// clean (zuraffa_codegen#727).
-  Map<String, ProofReceipt> _readReceipts() {
+  /// A malformed receipt is not a parse failure here — the drift phase reports
+  /// it as actionable drift — and a proof.v1 record is history: its `version`
+  /// (when present) names a superseded generator major, so grading it in the
+  /// skew phase would fail a tree whose v2 receipts are clean
+  /// (zuraffa_codegen#727), and the drift phase skips it too. Both decisions
+  /// are made from the one decode (issue #2308).
+  _ReceiptPass _readReceipts() {
     final receipts = <String, ProofReceipt>{};
+    final files = <_DecodedReceipt>[];
     for (final file in _receiptFiles()) {
       final Object? decoded;
       try {
         decoded = jsonDecode(file.readAsStringSync());
       } on FormatException {
+        files.add(_DecodedReceipt.malformed(file));
         continue;
       }
-      if (decoded is! Map) continue;
+      if (decoded is! Map) {
+        // Valid JSON that is not an object: the drift phase grades it as
+        // drift; it has no artifact key to be usefully keyed by.
+        files.add(_DecodedReceipt.parsed(file, decoded));
+        continue;
+      }
       if (_isLegacyJson(decoded)) continue;
       final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
         ReceiptWriter.normalizeArtifact(p.relative(file.path, from: root)),
       );
       if (receipt.artifact.isNotEmpty) receipts[receipt.artifact] = receipt;
+      files.add(_DecodedReceipt.parsed(file, decoded));
     }
-    return receipts;
+    return (receipts: receipts, files: files);
   }
 
   /// Every `*.zfa.dart` artifact under `lib/`, repo-relative and sorted.
@@ -473,6 +470,31 @@ final class ProofChainRunner {
       return null;
     }
   }
+}
+
+/// The result of the single receipt pass: the in-memory receipts keyed by
+/// artifact for the missing/skew phases and one decoded entry per receipt
+/// file (malformed JSON included) for the drift phase.
+typedef _ReceiptPass = ({
+  Map<String, ProofReceipt> receipts,
+  List<_DecodedReceipt> files,
+});
+
+/// One receipt file from the single pass: its decoded JSON, or the parse
+/// failure when the bytes are not valid JSON.
+final class _DecodedReceipt {
+  const _DecodedReceipt.parsed(this.file, this.decoded) : malformed = false;
+
+  const _DecodedReceipt.malformed(this.file) : decoded = null, malformed = true;
+
+  /// The receipt file, for its path in verdicts and drift reporting.
+  final File file;
+
+  /// The decoded JSON, or null when [malformed].
+  final Object? decoded;
+
+  /// True when the bytes are not valid JSON.
+  final bool malformed;
 }
 
 /// The structured verdict of one chain walk: what [runReport] serializes
