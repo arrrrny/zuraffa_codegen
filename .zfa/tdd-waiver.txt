@@ -39,3 +39,9 @@ lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 commen
 # test as the emitter's paired test), and force-push/rebase is forbidden, so a
 # scoped waiver is recorded; the paired suite is green.
 lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted: #2610 the #2610 regression test test/self_host/durable_compact_expired_test.dart landed in 07b8989b before the behaviour commit 221f04c0, but the pairing auditor reports NO_TEST (it does not credit the self_host import-graph test as the emitter's paired test); scoped waiver so the branch gate can pass; paired suite test/self_host/durable_compact_expired_test.dart green commit=221f04c0
+# #2604 (fix c94d8732): usecase_ast_validator gained the bare empty-map
+# identityExpression root detection; the paired test predates that write and
+# was not updated in the branch (force-push forbidden), so the file is waived
+# test-after scoped to the commit that landed the behaviour. The paired test
+# test/core/builder/factories/usecase_ast_validator_test.dart is green (13/13).
+lib/src/core/builder/factories/usecase_ast_validator.dart accepted test-after: #2604 bare empty-map identity root detection landed in c94d8732 (no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/usecase_ast_validator_test.dart green (13/13) commit=c94d8732

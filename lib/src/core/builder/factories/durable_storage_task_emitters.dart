@@ -308,18 +308,17 @@ final task = _db.select(
 );
 if (task.isEmpty) return false;
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-  // Owner fence only, matching the core contract (zuraffa_core
-  // InMemoryTaskStorage.saveCheckpoint refuses only a missing task or a foreign
-  // owner — not a terminal one): a completed task owned by [ownerId] still
-  // accepts its checkpoints, so compactCompletedBefore can seed a terminal
-  // task's phases before sweeping it.
+// Owner fence only (matching the core contract: refuse a missing task or a
+  // foreign owner, but NOT a terminal one — a completed task owned by
+  // [ownerId] still accepts its checkpoints so compactCompletedBefore can seed
+  // a terminal task's phases before sweeping it).
   if (existing.ownerId != ownerId) return false;
   final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
   await _append('cp', 'upsert', key, checkpoint.toWire());
   return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-  // Owner fence only, matching the core contract (no terminal refusal).
+  // Owner fence only (no terminal refusal), matching the core contract.
   if (task == null || task.ownerId != ownerId) {
     return false;
   }

@@ -113,11 +113,10 @@ try {
 ''';
 
   String _sqliteCompactThroughBody() => r'''
-// SQLite: the journal table is the store, so compaction deletes the rows at
-// or below the sequence, pending included — matching the JSONL log and the
-// shared zuraffa_core journal conformance, which compacts through the
-// sequence regardless of commit status. There is no `_journal` map to restore;
-// the delete is atomic inside the savepoint, so a rollback leaves the table
+// SQLite: the journal table is the store, so compaction deletes every row at
+// or below the sequence — pending included (the conformance contracts that:
+// compactThrough(2) with a pending seq-2 still yields only seq-3). The delete
+// is atomic inside _deleteRowsById's savepoint, so a rollback leaves the table
 // intact.
 final doomed = _db
     .select(
@@ -477,10 +476,10 @@ try {
   String _sqliteCompactDeliveredBody() => r'''
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
-// restore; the delete is atomic inside the savepoint, so a rollback leaves the
-// table intact. Refuse a mutation under a host transaction (#782): the
-// in-memory model cannot observe a host rollback, so the delete would be
-// silently dropped.
+// restore. Like every mutation it refuses under a host transaction
+// (`storage.host_transaction`): the in-memory maps cannot observe a host
+// rollback, so a delete inside one would be applied to RAM and discarded from
+// the file by the host's rollback.
 _requireAutocommit();
 final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
