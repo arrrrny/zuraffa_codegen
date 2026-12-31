@@ -274,6 +274,63 @@ void main() {
       }
     });
 
+    test('the emitted sqlite storage declares none of the record maps; '
+        'jsonl keeps them', () {
+      const forbidden = <String>{
+        '_tasks',
+        '_checkpoints',
+        '_idempotency',
+        '_journal',
+        '_outbox',
+      };
+      /// Names in [forbidden] that [source] declares as fields (on classes or
+      /// mixins, via the AST so comments/SQL text are not mistaken for
+      /// declarations). #2098: the SQLite emission is table-backed and must
+      /// not declare a record map; JSONL keeps its maps.
+      Set<String> declaredRecordMaps(String source) {
+        final unit = parseString(content: source, path: 'lib.dart').unit;
+        final names = <String>{};
+        void visit(List<ClassMember> members) {
+          for (final m in members) {
+            if (m is FieldDeclaration) {
+              for (final v in m.fields.variables) {
+                if (forbidden.contains(v.name.lexeme)) names.add(v.name.lexeme);
+              }
+            }
+          }
+        }
+
+        for (final decl in unit.declarations) {
+          if (decl is ClassDeclaration) visit(decl.body.members);
+          if (decl is MixinDeclaration) visit(decl.body.members);
+        }
+        return names;
+      }
+
+      expect(
+        declaredRecordMaps(sqliteSource),
+        isEmpty,
+        reason: 'the emitted sqlite storage must not declare a record map '
+            '(it reads through indexed SQL, issue #2098)',
+      );
+      for (final entry in const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles()
+          .entries) {
+        expect(
+          declaredRecordMaps(entry.value),
+          isEmpty,
+          reason: 'split part ${entry.key} declares a record map',
+        );
+      }
+      // JSONL keeps its record maps (out of scope for #2098): the contrast
+      // that makes the assertion meaningful.
+      expect(
+        declaredRecordMaps(jsonlSource),
+        containsAll(forbidden),
+        reason: 'jsonl should still declare its record maps',
+      );
+    });
+
     test('importUrisFor derives from importUris, so a new shared import '
         'reaches every backend', () {
       final jsonl = DurableStorageFactory.importUrisFor(
