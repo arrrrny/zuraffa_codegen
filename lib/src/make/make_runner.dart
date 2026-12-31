@@ -29,6 +29,7 @@ import 'make_step.dart';
 import 'plugin_from_step.dart';
 import 'port_spec_resolver.dart';
 import 'type_library_resolver.dart';
+
 export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
 
 part 'make_runner_report.dart';
@@ -54,6 +55,9 @@ class PlannedOverlayFileSystem implements FileSystem {
 
   /// Planned content keyed by the absolute path the base filesystem reports.
   final Map<String, String> _planned;
+
+  @override
+  String? get projectRoot => _base.projectRoot;
 
   static Map<String, String> indexPlanned(
     FileSystem base,
