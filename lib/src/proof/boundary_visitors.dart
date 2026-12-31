@@ -64,12 +64,18 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   /// an untyped annotation is unactionable. ZFA013 still applies everywhere.
   final bool builderOutput;
 
+  /// Whether the audited tree declares an `xml` floor below 7.4.0, so a
+  /// `// ignore: deprecated_member_use` on `XmlBuilder` is a necessary
+  /// floor-compat suppression rather than a gratuitous one (#2669).
+  final bool floorCompatXml;
+
   _AdditiveHygieneVisitor({
     required this.filePath,
     required this.lineInfo,
     required this.out,
     this.selfHost = false,
     this.builderOutput = false,
+    this.floorCompatXml = false,
   });
 
   @override
@@ -264,7 +270,10 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   }
 
   // ZFA014 — lint suppression comments, read off the token's comment trivia.
-  // Builder output is exempt: its suppressions are emitted, not authored.
+  // Builder output is exempt: its suppressions are emitted, not authored. A
+  // floor-compat suppression (`// ignore: deprecated_member_use` on a tree
+  // whose xml floor is below 7.4.0, where XmlNodeBuilder does not exist) is
+  // exempt too — it is necessary, not gratuitous (#2669).
   void _auditLintSuppressions(CompilationUnit unit) {
     if (builderOutput) return;
     final seenOffsets = <int>{};
@@ -276,8 +285,9 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
           final lexeme = comment.lexeme;
           final match = _ignoreDirectivePattern.firstMatch(lexeme);
           if (match != null) {
-            final directive = match.group(1)!;
             final trimmed = lexeme.trim();
+            if (_isFloorCompatSuppression(trimmed)) continue;
+            final directive = match.group(1)!;
             _reportOffset(
               comment.offset,
               BoundaryRule.noLintSuppression,
@@ -290,6 +300,28 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
       if (token.isEof) break;
       token = token.next;
     }
+  }
+
+  /// Whether [trimmed] is a `// ignore`/`// ignore_for_file` comment that is a
+  /// provably necessary floor-compat exemption: it suppresses only
+  /// `deprecated_member_use` (ignoring the `type=lint` modifier) and the
+  /// audited tree declares an `xml` floor below 7.4.0, where `XmlBuilder`
+  /// stays the builder and its deprecation must be suppressed (#2669). A
+  /// comment suppressing anything else, or a tree without an xml floor below
+  /// 7.4.0, is not exempt and stays reported.
+  bool _isFloorCompatSuppression(String trimmed) {
+    if (!floorCompatXml) return false;
+    final body = trimmed.replaceFirst(
+      RegExp(r'^//\s*(ignore_for_file|ignore)\s*:'),
+      '',
+    );
+    final names = body
+        .split(',')
+        .map((part) => part.trim())
+        .where((name) => name.isNotEmpty && !name.startsWith('type='))
+        .toSet();
+    return names.isNotEmpty &&
+        names.every((name) => name == 'deprecated_member_use');
   }
 
   void _report(AstNode node, BoundaryRule rule, String message) =>

@@ -283,6 +283,7 @@ void main() {
         '_journal',
         '_outbox',
       };
+
       /// Names in [forbidden] that [source] declares as fields (on classes or
       /// mixins, via the AST so comments/SQL text are not mistaken for
       /// declarations). #2098: the SQLite emission is table-backed and must
@@ -310,12 +311,14 @@ void main() {
       expect(
         declaredRecordMaps(sqliteSource),
         isEmpty,
-        reason: 'the emitted sqlite storage must not declare a record map '
+        reason:
+            'the emitted sqlite storage must not declare a record map '
             '(it reads through indexed SQL, issue #2098)',
       );
-      for (final entry in const DurableStorageFactory()
-          .emitSqliteDurableStorageFiles()
-          .entries) {
+      for (final entry
+          in const DurableStorageFactory()
+              .emitSqliteDurableStorageFiles()
+              .entries) {
         expect(
           declaredRecordMaps(entry.value),
           isEmpty,
@@ -700,26 +703,25 @@ void main() {
         '_rewrite',
       ]); // jsonl _append/_rewrite lead with _requireOpen
 
-        // SQLite (#2119): no _requireOpen — the close-guard is serialized's
-        // closed refusal, and the public write methods enter through it, so a
-        // write after close is refused before it reaches _append/_deleteRowsById.
-        expect(sqliteSource, isNot(contains('_requireOpen')));
-        expect(sqliteSource, contains('if (closed)'));
-        expect(sqliteSource, contains('storage.closed'));
-        // The public mutation methods route through serialized (the guard is
-        // the first thing each public write does), and serialized refuses
-        // closed before running its action.
-        expect(sqliteSource, contains('serialized(() async'));
-        final serialized = sqliteSource.indexOf('Future<T> serialized');
-        expect(sqliteSource.indexOf('if (closed)', serialized), isNonNegative);
-        // The sqlite write paths themselves carry no close-guard call; the
-        // _serialized wrapper supplies it (zuraffa_codegen#2119).
-        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
-        final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
-        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
-        expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
-      },
-    );
+      // SQLite (#2119): no _requireOpen — the close-guard is serialized's
+      // closed refusal, and the public write methods enter through it, so a
+      // write after close is refused before it reaches _append/_deleteRowsById.
+      expect(sqliteSource, isNot(contains('_requireOpen')));
+      expect(sqliteSource, contains('if (closed)'));
+      expect(sqliteSource, contains('storage.closed'));
+      // The public mutation methods route through serialized (the guard is
+      // the first thing each public write does), and serialized refuses
+      // closed before running its action.
+      expect(sqliteSource, contains('serialized(() async'));
+      final serialized = sqliteSource.indexOf('Future<T> serialized');
+      expect(sqliteSource.indexOf('if (closed)', serialized), isNonNegative);
+      // The sqlite write paths themselves carry no close-guard call; the
+      // _serialized wrapper supplies it (zuraffa_codegen#2119).
+      final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+      final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
+      expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+      expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
+    });
 
     test('sqlite compaction deletes only the compacted rows via '
         '_deleteRowsById and never the six-table _rewrite (#2283)', () {

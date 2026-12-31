@@ -96,6 +96,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'federated_plugin_audit.dart';
 import 'contract_skew_audit.dart';
