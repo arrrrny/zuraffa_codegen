@@ -17,7 +17,7 @@ String emit(void Function(ClassBuilder) configure) {
 /// The package root the tests run against (the documented `dart test`
 /// invocation runs from the repo root).
 String packageRoot() {
-  var dir = Directory.current;
+  final dir = Directory.current;
   if (File('${dir.path}/pubspec.yaml').existsSync()) return dir.path;
   var d = Directory(File(Platform.script.toFilePath()).parent.path);
   while (d.path != '/' && !File('${d.path}/pubspec.yaml').existsSync()) {
@@ -80,11 +80,10 @@ void main() {
   print('plural5=[${p.plural(itemKey, 5)}]');
 }
 ''');
-  final result = await Process.run(
-    Platform.resolvedExecutable,
-    ['run', '${dir.path}/driver.dart'],
-    workingDirectory: root,
-  ).timeout(const Duration(seconds: 120));
+  final result = await Process.run(Platform.resolvedExecutable, [
+    'run',
+    '${dir.path}/driver.dart',
+  ], workingDirectory: root).timeout(const Duration(seconds: 120));
   expect(
     result.exitCode,
     0,
@@ -160,7 +159,10 @@ void main() {
 
     test('regression: _pluralCategory delegates to I18nService.pluralCategoryFor (issue #2185)', () {
       final source = emit((b) => b.configureMapI18n());
-      expect(source, contains('I18nService.pluralCategoryFor(activeLocale, count)'));
+      expect(
+        source,
+        contains('I18nService.pluralCategoryFor(activeLocale, count)'),
+      );
       expect(
         source,
         isNot(contains("if (count == 1) return 'one';")),
@@ -168,25 +170,40 @@ void main() {
       );
     });
 
-    test('regression: the five I18nService members carry @override (issue #2185)', () {
-      final source = emit((b) => b.configureMapI18n());
-      expect(source, contains('@override final String defaultLocale;'));
-      expect(source, contains('@override List<String> get fallbackChain'));
-      expect(source, contains('@override String? resolve(String key)'));
-      expect(source, contains('@override String plural(String key, num count'));
-      expect(source, contains('@override Future<void> applyOverlay('));
-    });
+    test(
+      'regression: the five I18nService members carry @override (issue #2185)',
+      () {
+        final source = emit((b) => b.configureMapI18n());
+        expect(source, contains('@override final String defaultLocale;'));
+        expect(source, contains('@override List<String> get fallbackChain'));
+        expect(source, contains('@override String? resolve(String key)'));
+        expect(
+          source,
+          contains('@override String plural(String key, num count'),
+        );
+        expect(source, contains('@override Future<void> applyOverlay('));
+      },
+    );
 
-    test('regression: no double-interpolation injection (issue #2185)', () async {
-      final out = await runRuntimeProbe();
-      // The reported symptom: a param value that looks like a placeholder
-      // must not be re-expanded by the substitution pass.
-      expect(out, contains('injection=[Hi {secret}, TOKEN]'));
-      // Negative controls: unaffected behavior is unchanged.
-      expect(out, contains('simple=[Hi World]')); // simple substitution still works
-      expect(out, contains('unknown=[{unknown} x]')); // unknown placeholder stays literal
-      expect(out, contains('noParams=[plain text]')); // null params unchanged
-    });
+    test(
+      'regression: no double-interpolation injection (issue #2185)',
+      () async {
+        final out = await runRuntimeProbe();
+        // The reported symptom: a param value that looks like a placeholder
+        // must not be re-expanded by the substitution pass.
+        expect(out, contains('injection=[Hi {secret}, TOKEN]'));
+        // Negative controls: unaffected behavior is unchanged.
+        expect(
+          out,
+          contains('simple=[Hi World]'),
+        ); // simple substitution still works
+        expect(
+          out,
+          contains('unknown=[{unknown} x]'),
+        ); // unknown placeholder stays literal
+        expect(out, contains('noParams=[plain text]')); // null params unchanged
+      },
+    );
 
     test('regression: plural delegates to the active locale CLDR category (issue #2185)', () async {
       final out = await runRuntimeProbe();
