@@ -482,6 +482,12 @@ try {
 ''';
 
   String _sqliteCompactDeliveredBody() => r'''
+// The shared connection is a guest in a host database: a mutation while a
+// host transaction is open would apply to RAM and be discarded by the host's
+// rollback, so it is refused (storage.host_transaction) — #782. Every SQLite
+// mutation body carries this guard; the split emission's outbox part must not
+// drop it.
+_requireAutocommit();
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
 // restore; the delete is atomic inside the savepoint, so a rollback leaves
