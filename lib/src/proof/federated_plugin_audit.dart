@@ -15,14 +15,17 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../plugins/federated/federated_plugin_spec.dart';
+import 'mutation_gate_wiring.dart';
 
 part 'federated_plugin_audit_workspace.dart';
-part 'federated_plugin_audit_helpers.dart';
 
 /// One `ZFA019` finding: the repo-relative [path] it is attributed to and the
 /// [message] naming the disagreement.
@@ -75,9 +78,11 @@ final class FederatedPluginAudit {
     final sources = _dartSources(p.join(directory, 'lib'));
     final declaresToken = sources.any((source) {
       // Code, not prose: a comment or a message naming verifyToken must
-      // not satisfy the contract check (#2086).
-      final code = _code(source);
-      return code.contains('verifyToken') || code.contains('ZfaPlatformPort');
+      // not satisfy the contract check (#2086). The AST matches the
+      // identifier exactly, so a `myverifyToken` does not count.
+      final shape = _UnitShape.of(_parseUnit(source));
+      return shape.identifiers.contains('verifyToken') ||
+          shape.identifiers.contains('ZfaPlatformPort');
     });
     if (!declaresToken) {
       out.add((
@@ -217,36 +222,40 @@ final class FederatedPluginAudit {
   void _auditModule(_Workspace workspace, List<FederatedPluginFinding> out) {
     final directory = workspace.appFacingDirectory;
     if (directory == null) return;
-    final sources = _dartSources(p.join(directory, 'lib'));
-    final modules = sources
-        .where((source) => _code(source).contains('extends ZfaModule'))
-        .toList();
+    final libPath = p.join(directory, 'lib');
+    final contractNames = _platformContractNames(workspace);
+    final modules = <_UnitShape>[];
+    for (final source in _dartSources(libPath)) {
+      final shape = _UnitShape.of(_parseUnit(source));
+      if (_declaresModule(shape, 'ZfaModule')) modules.add(shape);
+    }
     if (modules.isEmpty) {
       out.add((
-        path: _relative(workspace.root, p.join(directory, 'lib')),
+        path: _relative(workspace.root, libPath),
         message:
             'the app-facing package declares no ZfaModule (extends ZfaModule) '
             'to own the plugin lifecycle',
       ));
       return;
     }
-    for (final source in modules) {
+    for (final module in modules) {
       // A module that never names the platform contract owns no platform
       // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing
       // to override or dispose (zuraffa_agent's package module registers
       // descriptors and reactions only, #1267).
-      if (!_ownsPlatform(workspace, source)) continue;
+      if (!_ownsPlatform(workspace, module, contractNames)) continue;
       // Code, not prose: a comment or a string naming stop()/dispose( must
-      // not satisfy the lifecycle checks (#2086).
-      final code = _code(source);
-      if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(code)) {
+      // not satisfy the lifecycle checks (#2086). The AST matches names
+      // exactly, so a `mydispose(` call does not count as disposing the
+      // platform.
+      if (!_declaresMethodReturning(module, 'stop', 'Future<void>')) {
         out.add((
-          path: _relative(workspace.root, p.join(directory, 'lib')),
+          path: _relative(workspace.root, libPath),
           message: 'the ZfaModule does not override stop()',
         ));
-      } else if (!code.contains('dispose(')) {
+      } else if (!_touchesMethod(module, 'dispose')) {
         out.add((
-          path: _relative(workspace.root, p.join(directory, 'lib')),
+          path: _relative(workspace.root, libPath),
           message:
               'the ZfaModule.stop() does not dispose the platform contract',
         ));
@@ -301,7 +310,11 @@ final class FederatedPluginAudit {
         )) {
           mutationMissing.add('a SHA-pinned mutation caller');
         }
-        if (!_hasModeDiff(mutationYaml)) mutationMissing.add('mode: diff');
+        final modeGap = mutationGateWiringGap(
+          mutationYaml,
+          root: workspace.root,
+        );
+        if (modeGap != null) mutationMissing.add(modeGap);
       }
     }
     if (mutationMissing.isNotEmpty) {
@@ -368,5 +381,56 @@ final class FederatedPluginAudit {
         message: 'the launch CI is not hardened: missing ${missing.join('; ')}',
       ));
     }
+  }
+
+  /// Parses [text] as a workflow mapping, or `null` when it is not one or does
+  /// not parse — the caller then fails closed.
+  static YamlMap? _parseYamlMapping(String text) {
+    try {
+      final parsed = loadYaml(text);
+      return parsed is YamlMap ? parsed : null;
+    } on YamlException {
+      return null;
+    }
+  }
+
+  /// Every `uses:` reference under a parsed workflow [node], at any depth
+  /// (`jobs.*.uses` for reusable callers and `jobs.*.steps[].uses` for
+  /// actions). Comments are absent from the AST, so a commented-out `uses:`
+  /// never counts (#2086).
+  static List<String> _usesRefs(Object? node) {
+    final refs = <String>[];
+    if (node is YamlMap) {
+      for (final entry in node.entries) {
+        if (entry.key == 'uses' && entry.value is String) {
+          refs.add(entry.value as String);
+        } else {
+          refs.addAll(_usesRefs(entry.value));
+        }
+      }
+    } else if (node is YamlList) {
+      for (final item in node) {
+        refs.addAll(_usesRefs(item));
+      }
+    }
+    return refs;
+  }
+
+  /// Whether the parsed [module] participates in the workspace's platform
+  /// contract: it imports the platform interface package, names one of the
+  /// contract types that package declares (`SharePlatform`,
+  /// `SharePlatformFailure`), or names a v8 platform port
+  /// (`ZuraffaAgentPlatformPort`). Only a module that owns the contract has
+  /// a platform lifecycle to dispose.
+  static bool _ownsPlatform(
+    _Workspace workspace,
+    _UnitShape module,
+    Set<String> contractNames,
+  ) {
+    if (_importsPackage(module, '${workspace.pluginName}_platform_interface')) {
+      return true;
+    }
+    if (module.identifiers.any(_isPlatformPortName)) return true;
+    return module.identifiers.any((name) => contractNames.any(name.startsWith));
   }
 }

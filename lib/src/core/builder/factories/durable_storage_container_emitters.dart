@@ -43,16 +43,13 @@ return records;
   /// contend on the same inode. A token whose port no longer answers is a
   /// crashed holder's and is reclaimed by the exact name that was probed, so
   /// a live claimant can never be mistaken for a dead one.
-  Method _acquireOwnerMethod() => Method(
+  Method _acquireOwnerMethod(String className) => Method(
     (m) => m
-      ..name = 'acquireOwner'
+      ..name = '_acquireOwner'
       ..static = true
       ..returns = refer('Future<ServerSocket>')
       ..modifier = MethodModifier.async
-      ..requiredParameters.addAll([
-        _param('file', 'File'),
-        _param('ownerName', 'String'),
-      ])
+      ..requiredParameters.add(_param('file', 'File'))
       ..docs.addAll([
         '/// Claims the process-wide single-owner fence for [file] and',
         '/// returns the socket that holds it.',
@@ -114,7 +111,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
       if (!path.startsWith(tokenPrefix)) continue;
       final port = int.tryParse(path.substring(tokenPrefix.length));
       if (port == null || port == socket.port) continue;
-      if (!await ownerAnswers(port, lockPath)) {
+      if (!await _ownerAnswers(port, lockPath)) {
         try {
           await entity.delete();
         } on FileSystemException {
@@ -196,9 +193,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
   break;
 }
 throw AppFailure.storage(
-  message: '\$ownerName.open refused: the single-owner lock is already held for '
-      '\$file --> fix: close the current handle before '
-      'opening another.',
+  message: ${_lockMessage(className)},
   code: 'storage.lock_held',
 );
 '''),
@@ -215,7 +210,7 @@ throw AppFailure.storage(
   /// nothing about the claimant and must never make a live token reclaimable.
   Method _ownerAnswersMethod() => Method(
     (m) => m
-      ..name = 'ownerAnswers'
+      ..name = '_ownerAnswers'
       ..static = true
       ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
@@ -252,7 +247,7 @@ try {
   /// Releases the arbiter [socket] and its token.
   Method _releaseOwnerMethod() => Method(
     (m) => m
-      ..name = 'releaseOwner'
+      ..name = '_releaseOwner'
       ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
@@ -268,6 +263,95 @@ try {
   // Already reclaimed: a dead port let the next owner in after a crash.
 }
 await socket.close();
+'''),
+  );
+
+  // ---------------------------------------------------------------------------
+  // SQLite single-owner fence (#2097)
+  //
+  // The socket arbiter above is the JSONL mechanism (a JSON-lines file has no
+  // database to hold an exclusive lock). SQLite gets a different fence that
+  // needs no listening socket: a second SQLite connection that opens
+  // `<file>.lock.owner` with `PRAGMA locking_mode = EXCLUSIVE` and
+  // `BEGIN EXCLUSIVE` is refused with SQLITE_BUSY by the unix VFS, which
+  // tracks locks per inode process-wide — so a second isolate of the same
+  // process and a second process are both refused, and the OS releases the
+  // fence when the holder crashes (no stale token to sweep). This is what
+  // lets the storage open inside a macOS App Sandbox without the
+  // `com.apple.security.network.server` entitlement and without the
+  // "accept incoming network connections" firewall prompt.
+  // ---------------------------------------------------------------------------
+
+  /// Claims the SQLite single-owner fence for [file] by taking an exclusive
+  /// lock on a side-owner database `<file>.lock.owner`. Returns the open
+  /// owner database; the caller releases it with [_releaseOwnerDatabase].
+  ///
+  /// Refused with `storage.lock_held` when another isolate or process owns
+  /// the store. The lock is held by the open owner connection, so the OS
+  /// reclaims it when the holder crashes — there is no token to reconcile.
+  Method _acquireOwnerDatabaseMethod(String className) => Method(
+    (m) => m
+      ..name = '_acquireOwner'
+      ..static = true
+      ..returns = refer('Future<Database>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(_param('file', 'File'))
+      ..docs.addAll([
+        '/// Claims the process-wide single-owner fence for [file] by taking',
+        '/// an exclusive lock on the side-owner database `<file>.lock.owner`,',
+        '/// and returns that open database.',
+        '///',
+        '/// Refused with `storage.lock_held` when another isolate or',
+        '/// process owns the store; the OS reclaims the lock when the',
+        '/// holder crashes, so there is no stale token to reclaim.',
+      ])
+      ..body = Code('''
+final lockPath = File('\${file.path}.lock').absolute.uri.normalizePath().toFilePath();
+final ownerPath = '\$lockPath.owner';
+final owner = sqlite3.open(ownerPath);
+try {
+  owner.execute('PRAGMA locking_mode = EXCLUSIVE');
+  owner.execute('BEGIN EXCLUSIVE');
+} on Object {
+  owner.close();
+  throw AppFailure.storage(
+    message: ${_lockMessage(className)},
+    code: 'storage.lock_held',
+  );
+}
+return owner;
+'''),
+  );
+
+  /// Releases the owner database [owner] taken by [_acquireOwnerDatabase]:
+  /// rolls the exclusive transaction back and disposes the connection, which
+  /// returns the fence. Every close/refusal path calls this so a refused or
+  /// closed store never leaks the fence. [lockFile] is part of the stable
+  /// signature and mirrors the JSONL release, which uses it for the token.
+  Method _releaseOwnerDatabaseMethod() => Method(
+    (m) => m
+      ..name = '_releaseOwner'
+      ..static = true
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('lockFile', 'File'),
+        _param('owner', 'Database'),
+      ])
+      ..docs.addAll([
+        '/// Releases the owner database [owner] taken by',
+        '/// [_acquireOwnerDatabase]: rolls the exclusive transaction back and',
+        '/// disposes the connection, returning the single-owner fence.',
+        '/// [lockFile] is part of the stable signature (it mirrors the JSONL',
+        '/// release, which uses it for the token file); the database fence',
+        '/// needs no file cleanup.',
+      ])
+      ..body = Code('''
+try {
+  owner.execute('ROLLBACK');
+} finally {
+  owner.close();
+}
 '''),
   );
 

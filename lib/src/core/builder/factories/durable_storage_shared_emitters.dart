@@ -15,15 +15,11 @@ const Set<String> _sharedProjectionMethodNames = <String>{
   'noteTerminal',
 };
 
-/// Engine statics emitted once in the shared library (the single-owner
-/// arbiter + the checkpoint key) instead of per facade. `_encodeEnvelope` is
-/// jsonl-only and stays per-backend.
-const Set<String> _sharedTopLevelStaticNames = <String>{
-  'acquireOwner',
-  'ownerAnswers',
-  'releaseOwner',
-  'checkpointKey',
-};
+/// Engine statics emitted once in the shared library (the checkpoint key)
+/// instead of per facade. `_encodeEnvelope` is jsonl-only and stays
+/// per-backend; the single-owner fence is backend-specific (#2097) and stays
+/// with its backend (socket for JSONL, owner database for SQLite).
+const Set<String> _sharedTopLevelStaticNames = <String>{'checkpointKey'};
 
 /// State fields that live in the shared projection core (mixed into each
 /// backend's state base) rather than duplicated in the per-backend base.
@@ -34,40 +30,35 @@ const Set<String> _sharedProjectionFields = <String>{
   'terminalOrder',
 };
 
-/// Emits `durable_shared.dart`: the projection mixin and the process-wide
-/// arbiter, emitted once and shared by both durable facades so the verbatim
-/// duplication collapses to one copy (zuraffa_codegen#2282).
+/// Emits `durable_shared.dart`: the projection mixin and the checkpoint key,
+/// emitted once and shared by both durable facades so the verbatim duplication
+/// collapses to one copy (zuraffa_codegen#2282).
 ///
 /// The mixin carries the four shared state fields and the five backend-
-/// agnostic projection primitives; the top-levels carry the single-owner
-/// arbiter and the checkpoint key. Both backends import this one library
-/// instead of each emitting their own copies.
+/// agnostic projection primitives; the top-level carries the checkpoint key.
+/// Both backends import this one library instead of each emitting their own
+/// copies.
 extension _DurableStorageSharedEmitters on DurableStorageFactory {
-  /// Emits `durable_shared.dart`: the projection mixin and the process-wide
-  /// arbiter, emitted once and shared by both durable facades so the verbatim
+  /// Emits `durable_shared.dart`: the projection mixin and the checkpoint key,
+  /// emitted once and shared by both durable facades so the verbatim
   /// duplication collapses to one copy (zuraffa_codegen#2282).
   ///
   /// The mixin carries the four shared state fields and the five backend-
-  /// agnostic projection primitives; the top-levels carry the single-owner
-  /// arbiter and the checkpoint key. Both backends import this one library
-  /// instead of each emitting their own copies.
+  /// agnostic projection primitives; the top-level carries the checkpoint key.
+  /// Both backends import this one library instead of each emitting their own
+  /// copies.
   Library emitDurableSharedLibrary() => Library(
     (lib) => lib
       ..directives.addAll([
         Directive.import('dart:async'),
-        Directive.import('dart:convert'),
-        Directive.import('dart:io'),
         Directive.import('package:zuraffa_core/durable.dart'),
         Directive.import('package:zuraffa_core/runtime.dart'),
       ])
       ..body.addAll([
         _sharedProjectionMixin(),
-        // The process-wide single-owner arbiter + checkpoint key, shared by
-        // both backends (identical bodies; the acquire takes the owner name
-        // for the refusal message).
-        _sharedAsTopLevel(_acquireOwnerMethod()),
-        _sharedAsTopLevel(_ownerAnswersMethod()),
-        _sharedAsTopLevel(_releaseOwnerMethod()),
+        // The checkpoint key is identical across backends; the single-owner
+        // fence is not (socket for JSONL, exclusive owner database for
+        // SQLite, #2097) and stays with each facade.
         _sharedAsTopLevel(_checkpointKeyMethod()),
       ]),
   );

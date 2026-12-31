@@ -35,7 +35,11 @@ noteTerminal(record);
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
-if (existing == null || existing.ownerId != ownerId) return false;
+if (existing == null ||
+    isTerminal(existing.status) ||
+    existing.ownerId != ownerId) {
+  return false;
+}
 final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
@@ -131,7 +135,11 @@ return List<ZfaTaskRecord>.unmodifiable(due);
         ])
         ..body = _serializedBody('''
 final existing = _tasks[taskId];
-if (existing == null || existing.ownerId != ownerId) return false;
+if (existing == null ||
+    isTerminal(existing.status) ||
+    existing.ownerId != ownerId) {
+  return false;
+}
 final parked = nextAttemptAtMillis != null;
 final recorded = existing.copyWith(
   attemptCount: attemptCount,
@@ -155,7 +163,9 @@ return true;
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = _serializedBody('''
 final task = _tasks[checkpoint.taskId];
-if (task == null || task.ownerId != ownerId) return false;
+if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
+  return false;
+}
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 _checkpoints[key] = checkpoint;
@@ -176,7 +186,10 @@ final toEvict = terminalOrder.sublist(0, evictCount);
 for (final taskId in toEvict) {
   await _append('task', 'evict', taskId, const <String, Object?>{});
   _tasks.remove(taskId);
-  _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
+  // Match the checkpoint's task id, not a `'\$taskId|'` key prefix: a task id
+  // legitimately embeds `|` (the canonical JSON embeds it), so evicting 'a'
+  // must not drop the checkpoints of 'a|b' (keys 'a|b|0', 'a|b|1').
+  _checkpoints.removeWhere((_, checkpoint) => checkpoint.taskId == taskId);
 }
 terminalOrder.removeRange(0, evictCount);
 '''),
@@ -328,8 +341,8 @@ final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
   if (record.status == ZfaIdempotencyStatus.committed &&
-      record.completedAtMillis != null &&
-      record.completedAtMillis! < beforeMillis) {
+      (record.completedAtMillis == null ||
+       record.completedAtMillis! < beforeMillis)) {
     doomed.add(entry.key);
   }
 }

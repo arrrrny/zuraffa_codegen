@@ -45,6 +45,8 @@
     <file>lib/src/commands/ci_health.dart</file>
     <file>lib/src/commands/migrate_command.dart</file>
     <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
+    <file>lib/src/core/builder/shared/naming.dart</file>
+    <file>lib/src/core/builder/shared/spec_library.dart</file>
     <file>lib/src/core/dart_reserved_words.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_ast_emitter.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart</file>
@@ -71,8 +73,6 @@
     <file>lib/src/core/builder/factories/store_binding_registration_emitters.dart</file>
     <file>lib/src/core/builder/factories/store_binding_write_emitters.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
-    <file>lib/src/core/builder/factories/route_deep_link_buffer.dart</file>
-    <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_result_boundary.dart</file>
@@ -109,7 +109,6 @@
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/graphql/codegen/graphql_entity_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_union_emitter.dart</file>
-    <file>lib/src/graphql/document/document_builder.dart</file>
     <file>lib/src/graphql/types/graphql_type.dart</file>
     <file>lib/src/make/dart_toolchain_paths.dart</file>
     <file>lib/src/make/dda_make_plugin.dart</file>
@@ -120,6 +119,7 @@
     <file>lib/src/make/port_spec_resolver.dart</file>
     <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
+    <file>lib/src/make/type_library_resolver_part.dart</file>
     <file>lib/src/migration/legacy_symbol_migration.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/agent_tools/agent_tool_command_emitters.dart</file>
@@ -214,10 +214,11 @@
     <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by
          `test/proof`, which the command below runs. -->
     <file>lib/src/proof/contract_skew_audit.dart</file>
+    <file>lib/src/proof/contract_skew_audit_models.dart</file>
+    <file>lib/src/proof/mutation_gate_wiring.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
-    <file>lib/src/self_host/persistence_adapter_crud_emitters.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
@@ -225,6 +226,11 @@
     <file>lib/src/cli/zfa_runner.dart</file>
     <file>lib/src/core/ast/append_executor.dart</file>
     <file>lib/src/core/ast/file_parser.dart</file>
+    <!-- The #2295 shared NamedType extractor (fix/issue-2295 @ 066322f9).
+         Graded by `test/core/ast/type_reference_names_test.dart`, which the
+         manifest's `test/core` command runs — its paired suite is what kills
+         its mutants, so it sweeps rather than exempts (exempt is shrink-only). -->
+    <file>lib/src/core/ast/type_reference_names.dart</file>
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
     <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
     <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
@@ -255,6 +261,120 @@
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_jsonl.dart</file>
     <file>lib/src/core/builder/factories/durable_storage_class_emitters_sqlite.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_container_emitters_helpers.dart</file>
+  # #2316 (TDD3): the clean files promoted out of the nightly shards so the
+  # up-front scope clears 75% (329/425). Only files the nightly already swept
+  # clean are promoted -- the 5 open-survivor self_host files stay in
+  # mutation-scope-di-bootstrap.xml and the #184 unkilled-mutant backlog stays
+  # exempt, because promoting an unkilled file would surface known survivors
+  # into this scope and turn the daily CI Gate red (AGENTS.md rule 14).
+    <file>lib/src/mcp/capabilities/arch_capability.dart</file>
+    <file>lib/src/mcp/capabilities/code_capability.dart</file>
+    <file>lib/src/mcp/capabilities/test_capability.dart</file>
+    <file>lib/src/mcp/capabilities/xray_capability.dart</file>
+    <file>lib/src/mcp/mcp_durable_tools.dart</file>
+    <file>lib/src/mcp/mcp_output_writer.dart</file>
+    <file>lib/src/mcp/mcp_spec_parsers.dart</file>
+    <file>lib/src/mcp/mcp_tool_descriptors.dart</file>
+    <file>lib/src/mcp/mcp_tool_support.dart</file>
+    <file>lib/src/mcp/mcp_transports.dart</file>
+    <file>lib/src/mcp/vm_service_xray_connection.dart</file>
+    <file>lib/src/mcp/xray_bridge/xray_bridge_handlers.dart</file>
+    <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>
+    <file>lib/src/mcp/xray_store_query.dart</file>
+    <file>lib/src/mcp/xray_vm_bridge.dart</file>
+    <file>lib/src/mcp/zfa_mcp_server.dart</file>
+    <file>lib/src/mcp/zfa_mcp_server_catalog.dart</file>
+    <file>lib/src/self_host/barrel_factory.dart</file>
+    <file>lib/src/self_host/capability_clock_identity_members.dart</file>
+    <file>lib/src/self_host/capability_emit_support.dart</file>
+    <file>lib/src/self_host/capability_factory.dart</file>
+    <file>lib/src/self_host/capability_key_value_store_members.dart</file>
+    <file>lib/src/self_host/capability_localization_members.dart</file>
+    <file>lib/src/self_host/capability_session_store_members.dart</file>
+    <file>lib/src/self_host/flutter_bridge_controlled_widgets.dart</file>
+    <file>lib/src/self_host/flutter_bridge_data.dart</file>
+    <file>lib/src/self_host/flutter_bridge_forms.dart</file>
+    <file>lib/src/self_host/flutter_bridge_platform.dart</file>
+    <file>lib/src/self_host/flutter_bridge_platform_windows.dart</file>
+    <file>lib/src/self_host/flutter_bridge_reactions.dart</file>
+    <file>lib/src/self_host/flutter_bridge_resilience.dart</file>
+    <file>lib/src/self_host/flutter_bridge_runtime.dart</file>
+    <file>lib/src/self_host/flutter_bridge_screens.dart</file>
+    <file>lib/src/self_host/flutter_bridge_shortcuts.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_emitters.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_emitters_compute.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites_group.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites.dart</file>
+    <file>lib/src/self_host/flutter_bridge_test_suites_tail.dart</file>
+    <file>lib/src/self_host/flutter_bridge_widgets.dart</file>
+    <file>lib/src/self_host/flutter_bridges.dart</file>
+    <file>lib/src/self_host/flutter_navigation_engine.dart</file>
+    <file>lib/src/self_host/flutter_navigation_port.dart</file>
+    <file>lib/src/self_host/flutter_navigation_port_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_route_model.dart</file>
+    <file>lib/src/self_host/flutter_navigation_router.dart</file>
+    <file>lib/src/self_host/flutter_navigation_router_methods.dart</file>
+    <file>lib/src/self_host/flutter_navigation_router_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_shell.dart</file>
+    <file>lib/src/self_host/flutter_navigation_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_core.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_delegate.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_delegate_lifecycle.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_parser.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_pattern.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_redirects.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_routing.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_routing_support.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_stack.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_suite.dart</file>
+    <file>lib/src/self_host/flutter_navigation_test_tab_shell.dart</file>
+    <file>lib/src/self_host/link_factory.dart</file>
+    <file>lib/src/self_host/manifest_reader.dart</file>
+    <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters_load.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters_read.dart</file>
+    <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
+    <file>lib/src/self_host/persistence_factory.dart</file>
+    <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
+    <file>lib/src/self_host/persistence_file_wal_rows_methods.dart</file>
+    <file>lib/src/self_host/persistence_file_wal_rows_segments.dart</file>
+    <file>lib/src/self_host/persistence_rows_seam_emitters.dart</file>
+    <file>lib/src/self_host/persistence_wal_corruption_emitters.dart</file>
+    <file>lib/src/self_host/runtime_factory.dart</file>
+    <file>lib/src/self_host/runtime_spec_helpers.dart</file>
+    <file>lib/src/self_host/self_host_axes.dart</file>
+    <file>lib/src/self_host/self_host_verifier.dart</file>
+    <file>lib/src/self_host/sync_coordinator_emitters.dart</file>
+    <file>lib/src/self_host/sync_emit_support.dart</file>
+    <file>lib/src/self_host/sync_factory.dart</file>
+    <file>lib/src/self_host/sync_graphql_emitters.dart</file>
+    <file>lib/src/self_host/sync_http_json_emitters.dart</file>
+    <file>lib/src/self_host/sync_http_json_support_emitters.dart</file>
+    <file>lib/src/self_host/sync_in_memory_emitters.dart</file>
+    <file>lib/src/self_host/sync_report_emitters.dart</file>
+    <file>lib/src/self_host/testing_factory.dart</file>
+    <file>lib/src/self_host/testing_factory_emit.dart</file>
+    <file>lib/src/self_host/testing_factory_faulted.dart</file>
+    <file>lib/src/self_host/testing_factory_faults.dart</file>
+    <file>lib/src/self_host/testing_factory_refresh_cycle.dart</file>
+    <file>lib/src/self_host/testing_factory_world.dart</file>
+    <file>lib/src/self_host/zfa_layer_spec.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_api.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_api_channel.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_api_diagnostics.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_api_driver.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_api_ui.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_facet.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_test.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_test_fixtures.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_vm.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_widget.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_testing_xray.dart</file>
+    <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
+    <file>lib/src/self_host/zuraffa_package_pubspec.dart</file>
+    <file>lib/src/self_host/zuraffa_package_smoke_emitter.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
@@ -292,6 +412,6 @@
          reached none of the library's paired suite. It is also the suite that
          pins the arithmetic and labels of `BranchAudit.evidenceLine`, which no
          other command's tests assert. The file measured ~23s per mutant. -->
-    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/tdd_verify_test.dart test/app test/ci test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/plugin_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/legacy_symbol_migration_test.dart test/self_host/self_host_lockstep_test.dart test/self_host/zuraffa_flutter_testing_emit_golden_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/tdd_verify_test.dart test/app test/ci test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/plugin_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/legacy_symbol_migration_test.dart test/self_host test/mcp</command>
   </commands>
 </mutations>

@@ -27,6 +27,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
@@ -321,48 +322,92 @@ class DurableDdaPlugin extends DdaPlugin {
     );
   }
 
-  /// The public generic function named by `phaseWrapper:` on
-  /// `@ZfaDurableTask`, or null when the task declares none.
+  /// The same-library wrapper that calls [methodName] when it is
+  /// library-private, or null when it is public and callable directly.
   ///
-  /// Accepts a string literal or a bare identifier, refuses a private name
-  /// (the generated library cannot call one) and any non-name value, so a
-  /// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
-  /// (issue #1760).
-  static String? _readPhaseWrapper(String task, Object? value) {
-    if (value == null) return null;
-    final String name;
-    if (value is String) {
-      name = value;
-    } else if (value is DecoratorIdentifier) {
-      name = value.name;
-    } else {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: $value, which is not a '
-        'function name',
-        fixHint:
-            'name a public generic function in the annotated library, e.g. '
-            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
-      );
+  /// Deterministic and collision-free per task: the task name with the
+  /// private method's underscore kept, so `_fetch` on `PrivateTask` becomes
+  /// `zfaPrivateTask_fetch`. The readers and the companion emitter share this
+  /// one function so the generated call and the appended definition always
+  /// name the same wrapper (issue #1760).
+  static String? _wrapperName(String taskName, String methodName) =>
+      methodName.startsWith('_') ? 'zfa$taskName$methodName' : null;
+
+  /// A top-level function in the ANNOTATED library that calls one private
+  /// method, so the generated library can reach it through a public name.
+  ///
+  /// The wrapper mirrors the method's signature with the instance prepended
+  /// and delegates, keeping the private call inside the library that owns the
+  /// privacy (issue #1760). It is emitted into the annotated library by
+  /// [companionOperations], never into the generated file.
+  static String _wrapperSource(
+    String taskName,
+    String methodName,
+    DecoratorMethod method,
+  ) {
+    final wrapper = _wrapperName(taskName, methodName)!;
+    final params = method.parameters;
+    if (params.isEmpty) {
+      return '${method.returnType} $wrapper($taskName instance) => '
+          'instance.$methodName();';
     }
-    if (name.startsWith('_')) {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: "$name", which is '
-        'library-private',
-        fixHint:
-            'the generated library cannot call a private name; use a public '
-            'top-level generic function',
-      );
+    final requiredPositional = <DecoratorParameter>[];
+    final optionalPositional = <DecoratorParameter>[];
+    final requiredNamed = <DecoratorParameter>[];
+    final optionalNamed = <DecoratorParameter>[];
+    for (final p in params) {
+      if (p.isNamed) {
+        (p.isOptional ? optionalNamed : requiredNamed).add(p);
+      } else if (p.isOptional) {
+        optionalPositional.add(p);
+      } else {
+        requiredPositional.add(p);
+      }
     }
-    if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: "$name", which is not a '
-        'valid public function name',
-        fixHint:
-            'name a public generic function in the annotated library, e.g. '
-            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
-      );
+    // Defaults travel on the scanner's parallel list, index-aligned with
+    // [params]; parameter names are unique within a method, so keying by name
+    // lets the renderer append the default the analyzer read from source.
+    final defaults = <String, String>{};
+    for (var index = 0; index < params.length; index++) {
+      final defaultText = index < method.parameterDefaults.length
+          ? method.parameterDefaults[index]
+          : null;
+      if (defaultText != null && defaultText.isNotEmpty) {
+        defaults[params[index].name] = defaultText;
+      }
     }
-    return name;
+
+    String render(DecoratorParameter p, {bool required = false}) {
+      final defaultText = defaults[p.name];
+      final suffix = defaultText != null ? ' = $defaultText' : '';
+      return '${required ? 'required ' : ''}${p.type} ${p.name}$suffix';
+    }
+
+    final positional = <String>[
+      ...requiredPositional.map((p) => render(p)),
+      if (optionalPositional.isNotEmpty)
+        '[${optionalPositional.map((p) => render(p)).join(', ')}]',
+    ];
+    // ONE named group: Dart allows a single named parameter list, so required
+    // and optional named params share one brace group, required first then
+    // optional (review #2255, finding 1 — the old emitter emitted two groups
+    // and the output did not parse).
+    final namedParams = <String>[
+      ...requiredNamed.map((p) => render(p, required: true)),
+      ...optionalNamed.map((p) => render(p)),
+    ];
+    final named = <String>[
+      if (namedParams.isNotEmpty) '{${namedParams.join(', ')}}',
+    ];
+    final rendered = [...positional, ...named].join(', ');
+    final forwarded = <String>[
+      ...requiredPositional.map((p) => p.name),
+      ...optionalPositional.map((p) => p.name),
+      ...requiredNamed.map((p) => '${p.name}: ${p.name}'),
+      ...optionalNamed.map((p) => '${p.name}: ${p.name}'),
+    ].join(', ');
+    return '${method.returnType} $wrapper($taskName instance, $rendered) => '
+        'instance.$methodName($forwarded);';
   }
 
   /// Companion operation: append the same-library wrappers for this
@@ -390,6 +435,8 @@ class DurableDdaPlugin extends DdaPlugin {
         (phase.executeWrapper, phase.executeMethod),
         (phase.compensateWrapper, phase.compensateMethod),
         (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+        if (phase.fanOut != null)
+          (phase.fanOut!.childMapWrapper, phase.fanOut!.childMapMethod),
       ];
       for (final role in roles) {
         final wrapper = role.$1;
@@ -427,26 +474,4 @@ class DurableDdaPlugin extends DdaPlugin {
       ),
     ];
   }
-}
-
-/// Collects the identifiers an expression names as values.
-///
-/// A property name, a method name and a named-argument label are not
-/// references: `runtime.idempotencyKey('x')` names only `runtime`.
-final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
-  final Set<String> names = <String>{};
-
-  @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (_isReference(node)) names.add(node.name);
-    super.visitSimpleIdentifier(node);
-  }
-
-  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
-    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
-    PropertyAccess(:final propertyName) => !identical(propertyName, node),
-    MethodInvocation(:final methodName) => !identical(methodName, node),
-    Label() => false,
-    _ => true,
-  };
 }

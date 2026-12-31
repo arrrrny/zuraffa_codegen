@@ -48,11 +48,10 @@ void main() {
         'duplicated per facade (#2282)', () {
       final files = const DurableStorageFactory()
           .emitSqliteDurableStorageFiles();
-      // The shared core library exists and holds the mixin + arbiter.
+      // The shared core library exists and holds the mixin + checkpoint key.
       expect(files.containsKey('durable_shared.dart'), isTrue);
       final shared = files['durable_shared.dart']!;
       expect(shared, contains('mixin DurableProjectionCore'));
-      expect(shared, contains('acquireOwner'));
       expect(shared, contains('checkpointKey'));
       // The per-backend task_records no longer DEFINES the shared projection
       // primitives or the arbiter statics (they live in durable_shared.dart;
@@ -64,7 +63,6 @@ void main() {
         'void dropOutboxKey',
         'bool isTerminal',
         'void noteTerminal',
-        'Future<ServerSocket> acquireOwner',
         'String checkpointKey',
       ]) {
         expect(
@@ -79,18 +77,20 @@ void main() {
       for (final sharedDef in const [
         'mixin DurableProjectionCore',
         'Future<T> serialized<T>',
-        'Future<ServerSocket> acquireOwner',
         'String checkpointKey',
       ]) {
         expect(shared, contains(sharedDef));
       }
+      // The arbiter is backend-specific (#2097): SQLite uses an owner database,
+      // JSONL uses a loopback socket, so acquireOwner is NOT shared.
+      expect(shared, isNot(contains('acquireOwner')));
       // The root mixes the shared core into the state base and imports it.
       final root = files['sqlite_durable_storage.dart']!;
       expect(root, contains("import 'durable_shared.dart'"));
       expect(root, contains('DurableProjectionCore'));
       // No SQLite file carries the dead close-guard _requireOpen (#2119/
       // #2282): the guard is JSONL-only and every SQLite mutation is already
-      // refused by _serialized's _closed check.
+      // refused by serialized's closed check.
       for (final path in files.keys) {
         if (path.startsWith('sqlite_')) {
           expect(

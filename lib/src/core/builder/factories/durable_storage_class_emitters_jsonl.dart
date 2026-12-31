@@ -102,7 +102,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
             _jsonlJournalWalPartMixin(
               walEngine,
               idempotencyMethods: _idempotencyMethods(),
-              journalMethods: _journalMethods(),
+              journalMethods: _journalMethods(DurableStorageBackend.jsonl),
             ),
           ]),
         ),
@@ -110,7 +110,9 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       'jsonl_durable_storage/sync_outbox.dart': withHeader(
         CodeBuilderFactory.emit(
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
-            _jsonlOutboxPartMixin(outboxMethods: _outboxMethods()),
+            _jsonlOutboxPartMixin(
+              outboxMethods: _outboxMethods(DurableStorageBackend.jsonl),
+            ),
             // The single-owner arbiter statics move to library level (a mixin
             // cannot hold `static`); they live here to keep the journal part
             // under the 600-LOC ceiling.
@@ -141,11 +143,13 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           refer('ZfaIdempotencyStorage'),
           refer('ZfaJournalStorage'),
           refer('ZfaOutboxStorage'),
+          refer('ZfaJournalStorageDurability'),
         ])
         ..constructors.add(Constructor((c) => c..name = '_'))
         ..methods.addAll(<Method>[
           _openMethod('JsonlDurableStorage', DurableStorageBackend.jsonl),
           _closeMethod(DurableStorageBackend.jsonl),
+          _fsyncMethod(DurableStorageBackend.jsonl),
         ]),
     );
     return Library(
@@ -161,9 +165,23 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
           Directive.part('jsonl_durable_storage/wal_and_idempotency.dart'),
           Directive.part('jsonl_durable_storage/sync_outbox.dart'),
         ])
-        ..body.addAll(<Spec>[_jsonlSplitBase(), facade]),
+        ..body.addAll(<Spec>[_jsonlSplitBase(), facade, ..._jsonlRewriteStatics()]),
     );
   }
+
+  /// The two library-private variables the emitted `_rewrite` stages its temp
+  /// file through: a per-isolate tag (`identityHashCode` of a fresh object,
+  /// stable for the isolate's lifetime) and a monotonic sequence. Top-level
+  /// — not statics on `_JsonlDurableStorageBase` — because the emitted
+  /// `_rewrite` lives in the `_JsonlJournalWalPart` mixin, and a mixin cannot
+  /// reference its `on`-type's statics unqualified (verified: the analyzer
+  /// rejects it). Parts share the root library's top-level namespace, so the
+  /// unqualified references in the emitted body resolve here. Private (underscore)
+  /// so the public API is unchanged.
+  List<Spec> _jsonlRewriteStatics() => [
+    Code('final int _rewriteIsolateTag = identityHashCode(Object());'),
+    Code('int _rewriteSeq = 0;'),
+  ];
 
   /// The private state base: every instance field (the former static
   /// `_cursorRecordId` becomes an instance final so the mixin parts reach it
@@ -320,10 +338,12 @@ const Set<String> _walEngineMethodNames = <String>{
 };
 
 /// The engine statics emitted as top-level functions (a mixin cannot hold
-/// `static`, so the single-owner arbiter moves to library level).
+/// `static`, so the single-owner arbiter and envelope helper move to library
+/// level).
 const Set<String> _topLevelStaticMethodNames = <String>{
+  '_encodeEnvelope',
   'checkpointKey',
-  'acquireOwner',
-  'ownerAnswers',
-  'releaseOwner',
+  '_acquireOwner',
+  '_ownerAnswers',
+  '_releaseOwner',
 };

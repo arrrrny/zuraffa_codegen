@@ -124,6 +124,118 @@ void main() {
     timeout: const Timeout(Duration(minutes: 5)),
     skip: hasFlutter ? null : 'no Flutter SDK on this host',
   );
+
+  test(
+    'the emitted visual suite runs green against a trivial screen',
+    () {
+      final coreRoot = zuraffaCorePackageRoot();
+      expect(
+        coreRoot,
+        isNotNull,
+        reason:
+            'zuraffa_core package root not resolvable from package_config.json '
+            '— the compiles-clean gate needs the resolved kernel dependency',
+      );
+      final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
+      expect(
+        zorphyAnnotationRoot,
+        isNotNull,
+        reason:
+            'zorphy_annotation package root not resolvable from '
+            'package_config.json',
+      );
+      final lintsRoot = resolvedPackageRoot('lints');
+      expect(
+        lintsRoot,
+        isNotNull,
+        reason: 'lints package root not resolvable from package_config.json',
+      );
+
+      final temp = Directory.systemTemp.createTempSync('zcg_visual_run_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final app = Directory('${temp.path}/app')..createSync();
+      File('${app.path}/pubspec.yaml').writeAsStringSync(
+        _pubspec(
+          coreRoot: coreRoot!,
+          zorphyAnnotationRoot: zorphyAnnotationRoot!,
+          lintsRoot: lintsRoot!,
+        ),
+      );
+      File('${app.path}/analysis_options.yaml').writeAsStringSync(_strictLints);
+
+      final sourceDir = Directory('${app.path}/lib/src/presentation/dynamic_ui')
+        ..createSync(recursive: true);
+      File('${sourceDir.path}/agent_workspace_ui_codec_registry.dart')
+          .writeAsStringSync(_runRegistrySource);
+      File('${sourceDir.path}/agent_workspace_screen.json')
+          .writeAsStringSync(_runScreenSource);
+
+      final testFile = File(
+        '${app.path}/test/presentation/dynamic_ui/agent_workspace_ui_test.dart',
+      )..createSync(recursive: true);
+      testFile.writeAsStringSync(
+        const PresentationVisualTestEmitter().emit(
+          const PresentationTestSpec(
+            groupName: 'AgentWorkspaceUi',
+            screenPath:
+                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+            registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+            registryClass: 'AgentWorkspaceUiCodecRegistry',
+            visual: true,
+          ),
+          packageName: 'zcg_presentation_visual_test',
+        ),
+      );
+
+      // Offline first, so a flaky or disconnected host records a skip instead
+      // of failing a unit test on the network; a connected CI runner then
+      // resolves the published renderer and harness instead of skipping the
+      // gate entirely.
+      var get = Process.runSync(flutter, [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: app.path);
+      if (get.exitCode != 0) {
+        get = Process.runSync(flutter, [
+          'pub',
+          'get',
+        ], workingDirectory: app.path);
+      }
+      if (get.exitCode != 0) {
+        markTestSkipped(
+          'flutter pub get could not resolve: '
+          '${get.stderr}',
+        );
+        return;
+      }
+
+      // UPDATE_GOLDENS records the surface golden instead of failing on the
+      // missing baseline; the semantics test under test does not touch it.
+      final run = Process.runSync(
+        flutter,
+        [
+          'test',
+          '--concurrency=2',
+          'test/presentation/dynamic_ui/agent_workspace_ui_test.dart',
+        ],
+        workingDirectory: app.path,
+        environment: {...Platform.environment, 'UPDATE_GOLDENS': '1'},
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'emitted visual test does not run green:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+    skip: hasFlutter ? null : 'no Flutter SDK on this host',
+  );
 }
 
 /// The consumer's analysis gate: lints recommended plus the extra rule the
@@ -203,5 +315,35 @@ class AgentWorkspaceUiCodecRegistry {
   static const String schemaVersion = 'v8';
   static const String screenId = 'agent_workspace';
   static const Map<String, String> codecs = <String, String>{};
+}
+''';
+
+/// The registry the run gate renders: one codec per contract id in
+/// [_runScreenSource], which the suite asserts covers every rendered id.
+/// schemaVersion is the number the boundary parser accepts and the parsed
+/// type the suite compares against (int, as in the matrix gate).
+const _runRegistrySource = '''
+class AgentWorkspaceUiCodecRegistry {
+  static const int schemaVersion = 8;
+  static const String screenId = 'agent_workspace';
+  static const Map<String, String> codecs = <String, String>{
+    'agent_workspace.greeting': 'zfa_text_node',
+  };
+}
+''';
+
+/// The trivial `UiScreenDocument` the run gate renders: one text node, so the
+/// gate proves the emitted suite runs without needing a host app's widgets.
+const _runScreenSource = '''
+{
+  "screenId": "agent_workspace",
+  "title": "Agent Workspace",
+  "schemaVersion": 8,
+  "initialLocalParams": {},
+  "root": {
+    "nodeType": "zfa_text_node",
+    "contractId": "agent_workspace.greeting",
+    "text": "Hello visual"
+  }
 }
 ''';

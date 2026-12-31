@@ -90,26 +90,60 @@ String _resultValueType(String returnType, {required String phase}) {
 
 /// The `ChildInput` / `ChildOutput` of a
 /// `Map<String, ZfaTask<ChildInput, ChildOutput>>` return type.
+///
+/// Fails closed with a [ZfaMisuseError] on any shape that is not exactly a
+/// `String`-keyed map of `ZfaTask<ChildInput, ChildOutput>`: a `ZfaTask` in
+/// the key position, a nested generic in the value, or a value that is not a
+/// `ZfaTask` at all. The naive slicing used to let a raw `StateError` escape
+/// on those (issue #2213); a generator bug must surface as a refusable misuse,
+/// never an unhandled state error.
 ({String input, String output}) _childTypes(String returnType) {
+  const expected = 'Map<String, ZfaTask<ChildInput, ChildOutput>>';
+  List<String> argsOf(String src, int open) {
+    try {
+      return splitTopLevel(typeArguments(src, open));
+    } on StateError {
+      throw ZfaMisuseError(
+        'child-map "$returnType" is not a well-formed $expected',
+        fixHint: 'return $expected',
+      );
+    }
+  }
+
   final mapOpen = returnType.indexOf('Map<');
-  final taskOpen = returnType.indexOf('ZfaTask<');
-  if (mapOpen < 0 || taskOpen < 0) {
+  if (mapOpen < 0) {
     throw ZfaMisuseError(
-      'child-map method returns "$returnType"',
-      fixHint: 'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+      'child-map method returns "$returnType", which is not a map',
+      fixHint: 'return $expected',
     );
   }
-  final mapArguments = splitTopLevel(
-    typeArguments(returnType, mapOpen + 'Map'.length),
-  );
-  final taskType = mapArguments.last.trim();
-  final taskArguments = splitTopLevel(
-    typeArguments(taskType, taskType.indexOf('ZfaTask<') + 'ZfaTask'.length),
-  );
+  final mapArguments = argsOf(returnType, mapOpen + 'Map'.length);
+  if (mapArguments.length != 2) {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType", which is not a two-argument map',
+      fixHint: 'return $expected',
+    );
+  }
+  final key = mapArguments.first.trim();
+  final value = mapArguments.last.trim();
+  if (key != 'String') {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType": the key is "$key", not String',
+      fixHint: 'return $expected',
+    );
+  }
+  if (!value.startsWith('ZfaTask<')) {
+    throw ZfaMisuseError(
+      'child-map method returns "$returnType": the value "$value" is not a '
+      'ZfaTask<ChildInput, ChildOutput>',
+      fixHint: 'return $expected',
+    );
+  }
+  final taskArguments = argsOf(value, 'ZfaTask'.length);
   if (taskArguments.length != 2) {
     throw ZfaMisuseError(
-      'child-map value "$taskType" is not a ZfaTask<ChildInput, ChildOutput>',
-      fixHint: 'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
+      'child-map value "$value" is not a ZfaTask<ChildInput, ChildOutput>',
+      fixHint: 'return $expected',
     );
   }
   return (input: taskArguments[0].trim(), output: taskArguments[1].trim());
@@ -141,11 +175,109 @@ bool _partialFailures(Object? value, String phase) {
   return value;
 }
 
-DecoratorSymbol? _symbol(Object? value) =>
-    value is DecoratorSymbol ? value : null;
+/// The single method a `compensate` / `compensatePending` argument names,
+/// or null when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a [DecoratorSymbol] is a
+/// declared compensation the generator cannot honour, so it throws rather
+/// than being dropped silently (which would emit the phase without its
+/// compensation).
+DecoratorSymbol? _symbol(Object? value) {
+  if (value == null) return null;
+  if (value is DecoratorSymbol) return value;
+  throw _notASymbol(value, 'compensate or compensatePending');
+}
 
-List<DecoratorSymbol> _symbols(Object? value) => <DecoratorSymbol>[
-  if (value is List)
-    for (final element in value)
-      if (element is DecoratorSymbol) element,
-];
+/// The child-map method symbols a `children` argument lists, or an empty
+/// list when the argument is absent.
+///
+/// Fails closed: a non-null value that is not a list of [DecoratorSymbol]
+/// (a bare value, or a list holding a non-symbol element) would otherwise be
+/// filtered out silently and the phase treated as a non-fan-out.
+List<DecoratorSymbol> _symbols(Object? value) {
+  if (value == null) return const <DecoratorSymbol>[];
+  if (value is! List) throw _notASymbol(value, 'children');
+  final symbols = <DecoratorSymbol>[];
+  for (final element in value) {
+    if (element is DecoratorSymbol) {
+      symbols.add(element);
+    } else {
+      throw _notASymbol(element, 'children');
+    }
+  }
+  return symbols;
+}
+
+ZfaMisuseError _notASymbol(Object? value, String argument) => ZfaMisuseError(
+  'a durable phase declares $argument: $value, which is not a method '
+  'symbol (pass `#methodName`)',
+  fixHint:
+      'pass `#methodName` naming a method on the annotated class, or '
+      'drop the argument',
+);
+
+/// The public generic function named by `phaseWrapper:` on
+/// `@ZfaDurableTask`, or null when the task declares none.
+///
+/// Accepts a string literal or a bare identifier, refuses a private name
+/// (the generated library cannot call one) and any non-name value, so a
+/// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
+/// (issue #1760).
+String? _readPhaseWrapper(String task, Object? value) {
+  if (value == null) return null;
+  final String name;
+  if (value is String) {
+    name = value;
+  } else if (value is DecoratorIdentifier) {
+    name = value.name;
+  } else {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: $value, which is not a '
+      'function name',
+      fixHint:
+          'name a public generic function in the annotated library, e.g. '
+          "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+    );
+  }
+  if (name.startsWith('_')) {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: "$name", which is '
+      'library-private',
+      fixHint:
+          'the generated library cannot call a private name; use a public '
+          'top-level generic function',
+    );
+  }
+  if (!codecFunctionName.hasMatch(name) || dartReservedWords.contains(name)) {
+    throw ZfaMisuseError(
+      'durable task "$task" declares phaseWrapper: "$name", which is not a '
+      'valid public function name',
+      fixHint:
+          'name a public generic function in the annotated library, e.g. '
+          "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
+    );
+  }
+  return name;
+}
+
+/// Collects the identifiers an expression names as values.
+///
+/// A property name, a method name and a named-argument label are not
+/// references: `runtime.idempotencyKey('x')` names only `runtime`.
+final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_isReference(node)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
+    PropertyAccess(:final propertyName) => !identical(propertyName, node),
+    MethodInvocation(:final methodName) => !identical(methodName, node),
+    Label() => false,
+    _ => true,
+  };
+}

@@ -203,6 +203,7 @@ final class XraySeamFactory {
       _streamStateClass(),
       _stateClass(),
       _stateField(),
+      _pendingUiHookField(),
       _extensionsRegisteredField(),
     ],
     seamPartPaths[2]: [

@@ -18,10 +18,20 @@ abstract class SourceFormatter {
 class DartFormatterSeam implements SourceFormatter {
   const DartFormatterSeam();
 
+  /// The single shared [DartFormatter] for every [formatDart] call (issue
+  /// #2306), formatted at the emitted SDK floor — [sdkLanguageVersion] of
+  /// [emittedSdkConstraint], the #2054 construction, NOT
+  /// [DartFormatter.latestLanguageVersion] (which would revert #2054). The
+  /// formatter is immutable after construction and `format` does not mutate it,
+  /// so one instance is safe to reuse across calls; the per-call `uri` for
+  /// diagnostics is still forwarded to `format`, so error messages keep their
+  /// path.
+  static final DartFormatter _formatter = DartFormatter(
+    languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+  );
+
   @override
   String formatDart(String source, {String? path}) {
-    return DartFormatter(
-      languageVersion: sdkLanguageVersion(emittedSdkConstraint),
-    ).format(source, uri: path);
+    return _formatter.format(source, uri: path);
   }
 }

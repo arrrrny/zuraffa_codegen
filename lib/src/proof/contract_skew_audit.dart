@@ -32,7 +32,8 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
-part 'contract_skew_model_index.dart';
+
+part 'contract_skew_audit_models.dart';
 
 /// One `ZFA008` finding: the repo-relative [path] it is attributed to and the
 /// [message] naming the disagreement.
