@@ -29,6 +29,7 @@ List<Method> _routerDelegateMovedMethods() => <Method>[
   branchStateMethod(),
   lookupMethod(),
   replayDeepLinksMethod(),
+  _buildLiteralMapsMethod(),
 ];
 
 /// The private extension carrying the six largest `ZfaRouterDelegate`
@@ -99,6 +100,18 @@ Class _routerDelegateClass() {
             refer('ZfaRoutePattern'),
           ]),
         ),
+        Field((f) {
+          f.name = '_literalFirstAny';
+          f.type = navType('Map', [refer('String'), refer('ZfaDestination')]);
+          f.late = true;
+          f.modifier = FieldModifier.final$;
+        }),
+        Field((f) {
+          f.name = '_literalFirstShell';
+          f.type = navType('Map', [refer('String'), refer('ZfaDestination')]);
+          f.late = true;
+          f.modifier = FieldModifier.final$;
+        }),
         navField(
           'homePath',
           refer('String'),
@@ -422,3 +435,31 @@ List<Method> tabShellMethods() => <Method>[
   ),
   branchStateMethod(),
 ];
+
+/// The literal-path fast maps, built once in the constructor. Moved to the
+/// private extension (issue #1865) to keep the router part under the
+/// 600-LOC ceiling; the ordered scan stays the exact fallback for
+/// non-literal locations (issue #188).
+Method _buildLiteralMapsMethod() => navMethod(
+  '_buildLiteralMaps',
+  returns: refer('void'),
+  body: const Code(
+    'final literalPaths = <String>{};\n'
+    'for (final destination in _destinations) {\n'
+    '  if (!destination.path.contains(":")) literalPaths.add(destination.path);\n'
+    '  for (final tab in destination.tabs) {\n'
+    '    if (!tab.path.contains(":")) literalPaths.add(tab.path);\n'
+    '  }\n'
+    '}\n'
+    '_literalFirstAny = <String, ZfaDestination>{};\n'
+    '_literalFirstShell = <String, ZfaDestination>{};\n'
+    'for (final path in literalPaths) {\n'
+    '  for (final destination in _destinations) {\n'
+    '    final matches = _destinationPatterns[destination]!.match(path) != null ||\n'
+    '        destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);\n'
+    '    if (matches) _literalFirstAny.putIfAbsent(path, () => destination);\n'
+    '    if (destination.isTabShell && matches) _literalFirstShell.putIfAbsent(path, () => destination);\n'
+    '  }\n'
+    '}',
+  ),
+);
