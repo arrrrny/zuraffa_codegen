@@ -72,7 +72,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
         ),
         FileOperation.create(
           path: '$directory/${stem}_route.zfa.dart',
-          content: emitRoute(target),
+          content: emitRoute(target, stem: stem),
         ),
         FileOperation.create(
           path: '$directory/${stem}_route_args.zfa.dart',
@@ -224,6 +224,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
           Method(
             (m) => m
               ..name = 'canActivate'
+              ..annotations.add(refer('override'))
               ..returns = refer('Future<bool>')
               ..modifier = MethodModifier.async
               ..requiredParameters.addAll([
@@ -252,6 +253,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
           Method(
             (m) => m
               ..name = 'onRejected'
+              ..annotations.add(refer('override'))
               ..returns = refer('Future<String?>')
               ..modifier = MethodModifier.async
               ..requiredParameters.addAll([
@@ -282,16 +284,26 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   );
 
   /// Emits only the `@ZfaRoute` definition, as a standalone compilation unit.
-  String emitRoute(RouteSpec route) => CodeBuilderFactory.emit(
-    Library(
-      (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffaCore),
-          ..._guardLibraries(route),
-        ])
-        ..body.addAll([routeDefinition(route), guardedActivationClass(route)]),
-    ),
-  );
+  String emitRoute(RouteSpec route, {String? stem}) {
+    final fileStem = stem ?? snakeCase(route.className);
+    return CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import(SpecUrls.zuraffaCore),
+            // `<View>RouteParams` lives in the sibling `<stem>_route_params.zfa.dart`
+            // and routeDefinition.paramsFrom returns it, so the route library must
+            // import it or the emitted file does not compile.
+            Directive.import('./${fileStem}_route_params.zfa.dart'),
+            ..._guardLibraries(route),
+          ])
+          ..body.addAll([
+            routeDefinition(route),
+            guardedActivationClass(route),
+          ]),
+      ),
+    );
+  }
 
   /// Emits only the guard adapter, as a standalone compilation unit.
   String emitGuardedActivation(RouteSpec route) => CodeBuilderFactory.emit(
@@ -341,14 +353,16 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       for (final entry in route.queryParameters.entries)
         _finalField(entry.key, refer(entry.value)),
     ];
+    final helpers = _hasScalars(route) ? [_routeArgMethod()] : const <Method>[];
     return Class(
       (b) => b
-        ..name = route.argsSchemaClass
+        ..name = '\$${route.argsSchemaClass}'
         ..abstract = true
         ..annotations.add(refer('ZorphyValue', annotationUri).call([]))
         ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_argsFromStateFactory(route))
-        ..fields.addAll(fields),
+        ..fields.addAll(fields)
+        ..methods.addAll(helpers),
     );
   }
 

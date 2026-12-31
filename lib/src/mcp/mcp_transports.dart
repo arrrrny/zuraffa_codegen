@@ -28,9 +28,11 @@ Future<void> serve({
   IOSink? output,
   ZfaMcpServer? server,
   XrayVmBridge? xray,
+  Directory? workingDirectory,
 }) async {
   final stdinStream = input ?? stdin;
-  final theServer = server ?? ZfaMcpServer(xray: xray);
+  final theServer =
+      server ?? ZfaMcpServer(xray: xray, workingDirectory: workingDirectory);
   final lines = stdinStream
       .transform(const Utf8Decoder(allowMalformed: true))
       .transform(const LineSplitter());
@@ -74,6 +76,11 @@ Future<void> serve({
 /// for a streaming client, one `text/event-stream` `data:` frame per
 /// response).
 Future<String?> handleHttp(ZfaMcpServer server, String body) async {
+  if (body.trim().isEmpty) {
+    // An empty body is a no POST, not an error: answer null, per this
+    // function's contract ("an empty body MUST NOT be answered").
+    return null;
+  }
   final response = await server.handleRaw(body);
   return response == null ? null : jsonEncode(response);
 }

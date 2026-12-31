@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 
+import 'package:path/path.dart' as p;
+
 import '../support/fake_zfa_process_manager.dart';
 
 /// `zfa verify` — the generated app's gate (issue #62).
@@ -117,7 +119,8 @@ void main() {
 
         expect(code, ExitProtocol.drift);
         expect(err.toString(), contains('proof.v2 header skew'));
-        expect(err.toString(), contains('zfa make --regenerate'));
+        expect(err.toString(), contains('zfa make --force --from chain.yaml'));
+        expect(err.toString(), contains('zfa app --force'));
       },
     );
 
@@ -189,6 +192,39 @@ void main() {
         expect(command.first, endsWith('dart'));
       }
     });
+
+    test('a workspace member verifies clean against the enclosing workspace root lock', () async {
+      _seedWorkspace(
+        temp,
+        headerVersion: '8.0.0-dev.35',
+        lockVersion: '8.0.0-dev.35',
+      );
+
+      final code = await verifyCommand(processManager: _okProcesses).run(
+        [],
+        CliRunContext(stdout: out, stderr: err, cwd: '${temp.path}/member'),
+      );
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+    });
+
+    test('a workspace member skew reports the workspace root lock and the fix hint', () async {
+      _seedWorkspace(
+        temp,
+        headerVersion: '8.0.0-dev.35',
+        lockVersion: '8.0.0-dev.33',
+      );
+
+      final code = await verifyCommand(processManager: _okProcesses).run(
+        [],
+        CliRunContext(stdout: out, stderr: err, cwd: '${temp.path}/member'),
+      );
+
+      expect(code, ExitProtocol.drift);
+      expect(err.toString(), contains('proof.v2 header skew'));
+      expect(err.toString(), contains('8.0.0-dev.33'));
+      expect(err.toString(), contains('zfa make --force --from chain.yaml'));
+    });
   });
 
   group('isFlutterProject', () {
@@ -216,6 +252,78 @@ void main() {
     test('is false without a pubspec', () {
       expect(isFlutterProject(root.path), isFalse);
     });
+
+    test('is true when sdk: flutter carries a trailing comment', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  flutter:\n'
+        '    sdk: flutter # pinned\n',
+      );
+      expect(isFlutterProject(root.path), isTrue);
+    });
+
+    test('is true when flutter is a dev-only dependency', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dev_dependencies:\n'
+        '  flutter_test:\n'
+        '    sdk: flutter\n',
+      );
+      expect(isFlutterProject(root.path), isTrue);
+    });
+
+    test('is false for a pure-Dart pubspec with a trailing comment', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  some_package:\n'
+        '    sdk: dart # pinned\n',
+      );
+      expect(isFlutterProject(root.path), isFalse);
+    });
+
+    test('is false for a malformed pubspec instead of throwing', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: [unclosed\n');
+      expect(isFlutterProject(root.path), isFalse);
+    });
+  });
+
+  group('resolveDartExecutable', () {
+    test('accepts the Dart VM and its Windows spellings', () {
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart'),
+        '/opt/dart/bin/dart',
+      );
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart.exe'),
+        '/opt/dart/bin/dart.exe',
+      );
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/dart/bin/dart.bat'),
+        '/opt/dart/bin/dart.bat',
+      );
+    });
+
+    test('rejects the flutter_tester harness as the Dart VM', () {
+      final resolved = resolveDartExecutable(
+        resolvedExecutable: '/opt/flutter/bin/flutter_tester',
+      );
+      expect(p.basename(resolved), isNot('flutter_tester'));
+      expect(resolved, isNot('/opt/flutter/bin/flutter_tester'));
+    });
+
+    test('does not pick the flutter tool as the Dart VM', () {
+      expect(
+        resolveDartExecutable(resolvedExecutable: '/opt/flutter/bin/flutter'),
+        isNot('/opt/flutter/bin/flutter'),
+      );
+    });
+
+    test('the default resolution still returns the running VM', () {
+      // The suite runs under a Dart VM; the default seam must not change that.
+      expect(p.basename(resolveDartExecutable()), 'dart');
+    });
   });
 }
 
@@ -234,6 +342,29 @@ void _seedProject(Directory root, {required String headerVersion}) {
 /// A lock resolving `zuraffa_core` to [version].
 String _lock(String version) =>
     'packages:\n  zuraffa_core:\n    version: "$version"\n';
+
+/// Writes a pub workspace: [root] is the workspace root, [member] the member
+/// directory; the member carries the generated header and declares
+/// `resolution: workspace`, the root carries the lock (zuraffa_codegen#2182).
+void _seedWorkspace(
+  Directory root, {
+  required String headerVersion,
+  required String lockVersion,
+}) {
+  File('${root.path}/pubspec.yaml')
+      .writeAsStringSync('name: root\nworkspace:\n  - member\n');
+  Directory('${root.path}/member').createSync(recursive: true);
+  File('${root.path}/member/pubspec.yaml')
+      .writeAsStringSync('name: member\nresolution: workspace\n');
+  Directory('${root.path}/member/lib').createSync(recursive: true);
+  File('${root.path}/member/lib/generated.dart').writeAsStringSync(
+    '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+    '// proof.v2 | package:zuraffa | layer:3 | '
+    'source:zuraffa_core@$headerVersion\n'
+    'void main() {}\n',
+  );
+  File('${root.path}/pubspec.lock').writeAsStringSync(_lock(lockVersion));
+}
 
 /// A process manager that reports success for every step.
 FakeZfaProcessManager get _okProcesses => FakeZfaProcessManager.succeeding();
