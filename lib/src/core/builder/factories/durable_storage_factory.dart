@@ -32,6 +32,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:meta/meta.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 part 'durable_storage_class_emitters.dart';
+part 'durable_storage_class_emitters_lifecycle.dart';
 part 'durable_storage_class_emitters_jsonl.dart';
 part 'durable_storage_class_emitters_sqlite.dart';
 part 'durable_storage_task_emitters.dart';
