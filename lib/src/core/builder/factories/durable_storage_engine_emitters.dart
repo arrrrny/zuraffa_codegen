@@ -3,7 +3,10 @@ part of 'durable_storage_factory.dart';
 extension _DurableStorageEngineEmitters on DurableStorageFactory {
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
-    _requireOpenMethod(),
+    // #2119: emitted for the JSONL backend only. The SQLite facade relies on
+    // _serialized's _closed refusal for its close-guard (the _lockReleased
+    // _requireOpen is unreachable there and its removal is #2119).
+    if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -67,6 +70,10 @@ if (!_db.autocommit) {
   /// is only set once the queue and the in-flight writes have drained and the
   /// lock is about to change hands, so #825's guarantee and #824's drain
   /// guarantee hold at the same time.
+  ///
+  /// Emitted for the JSONL backend only (zuraffa_codegen#2119): the SQLite
+  /// facade no longer emits this guard — its mutations run inside `_serialized`,
+  /// which refuses when `_closed`, which is the #825 close-guard there.
   Method _requireOpenMethod() => Method(
     (m) => m
       ..name = '_requireOpen'
