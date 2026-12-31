@@ -19,6 +19,14 @@ class GraphqlGetCountriesDataSource implements GetCountriesRepository {
     final result = await _port.execute(getCountriesOperation, context: context);
     return result.flatMap((envelope) {
       final data = envelope.data;
+      if (envelope.errors.isNotEmpty) {
+        return Err(
+          GraphqlFailureMapper.fromGraphqlErrors(
+            envelope.errors,
+            statusCode: envelope.statusCode,
+          ),
+        );
+      }
       if (data == null) {
         return Err(
           AppFailure.unexpected(message: 'GraphQL response carried no data'),
