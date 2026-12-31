@@ -7,40 +7,27 @@ part of 'app_hygiene_auditor.dart';
 final class _ZuraffaPackages {
   const _ZuraffaPackages(this._versions);
 
-  /// Reads `<root>/.dart_tool/package_config.json`; a missing or unreadable
-  /// config resolves nothing, so no version-based finding can be invented.
+  /// Reads the app's resolved `zuraffa*` versions.
+  ///
+  /// Uses [ZfaPackageConfig.load] — which walks to the workspace root for a
+  /// workspace member (issue #2040) — and [ZfaPubspec.load] for each
+  /// `zuraffa*` package's declared version, so a quoted `version:` or a nested
+  /// `version:` key cannot corrupt the read (#2043). A corrupt config or an
+  /// unreadable pubspec fails closed: no version is invented and no
+  /// version-based finding is raised.
   factory _ZuraffaPackages.read(String root) {
-    final configDir = p.join(root, '.dart_tool');
-    final config = File(p.join(configDir, 'package_config.json'));
-    if (!config.existsSync()) return const _ZuraffaPackages(<String, String>{});
-    final Object? decoded;
+    final ZfaPackageConfig config;
     try {
-      decoded = jsonDecode(config.readAsStringSync());
-    } on FormatException {
-      return const _ZuraffaPackages(<String, String>{});
-    }
-    if (decoded is! Map<String, Object?>) {
-      return const _ZuraffaPackages(<String, String>{});
-    }
-    final packages = decoded['packages'];
-    if (packages is! List<Object?>) {
+      config = ZfaPackageConfig.load(root);
+    } on ZfaMisuseError {
       return const _ZuraffaPackages(<String, String>{});
     }
     final versions = <String, String>{};
-    for (final entry in packages) {
-      if (entry is! Map<String, Object?>) continue;
-      final name = entry['name'];
-      final rootUri = entry['rootUri'];
-      if (name is! String || !name.startsWith('zuraffa')) continue;
-      if (rootUri is! String) continue;
-      // rootUri is a URI reference (a relative path or an absolute file
-      // URI), never a plain path to join.
-      final packageRoot = Uri.directory(configDir)
-          .resolve(rootUri)
-          .toFilePath();
-      final version = _pubspecVersion(packageRoot);
+    for (final entry in config.packages) {
+      if (!entry.name.startsWith('zuraffa')) continue;
+      final version = _versionOf(entry.root);
       if (version == null) continue;
-      versions[name] = version;
+      versions[entry.name] = version;
     }
     return _ZuraffaPackages(versions);
   }
@@ -50,15 +37,16 @@ final class _ZuraffaPackages {
   /// The resolved version of [package], or `null` when it does not resolve.
   String? versionOf(String package) => _versions[package];
 
-  /// The `version:` a package's `pubspec.yaml` declares.
-  static String? _pubspecVersion(String rootUri) {
-    final pubspec = File(p.join(rootUri, 'pubspec.yaml'));
-    if (!pubspec.existsSync()) return null;
-    final match = RegExp(
-      r'^version:\s*(\S+)\s*$',
-      multiLine: true,
-    ).firstMatch(pubspec.readAsStringSync());
-    return match?.group(1);
+  /// The version the package at [packageRoot] declares, or `null` when it does
+  /// not resolve or its pubspec is not a readable semantic version.
+  static String? _versionOf(String packageRoot) {
+    try {
+      return ZfaPubspec.load(packageRoot).version?.toString();
+    } on ZfaMisuseError {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
 }
 
