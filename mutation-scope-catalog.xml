@@ -17,23 +17,8 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/core/catalog/zfa_catalog.dart</file>
-    <file>lib/src/mcp/capabilities/arch_capability.dart</file>
-    <file>lib/src/mcp/capabilities/code_capability.dart</file>
-    <file>lib/src/mcp/capabilities/test_capability.dart</file>
-    <file>lib/src/mcp/capabilities/xray_capability.dart</file>
-    <file>lib/src/mcp/vm_service_xray_connection.dart</file>
-    <file>lib/src/mcp/xray_bridge/xray_bridge_handlers.dart</file>
-    <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>
-    <file>lib/src/mcp/xray_vm_bridge.dart</file>
-    <file>lib/src/mcp/xray_store_query.dart</file>
-    <file>lib/src/mcp/mcp_durable_tools.dart</file>
-    <file>lib/src/mcp/mcp_output_writer.dart</file>
-    <file>lib/src/mcp/mcp_spec_parsers.dart</file>
-    <file>lib/src/mcp/mcp_tool_descriptors.dart</file>
-    <file>lib/src/mcp/mcp_tool_support.dart</file>
-    <file>lib/src/mcp/mcp_transports.dart</file>
-    <file>lib/src/mcp/zfa_mcp_server.dart</file>
-    <file>lib/src/mcp/zfa_mcp_server_catalog.dart</file>
+  <!-- The MCP surface moved to mutation-scope.xml under #2316; the
+       symbol catalog (zfa_catalog.dart) stays here. -->
   </files>
   <commands>
     <command group="test" timeout="900">dart test -j 2 test/core/catalog test/mcp test/cli/catalog_command_test.dart</command>

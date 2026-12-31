@@ -483,15 +483,23 @@ void main() {
         Directory.systemTemp.path,
       ];
       for (final base in candidates) {
-        final dir = Directory(
-          '$base/issue-2088-d83fc329-919f-48b4-aeca-b999f4cfb734-xdev'
-          '-${pid}_${DateTime.now().microsecondsSinceEpoch}',
-        )..createSync(recursive: true);
-        final probe = Directory('${dir.path}/probe')..createSync();
-        File('${probe.path}/f').writeAsStringSync('x');
-        final src = Directory('$anchor/issue-2088-xdev-probe-src')
-          ..createSync();
-        File('${src.path}/f').writeAsStringSync('x');
+        final Directory dir;
+        final Directory probe;
+        final Directory src;
+        try {
+          dir = Directory(
+            '$base/issue-2088-d83fc329-919f-48b4-aeca-b999f4cfb734-xdev'
+            '-${pid}_${DateTime.now().microsecondsSinceEpoch}',
+          )..createSync(recursive: true);
+          probe = Directory('${dir.path}/probe')..createSync();
+          File('${probe.path}/f').writeAsStringSync('x');
+          src = Directory('$anchor/issue-2088-xdev-probe-src')..createSync();
+          File('${src.path}/f').writeAsStringSync('x');
+        } on FileSystemException {
+          // This candidate cannot be created on this host (for example
+          // /dev/shm on macOS); try the next base.
+          continue;
+        }
         try {
           src.renameSync('${dir.path}/probe-moved');
           // Same filesystem — not usable. Clean up and try the next base.

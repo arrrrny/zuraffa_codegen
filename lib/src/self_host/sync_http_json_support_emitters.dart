@@ -337,6 +337,11 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
         ..docs.addAll([
           '/// Decodes an entry\'s key, or `null` when it does not fit `K`.',
           '///',
+          '/// When the transport was built with a [decodeKey] hook, the wire',
+          '/// value is decoded by it first — that is what lets a non-primitive',
+          '/// key (composite, enum, `DateTime`, `Uri`) round trip after `push`',
+          '/// encoded it. Without the hook the key must already be a `K`.',
+          '///',
           '/// [key] is the encoded key `push` wrote — a scalar, or the',
           '/// composite map — so the round trip is symmetric: what a push',
           '/// encoded is exactly what a pull decodes. A `null` answer is an',
@@ -350,7 +355,11 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
               ..type = refer('Object?'),
           ),
         )
-        ..body = Code('return key is K ? key : null;'),
+        ..body = Code(
+          'final decodeKey = _decodeKey;\n'
+          'if (decodeKey != null) return decodeKey(key);\n'
+          'return key is K ? key : null;',
+        ),
     ),
     Method(
       (m) => m
