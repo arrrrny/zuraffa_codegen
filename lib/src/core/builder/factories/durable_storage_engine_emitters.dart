@@ -117,9 +117,17 @@ _db.execute(
 final stamp = _db.select(
   "SELECT value FROM durable_meta WHERE key = 'schema_version'",
 );
-final current = stamp.isEmpty
-    ? 0
-    : int.parse(stamp.first.columnAt(0) as String);
+final rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;
+final current = rawStamp == null ? 0 : int.tryParse(rawStamp);
+if (current == null) {
+  throw AppFailure.storage(
+    message:
+        'SqliteDurableStorage.open refused: the durable schema stamp in '
+        'durable_meta.schema_version is not an integer (${rawStamp}) --> fix: '
+        'restore a valid schema_version.',
+    code: 'storage.corrupt_record',
+  );
+}
 if (current > _schemaVersion) {
   throw AppFailure.storage(
     message:

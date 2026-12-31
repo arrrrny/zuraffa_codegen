@@ -338,8 +338,8 @@ final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
   if (record.status == ZfaIdempotencyStatus.committed &&
-      record.completedAtMillis != null &&
-      record.completedAtMillis! < beforeMillis) {
+      (record.completedAtMillis == null ||
+       record.completedAtMillis! < beforeMillis)) {
     doomed.add(entry.key);
   }
 }
