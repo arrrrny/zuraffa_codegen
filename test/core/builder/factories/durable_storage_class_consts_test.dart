@@ -7,11 +7,13 @@ import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_facto
 /// module-size decomposition; they drive the JSONL engine emission, exercised
 /// through the public emitter.
 void main() {
-  test('emitJsonlDurableStorage emits the WAL engine surface the consts drive',
-      () {
-    final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
-    expect(jsonl, isNotEmpty);
-    // The jsonl backend is emitted as a library root with its engine methods.
-    expect(jsonl, contains('class '));
-  });
+  test(
+    'emitJsonlDurableStorage emits the WAL engine surface the consts drive',
+    () {
+      final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
+      expect(jsonl, isNotEmpty);
+      // The jsonl backend is emitted as a library root with its engine methods.
+      expect(jsonl, contains('class '));
+    },
+  );
 }

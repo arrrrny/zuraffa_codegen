@@ -17,7 +17,6 @@
 /// uses).
 library;
 
-
 import 'dart:io';
 
 import 'package:analyzer/dart/ast/ast.dart';

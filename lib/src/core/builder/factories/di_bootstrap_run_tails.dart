@@ -48,5 +48,4 @@ extension _DiBootstrapRunTailEmitters on DiBootstrapFactory {
       '  );',
     ],
   ];
-
 }
