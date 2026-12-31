@@ -38,7 +38,7 @@ final class FederatedAppEmitter {
     'packages/${spec.packageName}/pubspec.yaml',
     _yaml([
       'name: ${spec.packageName}',
-      'description: ${spec.resolvedDescription}',
+      'description: ${_quoted(spec.resolvedDescription)}',
       'version: ${spec.version}',
       'repository: https://github.com/arrrrny/${spec.packageName}',
       'environment:',
@@ -49,7 +49,7 @@ final class FederatedAppEmitter {
       if (spec.flutter) ...['  flutter:', '    sdk: flutter'],
       '  ${spec.interfacePackage}: ^${spec.version}',
       '  zuraffa_core: ${spec.coreVersion}',
-      for (final platform in spec.platforms)
+      for (final platform in spec.dedupedPlatforms)
         '  ${spec.platformPackage(platform)}: ^${spec.version}',
       'dev_dependencies:',
       '  test: ^1.25.0',
@@ -62,7 +62,7 @@ final class FederatedAppEmitter {
     'flutter:',
     '  plugin:',
     '    platforms:',
-    for (final platform in spec.platforms) ...[
+    for (final platform in spec.dedupedPlatforms) ...[
       '      ${platform.pluginKey}:',
       '        default_package: ${spec.platformPackage(platform)}',
     ],
@@ -318,4 +318,11 @@ final class FederatedAppEmitter {
 
   /// YAML lines with a trailing newline.
   static String _yaml(List<String> lines) => '${lines.join('\n')}\n';
+
+  /// A YAML double-quoted scalar, escaping `\` and `"` so any description
+  /// survives a round-trip through a YAML parser (issue #2159).
+  static String _quoted(String value) {
+    final escaped = value.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    return '"$escaped"';
+  }
 }
