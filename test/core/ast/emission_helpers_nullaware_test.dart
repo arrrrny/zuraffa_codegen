@@ -22,15 +22,15 @@ String _render(Code body) {
 TypeReference _t() => TypeReference((b) => b..symbol = 'T');
 TypeReference _k() => TypeReference((b) => b..symbol = 'K');
 TypeReference _zfaStoreAdapter() => TypeReference(
-      (b) => b
-        ..symbol = 'ZfaStoreAdapter'
-        ..types.add(_t()),
-    );
+  (b) => b
+    ..symbol = 'ZfaStoreAdapter'
+    ..types.add(_t()),
+);
 TypeReference _zfaSyncOutbox() => TypeReference(
-      (b) => b
-        ..symbol = 'ZfaSyncOutbox'
-        ..types.addAll([_t(), _k()]),
-    );
+  (b) => b
+    ..symbol = 'ZfaSyncOutbox'
+    ..types.addAll([_t(), _k()]),
+);
 
 // The current bodies, copied verbatim from the emitters on master (the
 // byte-identity target). These are the generated bodies, not the emitter
@@ -84,8 +84,10 @@ if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {
 void main() {
   group('EmissionPatterns.storeGetterBody (null-aware fallback, #2501)', () {
     test('reproduces the current store getter byte-for-byte', () {
-      expect(_render(EmissionPatterns.storeGetterBody()),
-          _render(Code(_current168)));
+      expect(
+        _render(EmissionPatterns.storeGetterBody()),
+        _render(Code(_current168)),
+      );
     });
   });
 
@@ -105,8 +107,8 @@ void main() {
     test('reproduces the current _storeAdapter body byte-for-byte', () {
       final body = EmissionPatterns.ancestorFallbackBody(
         variable: 'adapter',
-        initializer:
-            refer('_storeAdapters').index(refer('descriptor').property('typeName')),
+        initializer: refer('_storeAdapters')
+            .index(refer('descriptor').property('typeName')),
         guardType: _zfaStoreAdapter(),
         fallbackMethod: 'storeAdapter',
         fallbackTypeArgs: [_t()],
@@ -118,8 +120,8 @@ void main() {
     test('reproduces the current _syncOutbox body byte-for-byte', () {
       final body = EmissionPatterns.ancestorFallbackBody(
         variable: 'outbox',
-        initializer:
-            refer('_syncOutboxes').index(refer('descriptor').property('typeName')),
+        initializer: refer('_syncOutboxes')
+            .index(refer('descriptor').property('typeName')),
         guardType: _zfaSyncOutbox(),
         fallbackMethod: 'syncOutbox',
         fallbackTypeArgs: [_t(), _k()],
@@ -129,12 +131,18 @@ void main() {
     });
   });
 
-  group('EmissionPatterns.registerStoreAdapterBody (null-aware borrow, #2501)', () {
-    test('reproduces the current _registerStoreAdapter body byte-for-byte', () {
-      expect(
-        _render(EmissionPatterns.registerStoreAdapterBody()),
-        _render(Code(_current292)),
+  group(
+    'EmissionPatterns.registerStoreAdapterBody (null-aware borrow, #2501)',
+    () {
+      test(
+        'reproduces the current _registerStoreAdapter body byte-for-byte',
+        () {
+          expect(
+            _render(EmissionPatterns.registerStoreAdapterBody()),
+            _render(Code(_current292)),
+          );
+        },
       );
-    });
-  });
+    },
+  );
 }
