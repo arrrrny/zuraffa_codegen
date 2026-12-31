@@ -188,7 +188,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// evaluated in the same sweep and stay exempt: promoting them needs assertion
 /// work beyond this promotion. Entry count 71 -> 69 and the constant follows
 /// to 69. Reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 69;
+///
+/// Then to 71 by the #2504 decomposition of
+/// `lib/src/dda/plugins/durable/durable_type_syntax.dart` into two parts of
+/// the same library — `durable_type_import_resolver.dart` and
+/// `durable_type_syntax_core.dart` — both exempt exactly like their swept
+/// parent (#184), so entry count 69 -> 71, the same survivor backlog. Reviewed
+/// per AGENTS.md rule 13.
+const int mutationBacklogBudget = 71;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

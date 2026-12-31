@@ -85,3 +85,5 @@ lib/tdd_verify_branch.dart	widening backlog: part of lib/tdd_verify.dart (289 me
 lib/tdd_verify_test_graph.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
 lib/tdd_verify_waiver.dart	widening backlog: part of lib/tdd_verify.dart, which is exempt as a whole, unswept until its survivors are killed (#184)
 lib/src/core/builder/factories/durable_storage_engine_apply_emitters.dart	widening backlog: part of lib/src/core/builder/factories/durable_storage_factory.dart (142 measured mutants on the parent), unswept until they are killed (#184)
+lib/src/dda/plugins/durable/durable_type_import_resolver.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
+lib/src/dda/plugins/durable/durable_type_syntax_core.dart	widening backlog: part of lib/src/dda/plugins/durable/durable_type_syntax.dart, unswept until its survivors are killed (#184, split by #2504)
