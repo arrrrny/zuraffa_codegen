@@ -297,11 +297,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     ];
   }
 
-  String _moduleStem(DiArtifact artifact) => switch (artifact) {
-    DiArtifact.zfaContainer => 'zfa_container',
-    DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
-  };
-
   /// Emits one DI artifact library with the `proof.v2` provenance header.
   String _emitArtifact(
     DiBootstrapSpec spec,
