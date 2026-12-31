@@ -179,7 +179,7 @@ class EmissionPatterns {
         Method(
           (m) => m
             ..name = '__expr'
-            ..returns = refer('dynamic')
+            ..returns = refer('Object?')
             ..body = Block.of([e.returned.statement]),
         ),
       ),
