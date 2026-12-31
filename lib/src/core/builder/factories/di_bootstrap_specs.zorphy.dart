@@ -1024,8 +1024,8 @@ abstract interface class ReactionBindingSpecCopyWith {
     String? reactionId,
     String? toIntent,
     String? importUri,
-    int? maxDepth,
-    String? retryKey,
+    Object? maxDepth = _sentinel,
+    Object? retryKey = _sentinel,
   });
 }
 

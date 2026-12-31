@@ -366,14 +366,14 @@ final class StringOperators
 
 abstract interface class StringOperatorsCopyWith {
   StringOperators call({
-    String? contains,
-    String? eq,
-    List<String>? in$,
-    bool? isNull,
-    String? notContains,
-    String? notEq,
-    List<String>? notIn,
-    String? regex,
+    Object? contains = _sentinel,
+    Object? eq = _sentinel,
+    Object? in$ = _sentinel,
+    Object? isNull = _sentinel,
+    Object? notContains = _sentinel,
+    Object? notEq = _sentinel,
+    Object? notIn = _sentinel,
+    Object? regex = _sentinel,
   });
 }
 

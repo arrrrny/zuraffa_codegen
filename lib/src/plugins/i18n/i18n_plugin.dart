@@ -77,7 +77,16 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
   @override
   Future<ValidationResult> validate(PluginContext context) async {
     final reasons = <String>[];
+    final seenKeys = <String>{};
     for (final message in spec.messages) {
+      if (!_isDartIdentifier(message.key)) {
+        reasons.add(
+          'i18n: message key "${message.key}" is not a valid Dart identifier',
+        );
+      }
+      if (!seenKeys.add(message.key)) {
+        reasons.add('i18n: duplicate message key "${message.key}"');
+      }
       final payloads = [
         message.value,
         message.plural,
@@ -110,6 +119,19 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
             );
           }
         }
+      }
+      // ICU requires the `other` case on plural and gender; `Intl.plural` and
+      // `Intl.gender` both declare it required, so a body without it would
+      // not compile against the runtime helper.
+      if (plural != null && !plural.cases.containsKey('other')) {
+        reasons.add(
+          'i18n: message "${message.key}" is missing the required "other" case',
+        );
+      }
+      if (gender != null && !gender.cases.containsKey('other')) {
+        reasons.add(
+          'i18n: message "${message.key}" is missing the required "other" case',
+        );
       }
     }
     return reasons.isEmpty
@@ -165,7 +187,10 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffaCore),
-          Directive.import('package:intl/intl.dart'),
+          // `package:intl` is gated on actual ICU usage: a plain-only catalog
+          // would carry an unused_import, the defect this gates.
+          if (spec.messages.any((m) => m.plural != null || m.gender != null))
+            Directive.import('package:intl/intl.dart'),
           Directive.import('strings.dart'),
         ])
         ..body.add(appStringsClass()),
@@ -174,6 +199,18 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    // Validate before emitting: an invalid spec (missing `other`, a duplicate
+    // or non-identifier key) must never reach the transaction. The registry
+    // runs the same `validate` first, so this guards direct `plan` callers.
+    final validation = await validate(
+      PluginContext(generation: context, capabilities: provides),
+    );
+    if (!validation.isValid) {
+      throw FormatException(
+        'i18n: spec "${spec.className}" is invalid, refusing to plan: '
+        '${validation.reasons.join('; ')}',
+      );
+    }
     final operations = <FileOperation>[
       FileOperation.create(
         path: 'lib/src/i18n/strings.dart',
@@ -330,33 +367,89 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
   String _body(I18nMessage message) {
     if (message.plural != null) {
       return 'return Intl.plural(count, '
-          '${_namedArgs(message.plural!.cases, isPlural: true)});';
+          '${_namedArgs(message.plural!.cases, isPlural: true)}'
+          'locale: activeLocale.value);';
     }
     if (message.gender != null) {
       return 'return Intl.gender(gender, '
-          '${_namedArgs(message.gender!.cases, isPlural: false)});';
+          '${_namedArgs(message.gender!.cases, isPlural: false)}'
+          'locale: activeLocale.value);';
     }
-    return 'return ${jsonEncode(message.value ?? '')};';
+    return 'return ${_escapedJsonString(message.value ?? '')};';
   }
 
   /// Renders [cases] as `Intl.plural` / `Intl.gender` named arguments.
   ///
-  /// Each case becomes `name: 'text'`. A `{count}` placeholder is interpolated
-  /// to `${count}` only for a plural body, whose method declares the `count`
-  /// selector; a gender body's only parameter is `gender`, so interpolating
-  /// there would emit an undefined `count` identifier that fails the
-  /// consumer's `dart analyze`.
+  /// Each case becomes `name: 'text'`. A literal `$` in a case is escaped so
+  /// it reaches the consumer as a dollar instead of interpolating an
+  /// identifier, and a plural body's `{count}` placeholder becomes the
+  /// `${count}` interpolation — in that order, so the escape never touches the
+  /// interpolation. A gender body's only parameter is `gender`, so it keeps
+  /// `{count}` literal (interpolating there would emit an undefined `count`
+  /// identifier that fails the consumer's `dart analyze`) and has no
+  /// `{count}` to substitute.
   String _namedArgs(Map<String, String> cases, {required bool isPlural}) {
     final rendered = cases.entries
-        .map((entry) {
-          final text = isPlural
-              ? entry.value.replaceAll('{count}', r'${count}')
-              : entry.value;
-          return '${entry.key}: ${jsonEncode(text)}';
-        })
+        .map(
+          (entry) =>
+              '${entry.key}: ${_icuArgBody(entry.value, isPlural: isPlural)}',
+        )
         .join(', ');
     return rendered.isEmpty ? '' : ' $rendered, ';
   }
+
+  /// The quoted literal for one ICU case body.
+  ///
+  /// The `{count}` placeholder is hidden behind a private-use sentinel that
+  /// `jsonEncode` leaves untouched, so the `$` escape below cannot reach the
+  /// interpolation spliced back in: the placeholder carries no `$` and is
+  /// replaced after the escape, in that order.
+  String _icuArgBody(String text, {required bool isPlural}) {
+    if (!isPlural) {
+      return _escapedJsonString(text);
+    }
+    final placeholder = _pickPlaceholder(text);
+    final staged = text.replaceAll('{count}', placeholder);
+    final escaped = jsonEncode(staged).replaceAll('\$', r'\$');
+    return escaped.replaceAll(placeholder, r'${count}');
+  }
+
+  /// A private-use placeholder absent from [text]; `jsonEncode` leaves it
+  /// untouched, so it can carry `{count}` through the JSON escape safely.
+  String _pickPlaceholder(String text) {
+    for (final code in const <int>[0xE000, 0xE001, 0xE002]) {
+      final marker = String.fromCharCode(code);
+      if (!text.contains(marker)) return marker;
+    }
+    throw StateError(
+      'i18n: no placeholder sentinel available for the ICU body',
+    );
+  }
+
+  /// The quoted literal for a plain message: every literal `$` escaped so it
+  /// never interpolates. A plain body has no `{count}` to substitute — it
+  /// stays literal text, as before.
+  String _escapedJsonString(String value) =>
+      jsonEncode(value).replaceAll('\$', r'\$');
+
+  /// Renders [value] as a single-quoted Dart string literal, escaping the
+  /// characters that would otherwise change the literal — `\`, `'`, a `$` (a
+  /// literal dollar must never interpolate) and the line breaks.
+  String _dartSingleQuoted(String value) {
+    final escaped = value
+        .replaceAll(r'\', r'\\')
+        .replaceAll("'", r"\'")
+        .replaceAll('\$', r'\$')
+        .replaceAll('\n', r'\n')
+        .replaceAll('\r', r'\r')
+        .replaceAll('\t', r'\t');
+    return "'$escaped'";
+  }
+
+  /// Whether [value] is a valid Dart identifier (letters, digits, `_`, `$`),
+  /// matching the emitter's other identifier checks.
+  bool _isDartIdentifier(String value) =>
+      RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(value);
 
   /// The `<App>Strings` constructor: the `owner` scoping the emitted signal's
   /// reactive island, plus an optional `activeLocale` seed.
@@ -395,7 +488,7 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
       ..initializers.add(
         Code(
           'activeLocale = activeLocale ?? '
-          "ZfaSignal<String>(owner, '${spec.defaultLocale}')",
+          'ZfaSignal<String>(owner, ${_dartSingleQuoted(spec.defaultLocale)})',
         ),
       ),
   );

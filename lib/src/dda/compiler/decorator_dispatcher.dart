@@ -58,7 +58,9 @@ abstract class DdaPlugin {
     final origin = node.origin;
     if (origin == null) return null;
     final relative = p.relative(origin, from: outputDir);
-    return p.posix.joinAll(p.posix.split(relative));
+    // p.split, not p.posix.split: on Windows p.relative yields backslashes,
+    // which p.posix.split does not split, leaking a non-Dart import URI (issue 2214).
+    return p.posix.joinAll(p.split(relative));
   }
 
   /// The generated file [node]'s specs are written into, relative to the run's
@@ -92,6 +94,7 @@ class DdaEmitResult {
     required this.annotation,
     required this.spec,
     this.header,
+    this.origin,
     this.imports = const <String>[],
   });
 
@@ -105,6 +108,10 @@ class DdaEmitResult {
 
   /// The import URIs the emitted file needs for this result.
   final List<String> imports;
+
+  /// The origin library the annotated declaration came from, or null when the
+  /// node carries no origin.
+  final String? origin;
 }
 
 /// The outcome of one dispatch pass.
@@ -142,8 +149,14 @@ class DecoratorDispatcher {
       final handled = <String>{};
       for (final plugin in plugins) {
         final matched = <DecoratorAnnotation>[];
+        final emittedNames = <String>{};
         for (final decorator in node.decorators) {
-          if (plugin.handles(decorator.name)) matched.add(decorator);
+          if (!plugin.handles(decorator.name)) continue;
+          // A repeated same-name annotation emits once (issue 2214:
+          // duplicate_definition); distinct annotations the plugin handles
+          // (e.g. @Auth + @Retry) still each emit.
+          if (!emittedNames.add(decorator.name)) continue;
+          matched.add(decorator);
         }
         if (matched.isEmpty) continue;
         handled.addAll(matched.map((d) => d.name));
@@ -151,7 +164,11 @@ class DecoratorDispatcher {
         // that also touches the annotated library); collect them once per
         // node and commit them with the outputs.
         for (final companion in plugin.companionOperations(node)) {
-          final key = '${companion.path}\u0000${companion.content}';
+          // Deduplicate on type, path and content: two distinct operations
+          // (e.g. an append and an update) that share a path and content are
+          // different file mutations and both must survive (issue #2289).
+          final key =
+              '${companion.type.name}\u0000${companion.path}\u0000${companion.content}';
           if (seenCompanions.add(key)) companionOperations.add(companion);
         }
         // Emit every spec the plugin produces once per matched decorator, so
@@ -168,6 +185,7 @@ class DecoratorDispatcher {
                 annotation: decorator.name,
                 spec: spec,
                 header: plugin.generatedHeader,
+                origin: node.origin,
                 imports: imports,
               ),
             );
