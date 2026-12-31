@@ -184,6 +184,15 @@ final class ZuraffaPackageEmitter {
     // input the filter must reject (a filter that admits it exports a test
     // file from the runtime barrel).
     files['lib/zuraffa.dart'] = _barrel(manifest, files);
+    // The web barrel is emitted right behind the runtime barrel (issue #2138):
+    // its purity filter takes the same whole emitted path set, and the pubspec's
+    // dependency set is derived from every emitted source, so the web barrel
+    // must be in the map before _pubspec runs. The runtime barrel is untouched
+    // — its bytes stay byte-identical (pinned by full_emission.barrel.txt).
+    files['lib/zuraffa_web.dart'] = const BarrelFactory()
+        .emitWebBarrel(emittedFiles: files, coreVersion: coreVersion)
+        .single
+        .content!;
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
     _formatDartFiles(files);
 

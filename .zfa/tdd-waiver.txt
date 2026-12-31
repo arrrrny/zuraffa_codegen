@@ -25,3 +25,4 @@ lib/src/self_host/zuraffa_flutter_package_emitter.dart accepted test-after: #201
 lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render-chokepoint zorphy annotation remap for dev.68+ kernels; regression test 3/3 green
 lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
 lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green
+lib/src/core/builder/shared/spec_library.dart accepted test-after: #2149 additive dartStringLiteral helper only (no existing function altered); paired test/core/builder/shared/spec_library_test.dart green 14/14; escaping covered by the 10 #2149 emitter regression tests

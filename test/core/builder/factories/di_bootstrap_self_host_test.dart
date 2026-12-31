@@ -573,6 +573,12 @@ final class ZfaContainer {
 
   /// Binds [service] under its static type [T] in this scope.
   void register<T extends Object>(T service) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register bindings before dispose, or create a new container',
+      );
+    }
     _services[T] = service;
   }
 
@@ -617,6 +623,12 @@ final class ZfaContainer {
   void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreAdapter<T> adapter,
   ) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register adapters before dispose, or create a new container',
+      );
+    }
     if (_disposing) {
       throw ZfaMisuseError(
         'ZfaContainer.registerStoreAdapter during dispose',
@@ -662,6 +674,12 @@ final class ZfaContainer {
     ZorphyEntityDescriptor<T> descriptor,
     ZfaSyncOutbox<T, K> outbox,
   ) {
+    if (_disposed) {
+      throw const ZfaMisuseError(
+        'ZfaContainer has been disposed',
+        fixHint: 'Register bindings before dispose, or create a new container',
+      );
+    }
     _syncOutboxes[descriptor.typeName] = outbox;
   }
 

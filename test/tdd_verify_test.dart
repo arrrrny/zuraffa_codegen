@@ -1485,6 +1485,169 @@ void main() {
         expect(file.testCommit, firstSha);
         expect(file.evidence, BranchEvidence.testFirst);
       });
+
+      test('the resolved order is the sorted test-file order, not index '
+          'insertion order', () {
+        // Neither covering test lands after base, so the chosen test is the
+        // first existing one in resolved order; a scrambled index would pick
+        // zzz instead of mmm.
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/mmm_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: foo and its covering tests');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order is [mirror (absent), test/mmm_test.dart,
+        // test/zzz_test.dart]; no covering test landed after base, so the
+        // pick is the first in that order — testFiles sorted order.
+        expect(file.test, 'test/mmm_test.dart');
+      });
+
+      test('a part with no mirror is covered by its owner suites in sorted '
+          'order', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(
+          repo,
+          'test/zzz_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/aaa_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: owner and its suites');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _commit(repo, 'feat: owner part');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+
+        // The part has no mirror; both suites reach it through the owner. No
+        // suite landed after base, so the pick is the first covering test in
+        // sorted order — aaa, not zzz — and not the missing mirror.
+        expect(file.test, 'test/aaa_owner_test.dart');
+      });
+
+      test('an umbrella barrel does not cover a part, but a single-export '
+          'facade does', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(repo, 'lib/src/other.dart', 'int other() => 1;\n');
+        _write(repo, 'lib/src/facade_owner.dart', 'int facadeOwner() => 1;\n');
+        _write(
+          repo,
+          'lib/umbrella.dart',
+          "export 'src/owner.dart';\n"
+              "export 'src/other.dart';\n",
+        );
+        _write(repo, 'lib/facade.dart', "export 'src/facade_owner.dart';\n");
+        final base = _commit(repo, 'chore: sources, umbrella and facade');
+        _write(
+          repo,
+          'test/umbrella_test.dart',
+          "import 'package:app/umbrella.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/facade_test.dart',
+          "import 'package:app/facade.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        _commit(repo, 'test: barrels');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _write(
+          repo,
+          'lib/src/facade_part.dart',
+          "part of 'facade_owner.dart';\n"
+              '\n'
+              'int facadePart() => 3;\n',
+        );
+        _commit(repo, 'feat: parts');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final part = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+        final facadePart = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/facade_part.dart',
+        );
+
+        // Two-export umbrella: its exports are not traversed, so its part has
+        // no covering test. Single-export facade: traversed, so its part is
+        // covered by the facade suite — the sibling distinction survives.
+        expect(part.evidence, BranchEvidence.noTest);
+        expect(facadePart.evidence, BranchEvidence.testFirst);
+        expect(facadePart.test, 'test/facade_test.dart');
+      });
+
+      test('the mirror is the first resolved candidate and wins the '
+          'untouched degenerate pick', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/src/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(
+          repo,
+          'chore: foo with its mirror and a second suite',
+        );
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order = [mirror, test/zzz_test.dart]; neither test landed
+        // after base, so the pick is the mirror — first in resolved order.
+        expect(file.test, 'test/src/foo_test.dart');
+      });
     });
 
     group('flutter test layouts', () {

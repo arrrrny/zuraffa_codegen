@@ -155,6 +155,140 @@ void main() {
     timeout: const Timeout(Duration(minutes: 10)),
     skip: hasFlutter ? null : 'no Flutter SDK on this host',
   );
+
+  test(
+    'a goldens matrix compiles clean and records its per-cell goldens '
+    'under the consumer lint set',
+    () {
+      final coreRoot = zuraffaCorePackageRoot();
+      expect(
+        coreRoot,
+        isNotNull,
+        reason:
+            'zuraffa_core package root not resolvable from package_config.json '
+            '— the compiles-clean gate needs the resolved kernel dependency',
+      );
+      final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
+      expect(
+        zorphyAnnotationRoot,
+        isNotNull,
+        reason:
+            'zorphy_annotation package root not resolvable from '
+            'package_config.json',
+      );
+      final lintsRoot = resolvedPackageRoot('lints');
+      expect(
+        lintsRoot,
+        isNotNull,
+        reason: 'lints package root not resolvable from package_config.json',
+      );
+
+      final temp = Directory.systemTemp.createTempSync('zcg_matrix_goldens_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final app = Directory('${temp.path}/app')..createSync();
+      File('${app.path}/pubspec.yaml').writeAsStringSync(
+        _pubspec(
+          coreRoot: coreRoot!,
+          zorphyAnnotationRoot: zorphyAnnotationRoot!,
+          lintsRoot: lintsRoot!,
+        ),
+      );
+      File('${app.path}/analysis_options.yaml').writeAsStringSync(_strictLints);
+
+      const presentation = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        visual: true,
+      );
+
+      final sourceDir = Directory('${app.path}/lib/src/presentation/dynamic_ui')
+        ..createSync(recursive: true);
+      File('${sourceDir.path}/agent_workspace_ui_codec_registry.dart')
+          .writeAsStringSync(_registrySource);
+      File('${sourceDir.path}/agent_workspace_screen.json')
+          .writeAsStringSync(_screenSource);
+
+      final testFile = File(
+        '${app.path}/test/presentation/dynamic_ui/agent_workspace_matrix_test.dart',
+      )..createSync(recursive: true);
+      testFile.writeAsStringSync(
+        const PresentationMatrixTestEmitter().emit(
+          // goldens: true is the case that needs the flutter/rendering import
+          // for OffsetLayer; a goldens matrix must compile and run like any
+          // other (#2157).
+          const PresentationMatrixSpec(
+            test: presentation,
+            goldens: true,
+            locales: [
+              MatrixLocale('en-US'),
+              MatrixLocale('ar-SA', direction: MatrixTextDirection.rtl),
+            ],
+            viewports: [MatrixViewport('mobile_narrow', 320, 640)],
+            brightnesses: [MatrixBrightness.light],
+            animationModes: [false],
+          ),
+          packageName: 'zcg_presentation_matrix_test',
+        ),
+      );
+
+      var get = Process.runSync(flutter, [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: app.path);
+      if (get.exitCode != 0) {
+        get = Process.runSync(flutter, [
+          'pub',
+          'get',
+        ], workingDirectory: app.path);
+      }
+      if (get.exitCode != 0) {
+        markTestSkipped(
+          'flutter pub get could not resolve: '
+          '${get.stderr}',
+        );
+        return;
+      }
+
+      final analyze = Process.runSync(flutter, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: app.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted goldens matrix test is not clean:\n'
+            '${analyze.stdout}\n${analyze.stderr}',
+      );
+
+      final run = Process.runSync(
+        flutter,
+        [
+          'test',
+          '--concurrency=2',
+          'test/presentation/dynamic_ui/agent_workspace_matrix_test.dart',
+        ],
+        workingDirectory: app.path,
+        environment: {...Platform.environment, 'UPDATE_GOLDENS': '1'},
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'emitted goldens matrix test does not run green:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+    skip: hasFlutter ? null : 'no Flutter SDK on this host',
+  );
 }
 
 /// The consumer's analysis gate: lints recommended plus the extra rule the

@@ -24,6 +24,20 @@ final class BootstrapAstEmitter {
     r'^[a-z_$][a-zA-Z0-9_$]*$',
   );
 
+  /// Parameter names the emitted bootstrap reserves: a task parameter using
+  /// one collides with the storage field, the owner/runner/registry locals,
+  /// the `open` parameters (`file`, `ownerId`) or the `registerTasks` flag
+  /// and would emit a `duplicate_definition`.
+  static final _reservedParameterNames = <String>{
+    'storage',
+    'registry',
+    'runner',
+    'owner',
+    'ownerId',
+    'file',
+    'registerTasks',
+  };
+
   final DartFormatter? formatter;
 
   /// Creates an emitter that formats output with [formatter].
@@ -147,6 +161,7 @@ final class BootstrapAstEmitter {
   >
   _validateTasks(List<BootstrapTaskRegistrationSpec> tasks) {
     final seen = <String>{};
+    final seenRegistrations = <({String param, String factory})>{};
     final validated =
         <
           ({
@@ -208,6 +223,25 @@ final class BootstrapAstEmitter {
           'parameterName',
           'Factory parameter name "$factory" must be a valid lowerCamelCase '
               'identifier.',
+        );
+      }
+      if (_reservedParameterNames.contains(param)) {
+        throw ArgumentError.value(
+          param,
+          'parameterName',
+          'Parameter name "$param" is reserved: it collides with an emitted '
+              'bootstrap identifier (the storage field, the owner/runner/'
+              'registry locals, the `open` parameters or `registerTasks`) '
+              '--> fix: use a name such as `${taskName}UseCase` instead.',
+        );
+      }
+      if (!seenRegistrations.add((param: param, factory: factory))) {
+        throw ArgumentError.value(
+          param,
+          'parameterName',
+          'Task "$taskName" collides with an existing registration: the '
+              'parameter "$param" / factory "$factory" pair is already used '
+              '--> fix: give each task a unique parameter name.',
         );
       }
       validated.add((
@@ -416,54 +450,82 @@ final class BootstrapAstEmitter {
     final storageExpression = takesFile
         ? refer(storageClassName).property('open').call([refer('file')])
         : refer(storageClassName).call(const <Expression>[]);
+    // Everything below the storage open runs after the single-owner lock is
+    // taken, so a failure there must release it before the error escapes.
+    final postOpen = <Code>[
+      // ONE owner identity for the process (#347): the runner leases tasks
+      // under it, and any other lease-holding seam of this bootstrap reads
+      // the same string. A private `IdempotencyOwnerService` implementation
+      // emitted here was a `ZFA002` finding (arrrrny/zuraffa_codegen#1179).
+      declareFinal('owner')
+          .assign(
+            refer('ownerId').ifNullThen(
+              refer('pid').property('toString').call(const <Expression>[]),
+            ),
+          )
+          .statement,
+      // The registry and the runner are minted here, once, so every use
+      // case is built on — and every registration lands on — this pair.
+      declareFinal('registry')
+          .assign(refer('ZfaTaskRegistry').call(const <Expression>[]))
+          .statement,
+      declareFinal('runner')
+          .assign(
+            refer('ZfaTaskRunner')
+                .call(const <Expression>[], <String, Expression>{
+                  'storage': refer('storage'),
+                  'registry': refer('registry'),
+                  'ownerId': refer('owner'),
+                }),
+          )
+          .statement,
+      // Each use case is constructed ON the bootstrap's runner, so a direct
+      // call and the recovery sweep write to and read from one storage.
+      for (final task in tasks)
+        declareFinal(task.param)
+            .assign(refer(task.factory).call([refer('runner')]))
+            .statement,
+      refer(className)
+          .property('_')
+          .call(
+            <Expression>[
+              refer('storage'),
+              refer('registry'),
+              refer('runner'),
+              for (final task in tasks) refer(task.param),
+            ],
+            <String, Expression>{'registerTasks': refer('registerTasks')},
+          )
+          .returned
+          .statement,
+    ];
     m.body = Block((body) {
       body.statements.addAll([
         declareFinal('storage').assign(storageExpression.awaited).statement,
-        // ONE owner identity for the process (#347): the runner leases tasks
-        // under it, and any other lease-holding seam of this bootstrap reads
-        // the same string. A private `IdempotencyOwnerService` implementation
-        // emitted here was a `ZFA002` finding (arrrrny/zuraffa_codegen#1179).
-        declareFinal('owner')
-            .assign(
-              refer('ownerId').ifNullThen(
-                refer('pid').property('toString').call(const <Expression>[]),
+        // The storage open sits OUTSIDE the guard: a failure while opening
+        // has no lock to release. When a file is involved, every step that
+        // can throw after the open — the factory builds and the bootstrap
+        // construction, whose registerTasks body registers the tasks — is
+        // wrapped so it closes the storage and rethrows, never leaking the
+        // lock. The in-memory backend has no file lock, so it stays
+        // unguarded (unchanged).
+        if (takesFile)
+          Try((t) {
+            t.body = Block((b) => b.statements.addAll(postOpen));
+            t.catches.add(
+              Catch(
+                (c) => c
+                  ..on = refer('Object')
+                  ..body = Block(
+                    (b) => b.statements.addAll([
+                      const Code('await storage.close();'),
+                      const Code('rethrow;'),
+                    ]),
+                  ),
               ),
-            )
-            .statement,
-        // The registry and the runner are minted here, once, so every use
-        // case is built on — and every registration lands on — this pair.
-        declareFinal('registry')
-            .assign(refer('ZfaTaskRegistry').call(const <Expression>[]))
-            .statement,
-        declareFinal('runner')
-            .assign(
-              refer('ZfaTaskRunner')
-                  .call(const <Expression>[], <String, Expression>{
-                    'storage': refer('storage'),
-                    'registry': refer('registry'),
-                    'ownerId': refer('owner'),
-                  }),
-            )
-            .statement,
-        // Each use case is constructed ON the bootstrap's runner, so a direct
-        // call and the recovery sweep write to and read from one storage.
-        for (final task in tasks)
-          declareFinal(task.param)
-              .assign(refer(task.factory).call([refer('runner')]))
-              .statement,
-        refer(className)
-            .property('_')
-            .call(
-              <Expression>[
-                refer('storage'),
-                refer('registry'),
-                refer('runner'),
-                for (final task in tasks) refer(task.param),
-              ],
-              <String, Expression>{'registerTasks': refer('registerTasks')},
-            )
-            .returned
-            .statement,
+            );
+          }),
+        if (!takesFile) ...postOpen,
       ]);
     });
   });

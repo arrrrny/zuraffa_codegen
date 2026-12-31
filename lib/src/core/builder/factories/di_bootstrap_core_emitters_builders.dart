@@ -116,6 +116,24 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         }),
       );
     }
+    if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+      // #2100: the shutdown policy stored by the constructor and read by the
+      // exhaustive switch in dispose(). Gated like the scheduler field so an
+      // old kernel's emitted class is byte-identical.
+      fields.add(
+        Field((f) {
+          f
+            ..docs.add(
+              '/// How [dispose] treats OS-persisted background schedules: '
+              '`cancelAll` (the default) releases them, `preserveScheduled` '
+              'leaves them intact across shutdown.',
+            )
+            ..name = '_backgroundShutdownPolicy'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaBackgroundShutdownPolicy');
+        }),
+      );
+    }
     return fields;
   }
 
@@ -178,12 +196,28 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
               _namedThis('failureClassifier'),
             if (kernelShipsBackgroundSchedulerPort(coreVersion))
               _namedThis('backgroundScheduler'),
+            if (kernelShipsBackgroundSchedulerPort(coreVersion))
+              Parameter((p) {
+                p
+                  ..name = 'backgroundShutdown'
+                  ..named = true
+                  ..type = refer('ZfaBackgroundShutdownPolicy')
+                  ..defaultTo = Code('ZfaBackgroundShutdownPolicy.cancelAll');
+              }),
           ])
           ..initializers.addAll(const <Code>[
             Code('_container = container'),
             Code('_registry = registry'),
             Code('_ownedStore = ownedStore'),
           ]);
+        if (kernelShipsBackgroundSchedulerPort(coreVersion)) {
+          // #2100: bind the public constructor parameter to the private
+          // `_backgroundShutdownPolicy` field (a named parameter cannot be an
+          // initializing formal for an underscore name, #776).
+          c.initializers.add(
+            Code('_backgroundShutdownPolicy = backgroundShutdown'),
+          );
+        }
       });
 
   /// The methods of [ZuraffaBootstrap] for the #1866 root facade, in emission
@@ -303,6 +337,8 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
           if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
           if (spec.includeContainer) _containerClass(),
           _startupReportClass(),
+          if (kernelShipsBackgroundSchedulerPort(coreVersion))
+            _backgroundShutdownPolicyEnum(),
         ]);
       });
 
