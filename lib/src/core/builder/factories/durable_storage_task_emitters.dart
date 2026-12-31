@@ -312,7 +312,7 @@ await _append('cp', 'upsert', key, checkpoint.toWire());
 return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
+if (task == null || task.ownerId != ownerId) {
   return false;
 }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);

@@ -61,15 +61,18 @@ void main() {
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
-    test('saveCheckpoint refuses terminal tasks, matching renewLease', () {
-      final body = _methodSlice(
-        emitted,
-        'Future<bool> saveCheckpoint(',
-        'Future<void> compactCompletedBefore(',
-      );
-      expect(body, contains('isTerminal(task.status)'));
-      expect(body, contains('task.ownerId != ownerId'));
-    });
+    test(
+      'saveCheckpoint owner-fences but does not refuse terminal (matches core)',
+      () {
+        final body = _methodSlice(
+          emitted,
+          'Future<bool> saveCheckpoint(',
+          'Future<void> compactCompletedBefore(',
+        );
+        expect(body, contains('task.ownerId != ownerId'));
+        expect(body, isNot(contains('isTerminal(task.status)')));
+      },
+    );
   });
 
   // #2168: durable idempotency/task compaction guards — the commit seal, the
