@@ -45,6 +45,13 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // old kernel's root is byte-identical.
       if (kernelShipsBackgroundSchedulerPort(coreVersion))
         _backgroundShutdownPolicyEnum(),
+      // #2020 fix (#2556): the three private statics live in the ROOT as
+      // top-level functions so the facade class stays under the 450-LOC cap
+      // (zuraffa_core#575); the parts see them unqualified (same library).
+      _sortModulesMethod(),
+      _moduleFailureMethod(),
+      _teardownModulesMethod(),
+      _registerDescriptorsPhaseMethod(),
     ]);
   });
 
@@ -60,6 +67,30 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   ) => Library((lib) {
     lib.directives.add(Directive.partOf(_partOfFromPart(rootPath)));
     lib.body.addAll(<Spec>[_buildClass(spec, coreVersion)]);
+  });
+
+  /// The phase-1 (pre-store descriptor registration) as a root-level helper so
+  /// the lifecycle stays under the 450-LOC cap (zuraffa_core#575). Returns a
+  /// typed Err on failure (never a raw throw out of run — issue #2227); the
+  /// registry is passed through on success for the caller to keep using.
+  Method _registerDescriptorsPhaseMethod() => Method((m) {
+    m
+      ..name = '_registerDescriptorsPhase'
+      ..returns = refer('Result<ZfaTypeRegistry, AppFailure>')
+      ..requiredParameters.add(_param('registry', 'ZfaTypeRegistry'))
+      ..requiredParameters.add(_param('orderedModules', 'List<ZfaModule>'))
+      ..body = const Code(
+        'try {\n'
+        '  for (final module in orderedModules) {\n'
+        '    module.registerDescriptors(registry);\n'
+        '  }\n'
+        '  return Ok<ZfaTypeRegistry, AppFailure>(registry);\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Err<ZfaTypeRegistry, AppFailure>(\n'
+        '    AppFailure.from(error, stackTrace),\n'
+        '  );\n'
+        '}',
+      );
   });
 
   /// The `lifecycle.dart` part: the composition root's `run` body and the
@@ -90,9 +121,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         .replaceAll(
           'verifyTaskRegistryCompleteness(',
           '${spec.className}.verifyTaskRegistryCompleteness(',
-        )
-        .replaceAll('_sortModules(', '${spec.className}._sortModules(')
-        .replaceAll('_teardownModules(', '${spec.className}._teardownModules(');
+        );
     return Method(
       (m) => m
         ..name = '_runBootstrap'

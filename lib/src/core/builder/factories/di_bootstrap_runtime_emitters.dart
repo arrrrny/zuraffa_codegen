@@ -236,7 +236,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '/// emitted order is deterministic (issue #2227).',
       )
       ..name = '_sortModules'
-      ..static = true
       ..returns = refer('Result<List<ZfaModule>, AppFailure>')
       ..requiredParameters.add(_param('modules', 'List<ZfaModule>'))
       ..body = const Code(
@@ -314,7 +313,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   Method _moduleFailureMethod() => Method((m) {
     m
       ..name = '_moduleFailure'
-      ..static = true
       ..returns = refer('AppFailure')
       ..requiredParameters.addAll(<Parameter>[
         _param('message', 'String'),
@@ -350,7 +348,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '/// releases the single-owner storage lock.',
       )
       ..name = '_teardownModules'
-      ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))

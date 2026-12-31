@@ -230,9 +230,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _registerUseCaseMethod(),
     _cachePipelineMethod(),
     _startSyncWorkerMethod(),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
     _disposeMethod(),
     _shutdownMethod(coreVersion),
   ];
@@ -297,9 +294,6 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     _registerUseCaseMethod(),
     _cachePipelineMethod(),
     _startSyncWorkerMethod(),
-    _sortModulesMethod(),
-    _moduleFailureMethod(),
-    _teardownModulesMethod(),
     _disposeMethod(),
     _shutdownMethod(coreVersion),
   ];
