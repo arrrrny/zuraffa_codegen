@@ -23,6 +23,7 @@ import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_lockstep.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// Builds the `self-host` command.
@@ -200,10 +201,17 @@ Future<int> _run(
         ZuraffaFlutterPackageEmitter().emit(manifest),
         flutterDir,
       );
+      // Issue 2079: the E2E drivers ship in the dev-only companion package,
+      // emitted beside the facade under zuraffa_flutter_testing/.
+      await _writePackage(
+        const ZuraffaFlutterTestingEmitter().emitCompanionPackage(manifest),
+        p.join(flutterDir, 'zuraffa_flutter_testing'),
+      );
       context.stdout.writeln(
         'self-host emit: zuraffa (${manifest.capabilities.length} '
-        'capabilities) + zuraffa_flutter '
-        '(${manifest.bridges.length} bridges)${_axesSuffix(axes)} -> '
+        'capabilities) + zuraffa_flutter (${manifest.bridges.length} bridges)'
+        ' + zuraffa_flutter_testing (companion) '
+        '${_axesSuffix(axes)} -> '
         '$zuraffaDir, $flutterDir',
       );
       return ExitProtocol.success;
@@ -255,6 +263,11 @@ Future<int> _run(
       await _writePackage(
         ZuraffaFlutterPackageEmitter().emit(manifest),
         flutterDir,
+      );
+      // Issue 2079: the dev-only companion travels with the facade.
+      await _writePackage(
+        const ZuraffaFlutterTestingEmitter().emitCompanionPackage(manifest),
+        p.join(flutterDir, 'zuraffa_flutter_testing'),
       );
       final verify = await SelfHostVerifier().verify(
         manifest: manifest,
