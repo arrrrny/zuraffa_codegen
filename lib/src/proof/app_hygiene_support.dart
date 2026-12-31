@@ -96,7 +96,7 @@ final class _Allowlist {
         missing.add(field);
       }
       if (missing.isEmpty) {
-        exempt.add(entry.key);
+        exempt.add(normalizeRepoPath(entry.key));
         continue;
       }
       unproven(
@@ -113,5 +113,5 @@ final class _Allowlist {
   final List<ProofDiagnostic> issues;
 
   /// Whether [relPath] carries a fully reasoned, tracked and dated entry.
-  bool exempts(String relPath) => _exempt.contains(relPath);
+  bool exempts(String relPath) => _exempt.contains(normalizeRepoPath(relPath));
 }

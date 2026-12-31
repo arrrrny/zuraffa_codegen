@@ -1,7 +1,7 @@
 /// The vocabulary schema exporter (ZCG-010 / issue #44).
 ///
 /// Emits a [UiNodeRegistry] as a deterministic `package:code_builder` schema
-/// library: one `$UiNode` descriptor per contract, each carrying its
+/// library: one `UiNodeDescriptor` descriptor per contract, each carrying its
 /// `contractId`, `kind` and binding URIs. The output imports nothing from
 /// Flutter or `nocterm` — the v8 `UiNode` AST is referenced by package URI in
 /// the emitted contract, never imported by the generator (AGENTS.md rules 2, 6).
@@ -10,6 +10,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../../core/builder/code_builder_factory.dart';
+import '../../../core/builder/shared/spec_library.dart';
 import '../../../core/generation/generation_context.dart';
 import '../../../core/plugin_system/capability.dart';
 import '../../../core/plugin_system/plugin_interface.dart';
@@ -31,16 +32,17 @@ class VocabularySchemaExporter extends ZuraffaCodegenPlugin {
   String get id => 'skin.vocabulary';
 
   @override
-  String get name => 'Skin vocabulary schema exporter (\$UiNode descriptors)';
+  String get name =>
+      'Skin vocabulary schema exporter (UiNodeDescriptor descriptors)';
 
   @override
   Set<Capability> get provides => const {Capability.ui};
 
-  /// The `$UiNode` abstract descriptor root.
+  /// The concrete `UiNodeDescriptor` descriptor root.
   Class uiNodeClass() => Class(
     (b) => b
-      ..name = r'$UiNode'
-      ..abstract = true
+      ..name = 'UiNodeDescriptor'
+      ..modifier = ClassModifier.final$
       ..fields.addAll([
         Field(
           (f) => f
@@ -90,22 +92,28 @@ class VocabularySchemaExporter extends ZuraffaCodegenPlugin {
       ),
   );
 
-  /// One `const $UiNode(...)` expression for [node], built entirely from
-  /// `code_builder` literals — no string assembly.
-  Expression nodeInstance(UiNodeContract node) => refer(r'$UiNode').call([
-    literalString(node.contractId),
-    literalString(node.kind),
-    literalList(node.bindings.map(literalString).toList()),
-  ]);
+  /// One `const UiNodeDescriptor(...)` expression for [node], built entirely
+  /// from `code_builder` literals — no string assembly.
+  Expression nodeInstance(UiNodeContract node) =>
+      refer('UiNodeDescriptor').call([
+        SpecLibrary.dartStringLiteral(node.contractId),
+        SpecLibrary.dartStringLiteral(node.kind),
+        literalList(
+          node.bindings
+              .map((binding) => SpecLibrary.dartStringLiteral(binding))
+              .toList(),
+        ),
+      ]);
 
-  /// The `const <String, $UiNode>{...}` map literal: `contractId -> $UiNode`.
+  /// The `<String, UiNodeDescriptor>{...}` map literal:
+  /// `contractId -> UiNodeDescriptor`.
   LiteralMapExpression vocabularyMap() => literalMap(
     {
       for (final node in registry.nodes)
-        literalString(node.contractId): nodeInstance(node),
+        SpecLibrary.dartStringLiteral(node.contractId): nodeInstance(node),
     },
     refer('String'),
-    refer(r'$UiNode'),
+    refer('UiNodeDescriptor'),
   );
 
   /// Emits the schema as a standalone compilation unit.
@@ -120,7 +128,7 @@ class VocabularySchemaExporter extends ZuraffaCodegenPlugin {
               ..returns = TypeReference(
                 (t) => t
                   ..symbol = 'Map'
-                  ..types.addAll([refer('String'), refer(r'$UiNode')]),
+                  ..types.addAll([refer('String'), refer('UiNodeDescriptor')]),
               )
               ..body = vocabularyMap().code,
           ),

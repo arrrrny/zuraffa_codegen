@@ -224,6 +224,8 @@ unawaited(_run());
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (!_xrayActive()) {
+  _detachXray(_attachedRegistrar);
+  _attachedRegistrar = null;
   return;
 }
 final previous = oldWidget.xrayRegistrar;
@@ -238,7 +240,8 @@ if (identical(previous, next)) {
   _attachXray(next);
   return;
 }
-_detachXray(previous);
+_detachXray(_attachedRegistrar);
+_attachedRegistrar = null;
 _attachXray(next);
 '''),
           ),
@@ -259,10 +262,10 @@ if (!mounted || generation != _generation) {
 try {
   final result = await widget.bootstrap();
   if (!mounted || generation != _generation) {
-    // Superseded or unmounted: dispose through the reporting helper so a
-    // throwing dispose is reported via FlutterError.reportError and never
-    // swallowed by the surrounding catch (issue #2541, defect A).
-    unawaited(_disposeBootstrap(result.valueOrNull!));
+    final stale = result.valueOrNull;
+    if (stale != null) {
+      await _disposeBootstrap(stale);
+    }
     return;
   }
   setState(() {

@@ -289,11 +289,11 @@ final class OrderListOptions
 
 abstract interface class OrderListOptionsCopyWith {
   OrderListOptions call({
-    OrderFilterParameter? filter,
-    LogicalOperator? filterOperator,
-    int? skip,
-    OrderSortParameter? sort,
-    int? take,
+    Object? filter = _sentinel,
+    Object? filterOperator = _sentinel,
+    Object? skip = _sentinel,
+    Object? sort = _sentinel,
+    Object? take = _sentinel,
   });
 }
 
