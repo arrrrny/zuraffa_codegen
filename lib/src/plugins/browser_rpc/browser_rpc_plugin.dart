@@ -419,6 +419,11 @@ Reference _zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);
 /// [type], made nullable unless it already is.
 String _nullableType(String type) {
   final trimmed = type.trim();
+  // dynamic/Null/void must not gain a '?': dynamic is already nullable and a
+  // '?' on them is unnecessary (or invalid) under --fatal-infos.
+  if (trimmed == 'dynamic' || trimmed == 'Null' || trimmed == 'void') {
+    return trimmed;
+  }
   return trimmed.endsWith('?') ? trimmed : '$trimmed?';
 }
 
@@ -431,13 +436,19 @@ const List<String> _risks = ['low', 'medium', 'high'];
 /// The transport names a declaration may select.
 const List<String> _transportNames = ['embedded', 'bridge'];
 
-/// Members the client seam already declares, so a method cannot shadow them.
-const Set<String> _reserved = {'invoke', 'transport', 'capabilities'};
+/// Members the client seam already declares, plus Dart's reserved words and
+/// built-in identifiers, so a method cannot shadow them.
+const Set<String> _reserved = {
+  'invoke',
+  'transport',
+  'capabilities',
+  ...dartReservedWords,
+};
 
 /// Names a typed extension cannot emit as a named parameter: the `ctx`
 /// parameter it always adds, plus Dart's reserved words and built-in
 /// identifiers.
-const Set<String> _argumentReserved = {...dartReservedWords, 'ctx'};
+const Set<String> _argumentReserved = {...dartReservedWords, 'ctx', 'invoke'};
 
 /// A valid Dart identifier: a letter, then letters, digits or `_`.
 final RegExp _identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');

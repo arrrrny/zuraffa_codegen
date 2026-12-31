@@ -23,6 +23,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/skin_patterns.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/context/file_system.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -73,13 +74,13 @@ class SkinPlugin extends ZuraffaCodegenPlugin {
             CodeBuilderFactory.buildConstField(
               name: asset.name,
               type: refer('String'),
-              assignment: literalString(asset.path).code,
+              assignment: SpecLibrary.dartStringLiteral(asset.path).code,
             ),
           for (final font in spec.fonts)
             CodeBuilderFactory.buildConstField(
               name: font.name,
               type: refer('String'),
-              assignment: literalString(font.family).code,
+              assignment: SpecLibrary.dartStringLiteral(font.family).code,
             ),
         ],
       ).rebuild(

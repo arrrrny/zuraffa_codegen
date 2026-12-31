@@ -320,4 +320,108 @@ void main() {
       );
     });
   });
+
+  group('CodeBuilderFactory — _CoreBarrelAllocator collision prefixing', () {
+    // Two symbols with identical names from distinct URIs must receive
+    // deterministic prefixes, so the emitted library is not ambiguous.
+    // Red on the unfixed allocator (it returns the bare symbol and emits
+    // unprefixed imports), green once collision prefixing lands.
+    Library colliding() => Library(
+      (b) => b
+        ..name = 'collision_demo'
+        ..body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'Both',
+            fields: [
+              Field(
+                (b) => b
+                  ..name = 'fromAlpha'
+                  ..type = refer('Foo', 'package:alpha/foo.dart'),
+              ),
+              Field(
+                (b) => b
+                  ..name = 'fromBeta'
+                  ..type = refer('Foo', 'package:beta/foo.dart'),
+              ),
+            ],
+          ),
+        ),
+    );
+
+    test('emit prefixes a symbol that collides across distinct URIs', () {
+      final out = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      expect(
+        out,
+        matches(RegExp(r'_i\d+\.Foo')),
+        reason:
+            'a symbol colliding across distinct URIs must carry an alias '
+            'prefix, otherwise the emitted library is ambiguous_import',
+      );
+      // Exactly one Foo stays bare; the colliding copy is aliased.
+      // Negative lookbehind: a bare occurrence must not be preceded by a word
+      // char or a dot, so an aliased copy (`_i1.Foo`) does not satisfy it.
+      // Without the anchor a total over-prefix (every URI aliased) still
+      // passes: `\bFoo\b` matches the `Foo` inside `_i1.Foo`.
+      expect(
+        RegExp(r'(?<![\w.])Foo\b').allMatches(out),
+        hasLength(1),
+        reason: 'exactly one Foo stays unprefixed',
+      );
+    });
+
+    test('collision prefixes are deterministic across runs', () {
+      final first = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      final second = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      expect(
+        second,
+        first,
+        reason: 'same input must yield byte-identical output',
+      );
+    });
+
+    test(
+      'emit leaves distinct symbol names unprefixed (no over-prefixing)',
+      () {
+        Library distinct() => Library(
+          (b) => b
+            ..name = 'distinct_demo'
+            ..body.add(
+              CodeBuilderFactory.buildClass(
+                name: 'Distinct',
+                fields: [
+                  Field(
+                    (b) => b
+                      ..name = 'a'
+                      ..type = refer('Foo', 'package:alpha/foo.dart'),
+                  ),
+                  Field(
+                    (b) => b
+                      ..name = 'b'
+                      ..type = refer('Bar', 'package:beta/bar.dart'),
+                  ),
+                ],
+              ),
+            ),
+        );
+        final out = CodeBuilderFactory.emit(
+          distinct(),
+          coreVersion: '8.0.0-dev.68',
+        );
+        expect(
+          out,
+          isNot(matches(RegExp(r'_i\d+\.'))),
+          reason: 'distinct symbols must not be aliased',
+        );
+      },
+    );
+  });
 }
