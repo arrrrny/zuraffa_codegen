@@ -46,8 +46,10 @@ final class FederatedPlatformEmitter {
         'dependencies:',
         if (spec.flutter) ...['  flutter:', '    sdk: flutter'],
         '  ${spec.interfacePackage}: ^${spec.version}',
-        if (spec.flutter && platform == FederatedPlatform.web)
-          ...['  flutter_web_plugins:', '    sdk: flutter'],
+        if (spec.flutter && platform == FederatedPlatform.web) ...[
+          '  flutter_web_plugins:',
+          '    sdk: flutter',
+        ],
         'dev_dependencies:',
         '  test: ^1.25.0',
         if (spec.flutter) ...['  flutter_test:', '    sdk: flutter'],
@@ -59,12 +61,10 @@ final class FederatedPlatformEmitter {
           '      ${platform.pluginKey}:',
           if (platform == FederatedPlatform.android)
             '        package: ${spec.androidPackageId}',
-          if (platform == FederatedPlatform.web)
-            ...[
-              '        pluginClass: ${spec.platformClassFor(platform)}',
-              '        fileName: $package.dart',
-            ]
-          else
+          if (platform == FederatedPlatform.web) ...[
+            '        pluginClass: ${spec.platformClassFor(platform)}',
+            '        fileName: $package.dart',
+          ] else
             '        dartPluginClass: ${spec.platformClassFor(platform)}',
         ],
       ]),
@@ -213,9 +213,11 @@ final class FederatedPlatformEmitter {
           ..static = true
           ..returns = refer('void')
           ..requiredParameters.add(
-            Parameter((p) => p
-              ..name = 'registrar'
-              ..type = refer('Registrar')),
+            Parameter(
+              (p) => p
+                ..name = 'registrar'
+                ..type = refer('Registrar'),
+            ),
           )
           ..body = Code(
             '${spec.platformClass}.instance = $type();\n'
@@ -243,7 +245,8 @@ final class FederatedPlatformEmitter {
     bool flutterWeb,
   ) {
     final channel = flutterWeb ? '_channel!' : '_channel';
-    final flutterBody = 'try {\n'
+    final flutterBody =
+        'try {\n'
         '  await $channel.invokeMethod<void>(method, arguments);\n'
         '} on PlatformException catch (error) {\n'
         '  throw ${spec.pascalName}PlatformFailure(\n'
@@ -259,18 +262,19 @@ final class FederatedPlatformEmitter {
         '}';
     final body = switch ((spec.flutter, flutterWeb)) {
       (true, _) => flutterBody,
-      (false, _) => 'final handler = _handler;\n'
-          'if (handler == null) {\n'
-          "  throw StateError('$type._handler is not bound');\n"
-          '}\n'
-          'try {\n'
-          '  await handler(method, arguments);\n'
-          '} on Object catch (error, stackTrace) {\n'
-          '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
-          '    error,\n'
-          '    stackTrace,\n'
-          '  );\n'
-          '}',
+      (false, _) =>
+        'final handler = _handler;\n'
+            'if (handler == null) {\n'
+            "  throw StateError('$type._handler is not bound');\n"
+            '}\n'
+            'try {\n'
+            '  await handler(method, arguments);\n'
+            '} on Object catch (error, stackTrace) {\n'
+            '  throw ${spec.pascalName}PlatformFailureMapper.map(\n'
+            '    error,\n'
+            '    stackTrace,\n'
+            '  );\n'
+            '}',
     };
     return Code(body);
   }

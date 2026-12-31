@@ -608,42 +608,39 @@ void main() {
       }
     }
 
-    test(
-      'both backends refuse a write after close before any side effect (#825)',
-      () {
-        const factory = DurableStorageFactory();
-        final jsonlSource = factory.emitJsonlDurableStorage();
-        final sqliteSource = factory.emitSqliteDurableStorage();
+    test('both backends refuse a write after close before any side effect (#825)', () {
+      const factory = DurableStorageFactory();
+      final jsonlSource = factory.emitJsonlDurableStorage();
+      final sqliteSource = factory.emitSqliteDurableStorage();
 
-        // JSONL: the explicit _requireOpen close-guard is the first statement
-        // of both write paths, before any side effect.
-        expect(jsonlSource, contains('void _requireOpen()'));
-        expect(jsonlSource, contains('storage.closed'));
-        expectGuardFirst(
-          jsonlSource,
-          ['_append', '_rewrite'],
-        ); // jsonl _append/_rewrite lead with _requireOpen
+      // JSONL: the explicit _requireOpen close-guard is the first statement
+      // of both write paths, before any side effect.
+      expect(jsonlSource, contains('void _requireOpen()'));
+      expect(jsonlSource, contains('storage.closed'));
+      expectGuardFirst(jsonlSource, [
+        '_append',
+        '_rewrite',
+      ]); // jsonl _append/_rewrite lead with _requireOpen
 
-        // SQLite (#2119): no _requireOpen — the close-guard is serialized's
-        // closed refusal, and the public write methods enter through it, so a
-        // write after close is refused before it reaches _append/_deleteRowsById.
-        expect(sqliteSource, isNot(contains('_requireOpen')));
-        expect(sqliteSource, contains('if (closed)'));
-        expect(sqliteSource, contains('storage.closed'));
-        // The public mutation methods route through serialized (the guard is
-        // the first thing each public write does), and serialized refuses
-        // closed before running its action.
-        expect(sqliteSource, contains('serialized(() async'));
-        final serialized = sqliteSource.indexOf('Future<T> serialized');
-        expect(sqliteSource.indexOf('if (closed)', serialized), isNonNegative);
-        // The sqlite write paths themselves carry no close-guard call; the
-        // _serialized wrapper supplies it (zuraffa_codegen#2119).
-        final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
-        final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
-        expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
-        expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
-      },
-    );
+      // SQLite (#2119): no _requireOpen — the close-guard is serialized's
+      // closed refusal, and the public write methods enter through it, so a
+      // write after close is refused before it reaches _append/_deleteRowsById.
+      expect(sqliteSource, isNot(contains('_requireOpen')));
+      expect(sqliteSource, contains('if (closed)'));
+      expect(sqliteSource, contains('storage.closed'));
+      // The public mutation methods route through serialized (the guard is
+      // the first thing each public write does), and serialized refuses
+      // closed before running its action.
+      expect(sqliteSource, contains('serialized(() async'));
+      final serialized = sqliteSource.indexOf('Future<T> serialized');
+      expect(sqliteSource.indexOf('if (closed)', serialized), isNonNegative);
+      // The sqlite write paths themselves carry no close-guard call; the
+      // _serialized wrapper supplies it (zuraffa_codegen#2119).
+      final sqliteAppend = sqliteSource.indexOf('Future<void> _append(');
+      final sqliteDelete = sqliteSource.indexOf('void _deleteRowsById(');
+      expect(sqliteSource.indexOf('_requireOpen', sqliteAppend), equals(-1));
+      expect(sqliteSource.indexOf('_requireOpen', sqliteDelete), equals(-1));
+    });
 
     test('sqlite compaction deletes only the compacted rows via '
         '_deleteRowsById and never the six-table _rewrite (#2283)', () {

@@ -150,16 +150,13 @@ void main() {
       // export-only barrel test. Each must now emit a real testWidgets with a
       // behavioral body, not just `expect(bridge, isNotNull)`.
       const cases = <String, String>{
-        'ControlledWidget':
-            'ControlledWidget.value renders and rebuilds',
-        'ZfaAppLifecycleBridge':
-            'ZfaAppLifecycleBridge mounts, calls onPause',
+        'ControlledWidget': 'ControlledWidget.value renders and rebuilds',
+        'ZfaAppLifecycleBridge': 'ZfaAppLifecycleBridge mounts, calls onPause',
         'ZfaAppVersionGate':
             'ZfaAppVersionGate renders its child while the version is allowed',
         'ZfaFeatureFlagBuilder':
             'ZfaFeatureFlagBuilder renders orElse for a missing flag',
-        'ZfaIntentShortcuts':
-            'ZfaIntentShortcuts dispatches the bound intent',
+        'ZfaIntentShortcuts': 'ZfaIntentShortcuts dispatches the bound intent',
         'ZfaPlatformMenuBar':
             'ZfaPlatformMenuBar renders its child above the menu entries',
         'ZfaStoreQueryBuilder':

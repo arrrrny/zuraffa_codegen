@@ -29,9 +29,9 @@ import 'make_step.dart';
 import 'plugin_from_step.dart';
 import 'port_spec_resolver.dart';
 import 'type_library_resolver.dart';
-part 'make_runner_report.dart';
-
 export 'make_step.dart' show MakeOutcome, makeFixLine, makeOutcomeJson;
+
+part 'make_runner_report.dart';
 
 /// A [FileSystem] over [base] that also serves [planned] creates and updates.
 ///
@@ -577,9 +577,8 @@ List<MakeStep> _order(
   for (var i = 0; i < ordered.length; i++) {
     rank[ordered[i].id] = i;
   }
-  int stepRank(MakeStep step) => step.plugin == 'dda.durable'
-      ? 1 << 21
-      : rank[step.plugin] ?? 1 << 20;
+  int stepRank(MakeStep step) =>
+      step.plugin == 'dda.durable' ? 1 << 21 : rank[step.plugin] ?? 1 << 20;
   final indexed = [
     for (var i = 0; i < steps.length; i++) (index: i, step: steps[i]),
   ];

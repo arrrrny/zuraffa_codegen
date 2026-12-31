@@ -138,7 +138,8 @@ final class FederatedPluginSpec {
   List<String> get memberDirectories => [
     'packages/$packageName',
     'packages/$interfacePackage',
-    for (final platform in dedupedPlatforms) 'packages/${platformPackage(platform)}',
+    for (final platform in dedupedPlatforms)
+      'packages/${platformPackage(platform)}',
   ];
 
   /// The resolved pub.dev description.
