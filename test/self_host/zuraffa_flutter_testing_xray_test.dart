@@ -148,8 +148,15 @@ void main() {
       ),
     );
     // zfa.foo.bar -> zfa.foo.bar: the canonical prefix is preserved, not
-    // stripped — the #1926 bug.
-    expect(flat, contains(r"if (value.startsWith('zfa.')) { return value; }"));
+    // stripped — the #1926 bug. The emitting branch keeps an explanatory
+    // comment, so assert the full emitted form (whitespace-flattened).
+    expect(
+      flat,
+      contains(
+        r"if (value.startsWith('zfa.')) { return value; // already-qualified "
+        r'zfa. — preserve verbatim, never double-prefix }',
+      ),
+    );
     // contract:btn.ok -> btn.ok still works (backward compatibility).
     expect(flat, contains(r"return value.substring('contract:'.length);"));
 
