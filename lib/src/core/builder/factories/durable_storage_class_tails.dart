@@ -8,7 +8,9 @@ extension _DurableStorageClassTailEmitters on DurableStorageFactory {
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
-if (closed) return;
+if (closed) {
+  return;
+}
 closed = true;
 ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
 '''),
@@ -129,14 +131,7 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// any buffered tail (for example the renamed compaction output) out to the
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
-  String _jsonlFsyncBody() => r'''
-final handle = await _file.open();
-try {
-  await handle.flush();
-} finally {
-  await handle.close();
-}
-''';
+  String _jsonlFsyncBody() => '\nfinal handle = await _file.open();\ntry {\n  await handle.flush();\n} finally {\n  await handle.close();\n}\n';
 
   // ---------------------------------------------------------------------------
   // ZfaTaskStorage

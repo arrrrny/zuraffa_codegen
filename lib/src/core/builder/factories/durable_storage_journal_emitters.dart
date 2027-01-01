@@ -90,27 +90,7 @@ _journal[record.recordId] = record;''',
     ),
   ];
 
-  String _jsonlCompactThroughBody() => '''
-final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
-    .map((r) => r.recordId)
-    .toList();
-final removed = <String, ZfaWalRecord>{};
-for (final recordId in doomed) {
-  final record = _journal.remove(recordId);
-  if (record != null) {
-    removed[recordId] = record;
-  }
-}
-try {
-  await _rewrite();
-} on Object {
-  // The rewrite is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _journal.addAll(removed);
-  rethrow;
-}
-''';
+  String _jsonlCompactThroughBody() => '\nfinal doomed = _journal.values\n    .where((r) => r.sequence <= sequenceNumber)\n    .map((r) => r.recordId)\n    .toList();\nfinal removed = <String, ZfaWalRecord>{};\nfor (final recordId in doomed) {\n  final record = _journal.remove(recordId);\n  if (record != null) {\n    removed[recordId] = record;\n  }\n}\ntry {\n  await _rewrite();\n} on Object {\n  // The rewrite is the durable half: a failure restores the in-memory entries\n  // so RAM never claims a compaction the file does not hold.\n  _journal.addAll(removed);\n  rethrow;\n}\n';
 
   String _sqliteCompactThroughBody() => r'''
 // SQLite: the journal table is the store, so compaction deletes every row at
@@ -126,7 +106,9 @@ final doomed = _db
     )
     .map((r) => r['id']! as String)
     .toList();
-if (doomed.isEmpty) return;
+if (doomed.isEmpty) {
+  return;
+}
 _deleteRowsById('durable_journal', doomed);
 ''';
 
@@ -139,7 +121,9 @@ _deleteRowsById('durable_journal', doomed);
   /// metadata replay (the review finding on #2335).
   String _jsonlMarkCommittedBody() => '''
 final existing = _journal[recordId];
-if (existing == null) return;
+if (existing == null) {
+  return;
+}
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
 if (commitMetadata == null) {
   _commitMetadata.remove(recordId);
@@ -176,7 +160,9 @@ final existing = _db.select(
   'SELECT wire FROM durable_journal WHERE id = ?',
   <Object?>[recordId],
 );
-if (existing.isEmpty) return;
+if (existing.isEmpty) {
+  return;
+}
 final committed = ZfaWalRecord.fromWire(
   _decodeWire(existing.first['wire']! as String),
 ).getOrThrow().copyWith(status: ZfaWalStatus.committed);
@@ -249,18 +235,18 @@ indexOutboxEntry(entry);
           '''
 final entryId =
     entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
+if (entryId == null) {
+  return null;
+}
 final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
   <Object?>[entryId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+  return null;
+}
 return ZfaOutboxEntry.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
-          '''
-final entryId =
-    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
-return _outbox[entryId];''',
+          '\nfinal entryId =\n    entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];\nif (entryId == null) {\n  return null;\n}\nreturn _outbox[entryId];',
         ),
     ),
     Method(
@@ -285,15 +271,7 @@ final pending = rows
     return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
   });
 return List<ZfaOutboxEntry>.unmodifiable(pending);''',
-          '''
-final pending = _outbox.values
-    .where((e) => !_delivered.contains(e.entryId))
-    .toList()
-  ..sort((a, b) {
-    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
-    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
-  });
-return List<ZfaOutboxEntry>.unmodifiable(pending);''',
+          '\nfinal pending = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(pending);',
         ),
     ),
     Method(
@@ -333,21 +311,7 @@ final due = rows
 return List<ZfaOutboxEntry>.unmodifiable(
   limit == null ? due : due.take(limit),
 );''',
-          '''
-final due = _outbox.values
-    .where((e) => !_delivered.contains(e.entryId))
-    .where((e) {
-      final retryAt = e.nextRetryAtMillis;
-      return retryAt == null || retryAt <= nowMillis;
-    })
-    .toList()
-  ..sort((a, b) {
-    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
-    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
-  });
-return List<ZfaOutboxEntry>.unmodifiable(
-  limit == null ? due : due.take(limit),
-);''',
+          '\nfinal due = _outbox.values\n    .where((e) => !_delivered.contains(e.entryId))\n    .where((e) {\n      final retryAt = e.nextRetryAtMillis;\n      return retryAt == null || retryAt <= nowMillis;\n    })\n    .toList()\n  ..sort((a, b) {\n    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);\n    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);\n  });\nreturn List<ZfaOutboxEntry>.unmodifiable(\n  limit == null ? due : due.take(limit),\n);',
         ),
     ),
     Method(
@@ -364,7 +328,9 @@ final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
   <Object?>[entryId],
 );
-if (row.isEmpty) return;
+if (row.isEmpty) {
+  return;
+}
 final entry = ZfaOutboxEntry.fromWire(
   _decodeWire(row.first['wire']! as String),
 ).getOrThrow();
@@ -372,7 +338,9 @@ await _append('out', 'deliver', entryId, const <String, Object?>{});
 dropOutboxKey(entry);''',
           '''
 final entry = _outbox[entryId];
-if (entry == null || _delivered.contains(entryId)) return;
+if (entry == null || _delivered.contains(entryId)) {
+  return;
+}
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
 dropOutboxKey(entry);
@@ -417,7 +385,9 @@ for (final entryId in entryIds) {
     'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
     <Object?>[entryId],
   );
-  if (row.isEmpty) continue;
+  if (row.isEmpty) {
+    continue;
+  }
   final entry = ZfaOutboxEntry.fromWire(
     _decodeWire(row.first['wire']! as String),
   ).getOrThrow();
@@ -431,7 +401,9 @@ for (final entryId in entryIds) {
           '''
 for (final entryId in entryIds) {
   final entry = _outbox[entryId];
-  if (entry == null || _delivered.contains(entryId)) continue;
+  if (entry == null || _delivered.contains(entryId)) {
+    continue;
+  }
   final stamped = entry.copyWith(
     attemptCount: entry.attemptCount + attemptDelta,
     nextRetryAtMillis: nextRetryAtMillis,
@@ -456,22 +428,7 @@ for (final entryId in entryIds) {
     ..._cursorMethods(),
   ];
 
-  String _jsonlCompactDeliveredBody() => '''
-final removed = <String, ZfaOutboxEntry>{
-  for (final id in _delivered) id: ?_outbox[id],
-};
-_outbox.removeWhere((id, _) => _delivered.contains(id));
-_delivered.clear();
-try {
-  await _rewrite();
-} on Object {
-  // The rewrite is the durable half: a failure restores the in-memory entries
-  // so RAM never claims a compaction the file does not hold.
-  _outbox.addAll(removed);
-  _delivered.addAll(removed.keys);
-  rethrow;
-}
-''';
+  String _jsonlCompactDeliveredBody() => '\nfinal removed = <String, ZfaOutboxEntry>{\n  for (final id in _delivered) id: ?_outbox[id],\n};\n_outbox.removeWhere((id, _) => _delivered.contains(id));\n_delivered.clear();\ntry {\n  await _rewrite();\n} on Object {\n  // The rewrite is the durable half: a failure restores the in-memory entries\n  // so RAM never claims a compaction the file does not hold.\n  _outbox.addAll(removed);\n  _delivered.addAll(removed.keys);\n  rethrow;\n}\n';
 
   String _sqliteCompactDeliveredBody() => r'''
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
@@ -485,7 +442,9 @@ final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
     .map((r) => r['id']! as String)
     .toList();
-if (deliveredIds.isEmpty) return;
+if (deliveredIds.isEmpty) {
+  return;
+}
 _deleteRowsById('durable_outbox', deliveredIds);
 ''';
 

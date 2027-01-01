@@ -452,7 +452,13 @@ void main() {
       expect(
         jsonl,
         contains(
-          'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
+          'if (rivalStat.type == FileSystemEntityType.notFound) {',
+        ),
+      );
+      expect(
+        jsonl,
+        isNot(
+          contains('if (rivalStat.type == FileSystemEntityType.notFound) continue;'),
         ),
       );
       expect(

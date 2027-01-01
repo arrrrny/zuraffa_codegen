@@ -1,14 +1,7 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageRewriteTailEmitters on DurableStorageFactory {
-  String _sqliteRewriteBody() => r'''
-// The sqlite backend writes every mutation straight to the database, so there
-// is no in-memory model to re-sync and no file to rewrite: compaction uses
-// targeted deletes (_deleteRowsById), and a full rewrite is unreachable on this
-// backend (issue #2098 removed the record maps the rewrite used to rebuild
-// from). Kept as a documented no-op so the emitted engine surface is stable.
-_requireAutocommit();
-''';
+  String _sqliteRewriteBody() => '\n// The sqlite backend writes every mutation straight to the database, so there\n// is no in-memory model to re-sync and no file to rewrite: compaction uses\n// targeted deletes (_deleteRowsById), and a full rewrite is unreachable on this\n// backend (issue #2098 removed the record maps the rewrite used to rebuild\n// from). Kept as a documented no-op so the emitted engine surface is stable.\n_requireAutocommit();\n';
 
   /// Emits the targeted compaction delete the SQLite facade uses instead of
   /// the six-table `_rewrite`: it removes only the given ids from one table
@@ -27,7 +20,9 @@ _requireAutocommit();
       ..body = Code(r'''
 _requireAutocommit();
 final idList = ids.toList(growable: false);
-if (idList.isEmpty) return;
+if (idList.isEmpty) {
+  return;
+}
 _db.execute('SAVEPOINT durable_compact');
 try {
   // Per-id DELETE through the statement API, matching the existing _append

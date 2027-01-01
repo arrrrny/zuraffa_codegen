@@ -1,14 +1,10 @@
 part of 'durable_storage_factory.dart';
 
-extension _DurableStorageRewriteEmitters on DurableStorageFactory {
-  /// Runs [body] as one queued mutation, so no other mutation or compaction
-  /// interleaves with its eligibility check, durable write and cache update.
-  Code _serializedBody(String body) => Code('''
-return serialized(() async {
-$body
-});
-''');
+/// Runs [body] as one queued mutation, so no other mutation or compaction
+/// interleaves with its eligibility check, durable write and cache update.
+Code _serializedBody(String body) => Code('\nreturn serialized(() async {\n$body\n});\n');
 
+extension _DurableStorageRewriteEmitters on DurableStorageFactory {
   Method _appendMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = '_append'
@@ -206,7 +202,9 @@ void applyLine(String line, int number, bool isLast) {
 try {
   await for (final line in await _readLines()) {
     lineNumber++;
-    if (line.trim().isEmpty) continue;
+    if (line.trim().isEmpty) {
+      continue;
+    }
     if (pending != null) applyLine(pending, pendingLine, false);
     pending = line;
     pendingLine = lineNumber;
@@ -312,7 +310,7 @@ if (cursorRow.isNotEmpty) {
     final wire = _decodeWire(cursorRow.first['wire']! as String);
     _cursor = wire['cursor']! as String;
   } on Object catch (error) {
-    skipped.add('durable_cursor ${_cursorRecordId}: $error');
+    skipped.add('durable_cursor $_cursorRecordId: $error');
   }
 }
 

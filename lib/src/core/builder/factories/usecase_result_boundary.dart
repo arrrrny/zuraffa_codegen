@@ -300,25 +300,7 @@ abstract final class UseCaseResultBoundary {
       Code('  final outcome = await $call;'),
       // The switch keeps its pattern text verbatim; its storeType references
       // resolve through the import the cached read above allocates.
-      Code('''  switch (outcome) {
-    case Err(:final failure):
-      return Result.err(failure);
-    case Ok(:final value):
-      final current = $storeField.read<$storeType>(
-        $storeType.descriptor,
-        key,
-      );
-      if (current == null) {
-        $storeField.upsert<$storeType>($storeType.descriptor, value);
-      } else {
-        $storeField.patch<$storeType>(
-          $storeType.descriptor,
-          key,
-          $storeType.descriptor.diff(current, value),
-        );
-      }
-      return Result.ok(value);
-  }'''),
+      Code('  switch (outcome) {\n    case Err(:final failure):\n      return Result.err(failure);\n    case Ok(:final value):\n      final current = $storeField.read<$storeType>(\n        $storeType.descriptor,\n        key,\n      );\n      if (current == null) {\n        $storeField.upsert<$storeType>($storeType.descriptor, value);\n      } else {\n        $storeField.patch<$storeType>(\n          $storeType.descriptor,\n          key,\n          $storeType.descriptor.diff(current, value),\n        );\n      }\n      return Result.ok(value);\n  }'),
     ]);
   }
 

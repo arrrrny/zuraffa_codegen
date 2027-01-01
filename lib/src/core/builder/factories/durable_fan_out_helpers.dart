@@ -78,8 +78,7 @@ String _fanOutExecute(
   final childMapCall = fanOut.childMapWrapper != null
       ? '${fanOut.childMapWrapper}(${phase.serviceField}, stepInput)'
       : '${phase.serviceField}.${fanOut.childMapMethod}(stepInput)';
-  final open = '''(stepInput, runtime) async {
-          final children = $childMapCall;''';
+  final open = '(stepInput, runtime) async {\n          final children = $childMapCall;';
 
   if (fanOut.concurrency == 1) {
     // Sequential: no ZfaPool, so there is nothing to close. The phase boundary
