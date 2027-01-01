@@ -106,6 +106,7 @@ final class ZfaSignalBuilderState<T> extends State<ZfaSignalBuilder<T>> {
     if (!mounted) {
       return;
     }
+    _read(); // track the source inside the effect (issue #2665)
     _rebuild();
   }
 

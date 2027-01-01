@@ -362,7 +362,11 @@ void main() {
       // on every notification. The mounted safety guard is preserved.
       expect(
         source,
-        contains('if (!mounted) {\n      return;\n    }\n    _rebuild();'),
+        contains(
+          'if (!mounted) {\n      return;\n    }\n'
+          '    _read(); // track the source inside the effect (issue #2665)\n'
+          '    _rebuild();',
+        ),
         reason: 'a signal notification after unmount must not setState/rebuild',
       );
       expect(source, isNot(contains('if (_started)')));
