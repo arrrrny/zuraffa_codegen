@@ -469,4 +469,39 @@ exit 0
           'tdd-verify, consumer-fixtures, zorphy-parts, snippets)',
     );
   });
+
+  test('the local adapter passes a step budget beyond the engine default', () {
+    final adapter = read('scripts/local_ci.sh');
+    final stepTimeout = RegExp(r'set -- --step-timeout (\d+)')
+        .firstMatch(adapter);
+    expect(
+      stepTimeout,
+      isNotNull,
+      reason:
+          'the engine defaults one step to 45m (2700s) and kills a longer '
+          'step mid-run, leaving the gate with no verdict (issue #2663); '
+          'the adapter must pass an explicit budget',
+    );
+    final stepSeconds = int.parse(stepTimeout!.group(1)!);
+    expect(
+      stepSeconds,
+      greaterThan(2700),
+      reason: '2700s is the engine default that killed the coverage step',
+    );
+    // outlast the committed suite budget the standard job requests
+    final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
+    final suiteMinutes = int.parse(
+      RegExp(
+        r'^\s+test-timeout:\s*(\d+)\s*$',
+        multiLine: true,
+      ).firstMatch(standard)!.group(1)!,
+    );
+    expect(
+      stepSeconds,
+      greaterThanOrEqualTo(suiteMinutes * 60),
+      reason:
+          'the step budget must outlast the ~240m suite the standard job '
+          'runs (test-timeout ${suiteMinutes}m) under load',
+    );
+  });
 }
