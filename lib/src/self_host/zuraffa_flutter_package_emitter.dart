@@ -278,7 +278,11 @@ final class ZuraffaFlutterPackageEmitter {
         ),
       ],
     );
-    return _withHeader(manifest, CodeBuilderFactory.emit(library));
+    return _withHeader(
+      manifest,
+      '// ignore: depend_on_referenced_packages\n'
+      '${CodeBuilderFactory.emit(library)}',
+    );
   }
 
   /// Issue 2530: the facade `CHANGELOG.md` migration note — the old import

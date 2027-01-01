@@ -523,7 +523,24 @@ void main() {
       expect(sqlite, isNot(contains('lockHandle.setPosition')));
       expect(sqlite, isNot(contains('lockHandle.truncate')));
       expect(sqlite, contains('final ownerPath = \'\$lockPath.owner\';'));
-      expect(sqlite, contains('final owner = sqlite3.open(ownerPath);'));
+      expect(sqlite, contains('Database owner;'));
+      expect(sqlite, contains('owner = sqlite3.open(ownerPath);'));
+      expect(
+        sqlite,
+        isNot(contains('final owner = sqlite3.open(ownerPath);')),
+        reason: 'the old open-outside-the-try line must be gone (#2619)',
+      );
+      // The owner-DB open sits inside the typed conversion boundary: an
+      // unwritable store directory converts to storage.lock_held, not a raw
+      // SqliteException(14) (#2619). Whitespace-normalized so this does not
+      // depend on the emitter's indentation.
+      expect(
+        sqlite.replaceAll(RegExp(r'\s+'), ' '),
+        contains(
+          'try { owner = sqlite3.open(ownerPath); } on Object { '
+          'throw AppFailure.storage(',
+        ),
+      );
       expect(sqlite, contains('PRAGMA locking_mode = EXCLUSIVE'));
       expect(sqlite, contains('BEGIN EXCLUSIVE'));
       // The owner database is rolled back and disposed on release, and the
@@ -2350,12 +2367,15 @@ void main() {
 
           final first = await backend.openStorage(backingFile);
           final tasks = first as ZfaTaskStorage;
+          // Checkpoint while the task is owned and non-terminal: a completed
+          // task rejects saveCheckpoint (the shared contract), so the
+          // completion lands after the checkpoint.
           await tasks.upsertTask(
             const ZfaTaskRecord(
               taskId: taskId,
               taskName: 'CheckoutOrder',
               taskVersion: 1,
-              status: ZfaTaskStatus.completed,
+              status: ZfaTaskStatus.running,
               initialWireInput: <String, Object?>{},
               ownerId: owner,
               leaseExpiresAtMillis: 0,
@@ -2372,6 +2392,14 @@ void main() {
                 status: ZfaCheckpointStatus.committed,
                 wireInput: <String, Object?>{},
               ),
+              ownerId: owner,
+            ),
+            isTrue,
+          );
+          expect(
+            await tasks.updateTaskStatus(
+              taskId,
+              ZfaTaskStatus.completed,
               ownerId: owner,
             ),
             isTrue,
@@ -2413,12 +2441,15 @@ void main() {
           const owner = 'owner-1';
 
           Future<void> completeWithCheckpoints(String taskId) async {
+            // Checkpoint while the task is owned and non-terminal; a completed
+            // task rejects saveCheckpoint (the shared contract). The completion
+            // lands after the checkpoints so the task is terminal when compacted.
             await tasks.upsertTask(
               ZfaTaskRecord(
                 taskId: taskId,
                 taskName: 'CheckoutOrder',
                 taskVersion: 1,
-                status: ZfaTaskStatus.completed,
+                status: ZfaTaskStatus.running,
                 initialWireInput: <String, Object?>{},
                 ownerId: owner,
                 leaseExpiresAtMillis: 0,
@@ -2441,6 +2472,14 @@ void main() {
                 isTrue,
               );
             }
+            expect(
+              await tasks.updateTaskStatus(
+                taskId,
+                ZfaTaskStatus.completed,
+                ownerId: owner,
+              ),
+              isTrue,
+            );
           }
 
           // 'a' is the compacted-away task; 'a|b' is the sibling whose

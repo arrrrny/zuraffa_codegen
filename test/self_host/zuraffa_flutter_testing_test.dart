@@ -3,6 +3,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
@@ -417,6 +418,54 @@ void main() {
     };
 
     test(
+      'issue #2629: the companion selects the intersection, not the declared '
+      'constraint, on a partial overlap',
+      () {
+        // Mutation-survivor #2629: `builtin.op.eq_0` flipped
+        // `intersection == declared` to `!=` in
+        // _companionZorphyAnnotationConstraint (lib/src/self_host/
+        // zuraffa_flutter_testing.dart:172) and the suite passed, so no test
+        // exercised a non-empty intersection that is neither the declared
+        // constraint nor the floor. The sibling emitter guards the identical
+        // mutant (issue #2383, "a partial overlap emits the intersection
+        // itself"); the testing file's companion pubspec did not. A declared
+        // `>=3.0.0 <3.20.0` against the floor `^3.11.8` partially overlaps:
+        // the intersection `>=3.11.8 <3.20.0` is non-empty and neither side,
+        // so the fixed emitter emits the narrowed intersection and the
+        // `==`→`!=` mutant would emit the raw declared string.
+        const declared = '>=3.0.0 <3.20.0';
+        final manifest = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: <String>[],
+          capabilities: <CapabilityDescriptor>[],
+          bridges: <WidgetBridgeDescriptor>[],
+          zorphyAnnotationConstraint: declared,
+        );
+        final dependencies =
+            (loadYaml(companionMap(manifest)['pubspec.yaml']!)
+                    as YamlMap)['dependencies']
+                as YamlMap;
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=3.11.8 <3.20.0',
+          reason:
+              'issue #2629: a partial overlap between the declared '
+              'constraint (>=3.0.0 <3.20.0) and the floor (^3.11.8) emits the '
+              'narrowed intersection (>=3.11.8 <3.20.0), not the declared '
+              'line — the builtin.op.eq_0 mutant (==→!=) would emit the '
+              'declared string',
+        );
+        expect(
+          dependencies['zorphy_annotation'],
+          isNot(declared),
+          reason:
+              'fixture must be discriminating: the emitted value must not '
+              'be the raw declared constraint',
+        );
+      },
+    );
+
+    test(
       'the companion pubspec is a dev-only package carrying the backends',
       () {
         final doc =
@@ -470,6 +519,30 @@ void main() {
         }
       },
     );
+
+    test('a declared constraint covering the annotation floor still pins the floor (#2627)', () {
+      // Issue #2627: the mutation gate kept a `builtin.if_0` survivor at
+      // lib/src/self_host/zuraffa_flutter_testing.dart:169 — the
+      // `if (intersection == floorConstraint)` early return. A manifest
+      // declaring a broader constraint that still covers the floor must
+      // emit the canonical floor; the inverted condition would emit the
+      // intersection as a range instead.
+      const broader = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '^3.0.0',
+      );
+      final doc = loadYaml(companionMap(broader)['pubspec.yaml']!) as YamlMap;
+      expect(
+        doc['dependencies']['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2627: a declared constraint covering the floor pins the '
+            'floor, so the inverted branch cannot emit the intersection',
+      );
+    });
 
     test(
       'the companion drivers import the companion barrel, not the facade',
@@ -573,5 +646,131 @@ void main() {
         );
       }
     });
+
+    test('issue #2628: a declared annotation constraint above the floor emits '
+        'the floor constant when intersection == floorConstraint, so the '
+        'builtin.op.eq_0 mutant `!=` cannot fall through to '
+        'intersection.toString()', () {
+      // The survivor flips `if (intersection == floorConstraint)` to `!=`
+      // (lib/src/self_host/zuraffa_flutter_testing.dart:169). A declared
+      // constraint that is a strict superset of the floor makes the
+      // intersection equal the floor, so the correct code takes the floor
+      // branch and emits `packageZorphyAnnotationConstraint`; the mutant
+      // skips it and falls through to `intersection.toString()`, which the
+      // companion pubspec would emit verbatim. A partial overlap (the
+      // issue #2382 input on the emitter path) leaves intersection != floor
+      // and so never reaches this branch — the floor-branch case is what
+      // kills the flip on the companion path.
+      const aboveFloor = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '>=3.0.0',
+      );
+      final doc =
+          loadYaml(companionMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2628: when the declared constraint intersects the '
+            'floor to exactly the floor, the emitted companion '
+            'zorphy_annotation must be packageZorphyAnnotationConstraint, '
+            'not the mutant\'s fall-through intersection.toString()',
+      );
+    });
+  });
+
+  // Forklift issue #2630: the mutant `builtin.or_0` rewrote
+  // ZuraffaFlutterTestingEmitter._companionZorphyAnnotationConstraint's
+  // `||` to `&&`, and this emitter emitted no assertion on
+  // zorphy_annotation at all — so the mutant passed every test. Two inputs
+  // kill it, because they are the two branches where `||` and `&&` differ:
+  //
+  // - declared inside the floor ('^3.12.0' vs the '^3.11.8' floor): the
+  //   intersection equals the declared constraint and is not empty, so the
+  //   original emits the manifest string verbatim ('^3.12.0') and the mutant
+  //   falls through to the canonicalized intersection
+  //   ('>=3.12.0 <4.0.0');
+  // - declared disjoint from the floor ('>=4.0.0 <5.0.0'): the intersection
+  //   is empty, so the original keeps the manifest string and the mutant
+  //   emits the empty intersection ('<empty>').
+  group('the companion pubspec keeps the zorphy_annotation policy verbatim '
+      '(forklift #2630)', () {
+    Map<String, String> companionMap(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test('a declared constraint inside the floor is emitted verbatim '
+        '(the == declared branch builtin.or_0 rewrites)', () {
+      // '^3.12.0' intersects the '^3.11.8' floor to itself and is not the
+      // floor, so the original takes the `== declared` branch and emits the
+      // manifest string; the mutant takes the fall-through and emits
+      // '>=3.12.0 <4.0.0'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '^3.12.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '^3.12.0',
+        reason:
+            'forklift #2630: a declared constraint inside the floor must be '
+            'emitted verbatim; the builtin.or_0 mutant (|| -> &&) falls '
+            'through to intersection.toString() and emits the canonicalized '
+            "'>=3.12.0 <4.0.0'",
+      );
+    });
+
+    test('a declared constraint disjoint from the floor is kept verbatim '
+        '(the isEmpty branch builtin.or_0 rewrites)', () {
+      // Disjoint from the '^3.11.8' floor: the intersection is empty, so
+      // the original keeps the manifest string; the mutant emits '<empty>'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '>=4.0.0 <5.0.0',
+        reason:
+            'forklift #2630: a disjoint pin is kept verbatim, not replaced '
+            'by the empty intersection the builtin.or_0 mutant emits',
+      );
+    });
+
+    test('the companion pubspec pins zuraffa_core to the next major, never the '
+        'previous one (mutation survivor #2626)', () {
+      final doc = loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      // The emitted range is '>=$coreVersion <${major + 1}.0.0'. The key
+      // alone is not enough: a mutant lowering the upper bound to the
+      // previous major still keeps 'zuraffa_core' and passes every
+      // key-only assertion. Pin the VALUE: 8.0.0-dev.1 must yield
+      // '<9.0.0', never '<7.0.0'.
+      expect(
+        deps['zuraffa_core'],
+        '>=8.0.0-dev.1 <9.0.0',
+        reason:
+            'the companion must pin zuraffa_core to <major+1.0.0; a '
+            '<major-1.0.0 upper bound would admit a breaking downgrade '
+            '(mutation survivor #2626)',
+      );
+    });
+
   });
 }

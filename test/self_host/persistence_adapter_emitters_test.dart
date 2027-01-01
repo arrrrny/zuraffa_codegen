@@ -195,6 +195,7 @@ void main() {
       'readAll',
       'decode',
       '_decodeStrict',
+      '_decodePooled',
       'upsert',
       'patch',
       'compareAndSet',

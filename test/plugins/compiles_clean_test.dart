@@ -511,7 +511,9 @@ CompilesCleanFixture _combinedUnit(
     // The state parts are colocated under the feature directory, and their
     // entity import is relative to it (arrrrny/zuraffa_codegen#509): analyzing
     // the merged unit anywhere else resolves that import from the wrong base.
-    'lib/src/features/product/fixture.dart': _fixtureSource(),
+    'lib/src/features/product/fixture.dart': _fixtureSource(
+      emitted.coreVersion,
+    ),
     'lib/src/domain/entities/product/product.dart': _entitySource,
   },
 );
@@ -531,11 +533,11 @@ const _feature = VpcFeature(
 
 /// The combined compilation unit: every pure-Dart emitter's real output plus
 /// the feature-specific stubs the generator does not emit.
-String _fixtureSource() {
+String _fixtureSource(String coreVersion) {
   final parts = <String>[
-    StatePlugin().emitDomainState(_feature),
-    StatePlugin().emitUiState(_feature),
-    ControllerPlugin().emitController(_feature),
+    StatePlugin().emitDomainState(_feature, coreVersion: coreVersion),
+    StatePlugin().emitUiState(_feature, coreVersion: coreVersion),
+    ControllerPlugin().emitController(_feature, coreVersion: coreVersion),
     ViewPlugin().emitView(_feature),
   ];
 

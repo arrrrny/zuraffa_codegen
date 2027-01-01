@@ -305,11 +305,13 @@ abstract final class UseCaseResultBoundary {
         '${spec.serviceField}.${spec.portMethod}(intent'
         '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
     final storeTypeRef = refer(storeType, typeImports[storeType]);
-    final read = refer(storeField).call(
-      [storeTypeRef.property('descriptor'), refer('key')],
-      const <String, Expression>{},
-      <Reference>[storeTypeRef],
-    );
+    final read = refer(storeField)
+        .property('read')
+        .call(
+          [storeTypeRef.property('descriptor'), refer('key')],
+          const <String, Expression>{},
+          <Reference>[storeTypeRef],
+        );
     return Block.of([
       Code('  final abort = ctx.abortFailure;'),
       Code('  if (abort != null) return Result.err(abort);'),

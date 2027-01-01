@@ -54,31 +54,35 @@ void main() {
     },
   );
 
-  // Issue #2123: offloading strict decoding to IsolateComputePool must not
-  // capture `this` / `_store` / `_descriptor` in the pool.run closure. The
-  // closure binds a local descriptor and calls the emitted static helper, so
-  // only a sendable descriptor crosses the isolate.
-  test('issue #2123: the pool.run closure captures only descriptor and calls _decodeStrict', () {
+  // Issue #2691: the pool.run input is a record (descriptor + raw) and the
+  // worker is a static tear-off (_decodePooled<T>), so the closure captures
+  // NOTHING — not `this`, not `_store`, not even the descriptor as a local.
+  test('issue #2691: the pool.run closure passes a record and a static tear-off, capturing nothing', () {
     final source = emit(factory.decodeMethod());
-    // The closure calls the static helper with the bound descriptor and no
-    // mutable store capture (the reported bug: `_store.decode<T>(_descriptor, ...)`).
     expect(
       source,
-      contains('_decodeStrict<T>(descriptor, input'),
-      reason: 'the pool.run closure must call the static _decodeStrict with the local descriptor',
+      contains('_decodePooled<T>'),
+      reason: 'the pool.run worker must be the static _decodePooled<T> tear-off',
     );
-    // The descriptor is bound to a local before the offload, so the closure
-    // captures that local and not the `_descriptor` field / `this`.
     expect(
       source,
-      contains('final descriptor = _descriptor;'),
-      reason: 'decode must bind final descriptor = _descriptor before pool.run',
+      contains('(descriptor: _descriptor, raw: raw)'),
+      reason: 'the pool input must be the (descriptor, raw) record',
     );
-    // The buggy closure shape must be gone: no `(input) => _store.decode` lambda.
+    expect(
+      source,
+      contains('({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})'),
+      reason: 'pool.run must be typed over the record input',
+    );
     expect(
       source,
       isNot(contains('(input) => _store.decode')),
       reason: 'the pool.run closure must not capture _store',
+    );
+    expect(
+      source,
+      isNot(contains('(input) => _decodeStrict')),
+      reason: 'the pool.run closure must not be a descriptor-only lambda',
     );
   });
 
@@ -120,7 +124,7 @@ void main() {
     );
   });
 
-  test('issue #2123: the generated in-memory adapter class carries the static _decodeStrict and the closure calls it', () {
+  test('issue #2691: the generated in-memory adapter class carries _decodeStrict + the _decodePooled record worker and a tear-off closure', () {
     final coreVersion = zuraffaCoreVersion() ?? '8.0.0-dev.72';
     final ops = factory.emit(
       coreVersion: coreVersion,
@@ -135,7 +139,7 @@ void main() {
     expect(
       source,
       contains('static Result<E, AppFailure> _decodeStrict'),
-      reason: 'the generated class must register the static helper',
+      reason: 'the generated class must register the static _decodeStrict helper',
     );
     expect(
       source,
@@ -144,8 +148,18 @@ void main() {
     );
     expect(
       source,
-      contains('_decodeStrict<T>(descriptor, input'),
-      reason: 'the generated class decode closure must call the helper',
+      contains('_decodePooled<T>'),
+      reason: 'the generated decode closure must use the _decodePooled<T> tear-off',
+    );
+    expect(
+      source,
+      contains('static Result<T, AppFailure> _decodePooled<'),
+      reason: 'the generated class must register the record-taking _decodePooled worker',
+    );
+    expect(
+      source,
+      contains('record.descriptor, record.raw'),
+      reason: 'the _decodePooled worker must delegate to _decodeStrict via the record',
     );
     expect(
       source,

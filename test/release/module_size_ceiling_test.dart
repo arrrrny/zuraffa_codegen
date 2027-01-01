@@ -37,10 +37,10 @@ const int moduleSizeCeiling = 500;
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
 ///
-/// Banked at merge time for four pre-existing large emitters
-/// (`emission_helpers.dart`, `durable_storage_journal_emitters.dart`,
-/// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
-/// train accumulated; any decomposition lowers this constant in the same PR.
+/// Banked at merge time for the large emitters still over the ceiling
+/// (`durable_storage_journal_emitters.dart`, `make_runner.dart`);
+/// `testing_factory_faults.dart` is a +9 near-miss. Any decomposition lowers
+/// this constant in the same PR.
 /// The base-repair format pass wrapped five lines across the journal (560→562)
 /// and task (658→661) emitters; the exact counts moved with it. Two additions
 /// moved entries as well: the #2599 `resetFaults` emitter took
@@ -48,8 +48,18 @@ const int moduleSizeCeiling = 500;
 /// migration grew `emission_helpers.dart` 1136→1395 (+259); both are recorded
 /// with the reason inline rather than left to drift. The #2554 `tryAcquire`
 /// parked-refusal guards grew `durable_storage_task_emitters.dart` 661→693
-/// (+32).
-const int moduleSizeBacklogBudget = 1255;
+/// (+32). The base-repair fixes grew the journal emitters 562→576 (+14, the
+/// compactThrough pending-filter fix plus the PR's owner-fence saveCheckpoint banked by the merge) and the task emitters 693→741 (+48, the
+/// braced guards that drop the generated curly-brace infos); both banked here.
+/// The #2612 file-length splits decomposed `durable_storage_task_emitters.dart`
+/// (741) into a 405-line root plus a 340-line idempotency part, and
+/// `emission_helpers.dart` (1395) into a thin facade root plus three role-based
+/// parts — `emission_helpers_core.dart`, `emission_helpers_sync_push.dart` and
+/// `emission_helpers_sync_pull.dart` (no `_Impl` suffix or numeration, per
+/// AGENTS.md rule 8); both leave the baseline. The task-emitters split dropped
+/// the budget by its 241 excess (1317→1076) and the emission_helpers split by
+/// its 895 excess (1076→181).
+const int moduleSizeBacklogBudget = 181;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

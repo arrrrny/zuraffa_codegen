@@ -65,9 +65,23 @@ Map<String, String> _dartFiles(Directory root, {String prefix = ''}) {
   return files;
 }
 
+/// `*.zorphy.dart` files are zorphy build output, not `graphql generate`
+/// output. The command emits the archetype libraries and only prints the
+/// `dart run build_runner build` reminder (`_buildRunnerReminder`); the
+/// `*.zorphy.dart` siblings are produced by a separate `zorphy build`, whose
+/// committed freshness `scripts/check_zorphy_parts.sh` pins. The vendure
+/// reference tree commits those parts (the zorphy-parts gate requires them),
+/// so comparing them here would report every generated part as "only in
+/// expected". The byte-for-byte CLI contract therefore compares the archetype
+/// files; the parts are gated by zorphy-parts, not by this equivalence test.
+bool _isZorphyBuildPart(String relativePath) =>
+    relativePath.endsWith('.zorphy.dart');
+
 void _expectSameTree(Directory expected, Directory actual) {
-  final expectedFiles = _dartFiles(expected);
-  final actualFiles = _dartFiles(actual);
+  final expectedFiles = Map<String, String>.of(_dartFiles(expected))
+    ..removeWhere((rel, _) => _isZorphyBuildPart(rel));
+  final actualFiles = Map<String, String>.of(_dartFiles(actual))
+    ..removeWhere((rel, _) => _isZorphyBuildPart(rel));
   expect(
     actualFiles.keys.toSet(),
     expectedFiles.keys.toSet(),
