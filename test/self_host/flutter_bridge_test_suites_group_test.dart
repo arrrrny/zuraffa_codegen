@@ -50,4 +50,56 @@ void main() {
       );
     });
   });
+
+  group('issue #2643 generated-test setup gap', () {
+    test('ZfaIntentShortcuts dispatch test focuses the shortcuts subtree before dispatching', () {
+      final source = emit('ZfaIntentShortcuts');
+      const dispatchTitle = 'ZfaIntentShortcuts dispatches the bound intent';
+      const autofocusTitle = 'ZfaIntentShortcuts autofocus defaults';
+      final dispatchStart = source.indexOf(dispatchTitle);
+      expect(
+        dispatchStart,
+        isNonNegative,
+        reason: 'the dispatch suite must be emitted',
+      );
+      final autofocusStart = source.indexOf(autofocusTitle, dispatchStart);
+      final dispatchBlock = autofocusStart < 0
+          ? source.substring(dispatchStart)
+          : source.substring(dispatchStart, autofocusStart);
+
+      // The bridge defaults autofocus:false, so an unfocused subtree never
+      // receives the key event and the dispatch silently does not fire. The
+      // generated dispatch test must focus the shortcuts subtree explicitly,
+      // before the key event, instead of relying on the default.
+      final focusIdx = dispatchBlock.indexOf('requestFocus');
+      expect(
+        focusIdx,
+        isNonNegative,
+        reason:
+            'the dispatch test must focus the CallbackShortcuts subtree: '
+            'the bridge defaults autofocus:false, so an unfocused subtree '
+            'never receives the key event and the dispatch silently does not fire',
+      );
+      final keyIdx = dispatchBlock.indexOf(
+        'sendKeyEvent(LogicalKeyboardKey.enter)',
+      );
+      expect(
+        keyIdx,
+        isNonNegative,
+        reason: 'the dispatch must still send the enter key',
+      );
+      expect(
+        focusIdx,
+        lessThan(keyIdx),
+        reason: 'the subtree focus must precede the key event',
+      );
+
+      // The fix focuses the test; it must not flip the bridge default.
+      expect(
+        source,
+        contains('autofocus must default to false'),
+        reason: 'the autofocus-default-false suite must still be emitted',
+      );
+    });
+  });
 }
