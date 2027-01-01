@@ -40,6 +40,7 @@ part 'durable_storage_class_emitters_sqlite.dart';
 part 'durable_storage_task_emitters.dart';
 part 'durable_storage_task_emitters_idem.dart';
 part 'durable_storage_journal_emitters.dart';
+part 'durable_storage_journal_emitters_outbox.dart';
 part 'durable_storage_engine_emitters.dart';
 part 'durable_storage_engine_apply_emitters.dart';
 part 'durable_storage_rewrite_emitters.dart';
