@@ -113,7 +113,8 @@ void main() {
       if (overrides is YamlMap) {
         for (final entry in overrides.entries) {
           final spec = entry.value;
-          final nonHosted = spec is YamlMap &&
+          final nonHosted =
+              spec is YamlMap &&
               (spec.containsKey('git') || spec.containsKey('path'));
           expect(
             nonHosted,
