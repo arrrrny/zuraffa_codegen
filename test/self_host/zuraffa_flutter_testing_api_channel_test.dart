@@ -258,11 +258,11 @@ void main() {
       // kills the mutant.)
       expect(
         api,
-        contains("if (failure.code != 'xray.task.timeout') rethrow;"),
+        contains("if (failure.code != 'xray.task.timeout') {"),
       );
       expect(
         api,
-        isNot(contains("if (failure.code == 'xray.task.timeout') rethrow;")),
+        isNot(contains("if (failure.code == 'xray.task.timeout') {")),
       );
     });
 

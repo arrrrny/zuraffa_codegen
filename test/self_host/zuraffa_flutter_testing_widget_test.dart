@@ -272,7 +272,7 @@ void main() {
       expect(textUnder, contains('hasContractKey'));
       expect(
         textUnder,
-        contains(r'if (!isRoot && hasContractKey(node)) return;'),
+        contains(r'if (!isRoot && hasContractKey(node)) {'),
       );
     });
   });
