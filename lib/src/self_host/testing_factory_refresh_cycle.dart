@@ -14,19 +14,19 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
         '/// it fired at.',
       ])
       ..fields.addAll([
-        Field(
+        cb.Field(
           (f) => f
             ..name = 'clock'
             ..modifier = FieldModifier.final$
             ..type = refer('ZfaVirtualClock'),
         ),
-        Field(
+        cb.Field(
           (f) => f
             ..name = 'interval'
             ..modifier = FieldModifier.final$
             ..type = refer('Duration'),
         ),
-        Field(
+        cb.Field(
           (f) => f
             ..name = '_firedAtMillis'
             ..modifier = FieldModifier.final$
@@ -177,7 +177,7 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
           'Map<int, Set<String>>',
           '<int, Set<String>>{}',
         ),
-        Field(
+        cb.Field(
           (f) => f
             ..name = '_restart'
             ..type = refer('bool')
@@ -450,15 +450,16 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
   );
 
   /// A non-final field with an initializer.
-  Field _mutableField(String name, String type, String initializer) => Field(
-    (f) => f
-      ..name = name
-      ..type = refer(type)
-      ..assignment = Code(initializer),
-  );
+  cb.Field _mutableField(String name, String type, String initializer) =>
+      cb.Field(
+        (f) => f
+          ..name = name
+          ..type = refer(type)
+          ..assignment = Code(initializer),
+      );
 
   /// A `final` field with a doc comment.
-  Field _finalField(String name, String type, List<String> docs) => Field(
+  cb.Field _finalField(String name, String type, List<String> docs) => cb.Field(
     (f) => f
       ..name = name
       ..modifier = FieldModifier.final$
@@ -467,7 +468,7 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
   );
 
   /// A `final int` field with a doc comment.
-  Field _finalIntField(String name, String doc) => Field(
+  cb.Field _finalIntField(String name, String doc) => cb.Field(
     (f) => f
       ..name = name
       ..modifier = FieldModifier.final$

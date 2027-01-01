@@ -10,7 +10,7 @@ extension _TestingFactoryWorld on TestingFactory {
   );
 
   /// A `final bool` field with a doc line.
-  Field _finalBoolField(String name, String doc) => Field(
+  cb.Field _finalBoolField(String name, String doc) => cb.Field(
     (f) => f
       ..name = name
       ..modifier = FieldModifier.final$
@@ -38,7 +38,7 @@ extension _TestingFactoryWorld on TestingFactory {
   );
 
   /// The `static const` four-world list.
-  Field _worldsField() => Field(
+  cb.Field _worldsField() => cb.Field(
     (f) => f
       ..name = 'worlds'
       ..static = true

@@ -197,7 +197,7 @@ extension TestingFactoryEmit on TestingFactory {
   /// purpose (the facade's testing barrel never imports `package:test`), so a
   /// test composes them with its own `expect`.
   List<Spec> _xrayMatcherMembers() => <Spec>[
-    Field(
+    cb.Field(
       (f) => f
         ..name = 'xrayExtensionPrefix'
         ..modifier = FieldModifier.constant

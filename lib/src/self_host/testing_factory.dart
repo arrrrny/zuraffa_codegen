@@ -25,7 +25,12 @@
 /// axis), so the output resolves compiles-clean against pub.dev.
 library;
 
-import 'package:code_builder/code_builder.dart';
+import 'package:code_builder/code_builder.dart' hide Field;
+import 'package:code_builder/code_builder.dart' as cb;
+// `zuraffa_core` re-exports zorphy_annotation's `Field` unqualified from
+// dev.75 (#881), which collides with code_builder's builder `Field`
+// (#1746/#2691); this library builds with code_builder.Field, referenced as
+// cb.Field, so the bare name never resolves ambiguously.
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
