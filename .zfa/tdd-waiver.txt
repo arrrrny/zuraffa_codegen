@@ -65,3 +65,19 @@ lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2
 lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/link_factory_test.dart green commit=2a0dfc0a
 lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
 lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a
+
+# #2659 (this PR branch): commit d022932a decomposed
+# durable_storage_journal_emitters.dart (606, over the 500-line ceiling and
+# drifted from its 598 baseline) by relocating the cohesive _outboxMethods group
+# verbatim into a new part durable_storage_journal_emitters_outbox.dart and
+# registering it with one part directive in the factory root. Pure code
+# relocation: no behaviour change and no test changes; the paired suite
+# durable_storage_journal_emitters_test.dart is green unchanged (emitted output
+# identical). The auditor cannot prove test-first for a relocation and the branch
+# is pushed (force-push forbidden, see the #2019 note), so these are test-after
+# waivers scoped to d022932a. Reconstruction purity: the moved block is
+# byte-verbatim (line-multiset preserving); the root is the original minus that
+# block with the formatter collapsing one redundant seam blank.
+lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after: #2659 part registration for the new outbox part in d022932a (one part directive; no behaviour change, paired test untouched EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=d022932a
+lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2659 pure relocation of the _outboxMethods group into durable_storage_journal_emitters_outbox.dart in d022932a (no behaviour change, paired test green EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=d022932a
+lib/src/core/builder/factories/durable_storage_journal_emitters_outbox.dart accepted test-after: #2659 new part added by the split in d022932a with the paired test untouched (EXISTING_TEST; pure relocation, no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=d022932a
