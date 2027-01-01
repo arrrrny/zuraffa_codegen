@@ -33,6 +33,7 @@ import 'package:zuraffa_core/zuraffa_core.dart' as zc;
 // (#1746/#2691); this library builds with code_builder.Field, referenced as
 // cb.Field, so the bare name never resolves ambiguously.
 import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' as zc;
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
