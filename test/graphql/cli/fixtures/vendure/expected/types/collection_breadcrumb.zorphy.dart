@@ -365,8 +365,11 @@ final class CollectionBreadcrumbPatch
   }
 
   static ZorphyBoundaryResult<CollectionBreadcrumbPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -627,6 +630,37 @@ final class _CollectionBreadcrumbDescriptor
         ZorphySingleKeyDigestible<CollectionBreadcrumb> {
   const _CollectionBreadcrumbDescriptor._();
 
+  static final List<ZorphyDescriptorField<CollectionBreadcrumb, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CollectionBreadcrumb.idPointer,
+    CollectionBreadcrumb.namePointer,
+    CollectionBreadcrumb.slugPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CollectionBreadcrumb.idPointer,
+    CollectionBreadcrumb.namePointer,
+    CollectionBreadcrumb.slugPointer,
+  ];
+
   String get typeName {
     return 'CollectionBreadcrumb';
   }
@@ -640,9 +674,10 @@ final class _CollectionBreadcrumbDescriptor
     return null;
   }
 
-  List<Field<CollectionBreadcrumb, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<CollectionBreadcrumb, Object?>>
+  get principalKeyFields {
     return [
-      Field<CollectionBreadcrumb, Object?>(
+      ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -650,7 +685,7 @@ final class _CollectionBreadcrumbDescriptor
     ];
   }
 
-  Field<CollectionBreadcrumb, Object?> get principalKeyField {
+  ZorphyDescriptorField<CollectionBreadcrumb, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -714,19 +749,19 @@ final class _CollectionBreadcrumbDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<CollectionBreadcrumb, Object?>> get fields {
+  List<ZorphyDescriptorField<CollectionBreadcrumb, Object?>> get fields {
     return [
-      Field<CollectionBreadcrumb, Object?>(
+      ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<CollectionBreadcrumb, Object?>(
+      ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<CollectionBreadcrumb, Object?>(
+      ZorphyDescriptorField<CollectionBreadcrumb, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
@@ -791,23 +826,17 @@ final class _CollectionBreadcrumbDescriptor
     return entity.id;
   }
 
-  Field<CollectionBreadcrumb, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<CollectionBreadcrumb, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<CollectionBreadcrumb> a,
     ZorphyPatch<CollectionBreadcrumb> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<CollectionBreadcrumb> composePatches(
@@ -815,5 +844,22 @@ final class _CollectionBreadcrumbDescriptor
     ZorphyPatch<CollectionBreadcrumb> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<CollectionBreadcrumb, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

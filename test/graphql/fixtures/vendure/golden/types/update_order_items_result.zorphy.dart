@@ -9,6 +9,9 @@ sealed class UpdateOrderItemsResult
         UpdateOrderItemsResultGraphqlWire {
   const UpdateOrderItemsResult();
 
+  static const ZorphyValueDescriptor<UpdateOrderItemsResult> descriptor =
+      _UpdateOrderItemsResultDescriptor._();
+
   static const String insufficientStockErrorPointer = '/insufficientStockError';
 
   static const String negativeQuantityErrorPointer = '/negativeQuantityError';
@@ -369,24 +372,6 @@ final class UpdateOrderItemsResultInsufficientStockError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateOrderItemsResultInsufficientStockError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/insufficientStockError/')) {
-        final nested = InsufficientStockError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateOrderItemsResultInsufficientStockError,
-              InsufficientStockError
-            >(
-              path: insufficientStockErrorPointer,
-              get: (root) => root.insufficientStockError,
-              set: (root, value) =>
-                  root.copyWith(insufficientStockError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       insufficientStockErrorPointer =>
         ZorphyLens<UpdateOrderItemsResultInsufficientStockError, Object?>(
@@ -589,23 +574,6 @@ final class UpdateOrderItemsResultNegativeQuantityError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateOrderItemsResultNegativeQuantityError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/negativeQuantityError/')) {
-        final nested = NegativeQuantityError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateOrderItemsResultNegativeQuantityError,
-              NegativeQuantityError
-            >(
-              path: negativeQuantityErrorPointer,
-              get: (root) => root.negativeQuantityError,
-              set: (root, value) => root.copyWith(negativeQuantityError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       negativeQuantityErrorPointer =>
         ZorphyLens<UpdateOrderItemsResultNegativeQuantityError, Object?>(
@@ -790,19 +758,6 @@ final class UpdateOrderItemsResultOrder extends UpdateOrderItemsResult
   static ZorphyLens<UpdateOrderItemsResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<UpdateOrderItemsResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<UpdateOrderItemsResultOrder, Object?>(
         path: orderPointer,
@@ -993,23 +948,6 @@ final class UpdateOrderItemsResultOrderLimitError extends UpdateOrderItemsResult
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateOrderItemsResultOrderLimitError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderLimitError/')) {
-        final nested = OrderLimitError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateOrderItemsResultOrderLimitError,
-              OrderLimitError
-            >(
-              path: orderLimitErrorPointer,
-              get: (root) => root.orderLimitError,
-              set: (root, value) => root.copyWith(orderLimitError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderLimitErrorPointer =>
         ZorphyLens<UpdateOrderItemsResultOrderLimitError, Object?>(
@@ -1209,24 +1147,6 @@ final class UpdateOrderItemsResultOrderModificationError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateOrderItemsResultOrderModificationError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderModificationError/')) {
-        final nested = OrderModificationError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateOrderItemsResultOrderModificationError,
-              OrderModificationError
-            >(
-              path: orderModificationErrorPointer,
-              get: (root) => root.orderModificationError,
-              set: (root, value) =>
-                  root.copyWith(orderModificationError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderModificationErrorPointer =>
         ZorphyLens<UpdateOrderItemsResultOrderModificationError, Object?>(
@@ -1308,6 +1228,35 @@ class UpdateOrderItemsResultMockData {
   }
 }
 
+class UpdateOrderItemsResultWireFixtures {
+  UpdateOrderItemsResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('insufficientStockError'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('negativeQuantityError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('order'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('orderLimitError'));
+    final base4 = validMap(seed: 4);
+    maps.add(Map<String, Object?>.of(base4)..remove('orderModificationError'));
+    return maps;
+  }
+}
+
 class UpdateOrderItemsResultInsufficientStockErrorMockData {
   UpdateOrderItemsResultInsufficientStockErrorMockData._();
 
@@ -1346,6 +1295,23 @@ class UpdateOrderItemsResultInsufficientStockErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateOrderItemsResultInsufficientStockErrorWireFixtures {
+  UpdateOrderItemsResultInsufficientStockErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultInsufficientStockErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('insufficientStockError'));
+    return maps;
   }
 }
 
@@ -1390,6 +1356,23 @@ class UpdateOrderItemsResultNegativeQuantityErrorMockData {
   }
 }
 
+class UpdateOrderItemsResultNegativeQuantityErrorWireFixtures {
+  UpdateOrderItemsResultNegativeQuantityErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultNegativeQuantityErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('negativeQuantityError'));
+    return maps;
+  }
+}
+
 class UpdateOrderItemsResultOrderMockData {
   UpdateOrderItemsResultOrderMockData._();
 
@@ -1420,6 +1403,21 @@ class UpdateOrderItemsResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateOrderItemsResultOrderWireFixtures {
+  UpdateOrderItemsResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -1462,6 +1460,22 @@ class UpdateOrderItemsResultOrderLimitErrorMockData {
   }
 }
 
+class UpdateOrderItemsResultOrderLimitErrorWireFixtures {
+  UpdateOrderItemsResultOrderLimitErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultOrderLimitErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLimitError'));
+    return maps;
+  }
+}
+
 class UpdateOrderItemsResultOrderModificationErrorMockData {
   UpdateOrderItemsResultOrderModificationErrorMockData._();
 
@@ -1500,6 +1514,23 @@ class UpdateOrderItemsResultOrderModificationErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateOrderItemsResultOrderModificationErrorWireFixtures {
+  UpdateOrderItemsResultOrderModificationErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderItemsResultOrderModificationErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderModificationError'));
+    return maps;
   }
 }
 
@@ -1878,14 +1909,43 @@ final class _UpdateOrderItemsResultInsufficientStockErrorDescriptor
         ZorphyValueDescriptor<UpdateOrderItemsResultInsufficientStockError> {
   const _UpdateOrderItemsResultInsufficientStockErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateOrderItemsResultInsufficientStockError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateOrderItemsResultInsufficientStockError,
+      Object?
+    >(
+      'insufficientStockError',
+      (entity) => entity.insufficientStockError,
+      (entity, value) => entity.copyWith(
+        insufficientStockError: value as InsufficientStockError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderItemsResultInsufficientStockError.insufficientStockErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderItemsResultInsufficientStockError.insufficientStockErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderItemsResultInsufficientStockError';
   }
 
-  List<Field<UpdateOrderItemsResultInsufficientStockError, Object?>>
+  List<
+    ZorphyDescriptorField<UpdateOrderItemsResultInsufficientStockError, Object?>
+  >
   get fields {
     return [
-      Field<UpdateOrderItemsResultInsufficientStockError, Object?>(
+      ZorphyDescriptorField<
+        UpdateOrderItemsResultInsufficientStockError,
+        Object?
+      >(
         'insufficientStockError',
         (entity) => entity.insufficientStockError,
         (entity, value) => entity.copyWith(
@@ -1911,14 +1971,27 @@ final class _UpdateOrderItemsResultInsufficientStockErrorDescriptor
     );
   }
 
-  Field<UpdateOrderItemsResultInsufficientStockError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateOrderItemsResultInsufficientStockError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateOrderItemsResultInsufficientStockError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1930,13 +2003,43 @@ final class _UpdateOrderItemsResultNegativeQuantityErrorDescriptor
         ZorphyValueDescriptor<UpdateOrderItemsResultNegativeQuantityError> {
   const _UpdateOrderItemsResultNegativeQuantityErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateOrderItemsResultNegativeQuantityError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateOrderItemsResultNegativeQuantityError,
+      Object?
+    >(
+      'negativeQuantityError',
+      (entity) => entity.negativeQuantityError,
+      (entity, value) => entity.copyWith(
+        negativeQuantityError: value as NegativeQuantityError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderItemsResultNegativeQuantityError.negativeQuantityErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderItemsResultNegativeQuantityError.negativeQuantityErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderItemsResultNegativeQuantityError';
   }
 
-  List<Field<UpdateOrderItemsResultNegativeQuantityError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<UpdateOrderItemsResultNegativeQuantityError, Object?>
+  >
+  get fields {
     return [
-      Field<UpdateOrderItemsResultNegativeQuantityError, Object?>(
+      ZorphyDescriptorField<
+        UpdateOrderItemsResultNegativeQuantityError,
+        Object?
+      >(
         'negativeQuantityError',
         (entity) => entity.negativeQuantityError,
         (entity, value) => entity.copyWith(
@@ -1962,14 +2065,27 @@ final class _UpdateOrderItemsResultNegativeQuantityErrorDescriptor
     );
   }
 
-  Field<UpdateOrderItemsResultNegativeQuantityError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateOrderItemsResultNegativeQuantityError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateOrderItemsResultNegativeQuantityError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1980,13 +2096,30 @@ final class _UpdateOrderItemsResultOrderDescriptor
     implements ZorphyValueDescriptor<UpdateOrderItemsResultOrder> {
   const _UpdateOrderItemsResultOrderDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderItemsResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderItemsResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderItemsResultOrder';
   }
 
-  List<Field<UpdateOrderItemsResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>> get fields {
     return [
-      Field<UpdateOrderItemsResultOrder, Object?>(
+      ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -2005,12 +2138,25 @@ final class _UpdateOrderItemsResultOrderDescriptor
     return UpdateOrderItemsResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateOrderItemsResultOrder, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateOrderItemsResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2021,13 +2167,34 @@ final class _UpdateOrderItemsResultOrderLimitErrorDescriptor
     implements ZorphyValueDescriptor<UpdateOrderItemsResultOrderLimitError> {
   const _UpdateOrderItemsResultOrderLimitErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>(
+      'orderLimitError',
+      (entity) => entity.orderLimitError,
+      (entity, value) =>
+          entity.copyWith(orderLimitError: value as OrderLimitError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderItemsResultOrderLimitError.orderLimitErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderItemsResultOrderLimitError.orderLimitErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderItemsResultOrderLimitError';
   }
 
-  List<Field<UpdateOrderItemsResultOrderLimitError, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>>
+  get fields {
     return [
-      Field<UpdateOrderItemsResultOrderLimitError, Object?>(
+      ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>(
         'orderLimitError',
         (entity) => entity.orderLimitError,
         (entity, value) =>
@@ -2047,14 +2214,24 @@ final class _UpdateOrderItemsResultOrderLimitErrorDescriptor
     return UpdateOrderItemsResultOrderLimitError.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateOrderItemsResultOrderLimitError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateOrderItemsResultOrderLimitError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2066,14 +2243,43 @@ final class _UpdateOrderItemsResultOrderModificationErrorDescriptor
         ZorphyValueDescriptor<UpdateOrderItemsResultOrderModificationError> {
   const _UpdateOrderItemsResultOrderModificationErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateOrderItemsResultOrderModificationError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateOrderItemsResultOrderModificationError,
+      Object?
+    >(
+      'orderModificationError',
+      (entity) => entity.orderModificationError,
+      (entity, value) => entity.copyWith(
+        orderModificationError: value as OrderModificationError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderItemsResultOrderModificationError.orderModificationErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderItemsResultOrderModificationError.orderModificationErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderItemsResultOrderModificationError';
   }
 
-  List<Field<UpdateOrderItemsResultOrderModificationError, Object?>>
+  List<
+    ZorphyDescriptorField<UpdateOrderItemsResultOrderModificationError, Object?>
+  >
   get fields {
     return [
-      Field<UpdateOrderItemsResultOrderModificationError, Object?>(
+      ZorphyDescriptorField<
+        UpdateOrderItemsResultOrderModificationError,
+        Object?
+      >(
         'orderModificationError',
         (entity) => entity.orderModificationError,
         (entity, value) => entity.copyWith(
@@ -2099,14 +2305,82 @@ final class _UpdateOrderItemsResultOrderModificationErrorDescriptor
     );
   }
 
-  Field<UpdateOrderItemsResultOrderModificationError, Object?>? fieldByPath(
+  ZorphyDescriptorField<UpdateOrderItemsResultOrderModificationError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateOrderItemsResultOrderModificationError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [UpdateOrderItemsResult] (arrrrny/zorphy#1167).
+final class _UpdateOrderItemsResultDescriptor
+    implements ZorphyValueDescriptor<UpdateOrderItemsResult> {
+  const _UpdateOrderItemsResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<UpdateOrderItemsResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'UpdateOrderItemsResult';
+  }
+
+  List<ZorphyDescriptorField<UpdateOrderItemsResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(UpdateOrderItemsResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UpdateOrderItemsResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UpdateOrderItemsResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<UpdateOrderItemsResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateOrderItemsResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2360,52 +2634,86 @@ extension UpdateOrderItemsResultOrderModificationErrorMorphing
 final class UpdateOrderItemsResultWireCodecs {
   UpdateOrderItemsResultWireCodecs._();
 
-  static final ZorphyWireCodecTable<UpdateOrderItemsResult> table =
-      ZorphyWireCodecTable<UpdateOrderItemsResult>(
-        <ZorphyWireCodecEntry<UpdateOrderItemsResult>>[
-          ZorphyWireCodecEntry<UpdateOrderItemsResult>(
-            typeName: 'update_order_items_result_insufficient_stock_error',
-            matches: (Object? value) =>
-                value is UpdateOrderItemsResultInsufficientStockError,
-            encode: (UpdateOrderItemsResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                UpdateOrderItemsResultInsufficientStockError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<UpdateOrderItemsResult>(
-            typeName: 'update_order_items_result_negative_quantity_error',
-            matches: (Object? value) =>
-                value is UpdateOrderItemsResultNegativeQuantityError,
-            encode: (UpdateOrderItemsResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                UpdateOrderItemsResultNegativeQuantityError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<UpdateOrderItemsResult>(
-            typeName: 'update_order_items_result_order',
-            matches: (Object? value) => value is UpdateOrderItemsResultOrder,
-            encode: (UpdateOrderItemsResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                UpdateOrderItemsResultOrder.fromWire(wire).valueOrNull,
-          ),
-          ZorphyWireCodecEntry<UpdateOrderItemsResult>(
-            typeName: 'update_order_items_result_order_limit_error',
-            matches: (Object? value) =>
-                value is UpdateOrderItemsResultOrderLimitError,
-            encode: (UpdateOrderItemsResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                UpdateOrderItemsResultOrderLimitError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<UpdateOrderItemsResult>(
-            typeName: 'update_order_items_result_order_modification_error',
-            matches: (Object? value) =>
-                value is UpdateOrderItemsResultOrderModificationError,
-            encode: (UpdateOrderItemsResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                UpdateOrderItemsResultOrderModificationError.fromWire(wire)
-                    .valueOrNull,
-          ),
-        ],
-      );
+  static final ZorphyWireCodecTable<UpdateOrderItemsResult>
+  table = ZorphyWireCodecTable<UpdateOrderItemsResult>(<
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>
+  >[
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>(
+      typeName: 'update_order_items_result_insufficient_stock_error',
+      matches: (Object? value) =>
+          value is UpdateOrderItemsResultInsufficientStockError,
+      encode: (UpdateOrderItemsResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UpdateOrderItemsResultInsufficientStockError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateOrderItemsResultInsufficientStockError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>(
+      typeName: 'update_order_items_result_negative_quantity_error',
+      matches: (Object? value) =>
+          value is UpdateOrderItemsResultNegativeQuantityError,
+      encode: (UpdateOrderItemsResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UpdateOrderItemsResultNegativeQuantityError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateOrderItemsResultNegativeQuantityError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>(
+      typeName: 'update_order_items_result_order',
+      matches: (Object? value) => value is UpdateOrderItemsResultOrder,
+      encode: (UpdateOrderItemsResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UpdateOrderItemsResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateOrderItemsResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>(
+      typeName: 'update_order_items_result_order_limit_error',
+      matches: (Object? value) =>
+          value is UpdateOrderItemsResultOrderLimitError,
+      encode: (UpdateOrderItemsResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UpdateOrderItemsResultOrderLimitError.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateOrderItemsResultOrderLimitError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<UpdateOrderItemsResult>(
+      typeName: 'update_order_items_result_order_modification_error',
+      matches: (Object? value) =>
+          value is UpdateOrderItemsResultOrderModificationError,
+      encode: (UpdateOrderItemsResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UpdateOrderItemsResultOrderModificationError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateOrderItemsResultOrderModificationError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

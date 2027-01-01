@@ -138,13 +138,14 @@ final class HistoryEntry
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_type = rawMap['type'];
-    final HistoryEntryType? _type =
-        ZorphyPatchWire.enumByName<HistoryEntryType>(
-          HistoryEntryType.values,
-          raw_type,
-          typePointer,
-          violations,
-        );
+    final HistoryEntryType? _type = _boundaryEnumFromWire<HistoryEntryType>(
+      HistoryEntryType.values,
+      raw_type,
+      (v) => HistoryEntryType.fromWire(v),
+      typePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_updatedAt = rawMap['updatedAt'];
     final DateTime? _updatedAt = _boundaryDateTime(
       raw_updatedAt,
@@ -178,7 +179,7 @@ final class HistoryEntry
     map['createdAt'] = this.createdAt.toIso8601String();
     map['data'] = this.data;
     map['id'] = this.id;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
   }
@@ -502,8 +503,11 @@ final class HistoryEntryPatch implements ZorphyPatch<HistoryEntry> {
   }
 
   static ZorphyBoundaryResult<HistoryEntryPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -570,6 +574,7 @@ final class HistoryEntryPatch implements ZorphyPatch<HistoryEntry> {
           rawValue,
           '$prefix/type',
           violations,
+          mode: mode,
         );
         return typeDecoded == null
             ? null
@@ -716,6 +721,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [HistoryEntry] — one per writable field.
@@ -884,6 +925,51 @@ final class _HistoryEntryDescriptor
         ZorphySingleKeyDigestible<HistoryEntry> {
   const _HistoryEntryDescriptor._();
 
+  static final List<ZorphyDescriptorField<HistoryEntry, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<HistoryEntry, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<HistoryEntry, Object?>(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value as Object),
+    )),
+    (ZorphyDescriptorField<HistoryEntry, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<HistoryEntry, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as HistoryEntryType),
+    )),
+    (ZorphyDescriptorField<HistoryEntry, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    HistoryEntry.createdAtPointer,
+    HistoryEntry.dataPointer,
+    HistoryEntry.idPointer,
+    HistoryEntry.typePointer,
+    HistoryEntry.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    HistoryEntry.createdAtPointer,
+    HistoryEntry.dataPointer,
+    HistoryEntry.idPointer,
+    HistoryEntry.typePointer,
+    HistoryEntry.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'HistoryEntry';
   }
@@ -897,9 +983,9 @@ final class _HistoryEntryDescriptor
     return null;
   }
 
-  List<Field<HistoryEntry, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<HistoryEntry, Object?>> get principalKeyFields {
     return [
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -907,7 +993,7 @@ final class _HistoryEntryDescriptor
     ];
   }
 
-  Field<HistoryEntry, Object?> get principalKeyField {
+  ZorphyDescriptorField<HistoryEntry, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -971,29 +1057,29 @@ final class _HistoryEntryDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<HistoryEntry, Object?>> get fields {
+  List<ZorphyDescriptorField<HistoryEntry, Object?>> get fields {
     return [
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'data',
         (entity) => entity.data,
         (entity, value) => entity.copyWith(data: value as Object),
       ),
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as HistoryEntryType),
       ),
-      Field<HistoryEntry, Object?>(
+      ZorphyDescriptorField<HistoryEntry, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1055,23 +1141,17 @@ final class _HistoryEntryDescriptor
     return entity.id;
   }
 
-  Field<HistoryEntry, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<HistoryEntry, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<HistoryEntry> a,
     ZorphyPatch<HistoryEntry> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<HistoryEntry> composePatches(
@@ -1079,5 +1159,23 @@ final class _HistoryEntryDescriptor
     ZorphyPatch<HistoryEntry> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<HistoryEntry, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

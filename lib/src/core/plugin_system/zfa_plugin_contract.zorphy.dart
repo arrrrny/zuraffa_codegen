@@ -219,6 +219,24 @@ class GeneratedFileSpecMockData {
   }
 }
 
+class GeneratedFileSpecWireFixtures {
+  GeneratedFileSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GeneratedFileSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('contents'));
+    maps.add(Map<String, Object?>.of(base)..['contents'] = 12345);
+    return maps;
+  }
+}
+
 final class ZfaPluginContract
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -522,6 +540,25 @@ class ZfaPluginContractMockData {
   }
 }
 
+class ZfaPluginContractWireFixtures {
+  ZfaPluginContractWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaPluginContractMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('pluginId'));
+    maps.add(Map<String, Object?>.of(base)..['pluginId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('version'));
+    maps.add(Map<String, Object?>.of(base)..['version'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['generatedFiles'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -785,18 +822,42 @@ final class _GeneratedFileSpecDescriptor
     implements ZorphyValueDescriptor<GeneratedFileSpec> {
   const _GeneratedFileSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<GeneratedFileSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GeneratedFileSpec, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<GeneratedFileSpec, Object?>(
+      'contents',
+      (entity) => entity.contents,
+      (entity, value) => entity.copyWith(contents: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GeneratedFileSpec.pathPointer,
+    GeneratedFileSpec.contentsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GeneratedFileSpec.pathPointer,
+    GeneratedFileSpec.contentsPointer,
+  ];
+
   String get typeName {
     return 'GeneratedFileSpec';
   }
 
-  List<Field<GeneratedFileSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<GeneratedFileSpec, Object?>> get fields {
     return [
-      Field<GeneratedFileSpec, Object?>(
+      ZorphyDescriptorField<GeneratedFileSpec, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<GeneratedFileSpec, Object?>(
+      ZorphyDescriptorField<GeneratedFileSpec, Object?>(
         'contents',
         (entity) => entity.contents,
         (entity, value) => entity.copyWith(contents: value as String),
@@ -815,12 +876,25 @@ final class _GeneratedFileSpecDescriptor
     return GeneratedFileSpec.fromWire(raw, mode: mode);
   }
 
-  Field<GeneratedFileSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GeneratedFileSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GeneratedFileSpec, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -831,23 +905,55 @@ final class _ZfaPluginContractDescriptor
     implements ZorphyValueDescriptor<ZfaPluginContract> {
   const _ZfaPluginContractDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaPluginContract, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'pluginId',
+      (entity) => entity.pluginId,
+      (entity, value) => entity.copyWith(pluginId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'version',
+      (entity) => entity.version,
+      (entity, value) => entity.copyWith(version: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'generatedFiles',
+      (entity) => entity.generatedFiles,
+      (entity, value) =>
+          entity.copyWith(generatedFiles: value as List<GeneratedFileSpec>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaPluginContract.pluginIdPointer,
+    ZfaPluginContract.versionPointer,
+    ZfaPluginContract.generatedFilesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaPluginContract.pluginIdPointer,
+    ZfaPluginContract.versionPointer,
+    ZfaPluginContract.generatedFilesPointer,
+  ];
+
   String get typeName {
     return 'ZfaPluginContract';
   }
 
-  List<Field<ZfaPluginContract, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaPluginContract, Object?>> get fields {
     return [
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'pluginId',
         (entity) => entity.pluginId,
         (entity, value) => entity.copyWith(pluginId: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'version',
         (entity) => entity.version,
         (entity, value) => entity.copyWith(version: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'generatedFiles',
         (entity) => entity.generatedFiles,
         (entity, value) =>
@@ -867,12 +973,25 @@ final class _ZfaPluginContractDescriptor
     return ZfaPluginContract.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaPluginContract, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaPluginContract, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaPluginContract, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

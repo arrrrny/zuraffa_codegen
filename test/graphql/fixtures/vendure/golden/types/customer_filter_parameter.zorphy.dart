@@ -606,6 +606,19 @@ class CustomerFilterParameterMockData {
   }
 }
 
+class CustomerFilterParameterWireFixtures {
+  CustomerFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomerFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -935,51 +948,119 @@ final class _CustomerFilterParameterDescriptor
     implements ZorphyValueDescriptor<CustomerFilterParameter> {
   const _CustomerFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<CustomerFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'emailAddress',
+      (entity) => entity.emailAddress,
+      (entity, value) =>
+          entity.copyWith(emailAddress: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'firstName',
+      (entity) => entity.firstName,
+      (entity, value) => entity.copyWith(firstName: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'lastName',
+      (entity) => entity.lastName,
+      (entity, value) => entity.copyWith(lastName: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) =>
+          entity.copyWith(phoneNumber: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'title',
+      (entity) => entity.title,
+      (entity, value) => entity.copyWith(title: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CustomerFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomerFilterParameter.createdAtPointer,
+    CustomerFilterParameter.emailAddressPointer,
+    CustomerFilterParameter.firstNamePointer,
+    CustomerFilterParameter.idPointer,
+    CustomerFilterParameter.lastNamePointer,
+    CustomerFilterParameter.phoneNumberPointer,
+    CustomerFilterParameter.titlePointer,
+    CustomerFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomerFilterParameter.createdAtPointer,
+    CustomerFilterParameter.emailAddressPointer,
+    CustomerFilterParameter.firstNamePointer,
+    CustomerFilterParameter.idPointer,
+    CustomerFilterParameter.lastNamePointer,
+    CustomerFilterParameter.phoneNumberPointer,
+    CustomerFilterParameter.titlePointer,
+    CustomerFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'CustomerFilterParameter';
   }
 
-  List<Field<CustomerFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomerFilterParameter, Object?>> get fields {
     return [
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'emailAddress',
         (entity) => entity.emailAddress,
         (entity, value) =>
             entity.copyWith(emailAddress: value as StringOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'firstName',
         (entity) => entity.firstName,
         (entity, value) =>
             entity.copyWith(firstName: value as StringOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'lastName',
         (entity) => entity.lastName,
         (entity, value) => entity.copyWith(lastName: value as StringOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) =>
             entity.copyWith(phoneNumber: value as StringOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'title',
         (entity) => entity.title,
         (entity, value) => entity.copyWith(title: value as StringOperators?),
       ),
-      Field<CustomerFilterParameter, Object?>(
+      ZorphyDescriptorField<CustomerFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -998,12 +1079,25 @@ final class _CustomerFilterParameterDescriptor
     return CustomerFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<CustomerFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomerFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CustomerFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

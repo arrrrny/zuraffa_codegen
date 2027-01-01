@@ -191,7 +191,7 @@ final class BoundaryViolation
       );
     }
     final map = <String, Object?>{};
-    map['rule'] = this.rule.name;
+    map['rule'] = EnumName(this.rule).name;
     map['path'] = this.path;
     map['message'] = this.message;
     map['line'] = this.line;
@@ -315,6 +315,27 @@ class BoundaryViolationMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class BoundaryViolationWireFixtures {
+  BoundaryViolationWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return BoundaryViolationMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('rule'));
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['line'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['column'] = 'not-an-int');
+    return maps;
   }
 }
 
@@ -506,33 +527,78 @@ final class _BoundaryViolationDescriptor
     implements ZorphyValueDescriptor<BoundaryViolation> {
   const _BoundaryViolationDescriptor._();
 
+  static final List<ZorphyDescriptorField<BoundaryViolation, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<BoundaryViolation, Object?>(
+      'rule',
+      (entity) => entity.rule,
+      (entity, value) => entity.copyWith(rule: value as BoundaryRule),
+    )),
+    (ZorphyDescriptorField<BoundaryViolation, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<BoundaryViolation, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<BoundaryViolation, Object?>(
+      'line',
+      (entity) => entity.line,
+      (entity, value) => entity.copyWith(line: value as int),
+    )),
+    (ZorphyDescriptorField<BoundaryViolation, Object?>(
+      'column',
+      (entity) => entity.column,
+      (entity, value) => entity.copyWith(column: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    BoundaryViolation.rulePointer,
+    BoundaryViolation.pathPointer,
+    BoundaryViolation.messagePointer,
+    BoundaryViolation.linePointer,
+    BoundaryViolation.columnPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    BoundaryViolation.rulePointer,
+    BoundaryViolation.pathPointer,
+    BoundaryViolation.messagePointer,
+    BoundaryViolation.linePointer,
+    BoundaryViolation.columnPointer,
+  ];
+
   String get typeName {
     return 'BoundaryViolation';
   }
 
-  List<Field<BoundaryViolation, Object?>> get fields {
+  List<ZorphyDescriptorField<BoundaryViolation, Object?>> get fields {
     return [
-      Field<BoundaryViolation, Object?>(
+      ZorphyDescriptorField<BoundaryViolation, Object?>(
         'rule',
         (entity) => entity.rule,
         (entity, value) => entity.copyWith(rule: value as BoundaryRule),
       ),
-      Field<BoundaryViolation, Object?>(
+      ZorphyDescriptorField<BoundaryViolation, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<BoundaryViolation, Object?>(
+      ZorphyDescriptorField<BoundaryViolation, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
       ),
-      Field<BoundaryViolation, Object?>(
+      ZorphyDescriptorField<BoundaryViolation, Object?>(
         'line',
         (entity) => entity.line,
         (entity, value) => entity.copyWith(line: value as int),
       ),
-      Field<BoundaryViolation, Object?>(
+      ZorphyDescriptorField<BoundaryViolation, Object?>(
         'column',
         (entity) => entity.column,
         (entity, value) => entity.copyWith(column: value as int),
@@ -551,12 +617,25 @@ final class _BoundaryViolationDescriptor
     return BoundaryViolation.fromWire(raw, mode: mode);
   }
 
-  Field<BoundaryViolation, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<BoundaryViolation, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<BoundaryViolation, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

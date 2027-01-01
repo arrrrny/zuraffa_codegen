@@ -198,6 +198,22 @@ class GetOrderByCodeVariablesMockData {
   }
 }
 
+class GetOrderByCodeVariablesWireFixtures {
+  GetOrderByCodeVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeData.fromTrusted({this.orderByCode});
@@ -414,6 +430,19 @@ class GetOrderByCodeDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataWireFixtures {
+  GetOrderByCodeDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -756,11 +785,13 @@ final class GetOrderByCodeDataOrderByCode
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_type = rawMap['type'];
-    final OrderType? _type = ZorphyPatchWire.enumByName<OrderType>(
+    final OrderType? _type = _boundaryEnumFromWire<OrderType>(
       OrderType.values,
       raw_type,
+      (v) => OrderType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_orderPlacedAt = rawMap['orderPlacedAt'];
     DateTime? _orderPlacedAt;
@@ -1105,13 +1136,14 @@ final class GetOrderByCodeDataOrderByCode
       violations,
     );
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_shippingLines = rawMap['shippingLines'];
     List<GetOrderByCodeDataOrderByCodeShippingLines>? _shippingLines;
     final list_shippingLines = _boundaryList(
@@ -1245,7 +1277,7 @@ final class GetOrderByCodeDataOrderByCode
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     final _orderPlacedAt = this.orderPlacedAt;
     if (_orderPlacedAt != null) {
       map['orderPlacedAt'] = _orderPlacedAt.toIso8601String();
@@ -1298,7 +1330,7 @@ final class GetOrderByCodeDataOrderByCode
     map['totalQuantity'] = this.totalQuantity;
     map['subTotal'] = this.subTotal;
     map['subTotalWithTax'] = this.subTotalWithTax;
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['shippingLines'] = this.shippingLines
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
@@ -1779,6 +1811,72 @@ class GetOrderByCodeDataOrderByCodeMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeWireFixtures {
+  GetOrderByCodeDataOrderByCodeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(
+      Map<String, Object?>.of(base)..['orderPlacedAt'] = 'not-a-datetime',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('active'));
+    maps.add(Map<String, Object?>.of(base)..['active'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('surcharges'));
+    maps.add(Map<String, Object?>.of(base)..['surcharges'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodes'));
+    maps.add(Map<String, Object?>.of(base)..['couponCodes'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('promotions'));
+    maps.add(Map<String, Object?>.of(base)..['promotions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['payments'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['fulfillments'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('history'));
+    maps.add(Map<String, Object?>.of(base)..remove('totalQuantity'));
+    maps.add(Map<String, Object?>.of(base)..['totalQuantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('subTotal'));
+    maps.add(Map<String, Object?>.of(base)..['subTotal'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('subTotalWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['subTotalWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('shippingLines'));
+    maps.add(Map<String, Object?>.of(base)..['shippingLines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('shipping'));
+    maps.add(Map<String, Object?>.of(base)..['shipping'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('shippingWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['shippingWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('total'));
+    maps.add(Map<String, Object?>.of(base)..['total'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('totalWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['totalWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxSummary'));
+    maps.add(Map<String, Object?>.of(base)..['taxSummary'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -2297,6 +2395,32 @@ class GetOrderByCodeDataOrderByCodeShippingAddressMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingAddressWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingAddressWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingAddressMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['company'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine1'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine2'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['province'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['postalCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['country'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeBillingAddress
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeBillingAddress.fromTrusted({
@@ -2809,6 +2933,32 @@ class GetOrderByCodeDataOrderByCodeBillingAddressMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeBillingAddressWireFixtures {
+  GetOrderByCodeDataOrderByCodeBillingAddressWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeBillingAddressMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['company'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine1'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine2'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['province'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['postalCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['country'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    return maps;
   }
 }
 
@@ -3939,6 +4089,111 @@ class GetOrderByCodeDataOrderByCodeLinesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('productVariant'));
+    maps.add(Map<String, Object?>.of(base)..remove('unitPrice'));
+    maps.add(Map<String, Object?>.of(base)..['unitPrice'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('unitPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['unitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('unitPriceChangeSinceAdded'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['unitPriceChangeSinceAdded'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('unitPriceWithTaxChangeSinceAdded'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['unitPriceWithTaxChangeSinceAdded'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedUnitPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedUnitPrice'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('discountedUnitPriceWithTax'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedUnitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedUnitPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['proratedUnitPrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedUnitPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['proratedUnitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('orderPlacedQuantity'));
+    maps.add(
+      Map<String, Object?>.of(base)..['orderPlacedQuantity'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('linePrice'));
+    maps.add(Map<String, Object?>.of(base)..['linePrice'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('linePriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['linePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedLinePrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedLinePrice'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('discountedLinePriceWithTax'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedLinePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedLinePrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['proratedLinePrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedLinePriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['proratedLinePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('lineTax'));
+    maps.add(Map<String, Object?>.of(base)..['lineTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('taxLines'));
+    maps.add(Map<String, Object?>.of(base)..['taxLines'] = 'not-a-list');
+    maps.add(
+      Map<String, Object?>.of(base)..['fulfillmentLines'] = 'not-a-list',
+    );
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariant
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetOrderByCodeDataOrderByCodeLinesProductVariant.fromTrusted({
@@ -4364,13 +4619,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariant
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_sku = rawMap['sku'];
     final String? _sku = _boundaryAs<String>(raw_sku, skuPointer, violations);
     final Object? raw_name = rawMap['name'];
@@ -4382,13 +4638,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariant
     final Object? raw_price = rawMap['price'];
     final double? _price = _boundaryDouble(raw_price, pricePointer, violations);
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_priceWithTax = rawMap['priceWithTax'];
     final double? _priceWithTax = _boundaryDouble(
       raw_priceWithTax,
@@ -4539,11 +4796,11 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariant
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
     map['productId'] = this.productId;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['sku'] = this.sku;
     map['name'] = this.name;
     map['price'] = this.price;
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['priceWithTax'] = this.priceWithTax;
     map['stockLevel'] = this.stockLevel;
     map['taxRateApplied'] = this.taxRateApplied.toWire(
@@ -4998,6 +5255,53 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('product'));
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValues'));
+    maps.add(Map<String, Object?>.of(base)..['facetValues'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('options'));
+    maps.add(Map<String, Object?>.of(base)..['options'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('productId'));
+    maps.add(Map<String, Object?>.of(base)..['productId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('stockLevel'));
+    maps.add(Map<String, Object?>.of(base)..['stockLevel'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRateApplied'));
+    maps.add(Map<String, Object?>.of(base)..remove('taxCategory'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantProduct
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantProduct.fromTrusted({
@@ -5215,6 +5519,24 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantProductMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantProduct
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantProductWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantProductWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantProductMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
   }
 }
 
@@ -5452,11 +5774,13 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -5585,7 +5909,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -5888,6 +6212,45 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint.fromTrusted({
@@ -6137,6 +6500,26 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPointMoc
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPointWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -6450,6 +6833,30 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsMockData 
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantAssets
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.fromTrusted({
@@ -6675,11 +7082,13 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantAssets
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -6804,7 +7213,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantAssets
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -7108,6 +7517,45 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint.fromTrusted({
@@ -7356,6 +7804,26 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -7668,6 +8136,30 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.fromTrusted({
@@ -7864,13 +8356,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -7980,7 +8473,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -8247,6 +8740,38 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet.fromTrusted({
@@ -8405,13 +8930,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -8457,7 +8983,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -8623,6 +9149,33 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations.fromTrusted({
@@ -8761,13 +9314,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslati
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -8815,7 +9369,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslati
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -8969,6 +9523,31 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslationsMoc
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslationsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -9164,13 +9743,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantOptions
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -9275,7 +9855,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantOptions
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['groupId'] = this.groupId;
@@ -9539,6 +10119,38 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantOptions
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('groupId'));
+    maps.add(Map<String, Object?>.of(base)..['groupId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('group'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -9825,6 +10437,28 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations.fromTrusted({
@@ -9963,13 +10597,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -10017,7 +10652,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -10171,6 +10806,31 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslationsMockDat
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslationsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -10704,6 +11364,32 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('enabled'));
+    maps.add(Map<String, Object?>.of(base)..['enabled'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('category'));
+    maps.add(Map<String, Object?>.of(base)..remove('zone'));
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory.fromTrusted({
@@ -10987,6 +11673,28 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategoryMock
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategoryWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone.fromTrusted({
@@ -11243,6 +11951,26 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneMockData
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup.fromTrusted({
@@ -11492,6 +12220,26 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGrou
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroupWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
   }
 }
 
@@ -11839,6 +12587,32 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations.fromTrusted({
@@ -11983,13 +12757,14 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -12033,7 +12808,7 @@ final class GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
     final map = <String, Object?>{};
     map['createdAt'] = this.createdAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
@@ -12185,6 +12960,31 @@ class GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -12406,11 +13206,13 @@ final class GetOrderByCodeDataOrderByCodeLinesFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -12532,7 +13334,7 @@ final class GetOrderByCodeDataOrderByCodeLinesFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -12786,6 +13588,45 @@ class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint.fromTrusted({
@@ -13031,6 +13872,26 @@ class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -13333,6 +14194,30 @@ class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesDiscounts.fromTrusted({
@@ -13470,11 +14355,13 @@ final class GetOrderByCodeDataOrderByCodeLinesDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -13519,7 +14406,7 @@ final class GetOrderByCodeDataOrderByCodeLinesDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -13655,6 +14542,31 @@ class GetOrderByCodeDataOrderByCodeLinesDiscountsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesDiscountsWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesDiscountsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -13888,6 +14800,25 @@ class GetOrderByCodeDataOrderByCodeLinesTaxLinesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesTaxLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesTaxLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesTaxLinesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -14248,6 +15179,29 @@ class GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentId'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillment'));
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment.fromTrusted({
@@ -14541,6 +15495,27 @@ class GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentMockData {
     return List<
       GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentWireFixtures {
+  GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['trackingCode'] = 12345);
+    return maps;
   }
 }
 
@@ -14955,6 +15930,34 @@ class GetOrderByCodeDataOrderByCodeSurchargesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeSurchargesWireFixtures {
+  GetOrderByCodeDataOrderByCodeSurchargesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeSurchargesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxLines'));
+    maps.add(Map<String, Object?>.of(base)..['taxLines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeSurchargesTaxLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeSurchargesTaxLines.fromTrusted({
@@ -15190,6 +16193,26 @@ class GetOrderByCodeDataOrderByCodeSurchargesTaxLinesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeSurchargesTaxLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeSurchargesTaxLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeSurchargesTaxLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeDiscounts.fromTrusted({
@@ -15324,11 +16347,13 @@ final class GetOrderByCodeDataOrderByCodeDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -15373,7 +16398,7 @@ final class GetOrderByCodeDataOrderByCodeDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -15508,6 +16533,30 @@ class GetOrderByCodeDataOrderByCodeDiscountsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeDiscountsWireFixtures {
+  GetOrderByCodeDataOrderByCodeDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeDiscountsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -16225,6 +17274,46 @@ class GetOrderByCodeDataOrderByCodePromotionsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodePromotionsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['startsAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['endsAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['couponCode'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['perCustomerUsageLimit'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['usageLimit'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('enabled'));
+    maps.add(Map<String, Object?>.of(base)..['enabled'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('conditions'));
+    maps.add(Map<String, Object?>.of(base)..['conditions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('actions'));
+    maps.add(Map<String, Object?>.of(base)..['actions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodePromotionsConditions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetOrderByCodeDataOrderByCodePromotionsConditions.fromTrusted({
@@ -16503,6 +17592,26 @@ class GetOrderByCodeDataOrderByCodePromotionsConditionsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodePromotionsConditionsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsConditionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsConditionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodePromotionsConditionsArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodePromotionsConditionsArgs.fromTrusted({
@@ -16749,6 +17858,26 @@ class GetOrderByCodeDataOrderByCodePromotionsConditionsArgsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodePromotionsConditionsArgsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsConditionsArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsConditionsArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
   }
 }
 
@@ -17028,6 +18157,26 @@ class GetOrderByCodeDataOrderByCodePromotionsActionsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodePromotionsActionsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsActionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsActionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodePromotionsActionsArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodePromotionsActionsArgs.fromTrusted({
@@ -17271,6 +18420,26 @@ class GetOrderByCodeDataOrderByCodePromotionsActionsArgsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodePromotionsActionsArgsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsActionsArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsActionsArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodePromotionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodePromotionsTranslations.fromTrusted({
@@ -17427,13 +18596,14 @@ final class GetOrderByCodeDataOrderByCodePromotionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -17474,7 +18644,7 @@ final class GetOrderByCodeDataOrderByCodePromotionsTranslations
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['description'] = this.description;
     return map;
@@ -17642,6 +18812,33 @@ class GetOrderByCodeDataOrderByCodePromotionsTranslationsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodePromotionsTranslationsWireFixtures {
+  GetOrderByCodeDataOrderByCodePromotionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePromotionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    return maps;
   }
 }
 
@@ -18145,6 +19342,37 @@ class GetOrderByCodeDataOrderByCodePaymentsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodePaymentsWireFixtures {
+  GetOrderByCodeDataOrderByCodePaymentsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePaymentsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['transactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['errorMessage'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('refunds'));
+    maps.add(Map<String, Object?>.of(base)..['refunds'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -18754,6 +19982,45 @@ class GetOrderByCodeDataOrderByCodePaymentsRefundsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodePaymentsRefundsWireFixtures {
+  GetOrderByCodeDataOrderByCodePaymentsRefundsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePaymentsRefundsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('shipping'));
+    maps.add(Map<String, Object?>.of(base)..['shipping'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('adjustment'));
+    maps.add(Map<String, Object?>.of(base)..['adjustment'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('total'));
+    maps.add(Map<String, Object?>.of(base)..['total'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['transactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['reason'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('paymentId'));
+    maps.add(Map<String, Object?>.of(base)..['paymentId'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodePaymentsRefundsLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodePaymentsRefundsLines.fromTrusted({
@@ -19010,6 +20277,28 @@ class GetOrderByCodeDataOrderByCodePaymentsRefundsLinesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodePaymentsRefundsLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodePaymentsRefundsLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodePaymentsRefundsLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('refundId'));
+    maps.add(Map<String, Object?>.of(base)..['refundId'] = 12345);
+    return maps;
   }
 }
 
@@ -19374,6 +20663,30 @@ class GetOrderByCodeDataOrderByCodeFulfillmentsMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeFulfillmentsWireFixtures {
+  GetOrderByCodeDataOrderByCodeFulfillmentsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeFulfillmentsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['trackingCode'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeFulfillmentsLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeFulfillmentsLines.fromTrusted({
@@ -19636,6 +20949,28 @@ class GetOrderByCodeDataOrderByCodeFulfillmentsLinesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeFulfillmentsLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeFulfillmentsLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeFulfillmentsLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentId'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    return maps;
   }
 }
 
@@ -19909,6 +21244,25 @@ class GetOrderByCodeDataOrderByCodeHistoryMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeHistoryWireFixtures {
+  GetOrderByCodeDataOrderByCodeHistoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeHistoryMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeHistoryItems
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeHistoryItems.fromTrusted({
@@ -20046,13 +21400,14 @@ final class GetOrderByCodeDataOrderByCodeHistoryItems
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final HistoryEntryType? _type =
-        ZorphyPatchWire.enumByName<HistoryEntryType>(
-          HistoryEntryType.values,
-          raw_type,
-          typePointer,
-          violations,
-        );
+    final HistoryEntryType? _type = _boundaryEnumFromWire<HistoryEntryType>(
+      HistoryEntryType.values,
+      raw_type,
+      (v) => HistoryEntryType.fromWire(v),
+      typePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_data = rawMap['data'];
     final Object? _data = _boundaryAs<Object>(
       raw_data,
@@ -20086,7 +21441,7 @@ final class GetOrderByCodeDataOrderByCodeHistoryItems
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['data'] = this.data;
     return map;
   }
@@ -20209,6 +21564,29 @@ class GetOrderByCodeDataOrderByCodeHistoryItemsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeHistoryItemsWireFixtures {
+  GetOrderByCodeDataOrderByCodeHistoryItemsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeHistoryItemsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('data'));
+    return maps;
   }
 }
 
@@ -20680,6 +22058,39 @@ class GetOrderByCodeDataOrderByCodeShippingLinesMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingLinesWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('discountedPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedPrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('shippingMethod'));
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeShippingLinesDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.fromTrusted({
@@ -20820,11 +22231,13 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -20869,7 +22282,7 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -21027,6 +22440,31 @@ class GetOrderByCodeDataOrderByCodeShippingLinesDiscountsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeShippingLinesDiscountsWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesDiscountsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -21239,13 +22677,14 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -21386,7 +22825,7 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['description'] = this.description;
@@ -21718,6 +23157,41 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentHandlerCode'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentHandlerCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('checker'));
+    maps.add(Map<String, Object?>.of(base)..remove('calculator'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker.fromTrusted({
@@ -22035,6 +23509,26 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs.fromTrusted({
@@ -22292,6 +23786,26 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgsMockDat
     return List<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgsWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
   }
 }
 
@@ -22617,6 +24131,26 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorMockData
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs.fromTrusted({
@@ -22877,6 +24411,26 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgsMock
   }
 }
 
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgsWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations.fromTrusted({
@@ -23028,13 +24582,14 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -23089,7 +24644,7 @@ final class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['description'] = this.description;
     map['createdAt'] = this.createdAt.toIso8601String();
@@ -23259,6 +24814,33 @@ class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslationsMockDa
     return List<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslationsWireFixtures {
+  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -23546,6 +25128,29 @@ class GetOrderByCodeDataOrderByCodeTaxSummaryMockData {
   }
 }
 
+class GetOrderByCodeDataOrderByCodeTaxSummaryWireFixtures {
+  GetOrderByCodeDataOrderByCodeTaxSummaryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetOrderByCodeDataOrderByCodeTaxSummaryMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxBase'));
+    maps.add(Map<String, Object?>.of(base)..['taxBase'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxTotal'));
+    maps.add(Map<String, Object?>.of(base)..['taxTotal'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -23667,6 +25272,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [GetOrderByCodeVariables] — one per writable field.
@@ -40690,13 +42331,30 @@ final class _GetOrderByCodeVariablesDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeVariables> {
   const _GetOrderByCodeVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetOrderByCodeVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeVariables, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeVariables.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeVariables.codePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeVariables';
   }
 
-  List<Field<GetOrderByCodeVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeVariables, Object?>> get fields {
     return [
-      Field<GetOrderByCodeVariables, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeVariables, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -40715,12 +42373,25 @@ final class _GetOrderByCodeVariablesDescriptor
     return GetOrderByCodeVariables.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -40731,13 +42402,819 @@ final class _GetOrderByCodeDataDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeData> {
   const _GetOrderByCodeDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetOrderByCodeData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'id',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.id : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(id: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'type',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.type : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                type: value as OrderType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'orderPlacedAt',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.orderPlacedAt : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                orderPlacedAt: value as DateTime?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'code',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.code : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(code: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'state',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.state : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(state: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'active',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.active : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(active: value as bool),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.createdAt : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.updatedAt : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'fullName',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.fullName
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  fullName: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'company',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.company
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  company: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'streetLine1',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.streetLine1
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  streetLine1: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'streetLine2',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.streetLine2
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  streetLine2: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'city',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.city
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  city: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'province',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.province
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  province: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'postalCode',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.postalCode
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  postalCode: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'country',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.country
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  country: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'countryCode',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.countryCode
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  countryCode: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'phoneNumber',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.orderByCode!.shippingAddress!.phoneNumber
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.shippingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingAddress: entity.orderByCode!.shippingAddress!.copyWith(
+                  phoneNumber: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'fullName',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.fullName
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  fullName: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'company',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.company
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  company: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'streetLine1',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.streetLine1
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  streetLine1: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'streetLine2',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.streetLine2
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  streetLine2: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'city',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.city
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  city: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'province',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.province
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  province: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'postalCode',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.postalCode
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  postalCode: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'country',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.country
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  country: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'countryCode',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.countryCode
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  countryCode: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'phoneNumber',
+      (entity) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.orderByCode!.billingAddress!.phoneNumber
+          : null,
+      (entity, value) =>
+          entity.orderByCode != null &&
+              entity.orderByCode!.billingAddress != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                billingAddress: entity.orderByCode!.billingAddress!.copyWith(
+                  phoneNumber: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'lines',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.lines : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                lines: value as List<GetOrderByCodeDataOrderByCodeLines>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'surcharges',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.surcharges : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                surcharges:
+                    value as List<GetOrderByCodeDataOrderByCodeSurcharges>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'discounts',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.discounts : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                discounts:
+                    value as List<GetOrderByCodeDataOrderByCodeDiscounts>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'couponCodes',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.couponCodes : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                couponCodes: value as List<String>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'promotions',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.promotions : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                promotions:
+                    value as List<GetOrderByCodeDataOrderByCodePromotions>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'payments',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.payments : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                payments: value as List<GetOrderByCodeDataOrderByCodePayments>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'fulfillments',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.fulfillments : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                fulfillments:
+                    value as List<GetOrderByCodeDataOrderByCodeFulfillments>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'items',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.history.items : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                history: entity.orderByCode!.history.copyWith(
+                  items:
+                      value as List<GetOrderByCodeDataOrderByCodeHistoryItems>,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'totalItems',
+      (entity) => entity.orderByCode != null
+          ? entity.orderByCode!.history.totalItems
+          : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                history: entity.orderByCode!.history.copyWith(
+                  totalItems: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'totalQuantity',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.totalQuantity : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                totalQuantity: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'subTotal',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.subTotal : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                subTotal: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.orderByCode != null
+          ? entity.orderByCode!.subTotalWithTax
+          : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                subTotalWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'currencyCode',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.currencyCode : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                currencyCode: value as CurrencyCode,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'shippingLines',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.shippingLines : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingLines:
+                    value as List<GetOrderByCodeDataOrderByCodeShippingLines>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'shipping',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.shipping : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shipping: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'shippingWithTax',
+      (entity) => entity.orderByCode != null
+          ? entity.orderByCode!.shippingWithTax
+          : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                shippingWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'total',
+      (entity) => entity.orderByCode != null ? entity.orderByCode!.total : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(total: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'totalWithTax',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.totalWithTax : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                totalWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeData, Object?>(
+      'taxSummary',
+      (entity) =>
+          entity.orderByCode != null ? entity.orderByCode!.taxSummary : null,
+      (entity, value) => entity.orderByCode != null
+          ? entity.copyWith(
+              orderByCode: entity.orderByCode!.copyWith(
+                taxSummary:
+                    value as List<GetOrderByCodeDataOrderByCodeTaxSummary>,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/orderByCode/id',
+    '/orderByCode/type',
+    '/orderByCode/orderPlacedAt',
+    '/orderByCode/code',
+    '/orderByCode/state',
+    '/orderByCode/active',
+    '/orderByCode/createdAt',
+    '/orderByCode/updatedAt',
+    '/orderByCode/shippingAddress/fullName',
+    '/orderByCode/shippingAddress/company',
+    '/orderByCode/shippingAddress/streetLine1',
+    '/orderByCode/shippingAddress/streetLine2',
+    '/orderByCode/shippingAddress/city',
+    '/orderByCode/shippingAddress/province',
+    '/orderByCode/shippingAddress/postalCode',
+    '/orderByCode/shippingAddress/country',
+    '/orderByCode/shippingAddress/countryCode',
+    '/orderByCode/shippingAddress/phoneNumber',
+    '/orderByCode/billingAddress/fullName',
+    '/orderByCode/billingAddress/company',
+    '/orderByCode/billingAddress/streetLine1',
+    '/orderByCode/billingAddress/streetLine2',
+    '/orderByCode/billingAddress/city',
+    '/orderByCode/billingAddress/province',
+    '/orderByCode/billingAddress/postalCode',
+    '/orderByCode/billingAddress/country',
+    '/orderByCode/billingAddress/countryCode',
+    '/orderByCode/billingAddress/phoneNumber',
+    '/orderByCode/lines',
+    '/orderByCode/surcharges',
+    '/orderByCode/discounts',
+    '/orderByCode/couponCodes',
+    '/orderByCode/promotions',
+    '/orderByCode/payments',
+    '/orderByCode/fulfillments',
+    '/orderByCode/history/items',
+    '/orderByCode/history/totalItems',
+    '/orderByCode/totalQuantity',
+    '/orderByCode/subTotal',
+    '/orderByCode/subTotalWithTax',
+    '/orderByCode/currencyCode',
+    '/orderByCode/shippingLines',
+    '/orderByCode/shipping',
+    '/orderByCode/shippingWithTax',
+    '/orderByCode/total',
+    '/orderByCode/totalWithTax',
+    '/orderByCode/taxSummary',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/orderByCode/id',
+    '/orderByCode/type',
+    '/orderByCode/orderPlacedAt',
+    '/orderByCode/code',
+    '/orderByCode/state',
+    '/orderByCode/active',
+    '/orderByCode/createdAt',
+    '/orderByCode/updatedAt',
+    '/orderByCode/shippingAddress/fullName',
+    '/orderByCode/shippingAddress/company',
+    '/orderByCode/shippingAddress/streetLine1',
+    '/orderByCode/shippingAddress/streetLine2',
+    '/orderByCode/shippingAddress/city',
+    '/orderByCode/shippingAddress/province',
+    '/orderByCode/shippingAddress/postalCode',
+    '/orderByCode/shippingAddress/country',
+    '/orderByCode/shippingAddress/countryCode',
+    '/orderByCode/shippingAddress/phoneNumber',
+    '/orderByCode/billingAddress/fullName',
+    '/orderByCode/billingAddress/company',
+    '/orderByCode/billingAddress/streetLine1',
+    '/orderByCode/billingAddress/streetLine2',
+    '/orderByCode/billingAddress/city',
+    '/orderByCode/billingAddress/province',
+    '/orderByCode/billingAddress/postalCode',
+    '/orderByCode/billingAddress/country',
+    '/orderByCode/billingAddress/countryCode',
+    '/orderByCode/billingAddress/phoneNumber',
+    '/orderByCode/lines',
+    '/orderByCode/surcharges',
+    '/orderByCode/discounts',
+    '/orderByCode/couponCodes',
+    '/orderByCode/promotions',
+    '/orderByCode/payments',
+    '/orderByCode/fulfillments',
+    '/orderByCode/history/items',
+    '/orderByCode/history/totalItems',
+    '/orderByCode/totalQuantity',
+    '/orderByCode/subTotal',
+    '/orderByCode/subTotalWithTax',
+    '/orderByCode/currencyCode',
+    '/orderByCode/shippingLines',
+    '/orderByCode/shipping',
+    '/orderByCode/shippingWithTax',
+    '/orderByCode/total',
+    '/orderByCode/totalWithTax',
+    '/orderByCode/taxSummary',
+  ];
+
   String get typeName {
     return 'GetOrderByCodeData';
   }
 
-  List<Field<GetOrderByCodeData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeData, Object?>> get fields {
     return [
-      Field<GetOrderByCodeData, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeData, Object?>(
         'orderByCode',
         (entity) => entity.orderByCode,
         (entity, value) => entity.copyWith(
@@ -40758,12 +43235,25 @@ final class _GetOrderByCodeDataDescriptor
     return GetOrderByCodeData.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -40774,53 +43264,574 @@ final class _GetOrderByCodeDataOrderByCodeDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCode> {
   const _GetOrderByCodeDataOrderByCodeDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as OrderType),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.orderPlacedAt,
+      (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'active',
+      (entity) => entity.active,
+      (entity, value) => entity.copyWith(active: value as bool),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'fullName',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.fullName
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                fullName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'company',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.company
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                company: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'streetLine1',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.streetLine1
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                streetLine1: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'streetLine2',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.streetLine2
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                streetLine2: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'city',
+      (entity) =>
+          entity.shippingAddress != null ? entity.shippingAddress!.city : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                city: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'province',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.province
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                province: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'postalCode',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.postalCode
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                postalCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'country',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.country
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                country: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'countryCode',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.countryCode
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                countryCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'phoneNumber',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.phoneNumber
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                phoneNumber: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'fullName',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.fullName
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                fullName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'company',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.company : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                company: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'streetLine1',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.streetLine1
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                streetLine1: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'streetLine2',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.streetLine2
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                streetLine2: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'city',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.city : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                city: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'province',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.province
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                province: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'postalCode',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.postalCode
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                postalCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'country',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.country : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                country: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'countryCode',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.countryCode
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                countryCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'phoneNumber',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.phoneNumber
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                phoneNumber: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines: value as List<GetOrderByCodeDataOrderByCodeLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'surcharges',
+      (entity) => entity.surcharges,
+      (entity, value) => entity.copyWith(
+        surcharges: value as List<GetOrderByCodeDataOrderByCodeSurcharges>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts: value as List<GetOrderByCodeDataOrderByCodeDiscounts>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'couponCodes',
+      (entity) => entity.couponCodes,
+      (entity, value) => entity.copyWith(couponCodes: value as List<String>),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'promotions',
+      (entity) => entity.promotions,
+      (entity, value) => entity.copyWith(
+        promotions: value as List<GetOrderByCodeDataOrderByCodePromotions>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'payments',
+      (entity) => entity.payments,
+      (entity, value) => entity.copyWith(
+        payments: value as List<GetOrderByCodeDataOrderByCodePayments>?,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'fulfillments',
+      (entity) => entity.fulfillments,
+      (entity, value) => entity.copyWith(
+        fulfillments: value as List<GetOrderByCodeDataOrderByCodeFulfillments>?,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'items',
+      (entity) => entity.history.items,
+      (entity, value) => entity.copyWith(
+        history: entity.history.copyWith(
+          items: value as List<GetOrderByCodeDataOrderByCodeHistoryItems>,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'totalItems',
+      (entity) => entity.history.totalItems,
+      (entity, value) => entity.copyWith(
+        history: entity.history.copyWith(totalItems: value as int),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'totalQuantity',
+      (entity) => entity.totalQuantity,
+      (entity, value) => entity.copyWith(totalQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'subTotal',
+      (entity) => entity.subTotal,
+      (entity, value) => entity.copyWith(subTotal: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.subTotalWithTax,
+      (entity, value) => entity.copyWith(subTotalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'shippingLines',
+      (entity) => entity.shippingLines,
+      (entity, value) => entity.copyWith(
+        shippingLines:
+            value as List<GetOrderByCodeDataOrderByCodeShippingLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'shippingWithTax',
+      (entity) => entity.shippingWithTax,
+      (entity, value) => entity.copyWith(shippingWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'totalWithTax',
+      (entity) => entity.totalWithTax,
+      (entity, value) => entity.copyWith(totalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
+      'taxSummary',
+      (entity) => entity.taxSummary,
+      (entity, value) => entity.copyWith(
+        taxSummary: value as List<GetOrderByCodeDataOrderByCodeTaxSummary>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCode.idPointer,
+    GetOrderByCodeDataOrderByCode.typePointer,
+    GetOrderByCodeDataOrderByCode.orderPlacedAtPointer,
+    GetOrderByCodeDataOrderByCode.codePointer,
+    GetOrderByCodeDataOrderByCode.statePointer,
+    GetOrderByCodeDataOrderByCode.activePointer,
+    GetOrderByCodeDataOrderByCode.createdAtPointer,
+    GetOrderByCodeDataOrderByCode.updatedAtPointer,
+    '/shippingAddress/fullName',
+    '/shippingAddress/company',
+    '/shippingAddress/streetLine1',
+    '/shippingAddress/streetLine2',
+    '/shippingAddress/city',
+    '/shippingAddress/province',
+    '/shippingAddress/postalCode',
+    '/shippingAddress/country',
+    '/shippingAddress/countryCode',
+    '/shippingAddress/phoneNumber',
+    '/billingAddress/fullName',
+    '/billingAddress/company',
+    '/billingAddress/streetLine1',
+    '/billingAddress/streetLine2',
+    '/billingAddress/city',
+    '/billingAddress/province',
+    '/billingAddress/postalCode',
+    '/billingAddress/country',
+    '/billingAddress/countryCode',
+    '/billingAddress/phoneNumber',
+    GetOrderByCodeDataOrderByCode.linesPointer,
+    GetOrderByCodeDataOrderByCode.surchargesPointer,
+    GetOrderByCodeDataOrderByCode.discountsPointer,
+    GetOrderByCodeDataOrderByCode.couponCodesPointer,
+    GetOrderByCodeDataOrderByCode.promotionsPointer,
+    GetOrderByCodeDataOrderByCode.paymentsPointer,
+    GetOrderByCodeDataOrderByCode.fulfillmentsPointer,
+    '/history/items',
+    '/history/totalItems',
+    GetOrderByCodeDataOrderByCode.totalQuantityPointer,
+    GetOrderByCodeDataOrderByCode.subTotalPointer,
+    GetOrderByCodeDataOrderByCode.subTotalWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.currencyCodePointer,
+    GetOrderByCodeDataOrderByCode.shippingLinesPointer,
+    GetOrderByCodeDataOrderByCode.shippingPointer,
+    GetOrderByCodeDataOrderByCode.shippingWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.totalPointer,
+    GetOrderByCodeDataOrderByCode.totalWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.taxSummaryPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCode.idPointer,
+    GetOrderByCodeDataOrderByCode.typePointer,
+    GetOrderByCodeDataOrderByCode.orderPlacedAtPointer,
+    GetOrderByCodeDataOrderByCode.codePointer,
+    GetOrderByCodeDataOrderByCode.statePointer,
+    GetOrderByCodeDataOrderByCode.activePointer,
+    GetOrderByCodeDataOrderByCode.createdAtPointer,
+    GetOrderByCodeDataOrderByCode.updatedAtPointer,
+    '/shippingAddress/fullName',
+    '/shippingAddress/company',
+    '/shippingAddress/streetLine1',
+    '/shippingAddress/streetLine2',
+    '/shippingAddress/city',
+    '/shippingAddress/province',
+    '/shippingAddress/postalCode',
+    '/shippingAddress/country',
+    '/shippingAddress/countryCode',
+    '/shippingAddress/phoneNumber',
+    '/billingAddress/fullName',
+    '/billingAddress/company',
+    '/billingAddress/streetLine1',
+    '/billingAddress/streetLine2',
+    '/billingAddress/city',
+    '/billingAddress/province',
+    '/billingAddress/postalCode',
+    '/billingAddress/country',
+    '/billingAddress/countryCode',
+    '/billingAddress/phoneNumber',
+    GetOrderByCodeDataOrderByCode.linesPointer,
+    GetOrderByCodeDataOrderByCode.surchargesPointer,
+    GetOrderByCodeDataOrderByCode.discountsPointer,
+    GetOrderByCodeDataOrderByCode.couponCodesPointer,
+    GetOrderByCodeDataOrderByCode.promotionsPointer,
+    GetOrderByCodeDataOrderByCode.paymentsPointer,
+    GetOrderByCodeDataOrderByCode.fulfillmentsPointer,
+    '/history/items',
+    '/history/totalItems',
+    GetOrderByCodeDataOrderByCode.totalQuantityPointer,
+    GetOrderByCodeDataOrderByCode.subTotalPointer,
+    GetOrderByCodeDataOrderByCode.subTotalWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.currencyCodePointer,
+    GetOrderByCodeDataOrderByCode.shippingLinesPointer,
+    GetOrderByCodeDataOrderByCode.shippingPointer,
+    GetOrderByCodeDataOrderByCode.shippingWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.totalPointer,
+    GetOrderByCodeDataOrderByCode.totalWithTaxPointer,
+    GetOrderByCodeDataOrderByCode.taxSummaryPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCode';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCode, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as OrderType),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'orderPlacedAt',
         (entity) => entity.orderPlacedAt,
         (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'active',
         (entity) => entity.active,
         (entity, value) => entity.copyWith(active: value as bool),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'shippingAddress',
         (entity) => entity.shippingAddress,
         (entity, value) => entity.copyWith(
@@ -40828,54 +43839,54 @@ final class _GetOrderByCodeDataOrderByCodeDescriptor
               value as GetOrderByCodeDataOrderByCodeShippingAddress?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'billingAddress',
         (entity) => entity.billingAddress,
         (entity, value) => entity.copyWith(
           billingAddress: value as GetOrderByCodeDataOrderByCodeBillingAddress?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
           lines: value as List<GetOrderByCodeDataOrderByCodeLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'surcharges',
         (entity) => entity.surcharges,
         (entity, value) => entity.copyWith(
           surcharges: value as List<GetOrderByCodeDataOrderByCodeSurcharges>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
           discounts: value as List<GetOrderByCodeDataOrderByCodeDiscounts>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'couponCodes',
         (entity) => entity.couponCodes,
         (entity, value) => entity.copyWith(couponCodes: value as List<String>),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'promotions',
         (entity) => entity.promotions,
         (entity, value) => entity.copyWith(
           promotions: value as List<GetOrderByCodeDataOrderByCodePromotions>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'payments',
         (entity) => entity.payments,
         (entity, value) => entity.copyWith(
           payments: value as List<GetOrderByCodeDataOrderByCodePayments>?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'fulfillments',
         (entity) => entity.fulfillments,
         (entity, value) => entity.copyWith(
@@ -40883,34 +43894,34 @@ final class _GetOrderByCodeDataOrderByCodeDescriptor
               value as List<GetOrderByCodeDataOrderByCodeFulfillments>?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'history',
         (entity) => entity.history,
         (entity, value) => entity.copyWith(
           history: value as GetOrderByCodeDataOrderByCodeHistory,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'totalQuantity',
         (entity) => entity.totalQuantity,
         (entity, value) => entity.copyWith(totalQuantity: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'subTotal',
         (entity) => entity.subTotal,
         (entity, value) => entity.copyWith(subTotal: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'subTotalWithTax',
         (entity) => entity.subTotalWithTax,
         (entity, value) => entity.copyWith(subTotalWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'shippingLines',
         (entity) => entity.shippingLines,
         (entity, value) => entity.copyWith(
@@ -40918,27 +43929,27 @@ final class _GetOrderByCodeDataOrderByCodeDescriptor
               value as List<GetOrderByCodeDataOrderByCodeShippingLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'shippingWithTax',
         (entity) => entity.shippingWithTax,
         (entity, value) => entity.copyWith(shippingWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'totalWithTax',
         (entity) => entity.totalWithTax,
         (entity, value) => entity.copyWith(totalWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCode, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>(
         'taxSummary',
         (entity) => entity.taxSummary,
         (entity, value) => entity.copyWith(
@@ -40959,14 +43970,25 @@ final class _GetOrderByCodeDataOrderByCodeDescriptor
     return GetOrderByCodeDataOrderByCode.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCode, Object?>? fieldByPath(
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeDataOrderByCode, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -40978,59 +44000,203 @@ final class _GetOrderByCodeDataOrderByCodeShippingAddressDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeShippingAddress> {
   const _GetOrderByCodeDataOrderByCodeShippingAddressDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'company',
+      (entity) => entity.company,
+      (entity, value) => entity.copyWith(company: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'streetLine1',
+      (entity) => entity.streetLine1,
+      (entity, value) => entity.copyWith(streetLine1: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'streetLine2',
+      (entity) => entity.streetLine2,
+      (entity, value) => entity.copyWith(streetLine2: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'province',
+      (entity) => entity.province,
+      (entity, value) => entity.copyWith(province: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'postalCode',
+      (entity) => entity.postalCode,
+      (entity, value) => entity.copyWith(postalCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'country',
+      (entity) => entity.country,
+      (entity, value) => entity.copyWith(country: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingAddress,
+      Object?
+    >(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingAddress.fullNamePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.companyPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.streetLine1Pointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.streetLine2Pointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.cityPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.provincePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.postalCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.countryPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.countryCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.phoneNumberPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingAddress.fullNamePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.companyPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.streetLine1Pointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.streetLine2Pointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.cityPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.provincePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.postalCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.countryPointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.countryCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingAddress.phoneNumberPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingAddress';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>>
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'company',
         (entity) => entity.company,
         (entity, value) => entity.copyWith(company: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'streetLine1',
         (entity) => entity.streetLine1,
         (entity, value) => entity.copyWith(streetLine1: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'streetLine2',
         (entity) => entity.streetLine2,
         (entity, value) => entity.copyWith(streetLine2: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'province',
         (entity) => entity.province,
         (entity, value) => entity.copyWith(province: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'postalCode',
         (entity) => entity.postalCode,
         (entity, value) => entity.copyWith(postalCode: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'country',
         (entity) => entity.country,
         (entity, value) => entity.copyWith(country: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingAddress,
+        Object?
+      >(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
@@ -41054,14 +44220,27 @@ final class _GetOrderByCodeDataOrderByCodeShippingAddressDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingAddress, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingAddress,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41073,58 +44252,203 @@ final class _GetOrderByCodeDataOrderByCodeBillingAddressDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeBillingAddress> {
   const _GetOrderByCodeDataOrderByCodeBillingAddressDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'company',
+      (entity) => entity.company,
+      (entity, value) => entity.copyWith(company: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'streetLine1',
+      (entity) => entity.streetLine1,
+      (entity, value) => entity.copyWith(streetLine1: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'streetLine2',
+      (entity) => entity.streetLine2,
+      (entity, value) => entity.copyWith(streetLine2: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'province',
+      (entity) => entity.province,
+      (entity, value) => entity.copyWith(province: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'postalCode',
+      (entity) => entity.postalCode,
+      (entity, value) => entity.copyWith(postalCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'country',
+      (entity) => entity.country,
+      (entity, value) => entity.copyWith(country: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeBillingAddress,
+      Object?
+    >(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeBillingAddress.fullNamePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.companyPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.streetLine1Pointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.streetLine2Pointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.cityPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.provincePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.postalCodePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.countryPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.countryCodePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.phoneNumberPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeBillingAddress.fullNamePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.companyPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.streetLine1Pointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.streetLine2Pointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.cityPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.provincePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.postalCodePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.countryPointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.countryCodePointer,
+    GetOrderByCodeDataOrderByCodeBillingAddress.phoneNumberPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeBillingAddress';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'company',
         (entity) => entity.company,
         (entity, value) => entity.copyWith(company: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'streetLine1',
         (entity) => entity.streetLine1,
         (entity, value) => entity.copyWith(streetLine1: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'streetLine2',
         (entity) => entity.streetLine2,
         (entity, value) => entity.copyWith(streetLine2: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'province',
         (entity) => entity.province,
         (entity, value) => entity.copyWith(province: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'postalCode',
         (entity) => entity.postalCode,
         (entity, value) => entity.copyWith(postalCode: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'country',
         (entity) => entity.country,
         (entity, value) => entity.copyWith(country: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeBillingAddress,
+        Object?
+      >(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
@@ -41148,14 +44472,27 @@ final class _GetOrderByCodeDataOrderByCodeBillingAddressDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeBillingAddress, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeBillingAddress,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41166,28 +44503,1108 @@ final class _GetOrderByCodeDataOrderByCodeLinesDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeLines> {
   const _GetOrderByCodeDataOrderByCodeLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.createdAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          createdAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.updatedAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          updatedAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.product.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          product: entity.productVariant.product.copyWith(id: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.createdAt
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  createdAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.updatedAt
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  updatedAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.id
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.name
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  name: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'type',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.type
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  type: value as AssetType,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'fileSize',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.fileSize
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  fileSize: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'mimeType',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.mimeType
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  mimeType: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'width',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.width
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  width: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'height',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.height
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  height: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'source',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.source
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  source: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'preview',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.preview
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  preview: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'x',
+      (entity) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.productVariant.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  focalPoint: entity.productVariant.featuredAsset!.focalPoint!
+                      .copyWith(x: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'y',
+      (entity) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.productVariant.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  focalPoint: entity.productVariant.featuredAsset!.focalPoint!
+                      .copyWith(y: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'tags',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.tags
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  tags:
+                      value
+                          as List<
+                            GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+                          >,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'assets',
+      (entity) => entity.productVariant.assets,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          assets:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'facetValues',
+      (entity) => entity.productVariant.facetValues,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          facetValues:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'options',
+      (entity) => entity.productVariant.options,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          options:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'productId',
+      (entity) => entity.productVariant.productId,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          productId: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'languageCode',
+      (entity) => entity.productVariant.languageCode,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          languageCode: value as LanguageCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'sku',
+      (entity) => entity.productVariant.sku,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(sku: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'price',
+      (entity) => entity.productVariant.price,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(price: value as double),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'currencyCode',
+      (entity) => entity.productVariant.currencyCode,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          currencyCode: value as CurrencyCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'priceWithTax',
+      (entity) => entity.productVariant.priceWithTax,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          priceWithTax: value as double,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'stockLevel',
+      (entity) => entity.productVariant.stockLevel,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          stockLevel: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'enabled',
+      (entity) => entity.productVariant.taxRateApplied.enabled,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            enabled: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'value',
+      (entity) => entity.productVariant.taxRateApplied.value,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            value: value as double,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.category.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              id: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.category.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              name: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'isDefault',
+      (entity) => entity.productVariant.taxRateApplied.category.isDefault,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              isDefault: value as bool,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.zone.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            zone: entity.productVariant.taxRateApplied.zone.copyWith(
+              id: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.zone.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            zone: entity.productVariant.taxRateApplied.zone.copyWith(
+              name: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.productVariant.taxRateApplied.customerGroup!.id
+          : null,
+      (entity, value) =>
+          entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+                  customerGroup: entity
+                      .productVariant
+                      .taxRateApplied
+                      .customerGroup!
+                      .copyWith(id: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.productVariant.taxRateApplied.customerGroup!.name
+          : null,
+      (entity, value) =>
+          entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+                  customerGroup: entity
+                      .productVariant
+                      .taxRateApplied
+                      .customerGroup!
+                      .copyWith(name: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            createdAt: value as DateTime,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            updatedAt: value as DateTime,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'isDefault',
+      (entity) => entity.productVariant.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            isDefault: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'translations',
+      (entity) => entity.productVariant.translations,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          translations:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'unitPrice',
+      (entity) => entity.unitPrice,
+      (entity, value) => entity.copyWith(unitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'unitPriceWithTax',
+      (entity) => entity.unitPriceWithTax,
+      (entity, value) => entity.copyWith(unitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'unitPriceChangeSinceAdded',
+      (entity) => entity.unitPriceChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceChangeSinceAdded: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'unitPriceWithTaxChangeSinceAdded',
+      (entity) => entity.unitPriceWithTaxChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceWithTaxChangeSinceAdded: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'discountedUnitPrice',
+      (entity) => entity.discountedUnitPrice,
+      (entity, value) => entity.copyWith(discountedUnitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'discountedUnitPriceWithTax',
+      (entity) => entity.discountedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedUnitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'proratedUnitPrice',
+      (entity) => entity.proratedUnitPrice,
+      (entity, value) => entity.copyWith(proratedUnitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'proratedUnitPriceWithTax',
+      (entity) => entity.proratedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedUnitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'orderPlacedQuantity',
+      (entity) => entity.orderPlacedQuantity,
+      (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'linePrice',
+      (entity) => entity.linePrice,
+      (entity, value) => entity.copyWith(linePrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'linePriceWithTax',
+      (entity) => entity.linePriceWithTax,
+      (entity, value) => entity.copyWith(linePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'discountedLinePrice',
+      (entity) => entity.discountedLinePrice,
+      (entity, value) => entity.copyWith(discountedLinePrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'discountedLinePriceWithTax',
+      (entity) => entity.discountedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedLinePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'proratedLinePrice',
+      (entity) => entity.proratedLinePrice,
+      (entity, value) => entity.copyWith(proratedLinePrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'proratedLinePriceWithTax',
+      (entity) => entity.proratedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedLinePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'lineTax',
+      (entity) => entity.lineTax,
+      (entity, value) => entity.copyWith(lineTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts: value as List<GetOrderByCodeDataOrderByCodeLinesDiscounts>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(
+        taxLines: value as List<GetOrderByCodeDataOrderByCodeLinesTaxLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      'fulfillmentLines',
+      (entity) => entity.fulfillmentLines,
+      (entity, value) => entity.copyWith(
+        fulfillmentLines:
+            value as List<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines>?,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLines.idPointer,
+    GetOrderByCodeDataOrderByCodeLines.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLines.updatedAtPointer,
+    '/productVariant/id',
+    '/productVariant/createdAt',
+    '/productVariant/updatedAt',
+    '/productVariant/product/id',
+    '/productVariant/featuredAsset/createdAt',
+    '/productVariant/featuredAsset/updatedAt',
+    '/productVariant/featuredAsset/id',
+    '/productVariant/featuredAsset/name',
+    '/productVariant/featuredAsset/type',
+    '/productVariant/featuredAsset/fileSize',
+    '/productVariant/featuredAsset/mimeType',
+    '/productVariant/featuredAsset/width',
+    '/productVariant/featuredAsset/height',
+    '/productVariant/featuredAsset/source',
+    '/productVariant/featuredAsset/preview',
+    '/productVariant/featuredAsset/focalPoint/x',
+    '/productVariant/featuredAsset/focalPoint/y',
+    '/productVariant/featuredAsset/tags',
+    '/productVariant/assets',
+    '/productVariant/facetValues',
+    '/productVariant/options',
+    '/productVariant/productId',
+    '/productVariant/languageCode',
+    '/productVariant/sku',
+    '/productVariant/name',
+    '/productVariant/price',
+    '/productVariant/currencyCode',
+    '/productVariant/priceWithTax',
+    '/productVariant/stockLevel',
+    '/productVariant/taxRateApplied/id',
+    '/productVariant/taxRateApplied/name',
+    '/productVariant/taxRateApplied/enabled',
+    '/productVariant/taxRateApplied/value',
+    '/productVariant/taxRateApplied/category/id',
+    '/productVariant/taxRateApplied/category/name',
+    '/productVariant/taxRateApplied/category/isDefault',
+    '/productVariant/taxRateApplied/zone/id',
+    '/productVariant/taxRateApplied/zone/name',
+    '/productVariant/taxRateApplied/customerGroup/id',
+    '/productVariant/taxRateApplied/customerGroup/name',
+    '/productVariant/taxCategory/createdAt',
+    '/productVariant/taxCategory/updatedAt',
+    '/productVariant/taxCategory/id',
+    '/productVariant/taxCategory/name',
+    '/productVariant/taxCategory/isDefault',
+    '/productVariant/translations',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetOrderByCodeDataOrderByCodeLines.unitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceChangeSinceAddedPointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceWithTaxChangeSinceAddedPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedUnitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedUnitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedUnitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedUnitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodeLines.orderPlacedQuantityPointer,
+    GetOrderByCodeDataOrderByCodeLines.taxRatePointer,
+    GetOrderByCodeDataOrderByCodeLines.linePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.linePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedLinePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedLinePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedLinePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedLinePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.lineTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountsPointer,
+    GetOrderByCodeDataOrderByCodeLines.taxLinesPointer,
+    GetOrderByCodeDataOrderByCodeLines.fulfillmentLinesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLines.idPointer,
+    GetOrderByCodeDataOrderByCodeLines.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLines.updatedAtPointer,
+    '/productVariant/id',
+    '/productVariant/createdAt',
+    '/productVariant/updatedAt',
+    '/productVariant/product/id',
+    '/productVariant/featuredAsset/createdAt',
+    '/productVariant/featuredAsset/updatedAt',
+    '/productVariant/featuredAsset/id',
+    '/productVariant/featuredAsset/name',
+    '/productVariant/featuredAsset/type',
+    '/productVariant/featuredAsset/fileSize',
+    '/productVariant/featuredAsset/mimeType',
+    '/productVariant/featuredAsset/width',
+    '/productVariant/featuredAsset/height',
+    '/productVariant/featuredAsset/source',
+    '/productVariant/featuredAsset/preview',
+    '/productVariant/featuredAsset/focalPoint/x',
+    '/productVariant/featuredAsset/focalPoint/y',
+    '/productVariant/featuredAsset/tags',
+    '/productVariant/assets',
+    '/productVariant/facetValues',
+    '/productVariant/options',
+    '/productVariant/productId',
+    '/productVariant/languageCode',
+    '/productVariant/sku',
+    '/productVariant/name',
+    '/productVariant/price',
+    '/productVariant/currencyCode',
+    '/productVariant/priceWithTax',
+    '/productVariant/stockLevel',
+    '/productVariant/taxRateApplied/id',
+    '/productVariant/taxRateApplied/name',
+    '/productVariant/taxRateApplied/enabled',
+    '/productVariant/taxRateApplied/value',
+    '/productVariant/taxRateApplied/category/id',
+    '/productVariant/taxRateApplied/category/name',
+    '/productVariant/taxRateApplied/category/isDefault',
+    '/productVariant/taxRateApplied/zone/id',
+    '/productVariant/taxRateApplied/zone/name',
+    '/productVariant/taxRateApplied/customerGroup/id',
+    '/productVariant/taxRateApplied/customerGroup/name',
+    '/productVariant/taxCategory/createdAt',
+    '/productVariant/taxCategory/updatedAt',
+    '/productVariant/taxCategory/id',
+    '/productVariant/taxCategory/name',
+    '/productVariant/taxCategory/isDefault',
+    '/productVariant/translations',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetOrderByCodeDataOrderByCodeLines.unitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceChangeSinceAddedPointer,
+    GetOrderByCodeDataOrderByCodeLines.unitPriceWithTaxChangeSinceAddedPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedUnitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedUnitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedUnitPricePointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedUnitPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodeLines.orderPlacedQuantityPointer,
+    GetOrderByCodeDataOrderByCodeLines.taxRatePointer,
+    GetOrderByCodeDataOrderByCodeLines.linePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.linePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedLinePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.discountedLinePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedLinePricePointer,
+    GetOrderByCodeDataOrderByCodeLines.proratedLinePriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.lineTaxPointer,
+    GetOrderByCodeDataOrderByCodeLines.discountsPointer,
+    GetOrderByCodeDataOrderByCodeLines.taxLinesPointer,
+    GetOrderByCodeDataOrderByCodeLines.fulfillmentLinesPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLines, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'productVariant',
         (entity) => entity.productVariant,
         (entity, value) => entity.copyWith(
@@ -41195,7 +45612,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesDescriptor
               value as GetOrderByCodeDataOrderByCodeLinesProductVariant,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -41203,119 +45620,119 @@ final class _GetOrderByCodeDataOrderByCodeLinesDescriptor
               value as GetOrderByCodeDataOrderByCodeLinesFeaturedAsset?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'unitPrice',
         (entity) => entity.unitPrice,
         (entity, value) => entity.copyWith(unitPrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'unitPriceWithTax',
         (entity) => entity.unitPriceWithTax,
         (entity, value) => entity.copyWith(unitPriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'unitPriceChangeSinceAdded',
         (entity) => entity.unitPriceChangeSinceAdded,
         (entity, value) =>
             entity.copyWith(unitPriceChangeSinceAdded: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'unitPriceWithTaxChangeSinceAdded',
         (entity) => entity.unitPriceWithTaxChangeSinceAdded,
         (entity, value) =>
             entity.copyWith(unitPriceWithTaxChangeSinceAdded: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'discountedUnitPrice',
         (entity) => entity.discountedUnitPrice,
         (entity, value) =>
             entity.copyWith(discountedUnitPrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'discountedUnitPriceWithTax',
         (entity) => entity.discountedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedUnitPriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'proratedUnitPrice',
         (entity) => entity.proratedUnitPrice,
         (entity, value) => entity.copyWith(proratedUnitPrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'proratedUnitPriceWithTax',
         (entity) => entity.proratedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedUnitPriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'orderPlacedQuantity',
         (entity) => entity.orderPlacedQuantity,
         (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'linePrice',
         (entity) => entity.linePrice,
         (entity, value) => entity.copyWith(linePrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'linePriceWithTax',
         (entity) => entity.linePriceWithTax,
         (entity, value) => entity.copyWith(linePriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'discountedLinePrice',
         (entity) => entity.discountedLinePrice,
         (entity, value) =>
             entity.copyWith(discountedLinePrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'discountedLinePriceWithTax',
         (entity) => entity.discountedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedLinePriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'proratedLinePrice',
         (entity) => entity.proratedLinePrice,
         (entity, value) => entity.copyWith(proratedLinePrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'proratedLinePriceWithTax',
         (entity) => entity.proratedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedLinePriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'lineTax',
         (entity) => entity.lineTax,
         (entity, value) => entity.copyWith(lineTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
           discounts: value as List<GetOrderByCodeDataOrderByCodeLinesDiscounts>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(
           taxLines: value as List<GetOrderByCodeDataOrderByCodeLinesTaxLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLines, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>(
         'fulfillmentLines',
         (entity) => entity.fulfillmentLines,
         (entity, value) => entity.copyWith(
@@ -41338,14 +45755,24 @@ final class _GetOrderByCodeDataOrderByCodeLinesDescriptor
     return GetOrderByCodeDataOrderByCodeLines.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLines, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41359,29 +45786,725 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.product.id,
+      (entity, value) => entity.copyWith(
+        product: entity.product.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(
+        assets:
+            value
+                as List<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) => entity.copyWith(
+        facetValues:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'options',
+      (entity) => entity.options,
+      (entity, value) => entity.copyWith(
+        options:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantOptions
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'enabled',
+      (entity) => entity.taxRateApplied.enabled,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(enabled: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'value',
+      (entity) => entity.taxRateApplied.value,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(value: value as double),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.category.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.category.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.taxRateApplied.category.isDefault,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            isDefault: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.zone.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          zone: entity.taxRateApplied.zone.copyWith(id: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.zone.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          zone: entity.taxRateApplied.zone.copyWith(name: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.customerGroup != null
+          ? entity.taxRateApplied.customerGroup!.id
+          : null,
+      (entity, value) => entity.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              taxRateApplied: entity.taxRateApplied.copyWith(
+                customerGroup: entity.taxRateApplied.customerGroup!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.customerGroup != null
+          ? entity.taxRateApplied.customerGroup!.name
+          : null,
+      (entity, value) => entity.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              taxRateApplied: entity.taxRateApplied.copyWith(
+                customerGroup: entity.taxRateApplied.customerGroup!.copyWith(
+                  name: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.updatedAtPointer,
+    '/product/id',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.assetsPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.facetValuesPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.optionsPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.productIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.skuPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.pricePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.currencyCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.stockLevelPointer,
+    '/taxRateApplied/id',
+    '/taxRateApplied/name',
+    '/taxRateApplied/enabled',
+    '/taxRateApplied/value',
+    '/taxRateApplied/category/id',
+    '/taxRateApplied/category/name',
+    '/taxRateApplied/category/isDefault',
+    '/taxRateApplied/zone/id',
+    '/taxRateApplied/zone/name',
+    '/taxRateApplied/customerGroup/id',
+    '/taxRateApplied/customerGroup/name',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/id',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.updatedAtPointer,
+    '/product/id',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.assetsPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.facetValuesPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.optionsPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.productIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.skuPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.pricePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.currencyCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.stockLevelPointer,
+    '/taxRateApplied/id',
+    '/taxRateApplied/name',
+    '/taxRateApplied/enabled',
+    '/taxRateApplied/value',
+    '/taxRateApplied/category/id',
+    '/taxRateApplied/category/name',
+    '/taxRateApplied/category/isDefault',
+    '/taxRateApplied/zone/id',
+    '/taxRateApplied/zone/name',
+    '/taxRateApplied/customerGroup/id',
+    '/taxRateApplied/customerGroup/name',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/id',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetOrderByCodeDataOrderByCodeLinesProductVariant.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariant';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariant,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'product',
         (entity) => entity.product,
         (entity, value) => entity.copyWith(
@@ -41389,7 +46512,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
               value as GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -41398,7 +46524,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(
@@ -41409,7 +46538,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) => entity.copyWith(
@@ -41420,7 +46552,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'options',
         (entity) => entity.options,
         (entity, value) => entity.copyWith(
@@ -41431,47 +46566,74 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) => entity.copyWith(stockLevel: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'taxRateApplied',
         (entity) => entity.taxRateApplied,
         (entity, value) => entity.copyWith(
@@ -41480,7 +46642,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'taxCategory',
         (entity) => entity.taxCategory,
         (entity, value) => entity.copyWith(
@@ -41489,7 +46654,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariant,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -41520,14 +46688,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariant, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariant,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariant,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41541,14 +46725,47 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantProductDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantProductDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantProduct.idPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantProduct.idPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantProduct';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesProductVariantProduct, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantProduct, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -41573,13 +46790,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantProductDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantProduct, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantProduct,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41593,19 +46827,198 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41613,7 +47026,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41621,7 +47034,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41629,7 +47042,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41637,7 +47050,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41645,7 +47058,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41653,7 +47066,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41661,7 +47074,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41669,7 +47082,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41677,7 +47090,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41685,7 +47098,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41693,7 +47106,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41705,7 +47118,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -41741,13 +47154,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetDescri
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41761,19 +47191,58 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalP
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
+        .xPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
+        .yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
+        .xPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint
+        .yPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
         Object?
       >(
@@ -41781,7 +47250,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalP
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
         Object?
       >(
@@ -41812,16 +47281,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalP
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41835,19 +47318,80 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDe
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -41855,7 +47399,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDe
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -41863,7 +47407,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDe
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -41871,7 +47415,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDe
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -41901,16 +47445,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTagsDe
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -41924,69 +47482,279 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantAssets';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -41995,7 +47763,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -42026,13 +47797,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssets, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssets,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42046,19 +47834,54 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointDes
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint.xPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint.xPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
         Object?
       >(
@@ -42066,7 +47889,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointDes
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
         Object?
       >(
@@ -42096,16 +47919,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPointDes
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42119,16 +47956,74 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescripto
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -42136,7 +48031,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescripto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -42144,7 +48039,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescripto
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -42152,7 +48047,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescripto
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -42182,13 +48077,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTagsDescripto
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantAssetsTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42202,16 +48114,197 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.facetIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.facetIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues.codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues
+        .translationsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42219,7 +48312,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42227,7 +48320,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42235,7 +48328,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42243,7 +48336,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42255,7 +48348,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42263,7 +48356,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42271,7 +48364,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42279,7 +48372,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -42315,13 +48408,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesDescript
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValues,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42335,19 +48445,104 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet
+        .namePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42355,7 +48550,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42363,7 +48558,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42371,7 +48566,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42379,7 +48574,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42387,7 +48582,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -42417,16 +48612,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacetDes
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesFacet,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42440,19 +48649,94 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -42460,7 +48744,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -42468,7 +48752,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -42476,7 +48760,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -42484,7 +48768,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -42515,16 +48799,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslat
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantFacetValuesTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42538,49 +48836,212 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'groupId',
+      (entity) => entity.groupId,
+      (entity, value) => entity.copyWith(groupId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.group.id,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.group.name,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.group.code,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.codePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantOptions';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'groupId',
         (entity) => entity.groupId,
         (entity, value) => entity.copyWith(groupId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'group',
         (entity) => entity.group,
         (entity, value) => entity.copyWith(
@@ -42589,7 +49050,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -42620,13 +49084,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptions, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42640,16 +49121,64 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupDescrip
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup.codePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -42657,7 +49186,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupDescrip
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -42665,7 +49194,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupDescrip
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -42695,13 +49224,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroupDescrip
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42715,19 +49261,94 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -42735,7 +49356,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -42743,7 +49364,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -42751,7 +49372,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -42759,7 +49380,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -42789,16 +49410,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantOptionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42812,19 +49447,168 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.category.id,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.category.name,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.category.isDefault,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.zone.id,
+      (entity, value) =>
+          entity.copyWith(zone: entity.zone.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.zone.name,
+      (entity, value) =>
+          entity.copyWith(zone: entity.zone.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.customerGroup != null ? entity.customerGroup!.id : null,
+      (entity, value) => entity.customerGroup != null
+          ? entity.copyWith(
+              customerGroup: entity.customerGroup!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) =>
+          entity.customerGroup != null ? entity.customerGroup!.name : null,
+      (entity, value) => entity.customerGroup != null
+          ? entity.copyWith(
+              customerGroup: entity.customerGroup!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied
+        .enabledPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.valuePointer,
+    '/category/id',
+    '/category/name',
+    '/category/isDefault',
+    '/zone/id',
+    '/zone/name',
+    '/customerGroup/id',
+    '/customerGroup/name',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied
+        .enabledPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied.valuePointer,
+    '/category/id',
+    '/category/name',
+    '/category/isDefault',
+    '/zone/id',
+    '/zone/name',
+    '/customerGroup/id',
+    '/customerGroup/name',
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42832,7 +49616,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42840,7 +49624,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42848,7 +49632,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42856,7 +49640,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42868,7 +49652,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42880,7 +49664,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
                   as GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -42914,16 +49698,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedDescr
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateApplied,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42937,19 +49735,70 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCateg
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory
+        .isDefaultPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -42957,7 +49806,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCateg
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -42965,7 +49814,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCateg
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -42996,16 +49845,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCateg
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43019,19 +49882,58 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneD
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone
+        .namePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
         Object?
       >(
@@ -43039,7 +49941,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneD
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
         Object?
       >(
@@ -43069,16 +49971,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZoneD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedZone,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43092,19 +50008,58 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCusto
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .namePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
         Object?
       >(
@@ -43112,7 +50067,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCusto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
         Object?
       >(
@@ -43143,16 +50098,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCusto
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43166,16 +50135,90 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory
+        .isDefaultPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -43183,7 +50226,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -43191,7 +50234,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -43199,7 +50242,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -43207,7 +50250,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -43237,13 +50280,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategoryDescript
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTaxCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43257,16 +50317,90 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
         > {
   const _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -43274,7 +50408,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -43282,7 +50416,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -43290,7 +50424,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -43298,7 +50432,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -43328,13 +50462,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesProductVariantTranslationsDescrip
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesProductVariantTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43346,69 +50497,276 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset> {
   const _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value as List<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.namePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.fileSizePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.mimeTypePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.widthPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.heightPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.sourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesFeaturedAsset';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -43417,7 +50775,10 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetDescriptor
                   as GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -43446,14 +50807,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAsset, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43467,21 +50844,65 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint.xPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint.xPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint, Object?>
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+        Object?
+      >(
         'x',
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+        Object?
+      >(
         'y',
         (entity) => entity.y,
         (entity, value) => entity.copyWith(y: value as double),
@@ -43508,13 +50929,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPointDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43528,29 +50966,101 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.idPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.valuePointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -43575,13 +51085,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTagsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43593,33 +51120,113 @@ final class _GetOrderByCodeDataOrderByCodeLinesDiscountsDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeLinesDiscounts> {
   const _GetOrderByCodeDataOrderByCodeLinesDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesDiscounts,
+      Object?
+    >(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesDiscounts,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesDiscounts,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesDiscounts,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesDiscounts,
+      Object?
+    >(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeLinesDiscounts.amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesDiscounts';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesDiscounts,
+        Object?
+      >(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesDiscounts,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesDiscounts,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesDiscounts,
+        Object?
+      >(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesDiscounts,
+        Object?
+      >(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as double),
@@ -43643,14 +51250,27 @@ final class _GetOrderByCodeDataOrderByCodeLinesDiscountsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesDiscounts, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesDiscounts,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43662,18 +51282,53 @@ final class _GetOrderByCodeDataOrderByCodeLinesTaxLinesDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeLinesTaxLines> {
   const _GetOrderByCodeDataOrderByCodeLinesTaxLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesTaxLines.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeLinesTaxLines.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesTaxLines.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeLinesTaxLines.taxRatePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesTaxLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesTaxLines,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesTaxLines,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -43694,14 +51349,27 @@ final class _GetOrderByCodeDataOrderByCodeLinesTaxLinesDescriptor
     return GetOrderByCodeDataOrderByCodeLinesTaxLines.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeLinesTaxLines, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesTaxLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43715,29 +51383,129 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'fulfillmentId',
+      (entity) => entity.fulfillmentId,
+      (entity, value) => entity.copyWith(fulfillmentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'state',
+      (entity) => entity.fulfillment.state,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(state: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'method',
+      (entity) => entity.fulfillment.method,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(method: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'trackingCode',
+      (entity) => entity.fulfillment.trackingCode,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(
+          trackingCode: value as String?,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.fulfillmentIdPointer,
+    '/fulfillment/state',
+    '/fulfillment/method',
+    '/fulfillment/trackingCode',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines.fulfillmentIdPointer,
+    '/fulfillment/state',
+    '/fulfillment/method',
+    '/fulfillment/trackingCode',
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesFulfillmentLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+        Object?
+      >(
         'fulfillmentId',
         (entity) => entity.fulfillmentId,
         (entity, value) => entity.copyWith(fulfillmentId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+        Object?
+      >(
         'fulfillment',
         (entity) => entity.fulfillment,
         (entity, value) => entity.copyWith(
@@ -43766,13 +51534,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLines, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43786,19 +51571,66 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentDescri
         > {
   const _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'trackingCode',
+      (entity) => entity.trackingCode,
+      (entity, value) => entity.copyWith(trackingCode: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment.statePointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment.methodPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment
+        .trackingCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment.statePointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment.methodPointer,
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment
+        .trackingCodePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -43806,7 +51638,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentDescri
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -43814,7 +51646,7 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentDescri
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -43844,13 +51676,30 @@ final class _GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillmentDescri
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeLinesFulfillmentLinesFulfillment,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43861,28 +51710,93 @@ final class _GetOrderByCodeDataOrderByCodeSurchargesDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeSurcharges> {
   const _GetOrderByCodeDataOrderByCodeSurchargesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(
+        taxLines:
+            value as List<GetOrderByCodeDataOrderByCodeSurchargesTaxLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeSurcharges.idPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.skuPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.taxLinesPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.pricePointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeSurcharges.idPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.skuPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.taxLinesPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.pricePointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeSurcharges.taxRatePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeSurcharges';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(
@@ -43890,17 +51804,17 @@ final class _GetOrderByCodeDataOrderByCodeSurchargesDescriptor
               value as List<GetOrderByCodeDataOrderByCodeSurchargesTaxLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -43919,14 +51833,27 @@ final class _GetOrderByCodeDataOrderByCodeSurchargesDescriptor
     return GetOrderByCodeDataOrderByCodeSurcharges.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeSurcharges, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeSurcharges, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeSurcharges,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43938,19 +51865,65 @@ final class _GetOrderByCodeDataOrderByCodeSurchargesTaxLinesDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeSurchargesTaxLines> {
   const _GetOrderByCodeDataOrderByCodeSurchargesTaxLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+      Object?
+    >(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines.taxRatePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeSurchargesTaxLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeSurchargesTaxLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeSurchargesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeSurchargesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -43975,14 +51948,30 @@ final class _GetOrderByCodeDataOrderByCodeSurchargesTaxLinesDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeSurchargesTaxLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeSurchargesTaxLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43993,33 +51982,81 @@ final class _GetOrderByCodeDataOrderByCodeDiscountsDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeDiscounts> {
   const _GetOrderByCodeDataOrderByCodeDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeDiscounts.amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeDiscounts';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as double),
@@ -44038,14 +52075,24 @@ final class _GetOrderByCodeDataOrderByCodeDiscountsDescriptor
     return GetOrderByCodeDataOrderByCodeDiscounts.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeDiscounts, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeDiscounts, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44056,69 +52103,188 @@ final class _GetOrderByCodeDataOrderByCodePromotionsDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodePromotions> {
   const _GetOrderByCodeDataOrderByCodePromotionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'startsAt',
+      (entity) => entity.startsAt,
+      (entity, value) => entity.copyWith(startsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'endsAt',
+      (entity) => entity.endsAt,
+      (entity, value) => entity.copyWith(endsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'perCustomerUsageLimit',
+      (entity) => entity.perCustomerUsageLimit,
+      (entity, value) => entity.copyWith(perCustomerUsageLimit: value as int?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'usageLimit',
+      (entity) => entity.usageLimit,
+      (entity, value) => entity.copyWith(usageLimit: value as int?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'conditions',
+      (entity) => entity.conditions,
+      (entity, value) => entity.copyWith(
+        conditions:
+            value as List<GetOrderByCodeDataOrderByCodePromotionsConditions>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'actions',
+      (entity) => entity.actions,
+      (entity, value) => entity.copyWith(
+        actions: value as List<GetOrderByCodeDataOrderByCodePromotionsActions>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value as List<GetOrderByCodeDataOrderByCodePromotionsTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotions.idPointer,
+    GetOrderByCodeDataOrderByCodePromotions.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.startsAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.endsAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.couponCodePointer,
+    GetOrderByCodeDataOrderByCodePromotions.perCustomerUsageLimitPointer,
+    GetOrderByCodeDataOrderByCodePromotions.usageLimitPointer,
+    GetOrderByCodeDataOrderByCodePromotions.namePointer,
+    GetOrderByCodeDataOrderByCodePromotions.descriptionPointer,
+    GetOrderByCodeDataOrderByCodePromotions.enabledPointer,
+    GetOrderByCodeDataOrderByCodePromotions.conditionsPointer,
+    GetOrderByCodeDataOrderByCodePromotions.actionsPointer,
+    GetOrderByCodeDataOrderByCodePromotions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotions.idPointer,
+    GetOrderByCodeDataOrderByCodePromotions.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.startsAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.endsAtPointer,
+    GetOrderByCodeDataOrderByCodePromotions.couponCodePointer,
+    GetOrderByCodeDataOrderByCodePromotions.perCustomerUsageLimitPointer,
+    GetOrderByCodeDataOrderByCodePromotions.usageLimitPointer,
+    GetOrderByCodeDataOrderByCodePromotions.namePointer,
+    GetOrderByCodeDataOrderByCodePromotions.descriptionPointer,
+    GetOrderByCodeDataOrderByCodePromotions.enabledPointer,
+    GetOrderByCodeDataOrderByCodePromotions.conditionsPointer,
+    GetOrderByCodeDataOrderByCodePromotions.actionsPointer,
+    GetOrderByCodeDataOrderByCodePromotions.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotions';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotions, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'startsAt',
         (entity) => entity.startsAt,
         (entity, value) => entity.copyWith(startsAt: value as DateTime?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'endsAt',
         (entity) => entity.endsAt,
         (entity, value) => entity.copyWith(endsAt: value as DateTime?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'perCustomerUsageLimit',
         (entity) => entity.perCustomerUsageLimit,
         (entity, value) =>
             entity.copyWith(perCustomerUsageLimit: value as int?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'usageLimit',
         (entity) => entity.usageLimit,
         (entity, value) => entity.copyWith(usageLimit: value as int?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'conditions',
         (entity) => entity.conditions,
         (entity, value) => entity.copyWith(
@@ -44126,7 +52292,7 @@ final class _GetOrderByCodeDataOrderByCodePromotionsDescriptor
               value as List<GetOrderByCodeDataOrderByCodePromotionsConditions>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'actions',
         (entity) => entity.actions,
         (entity, value) => entity.copyWith(
@@ -44134,7 +52300,7 @@ final class _GetOrderByCodeDataOrderByCodePromotionsDescriptor
               value as List<GetOrderByCodeDataOrderByCodePromotionsActions>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotions, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -44157,14 +52323,27 @@ final class _GetOrderByCodeDataOrderByCodePromotionsDescriptor
     return GetOrderByCodeDataOrderByCodePromotions.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotions, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePromotions, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44178,19 +52357,69 @@ final class _GetOrderByCodeDataOrderByCodePromotionsConditionsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodePromotionsConditionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditions,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<GetOrderByCodeDataOrderByCodePromotionsConditionsArgs>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotionsConditions.codePointer,
+    GetOrderByCodeDataOrderByCodePromotionsConditions.argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotionsConditions.codePointer,
+    GetOrderByCodeDataOrderByCodePromotionsConditions.argsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotionsConditions';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotionsConditions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotionsConditions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsConditions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsConditions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsConditions,
+        Object?
+      >(
         'args',
         (entity) => entity.args,
         (entity, value) => entity.copyWith(
@@ -44221,13 +52450,30 @@ final class _GetOrderByCodeDataOrderByCodePromotionsConditionsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotionsConditions, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsConditions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsConditions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44241,19 +52487,65 @@ final class _GetOrderByCodeDataOrderByCodePromotionsConditionsArgsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodePromotionsConditionsArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs.valuePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotionsConditionsArgs';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotionsConditionsArgs, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotionsConditionsArgs, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsConditionsArgs, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -44278,13 +52570,30 @@ final class _GetOrderByCodeDataOrderByCodePromotionsConditionsArgsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotionsConditionsArgs, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsConditionsArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44296,19 +52605,67 @@ final class _GetOrderByCodeDataOrderByCodePromotionsActionsDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodePromotionsActions> {
   const _GetOrderByCodeDataOrderByCodePromotionsActionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActions,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args: value as List<GetOrderByCodeDataOrderByCodePromotionsActionsArgs>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotionsActions.codePointer,
+    GetOrderByCodeDataOrderByCodePromotionsActions.argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotionsActions.codePointer,
+    GetOrderByCodeDataOrderByCodePromotionsActions.argsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotionsActions';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotionsActions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotionsActions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsActions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsActions, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsActions,
+        Object?
+      >(
         'args',
         (entity) => entity.args,
         (entity, value) => entity.copyWith(
@@ -44335,14 +52692,30 @@ final class _GetOrderByCodeDataOrderByCodePromotionsActionsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotionsActions, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsActions,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsActions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44356,19 +52729,65 @@ final class _GetOrderByCodeDataOrderByCodePromotionsActionsArgsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodePromotionsActionsArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs.valuePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotionsActionsArgs';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotionsActionsArgs, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotionsActionsArgs, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsActionsArgs, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -44393,13 +52812,30 @@ final class _GetOrderByCodeDataOrderByCodePromotionsActionsArgsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotionsActionsArgs, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsActionsArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44413,39 +52849,137 @@ final class _GetOrderByCodeDataOrderByCodePromotionsTranslationsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodePromotionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.idPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.languageCodePointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.descriptionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.idPointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.languageCodePointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.namePointer,
+    GetOrderByCodeDataOrderByCodePromotionsTranslations.descriptionPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePromotionsTranslations';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePromotionsTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePromotionsTranslations,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
@@ -44470,13 +53004,30 @@ final class _GetOrderByCodeDataOrderByCodePromotionsTranslationsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePromotionsTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePromotionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44487,58 +53038,143 @@ final class _GetOrderByCodeDataOrderByCodePaymentsDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodePayments> {
   const _GetOrderByCodeDataOrderByCodePaymentsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'errorMessage',
+      (entity) => entity.errorMessage,
+      (entity, value) => entity.copyWith(errorMessage: value as String?),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      'refunds',
+      (entity) => entity.refunds,
+      (entity, value) => entity.copyWith(
+        refunds: value as List<GetOrderByCodeDataOrderByCodePaymentsRefunds>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePayments.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePayments.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePayments.idPointer,
+    GetOrderByCodeDataOrderByCodePayments.methodPointer,
+    GetOrderByCodeDataOrderByCodePayments.amountPointer,
+    GetOrderByCodeDataOrderByCodePayments.statePointer,
+    GetOrderByCodeDataOrderByCodePayments.transactionIdPointer,
+    GetOrderByCodeDataOrderByCodePayments.errorMessagePointer,
+    GetOrderByCodeDataOrderByCodePayments.metadataPointer,
+    GetOrderByCodeDataOrderByCodePayments.refundsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePayments.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePayments.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePayments.idPointer,
+    GetOrderByCodeDataOrderByCodePayments.methodPointer,
+    GetOrderByCodeDataOrderByCodePayments.amountPointer,
+    GetOrderByCodeDataOrderByCodePayments.statePointer,
+    GetOrderByCodeDataOrderByCodePayments.transactionIdPointer,
+    GetOrderByCodeDataOrderByCodePayments.errorMessagePointer,
+    GetOrderByCodeDataOrderByCodePayments.metadataPointer,
+    GetOrderByCodeDataOrderByCodePayments.refundsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePayments';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePayments, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'errorMessage',
         (entity) => entity.errorMessage,
         (entity, value) => entity.copyWith(errorMessage: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<GetOrderByCodeDataOrderByCodePayments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>(
         'refunds',
         (entity) => entity.refunds,
         (entity, value) => entity.copyWith(
@@ -44559,14 +53195,24 @@ final class _GetOrderByCodeDataOrderByCodePaymentsDescriptor
     return GetOrderByCodeDataOrderByCodePayments.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodePayments, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePayments, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44578,69 +53224,261 @@ final class _GetOrderByCodeDataOrderByCodePaymentsRefundsDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodePaymentsRefunds> {
   const _GetOrderByCodeDataOrderByCodePaymentsRefundsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'adjustment',
+      (entity) => entity.adjustment,
+      (entity, value) => entity.copyWith(adjustment: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) => entity.copyWith(reason: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines: value as List<GetOrderByCodeDataOrderByCodePaymentsRefundsLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'paymentId',
+      (entity) => entity.paymentId,
+      (entity, value) => entity.copyWith(paymentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefunds,
+      Object?
+    >(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.idPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.itemsPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.shippingPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.adjustmentPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.totalPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.methodPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.statePointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.transactionIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.reasonPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.linesPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.paymentIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.metadataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.createdAtPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.idPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.itemsPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.shippingPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.adjustmentPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.totalPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.methodPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.statePointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.transactionIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.reasonPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.linesPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.paymentIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefunds.metadataPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePaymentsRefunds';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>>
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'adjustment',
         (entity) => entity.adjustment,
         (entity, value) => entity.copyWith(adjustment: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'reason',
         (entity) => entity.reason,
         (entity, value) => entity.copyWith(reason: value as String?),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
@@ -44648,12 +53486,18 @@ final class _GetOrderByCodeDataOrderByCodePaymentsRefundsDescriptor
               value as List<GetOrderByCodeDataOrderByCodePaymentsRefundsLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'paymentId',
         (entity) => entity.paymentId,
         (entity, value) => entity.copyWith(paymentId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefunds,
+        Object?
+      >(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
@@ -44677,14 +53521,27 @@ final class _GetOrderByCodeDataOrderByCodePaymentsRefundsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodePaymentsRefunds, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePaymentsRefunds,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44698,24 +53555,83 @@ final class _GetOrderByCodeDataOrderByCodePaymentsRefundsLinesDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodePaymentsRefundsLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+      Object?
+    >(
+      'refundId',
+      (entity) => entity.refundId,
+      (entity, value) => entity.copyWith(refundId: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.refundIdPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.quantityPointer,
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines.refundIdPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodePaymentsRefundsLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodePaymentsRefundsLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<GetOrderByCodeDataOrderByCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+        Object?
+      >(
         'refundId',
         (entity) => entity.refundId,
         (entity, value) => entity.copyWith(refundId: value as String),
@@ -44740,13 +53656,30 @@ final class _GetOrderByCodeDataOrderByCodePaymentsRefundsLinesDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodePaymentsRefundsLines, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodePaymentsRefundsLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44758,35 +53691,87 @@ final class _GetOrderByCodeDataOrderByCodeFulfillmentsDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeFulfillments> {
   const _GetOrderByCodeDataOrderByCodeFulfillmentsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines: value as List<GetOrderByCodeDataOrderByCodeFulfillmentsLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      'trackingCode',
+      (entity) => entity.trackingCode,
+      (entity, value) => entity.copyWith(trackingCode: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeFulfillments.idPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.linesPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.statePointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.methodPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.trackingCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeFulfillments.idPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.linesPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.statePointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.methodPointer,
+    GetOrderByCodeDataOrderByCodeFulfillments.trackingCodePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeFulfillments';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
           lines: value as List<GetOrderByCodeDataOrderByCodeFulfillmentsLines>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>(
         'trackingCode',
         (entity) => entity.trackingCode,
         (entity, value) => entity.copyWith(trackingCode: value as String?),
@@ -44807,14 +53792,27 @@ final class _GetOrderByCodeDataOrderByCodeFulfillmentsDescriptor
     return GetOrderByCodeDataOrderByCodeFulfillments.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeFulfillments, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeFulfillments, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeFulfillments,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44826,24 +53824,83 @@ final class _GetOrderByCodeDataOrderByCodeFulfillmentsLinesDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeFulfillmentsLines> {
   const _GetOrderByCodeDataOrderByCodeFulfillmentsLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+      Object?
+    >(
+      'fulfillmentId',
+      (entity) => entity.fulfillmentId,
+      (entity, value) => entity.copyWith(fulfillmentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.fulfillmentIdPointer,
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.quantityPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.fulfillmentIdPointer,
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.orderLineIdPointer,
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines.quantityPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeFulfillmentsLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeFulfillmentsLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+        Object?
+      >(
         'fulfillmentId',
         (entity) => entity.fulfillmentId,
         (entity, value) => entity.copyWith(fulfillmentId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
@@ -44867,14 +53924,30 @@ final class _GetOrderByCodeDataOrderByCodeFulfillmentsLinesDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeFulfillmentsLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeFulfillmentsLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44885,20 +53958,49 @@ final class _GetOrderByCodeDataOrderByCodeHistoryDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeHistory> {
   const _GetOrderByCodeDataOrderByCodeHistoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(
+        items: value as List<GetOrderByCodeDataOrderByCodeHistoryItems>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeHistory.itemsPointer,
+    GetOrderByCodeDataOrderByCodeHistory.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeHistory.itemsPointer,
+    GetOrderByCodeDataOrderByCodeHistory.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeHistory';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeHistory, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeHistory, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(
           items: value as List<GetOrderByCodeDataOrderByCodeHistoryItems>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeHistory, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -44917,14 +54019,24 @@ final class _GetOrderByCodeDataOrderByCodeHistoryDescriptor
     return GetOrderByCodeDataOrderByCodeHistory.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeHistory, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistory, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44936,33 +54048,83 @@ final class _GetOrderByCodeDataOrderByCodeHistoryItemsDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeHistoryItems> {
   const _GetOrderByCodeDataOrderByCodeHistoryItemsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as HistoryEntryType),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value as Object),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeHistoryItems.idPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.typePointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.dataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeHistoryItems.idPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.typePointer,
+    GetOrderByCodeDataOrderByCodeHistoryItems.dataPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeHistoryItems';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as HistoryEntryType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>(
         'data',
         (entity) => entity.data,
         (entity, value) => entity.copyWith(data: value as Object),
@@ -44983,14 +54145,27 @@ final class _GetOrderByCodeDataOrderByCodeHistoryItemsDescriptor
     return GetOrderByCodeDataOrderByCodeHistoryItems.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeHistoryItems, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeHistoryItems,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45002,39 +54177,275 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesDescriptor
         ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeShippingLines> {
   const _GetOrderByCodeDataOrderByCodeShippingLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'discountedPrice',
+      (entity) => entity.discountedPrice,
+      (entity, value) => entity.copyWith(discountedPrice: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'discountedPriceWithTax',
+      (entity) => entity.discountedPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts:
+            value as List<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'id',
+      (entity) => entity.shippingMethod.id,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'createdAt',
+      (entity) => entity.shippingMethod.createdAt,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          createdAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'updatedAt',
+      (entity) => entity.shippingMethod.updatedAt,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          updatedAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'languageCode',
+      (entity) => entity.shippingMethod.languageCode,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          languageCode: value as LanguageCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'code',
+      (entity) => entity.shippingMethod.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'name',
+      (entity) => entity.shippingMethod.name,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'description',
+      (entity) => entity.shippingMethod.description,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          description: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'fulfillmentHandlerCode',
+      (entity) => entity.shippingMethod.fulfillmentHandlerCode,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          fulfillmentHandlerCode: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'code',
+      (entity) => entity.shippingMethod.checker.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          checker: entity.shippingMethod.checker.copyWith(
+            code: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'args',
+      (entity) => entity.shippingMethod.checker.args,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          checker: entity.shippingMethod.checker.copyWith(
+            args:
+                value
+                    as List<
+                      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+                    >,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'code',
+      (entity) => entity.shippingMethod.calculator.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          calculator: entity.shippingMethod.calculator.copyWith(
+            code: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'args',
+      (entity) => entity.shippingMethod.calculator.args,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          calculator: entity.shippingMethod.calculator.copyWith(
+            args:
+                value
+                    as List<
+                      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+                    >,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      'translations',
+      (entity) => entity.shippingMethod.translations,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          translations:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+                  >,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLines.idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.pricePointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountedPricePointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountedPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountsPointer,
+    '/shippingMethod/id',
+    '/shippingMethod/createdAt',
+    '/shippingMethod/updatedAt',
+    '/shippingMethod/languageCode',
+    '/shippingMethod/code',
+    '/shippingMethod/name',
+    '/shippingMethod/description',
+    '/shippingMethod/fulfillmentHandlerCode',
+    '/shippingMethod/checker/code',
+    '/shippingMethod/checker/args',
+    '/shippingMethod/calculator/code',
+    '/shippingMethod/calculator/args',
+    '/shippingMethod/translations',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLines.idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.pricePointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.priceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountedPricePointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountedPriceWithTaxPointer,
+    GetOrderByCodeDataOrderByCodeShippingLines.discountsPointer,
+    '/shippingMethod/id',
+    '/shippingMethod/createdAt',
+    '/shippingMethod/updatedAt',
+    '/shippingMethod/languageCode',
+    '/shippingMethod/code',
+    '/shippingMethod/name',
+    '/shippingMethod/description',
+    '/shippingMethod/fulfillmentHandlerCode',
+    '/shippingMethod/checker/code',
+    '/shippingMethod/checker/args',
+    '/shippingMethod/calculator/code',
+    '/shippingMethod/calculator/args',
+    '/shippingMethod/translations',
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLines';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>
+  >
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'discountedPrice',
         (entity) => entity.discountedPrice,
         (entity, value) => entity.copyWith(discountedPrice: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'discountedPriceWithTax',
         (entity) => entity.discountedPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedPriceWithTax: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
@@ -45043,7 +54454,10 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesDescriptor
                   as List<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts>,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLines,
+        Object?
+      >(
         'shippingMethod',
         (entity) => entity.shippingMethod,
         (entity, value) => entity.copyWith(
@@ -45067,14 +54481,27 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesDescriptor
     return GetOrderByCodeDataOrderByCodeShippingLines.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeShippingLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeShippingLines, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45088,34 +54515,119 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesDiscountsDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.adjustmentSourcePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.typePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.amountPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts.amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesDiscounts';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+        Object?
+      >(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+        Object?
+      >(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+        Object?
+      >(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as double),
@@ -45140,13 +54652,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesDiscountsDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeShippingLinesDiscounts, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesDiscounts,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45160,55 +54689,265 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodDescriptor
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'fulfillmentHandlerCode',
+      (entity) => entity.fulfillmentHandlerCode,
+      (entity, value) =>
+          entity.copyWith(fulfillmentHandlerCode: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.checker.code,
+      (entity, value) => entity.copyWith(
+        checker: entity.checker.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'args',
+      (entity) => entity.checker.args,
+      (entity, value) => entity.copyWith(
+        checker: entity.checker.copyWith(
+          args:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.calculator.code,
+      (entity, value) => entity.copyWith(
+        calculator: entity.calculator.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'args',
+      (entity) => entity.calculator.args,
+      (entity, value) => entity.copyWith(
+        calculator: entity.calculator.copyWith(
+          args:
+              value
+                  as List<
+                    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .fulfillmentHandlerCodePointer,
+    '/checker/code',
+    '/checker/args',
+    '/calculator/code',
+    '/calculator/args',
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.createdAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.updatedAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .fulfillmentHandlerCodePointer,
+    '/checker/code',
+    '/checker/args',
+    '/calculator/code',
+    '/calculator/args',
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod
+        .translationsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'fulfillmentHandlerCode',
         (entity) => entity.fulfillmentHandlerCode,
         (entity, value) =>
             entity.copyWith(fulfillmentHandlerCode: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'checker',
         (entity) => entity.checker,
         (entity, value) => entity.copyWith(
@@ -45217,7 +54956,10 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodDescriptor
                   as GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'calculator',
         (entity) => entity.calculator,
         (entity, value) => entity.copyWith(
@@ -45226,7 +54968,10 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodDescriptor
                   as GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
         ),
       ),
-      Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>(
+      ZorphyDescriptorField<
+        GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -45257,13 +55002,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodDescriptor
     );
   }
 
-  Field<GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod, Object?>?
+  ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethod,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45277,19 +55039,60 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerDesc
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker.codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker.argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker.codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker.argsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
         Object?
       >(
@@ -45297,7 +55100,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerDesc
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
         Object?
       >(
@@ -45333,16 +55136,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerDesc
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodChecker,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45356,19 +55173,58 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+        .valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
+        .valuePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
         Object?
       >(
@@ -45376,7 +55232,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
         Object?
       >(
@@ -45406,16 +55262,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCheckerArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45429,19 +55299,64 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorD
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator
+        .codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator
+        .argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator
+        .codePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator
+        .argsPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
         Object?
       >(
@@ -45449,7 +55364,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorD
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
         Object?
       >(
@@ -45485,16 +55400,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculator,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45508,19 +55437,58 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorA
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+        .valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs
+        .valuePointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
         Object?
       >(
@@ -45528,7 +55496,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorA
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
         Object?
       >(
@@ -45559,16 +55527,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorA
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodCalculatorArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45582,19 +55564,106 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         > {
   const _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .idPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .languageCodePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .namePointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .descriptionPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .createdAtPointer,
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45602,7 +55671,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45610,7 +55679,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45618,7 +55687,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45626,7 +55695,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45634,7 +55703,7 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -45664,16 +55733,30 @@ final class _GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslation
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeShippingLinesShippingMethodTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45684,28 +55767,69 @@ final class _GetOrderByCodeDataOrderByCodeTaxSummaryDescriptor
     implements ZorphyValueDescriptor<GetOrderByCodeDataOrderByCodeTaxSummary> {
   const _GetOrderByCodeDataOrderByCodeTaxSummaryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      'taxBase',
+      (entity) => entity.taxBase,
+      (entity, value) => entity.copyWith(taxBase: value as double),
+    )),
+    (ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      'taxTotal',
+      (entity) => entity.taxTotal,
+      (entity, value) => entity.copyWith(taxTotal: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetOrderByCodeDataOrderByCodeTaxSummary.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxRatePointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxBasePointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxTotalPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetOrderByCodeDataOrderByCodeTaxSummary.descriptionPointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxRatePointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxBasePointer,
+    GetOrderByCodeDataOrderByCodeTaxSummary.taxTotalPointer,
+  ];
+
   String get typeName {
     return 'GetOrderByCodeDataOrderByCodeTaxSummary';
   }
 
-  List<Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>> get fields {
+  List<ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>>
+  get fields {
     return [
-      Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
         'taxBase',
         (entity) => entity.taxBase,
         (entity, value) => entity.copyWith(taxBase: value as double),
       ),
-      Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>(
         'taxTotal',
         (entity) => entity.taxTotal,
         (entity, value) => entity.copyWith(taxTotal: value as double),
@@ -45724,14 +55848,27 @@ final class _GetOrderByCodeDataOrderByCodeTaxSummaryDescriptor
     return GetOrderByCodeDataOrderByCodeTaxSummary.fromWire(raw, mode: mode);
   }
 
-  Field<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetOrderByCodeDataOrderByCodeTaxSummary, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetOrderByCodeDataOrderByCodeTaxSummary,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

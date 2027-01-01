@@ -506,6 +506,31 @@ class LocaleTextCustomFieldConfigMockData {
   }
 }
 
+class LocaleTextCustomFieldConfigWireFixtures {
+  LocaleTextCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return LocaleTextCustomFieldConfigMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['description'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['internal'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['label'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('list'));
+    maps.add(Map<String, Object?>.of(base)..['list'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['nullable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['readonly'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -898,55 +923,130 @@ final class _LocaleTextCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<LocaleTextCustomFieldConfig> {
   const _LocaleTextCustomFieldConfigDescriptor._();
 
+  static final List<ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) =>
+          entity.copyWith(description: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'internal',
+      (entity) => entity.internal,
+      (entity, value) => entity.copyWith(internal: value as bool?),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'label',
+      (entity) => entity.label,
+      (entity, value) =>
+          entity.copyWith(label: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'list\$',
+      (entity) => entity.list$,
+      (entity, value) => entity.copyWith(list$: value as bool),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'nullable',
+      (entity) => entity.nullable,
+      (entity, value) => entity.copyWith(nullable: value as bool?),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'readonly',
+      (entity) => entity.readonly,
+      (entity, value) => entity.copyWith(readonly: value as bool?),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
+      'ui',
+      (entity) => entity.ui,
+      (entity, value) => entity.copyWith(ui: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    LocaleTextCustomFieldConfig.descriptionPointer,
+    LocaleTextCustomFieldConfig.internalPointer,
+    LocaleTextCustomFieldConfig.labelPointer,
+    LocaleTextCustomFieldConfig.list$Pointer,
+    LocaleTextCustomFieldConfig.namePointer,
+    LocaleTextCustomFieldConfig.nullablePointer,
+    LocaleTextCustomFieldConfig.readonlyPointer,
+    LocaleTextCustomFieldConfig.typePointer,
+    LocaleTextCustomFieldConfig.uiPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    LocaleTextCustomFieldConfig.descriptionPointer,
+    LocaleTextCustomFieldConfig.internalPointer,
+    LocaleTextCustomFieldConfig.labelPointer,
+    '/list',
+    LocaleTextCustomFieldConfig.namePointer,
+    LocaleTextCustomFieldConfig.nullablePointer,
+    LocaleTextCustomFieldConfig.readonlyPointer,
+    LocaleTextCustomFieldConfig.typePointer,
+    LocaleTextCustomFieldConfig.uiPointer,
+  ];
+
   String get typeName {
     return 'LocaleTextCustomFieldConfig';
   }
 
-  List<Field<LocaleTextCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>> get fields {
     return [
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) =>
             entity.copyWith(description: value as List<LocalizedString>?),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'internal',
         (entity) => entity.internal,
         (entity, value) => entity.copyWith(internal: value as bool?),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'label',
         (entity) => entity.label,
         (entity, value) =>
             entity.copyWith(label: value as List<LocalizedString>?),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'list\$',
         (entity) => entity.list$,
         (entity, value) => entity.copyWith(list$: value as bool),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'nullable',
         (entity) => entity.nullable,
         (entity, value) => entity.copyWith(nullable: value as bool?),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'readonly',
         (entity) => entity.readonly,
         (entity, value) => entity.copyWith(readonly: value as bool?),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<LocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>(
         'ui',
         (entity) => entity.ui,
         (entity, value) => entity.copyWith(ui: value),
@@ -965,12 +1065,25 @@ final class _LocaleTextCustomFieldConfigDescriptor
     return LocaleTextCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<LocaleTextCustomFieldConfig, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<LocaleTextCustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

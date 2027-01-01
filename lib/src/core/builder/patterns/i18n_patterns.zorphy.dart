@@ -210,6 +210,22 @@ class IcuPluralMockData {
   }
 }
 
+class IcuPluralWireFixtures {
+  IcuPluralWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return IcuPluralMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('cases'));
+    maps.add(Map<String, Object?>.of(base)..['cases'] = 'not-a-map');
+    return maps;
+  }
+}
+
 final class IcuGender implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
@@ -406,6 +422,22 @@ class IcuGenderMockData {
 
   static List<IcuGender> list({int count = 10}) {
     return List<IcuGender>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class IcuGenderWireFixtures {
+  IcuGenderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return IcuGenderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('cases'));
+    maps.add(Map<String, Object?>.of(base)..['cases'] = 'not-a-map');
+    return maps;
   }
 }
 
@@ -718,6 +750,23 @@ class I18nMessageMockData {
   }
 }
 
+class I18nMessageWireFixtures {
+  I18nMessageWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return I18nMessageMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('key'));
+    maps.add(Map<String, Object?>.of(base)..['key'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 final class I18nSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
@@ -1010,6 +1059,25 @@ class I18nSpecMockData {
 
   static List<I18nSpec> list({int count = 10}) {
     return List<I18nSpec>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class I18nSpecWireFixtures {
+  I18nSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return I18nSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('className'));
+    maps.add(Map<String, Object?>.of(base)..['className'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('defaultLocale'));
+    maps.add(Map<String, Object?>.of(base)..['defaultLocale'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['messages'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -1418,13 +1486,26 @@ abstract final class I18nSpecFields {
 final class _IcuPluralDescriptor implements ZorphyValueDescriptor<IcuPlural> {
   const _IcuPluralDescriptor._();
 
+  static final List<ZorphyDescriptorField<IcuPlural, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<IcuPlural, Object?>(
+      'cases',
+      (entity) => entity.cases,
+      (entity, value) => entity.copyWith(cases: value as Map<String, String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [IcuPlural.casesPointer];
+
+  static final List<String> _descriptorWirePointers = [IcuPlural.casesPointer];
+
   String get typeName {
     return 'IcuPlural';
   }
 
-  List<Field<IcuPlural, Object?>> get fields {
+  List<ZorphyDescriptorField<IcuPlural, Object?>> get fields {
     return [
-      Field<IcuPlural, Object?>(
+      ZorphyDescriptorField<IcuPlural, Object?>(
         'cases',
         (entity) => entity.cases,
         (entity, value) => entity.copyWith(cases: value as Map<String, String>),
@@ -1443,12 +1524,24 @@ final class _IcuPluralDescriptor implements ZorphyValueDescriptor<IcuPlural> {
     return IcuPlural.fromWire(raw, mode: mode);
   }
 
-  Field<IcuPlural, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<IcuPlural, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<IcuPlural, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1458,13 +1551,26 @@ final class _IcuPluralDescriptor implements ZorphyValueDescriptor<IcuPlural> {
 final class _IcuGenderDescriptor implements ZorphyValueDescriptor<IcuGender> {
   const _IcuGenderDescriptor._();
 
+  static final List<ZorphyDescriptorField<IcuGender, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<IcuGender, Object?>(
+      'cases',
+      (entity) => entity.cases,
+      (entity, value) => entity.copyWith(cases: value as Map<String, String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [IcuGender.casesPointer];
+
+  static final List<String> _descriptorWirePointers = [IcuGender.casesPointer];
+
   String get typeName {
     return 'IcuGender';
   }
 
-  List<Field<IcuGender, Object?>> get fields {
+  List<ZorphyDescriptorField<IcuGender, Object?>> get fields {
     return [
-      Field<IcuGender, Object?>(
+      ZorphyDescriptorField<IcuGender, Object?>(
         'cases',
         (entity) => entity.cases,
         (entity, value) => entity.copyWith(cases: value as Map<String, String>),
@@ -1483,12 +1589,24 @@ final class _IcuGenderDescriptor implements ZorphyValueDescriptor<IcuGender> {
     return IcuGender.fromWire(raw, mode: mode);
   }
 
-  Field<IcuGender, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<IcuGender, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<IcuGender, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1499,28 +1617,66 @@ final class _I18nMessageDescriptor
     implements ZorphyValueDescriptor<I18nMessage> {
   const _I18nMessageDescriptor._();
 
+  static final List<ZorphyDescriptorField<I18nMessage, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<I18nMessage, Object?>(
+      'key',
+      (entity) => entity.key,
+      (entity, value) => entity.copyWith(key: value as String),
+    )),
+    (ZorphyDescriptorField<I18nMessage, Object?>(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String?),
+    )),
+    (ZorphyDescriptorField<I18nMessage, Object?>(
+      'plural',
+      (entity) => entity.plural,
+      (entity, value) => entity.copyWith(plural: value as IcuPlural?),
+    )),
+    (ZorphyDescriptorField<I18nMessage, Object?>(
+      'gender',
+      (entity) => entity.gender,
+      (entity, value) => entity.copyWith(gender: value as IcuGender?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    I18nMessage.keyPointer,
+    I18nMessage.valuePointer,
+    I18nMessage.pluralPointer,
+    I18nMessage.genderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    I18nMessage.keyPointer,
+    I18nMessage.valuePointer,
+    I18nMessage.pluralPointer,
+    I18nMessage.genderPointer,
+  ];
+
   String get typeName {
     return 'I18nMessage';
   }
 
-  List<Field<I18nMessage, Object?>> get fields {
+  List<ZorphyDescriptorField<I18nMessage, Object?>> get fields {
     return [
-      Field<I18nMessage, Object?>(
+      ZorphyDescriptorField<I18nMessage, Object?>(
         'key',
         (entity) => entity.key,
         (entity, value) => entity.copyWith(key: value as String),
       ),
-      Field<I18nMessage, Object?>(
+      ZorphyDescriptorField<I18nMessage, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String?),
       ),
-      Field<I18nMessage, Object?>(
+      ZorphyDescriptorField<I18nMessage, Object?>(
         'plural',
         (entity) => entity.plural,
         (entity, value) => entity.copyWith(plural: value as IcuPlural?),
       ),
-      Field<I18nMessage, Object?>(
+      ZorphyDescriptorField<I18nMessage, Object?>(
         'gender',
         (entity) => entity.gender,
         (entity, value) => entity.copyWith(gender: value as IcuGender?),
@@ -1539,12 +1695,24 @@ final class _I18nMessageDescriptor
     return I18nMessage.fromWire(raw, mode: mode);
   }
 
-  Field<I18nMessage, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<I18nMessage, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<I18nMessage, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1554,23 +1722,54 @@ final class _I18nMessageDescriptor
 final class _I18nSpecDescriptor implements ZorphyValueDescriptor<I18nSpec> {
   const _I18nSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<I18nSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<I18nSpec, Object?>(
+      'className',
+      (entity) => entity.className,
+      (entity, value) => entity.copyWith(className: value as String),
+    )),
+    (ZorphyDescriptorField<I18nSpec, Object?>(
+      'defaultLocale',
+      (entity) => entity.defaultLocale,
+      (entity, value) => entity.copyWith(defaultLocale: value as String),
+    )),
+    (ZorphyDescriptorField<I18nSpec, Object?>(
+      'messages',
+      (entity) => entity.messages,
+      (entity, value) => entity.copyWith(messages: value as List<I18nMessage>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    I18nSpec.classNamePointer,
+    I18nSpec.defaultLocalePointer,
+    I18nSpec.messagesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    I18nSpec.classNamePointer,
+    I18nSpec.defaultLocalePointer,
+    I18nSpec.messagesPointer,
+  ];
+
   String get typeName {
     return 'I18nSpec';
   }
 
-  List<Field<I18nSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<I18nSpec, Object?>> get fields {
     return [
-      Field<I18nSpec, Object?>(
+      ZorphyDescriptorField<I18nSpec, Object?>(
         'className',
         (entity) => entity.className,
         (entity, value) => entity.copyWith(className: value as String),
       ),
-      Field<I18nSpec, Object?>(
+      ZorphyDescriptorField<I18nSpec, Object?>(
         'defaultLocale',
         (entity) => entity.defaultLocale,
         (entity, value) => entity.copyWith(defaultLocale: value as String),
       ),
-      Field<I18nSpec, Object?>(
+      ZorphyDescriptorField<I18nSpec, Object?>(
         'messages',
         (entity) => entity.messages,
         (entity, value) =>
@@ -1590,12 +1789,24 @@ final class _I18nSpecDescriptor implements ZorphyValueDescriptor<I18nSpec> {
     return I18nSpec.fromWire(raw, mode: mode);
   }
 
-  Field<I18nSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<I18nSpec, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<I18nSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

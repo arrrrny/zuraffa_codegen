@@ -224,7 +224,7 @@ mixin _SeedPolymorphic implements ZorphyWireEncodable {
 mixin _SeedSingleKey<T extends ZorphyEntityBase<Object?>>
     implements ZorphySingleKeyDescriptor<T> {
   @override
-  Field<T, Object?> get principalKeyField;
+  ZorphyDescriptorField<T, Object?> get principalKeyField;
 
   @override
   String get typeName;
@@ -233,7 +233,7 @@ mixin _SeedSingleKey<T extends ZorphyEntityBase<Object?>>
   Object principalKeyOf(T entity);
 
   @override
-  List<Field<T, Object?>> get principalKeyFields => <Field<T, Object?>>[
+  List<ZorphyDescriptorField<T, Object?>> get principalKeyFields => <ZorphyDescriptorField<T, Object?>>[
         principalKeyField,
       ];
 
@@ -299,21 +299,21 @@ class _SeedProductDescriptor with _SeedSingleKey<_SeedProduct>
 
   static final _SeedProductDescriptor instance = _SeedProductDescriptor();
 
-  static final Field<_SeedProduct, Object?> _id = Field<_SeedProduct, Object?>(
+  static final ZorphyDescriptorField<_SeedProduct, Object?> _id = ZorphyDescriptorField<_SeedProduct, Object?>(
     'id',
     (entity) => entity.id,
     (entity, value) => entity.copyWith(id: value as String),
   );
 
-  static final Field<_SeedProduct, Object?> _name =
-      Field<_SeedProduct, Object?>(
+  static final ZorphyDescriptorField<_SeedProduct, Object?> _name =
+      ZorphyDescriptorField<_SeedProduct, Object?>(
     'name',
     (entity) => entity.name,
     (entity, value) => entity.copyWith(name: value as String),
   );
 
-  static final Field<_SeedProduct, Object?> _price =
-      Field<_SeedProduct, Object?>(
+  static final ZorphyDescriptorField<_SeedProduct, Object?> _price =
+      ZorphyDescriptorField<_SeedProduct, Object?>(
     'price',
     (entity) => entity.price,
     (entity, value) => entity.copyWith(price: (value as num).toDouble()),
@@ -334,11 +334,11 @@ class _SeedProductDescriptor with _SeedSingleKey<_SeedProduct>
   get migrateWire => null;
 
   @override
-  Field<_SeedProduct, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<_SeedProduct, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<_SeedProduct, Object?>> get fields =>
-      <Field<_SeedProduct, Object?>>[_id, _name, _price];
+  List<ZorphyDescriptorField<_SeedProduct, Object?>> get fields =>
+      <ZorphyDescriptorField<_SeedProduct, Object?>>[_id, _name, _price];
 
   @override
   ZorphyPatch<_SeedProduct> diff(_SeedProduct previous, _SeedProduct next) =>
@@ -382,7 +382,7 @@ class _SeedProductDescriptor with _SeedSingleKey<_SeedProduct>
   Object principalKeyOf(_SeedProduct entity) => entity.id;
 
   @override
-  Field<_SeedProduct, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<_SeedProduct, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -584,11 +584,11 @@ class _SeedEnumDescriptor with _SeedSingleKey<_SeedEnum>
 
   static final _SeedEnumDescriptor instance = _SeedEnumDescriptor();
 
-  static final Field<_SeedEnum, Object?> _id =
-      Field<_SeedEnum, Object?>('id', (entity) => entity.id, (entity, value) => entity.copyWith(id: value as String));
+  static final ZorphyDescriptorField<_SeedEnum, Object?> _id =
+      ZorphyDescriptorField<_SeedEnum, Object?>('id', (entity) => entity.id, (entity, value) => entity.copyWith(id: value as String));
 
-  static final Field<_SeedEnum, Object?> _level =
-      Field<_SeedEnum, Object?>('level', (entity) => entity.level, (entity, value) => entity.copyWith(level: value as _SeedLevel));
+  static final ZorphyDescriptorField<_SeedEnum, Object?> _level =
+      ZorphyDescriptorField<_SeedEnum, Object?>('level', (entity) => entity.level, (entity, value) => entity.copyWith(level: value as _SeedLevel));
 
   @override
   ZorphyBoundaryResult<void> validateKey(_SeedEnum entity) =>
@@ -605,11 +605,11 @@ class _SeedEnumDescriptor with _SeedSingleKey<_SeedEnum>
   get migrateWire => null;
 
   @override
-  Field<_SeedEnum, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<_SeedEnum, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<_SeedEnum, Object?>> get fields =>
-      <Field<_SeedEnum, Object?>>[_id, _level];
+  List<ZorphyDescriptorField<_SeedEnum, Object?>> get fields =>
+      <ZorphyDescriptorField<_SeedEnum, Object?>>[_id, _level];
 
   @override
   ZorphyPatch<_SeedEnum> diff(_SeedEnum previous, _SeedEnum next) =>
@@ -649,7 +649,7 @@ class _SeedEnumDescriptor with _SeedSingleKey<_SeedEnum>
   Object principalKeyOf(_SeedEnum entity) => entity.id;
 
   @override
-  Field<_SeedEnum, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<_SeedEnum, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;

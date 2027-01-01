@@ -820,8 +820,11 @@ final class SurchargePatch implements ZorphyPatch<Surcharge> {
   }
 
   static ZorphyBoundaryResult<SurchargePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -950,13 +953,17 @@ final class SurchargePatch implements ZorphyPatch<Surcharge> {
             );
             return map == null
                 ? null
-                : TaxLine.fromWire(map)
-                      .fold<TaxLine?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : TaxLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<TaxLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return taxLinesDecoded == null
@@ -1499,6 +1506,79 @@ final class _SurchargeDescriptor
         ZorphySingleKeyDigestible<Surcharge> {
   const _SurchargeDescriptor._();
 
+  static final List<ZorphyDescriptorField<Surcharge, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String?),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(taxLines: value as List<TaxLine>),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<Surcharge, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Surcharge.createdAtPointer,
+    Surcharge.descriptionPointer,
+    Surcharge.idPointer,
+    Surcharge.pricePointer,
+    Surcharge.priceWithTaxPointer,
+    Surcharge.skuPointer,
+    Surcharge.taxLinesPointer,
+    Surcharge.taxRatePointer,
+    Surcharge.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Surcharge.createdAtPointer,
+    Surcharge.descriptionPointer,
+    Surcharge.idPointer,
+    Surcharge.pricePointer,
+    Surcharge.priceWithTaxPointer,
+    Surcharge.skuPointer,
+    Surcharge.taxLinesPointer,
+    Surcharge.taxRatePointer,
+    Surcharge.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Surcharge';
   }
@@ -1512,9 +1592,9 @@ final class _SurchargeDescriptor
     return null;
   }
 
-  List<Field<Surcharge, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Surcharge, Object?>> get principalKeyFields {
     return [
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1522,7 +1602,7 @@ final class _SurchargeDescriptor
     ];
   }
 
-  Field<Surcharge, Object?> get principalKeyField {
+  ZorphyDescriptorField<Surcharge, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1586,49 +1666,49 @@ final class _SurchargeDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Surcharge, Object?>> get fields {
+  List<ZorphyDescriptorField<Surcharge, Object?>> get fields {
     return [
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String?),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(taxLines: value as List<TaxLine>),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<Surcharge, Object?>(
+      ZorphyDescriptorField<Surcharge, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1687,23 +1767,15 @@ final class _SurchargeDescriptor
     return entity.id;
   }
 
-  Field<Surcharge, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Surcharge, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Surcharge> a,
     ZorphyPatch<Surcharge> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Surcharge> composePatches(
@@ -1711,5 +1783,23 @@ final class _SurchargeDescriptor
     ZorphyPatch<Surcharge> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Surcharge, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

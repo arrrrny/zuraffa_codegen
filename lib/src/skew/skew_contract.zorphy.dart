@@ -149,7 +149,7 @@ final class SkewResult implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     }
     final map = <String, Object?>{};
     map['ok'] = this.ok;
-    map['outcome'] = this.outcome.name;
+    map['outcome'] = EnumName(this.outcome).name;
     map['report'] = this.report;
     return map;
   }
@@ -231,6 +231,25 @@ class SkewResultMockData {
 
   static List<SkewResult> list({int count = 10}) {
     return List<SkewResult>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SkewResultWireFixtures {
+  SkewResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SkewResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('ok'));
+    maps.add(Map<String, Object?>.of(base)..['ok'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('outcome'));
+    maps.add(Map<String, Object?>.of(base)..remove('report'));
+    maps.add(Map<String, Object?>.of(base)..['report'] = 12345);
+    return maps;
   }
 }
 
@@ -360,23 +379,54 @@ abstract final class SkewResultFields {
 final class _SkewResultDescriptor implements ZorphyValueDescriptor<SkewResult> {
   const _SkewResultDescriptor._();
 
+  static final List<ZorphyDescriptorField<SkewResult, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SkewResult, Object?>(
+      'ok',
+      (entity) => entity.ok,
+      (entity, value) => entity.copyWith(ok: value as bool),
+    )),
+    (ZorphyDescriptorField<SkewResult, Object?>(
+      'outcome',
+      (entity) => entity.outcome,
+      (entity, value) => entity.copyWith(outcome: value as SkewOutcome),
+    )),
+    (ZorphyDescriptorField<SkewResult, Object?>(
+      'report',
+      (entity) => entity.report,
+      (entity, value) => entity.copyWith(report: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SkewResult.okPointer,
+    SkewResult.outcomePointer,
+    SkewResult.reportPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SkewResult.okPointer,
+    SkewResult.outcomePointer,
+    SkewResult.reportPointer,
+  ];
+
   String get typeName {
     return 'SkewResult';
   }
 
-  List<Field<SkewResult, Object?>> get fields {
+  List<ZorphyDescriptorField<SkewResult, Object?>> get fields {
     return [
-      Field<SkewResult, Object?>(
+      ZorphyDescriptorField<SkewResult, Object?>(
         'ok',
         (entity) => entity.ok,
         (entity, value) => entity.copyWith(ok: value as bool),
       ),
-      Field<SkewResult, Object?>(
+      ZorphyDescriptorField<SkewResult, Object?>(
         'outcome',
         (entity) => entity.outcome,
         (entity, value) => entity.copyWith(outcome: value as SkewOutcome),
       ),
-      Field<SkewResult, Object?>(
+      ZorphyDescriptorField<SkewResult, Object?>(
         'report',
         (entity) => entity.report,
         (entity, value) => entity.copyWith(report: value as String),
@@ -395,12 +445,24 @@ final class _SkewResultDescriptor implements ZorphyValueDescriptor<SkewResult> {
     return SkewResult.fromWire(raw, mode: mode);
   }
 
-  Field<SkewResult, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SkewResult, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SkewResult, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

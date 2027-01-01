@@ -148,23 +148,6 @@ final class RegisterCustomerAccountVariables
   static ZorphyLens<RegisterCustomerAccountVariables, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/input/')) {
-        final nested = RegisterCustomerInput.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RegisterCustomerAccountVariables,
-              RegisterCustomerInput
-            >(
-              path: inputPointer,
-              get: (root) => root.input,
-              set: (root, value) => root.copyWith(input: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       inputPointer => ZorphyLens<RegisterCustomerAccountVariables, Object?>(
         path: inputPointer,
@@ -229,6 +212,21 @@ class RegisterCustomerAccountVariablesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RegisterCustomerAccountVariablesWireFixtures {
+  RegisterCustomerAccountVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RegisterCustomerAccountVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('input'));
+    return maps;
   }
 }
 
@@ -397,24 +395,6 @@ final class RegisterCustomerAccountData
   static ZorphyLens<RegisterCustomerAccountData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/registerCustomerAccount/')) {
-        final nested = RegisterCustomerAccountResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RegisterCustomerAccountData,
-              RegisterCustomerAccountResult
-            >(
-              path: registerCustomerAccountPointer,
-              get: (root) => root.registerCustomerAccount,
-              set: (root, value) =>
-                  root.copyWith(registerCustomerAccount: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       registerCustomerAccountPointer =>
         ZorphyLens<RegisterCustomerAccountData, Object?>(
@@ -456,16 +436,8 @@ class RegisterCustomerAccountDataMockData {
   RegisterCustomerAccountDataMockData._();
 
   static RegisterCustomerAccountData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RegisterCustomerAccountDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RegisterCustomerAccountData.fromTrusted(
-      registerCustomerAccount: RegisterCustomerAccountResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'RegisterCustomerAccountDataMockData has no seedable value: registerCustomerAccount is RegisterCustomerAccountResult, which this emitter cannot seed',
     );
   }
 
@@ -485,6 +457,21 @@ class RegisterCustomerAccountDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RegisterCustomerAccountDataWireFixtures {
+  RegisterCustomerAccountDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RegisterCustomerAccountDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('registerCustomerAccount'));
+    return maps;
   }
 }
 
@@ -670,13 +657,33 @@ final class _RegisterCustomerAccountVariablesDescriptor
     implements ZorphyValueDescriptor<RegisterCustomerAccountVariables> {
   const _RegisterCustomerAccountVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>(
+      'input',
+      (entity) => entity.input,
+      (entity, value) => entity.copyWith(input: value as RegisterCustomerInput),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RegisterCustomerAccountVariables.inputPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RegisterCustomerAccountVariables.inputPointer,
+  ];
+
   String get typeName {
     return 'RegisterCustomerAccountVariables';
   }
 
-  List<Field<RegisterCustomerAccountVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>>
+  get fields {
     return [
-      Field<RegisterCustomerAccountVariables, Object?>(
+      ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>(
         'input',
         (entity) => entity.input,
         (entity, value) =>
@@ -696,14 +703,25 @@ final class _RegisterCustomerAccountVariablesDescriptor
     return RegisterCustomerAccountVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RegisterCustomerAccountVariables, Object?>? fieldByPath(
+  ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RegisterCustomerAccountVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -714,13 +732,32 @@ final class _RegisterCustomerAccountDataDescriptor
     implements ZorphyValueDescriptor<RegisterCustomerAccountData> {
   const _RegisterCustomerAccountDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<RegisterCustomerAccountData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RegisterCustomerAccountData, Object?>(
+      'registerCustomerAccount',
+      (entity) => entity.registerCustomerAccount,
+      (entity, value) => entity.copyWith(
+        registerCustomerAccount: value as RegisterCustomerAccountResult,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RegisterCustomerAccountData.registerCustomerAccountPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RegisterCustomerAccountData.registerCustomerAccountPointer,
+  ];
+
   String get typeName {
     return 'RegisterCustomerAccountData';
   }
 
-  List<Field<RegisterCustomerAccountData, Object?>> get fields {
+  List<ZorphyDescriptorField<RegisterCustomerAccountData, Object?>> get fields {
     return [
-      Field<RegisterCustomerAccountData, Object?>(
+      ZorphyDescriptorField<RegisterCustomerAccountData, Object?>(
         'registerCustomerAccount',
         (entity) => entity.registerCustomerAccount,
         (entity, value) => entity.copyWith(
@@ -741,12 +778,25 @@ final class _RegisterCustomerAccountDataDescriptor
     return RegisterCustomerAccountData.fromWire(raw, mode: mode);
   }
 
-  Field<RegisterCustomerAccountData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RegisterCustomerAccountData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RegisterCustomerAccountData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

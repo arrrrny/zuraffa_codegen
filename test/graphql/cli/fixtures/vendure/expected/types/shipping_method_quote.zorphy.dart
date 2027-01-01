@@ -737,8 +737,11 @@ final class ShippingMethodQuotePatch
   }
 
   static ZorphyBoundaryResult<ShippingMethodQuotePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1283,6 +1286,72 @@ final class _ShippingMethodQuoteDescriptor
         ZorphySingleKeyDigestible<ShippingMethodQuote> {
   const _ShippingMethodQuoteDescriptor._();
 
+  static final List<ZorphyDescriptorField<ShippingMethodQuote, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<ShippingMethodQuote, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ShippingMethodQuote.codePointer,
+    ShippingMethodQuote.customFieldsPointer,
+    ShippingMethodQuote.descriptionPointer,
+    ShippingMethodQuote.idPointer,
+    ShippingMethodQuote.metadataPointer,
+    ShippingMethodQuote.namePointer,
+    ShippingMethodQuote.pricePointer,
+    ShippingMethodQuote.priceWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ShippingMethodQuote.codePointer,
+    ShippingMethodQuote.customFieldsPointer,
+    ShippingMethodQuote.descriptionPointer,
+    ShippingMethodQuote.idPointer,
+    ShippingMethodQuote.metadataPointer,
+    ShippingMethodQuote.namePointer,
+    ShippingMethodQuote.pricePointer,
+    ShippingMethodQuote.priceWithTaxPointer,
+  ];
+
   String get typeName {
     return 'ShippingMethodQuote';
   }
@@ -1296,9 +1365,10 @@ final class _ShippingMethodQuoteDescriptor
     return null;
   }
 
-  List<Field<ShippingMethodQuote, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ShippingMethodQuote, Object?>>
+  get principalKeyFields {
     return [
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1306,7 +1376,7 @@ final class _ShippingMethodQuoteDescriptor
     ];
   }
 
-  Field<ShippingMethodQuote, Object?> get principalKeyField {
+  ZorphyDescriptorField<ShippingMethodQuote, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1370,44 +1440,44 @@ final class _ShippingMethodQuoteDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ShippingMethodQuote, Object?>> get fields {
+  List<ZorphyDescriptorField<ShippingMethodQuote, Object?>> get fields {
     return [
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<ShippingMethodQuote, Object?>(
+      ZorphyDescriptorField<ShippingMethodQuote, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
@@ -1472,23 +1542,17 @@ final class _ShippingMethodQuoteDescriptor
     return entity.id;
   }
 
-  Field<ShippingMethodQuote, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ShippingMethodQuote, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ShippingMethodQuote> a,
     ZorphyPatch<ShippingMethodQuote> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ShippingMethodQuote> composePatches(
@@ -1496,5 +1560,22 @@ final class _ShippingMethodQuoteDescriptor
     ZorphyPatch<ShippingMethodQuote> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ShippingMethodQuote, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

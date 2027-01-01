@@ -147,19 +147,6 @@ final class AddPaymentToOrderVariables
   static ZorphyLens<AddPaymentToOrderVariables, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/input/')) {
-        final nested = PaymentInput.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<AddPaymentToOrderVariables, PaymentInput>(
-          path: inputPointer,
-          get: (root) => root.input,
-          set: (root, value) => root.copyWith(input: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       inputPointer => ZorphyLens<AddPaymentToOrderVariables, Object?>(
         path: inputPointer,
@@ -220,6 +207,21 @@ class AddPaymentToOrderVariablesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderVariablesWireFixtures {
+  AddPaymentToOrderVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('input'));
+    return maps;
   }
 }
 
@@ -382,19 +384,6 @@ final class AddPaymentToOrderData
   static ZorphyLens<AddPaymentToOrderData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/addPaymentToOrder/')) {
-        final nested = AddPaymentToOrderResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<AddPaymentToOrderData, AddPaymentToOrderResult>(
-          path: addPaymentToOrderPointer,
-          get: (root) => root.addPaymentToOrder,
-          set: (root, value) => root.copyWith(addPaymentToOrder: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       addPaymentToOrderPointer => ZorphyLens<AddPaymentToOrderData, Object?>(
         path: addPaymentToOrderPointer,
@@ -432,16 +421,8 @@ class AddPaymentToOrderDataMockData {
   AddPaymentToOrderDataMockData._();
 
   static AddPaymentToOrderData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'AddPaymentToOrderDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return AddPaymentToOrderData.fromTrusted(
-      addPaymentToOrder: AddPaymentToOrderResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'AddPaymentToOrderDataMockData has no seedable value: addPaymentToOrder is AddPaymentToOrderResult, which this emitter cannot seed',
     );
   }
 
@@ -458,6 +439,21 @@ class AddPaymentToOrderDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderDataWireFixtures {
+  AddPaymentToOrderDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('addPaymentToOrder'));
+    return maps;
   }
 }
 
@@ -629,13 +625,30 @@ final class _AddPaymentToOrderVariablesDescriptor
     implements ZorphyValueDescriptor<AddPaymentToOrderVariables> {
   const _AddPaymentToOrderVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>(
+      'input',
+      (entity) => entity.input,
+      (entity, value) => entity.copyWith(input: value as PaymentInput),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderVariables.inputPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderVariables.inputPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderVariables';
   }
 
-  List<Field<AddPaymentToOrderVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>> get fields {
     return [
-      Field<AddPaymentToOrderVariables, Object?>(
+      ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>(
         'input',
         (entity) => entity.input,
         (entity, value) => entity.copyWith(input: value as PaymentInput),
@@ -654,12 +667,25 @@ final class _AddPaymentToOrderVariablesDescriptor
     return AddPaymentToOrderVariables.fromWire(raw, mode: mode);
   }
 
-  Field<AddPaymentToOrderVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AddPaymentToOrderVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -670,13 +696,31 @@ final class _AddPaymentToOrderDataDescriptor
     implements ZorphyValueDescriptor<AddPaymentToOrderData> {
   const _AddPaymentToOrderDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<AddPaymentToOrderData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AddPaymentToOrderData, Object?>(
+      'addPaymentToOrder',
+      (entity) => entity.addPaymentToOrder,
+      (entity, value) =>
+          entity.copyWith(addPaymentToOrder: value as AddPaymentToOrderResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderData.addPaymentToOrderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderData.addPaymentToOrderPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderData';
   }
 
-  List<Field<AddPaymentToOrderData, Object?>> get fields {
+  List<ZorphyDescriptorField<AddPaymentToOrderData, Object?>> get fields {
     return [
-      Field<AddPaymentToOrderData, Object?>(
+      ZorphyDescriptorField<AddPaymentToOrderData, Object?>(
         'addPaymentToOrder',
         (entity) => entity.addPaymentToOrder,
         (entity, value) => entity.copyWith(
@@ -697,12 +741,25 @@ final class _AddPaymentToOrderDataDescriptor
     return AddPaymentToOrderData.fromWire(raw, mode: mode);
   }
 
-  Field<AddPaymentToOrderData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AddPaymentToOrderData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AddPaymentToOrderData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -510,7 +510,12 @@ final class SellerPatch implements ZorphyPatch<Seller> {
     );
   }
 
-  static ZorphyBoundaryResult<SellerPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<SellerPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -885,6 +890,51 @@ final class _SellerDescriptor
         ZorphySingleKeyDigestible<Seller> {
   const _SellerDescriptor._();
 
+  static final List<ZorphyDescriptorField<Seller, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Seller, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Seller, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Seller, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Seller, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Seller, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Seller.createdAtPointer,
+    Seller.customFieldsPointer,
+    Seller.idPointer,
+    Seller.namePointer,
+    Seller.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Seller.createdAtPointer,
+    Seller.customFieldsPointer,
+    Seller.idPointer,
+    Seller.namePointer,
+    Seller.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Seller';
   }
@@ -898,9 +948,9 @@ final class _SellerDescriptor
     return null;
   }
 
-  List<Field<Seller, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Seller, Object?>> get principalKeyFields {
     return [
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -908,7 +958,7 @@ final class _SellerDescriptor
     ];
   }
 
-  Field<Seller, Object?> get principalKeyField {
+  ZorphyDescriptorField<Seller, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -972,29 +1022,29 @@ final class _SellerDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Seller, Object?>> get fields {
+  List<ZorphyDescriptorField<Seller, Object?>> get fields {
     return [
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Seller, Object?>(
+      ZorphyDescriptorField<Seller, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1053,20 +1103,12 @@ final class _SellerDescriptor
     return entity.id;
   }
 
-  Field<Seller, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Seller, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Seller> a, ZorphyPatch<Seller> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Seller> composePatches(
@@ -1074,5 +1116,23 @@ final class _SellerDescriptor
     ZorphyPatch<Seller> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Seller, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

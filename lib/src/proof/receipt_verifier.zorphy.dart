@@ -240,6 +240,26 @@ class ReceiptCheckMockData {
   }
 }
 
+class ReceiptCheckWireFixtures {
+  ReceiptCheckWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ReceiptCheckMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('artifact'));
+    maps.add(Map<String, Object?>.of(base)..['artifact'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('ok'));
+    maps.add(Map<String, Object?>.of(base)..['ok'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('reason'));
+    maps.add(Map<String, Object?>.of(base)..['reason'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -366,23 +386,54 @@ final class _ReceiptCheckDescriptor
     implements ZorphyValueDescriptor<ReceiptCheck> {
   const _ReceiptCheckDescriptor._();
 
+  static final List<ZorphyDescriptorField<ReceiptCheck, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ReceiptCheck, Object?>(
+      'artifact',
+      (entity) => entity.artifact,
+      (entity, value) => entity.copyWith(artifact: value as String),
+    )),
+    (ZorphyDescriptorField<ReceiptCheck, Object?>(
+      'ok',
+      (entity) => entity.ok,
+      (entity, value) => entity.copyWith(ok: value as bool),
+    )),
+    (ZorphyDescriptorField<ReceiptCheck, Object?>(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) => entity.copyWith(reason: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ReceiptCheck.artifactPointer,
+    ReceiptCheck.okPointer,
+    ReceiptCheck.reasonPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ReceiptCheck.artifactPointer,
+    ReceiptCheck.okPointer,
+    ReceiptCheck.reasonPointer,
+  ];
+
   String get typeName {
     return 'ReceiptCheck';
   }
 
-  List<Field<ReceiptCheck, Object?>> get fields {
+  List<ZorphyDescriptorField<ReceiptCheck, Object?>> get fields {
     return [
-      Field<ReceiptCheck, Object?>(
+      ZorphyDescriptorField<ReceiptCheck, Object?>(
         'artifact',
         (entity) => entity.artifact,
         (entity, value) => entity.copyWith(artifact: value as String),
       ),
-      Field<ReceiptCheck, Object?>(
+      ZorphyDescriptorField<ReceiptCheck, Object?>(
         'ok',
         (entity) => entity.ok,
         (entity, value) => entity.copyWith(ok: value as bool),
       ),
-      Field<ReceiptCheck, Object?>(
+      ZorphyDescriptorField<ReceiptCheck, Object?>(
         'reason',
         (entity) => entity.reason,
         (entity, value) => entity.copyWith(reason: value as String),
@@ -401,12 +452,26 @@ final class _ReceiptCheckDescriptor
     return ReceiptCheck.fromWire(raw, mode: mode);
   }
 
-  Field<ReceiptCheck, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ReceiptCheck, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ReceiptCheck, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -247,6 +247,22 @@ class FacetValueFilterInputMockData {
   }
 }
 
+class FacetValueFilterInputWireFixtures {
+  FacetValueFilterInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FacetValueFilterInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['and'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['or'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -376,18 +392,42 @@ final class _FacetValueFilterInputDescriptor
     implements ZorphyValueDescriptor<FacetValueFilterInput> {
   const _FacetValueFilterInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<FacetValueFilterInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FacetValueFilterInput, Object?>(
+      'and',
+      (entity) => entity.and,
+      (entity, value) => entity.copyWith(and: value as String?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterInput, Object?>(
+      'or',
+      (entity) => entity.or,
+      (entity, value) => entity.copyWith(or: value as List<String>?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FacetValueFilterInput.andPointer,
+    FacetValueFilterInput.orPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FacetValueFilterInput.andPointer,
+    FacetValueFilterInput.orPointer,
+  ];
+
   String get typeName {
     return 'FacetValueFilterInput';
   }
 
-  List<Field<FacetValueFilterInput, Object?>> get fields {
+  List<ZorphyDescriptorField<FacetValueFilterInput, Object?>> get fields {
     return [
-      Field<FacetValueFilterInput, Object?>(
+      ZorphyDescriptorField<FacetValueFilterInput, Object?>(
         'and',
         (entity) => entity.and,
         (entity, value) => entity.copyWith(and: value as String?),
       ),
-      Field<FacetValueFilterInput, Object?>(
+      ZorphyDescriptorField<FacetValueFilterInput, Object?>(
         'or',
         (entity) => entity.or,
         (entity, value) => entity.copyWith(or: value as List<String>?),
@@ -406,12 +446,25 @@ final class _FacetValueFilterInputDescriptor
     return FacetValueFilterInput.fromWire(raw, mode: mode);
   }
 
-  Field<FacetValueFilterInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FacetValueFilterInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FacetValueFilterInput, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

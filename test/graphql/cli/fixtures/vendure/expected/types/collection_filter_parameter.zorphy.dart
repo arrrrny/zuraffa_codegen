@@ -641,6 +641,19 @@ class CollectionFilterParameterMockData {
   }
 }
 
+class CollectionFilterParameterWireFixtures {
+  CollectionFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CollectionFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1001,55 +1014,130 @@ final class _CollectionFilterParameterDescriptor
     implements ZorphyValueDescriptor<CollectionFilterParameter> {
   const _CollectionFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<CollectionFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) =>
+          entity.copyWith(description: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) =>
+          entity.copyWith(languageCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'parentId',
+      (entity) => entity.parentId,
+      (entity, value) => entity.copyWith(parentId: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'position',
+      (entity) => entity.position,
+      (entity, value) => entity.copyWith(position: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<CollectionFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CollectionFilterParameter.createdAtPointer,
+    CollectionFilterParameter.descriptionPointer,
+    CollectionFilterParameter.idPointer,
+    CollectionFilterParameter.languageCodePointer,
+    CollectionFilterParameter.namePointer,
+    CollectionFilterParameter.parentIdPointer,
+    CollectionFilterParameter.positionPointer,
+    CollectionFilterParameter.slugPointer,
+    CollectionFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CollectionFilterParameter.createdAtPointer,
+    CollectionFilterParameter.descriptionPointer,
+    CollectionFilterParameter.idPointer,
+    CollectionFilterParameter.languageCodePointer,
+    CollectionFilterParameter.namePointer,
+    CollectionFilterParameter.parentIdPointer,
+    CollectionFilterParameter.positionPointer,
+    CollectionFilterParameter.slugPointer,
+    CollectionFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'CollectionFilterParameter';
   }
 
-  List<Field<CollectionFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<CollectionFilterParameter, Object?>> get fields {
     return [
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) =>
             entity.copyWith(description: value as StringOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) =>
             entity.copyWith(languageCode: value as StringOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as StringOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'parentId',
         (entity) => entity.parentId,
         (entity, value) => entity.copyWith(parentId: value as IDOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'position',
         (entity) => entity.position,
         (entity, value) => entity.copyWith(position: value as NumberOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as StringOperators?),
       ),
-      Field<CollectionFilterParameter, Object?>(
+      ZorphyDescriptorField<CollectionFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -1068,12 +1156,25 @@ final class _CollectionFilterParameterDescriptor
     return CollectionFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<CollectionFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CollectionFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CollectionFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

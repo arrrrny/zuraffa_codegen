@@ -257,6 +257,23 @@ class StringFieldOptionMockData {
   }
 }
 
+class StringFieldOptionWireFixtures {
+  StringFieldOptionWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return StringFieldOptionMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['label'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -416,19 +433,44 @@ final class _StringFieldOptionDescriptor
     implements ZorphyValueDescriptor<StringFieldOption> {
   const _StringFieldOptionDescriptor._();
 
+  static final List<ZorphyDescriptorField<StringFieldOption, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<StringFieldOption, Object?>(
+      'label',
+      (entity) => entity.label,
+      (entity, value) =>
+          entity.copyWith(label: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<StringFieldOption, Object?>(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    StringFieldOption.labelPointer,
+    StringFieldOption.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    StringFieldOption.labelPointer,
+    StringFieldOption.valuePointer,
+  ];
+
   String get typeName {
     return 'StringFieldOption';
   }
 
-  List<Field<StringFieldOption, Object?>> get fields {
+  List<ZorphyDescriptorField<StringFieldOption, Object?>> get fields {
     return [
-      Field<StringFieldOption, Object?>(
+      ZorphyDescriptorField<StringFieldOption, Object?>(
         'label',
         (entity) => entity.label,
         (entity, value) =>
             entity.copyWith(label: value as List<LocalizedString>?),
       ),
-      Field<StringFieldOption, Object?>(
+      ZorphyDescriptorField<StringFieldOption, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -447,12 +489,25 @@ final class _StringFieldOptionDescriptor
     return StringFieldOption.fromWire(raw, mode: mode);
   }
 
-  Field<StringFieldOption, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<StringFieldOption, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<StringFieldOption, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

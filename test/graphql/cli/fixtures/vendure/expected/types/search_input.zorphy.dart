@@ -488,6 +488,29 @@ class SearchInputMockData {
   }
 }
 
+class SearchInputWireFixtures {
+  SearchInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['collectionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['collectionSlug'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['facetValueFilters'] = 'not-a-list',
+    );
+    maps.add(Map<String, Object?>.of(base)..['groupByProduct'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['skip'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['take'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['term'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -815,51 +838,120 @@ final class _SearchInputDescriptor
     implements ZorphyValueDescriptor<SearchInput> {
   const _SearchInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<SearchInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'collectionId',
+      (entity) => entity.collectionId,
+      (entity, value) => entity.copyWith(collectionId: value as String?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'collectionSlug',
+      (entity) => entity.collectionSlug,
+      (entity, value) => entity.copyWith(collectionSlug: value as String?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'facetValueFilters',
+      (entity) => entity.facetValueFilters,
+      (entity, value) => entity.copyWith(
+        facetValueFilters: value as List<FacetValueFilterInput>?,
+      ),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'groupByProduct',
+      (entity) => entity.groupByProduct,
+      (entity, value) => entity.copyWith(groupByProduct: value as bool?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'skip',
+      (entity) => entity.skip,
+      (entity, value) => entity.copyWith(skip: value as int?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'sort',
+      (entity) => entity.sort,
+      (entity, value) =>
+          entity.copyWith(sort: value as SearchResultSortParameter?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'take',
+      (entity) => entity.take,
+      (entity, value) => entity.copyWith(take: value as int?),
+    )),
+    (ZorphyDescriptorField<SearchInput, Object?>(
+      'term',
+      (entity) => entity.term,
+      (entity, value) => entity.copyWith(term: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchInput.collectionIdPointer,
+    SearchInput.collectionSlugPointer,
+    SearchInput.facetValueFiltersPointer,
+    SearchInput.groupByProductPointer,
+    SearchInput.skipPointer,
+    SearchInput.sortPointer,
+    SearchInput.takePointer,
+    SearchInput.termPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchInput.collectionIdPointer,
+    SearchInput.collectionSlugPointer,
+    SearchInput.facetValueFiltersPointer,
+    SearchInput.groupByProductPointer,
+    SearchInput.skipPointer,
+    SearchInput.sortPointer,
+    SearchInput.takePointer,
+    SearchInput.termPointer,
+  ];
+
   String get typeName {
     return 'SearchInput';
   }
 
-  List<Field<SearchInput, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchInput, Object?>> get fields {
     return [
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'collectionId',
         (entity) => entity.collectionId,
         (entity, value) => entity.copyWith(collectionId: value as String?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'collectionSlug',
         (entity) => entity.collectionSlug,
         (entity, value) => entity.copyWith(collectionSlug: value as String?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'facetValueFilters',
         (entity) => entity.facetValueFilters,
         (entity, value) => entity.copyWith(
           facetValueFilters: value as List<FacetValueFilterInput>?,
         ),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'groupByProduct',
         (entity) => entity.groupByProduct,
         (entity, value) => entity.copyWith(groupByProduct: value as bool?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'skip',
         (entity) => entity.skip,
         (entity, value) => entity.copyWith(skip: value as int?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'sort',
         (entity) => entity.sort,
         (entity, value) =>
             entity.copyWith(sort: value as SearchResultSortParameter?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'take',
         (entity) => entity.take,
         (entity, value) => entity.copyWith(take: value as int?),
       ),
-      Field<SearchInput, Object?>(
+      ZorphyDescriptorField<SearchInput, Object?>(
         'term',
         (entity) => entity.term,
         (entity, value) => entity.copyWith(term: value as String?),
@@ -878,12 +970,24 @@ final class _SearchInputDescriptor
     return SearchInput.fromWire(raw, mode: mode);
   }
 
-  Field<SearchInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SearchInput, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

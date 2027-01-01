@@ -224,13 +224,14 @@ final class Province
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -349,7 +350,7 @@ final class Province
     }
     map['enabled'] = this.enabled;
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     final _parent = this.parent;
     if (_parent != null) {
@@ -905,8 +906,6 @@ final class ProvincePatch implements ZorphyPatch<Province> {
           : this.parentId.valueOrNull,
       translations: this.translations.isUnchanged
           ? target.translations
-          : this.translations.isDelta
-          ? this.translations.deltaOrNull!.apply(target.translations)
           : this.translations.valueOrNull,
       type: this.type.isUnchanged ? target.type : this.type.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
@@ -942,21 +941,7 @@ final class ProvincePatch implements ZorphyPatch<Province> {
       parentId: next.parentId.isUnchanged ? this.parentId : next.parentId,
       translations: next.translations.isUnchanged
           ? this.translations
-          : next.translations.isSet
-          ? next.translations
-          : this.translations.isUnchanged
-          ? next.translations
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.compose(
-                next.translations.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.translations.deltaOrNull!.apply(
-                this.translations.valueOrNull!,
-              ),
-            ),
+          : next.translations,
       type: next.type.isUnchanged ? this.type : next.type,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
     );
@@ -994,10 +979,6 @@ final class ProvincePatch implements ZorphyPatch<Province> {
           : PatchValue.set(before.parentId),
       translations: this.translations.isUnchanged
           ? const PatchValue.unchanged()
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.invert(before.translations),
-            )
           : PatchValue.set(before.translations),
       type: this.type.isUnchanged
           ? const PatchValue.unchanged()
@@ -1029,11 +1010,6 @@ final class ProvincePatch implements ZorphyPatch<Province> {
       wire['translations'] = this.translations.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.translations.isDelta)
-      wire['translations'] =
-          (this.translations.deltaOrNull! as ListPatchDelta<RegionTranslation>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.type.isSet) wire['type'] = this.type.valueOrNull;
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
@@ -1080,13 +1056,7 @@ final class ProvincePatch implements ZorphyPatch<Province> {
         : const PatchValue<String?>.unchanged();
     final patch_translations =
         !zorphyCollectionEquals(previous.translations, next.translations)
-        ? PatchValue<List<RegionTranslation>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.translations,
-              next.translations,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<RegionTranslation>>.set(next.translations)
         : const PatchValue<List<RegionTranslation>>.unchanged();
     final patch_type = previous.type != next.type
         ? PatchValue<String>.set(next.type)
@@ -1111,8 +1081,11 @@ final class ProvincePatch implements ZorphyPatch<Province> {
   }
 
   static ZorphyBoundaryResult<ProvincePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1216,6 +1189,7 @@ final class ProvincePatch implements ZorphyPatch<Province> {
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -1255,9 +1229,12 @@ final class ProvincePatch implements ZorphyPatch<Province> {
           );
           return map == null
               ? null
-              : Region.fromWire(map).fold<Region?>((decoded) => decoded, (
-                  error,
-                ) {
+              : Region.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Region?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/parent'),
                   );
@@ -1296,70 +1273,35 @@ final class ProvincePatch implements ZorphyPatch<Province> {
         violations,
       );
       translationsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<RegionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : RegionTranslation.fromWire(map).fold<RegionTranslation?>(
-                      (decoded) => decoded,
-                      (error) {
+        final translationsDecoded =
+            ZorphyPatchWire.listValue<RegionTranslation>(
+              rawValue,
+              '$prefix/translations',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : RegionTranslation.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<RegionTranslation?>((decoded) => decoded, (error) {
                         violations.addAll(
                           ZorphyPatchWire.prefix(error.violations, elementPath),
                         );
                         return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<RegionTranslation>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<RegionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : RegionTranslation.fromWire(map).fold<RegionTranslation?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<RegionTranslation>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/translations',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+                      });
+              })(),
+            );
+        return translationsDecoded == null
+            ? null
+            : PatchValue<List<RegionTranslation>>.set(translationsDecoded);
       })();
     }
     PatchValue<String>? typeValue;
@@ -1616,6 +1558,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Province] — one per writable field.
@@ -1971,6 +1949,101 @@ final class _ProvinceDescriptor
         ZorphySingleKeyDigestible<Province> {
   const _ProvinceDescriptor._();
 
+  static final List<ZorphyDescriptorField<Province, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Province, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'parent',
+      (entity) => entity.parent,
+      (entity, value) => entity.copyWith(parent: value as Region?),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'parentId',
+      (entity) => entity.parentId,
+      (entity, value) => entity.copyWith(parentId: value as String?),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) =>
+          entity.copyWith(translations: value as List<RegionTranslation>),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<Province, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Province.codePointer,
+    Province.createdAtPointer,
+    Province.customFieldsPointer,
+    Province.enabledPointer,
+    Province.idPointer,
+    Province.languageCodePointer,
+    Province.namePointer,
+    Province.parentPointer,
+    Province.parentIdPointer,
+    Province.translationsPointer,
+    Province.typePointer,
+    Province.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Province.codePointer,
+    Province.createdAtPointer,
+    Province.customFieldsPointer,
+    Province.enabledPointer,
+    Province.idPointer,
+    Province.languageCodePointer,
+    Province.namePointer,
+    Province.parentPointer,
+    Province.parentIdPointer,
+    Province.translationsPointer,
+    Province.typePointer,
+    Province.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Province';
   }
@@ -1984,9 +2057,9 @@ final class _ProvinceDescriptor
     return null;
   }
 
-  List<Field<Province, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Province, Object?>> get principalKeyFields {
     return [
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1994,7 +2067,7 @@ final class _ProvinceDescriptor
     ];
   }
 
-  Field<Province, Object?> get principalKeyField {
+  ZorphyDescriptorField<Province, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2058,65 +2131,65 @@ final class _ProvinceDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Province, Object?>> get fields {
+  List<ZorphyDescriptorField<Province, Object?>> get fields {
     return [
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'parent',
         (entity) => entity.parent,
         (entity, value) => entity.copyWith(parent: value as Region?),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'parentId',
         (entity) => entity.parentId,
         (entity, value) => entity.copyWith(parentId: value as String?),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) =>
             entity.copyWith(translations: value as List<RegionTranslation>),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<Province, Object?>(
+      ZorphyDescriptorField<Province, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -2175,23 +2248,15 @@ final class _ProvinceDescriptor
     return entity.id;
   }
 
-  Field<Province, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Province, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Province> a,
     ZorphyPatch<Province> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Province> composePatches(
@@ -2199,5 +2264,23 @@ final class _ProvinceDescriptor
     ZorphyPatch<Province> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Province, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

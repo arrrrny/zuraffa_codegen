@@ -235,6 +235,25 @@ class RequestUpdateCustomerEmailAddressVariablesMockData {
   }
 }
 
+class RequestUpdateCustomerEmailAddressVariablesWireFixtures {
+  RequestUpdateCustomerEmailAddressVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestUpdateCustomerEmailAddressVariablesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('password'));
+    maps.add(Map<String, Object?>.of(base)..['password'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('newEmailAddress'));
+    maps.add(Map<String, Object?>.of(base)..['newEmailAddress'] = 12345);
+    return maps;
+  }
+}
+
 final class RequestUpdateCustomerEmailAddressData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RequestUpdateCustomerEmailAddressData.fromTrusted({
@@ -404,26 +423,6 @@ final class RequestUpdateCustomerEmailAddressData
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RequestUpdateCustomerEmailAddressData, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/requestUpdateCustomerEmailAddress/')) {
-        final nested = RequestUpdateCustomerEmailAddressResult.resolvePath(
-          remainder,
-        );
-        if (nested == null) return null;
-        return ZorphyLens<
-              RequestUpdateCustomerEmailAddressData,
-              RequestUpdateCustomerEmailAddressResult
-            >(
-              path: requestUpdateCustomerEmailAddressPointer,
-              get: (root) => root.requestUpdateCustomerEmailAddress,
-              set: (root, value) =>
-                  root.copyWith(requestUpdateCustomerEmailAddress: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       requestUpdateCustomerEmailAddressPointer =>
         ZorphyLens<RequestUpdateCustomerEmailAddressData, Object?>(
@@ -473,17 +472,8 @@ class RequestUpdateCustomerEmailAddressDataMockData {
     int seed = 0,
     int depth = 0,
   }) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RequestUpdateCustomerEmailAddressDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RequestUpdateCustomerEmailAddressData.fromTrusted(
-      requestUpdateCustomerEmailAddress:
-          RequestUpdateCustomerEmailAddressResultMockData.single(
-            seed: seed,
-            depth: depth + 1,
-          ),
+    throw UnsupportedError(
+      'RequestUpdateCustomerEmailAddressDataMockData has no seedable value: requestUpdateCustomerEmailAddress is RequestUpdateCustomerEmailAddressResult, which this emitter cannot seed',
     );
   }
 
@@ -503,6 +493,25 @@ class RequestUpdateCustomerEmailAddressDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RequestUpdateCustomerEmailAddressDataWireFixtures {
+  RequestUpdateCustomerEmailAddressDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestUpdateCustomerEmailAddressDataMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..remove('requestUpdateCustomerEmailAddress'),
+    );
+    return maps;
   }
 }
 
@@ -734,18 +743,53 @@ final class _RequestUpdateCustomerEmailAddressVariablesDescriptor
         ZorphyValueDescriptor<RequestUpdateCustomerEmailAddressVariables> {
   const _RequestUpdateCustomerEmailAddressVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RequestUpdateCustomerEmailAddressVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RequestUpdateCustomerEmailAddressVariables, Object?>(
+      'password',
+      (entity) => entity.password,
+      (entity, value) => entity.copyWith(password: value as String),
+    )),
+    (ZorphyDescriptorField<RequestUpdateCustomerEmailAddressVariables, Object?>(
+      'newEmailAddress',
+      (entity) => entity.newEmailAddress,
+      (entity, value) => entity.copyWith(newEmailAddress: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestUpdateCustomerEmailAddressVariables.passwordPointer,
+    RequestUpdateCustomerEmailAddressVariables.newEmailAddressPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestUpdateCustomerEmailAddressVariables.passwordPointer,
+    RequestUpdateCustomerEmailAddressVariables.newEmailAddressPointer,
+  ];
+
   String get typeName {
     return 'RequestUpdateCustomerEmailAddressVariables';
   }
 
-  List<Field<RequestUpdateCustomerEmailAddressVariables, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<RequestUpdateCustomerEmailAddressVariables, Object?>
+  >
+  get fields {
     return [
-      Field<RequestUpdateCustomerEmailAddressVariables, Object?>(
+      ZorphyDescriptorField<
+        RequestUpdateCustomerEmailAddressVariables,
+        Object?
+      >(
         'password',
         (entity) => entity.password,
         (entity, value) => entity.copyWith(password: value as String),
       ),
-      Field<RequestUpdateCustomerEmailAddressVariables, Object?>(
+      ZorphyDescriptorField<
+        RequestUpdateCustomerEmailAddressVariables,
+        Object?
+      >(
         'newEmailAddress',
         (entity) => entity.newEmailAddress,
         (entity, value) => entity.copyWith(newEmailAddress: value as String),
@@ -766,14 +810,27 @@ final class _RequestUpdateCustomerEmailAddressVariablesDescriptor
     return RequestUpdateCustomerEmailAddressVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RequestUpdateCustomerEmailAddressVariables, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RequestUpdateCustomerEmailAddressVariables, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RequestUpdateCustomerEmailAddressVariables,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -784,13 +841,38 @@ final class _RequestUpdateCustomerEmailAddressDataDescriptor
     implements ZorphyValueDescriptor<RequestUpdateCustomerEmailAddressData> {
   const _RequestUpdateCustomerEmailAddressDataDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>(
+      'requestUpdateCustomerEmailAddress',
+      (entity) => entity.requestUpdateCustomerEmailAddress,
+      (entity, value) => entity.copyWith(
+        requestUpdateCustomerEmailAddress:
+            value as RequestUpdateCustomerEmailAddressResult,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestUpdateCustomerEmailAddressData
+        .requestUpdateCustomerEmailAddressPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestUpdateCustomerEmailAddressData
+        .requestUpdateCustomerEmailAddressPointer,
+  ];
+
   String get typeName {
     return 'RequestUpdateCustomerEmailAddressData';
   }
 
-  List<Field<RequestUpdateCustomerEmailAddressData, Object?>> get fields {
+  List<ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>>
+  get fields {
     return [
-      Field<RequestUpdateCustomerEmailAddressData, Object?>(
+      ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>(
         'requestUpdateCustomerEmailAddress',
         (entity) => entity.requestUpdateCustomerEmailAddress,
         (entity, value) => entity.copyWith(
@@ -812,14 +894,24 @@ final class _RequestUpdateCustomerEmailAddressDataDescriptor
     return RequestUpdateCustomerEmailAddressData.fromWire(raw, mode: mode);
   }
 
-  Field<RequestUpdateCustomerEmailAddressData, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RequestUpdateCustomerEmailAddressData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

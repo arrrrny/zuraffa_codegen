@@ -265,13 +265,13 @@ class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   final Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire;
 
   @override
-  Field<Widget, Object?> get principalKeyField =>
-      const Field<Widget, Object?>('id', _idOf);
+  ZorphyDescriptorField<Widget, Object?> get principalKeyField =>
+      const ZorphyDescriptorField<Widget, Object?>('id', _idOf);
 
   @override
-  List<Field<Widget, Object?>> get fields => const <Field<Widget, Object?>>[
-    Field<Widget, Object?>('id', _idOf),
-    Field<Widget, Object?>('name', _nameOf),
+  List<ZorphyDescriptorField<Widget, Object?>> get fields => const <ZorphyDescriptorField<Widget, Object?>>[
+    ZorphyDescriptorField<Widget, Object?>('id', _idOf),
+    ZorphyDescriptorField<Widget, Object?>('name', _nameOf),
   ];
 
   @override
@@ -322,8 +322,8 @@ class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   Object principalKeyOf(Widget entity) => entity.id;
 
   @override
-  List<Field<Widget, Object?>> get principalKeyFields =>
-      <Field<Widget, Object?>>[principalKeyField];
+  List<ZorphyDescriptorField<Widget, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Widget, Object?>>[principalKeyField];
 
   @override
   Map<String, Object?> encodeKey(Widget entity) => <String, Object?>{
@@ -368,7 +368,7 @@ class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   }
 
   @override
-  Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<Widget, Object?>? fieldByPath(String jsonPointer) => null;
 
   @override
   Set<String> conflictingPaths(
@@ -578,13 +578,13 @@ class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
   final Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire;
 
   @override
-  Field<Gadget, Object?> get principalKeyField =>
-      const Field<Gadget, Object?>('id', _gadgetIdOf);
+  ZorphyDescriptorField<Gadget, Object?> get principalKeyField =>
+      const ZorphyDescriptorField<Gadget, Object?>('id', _gadgetIdOf);
 
   @override
-  List<Field<Gadget, Object?>> get fields => const <Field<Gadget, Object?>>[
-    Field<Gadget, Object?>('id', _gadgetIdOf),
-    Field<Gadget, Object?>('label', _gadgetLabelOf),
+  List<ZorphyDescriptorField<Gadget, Object?>> get fields => const <ZorphyDescriptorField<Gadget, Object?>>[
+    ZorphyDescriptorField<Gadget, Object?>('id', _gadgetIdOf),
+    ZorphyDescriptorField<Gadget, Object?>('label', _gadgetLabelOf),
   ];
 
   @override
@@ -635,8 +635,8 @@ class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
   Object principalKeyOf(Gadget entity) => entity.id;
 
   @override
-  List<Field<Gadget, Object?>> get principalKeyFields =>
-      <Field<Gadget, Object?>>[principalKeyField];
+  List<ZorphyDescriptorField<Gadget, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Gadget, Object?>>[principalKeyField];
 
   @override
   Map<String, Object?> encodeKey(Gadget entity) => <String, Object?>{
@@ -678,7 +678,7 @@ class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
   }
 
   @override
-  Field<Gadget, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<Gadget, Object?>? fieldByPath(String jsonPointer) => null;
 
   @override
   Set<String> conflictingPaths(

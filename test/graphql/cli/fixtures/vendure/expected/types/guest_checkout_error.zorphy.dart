@@ -104,11 +104,13 @@ final class GuestCheckoutError
       }
     }
     final Object? raw_errorCode = rawMap['errorCode'];
-    final ErrorCode? _errorCode = ZorphyPatchWire.enumByName<ErrorCode>(
+    final ErrorCode? _errorCode = _boundaryEnumFromWire<ErrorCode>(
       ErrorCode.values,
       raw_errorCode,
+      (v) => ErrorCode.fromWire(v),
       errorCodePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_errorDetail = rawMap['errorDetail'];
     final String? _errorDetail = _boundaryAs<String>(
@@ -144,7 +146,7 @@ final class GuestCheckoutError
       );
     }
     final map = <String, Object?>{};
-    map['errorCode'] = this.errorCode.name;
+    map['errorCode'] = this.errorCode.toWire();
     map['errorDetail'] = this.errorDetail;
     map['message'] = this.message;
     return map;
@@ -245,6 +247,25 @@ class GuestCheckoutErrorMockData {
   }
 }
 
+class GuestCheckoutErrorWireFixtures {
+  GuestCheckoutErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GuestCheckoutErrorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('errorCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('errorDetail'));
+    maps.add(Map<String, Object?>.of(base)..['errorDetail'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -266,6 +287,42 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [GuestCheckoutError] — one per writable field.
@@ -387,23 +444,54 @@ final class _GuestCheckoutErrorDescriptor
     implements ZorphyValueDescriptor<GuestCheckoutError> {
   const _GuestCheckoutErrorDescriptor._();
 
+  static final List<ZorphyDescriptorField<GuestCheckoutError, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GuestCheckoutError, Object?>(
+      'errorCode',
+      (entity) => entity.errorCode,
+      (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
+    )),
+    (ZorphyDescriptorField<GuestCheckoutError, Object?>(
+      'errorDetail',
+      (entity) => entity.errorDetail,
+      (entity, value) => entity.copyWith(errorDetail: value as String),
+    )),
+    (ZorphyDescriptorField<GuestCheckoutError, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GuestCheckoutError.errorCodePointer,
+    GuestCheckoutError.errorDetailPointer,
+    GuestCheckoutError.messagePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GuestCheckoutError.errorCodePointer,
+    GuestCheckoutError.errorDetailPointer,
+    GuestCheckoutError.messagePointer,
+  ];
+
   String get typeName {
     return 'GuestCheckoutError';
   }
 
-  List<Field<GuestCheckoutError, Object?>> get fields {
+  List<ZorphyDescriptorField<GuestCheckoutError, Object?>> get fields {
     return [
-      Field<GuestCheckoutError, Object?>(
+      ZorphyDescriptorField<GuestCheckoutError, Object?>(
         'errorCode',
         (entity) => entity.errorCode,
         (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
       ),
-      Field<GuestCheckoutError, Object?>(
+      ZorphyDescriptorField<GuestCheckoutError, Object?>(
         'errorDetail',
         (entity) => entity.errorDetail,
         (entity, value) => entity.copyWith(errorDetail: value as String),
       ),
-      Field<GuestCheckoutError, Object?>(
+      ZorphyDescriptorField<GuestCheckoutError, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
@@ -422,12 +510,25 @@ final class _GuestCheckoutErrorDescriptor
     return GuestCheckoutError.fromWire(raw, mode: mode);
   }
 
-  Field<GuestCheckoutError, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GuestCheckoutError, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GuestCheckoutError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -112,11 +112,13 @@ final class CouponCodeInvalidError
       violations,
     );
     final Object? raw_errorCode = rawMap['errorCode'];
-    final ErrorCode? _errorCode = ZorphyPatchWire.enumByName<ErrorCode>(
+    final ErrorCode? _errorCode = _boundaryEnumFromWire<ErrorCode>(
       ErrorCode.values,
       raw_errorCode,
+      (v) => ErrorCode.fromWire(v),
       errorCodePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
@@ -147,7 +149,7 @@ final class CouponCodeInvalidError
     }
     final map = <String, Object?>{};
     map['couponCode'] = this.couponCode;
-    map['errorCode'] = this.errorCode.name;
+    map['errorCode'] = this.errorCode.toWire();
     map['message'] = this.message;
     return map;
   }
@@ -248,6 +250,25 @@ class CouponCodeInvalidErrorMockData {
   }
 }
 
+class CouponCodeInvalidErrorWireFixtures {
+  CouponCodeInvalidErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CouponCodeInvalidErrorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCode'));
+    maps.add(Map<String, Object?>.of(base)..['couponCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('errorCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -269,6 +290,42 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [CouponCodeInvalidError] — one per writable field.
@@ -390,23 +447,54 @@ final class _CouponCodeInvalidErrorDescriptor
     implements ZorphyValueDescriptor<CouponCodeInvalidError> {
   const _CouponCodeInvalidErrorDescriptor._();
 
+  static final List<ZorphyDescriptorField<CouponCodeInvalidError, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String),
+    )),
+    (ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
+      'errorCode',
+      (entity) => entity.errorCode,
+      (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
+    )),
+    (ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CouponCodeInvalidError.couponCodePointer,
+    CouponCodeInvalidError.errorCodePointer,
+    CouponCodeInvalidError.messagePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CouponCodeInvalidError.couponCodePointer,
+    CouponCodeInvalidError.errorCodePointer,
+    CouponCodeInvalidError.messagePointer,
+  ];
+
   String get typeName {
     return 'CouponCodeInvalidError';
   }
 
-  List<Field<CouponCodeInvalidError, Object?>> get fields {
+  List<ZorphyDescriptorField<CouponCodeInvalidError, Object?>> get fields {
     return [
-      Field<CouponCodeInvalidError, Object?>(
+      ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String),
       ),
-      Field<CouponCodeInvalidError, Object?>(
+      ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
         'errorCode',
         (entity) => entity.errorCode,
         (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
       ),
-      Field<CouponCodeInvalidError, Object?>(
+      ZorphyDescriptorField<CouponCodeInvalidError, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
@@ -425,12 +513,25 @@ final class _CouponCodeInvalidErrorDescriptor
     return CouponCodeInvalidError.fromWire(raw, mode: mode);
   }
 
-  Field<CouponCodeInvalidError, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CouponCodeInvalidError, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CouponCodeInvalidError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

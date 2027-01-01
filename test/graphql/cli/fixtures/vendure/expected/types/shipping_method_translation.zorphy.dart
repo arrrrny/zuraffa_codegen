@@ -154,13 +154,14 @@ final class ShippingMethodTranslation
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -201,7 +202,7 @@ final class ShippingMethodTranslation
     map['createdAt'] = this.createdAt.toIso8601String();
     map['description'] = this.description;
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
@@ -595,8 +596,11 @@ final class ShippingMethodTranslationPatch
   }
 
   static ZorphyBoundaryResult<ShippingMethodTranslationPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -665,6 +669,7 @@ final class ShippingMethodTranslationPatch
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -842,6 +847,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [ShippingMethodTranslation] — one per writable field.
@@ -1068,6 +1109,58 @@ final class _ShippingMethodTranslationDescriptor
         ZorphySingleKeyDigestible<ShippingMethodTranslation> {
   const _ShippingMethodTranslationDescriptor._();
 
+  static final List<ZorphyDescriptorField<ShippingMethodTranslation, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ShippingMethodTranslation.createdAtPointer,
+    ShippingMethodTranslation.descriptionPointer,
+    ShippingMethodTranslation.idPointer,
+    ShippingMethodTranslation.languageCodePointer,
+    ShippingMethodTranslation.namePointer,
+    ShippingMethodTranslation.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ShippingMethodTranslation.createdAtPointer,
+    ShippingMethodTranslation.descriptionPointer,
+    ShippingMethodTranslation.idPointer,
+    ShippingMethodTranslation.languageCodePointer,
+    ShippingMethodTranslation.namePointer,
+    ShippingMethodTranslation.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ShippingMethodTranslation';
   }
@@ -1081,9 +1174,10 @@ final class _ShippingMethodTranslationDescriptor
     return null;
   }
 
-  List<Field<ShippingMethodTranslation, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ShippingMethodTranslation, Object?>>
+  get principalKeyFields {
     return [
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1091,7 +1185,8 @@ final class _ShippingMethodTranslationDescriptor
     ];
   }
 
-  Field<ShippingMethodTranslation, Object?> get principalKeyField {
+  ZorphyDescriptorField<ShippingMethodTranslation, Object?>
+  get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1155,34 +1250,34 @@ final class _ShippingMethodTranslationDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ShippingMethodTranslation, Object?>> get fields {
+  List<ZorphyDescriptorField<ShippingMethodTranslation, Object?>> get fields {
     return [
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ShippingMethodTranslation, Object?>(
+      ZorphyDescriptorField<ShippingMethodTranslation, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1247,23 +1342,17 @@ final class _ShippingMethodTranslationDescriptor
     return entity.id;
   }
 
-  Field<ShippingMethodTranslation, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ShippingMethodTranslation, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ShippingMethodTranslation> a,
     ZorphyPatch<ShippingMethodTranslation> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ShippingMethodTranslation> composePatches(
@@ -1271,5 +1360,22 @@ final class _ShippingMethodTranslationDescriptor
     ZorphyPatch<ShippingMethodTranslation> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ShippingMethodTranslation, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

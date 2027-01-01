@@ -165,19 +165,6 @@ final class RemoveAllOrderLinesData
   static ZorphyLens<RemoveAllOrderLinesData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/removeAllOrderLines/')) {
-        final nested = RemoveOrderItemsResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RemoveAllOrderLinesData, RemoveOrderItemsResult>(
-          path: removeAllOrderLinesPointer,
-          get: (root) => root.removeAllOrderLines,
-          set: (root, value) => root.copyWith(removeAllOrderLines: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       removeAllOrderLinesPointer =>
         ZorphyLens<RemoveAllOrderLinesData, Object?>(
@@ -217,16 +204,8 @@ class RemoveAllOrderLinesDataMockData {
   RemoveAllOrderLinesDataMockData._();
 
   static RemoveAllOrderLinesData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RemoveAllOrderLinesDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RemoveAllOrderLinesData.fromTrusted(
-      removeAllOrderLines: RemoveOrderItemsResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'RemoveAllOrderLinesDataMockData has no seedable value: removeAllOrderLines is RemoveOrderItemsResult, which this emitter cannot seed',
     );
   }
 
@@ -243,6 +222,21 @@ class RemoveAllOrderLinesDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveAllOrderLinesDataWireFixtures {
+  RemoveAllOrderLinesDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveAllOrderLinesDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('removeAllOrderLines'));
+    return maps;
   }
 }
 
@@ -364,13 +358,31 @@ final class _RemoveAllOrderLinesDataDescriptor
     implements ZorphyValueDescriptor<RemoveAllOrderLinesData> {
   const _RemoveAllOrderLinesDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>(
+      'removeAllOrderLines',
+      (entity) => entity.removeAllOrderLines,
+      (entity, value) =>
+          entity.copyWith(removeAllOrderLines: value as RemoveOrderItemsResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveAllOrderLinesData.removeAllOrderLinesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveAllOrderLinesData.removeAllOrderLinesPointer,
+  ];
+
   String get typeName {
     return 'RemoveAllOrderLinesData';
   }
 
-  List<Field<RemoveAllOrderLinesData, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>> get fields {
     return [
-      Field<RemoveAllOrderLinesData, Object?>(
+      ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>(
         'removeAllOrderLines',
         (entity) => entity.removeAllOrderLines,
         (entity, value) => entity.copyWith(
@@ -391,12 +403,25 @@ final class _RemoveAllOrderLinesDataDescriptor
     return RemoveAllOrderLinesData.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveAllOrderLinesData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveAllOrderLinesData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

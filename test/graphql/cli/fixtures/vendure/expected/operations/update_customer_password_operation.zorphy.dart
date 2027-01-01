@@ -233,6 +233,24 @@ class UpdateCustomerPasswordVariablesMockData {
   }
 }
 
+class UpdateCustomerPasswordVariablesWireFixtures {
+  UpdateCustomerPasswordVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerPasswordVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('currentPassword'));
+    maps.add(Map<String, Object?>.of(base)..['currentPassword'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('newPassword'));
+    maps.add(Map<String, Object?>.of(base)..['newPassword'] = 12345);
+    return maps;
+  }
+}
+
 final class UpdateCustomerPasswordData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const UpdateCustomerPasswordData.fromTrusted({
@@ -396,24 +414,6 @@ final class UpdateCustomerPasswordData
   static ZorphyLens<UpdateCustomerPasswordData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/updateCustomerPassword/')) {
-        final nested = UpdateCustomerPasswordResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateCustomerPasswordData,
-              UpdateCustomerPasswordResult
-            >(
-              path: updateCustomerPasswordPointer,
-              get: (root) => root.updateCustomerPassword,
-              set: (root, value) =>
-                  root.copyWith(updateCustomerPassword: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       updateCustomerPasswordPointer =>
         ZorphyLens<UpdateCustomerPasswordData, Object?>(
@@ -455,16 +455,8 @@ class UpdateCustomerPasswordDataMockData {
   UpdateCustomerPasswordDataMockData._();
 
   static UpdateCustomerPasswordData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'UpdateCustomerPasswordDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return UpdateCustomerPasswordData.fromTrusted(
-      updateCustomerPassword: UpdateCustomerPasswordResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'UpdateCustomerPasswordDataMockData has no seedable value: updateCustomerPassword is UpdateCustomerPasswordResult, which this emitter cannot seed',
     );
   }
 
@@ -484,6 +476,21 @@ class UpdateCustomerPasswordDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateCustomerPasswordDataWireFixtures {
+  UpdateCustomerPasswordDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerPasswordDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('updateCustomerPassword'));
+    return maps;
   }
 }
 
@@ -695,18 +702,45 @@ final class _UpdateCustomerPasswordVariablesDescriptor
     implements ZorphyValueDescriptor<UpdateCustomerPasswordVariables> {
   const _UpdateCustomerPasswordVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>(
+      'currentPassword',
+      (entity) => entity.currentPassword,
+      (entity, value) => entity.copyWith(currentPassword: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>(
+      'newPassword',
+      (entity) => entity.newPassword,
+      (entity, value) => entity.copyWith(newPassword: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerPasswordVariables.currentPasswordPointer,
+    UpdateCustomerPasswordVariables.newPasswordPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerPasswordVariables.currentPasswordPointer,
+    UpdateCustomerPasswordVariables.newPasswordPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerPasswordVariables';
   }
 
-  List<Field<UpdateCustomerPasswordVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>>
+  get fields {
     return [
-      Field<UpdateCustomerPasswordVariables, Object?>(
+      ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>(
         'currentPassword',
         (entity) => entity.currentPassword,
         (entity, value) => entity.copyWith(currentPassword: value as String),
       ),
-      Field<UpdateCustomerPasswordVariables, Object?>(
+      ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>(
         'newPassword',
         (entity) => entity.newPassword,
         (entity, value) => entity.copyWith(newPassword: value as String),
@@ -725,14 +759,25 @@ final class _UpdateCustomerPasswordVariablesDescriptor
     return UpdateCustomerPasswordVariables.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateCustomerPasswordVariables, Object?>? fieldByPath(
+  ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateCustomerPasswordVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -743,13 +788,32 @@ final class _UpdateCustomerPasswordDataDescriptor
     implements ZorphyValueDescriptor<UpdateCustomerPasswordData> {
   const _UpdateCustomerPasswordDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>(
+      'updateCustomerPassword',
+      (entity) => entity.updateCustomerPassword,
+      (entity, value) => entity.copyWith(
+        updateCustomerPassword: value as UpdateCustomerPasswordResult,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerPasswordData.updateCustomerPasswordPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerPasswordData.updateCustomerPasswordPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerPasswordData';
   }
 
-  List<Field<UpdateCustomerPasswordData, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>> get fields {
     return [
-      Field<UpdateCustomerPasswordData, Object?>(
+      ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>(
         'updateCustomerPassword',
         (entity) => entity.updateCustomerPassword,
         (entity, value) => entity.copyWith(
@@ -770,12 +834,25 @@ final class _UpdateCustomerPasswordDataDescriptor
     return UpdateCustomerPasswordData.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateCustomerPasswordData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateCustomerPasswordData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

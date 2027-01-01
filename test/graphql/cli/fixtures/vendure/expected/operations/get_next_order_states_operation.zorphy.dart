@@ -213,6 +213,22 @@ class GetNextOrderStatesDataMockData {
   }
 }
 
+class GetNextOrderStatesDataWireFixtures {
+  GetNextOrderStatesDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetNextOrderStatesDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nextOrderStates'));
+    maps.add(Map<String, Object?>.of(base)..['nextOrderStates'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -314,13 +330,31 @@ final class _GetNextOrderStatesDataDescriptor
     implements ZorphyValueDescriptor<GetNextOrderStatesData> {
   const _GetNextOrderStatesDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetNextOrderStatesData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetNextOrderStatesData, Object?>(
+      'nextOrderStates',
+      (entity) => entity.nextOrderStates,
+      (entity, value) =>
+          entity.copyWith(nextOrderStates: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetNextOrderStatesData.nextOrderStatesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetNextOrderStatesData.nextOrderStatesPointer,
+  ];
+
   String get typeName {
     return 'GetNextOrderStatesData';
   }
 
-  List<Field<GetNextOrderStatesData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetNextOrderStatesData, Object?>> get fields {
     return [
-      Field<GetNextOrderStatesData, Object?>(
+      ZorphyDescriptorField<GetNextOrderStatesData, Object?>(
         'nextOrderStates',
         (entity) => entity.nextOrderStates,
         (entity, value) =>
@@ -340,12 +374,25 @@ final class _GetNextOrderStatesDataDescriptor
     return GetNextOrderStatesData.fromWire(raw, mode: mode);
   }
 
-  Field<GetNextOrderStatesData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetNextOrderStatesData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetNextOrderStatesData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

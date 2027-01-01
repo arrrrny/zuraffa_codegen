@@ -381,6 +381,19 @@ class HistoryEntryFilterParameterMockData {
   }
 }
 
+class HistoryEntryFilterParameterWireFixtures {
+  HistoryEntryFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return HistoryEntryFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -580,28 +593,66 @@ final class _HistoryEntryFilterParameterDescriptor
     implements ZorphyValueDescriptor<HistoryEntryFilterParameter> {
   const _HistoryEntryFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    HistoryEntryFilterParameter.createdAtPointer,
+    HistoryEntryFilterParameter.idPointer,
+    HistoryEntryFilterParameter.typePointer,
+    HistoryEntryFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    HistoryEntryFilterParameter.createdAtPointer,
+    HistoryEntryFilterParameter.idPointer,
+    HistoryEntryFilterParameter.typePointer,
+    HistoryEntryFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'HistoryEntryFilterParameter';
   }
 
-  List<Field<HistoryEntryFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>> get fields {
     return [
-      Field<HistoryEntryFilterParameter, Object?>(
+      ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<HistoryEntryFilterParameter, Object?>(
+      ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<HistoryEntryFilterParameter, Object?>(
+      ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as StringOperators?),
       ),
-      Field<HistoryEntryFilterParameter, Object?>(
+      ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -620,12 +671,25 @@ final class _HistoryEntryFilterParameterDescriptor
     return HistoryEntryFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<HistoryEntryFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<HistoryEntryFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

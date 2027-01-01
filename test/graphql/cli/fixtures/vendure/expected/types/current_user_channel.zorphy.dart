@@ -131,11 +131,13 @@ final class CurrentUserChannel
       final decoded_permissions = <Permission>[];
       for (var i = 0; i < list_permissions.length; i++) {
         final path_permissions = permissionsPointer + '[$i]';
-        final element_permissions = ZorphyPatchWire.enumByName<Permission>(
+        final element_permissions = _boundaryEnumFromWire<Permission>(
           Permission.values,
           list_permissions[i],
+          (v) => Permission.fromWire(v),
           path_permissions,
           violations,
+          mode: mode,
         );
         if (element_permissions != null) {
           decoded_permissions.add(element_permissions);
@@ -174,7 +176,7 @@ final class CurrentUserChannel
     final map = <String, Object?>{};
     map['code'] = this.code;
     map['id'] = this.id;
-    map['permissions'] = this.permissions.map((e) => e.name).toList();
+    map['permissions'] = this.permissions.map((e) => e.toWire()).toList();
     map['token'] = this.token;
     return map;
   }
@@ -459,8 +461,11 @@ final class CurrentUserChannelPatch implements ZorphyPatch<CurrentUserChannel> {
   }
 
   static ZorphyBoundaryResult<CurrentUserChannelPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -514,6 +519,7 @@ final class CurrentUserChannelPatch implements ZorphyPatch<CurrentUserChannel> {
                 element,
                 elementPath,
                 violations,
+                mode: mode,
               ),
         );
         return permissionsDecoded == null
@@ -662,6 +668,42 @@ List<Object?>? _boundaryList(
   return null;
 }
 
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
+}
+
 /// Typed lenses over [CurrentUserChannel] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -806,6 +848,45 @@ final class _CurrentUserChannelDescriptor
         ZorphySingleKeyDigestible<CurrentUserChannel> {
   const _CurrentUserChannelDescriptor._();
 
+  static final List<ZorphyDescriptorField<CurrentUserChannel, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CurrentUserChannel, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<CurrentUserChannel, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<CurrentUserChannel, Object?>(
+      'permissions',
+      (entity) => entity.permissions,
+      (entity, value) =>
+          entity.copyWith(permissions: value as List<Permission>),
+    )),
+    (ZorphyDescriptorField<CurrentUserChannel, Object?>(
+      'token',
+      (entity) => entity.token,
+      (entity, value) => entity.copyWith(token: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CurrentUserChannel.codePointer,
+    CurrentUserChannel.idPointer,
+    CurrentUserChannel.permissionsPointer,
+    CurrentUserChannel.tokenPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CurrentUserChannel.codePointer,
+    CurrentUserChannel.idPointer,
+    CurrentUserChannel.permissionsPointer,
+    CurrentUserChannel.tokenPointer,
+  ];
+
   String get typeName {
     return 'CurrentUserChannel';
   }
@@ -819,9 +900,10 @@ final class _CurrentUserChannelDescriptor
     return null;
   }
 
-  List<Field<CurrentUserChannel, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<CurrentUserChannel, Object?>>
+  get principalKeyFields {
     return [
-      Field<CurrentUserChannel, Object?>(
+      ZorphyDescriptorField<CurrentUserChannel, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -829,7 +911,7 @@ final class _CurrentUserChannelDescriptor
     ];
   }
 
-  Field<CurrentUserChannel, Object?> get principalKeyField {
+  ZorphyDescriptorField<CurrentUserChannel, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -893,25 +975,25 @@ final class _CurrentUserChannelDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<CurrentUserChannel, Object?>> get fields {
+  List<ZorphyDescriptorField<CurrentUserChannel, Object?>> get fields {
     return [
-      Field<CurrentUserChannel, Object?>(
+      ZorphyDescriptorField<CurrentUserChannel, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<CurrentUserChannel, Object?>(
+      ZorphyDescriptorField<CurrentUserChannel, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<CurrentUserChannel, Object?>(
+      ZorphyDescriptorField<CurrentUserChannel, Object?>(
         'permissions',
         (entity) => entity.permissions,
         (entity, value) =>
             entity.copyWith(permissions: value as List<Permission>),
       ),
-      Field<CurrentUserChannel, Object?>(
+      ZorphyDescriptorField<CurrentUserChannel, Object?>(
         'token',
         (entity) => entity.token,
         (entity, value) => entity.copyWith(token: value as String),
@@ -976,23 +1058,17 @@ final class _CurrentUserChannelDescriptor
     return entity.id;
   }
 
-  Field<CurrentUserChannel, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<CurrentUserChannel, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<CurrentUserChannel> a,
     ZorphyPatch<CurrentUserChannel> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<CurrentUserChannel> composePatches(
@@ -1000,5 +1076,22 @@ final class _CurrentUserChannelDescriptor
     ZorphyPatch<CurrentUserChannel> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<CurrentUserChannel, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -748,8 +748,6 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
       method: this.method.isUnchanged ? target.method : this.method.valueOrNull,
       refunds: this.refunds.isUnchanged
           ? target.refunds
-          : this.refunds.isDelta
-          ? this.refunds.deltaOrNull!.apply(target.refunds)
           : this.refunds.valueOrNull,
       state: this.state.isUnchanged ? target.state : this.state.valueOrNull,
       transactionId: this.transactionId.isUnchanged
@@ -781,19 +779,7 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
       id: next.id.isUnchanged ? this.id : next.id,
       metadata: next.metadata.isUnchanged ? this.metadata : next.metadata,
       method: next.method.isUnchanged ? this.method : next.method,
-      refunds: next.refunds.isUnchanged
-          ? this.refunds
-          : next.refunds.isSet
-          ? next.refunds
-          : this.refunds.isUnchanged
-          ? next.refunds
-          : this.refunds.isDelta
-          ? PatchValue.delta(
-              this.refunds.deltaOrNull!.compose(next.refunds.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.refunds.deltaOrNull!.apply(this.refunds.valueOrNull!),
-            ),
+      refunds: next.refunds.isUnchanged ? this.refunds : next.refunds,
       state: next.state.isUnchanged ? this.state : next.state,
       transactionId: next.transactionId.isUnchanged
           ? this.transactionId
@@ -825,8 +811,6 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
           : PatchValue.set(before.method),
       refunds: this.refunds.isUnchanged
           ? const PatchValue.unchanged()
-          : this.refunds.isDelta
-          ? PatchValue.delta(this.refunds.deltaOrNull!.invert(before.refunds))
           : PatchValue.set(before.refunds),
       state: this.state.isUnchanged
           ? const PatchValue.unchanged()
@@ -855,10 +839,6 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
       wire['refunds'] = this.refunds.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.refunds.isDelta)
-      wire['refunds'] = (this.refunds.deltaOrNull! as ListPatchDelta<Refund>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.state.isSet) wire['state'] = this.state.valueOrNull;
     if (this.transactionId.isSet)
       wire['transactionId'] = this.transactionId.valueOrNull;
@@ -898,13 +878,7 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
         : const PatchValue<String>.unchanged();
     final patch_refunds =
         !zorphyCollectionEquals(previous.refunds, next.refunds)
-        ? PatchValue<List<Refund>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.refunds,
-              next.refunds,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Refund>>.set(next.refunds)
         : const PatchValue<List<Refund>>.unchanged();
     final patch_state = previous.state != next.state
         ? PatchValue<String>.set(next.state)
@@ -929,7 +903,12 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
     );
   }
 
-  static ZorphyBoundaryResult<PaymentPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<PaymentPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1049,66 +1028,34 @@ final class PaymentPatch implements ZorphyPatch<Payment> {
         violations,
       );
       refundsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Refund>(
-            rawValue,
-            '$prefix/refunds',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Refund.fromWire(map).fold<Refund?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Refund>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Refund>(
-            rawValue,
-            '$prefix/refunds',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Refund.fromWire(map).fold<Refund?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Refund>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/refunds',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final refundsDecoded = ZorphyPatchWire.listValue<Refund>(
+          rawValue,
+          '$prefix/refunds',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Refund.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Refund?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return refundsDecoded == null
+            ? null
+            : PatchValue<List<Refund>>.set(refundsDecoded);
       })();
     }
     PatchValue<String>? stateValue;
@@ -1688,6 +1635,86 @@ final class _PaymentDescriptor
         ZorphySingleKeyDigestible<Payment> {
   const _PaymentDescriptor._();
 
+  static final List<ZorphyDescriptorField<Payment, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Payment, Object?>(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'errorMessage',
+      (entity) => entity.errorMessage,
+      (entity, value) => entity.copyWith(errorMessage: value as String?),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'refunds',
+      (entity) => entity.refunds,
+      (entity, value) => entity.copyWith(refunds: value as List<Refund>),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<Payment, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Payment.amountPointer,
+    Payment.createdAtPointer,
+    Payment.errorMessagePointer,
+    Payment.idPointer,
+    Payment.metadataPointer,
+    Payment.methodPointer,
+    Payment.refundsPointer,
+    Payment.statePointer,
+    Payment.transactionIdPointer,
+    Payment.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Payment.amountPointer,
+    Payment.createdAtPointer,
+    Payment.errorMessagePointer,
+    Payment.idPointer,
+    Payment.metadataPointer,
+    Payment.methodPointer,
+    Payment.refundsPointer,
+    Payment.statePointer,
+    Payment.transactionIdPointer,
+    Payment.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Payment';
   }
@@ -1701,9 +1728,9 @@ final class _PaymentDescriptor
     return null;
   }
 
-  List<Field<Payment, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Payment, Object?>> get principalKeyFields {
     return [
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1711,7 +1738,7 @@ final class _PaymentDescriptor
     ];
   }
 
-  Field<Payment, Object?> get principalKeyField {
+  ZorphyDescriptorField<Payment, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1775,54 +1802,54 @@ final class _PaymentDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Payment, Object?>> get fields {
+  List<ZorphyDescriptorField<Payment, Object?>> get fields {
     return [
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'errorMessage',
         (entity) => entity.errorMessage,
         (entity, value) => entity.copyWith(errorMessage: value as String?),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'refunds',
         (entity) => entity.refunds,
         (entity, value) => entity.copyWith(refunds: value as List<Refund>),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<Payment, Object?>(
+      ZorphyDescriptorField<Payment, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1881,20 +1908,12 @@ final class _PaymentDescriptor
     return entity.id;
   }
 
-  Field<Payment, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Payment, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Payment> a, ZorphyPatch<Payment> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Payment> composePatches(
@@ -1902,5 +1921,23 @@ final class _PaymentDescriptor
     ZorphyPatch<Payment> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Payment, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

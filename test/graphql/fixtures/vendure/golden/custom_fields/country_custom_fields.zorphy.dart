@@ -203,6 +203,21 @@ class CountryCustomFieldsMockData {
   }
 }
 
+class CountryCustomFieldsWireFixtures {
+  CountryCustomFieldsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CountryCustomFieldsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['flagEmoji'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -281,13 +296,30 @@ final class _CountryCustomFieldsDescriptor
     implements ZorphyValueDescriptor<CountryCustomFields> {
   const _CountryCustomFieldsDescriptor._();
 
+  static final List<ZorphyDescriptorField<CountryCustomFields, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CountryCustomFields, Object?>(
+      'flagEmoji',
+      (entity) => entity.flagEmoji,
+      (entity, value) => entity.copyWith(flagEmoji: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CountryCustomFields.flagEmojiPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CountryCustomFields.flagEmojiPointer,
+  ];
+
   String get typeName {
     return 'CountryCustomFields';
   }
 
-  List<Field<CountryCustomFields, Object?>> get fields {
+  List<ZorphyDescriptorField<CountryCustomFields, Object?>> get fields {
     return [
-      Field<CountryCustomFields, Object?>(
+      ZorphyDescriptorField<CountryCustomFields, Object?>(
         'flagEmoji',
         (entity) => entity.flagEmoji,
         (entity, value) => entity.copyWith(flagEmoji: value as String?),
@@ -306,12 +338,25 @@ final class _CountryCustomFieldsDescriptor
     return CountryCustomFields.fromWire(raw, mode: mode);
   }
 
-  Field<CountryCustomFields, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CountryCustomFields, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CountryCustomFields, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

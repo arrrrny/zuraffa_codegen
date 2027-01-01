@@ -220,6 +220,24 @@ class AdjustOrderLineVariablesMockData {
   }
 }
 
+class AdjustOrderLineVariablesWireFixtures {
+  AdjustOrderLineVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AdjustOrderLineVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class AdjustOrderLineData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const AdjustOrderLineData.fromTrusted({required this.adjustOrderLine});
@@ -376,19 +394,6 @@ final class AdjustOrderLineData
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AdjustOrderLineData, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/adjustOrderLine/')) {
-        final nested = UpdateOrderItemsResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<AdjustOrderLineData, UpdateOrderItemsResult>(
-          path: adjustOrderLinePointer,
-          get: (root) => root.adjustOrderLine,
-          set: (root, value) => root.copyWith(adjustOrderLine: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       adjustOrderLinePointer => ZorphyLens<AdjustOrderLineData, Object?>(
         path: adjustOrderLinePointer,
@@ -426,16 +431,8 @@ class AdjustOrderLineDataMockData {
   AdjustOrderLineDataMockData._();
 
   static AdjustOrderLineData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'AdjustOrderLineDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return AdjustOrderLineData.fromTrusted(
-      adjustOrderLine: UpdateOrderItemsResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'AdjustOrderLineDataMockData has no seedable value: adjustOrderLine is UpdateOrderItemsResult, which this emitter cannot seed',
     );
   }
 
@@ -452,6 +449,21 @@ class AdjustOrderLineDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AdjustOrderLineDataWireFixtures {
+  AdjustOrderLineDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AdjustOrderLineDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustOrderLine'));
+    return maps;
   }
 }
 
@@ -651,18 +663,42 @@ final class _AdjustOrderLineVariablesDescriptor
     implements ZorphyValueDescriptor<AdjustOrderLineVariables> {
   const _AdjustOrderLineVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<AdjustOrderLineVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AdjustOrderLineVariables, Object?>(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<AdjustOrderLineVariables, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AdjustOrderLineVariables.orderLineIdPointer,
+    AdjustOrderLineVariables.quantityPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AdjustOrderLineVariables.orderLineIdPointer,
+    AdjustOrderLineVariables.quantityPointer,
+  ];
+
   String get typeName {
     return 'AdjustOrderLineVariables';
   }
 
-  List<Field<AdjustOrderLineVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<AdjustOrderLineVariables, Object?>> get fields {
     return [
-      Field<AdjustOrderLineVariables, Object?>(
+      ZorphyDescriptorField<AdjustOrderLineVariables, Object?>(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<AdjustOrderLineVariables, Object?>(
+      ZorphyDescriptorField<AdjustOrderLineVariables, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
@@ -681,12 +717,25 @@ final class _AdjustOrderLineVariablesDescriptor
     return AdjustOrderLineVariables.fromWire(raw, mode: mode);
   }
 
-  Field<AdjustOrderLineVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AdjustOrderLineVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AdjustOrderLineVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -697,13 +746,31 @@ final class _AdjustOrderLineDataDescriptor
     implements ZorphyValueDescriptor<AdjustOrderLineData> {
   const _AdjustOrderLineDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<AdjustOrderLineData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AdjustOrderLineData, Object?>(
+      'adjustOrderLine',
+      (entity) => entity.adjustOrderLine,
+      (entity, value) =>
+          entity.copyWith(adjustOrderLine: value as UpdateOrderItemsResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AdjustOrderLineData.adjustOrderLinePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AdjustOrderLineData.adjustOrderLinePointer,
+  ];
+
   String get typeName {
     return 'AdjustOrderLineData';
   }
 
-  List<Field<AdjustOrderLineData, Object?>> get fields {
+  List<ZorphyDescriptorField<AdjustOrderLineData, Object?>> get fields {
     return [
-      Field<AdjustOrderLineData, Object?>(
+      ZorphyDescriptorField<AdjustOrderLineData, Object?>(
         'adjustOrderLine',
         (entity) => entity.adjustOrderLine,
         (entity, value) =>
@@ -723,12 +790,25 @@ final class _AdjustOrderLineDataDescriptor
     return AdjustOrderLineData.fromWire(raw, mode: mode);
   }
 
-  Field<AdjustOrderLineData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AdjustOrderLineData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AdjustOrderLineData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

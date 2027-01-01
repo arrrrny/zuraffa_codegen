@@ -113,8 +113,8 @@ const String layerLine = '8.0.0-dev.72';
 /// durable storage backends) needs the kernel that introduced the APIs it emits
 /// (issue #2216: admitting `dev.66`/`dev.67` made `zfa_xray.dart` fail to
 /// compile).
-const String packageZuraffaCoreConstraint = '^8.0.0-dev.75';
+const String packageZuraffaCoreConstraint = '^8.0.0-dev.76';
 
 /// The bare [packageZuraffaCoreConstraint] version, for emission sites that
 /// need the version without the caret.
-const String emittedCoreVersion = '8.0.0-dev.75';
+const String emittedCoreVersion = '8.0.0-dev.76';

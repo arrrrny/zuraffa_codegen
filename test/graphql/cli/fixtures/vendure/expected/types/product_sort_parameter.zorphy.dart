@@ -142,61 +142,73 @@ final class ProductSortParameter
     final Object? raw_createdAt = rawMap['createdAt'];
     SortOrder? _createdAt;
     if (raw_createdAt != null) {
-      _createdAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _createdAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_createdAt,
+        (v) => SortOrder.fromWire(v),
         createdAtPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_description = rawMap['description'];
     SortOrder? _description;
     if (raw_description != null) {
-      _description = ZorphyPatchWire.enumByName<SortOrder>(
+      _description = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_description,
+        (v) => SortOrder.fromWire(v),
         descriptionPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_id = rawMap['id'];
     SortOrder? _id;
     if (raw_id != null) {
-      _id = ZorphyPatchWire.enumByName<SortOrder>(
+      _id = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_id,
+        (v) => SortOrder.fromWire(v),
         idPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_name = rawMap['name'];
     SortOrder? _name;
     if (raw_name != null) {
-      _name = ZorphyPatchWire.enumByName<SortOrder>(
+      _name = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_name,
+        (v) => SortOrder.fromWire(v),
         namePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_slug = rawMap['slug'];
     SortOrder? _slug;
     if (raw_slug != null) {
-      _slug = ZorphyPatchWire.enumByName<SortOrder>(
+      _slug = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_slug,
+        (v) => SortOrder.fromWire(v),
         slugPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_updatedAt = rawMap['updatedAt'];
     SortOrder? _updatedAt;
     if (raw_updatedAt != null) {
-      _updatedAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _updatedAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_updatedAt,
+        (v) => SortOrder.fromWire(v),
         updatedAtPointer,
         violations,
+        mode: mode,
       );
     }
     if (violations.isNotEmpty) {
@@ -226,27 +238,27 @@ final class ProductSortParameter
     final map = <String, Object?>{};
     final _createdAt = this.createdAt;
     if (_createdAt != null) {
-      map['createdAt'] = _createdAt.name;
+      map['createdAt'] = _createdAt.toWire();
     }
     final _description = this.description;
     if (_description != null) {
-      map['description'] = _description.name;
+      map['description'] = _description.toWire();
     }
     final _id = this.id;
     if (_id != null) {
-      map['id'] = _id.name;
+      map['id'] = _id.toWire();
     }
     final _name = this.name;
     if (_name != null) {
-      map['name'] = _name.name;
+      map['name'] = _name.toWire();
     }
     final _slug = this.slug;
     if (_slug != null) {
-      map['slug'] = _slug.name;
+      map['slug'] = _slug.toWire();
     }
     final _updatedAt = this.updatedAt;
     if (_updatedAt != null) {
-      map['updatedAt'] = _updatedAt.name;
+      map['updatedAt'] = _updatedAt.toWire();
     }
     return map;
   }
@@ -386,6 +398,19 @@ class ProductSortParameterMockData {
   }
 }
 
+class ProductSortParameterWireFixtures {
+  ProductSortParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProductSortParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -393,6 +418,42 @@ String _boundaryDescribe(Object? value) {
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [ProductSortParameter] — one per writable field.
@@ -609,38 +670,90 @@ final class _ProductSortParameterDescriptor
     implements ZorphyValueDescriptor<ProductSortParameter> {
   const _ProductSortParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProductSortParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductSortParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductSortParameter.createdAtPointer,
+    ProductSortParameter.descriptionPointer,
+    ProductSortParameter.idPointer,
+    ProductSortParameter.namePointer,
+    ProductSortParameter.slugPointer,
+    ProductSortParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductSortParameter.createdAtPointer,
+    ProductSortParameter.descriptionPointer,
+    ProductSortParameter.idPointer,
+    ProductSortParameter.namePointer,
+    ProductSortParameter.slugPointer,
+    ProductSortParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ProductSortParameter';
   }
 
-  List<Field<ProductSortParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductSortParameter, Object?>> get fields {
     return [
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
       ),
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as SortOrder?),
       ),
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as SortOrder?),
       ),
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as SortOrder?),
       ),
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as SortOrder?),
       ),
-      Field<ProductSortParameter, Object?>(
+      ZorphyDescriptorField<ProductSortParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
@@ -659,12 +772,25 @@ final class _ProductSortParameterDescriptor
     return ProductSortParameter.fromWire(raw, mode: mode);
   }
 
-  Field<ProductSortParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProductSortParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProductSortParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
