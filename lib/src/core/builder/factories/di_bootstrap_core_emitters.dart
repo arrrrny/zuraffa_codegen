@@ -228,7 +228,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   /// storage class beside it: an omitted backend's arm throws a typed
   /// `AppFailure.storage` with an actionable `--> fix:` (zuraffa_codegen#619).
   List<FileOperation> emit({
-    required ZfaLayerSpec spec,
+    required zc.ZfaLayerSpec spec,
     required String coreVersion,
     List<DiArtifact> artifacts = DiArtifact.values,
     Set<DurableStorageBackend> durableBackends = DurableStorageBackend.all,

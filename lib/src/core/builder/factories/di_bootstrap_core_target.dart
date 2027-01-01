@@ -43,10 +43,10 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
               '../infrastructure/durable/sqlite_durable_storage.dart',
           durableBackends: DurableStorageBackend.all,
         ).withContract(
-          ZfaDiBootstrapDescriptor.fromTrusted(
+          zc.ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
-            singletonPolicy: ZfaSingletonPolicy.eager(),
-            recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
+            singletonPolicy: zc.ZfaSingletonPolicy.eager(),
+            recoveryPolicy: zc.ZfaRecoveryPolicy.recoverOnStartup(),
           ),
         );
     final files = <String, String>{

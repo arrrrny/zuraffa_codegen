@@ -76,8 +76,20 @@ Library _reactionListener() {
             'initState',
             returns: refer('void'),
             override: true,
+            // The effect is NOT created here: _onIntent calls
+            // CleanView.of(context) (an inherited-widget read) when no explicit
+            // context is given, which is invalid during initState and drops the
+            // initial intent. Initialize once from didChangeDependencies instead.
+            // (issue #2665 defect 1)
+            body: Code('\nsuper.initState();\n'),
+          ),
+          _method(
+            'didChangeDependencies',
+            returns: refer('void'),
+            override: true,
             body: Code(
-              '\nsuper.initState();\n_effect = ZfaEffect(this, _onIntent);\n',
+              '\nsuper.didChangeDependencies();\n'
+              '_effect ??= ZfaEffect(this, _onIntent);\n',
             ),
           ),
           _method(
