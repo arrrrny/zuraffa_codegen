@@ -95,14 +95,15 @@ _journal[record.recordId] = record;
   ];
 
   String _jsonlCompactThroughBody() => '''
-// Compaction is inclusive through [sequenceNumber] for EVERY record at or
-// below it, pending included: the shared contract (zuraffa_core's journal
-// conformance suite, and the SQLite backend which deletes rows without a
-// status filter) drops all of them. A pending record below the compact point
-// is superseded by the same id's later commit or is dead, and keeping it would
-// diverge the JSONL log from the SQL store on the same contract.
+// Compaction is inclusive through [sequenceNumber] for COMMITTED records at or
+// below it, and retains every PENDING record: a pending record is a
+// crash-recovery intent and must survive compaction (zuraffa_codegen#2335 /
+// #2093 — dropping it permanently lost the intent). 07fe6fb0 dropped pending
+// too, to force JSONL/SQL agreement on a drop-all contract; the pending
+// predicate is re-retained here so the generated facades keep the #2335
+// runtime fix and a later regeneration cannot silently revert it.
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) => r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -123,15 +124,18 @@ try {
 ''';
 
   String _sqliteCompactThroughBody() => r'''
-// SQLite: the journal table is the store, so compaction deletes every row at
-// or below the sequence — pending included (the conformance contracts that:
-// compactThrough(2) with a pending seq-2 still yields only seq-3). The delete
-// is atomic inside _deleteRowsById's savepoint, so a rollback leaves the table
-// intact.
+// SQLite: the journal table is the store, so compaction deletes every COMMITTED
+// row at or below the sequence and RETAINS pending rows (zuraffa_codegen#2335
+// / #2093 — a pending row is a crash-recovery intent and must survive
+// compaction). 07fe6fb0 dropped pending here too to force a drop-all contract;
+// it is re-retained so the generated facades keep the #2335 runtime fix. The
+// delete is atomic inside _deleteRowsById's savepoint, so a rollback leaves the
+// table intact.
 final doomed = _db
     .select(
       'SELECT id FROM durable_journal '
-      "WHERE CAST(json_extract(wire, '\$.sequence') AS INTEGER) <= ?",
+      "WHERE CAST(json_extract(wire, '\$.sequence') AS INTEGER) <= ? "
+      "AND json_extract(wire, '\$.status') != 'pending'",
       <Object?>[sequenceNumber],
     )
     .map((r) => r['id']! as String)
