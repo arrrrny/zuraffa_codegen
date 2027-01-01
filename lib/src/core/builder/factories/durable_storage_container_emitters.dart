@@ -248,16 +248,16 @@ throw AppFailure.storage(
         _param('port', 'int'),
         _param('attempt', 'int'),
       ])
-      ..body = Code('''
-        if (rivalCreated.compareTo(claimCreated) != 0) {
-          return null;
-        }
-        // Jitter by port: claimants that tied must not retry in lockstep. The
-        // pause grows with the attempt: a fixed 3-19 ms jitter can be shorter
-        // than a coarse filesystem mtime tick, repeating the tie until the
-        // attempt budget is exhausted.
-        return Duration(milliseconds: (3 + port % 17) * (attempt + 1));
-      '''),
+      ..body = Code(
+        'if (rivalCreated.compareTo(claimCreated) != 0) {\n'
+        '          return null;\n'
+        '        }\n'
+        '        // Jitter by port: claimants that tied must not retry in lockstep. The\n'
+        '        // pause grows with the attempt: a fixed 3-19 ms jitter can be shorter\n'
+        '        // than a coarse filesystem mtime tick, repeating the tie until the\n'
+        '        // attempt budget is exhausted.\n'
+        '        return Duration(milliseconds: (3 + port % 17) * (attempt + 1));\n',
+      ),
   );
 
   /// Whether the claimant that bound [port] is still alive: it answers a
