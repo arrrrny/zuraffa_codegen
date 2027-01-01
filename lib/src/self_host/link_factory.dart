@@ -15,14 +15,8 @@
 /// across the isolate and socket boundaries.
 library;
 
-import 'package:code_builder/code_builder.dart' hide Field;
-import 'package:code_builder/code_builder.dart' as cb;
-import 'package:zuraffa_core/zuraffa_core.dart' as zc;
-// `zuraffa_core` re-exports zorphy_annotation's `Field` unqualified from
-// dev.75 (#881), which collides with code_builder's builder `Field`
-// (#1746/#2691); this library builds with code_builder.Field, referenced as
-// cb.Field, so the bare name never resolves ambiguously.
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:code_builder/code_builder.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' as core;
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -35,7 +29,7 @@ final class LinkFactory {
   /// Plans the link transport files in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<zc.ZfaLinkDescriptor> transports = zc.ZfaLinkDescriptor.values,
+    List<core.ZfaLinkDescriptor> transports = core.ZfaLinkDescriptor.values,
   }) {
     final files = <String, String>{
       for (final transport in transports)
@@ -52,10 +46,10 @@ final class LinkFactory {
   }
 
   /// The snake_case module stem for [transport].
-  String _moduleStem(zc.ZfaLinkDescriptor transport) => switch (transport) {
-    zc.ZfaLinkDescriptor.inProcess => 'in_process',
-    zc.ZfaLinkDescriptor.isolate => 'isolate',
-    zc.ZfaLinkDescriptor.socket => 'socket',
+  String _moduleStem(core.ZfaLinkDescriptor transport) => switch (transport) {
+    core.ZfaLinkDescriptor.inProcess => 'in_process',
+    core.ZfaLinkDescriptor.isolate => 'isolate',
+    core.ZfaLinkDescriptor.socket => 'socket',
   };
 
   /// The transport class name for [transport].
@@ -66,31 +60,31 @@ final class LinkFactory {
   /// `lib/zuraffa.dart` an `ambiguous_export` (#553). The in-process wrapper
   /// has no kernel namesake (`InMemoryZfaLink` is the kernel class), so it
   /// keeps its original name.
-  String _className(zc.ZfaLinkDescriptor transport) => switch (transport) {
-    zc.ZfaLinkDescriptor.inProcess => 'InProcessZfaLink',
-    zc.ZfaLinkDescriptor.isolate => 'IsolateZfaLinkAdapter',
-    zc.ZfaLinkDescriptor.socket => 'SocketZfaLinkAdapter',
+  String _className(core.ZfaLinkDescriptor transport) => switch (transport) {
+    core.ZfaLinkDescriptor.inProcess => 'InProcessZfaLink',
+    core.ZfaLinkDescriptor.isolate => 'IsolateZfaLinkAdapter',
+    core.ZfaLinkDescriptor.socket => 'SocketZfaLinkAdapter',
   };
 
   /// The core concrete transport the emitted adapter delegates to.
-  String _delegateType(zc.ZfaLinkDescriptor transport) => switch (transport) {
-    zc.ZfaLinkDescriptor.inProcess => 'InMemoryZfaLink',
-    zc.ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
-    zc.ZfaLinkDescriptor.socket => 'SocketZfaLink',
+  String _delegateType(core.ZfaLinkDescriptor transport) => switch (transport) {
+    core.ZfaLinkDescriptor.inProcess => 'InMemoryZfaLink',
+    core.ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
+    core.ZfaLinkDescriptor.socket => 'SocketZfaLink',
   };
 
   /// The directives the emitted file imports, in deterministic order.
-  List<Directive> _imports(zc.ZfaLinkDescriptor transport) => [
+  List<Directive> _imports(core.ZfaLinkDescriptor transport) => [
     Directive.import('dart:async'),
-    if (transport == zc.ZfaLinkDescriptor.isolate)
+    if (transport == core.ZfaLinkDescriptor.isolate)
       Directive.import('dart:isolate'),
-    if (transport == zc.ZfaLinkDescriptor.socket) Directive.import('dart:io'),
+    if (transport == core.ZfaLinkDescriptor.socket) Directive.import('dart:io'),
     Directive.import(_zuraffaCoreUrl, as: 'core'),
     Directive.import(_zorphyAnnotationUrl),
   ];
 
   /// Emits one `final class <ClassName>ZfaLink<T> implements core.ZfaLink<T>`.
-  String _emitLink(String coreVersion, zc.ZfaLinkDescriptor transport) {
+  String _emitLink(String coreVersion, core.ZfaLinkDescriptor transport) {
     final className = _className(transport);
     final delegate = _delegateType(transport);
     final spec = Library((lib) {
@@ -105,13 +99,13 @@ final class LinkFactory {
             ..docs.add('/// Layer 3 `$className` transport adapter (ZCG-011).')
             ..constructors.add(_constructor(transport, delegate))
             ..fields.addAll([
-              cb.Field(
+              Field(
                 (f) => f
                   ..name = '_context'
                   ..modifier = FieldModifier.final$
                   ..type = refer('core.ZfaContext'),
               ),
-              cb.Field(
+              Field(
                 (f) => f
                   ..name = '_delegate'
                   ..modifier = FieldModifier.final$
@@ -132,7 +126,7 @@ final class LinkFactory {
   /// The generative constructor: it binds the ambient [ZfaContext] (defaulting
   /// to a fresh root) and the concrete core delegate, forwarding the
   /// [StreamBackpressurePolicy] to that delegate.
-  Constructor _constructor(zc.ZfaLinkDescriptor transport, String delegate) =>
+  Constructor _constructor(core.ZfaLinkDescriptor transport, String delegate) =>
       Constructor((c) {
         c
           ..requiredParameters.addAll(_transportParameters(transport))
@@ -157,8 +151,8 @@ final class LinkFactory {
       });
 
   /// The transport-specific parameters every emitted constructor requires.
-  List<Parameter> _transportParameters(zc.ZfaLinkDescriptor transport) => [
-    if (transport == zc.ZfaLinkDescriptor.isolate) ...[
+  List<Parameter> _transportParameters(core.ZfaLinkDescriptor transport) => [
+    if (transport == core.ZfaLinkDescriptor.isolate) ...[
       Parameter(
         (p) => p
           ..name = 'outgoing'
@@ -170,7 +164,7 @@ final class LinkFactory {
           ..type = refer('ReceivePort'),
       ),
     ],
-    if (transport == zc.ZfaLinkDescriptor.socket)
+    if (transport == core.ZfaLinkDescriptor.socket)
       Parameter(
         (p) => p
           ..name = 'socket'
@@ -184,14 +178,14 @@ final class LinkFactory {
   ];
 
   /// The `core.<Delegate>` construction the initialiser runs.
-  String _delegateCall(zc.ZfaLinkDescriptor transport, String delegate) =>
+  String _delegateCall(core.ZfaLinkDescriptor transport, String delegate) =>
       switch (transport) {
-        zc.ZfaLinkDescriptor.inProcess =>
+        core.ZfaLinkDescriptor.inProcess =>
           'core.$delegate<T>(decoder, backpressure: backpressure)',
-        zc.ZfaLinkDescriptor.isolate =>
+        core.ZfaLinkDescriptor.isolate =>
           'core.$delegate<T>(outgoing: outgoing, incoming: incoming, '
               'decoder: decoder, backpressure: backpressure)',
-        zc.ZfaLinkDescriptor.socket =>
+        core.ZfaLinkDescriptor.socket =>
           'core.$delegate<T>(socket: socket, decoder: decoder, '
               'backpressure: backpressure)',
       };
@@ -208,7 +202,7 @@ final class LinkFactory {
   /// with [send], which raises the kernel's typed failure, and with the
   /// context a caller already holds; pause and resume are forwarded so the
   /// delegate's backpressure policy still sees a slow consumer.
-  Method _patchesGetter(zc.ZfaLinkDescriptor transport) => Method(
+  Method _patchesGetter(core.ZfaLinkDescriptor transport) => Method(
     (m) => m
       ..name = 'patches'
       ..type = MethodType.getter

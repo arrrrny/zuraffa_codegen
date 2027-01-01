@@ -2,7 +2,7 @@ part of 'testing_factory.dart';
 
 extension TestingFactoryEmit on TestingFactory {
   List<FileOperation> emit({
-    required zc.ZfaLayerSpec spec,
+    required core.ZfaLayerSpec spec,
     required String coreVersion,
     List<TestingArtifact> artifacts = TestingArtifact.values,
   }) {
@@ -67,7 +67,7 @@ extension TestingFactoryEmit on TestingFactory {
 
   /// Emits one testing file for [artifact].
   String _emitArtifact(
-    zc.ZfaTestingContract contract,
+    core.ZfaTestingContract contract,
     String coreVersion,
     TestingArtifact artifact,
   ) {
@@ -123,7 +123,7 @@ extension TestingFactoryEmit on TestingFactory {
   /// Adds the members each non-barrel artifact carries.
   void _configureMembers(
     ClassBuilder b,
-    zc.ZfaTestingContract contract,
+    core.ZfaTestingContract contract,
     TestingArtifact artifact,
   ) {
     if (artifact == TestingArtifact.zfaProofHarness) {
