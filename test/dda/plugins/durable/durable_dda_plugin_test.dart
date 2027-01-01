@@ -125,7 +125,15 @@ void main() {
       expect(source, contains('undoPublish(committedOutput, runtime)'));
 
       // Phase 3 fans out through the kernel seam with deterministic ids.
-      expect(source, contains('runtime.childTask<ChildInput, ChildOutput>('));
+      // The emitter breaks the method chain across lines (dart_style), so the
+      // chain is matched with whitespace tolerated; the tokens are identical.
+      expect(
+        RegExp(r'runtime\s*\.\s*childTask<ChildInput,\s*ChildOutput>\(')
+            .hasMatch(source),
+        isTrue,
+        reason:
+            'the fan-out phase must spawn children through the runtime seam',
+      );
       expect(source, contains('childKey: entry.key'));
       expect(source, contains('parentId: parentId'));
       expect(source, contains('childKey: childKey'));
@@ -633,8 +641,12 @@ class BulkFanOut {
       expect(emitted, contains('final pool = ZfaPool(3);'));
       expect(emitted, contains('final failed = <String, AppFailure>{};'));
       expect(
-        emitted,
-        contains('_bulkFanOut.fanOut(stepInput, committed, failed, runtime);'),
+        RegExp(
+          r'_bulkFanOut\.fanOut\(\s*stepInput,\s*committed,\s*failed,\s*runtime\s*,?\s*\)',
+        ).hasMatch(emitted),
+        isTrue,
+        reason:
+            'the partial-failure fan-out hands both maps to the phase method',
       );
     });
 

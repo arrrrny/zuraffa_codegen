@@ -376,8 +376,8 @@ testWidgets(
                 )
               : ZfaIntentShortcuts<_StubController>(
                   bindings: const <ShortcutActivator, ZorphyIntentBase Function()>{},
-                  child: const Text('target'),
                   autofocus: true,
+                  child: const Text('target'),
                 ),
         ),
       );
@@ -470,7 +470,7 @@ testWidgets(
       expect(file, isA<PlatformMenu>());
       expect(file.label, 'File');
       expect((file as PlatformMenu).menus, hasLength(1));
-      expect((file as PlatformMenu).menus.single.label, 'Open');
+      expect(file.menus.single.label, 'Open');
     },
   );
 ''',

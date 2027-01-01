@@ -128,7 +128,8 @@ void main() {
 
         expect(
           paths.resolveSdkPath(null),
-          p.join(flutter.path, 'bin', 'cache', 'dart-sdk'),
+          File(p.join(flutter.path, 'bin', 'cache', 'dart-sdk'))
+              .resolveSymbolicLinksSync(),
         );
       },
     );
@@ -150,7 +151,8 @@ void main() {
 
       expect(
         paths.resolveSdkPath(null),
-        p.join(flutter.path, 'bin', 'cache', 'dart-sdk'),
+        File(p.join(flutter.path, 'bin', 'cache', 'dart-sdk'))
+            .resolveSymbolicLinksSync(),
       );
     });
 
@@ -163,7 +165,10 @@ void main() {
         environment: {'PATH': p.join(sdk.path, 'bin')},
       );
 
-      expect(paths.resolveSdkPath(null), p.normalize(sdk.path));
+      expect(
+        paths.resolveSdkPath(null),
+        Directory(sdk.path).resolveSymbolicLinksSync(),
+      );
     });
 
     test('a wrapper without a bundled SDK does not resolve', () {

@@ -408,7 +408,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     final controller = StreamController<List<T>>();
     StreamSubscription<void>? subscription;
     void detach() {
-      subscription?.cancel();
+      unawaited(subscription?.cancel());
       _watches.remove(controller);
     }
 
@@ -433,7 +433,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     };
     controller.onCancel = () {
       _watches.remove(controller);
-      subscription?.cancel();
+      unawaited(subscription?.cancel());
     };
     return controller.stream;
   }
@@ -2355,7 +2355,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     final controller = StreamController<List<T>>();
     StreamSubscription<void>? subscription;
     void detach() {
-      subscription?.cancel();
+      unawaited(subscription?.cancel());
       _watches.remove(controller);
     }
 
@@ -2380,7 +2380,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     };
     controller.onCancel = () {
       _watches.remove(controller);
-      subscription?.cancel();
+      unawaited(subscription?.cancel());
     };
     return controller.stream;
   }

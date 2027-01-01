@@ -297,8 +297,9 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
             _destinationPatterns[destination]!.match(path) != null ||
             destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);
         if (matches) _literalFirstAny.putIfAbsent(path, () => destination);
-        if (destination.isTabShell && matches)
+        if (destination.isTabShell && matches) {
           _literalFirstShell.putIfAbsent(path, () => destination);
+        }
       }
     }
   }

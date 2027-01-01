@@ -48,8 +48,10 @@ const int moduleSizeCeiling = 500;
 /// migration grew `emission_helpers.dart` 1136→1395 (+259); both are recorded
 /// with the reason inline rather than left to drift. The #2554 `tryAcquire`
 /// parked-refusal guards grew `durable_storage_task_emitters.dart` 661→693
-/// (+32).
-const int moduleSizeBacklogBudget = 1255;
+/// (+32). The base-repair fixes grew the journal emitters 562→573 (+11, the
+/// compactThrough pending-filter fix) and the task emitters 693→741 (+48, the
+/// braced guards that drop the generated curly-brace infos); both banked here.
+const int moduleSizeBacklogBudget = 1314;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
