@@ -1,0 +1,24 @@
+name: share_web
+description: The Web implementation of share.
+version: 0.1.0
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.35.0"
+resolution: workspace
+dependencies:
+  flutter:
+    sdk: flutter
+  share_platform_interface: ^0.1.0
+  flutter_web_plugins:
+    sdk: flutter
+dev_dependencies:
+  test: ^1.25.0
+  flutter_test:
+    sdk: flutter
+flutter:
+  plugin:
+    implements: share
+    platforms:
+      web:
+        pluginClass: ShareWeb
+        fileName: share_web.dart

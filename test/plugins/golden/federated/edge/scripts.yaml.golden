@@ -1,0 +1,13 @@
+# SIP tasks: `sip run <task>` from the workspace root.
+format: dart format .
+analyze: dart analyze --fatal-infos
+test:
+  (command): flutter test
+  workspace: flutter test
+verify: zfa plugin verify
+manifest: dart run zuraffa_ci:zci manifest-check --profile ecosystem-dart
+coverage: dart run zuraffa_ci:zci coverage
+mutation: dart run zuraffa_mutation_test --run mutation-scope.xml
+api: dart run tool/api_summary.dart --check
+hooks: dart run hooksman register
+ci: dart run zuraffa_ci:zci workspace all --packages "packages/*"

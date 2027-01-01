@@ -1,0 +1,10 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_theme_spec.zorphy.dart';
+
+@ZorphyValue()
+abstract class $ZfaThemeSpec {
+  $ZfaThemeSpec(this.primary);
+
+  final int primary;
+}

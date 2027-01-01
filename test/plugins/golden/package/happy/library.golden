@@ -1,0 +1,3 @@
+final class LedgerPackage {
+  String get mode => 'zfa.package_mode';
+}

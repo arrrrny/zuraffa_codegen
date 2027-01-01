@@ -1,0 +1,8 @@
+/// Typed asset constants scanned from pubspec.yaml — generated, do not edit.
+abstract final class AppAssets {
+  static const String imagesLogo = 'assets/images/logo.png';
+
+  static const String iconsArrowLeft = 'assets/icons/arrow_left.svg';
+
+  static const String interFontFamily = 'Inter';
+}

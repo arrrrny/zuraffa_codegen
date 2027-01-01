@@ -32,9 +32,11 @@ const List<String> _promotedBatch = <String>[
 /// — every entry the same kind as the inventory doc's #1160/#1160/#1440
 /// bookkeeping: a new part of an already-exempt library, or new unswept code,
 /// so the survivor backlog is unchanged and only the exempt entry count moves.
-/// The registry is 103, the inventory constant follows, and the first test
-/// above still pins that the #2305 batch itself stayed scoped.
-const int _expectedBudget = 103;
+/// The registry is 104, the inventory constant follows, and the first test
+/// above still pins that the #2305 batch itself stayed scoped. The #2664
+/// outbox/cursor split part joins the exempt registry (+1) per the same
+/// new-part-of-an-exempt-library bookkeeping.
+const int _expectedBudget = 104;
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>

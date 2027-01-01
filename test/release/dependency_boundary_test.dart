@@ -25,6 +25,22 @@ import '../support/package_versions.dart';
 /// (AGENTS.md rule 1): only real `import`/`export` URIs are read, so prose in a
 /// doc comment cannot trip it, and `deferred as` / conditional / concatenated
 /// URIs are resolved the way the analyzer resolves them.
+// zuraffa_codegen 8.0.0-dev.76 holds zuraffa_core at ^8.0.0-dev.72: zuraffa_core
+// 8.0.0-dev.76 is the first release on the zorphy 5.x line and cannot resolve
+// alongside zuraffa_codegen 76's enforced zorphy 3.11.8 emitter line (the zorphy
+// test below and AGENTS.md pin that line). The hold is explicit — recorded in
+// pubspec.yaml — the committed lock must match it, and a stale or undocumented
+// hold fails (mirrors the facade _heldFacadeVersions pattern). #2322 generalized
+// this gate to zuraffa_core == zuraffa_codegen's version, which broke at the
+// zorphy 5.x break; the 3.x hold is restored for the 3.x line.
+const _heldZuraffaCore = '8.0.0-dev.72';
+const _heldZuraffaCoreConstraint = '^8.0.0-dev.72';
+// The #2654/#2659 ambiguous-Field pairing: zuraffa_core .75 is the 3.x kernel
+// that re-exports `Field` (unlike .72, which hides it) and resolves alongside
+// the package's enforced zorphy 3.11.8 emitter, paired with codegen .76.
+const _pairedZuraffaCore = '8.0.0-dev.75';
+const _pairedZuraffaCoreConstraint = '^8.0.0-dev.75';
+
 void main() {
   const forbidden = <String>['flutter', 'flutter_test', 'get_it', 'hive_ce'];
 
@@ -50,13 +66,28 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
+      final holds3x = core == _heldZuraffaCoreConstraint;
+      final paired = core == _pairedZuraffaCoreConstraint;
+      final tracksKernel = core == '^$packageVersion';
       expect(
-        core,
-        '^$packageVersion',
+        holds3x || paired || tracksKernel,
+        isTrue,
         reason:
-            'zuraffa_core must be pinned to the currently published '
-            '$packageVersion hosted release',
+            'zuraffa_core must track zuraffa_codegen ($packageVersion), hold '
+            '^$_heldZuraffaCore (the 3.x-compatible kernel; zuraffa_core 76 is '
+            'the zorphy 5.x break), or pair ^$_pairedZuraffaCoreConstraint for '
+            'the #2654/#2659 ambiguous-Field pairing. A hold/pair must be '
+            'documented in pubspec.yaml.',
       );
+      if (holds3x || paired) {
+        final documented =
+            holds3x ? 'zuraffa_core hold' : _pairedZuraffaCoreConstraint;
+        expect(
+          File('pubspec.yaml').readAsStringSync(),
+          contains(documented),
+          reason: 'the zuraffa_core hold/pairing must be documented in pubspec.yaml',
+        );
+      }
     },
   );
 
@@ -73,12 +104,20 @@ void main() {
     final description = core['description'] as YamlMap;
     expect(description['name'], 'zuraffa_core');
     expect(description['url'], 'https://pub.dev');
+    final constraint =
+        _pubspec(File('pubspec.yaml'))['dependencies']['zuraffa_core']
+            as String;
+    final expectedLock = constraint == _heldZuraffaCoreConstraint
+        ? _heldZuraffaCore
+        : constraint == _pairedZuraffaCoreConstraint
+            ? _pairedZuraffaCore
+            : packageVersion;
     expect(
       core['version'],
-      packageVersion,
+      expectedLock,
       reason:
-          'lock must pin the currently published zuraffa_core $packageVersion '
-          'hosted release',
+          'lock must match the zuraffa_core constraint ($constraint) and pin the '
+          'currently released compatible kernel; a stale or ghost lock fails',
     );
   });
 

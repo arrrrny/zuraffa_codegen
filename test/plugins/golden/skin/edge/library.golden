@@ -1,0 +1,4 @@
+/// Typed asset constants scanned from pubspec.yaml — generated, do not edit.
+abstract final class AppAssets {
+  static const String imagesLogo = 'assets/images/logo.png';
+}

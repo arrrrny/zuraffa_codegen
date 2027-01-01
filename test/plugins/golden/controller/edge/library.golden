@@ -1,0 +1,111 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../../../domain/entities/order/order.dart';
+import '../../domain/usecases/get_order_use_case.dart';
+import 'order_ui_state.zfa.dart';
+
+final class OrderController
+    extends ZfaController<OrderUiState, ZorphyIntentBase, Object> {
+  OrderController(OrderUiState initialUi, this._getOrderUseCase) {
+    _state = ZfaSignal<OrderUiState>(this, initialUi);
+  }
+
+  late final ZfaSignal<OrderUiState> _state;
+
+  bool _disposed = false;
+
+  final Map<String, int> _sliceGenerations = <String, int>{};
+
+  final GetOrderUseCase _getOrderUseCase;
+
+  @override
+  ZfaSignal<OrderUiState> get state {
+    return _state;
+  }
+
+  @override
+  Future<Result<Object?, AppFailure>> dispatch(
+    ZorphyIntentBase intent,
+    ZfaContext ctx,
+  ) {
+    if (_disposed) {
+      return Future.value(
+        Result<Object?, AppFailure>.err(
+          AppFailure.policyDenied(
+            message: 'The controller has been disposed',
+            code: 'controller.disposed',
+          ),
+        ),
+      );
+    }
+    return switch (intent) {
+      final GetOrderIntent typed => _runGetOrder(typed, ctx),
+      _ => Future.value(
+        Result<Object?, AppFailure>.err(
+          AppFailure.unexpected(message: 'Unhandled intent $intent'),
+        ),
+      ),
+    };
+  }
+
+  int _nextSliceGeneration(String slice) {
+    final int next = (_sliceGenerations[slice] ?? 0) + 1;
+    _sliceGenerations[slice] = next;
+    return next;
+  }
+
+  void patchUiState(OrderUiState Function(OrderUiState) patch) {
+    if (_disposed) return;
+    _state.value = patch(_state.value);
+  }
+
+  void _patchSlice(
+    String slice,
+    int generation,
+    OrderUiState Function(OrderUiState) patch,
+  ) {
+    if (_sliceGenerations[slice] != generation) return;
+    patchUiState(patch);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _state.dispose();
+  }
+
+  Future<Result<Object?, AppFailure>> _runGetOrder(
+    GetOrderIntent intent,
+    ZfaContext ctx,
+  ) async {
+    final int generation = _nextSliceGeneration('orderSlice');
+    _patchSlice('orderSlice', generation, (ui) {
+      return ui.copyWith(orderSlice: AsyncSlice<Order>.loading());
+    });
+    try {
+      final result = await _getOrderUseCase.call(intent, ctx);
+      _patchSlice('orderSlice', generation, (ui) {
+        return ui.copyWith(
+          orderSlice: result.fold(
+            (value) => AsyncSliceReady<Order>(data: value),
+            (failure) => AsyncSlice<Order>.failed(failure: failure),
+          ),
+        );
+      });
+      final normalized = result.fold(
+        (value) => Result<Object?, AppFailure>.ok(value),
+        (failure) => Result<Object?, AppFailure>.err(failure),
+      );
+      return normalized;
+    } on Object catch (error, stackTrace) {
+      final failure = AppFailure.from(error, stackTrace);
+      _patchSlice('orderSlice', generation, (ui) {
+        return ui.copyWith(
+          orderSlice: AsyncSlice<Order>.failed(failure: failure),
+        );
+      });
+      return Result<Object?, AppFailure>.err(failure);
+    }
+  }
+}

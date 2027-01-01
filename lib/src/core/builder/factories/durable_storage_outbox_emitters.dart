@@ -1,6 +1,6 @@
 part of 'durable_storage_factory.dart';
 
-extension _DurableStorageJournalOutboxEmitters on DurableStorageFactory {
+extension _DurableStorageOutboxEmitters on DurableStorageFactory {
   // ---------------------------------------------------------------------------
   // ZfaOutboxStorage
   // ---------------------------------------------------------------------------
@@ -290,5 +290,113 @@ for (final entryId in entryIds) {
         ),
     ),
     ..._cursorMethods(),
+  ];
+
+  String _jsonlCompactDeliveredBody() => '''
+final removed = <String, ZfaOutboxEntry>{
+  for (final id in _delivered) id: ?_outbox[id],
+};
+_outbox.removeWhere((id, _) => _delivered.contains(id));
+_delivered.clear();
+try {
+  await _rewrite();
+} on Object {
+  // The rewrite is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _outbox.addAll(removed);
+  _delivered.addAll(removed.keys);
+  rethrow;
+}
+''';
+
+  String _sqliteCompactDeliveredBody() => r'''
+// The shared connection is a guest in a host database: a mutation while a
+// host transaction is open would apply to RAM and be discarded by the host's
+// rollback, so it is refused (storage.host_transaction) — #782. Every SQLite
+// mutation body carries this guard; the split emission's outbox part must not
+// drop it.
+_requireAutocommit();
+// SQLite: the outbox `delivered` column is the store, so compaction deletes
+// the delivered rows directly. There is no `_outbox`/`_delivered` map to
+// restore. Like every mutation it refuses under a host transaction
+// (`storage.host_transaction`): the in-memory maps cannot observe a host
+// rollback, so a delete inside one would be applied to RAM and discarded from
+// the file by the host's rollback.
+_requireAutocommit();
+final deliveredIds = _db
+    .select('SELECT id FROM durable_outbox WHERE delivered = 1')
+    .map((r) => r['id']! as String)
+    .toList();
+if (deliveredIds.isEmpty) {
+  return;
+}
+_deleteRowsById('durable_outbox', deliveredIds);
+''';
+
+  // ---------------------------------------------------------------------------
+  // ZfaOutboxStorage.cursor — the sync pull base
+  // ---------------------------------------------------------------------------
+
+  /// The three cursor members the kernel added to `ZfaOutboxStorage` after this
+  /// backend shipped (the sync worker's committed pull base).
+  ///
+  /// The cursor is DURABLE, not a field the engine keeps in memory: the worker
+  /// writes it in the same step as the retire of the batch it covers, so a
+  /// backend that answered `loadCursor()` from a warmed-up field would report a
+  /// base a crash had already lost and skip every delta the base hides. It is
+  /// therefore persisted as one more engine record — `_append('cursor', …)` —
+  /// replayed by [_applyMethod] and re-emitted by [_rewriteMethod] on the JSONL
+  /// backend; held in a table of its own on the SQLite backend (the SQLite
+  /// cursor row is never removed by compaction).
+  ///
+  /// The id is fixed because the interface carries exactly one cursor: the base
+  /// the next pull advances from is a property of the outbox, not of an entry.
+  List<Method> _cursorMethods() => [
+    Method(
+      (m) => m
+        ..name = 'loadCursor'
+        ..returns = refer('Future<String?>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// The base the last committed pull advanced to, or `null` when no '
+          'pull has committed one.',
+        )
+        ..body = Code('return _cursor;'),
+    ),
+    Method(
+      (m) => m
+        ..name = 'saveCursor'
+        ..returns = refer('Future<void>')
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('cursor', 'String'))
+        ..docs.add(
+          '/// Commits [cursor] as the base the next pull advances from, ahead '
+          'of the call returning.',
+        )
+        ..body = _serializedBody('''
+await _append(
+  'cursor',
+  'save',
+  _cursorRecordId,
+  <String, Object?>{'cursor': cursor},
+);
+_cursor = cursor;
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'clearCursor'
+        ..returns = refer('Future<void>')
+        ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// Clears the stored cursor, so the next pull asks for the whole '
+          'remote state.',
+        )
+        ..body = _serializedBody('''
+await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
+_cursor = null;
+'''),
+    ),
   ];
 }

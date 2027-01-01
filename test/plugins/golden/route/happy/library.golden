@@ -1,0 +1,20 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+class ProductDetailViewRouteParams extends ZfaRouteParams {
+  ProductDetailViewRouteParams({required String id, required int tab})
+    : id = id,
+      tab = tab;
+
+  factory ProductDetailViewRouteParams.fromState({
+    required ZfaRouteState state,
+  }) {
+    return ProductDetailViewRouteParams(
+      id: state.pathParameters['id'] ?? '',
+      tab: int.tryParse(state.queryParameters['tab'] ?? '') ?? 0,
+    );
+  }
+
+  final String id;
+
+  final int tab;
+}

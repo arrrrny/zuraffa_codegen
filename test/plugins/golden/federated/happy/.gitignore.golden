@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+coverage/
+.packages
+hooks/_/
+*.lock
+!pubspec.lock

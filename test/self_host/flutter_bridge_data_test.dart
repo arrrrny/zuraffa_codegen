@@ -323,6 +323,11 @@ void main() {
           );
           expect(
             source,
+            contains('current.data.nowMillis == widget.clock.nowMillis'),
+            reason: '55b1157f: the dedup refresh includes nowMillis so a clock advance rebuilds the slice',
+          );
+          expect(
+            source,
             contains('bool _sameRecords<T>(List<T> a, List<T> b)'),
           );
         },
