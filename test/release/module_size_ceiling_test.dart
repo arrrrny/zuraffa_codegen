@@ -37,10 +37,9 @@ const int moduleSizeCeiling = 500;
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
 ///
-/// Banked at merge time for four pre-existing large emitters
+/// Banked at merge time for the large emitters still over the ceiling
 /// (`emission_helpers.dart`, `durable_storage_journal_emitters.dart`,
-/// `durable_storage_task_emitters.dart`, `make_runner.dart`) that the merge
-/// train accumulated; any decomposition lowers this constant in the same PR.
+/// `make_runner.dart`); any decomposition lowers this constant in the same PR.
 /// The base-repair format pass wrapped five lines across the journal (560→562)
 /// and task (658→661) emitters; the exact counts moved with it. Two additions
 /// moved entries as well: the #2599 `resetFaults` emitter took
@@ -51,7 +50,10 @@ const int moduleSizeCeiling = 500;
 /// (+32). The base-repair fixes grew the journal emitters 562→576 (+14, the
 /// compactThrough pending-filter fix plus the PR's owner-fence saveCheckpoint banked by the merge) and the task emitters 693→741 (+48, the
 /// braced guards that drop the generated curly-brace infos); both banked here.
-const int moduleSizeBacklogBudget = 1317;
+/// The #2612 file-length split decomposed `durable_storage_task_emitters.dart`
+/// (741) into a 405-line root plus a 340-line idempotency part, so it leaves
+/// the baseline and the budget drops by its 241 excess.
+const int moduleSizeBacklogBudget = 1076;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
