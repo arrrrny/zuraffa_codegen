@@ -491,7 +491,16 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  ];\n'
           '  return "[" + parts.join(",") + "]";\n'
           '}\n'
-          'return jsonEncode(value);',
+          'if (value is Enum) {\n'
+          '  return jsonEncode(value.name);\n'
+          '}\n'
+          'if (value is DateTime) {\n'
+          '  return jsonEncode(value.toIso8601String());\n'
+          '}\n'
+          'if (value is String || value is num || value is bool || value == null) {\n'
+          '  return jsonEncode(value);\n'
+          '}\n'
+          'return _canonicalJson(jsonDecode(jsonEncode(value)));',
         ),
     ),
   ];
