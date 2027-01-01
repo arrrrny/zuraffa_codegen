@@ -289,27 +289,25 @@ exit 0
 
   test('the full suite runs once: standard owns the floor and pr-coverage, nothing duplicates it', () {
     final workflow = active(read('.github/workflows/ci.yaml'));
-    // standard is the single suite owner: it passes the floor
-    // (coverage-floor.txt) and opts into the pr-coverage artifact in the one
-    // reusable suite run (arrrrny/zuraffa_ci#376).
+    // standard is the single suite owner: it enforces the floor read from
+    // coverage-floor.txt and uploads the pr-coverage artifact in the one
+    // inline suite run (#2223 / #2646 — the reusable workflow call was
+    // replaced by local steps that read the floor from the file).
     final standard = job(workflow, 'standard');
     expect(
       standard,
-      contains('coverage-min: 95'),
+      contains('check_coverage.sh'),
       reason: 'standard must enforce the floor from coverage-floor.txt',
     );
     expect(
       standard,
-      contains('upload-coverage-artifact: true'),
-      reason: 'standard must upload the pr-coverage lcov in the same run',
+      contains('coverage-floor.txt'),
+      reason: 'standard must read the floor from the committed file',
     );
-    // No other job runs the full suite a second time: the old verify
-    // check_coverage.sh run and any bare `dart test -j 2` are gone from
-    // ci.yaml, and no surviving job re-runs the suite.
     expect(
-      workflow,
-      isNot(contains('check_coverage.sh')),
-      reason: 'the redundant full-suite-with-coverage run must be gone',
+      standard,
+      contains('pr-coverage'),
+      reason: 'standard must upload the pr-coverage lcov in the same run',
     );
     for (final id in [
       'verify',
@@ -429,18 +427,17 @@ exit 0
 
   test('the standard job requests a test budget the suite fits in', () {
     final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
-    // The suite now runs inside the pinned reusable workflow, whose test job
-    // carries timeout-minutes: ${{ inputs.test-timeout }}. The caller passes
-    // test-timeout 300 (the ~240m full-suite budget) so the single suite run
-    // is capped correctly and not killed at the engine's 45m default
-    // (issue #1258) — the budget moved with the suite into the one owner.
+    // The suite runs as inline steps in the standard job (#2646 replaced the
+    // reusable workflow call). The job carries timeout-minutes: 300 (the
+    // ~240m full-suite budget) so the single suite run is capped correctly
+    // and not killed at a shorter default (issue #1258) — the budget lives
+    // on the one suite owner.
     expect(
       standard,
-      contains('test-timeout: 300'),
+      contains('timeout-minutes: 300'),
       reason:
           'the single suite run needs the ~240m budget: without a declared '
-          'timeout the engine caps the coverage suite at 45m and kills it '
-          'mid-run (issue #1258)',
+          'timeout the suite is killed mid-run (issue #1258)',
     );
   });
 
@@ -459,7 +456,7 @@ exit 0
     final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
     final suiteMinutes = int.parse(
       RegExp(
-        r'^\s+test-timeout:\s*(\d+)\s*$',
+        r'^\s+timeout-minutes:\s*(\d+)\s*$',
         multiLine: true,
       ).firstMatch(standard)!.group(1)!,
     );
@@ -468,7 +465,7 @@ exit 0
       greaterThanOrEqualTo(suiteMinutes * 60 + 3600),
       reason:
           'the outer gate budget must outlast the single suite run it wraps '
-          '(test-timeout) plus a 60m margin for the jobs after it (proof, '
+          '(timeout-minutes) plus a 60m margin for the jobs after it (proof, '
           'tdd-verify, consumer-fixtures, zorphy-parts, snippets)',
     );
   });
