@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.72
+version: 8.0.0-dev.75
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -46,7 +46,7 @@ dependencies:
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
   # emitter cannot emit that call against a kernel without it. The pin tracks
   # the current master line, .72 (see the committed lock).
-  zuraffa_core: ^8.0.0-dev.72
+  zuraffa_core: ^8.0.0-dev.74
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

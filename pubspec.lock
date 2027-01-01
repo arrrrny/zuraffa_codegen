@@ -717,10 +717,10 @@ packages:
     dependency: "direct main"
     description:
       name: zuraffa_core
-      sha256: cd52cee4e2cd08d399ca840b45fd37593a574a39da961b903e44c96852186270
+      sha256: "6d6164738fabf042b161b6273305d9192124cf16c33646e35f561a83bf7525bc"
       url: "https://pub.dev"
     source: hosted
-    version: "8.0.0-dev.72"
+    version: "8.0.0-dev.74"
   zuraffa_graphql:
     dependency: "direct dev"
     description:
