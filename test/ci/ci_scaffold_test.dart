@@ -316,13 +316,13 @@ void main() {
 
     test('the published Zuraffa mutation stack is emitted together', () {
       expect(zuraffaCiConstraint, '^1.5.14');
-      expect(zuraffaMutationGateConstraint, '^0.20.2');
+      expect(zuraffaMutationGateConstraint, '^0.20.3');
       expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.11');
       expect(ciDevDependencies, isNot(contains('mutation_test')));
       expect(zuraffaCiWorkflowRef, '63a86d3882e3a3d6309dbdf4a6b19d2bb4d176fa');
       expect(
         zuraffaMutationGateWorkflowRef,
-        'ec1004c49b22f56a1a3a81a3f8cc1f3e53e8e005',
+        'd785d5f55ae5c9084a6babd7537f48bdae6cb641',
       );
     });
   });
