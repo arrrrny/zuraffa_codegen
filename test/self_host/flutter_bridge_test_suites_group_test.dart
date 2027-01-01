@@ -19,6 +19,30 @@ void main() {
     flutterBridgeTestLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
 
+  group('issue 2665: generated lifecycle test registers temp/bootstrap teardown (defect 6)', () {
+    test('the generated ZfaAppLifecycleBridge test tears down the temp dir and bootstrap', () {
+      final generated = emit('ZfaAppLifecycleBridge');
+      // The generated lifecycle test creates a tempDir + bootstrap and must
+      // register teardown for both, so a failure still cleans them up.
+      // (issue #2665 defect 6, finding 9)
+      expect(
+        generated,
+        contains('addTearDown'),
+        reason: 'the generated lifecycle test must register a teardown',
+      );
+      expect(
+        generated,
+        contains('tempDir'),
+        reason: 'temp dir cleanup missing',
+      );
+      expect(
+        generated,
+        contains('bootstrap.dispose'),
+        reason: 'bootstrap dispose missing',
+      );
+    });
+  });
+
   group('bridge test-suite group emitter', () {
     test('supplies the moved ZfaStoreQueryBuilder mount suite', () {
       expect(

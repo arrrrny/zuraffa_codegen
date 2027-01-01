@@ -13,6 +13,62 @@ void main() {
     flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
 
+  group(
+    'issue 2665: store query builder subscription generation (defect 3)',
+    () {
+      test('the adapter subscription carries a generation checked in the listener and the deferred callback', () {
+        final source = emit('ZfaStoreQueryBuilder');
+        final subscribe = _extractFunction(source, 'void _subscribe(');
+        // A subscription generation is introduced and captured, and checked
+        // before a slice is applied, so a post-frame callback from a REPLACED
+        // adapter cannot overwrite the replacement query's state.
+        // (issue #2665 defect 3)
+        expect(
+          subscribe,
+          contains('_generation'),
+          reason: 'no generation counter in _subscribe',
+        );
+        expect(
+          subscribe,
+          contains('generation != _generation'),
+          reason:
+              'the listener must check the generation before applying a slice',
+        );
+      });
+
+      test('the onDone loading check is inside the _setSlice closure (recheck the latest slice)', () {
+        final source = emit('ZfaStoreQueryBuilder');
+        final subscribe = _extractFunction(source, 'void _subscribe(');
+        // The loading check in onDone must be INSIDE the _setSlice closure so
+        // it rechecks the latest slice (preserving ready/failed) rather than
+        // reading a stale _slice before the closure. (issue #2665 defect 3)
+        final onDone = subscribe.indexOf('onDone:');
+        expect(onDone, isNonNegative, reason: 'onDone missing');
+        final setSliceCall = subscribe.indexOf('_setSlice(() {', onDone);
+        final loadingCheck = subscribe.indexOf(
+          '_slice is! AsyncSliceLoading',
+          onDone,
+        );
+        expect(
+          setSliceCall,
+          isNonNegative,
+          reason: 'onDone must call _setSlice with a closure',
+        );
+        expect(
+          loadingCheck,
+          greaterThan(setSliceCall),
+          reason:
+              'the onDone loading check must be INSIDE the _setSlice closure',
+        );
+        // and the check is inside the _setSlice call, before it closes with the
+        // generation argument — not after _setSlice returns
+        final callClose = subscribe.indexOf('generation);', loadingCheck);
+        expect(callClose, isNonNegative);
+        expect(loadingCheck, lessThan(callClose));
+      });
+    },
+  );
+
   group('data bridges', () {
     test('the store query rebuilds from the store adapter', () {
       final source = emit('ZfaStoreQueryBuilder');

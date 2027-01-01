@@ -176,9 +176,10 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'String?',
         required: [_positional('raw', 'String')],
         body: r'''
-    if (raw.startsWith('contract:')) return raw.substring('contract:'.length);
+    if (raw.startsWith('zfa.')) return raw; // already-qualified zfa. — preserve verbatim, never double-prefix
     if (raw.startsWith('zfa:')) return 'zfa.${raw.substring('zfa:'.length)}';
-    if (raw.startsWith('zfa.')) return raw;
+    if (raw.startsWith('contract:')) return raw.substring('contract:'.length);
+    if (raw.contains('.')) return raw; // bare dotted id — preserve, don't drop
     return null;''',
       ),
       _method(
