@@ -234,6 +234,18 @@ abstract final class CodeBuilderFactory {
     }
   }
 
+  /// Formats [source] through the single [emit] funnel: brace-normalize, then
+  /// format at the emitted SDK floor. Public so every emitter path — including
+  /// part files and direct emitters that skip [emit] — produces the same
+  /// braced, formatted output (issue #2668).
+  static String formatEmitted(String source) => _formatEmitted(source);
+
+  /// Braces every single-statement flow-control body in [source] (issue #2668)
+  /// without formatting. Public entry for emitter paths that format their own
+  /// output; idempotent and a no-op when nothing needs bracing.
+  static String applyBraceNormalization(String source) =>
+      _braceSingleStatementFlow(source);
+
   /// Braces every single-statement `if`/`for`/`while`/`do` body in emitted
   /// [source] (issue #2668) so generated Dart passes
   /// `curly_braces_in_flow_control_structures` under `dart analyze

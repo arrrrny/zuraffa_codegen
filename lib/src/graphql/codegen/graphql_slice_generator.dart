@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/transaction/source_formatter.dart';
 import '../../plugins/emitter_support.dart';
@@ -373,6 +374,7 @@ final class GraphqlSliceGenerator {
       );
       b.body.addAll(library.body);
     });
-    return '$generatedFileHeader\n\n${const DartFormatterSeam().formatDart(deduped.accept(DartEmitter()).toString())}';
+    final emitted = deduped.accept(DartEmitter()).toString();
+    return '$generatedFileHeader\n\n${const DartFormatterSeam().formatDart(CodeBuilderFactory.applyBraceNormalization(emitted))}';
   }
 }

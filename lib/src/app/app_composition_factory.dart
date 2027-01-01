@@ -22,6 +22,7 @@ import 'package:dart_style/dart_style.dart';
 import '../ci/ci_scaffold.dart';
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
 import '../core/transaction/file_operation.dart';
+import '../core/builder/code_builder_factory.dart';
 import '../core/builder/factories/di_bootstrap_factory.dart';
 import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/shared/kernel_barrels.dart';
@@ -371,7 +372,7 @@ final class AppCompositionFactory {
   /// through, so a composition is idiomatic before it reaches a consumer.
   static String _format(String source) =>
       DartFormatter(languageVersion: sdkLanguageVersion(emittedSdkConstraint))
-          .format(source);
+          .format(CodeBuilderFactory.applyBraceNormalization(source));
 
   /// The route literals, escaped through [SpecLibrary.dartStringLiteral] so a
   /// path or name with `$`, a quote, `\r` or `\n` cannot change the emitted

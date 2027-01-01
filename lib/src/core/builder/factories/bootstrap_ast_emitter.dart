@@ -8,6 +8,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
+import '../code_builder_factory.dart';
 import 'bootstrap_specs.dart';
 import 'durable_storage_factory.dart';
 part 'bootstrap_ast_lifecycle_emitters.dart';
@@ -59,7 +60,9 @@ final class BootstrapAstEmitter {
             DartFormatter(
               languageVersion: sdkLanguageVersion(emittedSdkConstraint),
             ))
-        .format('${library.accept(emitter)}');
+        .format(
+          CodeBuilderFactory.applyBraceNormalization('${library.accept(emitter)}'),
+        );
   }
 
   /// Validates [spec] and constructs the pure `code_builder` [Library].

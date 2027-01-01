@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/version.dart';
 
 import '../../ast/file_parser.dart';
 import '../../../proof/proof_diagnostic.dart';
+import '../code_builder_factory.dart';
 import '../shared/kernel_barrels.dart';
 import '../shared/spec_library.dart';
 import 'durable_usecase_factory.dart';
@@ -64,7 +65,9 @@ final class UseCaseAstEmitter {
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
-    return _formatter.format('${library.accept(emitter)}');
+    return _formatter.format(
+      CodeBuilderFactory.applyBraceNormalization('${library.accept(emitter)}'),
+    );
   }
 
   /// Validates [spec] and constructs a pure `code_builder` [Library] AST.

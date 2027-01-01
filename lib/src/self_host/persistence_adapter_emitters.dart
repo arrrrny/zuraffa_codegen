@@ -14,7 +14,6 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:zuraffa_codegen/src/version.dart';
 
 import 'package:zuraffa_codegen/src/core/ast/emission_helpers.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -452,19 +451,19 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
 
   /// Emits a part file with a plain [DartEmitter] (no allocator, so no imports
   /// are injected into the part — a part carries none and sees the root's)
-  /// followed by [DartFormatter], which repairs the glued emission the
-  /// code_builder emitter produces for a mixin in a part
-  /// (zuraffa_codegen#1866). The root keeps [CodeBuilderFactory.emit], which
-  /// needs the allocator for its real imports.
+  /// formatted through the shared funnel, which repairs the glued emission the
+  /// code_builder emitter produces for a mixin in a part (zuraffa_codegen#1866)
+  /// AND brace-normalizes it like the root (issue #2668). A direct
+  /// [DartFormatter] here would skip the normalizer and leave unbraced
+  /// single-statement control flow. The root keeps [CodeBuilderFactory.emit],
+  /// which needs the allocator for its real imports.
   String _emitPart(Library library) {
     final emitter = DartEmitter(
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
     final sink = library.accept<StringSink>(emitter);
-    return DartFormatter(
-      languageVersion: sdkLanguageVersion(emittedSdkConstraint),
-    ).format(sink.toString());
+    return CodeBuilderFactory.formatEmitted(sink.toString());
   }
 
   /// The split adapter as root + part files, keyed by path

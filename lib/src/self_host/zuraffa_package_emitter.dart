@@ -374,7 +374,10 @@ final class ZuraffaPackageEmitter {
     );
     for (final path in files.keys.toList(growable: false)) {
       if (!path.endsWith('.dart')) continue;
-      files[path] = formatter.format(files[path]!, uri: path);
+      files[path] = formatter.format(
+        CodeBuilderFactory.applyBraceNormalization(files[path]!),
+        uri: path,
+      );
     }
   }
 

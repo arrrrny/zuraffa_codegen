@@ -212,7 +212,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               DartFormatter(
                 languageVersion: sdkLanguageVersion(emittedSdkConstraint),
               ))
-          .format(source);
+          .format(CodeBuilderFactory.applyBraceNormalization(source));
 
   /// Where the durable runtime backends ship relative to the package root:
   /// beside the entity CRUD `*_store_datasource.dart` files, never merged with
