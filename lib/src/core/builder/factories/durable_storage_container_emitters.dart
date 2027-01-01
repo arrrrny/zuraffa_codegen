@@ -203,7 +203,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
     await Future<void>.delayed(retryAfter);
     continue;
   }
-  if (acquired) return socket;
+  if (acquired) { return socket; }
   break;
 }
 throw AppFailure.storage(

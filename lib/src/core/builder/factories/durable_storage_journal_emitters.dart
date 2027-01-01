@@ -251,17 +251,17 @@ indexOutboxEntry(entry);
           '''
 final entryId =
     entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
+if (entryId == null) { return null; }
 final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
   <Object?>[entryId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) { return null; }
 return ZfaOutboxEntry.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           '''
 final entryId =
     entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
+if (entryId == null) { return null; }
 return _outbox[entryId];''',
         ),
     ),

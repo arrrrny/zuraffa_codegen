@@ -24,7 +24,7 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) { return null; }
 return ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           'return _idempotency[requestId];',
         ),
@@ -46,9 +46,9 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return false;
+if (row.isEmpty) { return false; }
 final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return false;
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) { return false; }
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
 await _append('idem', 'upsert', requestId, renewed.toWire());
 return true;''',
@@ -96,9 +96,9 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return;
+if (row.isEmpty) { return; }
 final existing = ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();
-if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) return;
+if (existing.status != ZfaIdempotencyStatus.inFlight || existing.ownerId != ownerId) { return; }
 await _append('idem', 'delete', requestId, const <String, Object?>{});''',
           '''
 final existing = _idempotency[requestId];
@@ -154,5 +154,4 @@ return doomed.length;''',
         ),
     ),
   ];
-
 }

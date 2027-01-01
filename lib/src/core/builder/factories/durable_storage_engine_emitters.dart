@@ -261,9 +261,9 @@ final info = _db.select(
   'SELECT name FROM pragma_table_info(?)',
   <Object?>[table],
 );
-if (info.length != columns.length) return false;
+if (info.length != columns.length) { return false; }
 for (var index = 0; index < columns.length; index++) {
-  if (info[index]['name'] != columns[index]) return false;
+  if (info[index]['name'] != columns[index]) { return false; }
 }
 return true;
 '''),
@@ -331,7 +331,7 @@ _db.execute(
       ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
       ..body = Code(r'''
-if (!await _file.exists()) return const Stream<String>.empty();
+if (!await _file.exists()) { return const Stream<String>.empty(); }
 return _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());
 '''),
   );
