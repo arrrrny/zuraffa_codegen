@@ -17,10 +17,16 @@
 /// byte-deterministic, and rejects an `*Impl` name with an [ArgumentError].
 library;
 
-import 'package:code_builder/code_builder.dart';
+import 'package:code_builder/code_builder.dart' hide Field;
+import 'package:code_builder/code_builder.dart' as cb;
 import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as zc;
+// `zuraffa_core` re-exports zorphy_annotation's `Field` unqualified from
+// dev.75 (#881), which collides with code_builder's builder `Field`
+// (#1746/#2691); this library builds with code_builder.Field, referenced as
+// cb.Field, so the bare name never resolves ambiguously.
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../ast/emission_helpers.dart';
 import '../../../version.dart';

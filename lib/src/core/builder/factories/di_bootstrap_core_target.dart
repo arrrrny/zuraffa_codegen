@@ -154,7 +154,7 @@ extension DiBootstrapCoreTarget on DiBootstrapFactory {
               }),
             );
             c.fields.add(
-              Field(
+              cb.Field(
                 (f) => f
                   ..name = 'ownerId'
                   ..type = refer('String')
