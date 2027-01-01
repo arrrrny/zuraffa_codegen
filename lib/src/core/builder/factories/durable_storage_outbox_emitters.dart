@@ -141,25 +141,24 @@ return List<ZfaOutboxEntry>.unmodifiable(pending);''',
         ..body = _split(
           backend,
           // SQLite: the due set is `delivered = 0` and the (optional) next
-          // retry time inside the wire; the limit applies after the sort.
+          // retry time inside the wire. The page limit is applied in the
+          // query (ORDER BY + LIMIT) so only the page is decoded — the full
+          // backlog is never materialized into entries (review finding).
           r'''
 final rows = _db.select(
   'SELECT wire FROM durable_outbox '
   'WHERE delivered = 0 '
   "AND (json_extract(wire, '\$.nextRetryAtMillis') IS NULL "
-  "OR CAST(json_extract(wire, '\$.nextRetryAtMillis') AS INTEGER) <= ?)",
-  <Object?>[nowMillis],
+  "OR CAST(json_extract(wire, '\$.nextRetryAtMillis') AS INTEGER) <= ?) "
+  'ORDER BY '
+  "CAST(json_extract(wire, '\$.createdAtMillis') AS INTEGER) ASC, "
+  "json_extract(wire, '\$.entryId') ASC LIMIT ?",
+  <Object?>[nowMillis, limit ?? (1 << 62)],
 );
 final due = rows
     .map((r) => ZfaOutboxEntry.fromWire(_decodeWire(r['wire']! as String)).getOrThrow())
-    .toList()
-  ..sort((a, b) {
-    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
-    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
-  });
-return List<ZfaOutboxEntry>.unmodifiable(
-  limit == null ? due : due.take(limit),
-);''',
+    .toList();
+return List<ZfaOutboxEntry>.unmodifiable(due);''',
           '''
 final due = _outbox.values
     .where((e) => !_delivered.contains(e.entryId))

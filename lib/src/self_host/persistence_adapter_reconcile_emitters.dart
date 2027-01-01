@@ -103,7 +103,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   );
 
   /// Snapshots the durable rows of every bucket [mutation] touches, keyed by
-  /// principal key, so [_restoreDurableSnapshot] can put the buckets back to
+  /// storage slot, so [_restoreDurableSnapshot] can put the buckets back to
   /// their pre-batch state when the flush fails mid-row (zuraffa_codegen#2279).
   /// The commit is in-memory only, so the durable rows here are the pre-batch
   /// ones. A row that will not strict-decode is skipped in the snapshot; the
@@ -112,7 +112,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
     (m) => m
       ..name = '_snapshotTouchedDurable'
       ..returns = refer(
-        'Future<Map<String, Map<Object, Map<String, Object?>>>>',
+        'Future<Map<String, Map<String, Map<String, Object?>>>>',
       )
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
@@ -131,21 +131,22 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
         '  for (final entry in mutation.entries) {\n'
         '    typeNames.add(entry.typeName);\n'
         '  }\n'
-        '  final snapshot = <String, Map<Object, Map<String, Object?>>>{};\n'
+        '  final snapshot = <String, Map<String, Map<String, Object?>>>{};\n'
         '  for (final typeName in typeNames) {\n'
         '    final descriptor = _store.registry.require(typeName);\n'
-        '    final byKey = <Object, Map<String, Object?>>{};\n'
+        '    final bySlot = <String, Map<String, Object?>>{};\n'
         '    for (final raw in await _rows.rows(typeName)) {\n'
         '      final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
         '        descriptor, raw, mode: ZorphyWireMode.tolerant);\n'
         '      switch (decoded) {\n'
         '        case Ok(: final value):\n'
-        '          byKey[descriptor.zfaPrincipalKeyOf(value)] = raw;\n'
+        '          final slot = zfaPrincipalKeyDigest(descriptor, descriptor.zfaPrincipalKeyOf(value));\n'
+        '          bySlot[slot] = raw;\n'
         '        case Err():\n'
         '          continue;\n'
         '      }\n'
         '    }\n'
-        '    snapshot[typeName] = byKey;\n'
+        '    snapshot[typeName] = bySlot;\n'
         '  }\n'
         '  return snapshot;',
       ),
@@ -165,7 +166,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
         Parameter(
           (p) => p
             ..name = 'snapshot'
-            ..type = refer('Map<String, Map<Object, Map<String, Object?>>>'),
+            ..type = refer('Map<String, Map<String, Map<String, Object?>>>'),
         ),
       )
       ..docs.add(
@@ -175,21 +176,21 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
       ..body = Code(
         'for (final entry in snapshot.entries) {\n'
         '  final typeName = entry.key;\n'
-        '  final byKey = entry.value;\n'
+        '  final bySlot = entry.value;\n'
         '  final descriptor = _store.registry.require(typeName);\n'
-        '  final currentKeys = <Object>{};\n'
+        '  final currentSlots = <String>{};\n'
         '  for (final raw in await _rows.rows(typeName)) {\n'
         '    final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
         '      descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '    if (decoded case Ok(: final value)) {\n'
-        '      currentKeys.add(descriptor.zfaPrincipalKeyOf(value));\n'
+        '      currentSlots.add(zfaPrincipalKeyDigest(descriptor, descriptor.zfaPrincipalKeyOf(value)));\n'
         '    }\n'
         '  }\n'
-        '  for (final key in currentKeys) {\n'
-        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key));\n'
+        '  for (final slot in currentSlots) {\n'
+        '    if (!bySlot.containsKey(slot)) await _rows.erase(typeName, slot);\n'
         '  }\n'
-        '  for (final keyed in byKey.entries) {\n'
-        '    await _rows.put(typeName, zfaPrincipalKeyDigest(descriptor, keyed.key), keyed.value);\n'
+        '  for (final keyed in bySlot.entries) {\n'
+        '    await _rows.put(typeName, keyed.key, keyed.value);\n'
         '  }\n'
         '}',
       ),

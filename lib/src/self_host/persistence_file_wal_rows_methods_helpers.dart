@@ -46,7 +46,7 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
           '}\n'
-          'return jsonEncode(key);',
+          '  try {\n''    final json = (key as dynamic).toJson();\n''    if (json is Map) {\n''      final entries = <MapEntry<String, String>>[\n''        for (final entry in json.entries)\n''          MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n''      ]..sort((a, b) => a.key.compareTo(b.key));\n''      final parts = <String>[];\n''      for (final entry in entries) {\n''        parts.add(entry.key + ":" + entry.value);\n''      }\n''      return "{" + parts.join(",") + "}";\n''    }\n''    if (json is List) {\n''      return "[" + json.map(_canonicalKeySlot).join(",") + "]";\n''    }\n''  } on Object {\n''    // Not a toJson object: fall through to jsonEncode.\n''  }\n''  return jsonEncode(key);\n',
         ),
     ),
     Method(

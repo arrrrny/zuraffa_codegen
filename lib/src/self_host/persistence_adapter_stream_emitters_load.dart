@@ -229,7 +229,7 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
       ..body = Code(
         'final pool = computePool;\n'
         'if (pool == null) {\n'
-        '  return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '  return _decodeStrict<T>(_descriptor, raw);\n'
         '}\n'
         'final outcome = await pool.run<\n'
         '  ({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}),\n'

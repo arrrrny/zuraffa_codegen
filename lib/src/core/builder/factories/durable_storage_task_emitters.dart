@@ -86,7 +86,7 @@ final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).
 if (isTerminal(existing.status) || existing.ownerId != ownerId) {
   return false;
 }
-final updated = existing.copyWith(status: status);
+final updated = existing.copyWith(status: status, updatedAtMillis: isTerminal(status) ? DateTime.now().millisecondsSinceEpoch : existing.updatedAtMillis);
 await _append('task', 'upsert', taskId, updated.toWire());
 return true;''',
           '''
@@ -96,7 +96,7 @@ if (existing == null ||
     existing.ownerId != ownerId) {
   return false;
 }
-final updated = existing.copyWith(status: status);
+final updated = existing.copyWith(status: status, updatedAtMillis: isTerminal(status) ? DateTime.now().millisecondsSinceEpoch : existing.updatedAtMillis);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 noteTerminal(updated);

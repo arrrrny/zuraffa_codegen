@@ -222,7 +222,22 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            'if (!await _file.exists()) {\n  return const Stream<String>.empty();\n}\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
+            r'''if (!await _file.exists()) {
+  return const Stream<String>.empty();
+}
+final bytes = await _file.readAsBytes();
+final lines = <String>[];
+var start = 0;
+for (var i = 0; i < bytes.length; i++) {
+  if (bytes[i] == 0x0A) {
+    lines.add(utf8.decode(bytes.sublist(start, i)));
+    start = i + 1;
+  }
+}
+if (start < bytes.length) {
+  lines.add(utf8.decode(bytes.sublist(start), allowMalformed: true));
+}
+return Stream<String>.fromIterable(lines);''',
           ),
         ),
       ),
