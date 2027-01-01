@@ -1502,13 +1502,10 @@ void main() {
       // context never reaches the port or commits a value (#1343).
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) return Result.err(abort);'));
-      // The store-freshness boundary deliberately does NOT contain port failures
-      // (#2167/#1338/#1343): the outcome is a typed Result switch, so a
-      // failure stays an `Err` and a programming error escapes — there is no
-      // catch-all. (The general use-case boundary still uses the typed
-      // try/catch; only the freshness path is switch-based.)
-      expect(out, contains('switch (outcome)'));
-      expect(out, contains('case Err(:final failure):'));
+      // The freshness boundary adds no error containment: #2440 removed the
+      // unrequested try/catch (#2167 scope; containment stays with
+      // #1338/#1343). No raw catch-all either.
+      expect(out, isNot(contains('on AppFailure catch (failure)')));
       expect(out, isNot(contains('on Object catch')));
     });
 

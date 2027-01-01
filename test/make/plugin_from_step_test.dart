@@ -1602,10 +1602,17 @@ void main() {
       addTearDown(() => temp.deleteSync(recursive: true));
       // The usecase emitter resolves its spec types through the analyzer, so
       // the project it plans against must declare the types a default step
-      // names (UpdateProduct, Product, ProductRepository).
+      // names (UpdateProduct, Product, ProductRepository) plus the backend
+      // types the datasource/provider emitters emit references to.
       seedConsumerPackage(
         temp,
-        types: ['UpdateProduct', 'Product', 'ProductRepository'],
+        types: [
+          'UpdateProduct',
+          'Product',
+          'ProductRepository',
+          'RemoteBackend',
+          'DefaultBackend',
+        ],
       );
       final context = GenerationContext.create(root: temp.path);
       for (final entry in zfaDefaultRegistry().plugins) {

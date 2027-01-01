@@ -61,7 +61,7 @@ Constructor routerDelegateConstructor(
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
     ..body = Block.of([
-      const Code('this._buildLiteralMaps();'),
+      const Code('_buildLiteralMaps();'),
       const Code('final initial = _resolve(initialLocation ?? homePath);'),
       const Code('_stack.add(_StackEntry(_nextStackId++, initial.state));'),
       const Code('_currentTab = initial.tabIndex ?? 0;'),

@@ -12,7 +12,7 @@ part of 'type_library_resolver.dart';
 /// parameterized, or record type expression (e.g.
 /// `Map<String, Cookie?>` -> `['Map', 'String', 'Cookie']`).
 Iterable<String> _extractReferencedIdentifiers(String rawType) sync* {
-  for (final match in RegExp(r'[A-Za-z_][A-Za-z0-9_]*').allMatches(rawType)) {
+  for (final match in RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*').allMatches(rawType)) {
     yield match.group(0)!;
   }
 }
