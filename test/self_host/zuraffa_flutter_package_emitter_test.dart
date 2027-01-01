@@ -419,8 +419,8 @@ void main() {
         final files = emitMap(manifest);
         final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
         final dev = doc['dev_dependencies'] as YamlMap;
-        final path = (dev['zuraffa_flutter_testing'] as YamlMap)['path']
-            as String;
+        final path =
+            (dev['zuraffa_flutter_testing'] as YamlMap)['path'] as String;
         expect(
           path,
           './zuraffa_flutter_testing',
