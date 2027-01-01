@@ -1,0 +1,14 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'user.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $User {
+  String get id;
+  String get name;
+}
+
+@ZorphyIntent(replaySafe: false)
+abstract class $CreateUser {
+  String get name;
+}

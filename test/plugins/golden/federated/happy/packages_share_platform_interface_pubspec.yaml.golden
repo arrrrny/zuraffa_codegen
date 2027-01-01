@@ -1,0 +1,11 @@
+name: share_platform_interface
+description: The platform contract of the share federated plugin.
+version: 0.1.0
+environment:
+  sdk: ^3.14.0
+resolution: workspace
+dependencies:
+  plugin_platform_interface: ^2.1.8
+  zuraffa_core: ^8.0.0-dev.38
+dev_dependencies:
+  test: ^1.25.0

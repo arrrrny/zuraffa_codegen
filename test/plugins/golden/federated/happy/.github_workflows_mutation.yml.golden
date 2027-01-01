@@ -1,0 +1,11 @@
+name: mutation
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  mutation:
+    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@ec1004c49b22f56a1a3a81a3f8cc1f3e53e8e005
+    with:
+      mode: diff
+      auto-scope: true
+      auto-workspace: true
