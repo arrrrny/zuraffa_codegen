@@ -289,25 +289,28 @@ exit 0
 
   test('the full suite runs once: standard owns the floor and pr-coverage, nothing duplicates it', () {
     final workflow = active(read('.github/workflows/ci.yaml'));
-    // standard is the single suite owner: it enforces the floor read from
-    // coverage-floor.txt and uploads the pr-coverage artifact in the one
-    // inline suite run (#2223 / #2646 — the reusable workflow call was
-    // replaced by local steps that read the floor from the file).
+    // standard is the single suite owner: it enforces the floor through the
+    // local coverage adapter (check_coverage.sh --min coverage-floor.txt) in
+    // the one suite run. #2223 replaced the pinned reusable workflow (which
+    // took a coverage-min input) with these local steps, so the floor is read
+    // from the committed coverage-floor.txt by the adapter.
     final standard = job(workflow, 'standard');
     expect(
       standard,
-      contains('check_coverage.sh'),
+      contains(r'check_coverage.sh --min "$(cat coverage-floor.txt)"'),
       reason: 'standard must enforce the floor from coverage-floor.txt',
-    );
-    expect(
-      standard,
-      contains('coverage-floor.txt'),
-      reason: 'standard must read the floor from the committed file',
     );
     expect(
       standard,
       contains('pr-coverage'),
       reason: 'standard must upload the pr-coverage lcov in the same run',
+    );
+    // The coverage adapter is invoked exactly once — in standard — and no job
+    // re-runs the suite or the gate, so nothing duplicates the single suite.
+    expect(
+      RegExp(r'check_coverage\.sh --min').allMatches(workflow).length,
+      1,
+      reason: 'the coverage gate runs in exactly one job (standard); no duplication',
     );
     for (final id in [
       'verify',
@@ -427,17 +430,17 @@ exit 0
 
   test('the standard job requests a test budget the suite fits in', () {
     final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
-    // The suite runs as inline steps in the standard job (#2646 replaced the
-    // reusable workflow call). The job carries timeout-minutes: 300 (the
-    // ~240m full-suite budget) so the single suite run is capped correctly
-    // and not killed at a shorter default (issue #1258) — the budget lives
-    // on the one suite owner.
+    // The single suite run is capped by the job's own timeout-minutes: 300
+    // (the ~240m full-suite budget) so it is not killed at the engine's 45m
+    // default (issue #1258). #2223 folded the budget into the one owner's
+    // local steps instead of a reusable-workflow input.
     expect(
       standard,
       contains('timeout-minutes: 300'),
       reason:
           'the single suite run needs the ~240m budget: without a declared '
-          'timeout the suite is killed mid-run (issue #1258)',
+          'timeout the engine caps the coverage suite at 45m and kills it '
+          'mid-run (issue #1258)',
     );
   });
 

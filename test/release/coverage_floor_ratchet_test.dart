@@ -57,20 +57,21 @@ void main() {
 
   test('CI gates the suite through the coverage adapter', () {
     final workflow = File('.github/workflows/ci.yaml').readAsStringSync();
-    // The floor is enforced by the inline check_coverage.sh step in the
-    // standard job (#2646 replaced the reusable workflow's coverage-min
-    // input with a file-based gate): the standard job is the single suite
-    // owner and reads coverage-floor.txt at run time.
+    // The floor is enforced by the local coverage adapter in the standard
+    // job's single suite run (#2223 replaced the reusable workflow's
+    // coverage-min input with these local steps), so the gate is a live
+    // `run:` line invoking the adapter with the committed floor — anchored to
+    // a live run: so a commented-out step cannot false-pass it.
     expect(
       workflow,
-      contains('check_coverage.sh --min'),
+      matches(
+        RegExp(
+          r'^\s*run:.*check_coverage\.sh --min "\$\(cat coverage-floor\.txt\)"\s*$',
+          multiLine: true,
+        ),
+      ),
       reason:
           'the floor is only a gate while the suite run invokes the adapter',
-    );
-    expect(
-      workflow,
-      contains('coverage-floor.txt'),
-      reason: 'the floor must be read from the committed file at run time',
     );
     expect(File('scripts/check_coverage.sh').existsSync(), isTrue);
   });
