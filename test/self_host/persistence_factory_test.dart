@@ -171,11 +171,11 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
-    final descriptor = _descriptor;
-    final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
-      raw,
-      (input) => _decodeStrict<T>(descriptor, input),
-    );
+    final outcome = await pool
+        .run<
+          ({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}),
+          Result<T, AppFailure>
+        >((descriptor: _descriptor, raw: raw), _decodePooled<T>);
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
@@ -238,6 +238,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
             ),
           ),
         );
+  }
+
+  /// Record-taking strict decode worker for the `computePool` offload (issue #2691): the pool input is a record of the descriptor and the raw row and this static tear-off captures nothing, so the isolate closure cannot capture `this`, the mutable store, or the descriptor as a closure local. Delegates to the static `_decodeStrict` (issue #2123).
+  static Result<T, AppFailure> _decodePooled<
+    T extends ZorphyEntityBase<Object?>
+  >(({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}) record) {
+    return _decodeStrict<T>(record.descriptor, record.raw);
   }
 
   @override
@@ -2102,11 +2109,11 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     if (pool == null) {
       return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
     }
-    final descriptor = _descriptor;
-    final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
-      raw,
-      (input) => _decodeStrict<T>(descriptor, input),
-    );
+    final outcome = await pool
+        .run<
+          ({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}),
+          Result<T, AppFailure>
+        >((descriptor: _descriptor, raw: raw), _decodePooled<T>);
     return outcome.fold(
       (decoded) => decoded,
       (failure) => Result<T, AppFailure>.err(failure),
@@ -2169,6 +2176,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
             ),
           ),
         );
+  }
+
+  /// Record-taking strict decode worker for the `computePool` offload (issue #2691): the pool input is a record of the descriptor and the raw row and this static tear-off captures nothing, so the isolate closure cannot capture `this`, the mutable store, or the descriptor as a closure local. Delegates to the static `_decodeStrict` (issue #2123).
+  static Result<T, AppFailure> _decodePooled<
+    T extends ZorphyEntityBase<Object?>
+  >(({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}) record) {
+    return _decodeStrict<T>(record.descriptor, record.raw);
   }
 
   @override

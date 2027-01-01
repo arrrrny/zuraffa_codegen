@@ -226,86 +226,68 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactory {
             ..type = refer('ZfaComputePool?', zuraffaCoreUrl),
         ),
       )
-      ..body = Block.of([
-        declareFinal('pool').assign(refer('computePool')).statement,
-        Conditional(
-          (b) => b
-            ..branches.add(
-              Branch(
-                (br) => br
-                  ..condition = Condition.expression(
-                    refer('pool').equalTo(literalNull),
-                  )
-                  ..body = refer('_store')
-                      .property('decode')
-                      .call(
-                        [refer('_descriptor'), refer('raw')],
-                        {'mode': refer('ZorphyWireMode').property('strict')},
-                        [refer('T')],
-                      )
-                      .returned
-                      .statement,
-              ),
+      ..body = Code(
+        'final pool = computePool;\n'
+        'if (pool == null) {\n'
+        '  return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '}\n'
+        'final outcome = await pool.run<\n'
+        '  ({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw}),\n'
+        '  Result<T, AppFailure>\n'
+        '>(\n'
+        '  (descriptor: _descriptor, raw: raw),\n'
+        '  _decodePooled<T>,\n'
+        ');\n'
+        'return outcome.fold(\n'
+        '  (decoded) => decoded,\n'
+        '  (failure) => Result<T, AppFailure>.err(failure),\n'
+        ');\n',
+      ),
+  );
+
+  /// The record-taking static worker the emitted `decode(computePool:)` calls
+  /// (issue #2691): the pool input is a record carrying the descriptor and the
+  /// raw row, and this static tear-off captures nothing — not `this`, not the
+  /// mutable store, not even the descriptor as a closure local — so the isolate
+  /// closure is sendable end to end. It delegates to the static `_decodeStrict`
+  /// (issue #2123).
+  Method decodePooledHelperMethod() => Method(
+    (m) => m
+      ..name = '_decodePooled'
+      ..static = true
+      ..docs.add(
+        '/// Record-taking strict decode worker for the `computePool` offload '
+        '(issue #2691): the pool input is a record of the descriptor and the '
+        'raw row and this static tear-off captures nothing, so the isolate '
+        'closure cannot capture `this`, the mutable store, or the descriptor as '
+        'a closure local. Delegates to the static `_decodeStrict` (issue #2123).',
+      )
+      ..returns = refer('Result<T, AppFailure>')
+      ..types.add(
+        TypeReference(
+          (t) => t
+            ..symbol = 'T'
+            ..bound = refer('ZorphyEntityBase<Object?>'),
+        ),
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'record'
+            ..type = RecordType(
+              (b) => b
+                ..namedFieldTypes.addAll({
+                  'descriptor': TypeReference(
+                    (t) => t
+                      ..symbol = 'ZorphyEntityDescriptor'
+                      ..types.add(refer('T')),
+                  ),
+                  'raw': refer('Map<String, Object?>'),
+                }),
             ),
         ),
-        declareFinal('descriptor').assign(refer('_descriptor')).statement,
-        declareFinal('outcome')
-            .assign(
-              refer('pool')
-                  .property('run')
-                  .call(
-                    [
-                      refer('raw'),
-                      Method(
-                        (m) => m
-                          ..requiredParameters.add(
-                            Parameter((p) => p..name = 'input'),
-                          )
-                          ..lambda = true
-                          ..body = refer('_decodeStrict')
-                              .call(
-                                [refer('descriptor'), refer('input')],
-                                {},
-                                [refer('T')],
-                              )
-                              .code,
-                      ).closure,
-                    ],
-                    {},
-                    [
-                      refer('Map<String, Object?>'),
-                      refer('Result<T, AppFailure>'),
-                    ],
-                  )
-                  .awaited,
-            )
-            .statement,
-        refer('outcome')
-            .property('fold')
-            .call([
-              Method(
-                (m) => m
-                  ..requiredParameters.add(
-                    Parameter((p) => p..name = 'decoded'),
-                  )
-                  ..lambda = true
-                  ..body = refer('decoded').code,
-              ).closure,
-              Method(
-                (m) => m
-                  ..requiredParameters.add(
-                    Parameter((p) => p..name = 'failure'),
-                  )
-                  ..lambda = true
-                  ..body = refer('Result<T, AppFailure>')
-                      .property('err')
-                      .call([refer('failure')])
-                      .code,
-              ).closure,
-            ])
-            .returned
-            .statement,
-      ]),
+      )
+      ..body = Code('return _decodeStrict<T>(record.descriptor, record.raw);'),
   );
 
   /// The `_persist` entrypoint every mechanism-backed mutator calls.
