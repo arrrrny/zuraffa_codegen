@@ -30,11 +30,9 @@ void main() {
       final work = await Directory.systemTemp.createTemp(
         'zuraffa_codegen_field_reexport_',
       );
-      addTearDown(
-        () async {
-          if (work.existsSync()) await work.delete(recursive: true);
-        },
-      );
+      addTearDown(() async {
+        if (work.existsSync()) await work.delete(recursive: true);
+      });
 
       // Copy the build inputs (no .git/.dart_tool/build/coverage) and pin only
       // zuraffa_core to dev.75 through an override; the lock keeps every other
@@ -50,7 +48,8 @@ void main() {
           isTrue,
           reason: 'missing $entry in the package root',
         );
-        await File(p.join(work.path, entry)).writeAsString(src.readAsStringSync());
+        await File(p.join(work.path, entry))
+            .writeAsString(src.readAsStringSync());
       }
       await _copyDir(p.join(repo.path, 'lib'), p.join(work.path, 'lib'));
       final bin = p.join(repo.path, 'bin');
@@ -67,15 +66,17 @@ void main() {
       expect(
         pubGet.exitCode,
         0,
-        reason: 'dart pub get failed in the dev.75 fixture:\n'
-        '${pubGet.stdout}\n${pubGet.stderr}',
+        reason:
+            'dart pub get failed in the dev.75 fixture:\n'
+            '${pubGet.stdout}\n${pubGet.stderr}',
       );
 
       final analyze = await _run(work, ['analyze', 'lib', 'bin']);
       expect(
         analyze.exitCode,
         0,
-        reason: 'the package does not compile under zuraffa_core '
+        reason:
+            'the package does not compile under zuraffa_core '
             '8.0.0-dev.75, which re-exports zorphy_annotation\'s Field '
             'unqualified and collides with code_builder.Field '
             '(#2691):\n${_firstDiagnostics(analyze)}',
