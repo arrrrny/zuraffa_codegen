@@ -206,8 +206,12 @@ void applyLine(String line, int number, bool isLast) {
 try {
   await for (final line in await _readLines()) {
     lineNumber++;
-    if (line.trim().isEmpty) continue;
-    if (pending != null) applyLine(pending, pendingLine, false);
+    if (line.trim().isEmpty) {
+      continue;
+    }
+    if (pending != null) {
+      applyLine(pending, pendingLine, false);
+    }
     pending = line;
     pendingLine = lineNumber;
   }
@@ -221,7 +225,9 @@ try {
     code: 'storage.corrupt_record',
   );
 }
-if (pending != null) applyLine(pending, pendingLine, true);
+if (pending != null) {
+  applyLine(pending, pendingLine, true);
+}
 
 _walMaxSequence = _journal.values.fold<int>(
   0,
@@ -231,7 +237,9 @@ _walMaxSequence = _journal.values.fold<int>(
 // only ever appends, so a torn line left in place stops being last the moment
 // the next record lands after it, and every later open would read it as
 // corruption forever. One crash mid-write plus one write would brick the store.
-if (discardedTornTail) await _rewrite();
+if (discardedTornTail) {
+  await _rewrite();
+}
 ''';
 
   /// SQLite replays its committed rows, one table per interface, in rowid
@@ -282,7 +290,9 @@ var maxSequence = 0;
 for (final row in _db.select('SELECT id, wire FROM durable_journal')) {
   try {
     final record = ZfaWalRecord.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
-    if (record.sequence > maxSequence) maxSequence = record.sequence;
+    if (record.sequence > maxSequence) {
+      maxSequence = record.sequence;
+    }
   } on Object catch (error) {
     skipped.add('durable_journal ${row['id']}: $error');
   }
@@ -295,7 +305,9 @@ _walMaxSequence = maxSequence;
 for (final row in _db.select('SELECT id, wire, delivered FROM durable_outbox')) {
   try {
     final entry = ZfaOutboxEntry.fromWire(_decodeWire(row['wire']! as String)).getOrThrow();
-    if ((row['delivered']! as int) == 0) indexOutboxEntry(entry);
+    if ((row['delivered']! as int) == 0) {
+      indexOutboxEntry(entry);
+    }
   } on Object catch (error) {
     skipped.add('durable_outbox ${row['id']}: $error');
   }
@@ -386,7 +398,9 @@ try {
     await tmp.rename(_file.path);
   } finally {
     try {
-      if (await tmp.exists()) await tmp.delete();
+      if (await tmp.exists()) {
+        await tmp.delete();
+      }
     } on FileSystemException {
       // Cleanup is best effort: never mask the rewrite/rename failure.
     }

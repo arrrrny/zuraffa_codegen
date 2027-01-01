@@ -48,7 +48,9 @@ void main() {
         final tmpIdx = single.indexOf(r'${_file.path}.$_rewriteIsolateTag');
         final renameIdx = single.indexOf(r'await tmp.rename(_file.path);');
         final deleteIdx = single.indexOf(
-          r'if (await tmp.exists()) await tmp.delete();',
+          'if (await tmp.exists()) {\n'
+          '            await tmp.delete();\n'
+          '          }',
         );
         final commentIdx = single.indexOf(
           'never mask the rewrite/rename failure',
@@ -94,7 +96,11 @@ void main() {
         );
         expect(
           splitAll,
-          contains(r'if (await tmp.exists()) await tmp.delete();'),
+          contains(
+            'if (await tmp.exists()) {\n'
+            '            await tmp.delete();\n'
+            '          }',
+          ),
         );
         expect(splitAll, contains('never mask the rewrite/rename failure'));
       },
