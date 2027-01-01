@@ -7,7 +7,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 void main() {
   const factory = PersistenceFactory();
 
-  test('all reconciliation and snapshot arms remain emitted', () {
+  test('all reconciliation arms remain emitted', () {
     expect(
       factory.reconcileMirrorToDurableMethod().name,
       '_reconcileMirrorToDurable',
@@ -15,14 +15,6 @@ void main() {
     expect(
       factory.reconcileBucketToDurableMethod().name,
       '_reconcileBucketToDurable',
-    );
-    expect(
-      factory.snapshotTouchedDurableMethod().name,
-      '_snapshotTouchedDurable',
-    );
-    expect(
-      factory.restoreDurableSnapshotMethod().name,
-      '_restoreDurableSnapshot',
     );
   });
 
@@ -65,36 +57,6 @@ void main() {
       reason: 'the raw-identity key set must be gone',
     );
   });
-
-  test('the snapshot emitter keys the durable rows by principal key', () {
-    final emitted = CodeBuilderFactory.emit(
-      factory.snapshotTouchedDurableMethod(),
-    );
-    expect(emitted, contains('_rows.rows(typeName)'));
-    expect(
-      emitted,
-      contains('byKey[descriptor.zfaPrincipalKeyOf(value)] = raw'),
-    );
-    expect(emitted, contains('return snapshot;'));
-  });
-
-  test(
-    'the restore emitter erases rows the snapshot did not hold, then rewrites',
-    () {
-      final emitted = CodeBuilderFactory.emit(
-        factory.restoreDurableSnapshotMethod(),
-      );
-      expect(
-        emitted,
-        contains(
-          '_rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key))',
-        ),
-      );
-      expect(emitted, contains('zfaPrincipalKeyDigest(descriptor, keyed.key)'));
-      expect(emitted, contains('_rows.put('));
-      expect(emitted, contains('currentKeys'));
-    },
-  );
 
   test('the bucket reconcile strict-decodes before mutating the mirror', () {
     final emitted = CodeBuilderFactory.emit(

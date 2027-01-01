@@ -17,14 +17,6 @@ void main() {
       factory.reconcileBucketToDurableMethod().name,
       '_reconcileBucketToDurable',
     );
-    expect(
-      factory.snapshotTouchedDurableMethod().name,
-      '_snapshotTouchedDurable',
-    );
-    expect(
-      factory.restoreDurableSnapshotMethod().name,
-      '_restoreDurableSnapshot',
-    );
   });
 
   test('the bucket reconcile strict-decodes before touching the mirror', () {
@@ -33,21 +25,6 @@ void main() {
     expect(source, contains('return false;'));
     expect(source, contains('_store.delete'));
     expect(source, contains('_store.upsert'));
-  });
-
-  test(
-    'the snapshot keeps the pre-batch durable rows keyed by bucket and key',
-    () {
-      final source = factory.snapshotTouchedDurableMethod().body.toString();
-      expect(source, contains('ZorphyWireMode.strict'));
-      expect(source, contains('byKey'));
-    },
-  );
-
-  test('the restore erases rows the snapshot did not hold and rewrites the captured ones', () {
-    final source = factory.restoreDurableSnapshotMethod().body.toString();
-    expect(source, contains('_rows.erase'));
-    expect(source, contains('_rows.put'));
   });
 
   test(

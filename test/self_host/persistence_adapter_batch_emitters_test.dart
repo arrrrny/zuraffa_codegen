@@ -12,13 +12,14 @@ void main() {
     expect(factory.flushMethod().name, '_flush');
   });
 
-  test('the persistent batch arm snapshots, flushes, and reconciles', () {
+  test('the persistent batch arm reconciles every touched bucket from the current durable, retaining flushed entries', () {
     final emitted = CodeBuilderFactory.emit(
       factory.batchMethod(PersistenceMechanism.sqlite),
     );
     expect(emitted, contains('_serializedAll'));
-    expect(emitted, contains('_snapshotTouchedDurable(value)'));
     expect(emitted, contains('await _flush(value)'));
     expect(emitted, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
+    expect(emitted, isNot(contains('_snapshotTouchedDurable')));
+    expect(emitted, isNot(contains('_restoreDurableSnapshot')));
   });
 }

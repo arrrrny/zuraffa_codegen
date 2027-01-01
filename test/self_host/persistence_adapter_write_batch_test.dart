@@ -31,19 +31,20 @@ void main() {
     }
   });
 
-  test(
-    'the persistent body snapshots, flushes and restores the touched buckets',
-    () {
-      final source = factory
-          .batchMethod(PersistenceMechanism.sqlite)
-          .body
-          .toString();
-      expect(source, contains('_snapshotTouchedDurable'));
-      expect(source, contains('_restoreDurableSnapshot'));
-      expect(source, contains('_reconcileMirrorToDurable'));
-      expect(source, contains('#2279'));
-    },
-  );
+  test('the persistent body reconciles every touched bucket from the current durable on a failed flush, retaining flushed entries', () {
+    final source = factory
+        .batchMethod(PersistenceMechanism.sqlite)
+        .body
+        .toString();
+    // Flush failure reconciles from the CURRENT durable (keeping flushed
+    // entries, reverting un-flushed ones) instead of restoring a pre-batch
+    // snapshot, so a flushed entry survives in the mirror and on disk
+    // (#2279/#2720, store_bound flush-failure).
+    expect(source, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
+    expect(source, isNot(contains('_snapshotTouchedDurable')));
+    expect(source, isNot(contains('_restoreDurableSnapshot')));
+    expect(source, contains('#2279'));
+  });
 
   test('the flush writes one row per applied entry and erases deletes', () {
     final source = factory.flushMethod().body.toString();

@@ -14,9 +14,10 @@ extension WalLateParts on PersistenceFactoryTarget {
           '/// Maps are sorted by their encoded key and composite values are\n'
           '/// encoded recursively, so a reordered composite Map addresses the\n'
           '/// same slot as the same Map in another insertion order; an Enum\n'
-          '/// and a DateTime keep their canonical form. Everything else keeps\n'
-          '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
-          '/// are still found.\n',
+          '/// and a DateTime keep their canonical form. Any other key is\n'
+          '/// round-tripped through JSON and re-canonicalized, so a custom\n'
+          '/// object whose toJson emits an unordered Map addresses the same\n'
+          '/// slot as the same Map in another order.\n',
         )
         ..requiredParameters.add(
           Parameter(
@@ -45,6 +46,10 @@ extension WalLateParts on PersistenceFactoryTarget {
           '}\n'
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
+          '}\n'
+          'final roundTripped = jsonDecode(jsonEncode(key));\n'
+          'if (roundTripped is Map || roundTripped is List) {\n'
+          '  return _canonicalKeySlot(roundTripped);\n'
           '}\n'
           'return jsonEncode(key);',
         ),
