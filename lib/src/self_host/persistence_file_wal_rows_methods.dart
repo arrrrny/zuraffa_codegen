@@ -536,7 +536,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
           '}\n'
-          'return jsonEncode(key);',
+          'return _canonicalJson(jsonDecode(jsonEncode(key)));',
         ),
     ),
   ];
