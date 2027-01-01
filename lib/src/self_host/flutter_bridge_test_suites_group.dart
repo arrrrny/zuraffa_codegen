@@ -356,6 +356,15 @@ testWidgets(
     expect(find.text('target'), findsOneWidget);
     expect(controller.dispatched, isEmpty);
 
+    // The bridge defaults autofocus:false, so the subtree is not focused yet
+    // and the key event would never reach the bindings. Focus the shortcuts
+    // Focus explicitly so the dispatch exercises the real binding path.
+    final shortcutsFocus = tester.widget<Focus>(
+      find.ancestor(of: find.text('target'), matching: find.byType(Focus)).first,
+    );
+    shortcutsFocus.focusNode.requestFocus();
+    await tester.pump();
+
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.dispatched, hasLength(1));
