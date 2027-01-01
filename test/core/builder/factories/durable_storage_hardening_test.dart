@@ -269,14 +269,24 @@ Future<void> main() async {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario 3 — #2226 fix 3: compactExpired evicts a committed idempotency
-  // row with completedAtMillis == null, on both backends.
+  // Scenario 3 — #2610/#2694: compactExpired PRESERVES a committed
+  // null-completedAtMillis row and evicts only rows with a non-null
+  // completedAtMillis older than beforeMillis, on both backends. (Corrects
+  // the #2226-era over-eject that dropped the null-completedAt row.)
   // -------------------------------------------------------------------------
   Future<void> compactSqlite() async {
     final file = File('${dir.path}/compact_sqlite');
     final storage = await SqliteDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final old = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-sqlite',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: DateTime.now().millisecondsSinceEpoch - 1000000,
+      );
+      final leaked = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-sqlite',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
@@ -285,17 +295,19 @@ Future<void> main() async {
         // The leaked row: committed but with no completion timestamp.
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      await storage.commit(old);
+      await storage.commit(leaked);
       final evicted = await storage.compactExpired(
-        beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
+        beforeMillis: DateTime.now().millisecondsSinceEpoch,
       );
-      final loaded = await storage.load('req-null-sqlite');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'sqlite evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final oldLoaded = await storage.load('req-old-sqlite');
+      final nullLoaded = await storage.load('req-null-sqlite');
+      if (oldLoaded == null && nullLoaded != null) {
+        _ok('3', 'sqlite evicted the old completedAtMillis row and PRESERVED '
+            'the null-completedAtMillis committed row ($evicted evicted)');
       } else {
-        _bad('3', 'sqlite retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'sqlite compactExpired wrong: oldLoaded=${oldLoaded != null} '
+            'nullLoaded=${nullLoaded != null} ($evicted evicted)');
       }
     } finally {
       await storage.close();
@@ -306,7 +318,15 @@ Future<void> main() async {
     final file = File('${dir.path}/compact_jsonl');
     final storage = await JsonlDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final old = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-jsonl',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: DateTime.now().millisecondsSinceEpoch - 1000000,
+      );
+      final leaked = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-jsonl',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
@@ -315,17 +335,19 @@ Future<void> main() async {
         // The leaked row: committed but with no completion timestamp.
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      await storage.commit(old);
+      await storage.commit(leaked);
       final evicted = await storage.compactExpired(
-        beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
+        beforeMillis: DateTime.now().millisecondsSinceEpoch,
       );
-      final loaded = await storage.load('req-null-jsonl');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'jsonl evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final oldLoaded = await storage.load('req-old-jsonl');
+      final nullLoaded = await storage.load('req-null-jsonl');
+      if (oldLoaded == null && nullLoaded != null) {
+        _ok('3', 'jsonl evicted the old completedAtMillis row and PRESERVED '
+            'the null-completedAtMillis committed row ($evicted evicted)');
       } else {
-        _bad('3', 'jsonl retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'jsonl compactExpired wrong: oldLoaded=${oldLoaded != null} '
+            'nullLoaded=${nullLoaded != null} ($evicted evicted)');
       }
     } finally {
       await storage.close();
