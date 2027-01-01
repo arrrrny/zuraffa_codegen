@@ -1619,6 +1619,7 @@ final class SeededRows implements PersistentStoreRows {
       File('${temp.path}/bin/probe.dart').writeAsStringSync(r'''
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
@@ -1643,6 +1644,7 @@ Future<void> main() async {
   await watcherFailureIsolated();
   await strictPersistenceBoundary();
   await migrationBeforeDecode();
+  await decodeUnderIsolatePool();
 }
 
 /// A persisted row carrying an undeclared key is rejected with a boundary
@@ -1878,6 +1880,72 @@ Future<void> watcherFailureIsolated() async {
   await subscription.cancel();
   await adapter.dispose();
 }
+
+/// issue #2635: an isolate-backed [ZfaComputePool] mirroring the emitted
+/// `IsolateComputePool` — input and work cross a real isolate boundary. A
+/// decode closure capturing `this` or a non-sendable listener would fail that
+/// send and answer `Err`; the record + static-worker decode (#2123/#2691) is
+/// sendable, so it answers `Ok`.
+class _IsolatePool implements ZfaComputePool {
+  const _IsolatePool();
+
+  @override
+  Future<Result<O, AppFailure>> run<I, O>(
+    I input,
+    O Function(I) work, {
+    ZfaContext? context,
+  }) async {
+    final failure = context?.abortFailure;
+    if (failure != null) return Result.err(failure);
+    try {
+      return Result.ok(await Isolate.run(() => work(input)));
+    } on Object catch (error, stackTrace) {
+      return Result.err(AppFailure.from(error, stackTrace));
+    }
+  }
+}
+
+/// Both persistence facades decode under a real isolate computePool while a
+/// live non-sendable listener is registered on the adapter: the closure must
+/// not capture the adapter/store, only the sendable (descriptor, raw) record
+/// and the static worker. A strict undeclared key still answers `Err`.
+Future<void> decodeUnderIsolatePool() async {
+  final pool = const _IsolatePool();
+  var failed = false;
+
+  Future<void> check(
+    String label,
+    Future<Result<Widget, AppFailure>> Function() decode,
+  ) async {
+    final result = await decode();
+    switch (result) {
+      case Ok():
+        stdout.writeln('POOL_$label=OK');
+      case Err(:final failure):
+        failed = true;
+        stdout.writeln('POOL_$label=ERR:${failure.message}');
+    }
+  }
+
+  // InMemoryStoreDataSource with a live non-sendable listener registered.
+  final mem = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  final memSub = mem.watch().listen((_) {});
+  await check('INMEMORY', () => mem.decode(
+      {'id': 'w20', 'name': 'twenty'}, computePool: pool));
+  await memSub.cancel();
+  await mem.dispose();
+
+  // FileWalStoreDataSource with a live non-sendable listener registered.
+  final wal = FileWalStoreDataSource<Widget>(
+      freshStore(), descriptor, rows: MemoryRows());
+  final walSub = wal.watch().listen((_) {});
+  await check('FILEWAL', () => wal.decode(
+      {'id': 'w21', 'name': 'twentyone'}, computePool: pool));
+  await walSub.cancel();
+  await wal.dispose();
+
+  if (failed) exit(1);
+}
 ''');
 
       final pubCache = Platform.environment['PUB_CACHE'];
@@ -1916,6 +1984,8 @@ Future<void> watcherFailureIsolated() async {
         'LOAD_STRICT=unknown_field:/ghost',
         'DECODE_STRICT=unknown_field:/ghost',
         'MIGRATED=nine',
+        'POOL_INMEMORY=OK',
+        'POOL_FILEWAL=OK',
       ]);
     });
 
