@@ -22,12 +22,13 @@ const List<String> _promotedBatch = <String>[
   'lib/src/core/builder/shared/naming.dart',
 ];
 
-/// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
-/// exemption, minus the 2 promoted files = 69. The budget has since been
-/// re-banded to 99 by the #2556 decomposition merge (which raised the exempt
-/// list to match), so this pin tracks the current budget; the #2305 promotion
-/// itself still holds (its batch is scoped and not exempt, asserted above).
-const int _expectedBudget = 99;
+/// The budget the #2305 promotion lowered it to: 71 after the #2116 GraphQL
+/// barrel exemption, minus the 2 promoted files = 69. The budget has since
+/// ratcheted upward with later exemption additions — most recently the #2604
+/// split's exempt entry — and now reads 100, which also equals the exempt
+/// entry count (the invariant this test locks). The #2305 promotion itself
+/// stands: the batch is scoped and not exempt (see the test above).
+const int _expectedBudget = 100;
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
@@ -85,19 +86,20 @@ void main() {
       }
     });
 
-    test('the backlog budget was lowered with the batch', () {
+    test('the backlog budget matches the exempt backlog', () {
       expect(
         backlogBudget(),
         _expectedBudget,
         reason:
-            '#2305: promotion of ${_promotedBatch.length} file(s) must lower '
-            'mutationBacklogBudget from 71 to $_expectedBudget.',
+            '#2305: mutationBacklogBudget must equal the current exempt '
+            'backlog (ratcheted to $_expectedBudget after the #2604 split '
+            'exemption).',
       );
       expect(
         exemptDeclarations(File('mutation-scope-exempt.txt').readAsStringSync())
             .length,
         _expectedBudget,
-        reason: '#2305: the exempt entry count must equal the lowered budget.',
+        reason: '#2305: the exempt entry count must equal the backlog budget.',
       );
     });
   });
