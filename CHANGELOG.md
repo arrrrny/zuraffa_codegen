@@ -1,3 +1,9 @@
+## [8.0.0-dev.75] - 2027-01-01
+
+### Fixed
+
+- Ship the slice-generator API barrel (`lib/graphql.dart`, ab00af09) in the published archive. It existed on `master` but was missing from every published release, which blocked `zuraffa_vendure` #106 from switching `tool/generate_shop_api.dart` and three tests to the public barrel import (#2642).
+
 ## [8.0.0-dev.72] - 2026-12-30
 
 ### Changed
