@@ -1,3 +1,23 @@
+## [8.0.0-dev.76] - 2027-01-01
+
+### Fixed
+
+- Publish the #2603 self-host emitter repair so this release contains the fix that unblocks arrrrny/zuraffa#2677 facade drift: `FileWalRows._append` repairs a valid newline-less WAL tail instead of truncating it, `_fold` requires a key and accepts only a Map row or an explicit tombstone, and decoding is strict (WalCorruption on invalid UTF-8) — arrrrny/zuraffa_codegen#2603, via #2617.
+
+## [8.0.0-dev.75] - 2027-01-01
+
+### Fixed
+
+- Disambiguate `Field` under `zuraffa_core 8.0.0-dev.74`, whose umbrella re-exports
+  `zorphy_annotation`'s `query/Field` and collides with `code_builder`'s `Field` in
+  the self-host/DI factories and their parts (`di_bootstrap_factory`,
+  `testing_factory`, `link_factory` — 11 files, 42 errors). Hide `Field` from the
+  `zuraffa_core` import in the three root libraries so `code_builder`'s `Field`
+  resolves; their parts inherit the hide (#2654).
+- Pair with `zuraffa_core 8.0.0-dev.74` (the .72 umbrella hides `Field`; .74
+  re-exports it) and add the ambiguous-`Field` regression test under the .74
+  graph; re-pin the #1979 guard to the current pairing.
+
 ## [8.0.0-dev.72] - 2026-12-30
 
 ### Changed

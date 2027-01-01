@@ -77,3 +77,16 @@ lib/src/self_host/testing_factory_emit.dart accepted test-after: #2692 qualifica
 # that file; the behaviour commit landed before the test and the branch is
 # pushed (force-push forbidden), so this is a scoped test-after waiver.
 lib/src/self_host/flutter_bridge_data.dart accepted test-after: #2640 d16373b5 added nowMillis to the ZfaTaskProgressBuilder._refresh dedup equality (emitted body); paired suite test/self_host/flutter_bridge_data_test.dart green (12/12) and the new dedup clause pinned by a focused assertion; behaviour commit landed before the test (force-push forbidden) commit=d16373b5
+# #2654 (fixes lane 58db9201-1159-46d6-8e06-d3189855e984, PR 2659): commit 2a0dfc0a
+# landed the dev.74 `hide Field` disambiguation in the three factory roots and the
+# dev.75 version bump. Neither changes what the paired suites assert — the fix is an
+# import disambiguation (the roots did not compile under core .74 before it; the
+# red-before evidence is the new #2654 regression test in 9742b623, which landed
+# before the fix) and a version bump — so the paired tests are legitimately
+# untouched (EXISTING_TEST). The auditor cannot prove test-first inside a pushed
+# commit (force-push forbidden) and there is no red-then-green split to reorder
+# for these files; the defect's own red-before test landed in its own commit.
+lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/core/builder/factories/di_bootstrap_factory_test.dart green commit=2a0dfc0a
+lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/link_factory_test.dart green commit=2a0dfc0a
+lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
+lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a

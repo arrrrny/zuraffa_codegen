@@ -10,12 +10,11 @@
 //   lib/src/self_host/link_factory.dart
 // (and their parts).
 //
-// Upstream zuraffa_core#2618 fixed the barrel: from 8.0.0-dev.72 the umbrella
-// hides `Field`, so the interim `hide Field` workaround on those three
-// libraries was retired and this package's kernel floor moved to that release.
-// This test builds a throwaway consumer that imports the three libraries under
-// the supported resolution and asserts they compile with no ambiguous
-// `Field`.
+// Upstream zuraffa_core#2618 hid `Field` from the umbrella at .72; the .74
+// umbrella re-exports it, so the three roots hide zuraffa_core's `Field`
+// again (see #2654). This test builds a throwaway consumer that imports the
+// three libraries under the current pairing (.74) and asserts they compile
+// with no ambiguous `Field`.
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -41,7 +40,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field libraries compile under zuraffa_core '
-      '8.0.0-dev.72 + zorphy_annotation 3.11.8 (#1979)', () {
+      '8.0.0-dev.74 + zorphy_annotation 3.11.8 (#1979)', () {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue1979_');
 
@@ -54,11 +53,11 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.72
+  zuraffa_core: 8.0.0-dev.74
   zorphy_annotation: 3.11.8
   code_builder: ^4.12.0
 dependency_overrides:
-  zuraffa_core: 8.0.0-dev.72
+  zuraffa_core: 8.0.0-dev.74
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''
@@ -91,14 +90,14 @@ void main() {
         'run',
         'bin/bin.dart',
       ], workingDirectory: pkg.path);
-      // The three libraries must compile under .72/3.11.8 with no ambiguous
+      // The three libraries must compile under .74/3.11.8 with no ambiguous
       // `Field` (kernel #2618 hides it from the umbrella).
       expect(
         run.exitCode,
         0,
         reason:
             'the three libraries must compile under '
-            'zuraffa_core 8.0.0-dev.72 + zorphy_annotation 3.11.8 '
+            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation 3.11.8 '
             '(#1979); ambiguous `Field` fails with:\n'
             '${run.stdout}\n${run.stderr}',
       );

@@ -45,13 +45,14 @@ dependencies:
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
   # emitter cannot emit that call against a kernel without it. This is the
-  # zuraffa_core hold: zuraffa_codegen 8.0.0-dev.76 pins zuraffa_core at
-  # ^8.0.0-dev.72 — the last 3.x-compatible kernel — because zuraffa_core
+  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
+  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
+  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
   # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
   # resolve alongside this package's enforced zorphy 3.11.8 emitter line (see
   # the zorphy gate and AGENTS.md). Documented hold, not drift: see
   # test/release/dependency_boundary_test.dart.
-  zuraffa_core: ^8.0.0-dev.72
+  zuraffa_core: ^8.0.0-dev.75
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
