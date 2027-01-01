@@ -52,10 +52,6 @@ dependencies:
   # the zorphy gate and AGENTS.md). Documented hold, not drift: see
   # test/release/dependency_boundary_test.dart.
   zuraffa_core: ^8.0.0-dev.72
-=======
-  # emitter cannot emit that call against a kernel without it. The pin tracks
-  # the current master line, .76 (see the committed lock).
-  zuraffa_core: ^8.0.0-dev.75
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
