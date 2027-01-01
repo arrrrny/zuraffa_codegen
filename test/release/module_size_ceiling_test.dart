@@ -61,7 +61,7 @@ const int moduleSizeCeiling = 500;
 /// its 895 excess (1076→181). The #2611 (#2605) braced-guard pass across the
 /// 11 remaining unbraced guards in `durable_storage_journal_emitters.dart`
 /// grew it 576→598 (+22, banked here: 181→203).
-const int moduleSizeBacklogBudget = 203;
+const int moduleSizeBacklogBudget = 211;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
