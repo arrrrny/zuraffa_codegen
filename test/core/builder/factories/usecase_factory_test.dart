@@ -1502,9 +1502,10 @@ void main() {
       // context never reaches the port or commits a value (#1343).
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) return Result.err(abort);'));
-      // The boundary mirrors the kernel template's typed conversion, never a
-      // raw catch-all: a failure stays an `Err`, a programming error escapes.
-      expect(out, contains('on AppFailure catch (failure)'));
+      // The freshness boundary adds no error containment: #2440 removed the
+      // unrequested try/catch (#2167 scope; containment stays with
+      // #1338/#1343). No raw catch-all either.
+      expect(out, isNot(contains('on AppFailure catch (failure)')));
       expect(out, isNot(contains('on Object catch')));
     });
 

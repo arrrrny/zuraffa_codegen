@@ -262,10 +262,9 @@ abstract final class UseCaseResultBoundary {
   /// into a raw string left the emitted library without its import
   /// (zuraffa_codegen#2167). The switch keeps its pattern text verbatim and
   /// resolves through that import. The explicit `abortFailure` checkpoint
-  /// short-circuits an already-cancelled context before the port; a thrown
-  /// [AppFailure] from the port is contained here as `Err`, while a raw error
-  /// still escapes (normalizing it is the controller boundary's job,
-  /// #1338/#1343).
+  /// short-circuits an already-cancelled context before the port; port
+  /// failures are not contained here — containment is out of #2167's scope
+  /// (zuraffa_codegen#1338, #1343) and stays with their own issue.
   static Block freshnessBoundaryBody(
     String outputType,
     UseCaseStoreFreshnessSpec spec,
@@ -278,7 +277,7 @@ abstract final class UseCaseResultBoundary {
         '${spec.serviceField}.${spec.portMethod}(intent'
         '${tail.isEmpty ? '' : ', ${tail.join(', ')}'})';
     final storeTypeRef = refer(storeType, typeImports[storeType]);
-    final read = refer(storeField).call(
+    final read = refer(storeField).property('read').call(
       [storeTypeRef.property('descriptor'), refer('key')],
       const <String, Expression>{},
       <Reference>[storeTypeRef],
@@ -298,29 +297,27 @@ abstract final class UseCaseResultBoundary {
         '    return Result.ok(cached);\n'
         '  }',
       ),
-      Code('''  try {
-    final outcome = await $call;
-    switch (outcome) {
-      case Err(:final failure):
-        return Result.err(failure);
-      case Ok(:final value):
-        final current = $storeField.read<$storeType>(
+      Code('  final outcome = await $call;'),
+      // The switch keeps its pattern text verbatim; its storeType references
+      // resolve through the import the cached read above allocates.
+      Code('''  switch (outcome) {
+    case Err(:final failure):
+      return Result.err(failure);
+    case Ok(:final value):
+      final current = $storeField.read<$storeType>(
+        $storeType.descriptor,
+        key,
+      );
+      if (current == null) {
+        $storeField.upsert<$storeType>($storeType.descriptor, value);
+      } else {
+        $storeField.patch<$storeType>(
           $storeType.descriptor,
           key,
+          $storeType.descriptor.diff(current, value),
         );
-        if (current == null) {
-          $storeField.upsert<$storeType>($storeType.descriptor, value);
-        } else {
-          $storeField.patch<$storeType>(
-            $storeType.descriptor,
-            key,
-            $storeType.descriptor.diff(current, value),
-          );
-        }
-        return Result.ok(value);
-    }
-  } on AppFailure catch (failure) {
-    return Result.err(failure);
+      }
+      return Result.ok(value);
   }'''),
     ]);
   }
