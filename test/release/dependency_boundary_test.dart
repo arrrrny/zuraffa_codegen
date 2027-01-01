@@ -90,13 +90,13 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
-      // 3.11.8, the newest 3.x stable this release emits against. The lock
-      // also stays resolvable by the facade runtime half: the current release
-      // declares `zorphy_annotation ^3.11.4`, which 3.11.8 satisfies — the
-      // facade moved onto the current line once its release published
-      // (facade_lock_line_test holds no exception any more).
-      const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
-      const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
+      // 5.0.0, the descriptor-field rename the emitted parts are generated
+      // against (#2682). The dev-time `dependency_overrides` shim forcing
+      // zorphy_annotation ^5.0.0 stays hosted-only — a published package's
+      // overrides are invisible to its consumers, so publishability holds
+      // exactly as long as no override names a git or path source.
+      const constraint = {'zorphy': '5.0.0', 'zorphy_annotation': '5.0.0'};
+      const locked = {'zorphy': '5.0.0', 'zorphy_annotation': '5.0.0'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {
@@ -105,16 +105,28 @@ void main() {
           '^${entry.value}',
           reason:
               '${entry.key} must declare the hosted ^${entry.value} stable '
-              'release (the 3.0.0-dev.N prerelease line is retired)',
+              'release (issue #2682: the descriptor-field rename the '
+              'generated parts are built against)',
         );
       }
-      expect(
-        doc.containsKey('dependency_overrides'),
-        isFalse,
-        reason:
-            'a published package must resolve zorphy from pub.dev, never a '
-            'git override',
-      );
+      final overrides = doc['dependency_overrides'];
+      if (overrides is YamlMap) {
+        for (final entry in overrides.entries) {
+          final spec = entry.value;
+          final nonHosted = spec is YamlMap &&
+              (spec.containsKey('git') || spec.containsKey('path'));
+          expect(
+            nonHosted,
+            isFalse,
+            reason:
+                '${entry.key} override must be hosted — a published package '
+                'resolves dependencies from pub.dev, never a git/path '
+                'source (the #2682 zorphy_annotation ^5.0.0 dev-time shim '
+                'is hosted and its removal trigger is documented in '
+                'pubspec.yaml)',
+          );
+        }
+      }
 
       final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
       final packages = lock['packages'] as YamlMap;
