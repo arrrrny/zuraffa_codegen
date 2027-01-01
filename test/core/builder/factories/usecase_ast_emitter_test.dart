@@ -132,10 +132,7 @@ void main() {
       );
 
       expect(diagnostics.single.code, 'ZFA009');
-      expect(
-        diagnostics.single.message,
-        contains('does not reference `input`'),
-      );
+      expect(diagnostics.single.message, contains('non-empty'));
     });
 
     final nonDeterministicCases = <String, String>{
