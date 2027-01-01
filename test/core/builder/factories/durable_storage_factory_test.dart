@@ -1955,6 +1955,67 @@ void main() {
         closeHandle: (handle) => backend.closeStorage(handle),
       );
 
+      // Issue #680's refusal case, pinned here against the EMITTED backends:
+      // the kernel gained the unconditional waiting refusal in
+      // 8.0.0-dev.73-76 — a non-due waiting record is not acquireable even
+      // when its lease has expired, because the fresh record decides, not
+      // the caller's stale due read. An emitted backend that gates the
+      // refusal on a live lease steals the task before its retry schedule
+      // allows (issue #2682).
+      test(
+        'tryAcquire refuses a non-due parked waiting record (issue #680)',
+        () async {
+          final dir = await _freshDir('zfa_680_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage =
+              await backend.openStorage(backingFile) as ZfaTaskStorage;
+          addTearDown(() => backend.closeStorage(storage));
+          await storage.upsertTask(
+            ZfaTaskRecord.fromTrusted(
+              attemptCount: 2,
+              createdAtMillis: 1,
+              updatedAtMillis: 1,
+              taskId: 'AttemptTask:nonDue',
+              taskName: 'AttemptTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.waiting,
+              initialWireInput: const <String, Object?>{'id': '1'},
+              ownerId: 'oldowner',
+              leaseExpiresAtMillis: 0,
+              nextAttemptAtMillis: 5000,
+            ),
+          );
+          final stolen = await storage.tryAcquire(
+            ZfaTaskRecord.fromTrusted(
+              attemptCount: 0,
+              createdAtMillis: 2,
+              updatedAtMillis: 2,
+              taskId: 'AttemptTask:nonDue',
+              taskName: 'AttemptTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.running,
+              initialWireInput: const <String, Object?>{'id': '1'},
+              ownerId: 'new-owner',
+              leaseExpiresAtMillis: 1000,
+            ),
+            nowMillis: 0,
+          );
+          expect(
+            stolen,
+            isFalse,
+            reason: 'a non-due waiting record is not acquireable',
+          );
+          final untouched = (await storage.loadTask('AttemptTask:nonDue'))!;
+          expect(untouched.status, ZfaTaskStatus.waiting);
+          expect(untouched.ownerId, 'oldowner');
+          expect(
+            untouched.nextAttemptAtMillis,
+            5000,
+            reason: 'a refused acquisition writes nothing',
+          );
+        },
+      );
+
       runIdempotencyStorageConformanceSuite<File>(
         harness: harness,
         createBackingStore: () async => backend.createBackingFile(
