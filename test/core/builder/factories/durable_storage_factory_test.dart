@@ -523,7 +523,24 @@ void main() {
       expect(sqlite, isNot(contains('lockHandle.setPosition')));
       expect(sqlite, isNot(contains('lockHandle.truncate')));
       expect(sqlite, contains('final ownerPath = \'\$lockPath.owner\';'));
-      expect(sqlite, contains('final owner = sqlite3.open(ownerPath);'));
+      expect(sqlite, contains('Database owner;'));
+      expect(sqlite, contains('owner = sqlite3.open(ownerPath);'));
+      expect(
+        sqlite,
+        isNot(contains('final owner = sqlite3.open(ownerPath);')),
+        reason: 'the old open-outside-the-try line must be gone (#2619)',
+      );
+      // The owner-DB open sits inside the typed conversion boundary: an
+      // unwritable store directory converts to storage.lock_held, not a raw
+      // SqliteException(14) (#2619). Whitespace-normalized so this does not
+      // depend on the emitter's indentation.
+      expect(
+        sqlite.replaceAll(RegExp(r'\s+'), ' '),
+        contains(
+          'try { owner = sqlite3.open(ownerPath); } on Object { '
+          'throw AppFailure.storage(',
+        ),
+      );
       expect(sqlite, contains('PRAGMA locking_mode = EXCLUSIVE'));
       expect(sqlite, contains('BEGIN EXCLUSIVE'));
       // The owner database is rolled back and disposed on release, and the

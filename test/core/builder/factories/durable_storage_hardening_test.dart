@@ -22,6 +22,9 @@ import '../../../support/zuraffa_core_gate.dart';
 ///     `completedAtMillis` is null (on both backends).
 ///  4. both facades implement `ZfaJournalStorageDurability` and answer
 ///     `fsync`/`close`.
+///  5. the sqlite facade converts a failing owner-DB open (unwritable store
+///     directory) into typed `AppFailure.storage('storage.lock_held')` and
+///     does not leak a raw `SqliteException(14)` (#2619).
 ///
 /// Each scenario fails on the unfixed emitter for the reported reason and
 /// passes once the emitter hardens. The driver exits non-zero naming the
@@ -115,13 +118,14 @@ void main() {
       'SCENARIO 2 PASS',
       'SCENARIO 3 PASS',
       'SCENARIO 4 PASS',
+      'SCENARIO 5 PASS',
     ]) {
       expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
     }
   });
 }
 
-/// The driver an application's composition root would write. It runs the four
+/// The driver an application's composition root would write. It runs the five
 /// hardening scenarios against the emitted classes and exits non-zero on the
 /// first failure, printing one line per scenario.
 final String _driverSource = r'''
@@ -145,6 +149,27 @@ void _bad(String scenario, String what) {
 
 AppFailure? _storageFailure(Object error) =>
     error is AppFailure ? error : null;
+
+/// True when [d] accepts a new file. Used to tell a real chmod-based
+/// refusal (non-root) from a no-op (root bypasses permission bits).
+bool _dirWritable(Directory d) {
+  try {
+    final probe = File('${d.path}/.probe_${DateTime.now().microsecondsSinceEpoch}');
+    probe.writeAsStringSync('x');
+    probe.deleteSync();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Makes [d] unwritable via chmod, returning whether the refusal is real
+/// (false under root, which bypasses permission bits, or if chmod is missing).
+bool _chmodUnwritable(Directory d) {
+  final r = Process.runSync('chmod', ['0555', d.path]);
+  if (r.exitCode != 0) return false;
+  return !_dirWritable(d);
+}
 
 Future<void> main() async {
   final dir = Directory.systemTemp.createTempSync('zcg_dh_');
@@ -343,6 +368,62 @@ Future<void> main() async {
     }
   } catch (e) {
     _bad('4', 'jsonl open unexpected error: $e');
+  }
+
+  // -------------------------------------------------------------------------
+  // Scenario 5 — #2619: the sqlite facade converts a failing owner-DB open
+  // (unwritable store directory) into typed AppFailure.storage
+  // ('storage.lock_held') and never leaks a raw SqliteException(14). The
+  // facade acquires the owner fence before it opens the main database, so the
+  // owner open is the first thing a broken store directory hits.
+  // -------------------------------------------------------------------------
+  try {
+    final storeDir = Directory('${dir.path}/ro_store')..createSync();
+    final store = File('${storeDir.path}/store.db');
+    // Pre-create a valid store so the facade skips file.create and reaches the
+    // owner fence; the failure must come from the owner-DB open itself.
+    store.createSync();
+    sqlite3.open(store.path).close();
+
+    final unwritable = _chmodUnwritable(storeDir);
+    if (!unwritable) {
+      // Root (or no chmod binary) bypasses the directory bit; inject the same
+      // raw failure by making the owner path a directory, which sqlite3.open
+      // cannot open as a database.
+      final owner = File('${store.path}.lock.owner');
+      if (owner.existsSync()) owner.deleteSync();
+      Directory('${store.path}.lock.owner').createSync();
+    }
+
+    try {
+      final storage = await SqliteDurableStorage.open(store);
+      await storage.close();
+      _bad('5', 'facade opened despite the owner-DB open failing');
+    } on AppFailure catch (f) {
+      if (f.code == 'storage.lock_held') {
+        _ok('5', 'owner-DB open refused with typed storage.lock_held '
+            '(no raw leak)');
+      } else {
+        _bad('5', 'owner-DB open refused with ${f.code}, '
+            'expected storage.lock_held');
+      }
+    } on SqliteException catch (e) {
+      _bad('5', 'owner-DB open leaked a raw SqliteException('
+          '${e.resultCode}, "${e.message}") — the unconverted raw '
+          'type (#2619)');
+    } catch (e) {
+      _bad('5', 'owner-DB open threw $e — expected a typed '
+          'AppFailure.storage lock_held');
+    } finally {
+      if (unwritable) {
+        Process.runSync('chmod', ['0755', storeDir.path]);
+      } else {
+        final owner = Directory('${store.path}.lock.owner');
+        if (owner.existsSync()) owner.deleteSync(recursive: true);
+      }
+    }
+  } catch (e) {
+    _bad('5', 'unexpected error: $e');
   }
 
   if (_failures > 0) {

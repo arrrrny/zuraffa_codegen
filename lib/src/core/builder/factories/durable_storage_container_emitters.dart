@@ -322,7 +322,19 @@ await socket.close();
       ..body = Code('''
 final lockPath = File('\${file.path}.lock').absolute.uri.normalizePath().toFilePath();
 final ownerPath = '\$lockPath.owner';
-final owner = sqlite3.open(ownerPath);
+// The owner-DB open is inside the boundary too: an unwritable store
+// directory makes sqlite3.open fail with a raw SqliteException(14), which
+// must not leak past the facade — the store refuses to open with the same
+// typed storage.lock_held as the contention path (#2619).
+Database owner;
+try {
+  owner = sqlite3.open(ownerPath);
+} on Object {
+  throw AppFailure.storage(
+    message: ${_lockMessage(className)},
+    code: 'storage.lock_held',
+  );
+}
 try {
   owner.execute('PRAGMA locking_mode = EXCLUSIVE');
   owner.execute('BEGIN EXCLUSIVE');

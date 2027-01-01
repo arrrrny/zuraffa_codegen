@@ -53,9 +53,32 @@ void main() {
       expect(source, isNot(contains('_ownerAnswers')));
 
       // The fence is the SQLite owner database, acquired and released by
-      // exclusive lock.
+      // exclusive lock. The owner-DB open is INSIDE the boundary (#2619): an
+      // unwritable store directory must not leak a raw SqliteException(14)
+      // past the facade — it converts to the same typed storage.lock_held.
       expect(source, contains('final ownerPath = \'\$lockPath.owner\';'));
-      expect(source, contains('final owner = sqlite3.open(ownerPath);'));
+      expect(source, contains('Database owner;'));
+      expect(source, contains('owner = sqlite3.open(ownerPath);'));
+      expect(
+        source,
+        isNot(contains('final owner = sqlite3.open(ownerPath);')),
+        reason: 'the old open-outside-the-try line must be gone (#2619)',
+      );
+      // The open sits inside a try whose catch throws the typed failure — an
+      // unwritable store directory cannot leak a raw SqliteException(14)
+      // past the facade (#2619). Whitespace-normalized so the assertion does
+      // not depend on the emitter's indentation.
+      final flat = source.replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        flat,
+        contains(
+          'try { owner = sqlite3.open(ownerPath); } on Object { '
+          'throw AppFailure.storage(',
+        ),
+        reason:
+            'the owner-DB open must be inside the typed conversion '
+            'boundary (#2619)',
+      );
       expect(source, contains('PRAGMA locking_mode = EXCLUSIVE'));
       expect(source, contains('BEGIN EXCLUSIVE'));
       expect(source, contains('storage._ownerDatabase = ownerDatabase;'));
