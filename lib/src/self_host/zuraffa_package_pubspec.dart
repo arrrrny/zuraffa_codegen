@@ -157,6 +157,6 @@ const String _kPackageScheme = "'package:";
 /// zuraffa_ci still resolves; it must stay equal to the constraint the
 /// zuuraffa consumer commits (currently `^1.5.9`) or the next self-host
 /// emit byte-diffs as drift. Kept distinct from the `zuraffaCiConstraint`
-/// scaffold floor (`^1.5.14`, declared in `lib/src/ci/ci_scaffold.dart`):
+/// scaffold floor (`^1.5.15`, declared in `lib/src/ci/ci_scaffold.dart`):
 /// the facade needs the newer line the zuuraffa consumer already carries.
 const String _facadeZuraffaCiConstraint = '^1.5.9';
