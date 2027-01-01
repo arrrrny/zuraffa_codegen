@@ -110,3 +110,14 @@ lib/src/version.dart accepted test-after: #2727 version constants mirrored to zu
 # asserts those constants equal the pubspec floor (coherence, not the value), so no
 # new test is required; the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
+lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3cfb6d10 with pubspec.yaml in lockstep (the paired test test/release/package_metadata_test.dart asserts the constant equals the pubspec floor, not the value; paired test untouched, EXISTING_TEST); paired test test/release/package_metadata_test.dart green commit=3cfb6d10
+
+# #2680 (this PR branch, pushed by the companion lane ae4f434e): commit 16a8cda7
+# dropped the redundant zorphy_annotation import from fieldless GraphQL contracts
+# and regenerated the vendure goldens (only the redundant import line removed per
+# file). The paired test test/graphql/codegen/graphql_entity_emitter_test.dart is
+# untouched (EXISTING_TEST) and the commit verified its suites green
+# (vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI
+# generate equivalence); the auditor cannot prove test-first inside a pushed commit
+# (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
