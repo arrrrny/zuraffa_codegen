@@ -156,10 +156,9 @@ final class ZuraffaPackageEmitter {
       // the co-located `ZfaStartupReport` copy (identical code, same library).
       // Follow-up: make core's `zuraffa_bootstrap` default to the stable
       // per-process owner so `ZuraffaBootstrap` can be re-exported safely.
-      files['lib/src/di/zfa_container.dart'] = _diReexportShim(
-        const <String>['ZfaContainer'],
-        coreVersion,
-      );
+      files['lib/src/di/zfa_container.dart'] = _diReexportShim(const <String>[
+        'ZfaContainer',
+      ], coreVersion);
       // zuraffa_bootstrap.dart / facade.dart / lifecycle.dart are KEPT as the
       // umbrella-local ZuraffaBootstrap copy (stable dart:io default owner).
     }
