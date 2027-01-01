@@ -51,3 +51,17 @@ lib/src/core/ast/emission_helpers.dart accepted test-after: #2612 facade split r
 lib/src/core/ast/emission_helpers_core.dart accepted test-after: #2612 core part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
 lib/src/core/ast/emission_helpers_sync_pull.dart accepted test-after: #2612 sync-pull part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
 lib/src/core/ast/emission_helpers_sync_push.dart accepted test-after: #2612 sync-push part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+
+# #2654 (fixes lane 58db9201-1159-46d6-8e06-d3189855e984, PR 2659): commit 2a0dfc0a
+# landed the dev.74 `hide Field` disambiguation in the three factory roots and the
+# dev.75 version bump. Neither changes what the paired suites assert — the fix is an
+# import disambiguation (the roots did not compile under core .74 before it; the
+# red-before evidence is the new #2654 regression test in 9742b623, which landed
+# before the fix) and a version bump — so the paired tests are legitimately
+# untouched (EXISTING_TEST). The auditor cannot prove test-first inside a pushed
+# commit (force-push forbidden) and there is no red-then-green split to reorder
+# for these files; the defect's own red-before test landed in its own commit.
+lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/core/builder/factories/di_bootstrap_factory_test.dart green commit=2a0dfc0a
+lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/link_factory_test.dart green commit=2a0dfc0a
+lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
+lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a
