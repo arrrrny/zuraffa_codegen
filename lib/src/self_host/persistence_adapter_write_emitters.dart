@@ -331,7 +331,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
       '          // mirror never retains entries never written to storage even\n'
       '          // when the rollback itself fails; preserve the rollback error\n'
       '          // when the restore throws (issue #2704).\n'
-      '          Object? rollback;\n'
+      '          AppFailure? rollback;\n'
       '          try {\n'
       '            await _restoreDurableSnapshot(snapshot, written);\n'
       '          } on Object catch (restoreError, restoreStack) {\n'

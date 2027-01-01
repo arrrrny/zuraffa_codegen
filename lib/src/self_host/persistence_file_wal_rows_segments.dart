@@ -73,7 +73,7 @@ extension PersistenceFileWalRowsSegments on PersistenceFactoryTarget {
           '});\n'
           'if (corruptLine != null) {\n'
           '  final size = await segment.length();\n'
-          '  if (corruptOffset! + utf8.encode(corruptLine).length == size) {\n'
+          '  if (corruptOffset! + utf8.encode(corruptLine!).length == size) {\n'
           '    // Torn tail — an unterminated final line from a crash — is\n'
           '    // recoverable, not corruption: truncate it back to the last\n'
           '    // complete record and re-walk, so erase recovers the tail before\n'
