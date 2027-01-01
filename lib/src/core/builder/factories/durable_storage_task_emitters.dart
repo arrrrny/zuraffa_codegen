@@ -322,7 +322,7 @@ if (task.isEmpty) {
   return false;
 }
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) {
+if (existing.ownerId != ownerId) {
   return false;
 }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
@@ -330,7 +330,7 @@ await _append('cp', 'upsert', key, checkpoint.toWire());
 return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
+if (task == null || task.ownerId != ownerId) {
   return false;
 }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
