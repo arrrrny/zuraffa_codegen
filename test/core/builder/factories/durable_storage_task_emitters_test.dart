@@ -31,6 +31,44 @@ String _bodyOf(String emitted, String signature) {
   fail('unbalanced braces while extracting: $signature');
 }
 
+/// Returns true if [source] contains any `if (...)` statement whose body does
+/// not begin with `{` (either on the same line or the next non-empty line),
+/// catching both single-line and `dart_style`-wrapped unbraced guards.
+bool _hasUnbracedIf(String source) {
+  final pattern = RegExp(r'(?<![A-Za-z0-9_$])if\s*\(');
+  for (final match in pattern.allMatches(source)) {
+    var depth = 0;
+    var index = match.end - 1;
+    while (index < source.length) {
+      final ch = source[index];
+      if (ch == '(') {
+        depth++;
+      } else if (ch == ')') {
+        depth--;
+        if (depth == 0) {
+          break;
+        }
+      }
+      index++;
+    }
+    if (index >= source.length) {
+      continue;
+    }
+    var next = index + 1;
+    while (next < source.length &&
+        (source[next] == ' ' ||
+            source[next] == '\t' ||
+            source[next] == '\r' ||
+            source[next] == '\n')) {
+      next++;
+    }
+    if (next < source.length && source[next] != '{') {
+      return true;
+    }
+  }
+  return false;
+}
+
 void main() {
   final emitted = const DurableStorageFactory().emitJsonlDurableStorage();
 
@@ -123,5 +161,37 @@ void main() {
       );
       expect(emitted, contains('completedAtMillis! < beforeMillis'));
     });
+  });
+
+  group('issue #2605 jsonl/sqlite splits brace single-statement ifs', () {
+    test('every file of emitJsonlDurableStorageFiles() has no unbraced if', () {
+      final files = const DurableStorageFactory()
+          .emitJsonlDurableStorageFiles();
+      expect(files, isNotEmpty);
+      for (final entry in files.entries) {
+        expect(
+          _hasUnbracedIf(entry.value),
+          isFalse,
+          reason: 'JSONL split file ${entry.key} contains an unbraced if guard',
+        );
+      }
+    });
+
+    test(
+      'every file of emitSqliteDurableStorageFiles() has no unbraced if',
+      () {
+        final files = const DurableStorageFactory()
+            .emitSqliteDurableStorageFiles();
+        expect(files, isNotEmpty);
+        for (final entry in files.entries) {
+          expect(
+            _hasUnbracedIf(entry.value),
+            isFalse,
+            reason:
+                'SQLite split file ${entry.key} contains an unbraced if guard',
+          );
+        }
+      },
+    );
   });
 }
