@@ -1,0 +1,17 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../../../domain/entities/order/order.dart';
+import 'order_controller.zfa.dart';
+
+class OrderPresenter {
+  OrderPresenter(this.controller);
+
+  final OrderController controller;
+
+  Future<Result<Object?, AppFailure>> getOrder(
+    GetOrderIntent intent, {
+    ZfaContext? ctx,
+  }) {
+    return controller.dispatch(intent, ctx ?? ZfaContext.root());
+  }
+}

@@ -34,7 +34,10 @@ const List<String> _promotedBatch = <String>[
 /// so the survivor backlog is unchanged and only the exempt entry count moves.
 /// The budget tracks that exempt count (the inventory test enforces it as a
 /// ceiling; this test pins the equality), and the first test above still pins
-/// that the #2305 batch itself stayed scoped.
+/// that the #2305 batch itself stayed scoped. The registry currently stands
+/// at 104 — the #2664 outbox/cursor split part joins it (+1) per the same
+/// new-part-of-an-exempt-library bookkeeping — and the assertion follows that
+/// live count rather than a stale snapshot.
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>

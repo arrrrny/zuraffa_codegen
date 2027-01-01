@@ -206,7 +206,10 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 // _sync_push and durable_storage_task_emitters_idem), each a part of an exempt
 // parent, unswept until their mutants are measured and killed. The count follows
 // (it is a ceiling, not an exact count); reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 103;
+// #2664: +1 entry for durable_storage_outbox_emitters.dart, the outbox/cursor
+// split part of the exempt durable_storage_factory.dart library, unswept until
+// its mutants are measured and killed; reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 104;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

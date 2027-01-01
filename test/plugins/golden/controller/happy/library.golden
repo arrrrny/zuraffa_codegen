@@ -1,0 +1,153 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../domain/entities/product/product.dart';
+import '../../domain/usecases/get_product_use_case.dart';
+import '../../domain/usecases/update_product_use_case.dart';
+import 'product_ui_state.zfa.dart';
+
+final class ProductController
+    extends ZfaController<ProductUiState, ZorphyIntentBase, Object> {
+  ProductController(
+    ProductUiState initialUi,
+    this._loadProductUseCase,
+    this._saveProductUseCase,
+  ) {
+    _state = ZfaSignal<ProductUiState>(this, initialUi);
+  }
+
+  late final ZfaSignal<ProductUiState> _state;
+
+  bool _disposed = false;
+
+  final Map<String, int> _sliceGenerations = <String, int>{};
+
+  final GetProductUseCase _loadProductUseCase;
+
+  final UpdateProductUseCase _saveProductUseCase;
+
+  @override
+  ZfaSignal<ProductUiState> get state {
+    return _state;
+  }
+
+  @override
+  Future<Result<Object?, AppFailure>> dispatch(
+    ZorphyIntentBase intent,
+    ZfaContext ctx,
+  ) {
+    if (_disposed) {
+      return Future.value(
+        Result<Object?, AppFailure>.err(
+          AppFailure.policyDenied(
+            message: 'The controller has been disposed',
+            code: 'controller.disposed',
+          ),
+        ),
+      );
+    }
+    return switch (intent) {
+      final LoadProductIntent typed => _runLoadProduct(typed, ctx),
+      final SaveProductIntent typed => _runSaveProduct(typed, ctx),
+      _ => Future.value(
+        Result<Object?, AppFailure>.err(
+          AppFailure.unexpected(message: 'Unhandled intent $intent'),
+        ),
+      ),
+    };
+  }
+
+  int _nextSliceGeneration(String slice) {
+    final int next = (_sliceGenerations[slice] ?? 0) + 1;
+    _sliceGenerations[slice] = next;
+    return next;
+  }
+
+  void patchUiState(ProductUiState Function(ProductUiState) patch) {
+    if (_disposed) return;
+    _state.value = patch(_state.value);
+  }
+
+  void _patchSlice(
+    String slice,
+    int generation,
+    ProductUiState Function(ProductUiState) patch,
+  ) {
+    if (_sliceGenerations[slice] != generation) return;
+    patchUiState(patch);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _state.dispose();
+  }
+
+  Future<Result<Object?, AppFailure>> _runLoadProduct(
+    LoadProductIntent intent,
+    ZfaContext ctx,
+  ) async {
+    final int generation = _nextSliceGeneration('activeSlice');
+    _patchSlice('activeSlice', generation, (ui) {
+      return ui.copyWith(activeSlice: AsyncSlice<Product>.loading());
+    });
+    try {
+      final result = await _loadProductUseCase.call(intent, ctx);
+      _patchSlice('activeSlice', generation, (ui) {
+        return ui.copyWith(
+          activeSlice: result.fold(
+            (value) => AsyncSliceReady<Product>(data: value),
+            (failure) => AsyncSlice<Product>.failed(failure: failure),
+          ),
+        );
+      });
+      final normalized = result.fold(
+        (value) => Result<Object?, AppFailure>.ok(value),
+        (failure) => Result<Object?, AppFailure>.err(failure),
+      );
+      return normalized;
+    } on Object catch (error, stackTrace) {
+      final failure = AppFailure.from(error, stackTrace);
+      _patchSlice('activeSlice', generation, (ui) {
+        return ui.copyWith(
+          activeSlice: AsyncSlice<Product>.failed(failure: failure),
+        );
+      });
+      return Result<Object?, AppFailure>.err(failure);
+    }
+  }
+
+  Future<Result<Object?, AppFailure>> _runSaveProduct(
+    SaveProductIntent intent,
+    ZfaContext ctx,
+  ) async {
+    final int generation = _nextSliceGeneration('activeSlice');
+    _patchSlice('activeSlice', generation, (ui) {
+      return ui.copyWith(activeSlice: AsyncSlice<Product>.loading());
+    });
+    try {
+      final result = await _saveProductUseCase.call(intent, ctx);
+      _patchSlice('activeSlice', generation, (ui) {
+        return ui.copyWith(
+          activeSlice: result.fold(
+            (value) => AsyncSliceReady<Product>(data: value),
+            (failure) => AsyncSlice<Product>.failed(failure: failure),
+          ),
+        );
+      });
+      final normalized = result.fold(
+        (value) => Result<Object?, AppFailure>.ok(value),
+        (failure) => Result<Object?, AppFailure>.err(failure),
+      );
+      return normalized;
+    } on Object catch (error, stackTrace) {
+      final failure = AppFailure.from(error, stackTrace);
+      _patchSlice('activeSlice', generation, (ui) {
+        return ui.copyWith(
+          activeSlice: AsyncSlice<Product>.failed(failure: failure),
+        );
+      });
+      return Result<Object?, AppFailure>.err(failure);
+    }
+  }
+}

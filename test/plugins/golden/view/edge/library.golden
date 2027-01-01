@@ -1,0 +1,18 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../../../domain/entities/order/order.dart';
+import 'order_ui_state.zfa.dart';
+
+class OrderView {
+  OrderView(this.uiState);
+
+  final ZfaSignal<OrderUiState> uiState;
+
+  OrderUiState current() {
+    return uiState.value;
+  }
+
+  AsyncSlice<Order> get orderSlice {
+    return uiState.value.orderSlice;
+  }
+}

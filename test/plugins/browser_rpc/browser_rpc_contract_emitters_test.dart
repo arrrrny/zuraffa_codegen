@@ -95,5 +95,98 @@ void main() {
         expect(client, contains('is String'));
       },
     );
+
+    test('optional arguments are omitted from the wire map when not supplied '
+        '(#2609 gap 1)', () async {
+      // Regression: _typedInvocation emitted every argument unconditionally,
+      // so an optional not supplied went on the wire as null. The emitted
+      // entry must be the null-aware map entry, which omits the key.
+      const spec = BrowserRpcSpec(
+        capability: 'BrowserRpc',
+        methods: [
+          BrowserRpcMethodSpec(
+            name: 'browser_probe',
+            description: 'Probe.',
+            arguments: [
+              BrowserRpcArgumentSpec(name: 'req', type: 'String'),
+              BrowserRpcArgumentSpec(name: 'opt', type: 'int', required: false),
+            ],
+          ),
+        ],
+      );
+      final plan = await BrowserRpcPlugin(spec: spec).plan(browserRpcContext());
+      final client = plan.operations
+          .singleWhere(
+            (operation) =>
+                operation.path ==
+                'lib/src/domain/browser_rpc/browser_rpc_client.dart',
+          )
+          .content!;
+
+      expect(client, contains("'opt': ?opt"));
+      expect(client, contains("'req': req"));
+    });
+
+    test('the post-#141 14-method spec emits every helper with null-aware '
+        'optional args (#2609 gaps 1 and 3)', () async {
+      final plan = await BrowserRpcPlugin(spec: post141Spec)
+          .plan(browserRpcContext());
+      final client = plan.operations
+          .singleWhere(
+            (operation) =>
+                operation.path ==
+                'lib/src/domain/browser_rpc/browser_rpc_client.dart',
+          )
+          .content!;
+
+      for (final invoke in [
+        'profileActivate',
+        'profileCreate',
+        'profileDelete',
+        'profileList',
+        'profileUpdate',
+        'recipeDelete',
+        'recipeList',
+        'recipeReplay',
+        'recipeSave',
+        'sessionDelete',
+        'sessionHarvest',
+        'sessionList',
+        'sessionRestore',
+        'markdownConvert',
+      ]) {
+        expect(client, contains(invoke), reason: 'missing helper $invoke');
+      }
+      for (final capability in [
+        'profile_activate',
+        'profile_create',
+        'profile_delete',
+        'profile_list',
+        'profile_update',
+        'recipe_delete',
+        'recipe_list',
+        'recipe_replay',
+        'recipe_save',
+        'session_delete',
+        'session_harvest',
+        'session_list',
+        'session_restore',
+        'markdown_convert',
+      ]) {
+        expect(
+          client,
+          contains("capability: '$capability'"),
+          reason: 'missing wire capability $capability',
+        );
+      }
+      // The four optional arguments must be null-aware, not passed as null.
+      expect(client, contains('?includeDisabled'));
+      expect(client, contains('?profileId'));
+      expect(client, contains('?maxInputBytes'));
+      // Required arguments stay plain.
+      expect(client, contains("'name': name"));
+      expect(client, contains("'profileId': profileId"));
+      expect(client, contains("'html': html"));
+    });
   });
 }

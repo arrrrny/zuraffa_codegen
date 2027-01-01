@@ -172,7 +172,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "final info = _db.select(\n  'SELECT name FROM pragma_table_info(?)',\n  <Object?>[table],\n);\nif (info.length != columns.length) return false;\nfor (var index = 0; index < columns.length; index++) {\n  if (info[index]['name'] != columns[index]) return false;\n}\nreturn true;\n",
+            "final info = _db.select(\n  'SELECT name FROM pragma_table_info(?)',\n  <Object?>[table],\n);\nif (info.length != columns.length) {\n  return false;\n}\nfor (var index = 0; index < columns.length; index++) {\n  if (info[index]['name'] != columns[index]) {\n    return false;\n  }\n}\nreturn true;\n",
           ),
         ),
       ),
@@ -222,7 +222,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            'if (!await _file.exists()) return const Stream<String>.empty();\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
+            'if (!await _file.exists()) {\n  return const Stream<String>.empty();\n}\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
           ),
         ),
       ),
@@ -253,7 +253,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            'final byKey = entryIdByKey[entry.entityType];\nif (byKey == null) return;\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  entryIdByKey.remove(entry.entityType);\n}\n',
+            'final byKey = entryIdByKey[entry.entityType];\nif (byKey == null) {\n  return;\n}\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  entryIdByKey.remove(entry.entityType);\n}\n',
           ),
         ),
       ),

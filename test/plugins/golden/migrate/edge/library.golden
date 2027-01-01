@@ -1,0 +1,5 @@
+import 'package:zuraffa/zuraffa.dart';
+
+final class Counter {
+  int value = 0;
+}

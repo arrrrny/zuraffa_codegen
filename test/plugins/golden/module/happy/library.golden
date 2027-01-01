@@ -1,0 +1,3 @@
+final class CatalogModule {
+  List<String> features() => ['product'];
+}

@@ -244,7 +244,7 @@ extension _BrowserRpcContractEmitters on _BrowserRpcEmitter {
       ..body = Code(
         'this.invoke($requestName(capability: ${SpecLibrary.dartStringLiteral(method.name)}, '
         'arguments: <String, Object?>{'
-        '${[for (final argument in method.arguments) "${SpecLibrary.dartStringLiteral(argument.name)}: ${argument.name}"].join(', ')}}), ctx)',
+        '${[for (final argument in method.arguments) "${SpecLibrary.dartStringLiteral(argument.name)}: ${argument.required ? argument.name : '?${argument.name}'}"].join(', ')}}), ctx)',
       ),
   );
 }

@@ -51,3 +51,15 @@ lib/src/core/ast/emission_helpers.dart accepted test-after: #2612 facade split r
 lib/src/core/ast/emission_helpers_core.dart accepted test-after: #2612 core part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
 lib/src/core/ast/emission_helpers_sync_pull.dart accepted test-after: #2612 sync-pull part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
 lib/src/core/ast/emission_helpers_sync_push.dart accepted test-after: #2612 sync-push part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after: #2664 base-green split registered the new part in e10b819e with the paired test untouched (EXISTING_TEST; pure part-directive addition, no behaviour change); paired test test/core/builder/factories/durable_storage_factory_test.dart green (41/41 across the durable suites) commit=e10b819e
+lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2664 base-green split relocated the outbox/cursor emitter bodies into durable_storage_outbox_emitters.dart in e10b819e with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green (41/41 across the durable suites) commit=e10b819e
+lib/src/core/builder/factories/durable_storage_outbox_emitters.dart accepted test-after: #2664 base-green split added this role-based part in e10b819e with the paired test untouched (EXISTING_TEST; verbatim body move, emitted output byte-identical via the 75/75 golden compare); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green (41/41 across the durable suites) commit=e10b819e
+
+# #2640 (janitor PR-fix 63ee5d1a): d16373b5 added nowMillis to the
+# ZfaTaskProgressBuilder._refresh dedup equality in the emitted Flutter body —
+# the slice now rebuilds when the clock advances instead of freezing on equal
+# records. The paired suite test/self_host/flutter_bridge_data_test.dart is
+# green (12/12) and the new dedup clause is pinned by a focused assertion in
+# that file; the behaviour commit landed before the test and the branch is
+# pushed (force-push forbidden), so this is a scoped test-after waiver.
+lib/src/self_host/flutter_bridge_data.dart accepted test-after: #2640 d16373b5 added nowMillis to the ZfaTaskProgressBuilder._refresh dedup equality (emitted body); paired suite test/self_host/flutter_bridge_data_test.dart green (12/12) and the new dedup clause pinned by a focused assertion; behaviour commit landed before the test (force-push forbidden) commit=d16373b5

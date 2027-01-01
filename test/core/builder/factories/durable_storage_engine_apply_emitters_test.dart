@@ -248,6 +248,26 @@ void main() {
       },
     );
 
+    test('JSONL _apply clears commitMetadata on a replacement wal upsert (#2704 item 5)', () {
+      // #2704 item 5: replaying a replacement wal upsert must clear the stale
+      // commit metadata so a retained rewrite does not replay the old commit
+      // envelope as committed. The clearing sits after the upsert is applied.
+      final files = const DurableStorageFactory()
+          .emitJsonlDurableStorageFiles();
+      final apply = _extractMethodBody(
+        files['jsonl_durable_storage/task_records.dart']!,
+        'void _apply(String kind',
+      );
+      expect(
+        apply,
+        contains('replay the old commit envelope as committed'),
+        reason:
+            'the replacement-upsert metadata clearing is missing from the '
+            'JSONL replay path (#2704 item 5)',
+      );
+      expect(apply, contains('_commitMetadata.remove(id)'));
+    });
+
     // #2119: the `_lockReleased` `_requireOpen` is unreachable on SQLite — close()
     // sets `closed` before `_lockReleased` and every mutation already runs
     // inside `serialized`, which refuses when `closed` (the #825 guarantee).

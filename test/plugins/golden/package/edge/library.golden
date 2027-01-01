@@ -1,0 +1,3 @@
+final class AccountsPackage {
+  String get mode => 'zfa.package_mode';
+}

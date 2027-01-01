@@ -1,0 +1,3 @@
+final class FeatureSkeleton {
+  List<String> bones() => ['lib', 'test'];
+}

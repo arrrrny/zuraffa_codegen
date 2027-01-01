@@ -1,0 +1,18 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../domain/entities/product/product.dart';
+
+part 'product_domain_state.zfa.zorphy.dart';
+
+@ZorphyState()
+abstract class $ProductDomainState {
+  ZfaFeatureState<Product> get featureState;
+  AsyncSlice<Product>? sliceFor(String id) {
+    return featureState.get(id);
+  }
+
+  void bindEntity(Product entity) {
+    featureState.put(entity, AsyncSliceReady<Product>(data: entity));
+  }
+}

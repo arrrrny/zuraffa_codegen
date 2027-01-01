@@ -22,10 +22,6 @@ import 'package:test/test.dart';
 /// a red gate green.
 const double coverageFloor = 95;
 
-/// The CI step that enforces the floor, as written in the workflow.
-const String _ciGate =
-    'bash scripts/check_coverage.sh --min "\$(cat coverage-floor.txt)"';
-
 void main() {
   test('coverage-floor.txt holds one percentage', () {
     final file = File('coverage-floor.txt');
@@ -61,15 +57,14 @@ void main() {
 
   test('CI gates the suite through the coverage adapter', () {
     final workflow = File('.github/workflows/ci.yaml').readAsStringSync();
-    // Anchor to a live `run:` line: a bare `contains(_ciGate)` also matches a
-    // commented-out step (`# run: ...`), leaving the gate disabled while this
-    // test stays green.
+    final floorValue = File('coverage-floor.txt').readAsStringSync().trim();
+    // The floor is enforced as the coverage-min input of the reusable suite
+    // workflow call (issue #2223): the standard job is the single suite owner
+    // and passes coverage-floor.txt through that input.
     expect(
       workflow,
-      matches(
-        RegExp(r'^\s*run: ' + RegExp.escape(_ciGate) + r'$', multiLine: true),
-      ),
-      reason: 'the floor is only a gate while the Test step runs it',
+      matches(RegExp('coverage-min:\\s*$floorValue\\b')),
+      reason: 'the floor is only a gate while the suite run passes it',
     );
     expect(File('scripts/check_coverage.sh').existsSync(), isTrue);
   });

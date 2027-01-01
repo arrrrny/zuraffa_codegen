@@ -1,0 +1,11 @@
+class Downloader {
+  CancellationToken? token;
+
+  void start() {
+    token = CancellationToken();
+    final child = token!.newChild();
+    final reason = token!.reason;
+    child.cancel();
+    print(reason);
+  }
+}

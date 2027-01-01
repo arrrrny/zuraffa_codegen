@@ -58,8 +58,16 @@ const int moduleSizeCeiling = 500;
 /// `emission_helpers_sync_pull.dart` (no `_Impl` suffix or numeration, per
 /// AGENTS.md rule 8); both leave the baseline. The task-emitters split dropped
 /// the budget by its 241 excess (1317→1076) and the emission_helpers split by
-/// its 895 excess (1076→181).
-const int moduleSizeBacklogBudget = 181;
+/// its 895 excess (1076→181). The #2611 (#2605) braced-guard pass across the
+/// 11 remaining unbraced guards in `durable_storage_journal_emitters.dart`
+/// grew it 576→598 (+22, banked here: 181→203). #2655's WAL-metadata and
+/// outbox-cursor work then grew it 598→606 unbanked; this PR's base-green
+/// flow split the outbox/cursor emitters into a 402-line role-based sibling
+/// `durable_storage_outbox_emitters.dart` (no `_Impl` suffix or numeration,
+/// per AGENTS.md rule 8) so both files fit under 500 — the slimmed 203-line
+/// journal root and the sibling both leave the baseline, dropping the budget
+/// to its 105 floor (make_runner 96 + testing_factory_faults 9).
+const int moduleSizeBacklogBudget = 105;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
