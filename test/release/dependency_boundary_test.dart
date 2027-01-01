@@ -95,9 +95,11 @@ void main() {
     expect(description['name'], 'zuraffa_core');
     expect(description['url'], 'https://pub.dev');
     final constraint =
-        _pubspec(File('pubspec.yaml'))['dependencies']['zuraffa_core'] as String;
-    final expectedLock =
-        constraint == _heldZuraffaCoreConstraint ? _heldZuraffaCore : packageVersion;
+        _pubspec(File('pubspec.yaml'))['dependencies']['zuraffa_core']
+            as String;
+    final expectedLock = constraint == _heldZuraffaCoreConstraint
+        ? _heldZuraffaCore
+        : packageVersion;
     expect(
       core['version'],
       expectedLock,
