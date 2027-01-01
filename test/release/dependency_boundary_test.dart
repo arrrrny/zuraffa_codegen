@@ -6,8 +6,6 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import '../support/package_versions.dart';
-
 /// Layer 2 dependency-boundary gate (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The hand-written generator is Layer 2: it may depend on the kernel
@@ -50,12 +48,16 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
+      // zuraffa_core does not track zuraffa_codegen's version: zuraffa_core
+      // 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, incompatible with
+      // zuraffa_codegen's zorphy ^3.11.8 line, so the correct pin is the
+      // latest compatible release, 8.0.0-dev.72 (see the committed lock).
       expect(
         core,
-        '^$packageVersion',
+        '^8.0.0-dev.72',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '$packageVersion hosted release',
+            '8.0.0-dev.72 hosted release',
       );
     },
   );
@@ -75,9 +77,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      packageVersion,
+      '8.0.0-dev.72',
       reason:
-          'lock must pin the currently published zuraffa_core $packageVersion '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.72 '
           'hosted release',
     );
   });
