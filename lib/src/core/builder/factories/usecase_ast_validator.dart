@@ -326,6 +326,14 @@ final class UseCaseAstValidator {
     final inspected = closure?.body ?? expression ?? body;
     final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
     inspected.accept(inspector);
+    // A bare (non-closure) identity expression that is an empty map literal
+    // returns no identity either; the inspector only roots return statements
+    // and closure bodies, so detect the bare form here (ZFA009).
+    if (closure == null &&
+        expression is ast.SetOrMapLiteral &&
+        expression.elements.isEmpty) {
+      inspector.returnsEmptyMap = true;
+    }
 
     // Non-determinism is decided by the single shared ZFA009 detector, so the
     // emitter's `validate`, the proof-chain source seam and the boundary

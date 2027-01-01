@@ -41,7 +41,7 @@ fragment ProductFields on Product {
     group('number/identifier tokenization boundaries (#2307)', () {
       test('zero RegExp instantiations inside _tokenize (acceptance: no per-character RegExp in the hot loop)', () {
         const sourcePath =
-            'lib/src/graphql/document/graphql_document_reader.dart';
+            'lib/src/graphql/document/graphql_document_reader_helpers.dart';
         final file = File(sourcePath);
         expect(
           file.existsSync(),

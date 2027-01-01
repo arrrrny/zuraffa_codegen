@@ -29,7 +29,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
        },
        _navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>(),
        _deepLinks = ZfaDeepLinkBuffer(homePath: homePath) {
-    this._buildLiteralMaps();
+    _buildLiteralMaps();
     final initial = _resolve(initialLocation ?? homePath);
     _stack.add(_StackEntry(_nextStackId++, initial.state));
     _currentTab = initial.tabIndex ?? 0;

@@ -17,9 +17,8 @@ void main() {
       expect(source, contains('saveCursor'));
     });
 
-    test('emitted compactThrough compacts through the sequence regardless of '
-        'commit status and markCommitted persists commitMetadata through a '
-        'commit envelope', () {
+    test('emitted compactThrough retains pending records and markCommitted '
+        'persists commitMetadata through a commit envelope', () {
       final factory = const DurableStorageFactory();
       final source = factory.emit(
         DurableStorageBackend.jsonl,
@@ -29,23 +28,22 @@ void main() {
       // it before asserting on a predicate or an envelope string.
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
-      // compactThrough compacts through the sequence regardless of commit
-      // status: zuraffa_core's own JSONL and SQLite backends and the journal_suite
-      // conformance drop pending records too. A pending filter here would
-      // diverge from the core contract (#2604 / #2606).
-      expect(
-        normalized,
-        contains('.where((r) => r.sequence <= sequenceNumber)'),
-        reason:
-            'compactThrough must compact through the sequence unconditionally: '
-            '${_fragment(normalized, 'final doomed')}',
-      );
+      // compactThrough is inclusive through the boundary for every record at or
+      // below it, pending included: the shared contract (zuraffa_core's journal
+      // conformance suite, and the SQLite backend which deletes rows without a
+      // status filter). A JSONL log that retained pending records would diverge
+      // from the SQL store on the same behavior.
       expect(
         normalized,
         isNot(contains('r.status != ZfaWalStatus.pending')),
         reason:
-            'compactThrough still skips pending records, diverging from the '
-            'core backends',
+            'compactThrough retained pending records: '
+            '${_fragment(normalized, 'final doomed')}',
+      );
+      expect(
+        normalized,
+        contains('r.sequence <= sequenceNumber'),
+        reason: 'compactThrough is not inclusive through sequenceNumber',
       );
       // markCommitted must persist commitMetadata on a dedicated commit
       // envelope rather than dropping it into an upsert of the record wire.
@@ -61,8 +59,9 @@ void main() {
       );
     });
 
-    test('generated JsonlDurableStorage compacts pending records through the '
-        'boundary and persists commitMetadata through a rewrite + reopen', () async {
+    test('generated JsonlDurableStorage retains pending records across '
+        'compactThrough and persists commitMetadata through a rewrite + '
+        'reopen', () async {
       final coreRoot = zuraffaCorePackageRoot();
       if (coreRoot == null) {
         markTestSkipped(
@@ -122,23 +121,29 @@ void main() {
       );
       final out = run.stdout as String;
 
-      // Criterion 1: compactThrough compacts through the sequence including
-      // pending records (matching zuraffa_core's JSONL/SQLite backends and the
-      // journal_suite) and retains a3 beyond the boundary.
+      // Criterion 1: compactThrough is inclusive through the boundary for every
+      // record at or below it, pending included (the shared contract; the
+      // SQLite backend deletes rows without a status filter, so the backends
+      // must agree). The two records at or below 2 (wal-1, wal-2, both
+      // pending) are dropped; the record above the boundary (wal-3) is kept.
       expect(
         out,
         contains('SCENARIO_A:wal-3-d3:pending'),
-        reason: 'compactThrough must retain a3 beyond the boundary\n$out',
+        reason: 'the record above the compact boundary was dropped\n$out',
       );
       expect(
         out,
         isNot(contains('wal-1-d1')),
-        reason: 'compactThrough must compact a1 (pending, seq 1 <= 2)\n$out',
+        reason:
+            'compactThrough retained a pending record at or below the '
+            'boundary\n$out',
       );
       expect(
         out,
         isNot(contains('wal-2-d2')),
-        reason: 'compactThrough must compact a2 (pending, seq 2 <= 2)\n$out',
+        reason:
+            'compactThrough retained a pending record at or below the '
+            'boundary\n$out',
       );
       // Criterion 2: the commit envelope carrying commitMetadata survives the
       // rewrite compactThrough performs, and replay still decodes cleanly.
@@ -175,13 +180,17 @@ void main() {
 }
 
 /// Drives the GENERATED JsonlDurableStorage (the emission under test, never
-/// the toolchain) across the journal compaction and commitMetadata contracts.
+/// the toolchain) across the reported data-loss bugs.
 ///
-/// Scenario A: compactThrough(2) compacts through the sequence including
-/// pending records and retains a3 beyond the boundary.
-/// Scenario B: one record committed with commitMetadata, then a
-/// compactThrough that forces a rewrite, then a fresh-process reopen — the
-/// commit envelope must carry the metadata and replay must decode cleanly.
+/// Scenario A: three records at or below compactThrough(2) — two pending and
+/// one committed — all must be dropped, inclusive through the boundary and
+/// pending included (the shared contract; the SQLite backend deletes rows
+/// without a status filter). Scenario B: one pending record committed with
+/// commitMetadata, then a compactThrough that forces a rewrite, then a
+/// fresh-process reopen — the commit envelope must carry the metadata and
+/// replay must decode cleanly. b1 is committed and sits above the compact
+/// boundary, so compaction retains it while the rewrite exercises the
+/// metadata re-emission.
 const String _driver = r'''
 import 'dart:io';
 
@@ -204,17 +213,19 @@ String _snap(List<ZfaWalRecord> records) => records
 Future<void> main(List<String> args) async {
   final root = Directory(args[0]);
 
-  // Scenario A: compactThrough compacts through the sequence including
-  // pending records (zuraffa_core's JSONL/SQLite backends and the journal_suite
-  // drop every record <= the boundary, pending or not) and retains a3,
-  // which sits beyond the boundary.
+  // Scenario A: compactThrough is inclusive through the boundary and drops
+  // pending records too, exactly like the SQL store.
   final fileA = File('${root.path}/a.jsonl');
   final storeA = await JsonlDurableStorage.open(fileA);
   await storeA.append(_rec('a1', 1, 'd1'));
   await storeA.append(_rec('a2', 2, 'd2'));
   await storeA.append(_rec('a3', 3, 'd3'));
   await storeA.compactThrough(2);
-  stdout.writeln('SCENARIO_A:${_snap(await storeA.readAll())}');
+  final aSnap = _snap(await storeA.readAll());
+  stdout.writeln('SCENARIO_A:$aSnap');
+  stdout.writeln(
+    'SCENARIO_A_COUNT:${aSnap.isEmpty ? 0 : aSnap.split(' ').length}',
+  );
   await storeA.close();
 
   // Scenario B: markCommitted must persist commitMetadata, and a rewrite

@@ -312,7 +312,7 @@ if (cursorRow.isNotEmpty) {
     final wire = _decodeWire(cursorRow.first['wire']! as String);
     _cursor = wire['cursor']! as String;
   } on Object catch (error) {
-    skipped.add('durable_cursor ${_cursorRecordId}: $error');
+    skipped.add('durable_cursor $_cursorRecordId: $error');
   }
 }
 

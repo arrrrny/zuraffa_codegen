@@ -91,6 +91,12 @@ _journal[record.recordId] = record;''',
   ];
 
   String _jsonlCompactThroughBody() => '''
+// Compaction is inclusive through [sequenceNumber] for EVERY record at or
+// below it, pending included: the shared contract (zuraffa_core's journal
+// conformance suite, and the SQLite backend which deletes rows without a
+// status filter) drops all of them. A pending record below the compact point
+// is superseded by the same id's later commit or is dead, and keeping it would
+// diverge the JSONL log from the SQL store on the same contract.
 final doomed = _journal.values
     .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
@@ -476,6 +482,12 @@ try {
 ''';
 
   String _sqliteCompactDeliveredBody() => r'''
+// The shared connection is a guest in a host database: a mutation while a
+// host transaction is open would apply to RAM and be discarded by the host's
+// rollback, so it is refused (storage.host_transaction) — #782. Every SQLite
+// mutation body carries this guard; the split emission's outbox part must not
+// drop it.
+_requireAutocommit();
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
 // restore. Like every mutation it refuses under a host transaction

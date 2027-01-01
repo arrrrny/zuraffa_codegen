@@ -1339,12 +1339,18 @@ void _durableSmokeAcceptance(Manifest manifest) {
         );
         expect(
           RegExp(
+            // #2650: the umbrella re-exports core's genuinely-identical
+            // ZfaContainer through a re-export shim (src/di/zfa_container.dart),
+            // so the module file provides the symbol by re-export, not a local
+            // declaration. Accept either a declaration or a re-export of the
+            // symbol; the web barrel must still reach it through this module.
             '(?:class|mixin|enum|extension|typedef)\\s+${RegExp.escape(entry.key)}\\b'
-            '|^(?:const|final|late)\\s+[^\n;]*\\b${RegExp.escape(entry.key)}\\s*=',
+            '|^(?:const|final|late)\\s+[^\n;]*\\b${RegExp.escape(entry.key)}\\s*='
+            "|^export\\s+'[^']*'\\s+show\\s+[^;]*\\b${RegExp.escape(entry.key)}\\b",
             multiLine: true,
           ).hasMatch(files['lib/$module']!),
           isTrue,
-          reason: '$module must declare ${entry.key}',
+          reason: '$module must declare or re-export ${entry.key}',
         );
       }
       for (final module in vmOnlyModules) {
