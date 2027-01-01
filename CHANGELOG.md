@@ -1,3 +1,22 @@
+## [8.0.0-dev.75] - 2027-01-01
+
+### Fixed
+
+- Ship the slice-generator public barrel `lib/graphql.dart` (re-exporting
+  `src/graphql/{sdl/sdl_parser,types/graphql_type,document/graphql_document,
+  mapping/type_mapper,codegen/graphql_slice_generator}.dart`) so
+  `zuraffa_vendure` #106 can import `package:zuraffa_codegen/graphql.dart`
+  instead of deep `src/` paths (#2625).
+- base-green batch: durable storage emitters migrated to Block/Code AST with
+  split-file guards and the 600-LOC root ceiling (#2075 phase 1, #2598, #782);
+  `compactDelivered` refuses a host transaction and JSONL `compactThrough`
+  drops records <= N incl. pending; ZFA009 rejects a bare empty identity map
+  and contains AppFailure in the store-freshness boundary; `di_bootstrap`
+  quote-invariant `disposeBody` and stale-literal fixes; plugins
+  `compiles_clean` passes the facade coreVersion; `zuraffa_package_emitter`
+  regenerates `full_emission` fixtures for #2282/#2650; self-host, mcp catalog
+  and symlink golden re-records; emitted `store.read` and banked module sizes.
+
 ## [8.0.0-dev.72] - 2026-12-30
 
 ### Changed
