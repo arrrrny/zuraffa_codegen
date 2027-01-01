@@ -1,3 +1,9 @@
+## [8.0.0-dev.77] - 2027-01-01
+
+### Fixed
+
+- Brace single-statement `if`/`for` bodies in generated facade output (issue #2668): the emitter funnels every generated file through an analyzer-based brace normalizer, so emitted control flow never ships unbraced. Fixes arrrrny/zuraffa#2677 facade drift.
+
 ## [8.0.0-dev.76] - 2027-01-01
 
 ### Fixed
