@@ -145,7 +145,15 @@ return leaks;
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code('\nif (!mounted) {\n  return;\n}\n_rebuild();\n'),
+            // Track the source inside the effect so ZfaEffect re-subscribes to
+            // it; without this read the effect has no dependencies and later
+            // signal writes leave the widget stale until another rebuild.
+            // (issue #2665 defect 2 — restores the read #2540 removed)
+            body: Code(
+              '\nif (!mounted) {\n  return;\n}\n'
+              '_read(); // track the source inside the effect (issue #2665)\n'
+              '_rebuild();\n',
+            ),
           ),
           _rebuild(
             'A signal written while the tree is building must not call setState\n'
