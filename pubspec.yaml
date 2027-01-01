@@ -44,15 +44,17 @@ dependencies:
   # (zuraffa_core#558, PR #559) that the generated xray seed seam
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
-  # emitter cannot emit that call against a kernel without it. This is the
-  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
-  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
-  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
-  # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
-  # resolve alongside this package's enforced zorphy 3.11.8 emitter line (see
-  # the zorphy gate and AGENTS.md). Documented hold, not drift: see
-  # test/release/dependency_boundary_test.dart.
-  zuraffa_core: ^8.0.0-dev.75
+
+  # emitter cannot emit that call against a kernel without it. The pin tracks
+  # the current master line, .72 (see the committed lock). This is the
+  # zuraffa_core hold: zuraffa_codegen is held on dev.72 because zuraffa_core
+  # dev.76 is the first zorphy-5 release and needs zorphy 5, which cannot
+  # resolve alongside this package's enforced zorphy 3.11.8 emitter line and
+  # the zuraffa/zuraffa_graphql facades pinned at dev.72 (zorphy 3) in the
+  # root graph — facade dev.76 is unpublished — so the parity gate
+  # (zuraffa_core == zuraffa_codegen version) greens on dev.72. Documented
+  # hold, not drift: see test/release/dependency_boundary_test.dart.
+  zuraffa_core: ^8.0.0-dev.72
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
