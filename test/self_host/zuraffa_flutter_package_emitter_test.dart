@@ -785,4 +785,37 @@ final class _ZfaContextScope extends InheritedWidget {
       });
     });
   });
+
+  // Forklift issue #2630: the sibling of the emitted companion pubspec
+  // (zuraffa_flutter_testing.dart) shares the identical
+  // `_zorphyAnnotationConstraint` selection, and its zorphy_annotation tests
+  // cover the ==floor and isEmpty branches but not the `== declared && !empty`
+  // branch — the branch where the builtin.or_0 (|| -> &&) mutant rewrites the
+  // output. '^3.12.0' intersects the '^3.11.8' floor to itself and is not
+  // the floor, so the original emits the manifest string verbatim and the
+  // mutant emits the canonicalized '>=3.12.0 <4.0.0'.
+  group('a declared annotation constraint inside the floor is emitted '
+      'verbatim (forklift #2630)', () {
+    test('inside the floor: the manifest string, not the canonical '
+        'intersection', () {
+      const insideFloor = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+        zorphyAnnotationConstraint: '^3.12.0',
+      );
+      final doc = loadYaml(emitMap(insideFloor)['pubspec.yaml']!) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+      expect(
+        dependencies['zorphy_annotation'],
+        '^3.12.0',
+        reason:
+            'forklift #2630: the == declared branch must emit the manifest '
+            'string `^3.12.0` verbatim; the builtin.or_0 mutant (|| -> &&) '
+            'falls through to intersection.toString() and emits the '
+            'canonicalized `>=3.12.0 <4.0.0`',
+      );
+    });
+  });
 }

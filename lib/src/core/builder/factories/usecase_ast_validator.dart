@@ -326,14 +326,13 @@ final class UseCaseAstValidator {
     final inspected = closure?.body ?? expression ?? body;
     final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
     inspected.accept(inspector);
-    // A bare (non-closure) identity expression that is an empty map literal
-    // returns no identity either; the inspector only roots return statements
-    // and closure bodies, so detect the bare form here (ZFA009).
-    if (closure == null &&
-        expression is ast.SetOrMapLiteral &&
-        expression.elements.isEmpty) {
-      inspector.returnsEmptyMap = true;
-    }
+    // A bare (non-closure) identity expression is not rooted by the inspector
+    // as a return or a closure body, so it never sets [returnsEmptyMap]; it
+    // falls through to the `!referencesInput` check below and is diagnosed as
+    // not referencing `input` — which is correct: a bare map literal is static
+    // and derives no identity from `input` (issue #2612). A closure returning
+    // an empty map is still caught by the inspector's return-root as
+    // `returnsEmptyMap` / "non-empty".
 
     // Non-determinism is decided by the single shared ZFA009 detector, so the
     // emitter's `validate`, the proof-chain source seam and the boundary
