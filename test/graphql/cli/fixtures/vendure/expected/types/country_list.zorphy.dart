@@ -1,0 +1,433 @@
+// dart format width=80
+part of 'country_list.dart';
+
+// ignore_for_file: type=lint
+final class CountryList implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  CountryList.fromTrusted({
+    required List<Country> items,
+    required this.totalItems,
+  }) : items = List<Country>.unmodifiable(items);
+
+  final List<Country> items;
+
+  final int totalItems;
+
+  static const CountryListLenses lenses = CountryListLenses();
+
+  static const ZorphyValueDescriptor<CountryList> descriptor =
+      _CountryListDescriptor._();
+
+  static const String itemsPointer = '/items';
+
+  static const String totalItemsPointer = '/totalItems';
+
+  CountryListCopyWith get copyWith => _CountryListCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is CountryList &&
+        ZorphyCollections.equals(this.items, other.items) &&
+        this.totalItems == other.totalItems;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hashAll([ZorphyCollections.hash(items), totalItems]);
+
+  @override
+  String toString() =>
+      'CountryList(items: ${items}, totalItems: ${totalItems})';
+
+  static ZorphyBoundaryResult<CountryList> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<CountryList>(
+        targetType: 'CountryList',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'items', 'totalItems'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_items = rawMap['items'];
+    List<Country>? _items;
+    final list_items = _boundaryList(raw_items, itemsPointer, violations);
+    if (list_items != null) {
+      final decoded_items = <Country>[];
+      for (var i = 0; i < list_items.length; i++) {
+        final path_items = itemsPointer + '[$i]';
+        final element_items = _boundaryObject(
+          list_items[i],
+          path_items,
+          violations,
+        );
+        if (element_items != null) {
+          Country.fromWire(
+            element_items,
+            mode: mode,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+          ).fold(
+            (value) => decoded_items.add(value),
+            (error) => violations.addAll(
+              _boundaryPrefix(error.violations, path_items),
+            ),
+          );
+        }
+      }
+      _items = decoded_items;
+    }
+    final Object? raw_totalItems = rawMap['totalItems'];
+    final int? _totalItems = _boundaryAs<int>(
+      raw_totalItems,
+      totalItemsPointer,
+      violations,
+    );
+    if (violations.isNotEmpty) {
+      return BoundaryErr<CountryList>(
+        targetType: 'CountryList',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<CountryList>(
+      CountryList.fromTrusted(items: _items!, totalItems: _totalItems!),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding CountryList',
+      );
+    }
+    final map = <String, Object?>{};
+    map['items'] = this.items
+        .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
+        .toList();
+    map['totalItems'] = this.totalItems;
+    return map;
+  }
+
+  static ZorphyBoundaryResult<CountryList> fromJson(Map<String, dynamic> json) {
+    return CountryList.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [CountryList].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<CountryList, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      itemsPointer => ZorphyLens<CountryList, Object?>(
+        path: itemsPointer,
+        get: (root) => root.items,
+        set: (root, value) => root.copyWith(items: value as List<Country>),
+      ),
+      totalItemsPointer => ZorphyLens<CountryList, Object?>(
+        path: totalItemsPointer,
+        get: (root) => root.totalItems,
+        set: (root, value) => root.copyWith(totalItems: value as int),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class CountryListCopyWith {
+  CountryList call({List<Country>? items, int? totalItems});
+}
+
+final class _CountryListCopyWith implements CountryListCopyWith {
+  const _CountryListCopyWith(this._value);
+
+  final CountryList _value;
+
+  @override
+  CountryList call({Object? items, Object? totalItems}) {
+    _value;
+    return CountryList.fromTrusted(
+      items: items == null ? _value.items : items as List<Country>,
+      totalItems: totalItems == null ? _value.totalItems : totalItems as int,
+    );
+  }
+}
+
+class CountryListMockData {
+  CountryListMockData._();
+
+  static CountryList single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'CountryListMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return CountryList.fromTrusted(
+      items: [?CountryMockData.maybeSingle(seed: seed, depth: depth + 1)],
+      totalItems: seed % 97 + 372,
+    );
+  }
+
+  static CountryList? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<CountryList> list({int count = 10}) {
+    return List<CountryList>.generate(count, (index) => single(seed: index));
+  }
+}
+
+String _boundaryDescribe(Object? value) {
+  if (value == null) {
+    return 'null';
+  }
+  final text = value.toString();
+  final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+  return '${value.runtimeType} ("$clipped")';
+}
+
+List<FieldViolation> _boundaryPrefix(
+  List<FieldViolation> violations,
+  String path,
+) {
+  return violations
+      .map(
+        (violation) => FieldViolation(
+          path: path + violation.path,
+          expected: violation.expected,
+          actual: violation.actual,
+          code: violation.code,
+        ),
+      )
+      .toList();
+}
+
+T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
+  if (value is T) {
+    return value;
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: '$T',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+Map<String, Object?>? _boundaryObject(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Map<String, Object?>) {
+    return value;
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Map<String, Object?>',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+List<Object?>? _boundaryList(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is List<Object?>) {
+    return value;
+  }
+  if (value is List) {
+    return List<Object?>.of(value);
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'List<Object?>',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+/// Typed lenses over [CountryList] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `CountryList.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class CountryListLenses {
+  const CountryListLenses();
+
+  ZorphyLens<CountryList, List<Country>> get items =>
+      const ZorphyLens<CountryList, List<Country>>(
+        path: CountryList.itemsPointer,
+        get: _getItems,
+        set: _setItems,
+      );
+
+  static List<Country> _getItems(CountryList root) => root.items;
+
+  static CountryList _setItems(CountryList root, List<Country> value) =>
+      root.copyWith(items: value);
+
+  ZorphyLens<CountryList, int> get totalItems =>
+      const ZorphyLens<CountryList, int>(
+        path: CountryList.totalItemsPointer,
+        get: _getTotalItems,
+        set: _setTotalItems,
+      );
+
+  static int _getTotalItems(CountryList root) => root.totalItems;
+
+  static CountryList _setTotalItems(CountryList root, int value) =>
+      root.copyWith(totalItems: value);
+}
+
+/// Typed field descriptors over [CountryList] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `CountryListFields.all`.
+abstract final class CountryListFields {
+  static const ZorphyField<CountryList, List<Country>> items =
+      ZorphyField<CountryList, List<Country>>(
+        name: 'items',
+        jsonKey: 'items',
+        pointer: CountryList.itemsPointer,
+        get: _getItems,
+        set: _setItems,
+      );
+
+  static const ZorphyField<CountryList, int> totalItems =
+      ZorphyField<CountryList, int>(
+        name: 'totalItems',
+        jsonKey: 'totalItems',
+        pointer: CountryList.totalItemsPointer,
+        get: _getTotalItems,
+        set: _setTotalItems,
+      );
+
+  static final List<ZorphyField<CountryList, Object?>> all = List.unmodifiable([
+    items.asObject,
+    totalItems.asObject,
+  ]);
+
+  static List<Country> _getItems(CountryList root) => root.items;
+
+  static CountryList _setItems(CountryList root, List<Country> value) =>
+      root.copyWith(items: value);
+
+  static int _getTotalItems(CountryList root) => root.totalItems;
+
+  static CountryList _setTotalItems(CountryList root, int value) =>
+      root.copyWith(totalItems: value);
+}
+
+/// The reflection-free value descriptor for [CountryList] (arrrrny/zorphy#1167).
+final class _CountryListDescriptor
+    implements ZorphyValueDescriptor<CountryList> {
+  const _CountryListDescriptor._();
+
+  String get typeName {
+    return 'CountryList';
+  }
+
+  List<Field<CountryList, Object?>> get fields {
+    return [
+      Field<CountryList, Object?>(
+        'items',
+        (entity) => entity.items,
+        (entity, value) => entity.copyWith(items: value as List<Country>),
+      ),
+      Field<CountryList, Object?>(
+        'totalItems',
+        (entity) => entity.totalItems,
+        (entity, value) => entity.copyWith(totalItems: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CountryList entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CountryList> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CountryList.fromWire(raw, mode: mode);
+  }
+
+  Field<CountryList, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
