@@ -311,9 +311,10 @@ Future<String> _runEmittedLibrary(
 /// bugs.
 ///
 /// Scenario A: three records at or below compactThrough(2) — two pending and
-/// one committed — all must be dropped, inclusive through the boundary and
-/// pending included (the shared contract; the SQLite backend deletes rows
-/// without a status filter). Scenario B: one pending record committed with
+/// one committed — the pending ones are RETAINED and the committed one is
+/// dropped, inclusive through the boundary (the shared contract; both backends
+/// apply the status filter, so neither drops pending rows). Scenario B: one
+/// pending record committed with
 /// commitMetadata, then a compactThrough that forces a rewrite, then a
 /// fresh-process reopen — the commit envelope must carry the metadata and
 /// replay must decode cleanly. b1 is committed and sits above the compact
