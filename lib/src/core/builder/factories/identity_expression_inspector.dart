@@ -63,6 +63,20 @@ final class IdentityExpressionAstInspector
     }
   }
 
+  /// Flags a bare empty-map root: the identity source with no closure whose
+  /// whole expression is an empty map. Nested lambdas stay exempt (issue
+  /// #2212) via [_inspectReturnedExpression]'s depth guard; this covers only
+  /// the root itself, which the return/body hooks never see.
+  void inspectRoot(ast.Expression? root) {
+    if (root == null || root is ast.FunctionExpression) return;
+    final unwrapped = root is ast.ParenthesizedExpression
+        ? root.expression
+        : root;
+    if (unwrapped is ast.SetOrMapLiteral && unwrapped.elements.isEmpty) {
+      returnsEmptyMap = true;
+    }
+  }
+
   @override
   void visitSimpleIdentifier(ast.SimpleIdentifier node) {
     if (paramNames.contains(node.name) &&

@@ -326,6 +326,10 @@ final class UseCaseAstValidator {
     final inspected = closure?.body ?? expression ?? body;
     final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
     inspected.accept(inspector);
+    // A bare identity source (no closure) that is itself an empty map is the
+    // root's return value and must be rejected too; nested lambdas stay
+    // exempt (#2212) and are handled inside the inspector.
+    inspector.inspectRoot(rootExpression);
 
     // Non-determinism is decided by the single shared ZFA009 detector, so the
     // emitter's `validate`, the proof-chain source seam and the boundary

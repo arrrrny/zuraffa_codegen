@@ -435,11 +435,17 @@ abstract final class UseCaseFactory {
       spec.serviceField,
       'storeFreshness',
     );
-    return template_bodies.storeFreshnessExecuteBody(
-      outputType: outputType,
-      serviceField: spec.serviceField,
-      storeField: dependencyFieldName('ZfaStore'),
-      spec: spec,
+    // Mirror the kernel boundary: the body runs inside the typed try/catch so
+    // a port AppFailure answers Err and a programming error escapes
+    // (#1343). Without it the emitted use case lost the `on AppFailure catch`
+    // the boundary contract requires.
+    return UseCaseResultBoundary.boundaryTry(
+      template_bodies.storeFreshnessExecuteBody(
+        outputType: outputType,
+        serviceField: spec.serviceField,
+        storeField: dependencyFieldName('ZfaStore'),
+        spec: spec,
+      ),
     );
   }
 }
