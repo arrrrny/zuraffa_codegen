@@ -63,6 +63,15 @@ jobs:
         with:
           sdk: ${{ env.dart_sdk_version }}
 
+      - name: Get root dependencies (the example compiles the root CLI)
+        # example/bin/scenarios compile ../bin/zfa.dart (the root CLI), which
+        # resolves against the ROOT package config — the example job never
+        # pub-get the root, so that compile failed to resolve stack_trace and
+        # zuraffa_codegen. Match the sibling job (ci.yaml "Get dependencies"
+        # + "Get example dependencies"): resolve the root with --no-example,
+        # then the example check below resolves example/.
+        run: dart pub get --enforce-lockfile --no-example
+
       - name: Example check (format, analyze, run)
         run: cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
 

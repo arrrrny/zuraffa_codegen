@@ -105,6 +105,35 @@ void main() {
     expect(source, contains("zorphy_annotation: '>=3.11.8 <3.11.9'"));
   });
 
+  // Forklift issue #2630: the sibling of the emitted companion pubspec
+  // (zuraffa_flutter_testing.dart) shares the identical
+  // `_zorphyAnnotationConstraint` selection. Its zorphy_annotation tests cover
+  // the ==floor and isEmpty branches but not the `== declared && !empty`
+  // branch — the branch where the builtin.or_0 (|| -> &&) mutant rewrites the
+  // output. '^3.12.0' intersects the '^3.11.8' floor to itself and is not
+  // the floor, so the original emits the manifest string verbatim and the
+  // mutant emits the canonicalized '>=3.12.0 <4.0.0'.
+  test('a kernel pin inside the floor is kept verbatim (forklift #2630)', () {
+    final source = pubspec(
+      Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '^3.12.0',
+      ),
+    );
+    expect(
+      source,
+      contains('zorphy_annotation: ^3.12.0'),
+      reason:
+          'forklift #2630: the == declared branch must emit the manifest '
+          'string `^3.12.0` verbatim; the builtin.or_0 mutant (|| -> &&) '
+          'falls through to intersection.toString() and emits the '
+          'canonicalized `>=3.12.0 <4.0.0`',
+    );
+  });
+
   test(
     'the facade dev_dependencies declare zuraffa_ci for the reusable CI engine',
     () {

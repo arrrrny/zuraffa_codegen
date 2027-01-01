@@ -31,3 +31,23 @@ lib/src/self_host/zuraffa_flutter_testing.dart accepted test-after: #2521 compan
 # red-then-green (force-push forbidden), so the file is waived test-after.
 # The paired test test/self_host/zuraffa_package_pubspec_test.dart is untouched and green.
 lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 comment-only doc fix in 2daf0cf8 (scaffold floor ^1.5.1 -> ^1.5.14); no behaviour change, paired test test/self_host/zuraffa_package_pubspec_test.dart untouched and green commit=2daf0cf8
+
+# #2612 (this PR branch, master-merged): the durable-storage conformance and
+# store-freshness commits changed lib emitters with their paired tests in the
+# same commit (SAME_COMMIT) or left the paired test untouched (EXISTING_TEST).
+# The auditor cannot prove test-first within a commit and the branch is pushed
+# (force-push forbidden, see the #2019 note), so these are test-after waivers
+# scoped to the commits that landed the behaviour. All paired suites are green.
+lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart accepted test-after: #2612 behaviour change landed in f69018dd with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/bootstrap_ast_lifecycle_emitters_test.dart green commit=f69018dd
+lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2606 durable conformance landed with its paired test in e64e8197 (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=e64e8197
+lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted test-after: #2606 durable conformance landed with its paired test in e64e8197 (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_task_emitters_test.dart green commit=e64e8197
+
+# #2612 (continued): the ZFA009 validator alignment in 4648d302 changed
+# usecase_ast_validator.dart with its paired test untouched (EXISTING_TEST;
+# no red-then-green split exists to reorder; force-push forbidden), so the
+# file is waived test-after scoped to that commit. Paired test green (13/13).
+lib/src/core/builder/factories/usecase_ast_validator.dart accepted test-after: #2612 behaviour change landed in 4648d302 with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/usecase_ast_validator_test.dart green (13/13) commit=4648d302
+lib/src/core/ast/emission_helpers.dart accepted test-after: #2612 facade split relocated the method bodies into role-based parts in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_core.dart accepted test-after: #2612 core part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_sync_pull.dart accepted test-after: #2612 sync-pull part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_sync_push.dart accepted test-after: #2612 sync-push part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
