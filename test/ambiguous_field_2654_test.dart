@@ -1,0 +1,109 @@
+// Regression test for #2654.
+//
+// zuraffa_codegen 8.0.0-dev.74 does not compile: zuraffa_core
+// 8.0.0-dev.74 re-exports zorphy_annotation's query/Field, which collides
+// with code_builder's Field in the self-host/DI factories and their parts
+//   lib/src/core/builder/factories/di_bootstrap_factory.dart        (+ parts)
+//   lib/src/self_host/testing_factory.dart                          (+ parts)
+//   lib/src/self_host/link_factory.dart
+// The unqualified `Field` calls become ambiguous under core .74 but resolved
+// under .72 (whose umbrella hides Field), which is why the #1979 guard — pinned
+// to .72 — did not catch it.
+//
+// This test builds a throwaway consumer that imports the three root libraries
+// under the supported core .74 + zorphy_annotation ^3.11.8 resolution and
+// asserts they compile with no ambiguous `Field`. It fails on the unfixed tree
+// for exactly that reason and passes once the roots hide zuraffa_core's Field.
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// Finds the zuraffa_codegen package root by walking up from the current
+/// directory to the nearest `pubspec.yaml` naming zuraffa_codegen.
+String _packageRoot() {
+  var dir = Directory.current;
+  while (true) {
+    final pubspec = File('${dir.path}/pubspec.yaml');
+    if (pubspec.existsSync()) {
+      final lines = pubspec.readAsStringSync().split('\n');
+      final isRoot = lines.any((l) => l.trim() == 'name: zuraffa_codegen');
+      if (isRoot) return dir.path;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      fail('could not locate the zuraffa_codegen package root');
+    }
+    dir = parent;
+  }
+}
+
+void main() {
+  test('the three ambiguous-Field root libraries compile under zuraffa_core '
+      '8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2654)', () {
+    final root = _packageRoot();
+    final work = Directory.systemTemp.createTempSync('issue2654_');
+
+    try {
+      final pkg = Directory('${work.path}/consumer')..createSync();
+      File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
+name: issue2654_consumer
+environment:
+  sdk: ^3.9.0
+dependencies:
+  zuraffa_codegen:
+    path: $root
+  zuraffa_core: 8.0.0-dev.74
+  zorphy_annotation: ^3.11.8
+  code_builder: ^4.12.0
+dependency_overrides:
+  zuraffa_core: 8.0.0-dev.74
+''');
+      Directory('${pkg.path}/bin').createSync();
+      File('${pkg.path}/bin/bin.dart').writeAsStringSync('''
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
+
+void main() {
+  // Referencing the entry points forces compilation of the three root
+  // libraries (and all their parts) under the pinned .74 graph. An ambiguous
+  // `Field` here means the core .74 umbrella leaked zorphy's query `Field`
+  // again and the roots no longer hide it.
+  final factories = <Object>[
+    DiBootstrapFactory.new,
+    TestingFactory.new,
+    LinkFactory.new,
+  ];
+  print(factories);
+}
+''');
+
+      final pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+        '--no-example',
+      ], workingDirectory: pkg.path);
+      if (pubGet.exitCode != 0) {
+        fail('pub get failed:\n${pubGet.stderr}');
+      }
+
+      // `dart compile exe` refuses a graph with build hooks (`sqlite3`, pulled
+      // by zuraffa_core dev.74); `dart run` resolves the closure with hooks and
+      // compiles the three root libraries, so an ambiguous import fails the run.
+      final run = Process.runSync('dart', [
+        'run',
+        'bin/bin.dart',
+      ], workingDirectory: pkg.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the three root libraries must compile under '
+            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2654); '
+            'ambiguous `Field` fails with:\n${run.stdout}\n${run.stderr}',
+      );
+    } finally {
+      if (work.existsSync()) work.deleteSync(recursive: true);
+    }
+  });
+}
