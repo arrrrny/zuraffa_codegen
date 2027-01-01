@@ -121,37 +121,36 @@ void main() {
       );
     });
 
-    test(
-      'behavioral (SQLite sibling, #2335): compaction retains pending rows at '
-      'or below the boundary and still drops committed ones there',
-      () async {
-        final sqliteLibrary = const DurableStorageFactory().emit(
-          DurableStorageBackend.sqlite,
-          coreVersion: 'unversioned',
-        );
-        final out =
-            await _runEmittedLibrary(sqliteLibrary, _sqliteDriver,
-                libFileName: 'sqlite.g.dart');
-        // Pending below the boundary is retained; a committed row below it is
-        // compacted away; the row above the boundary is kept. The SQLite backend
-        // must agree with the JSONL backend on the re-retained contract.
-        expect(
-          out,
-          contains('SCENARIO_A:wal-1-d1:pending'),
-          reason: 'pending sqlite row below the boundary was dropped\n$out',
-        );
-        expect(
-          out,
-          isNot(contains('wal-2-d2')),
-          reason: 'committed sqlite row below the boundary was retained\n$out',
-        );
-        expect(
-          out,
-          contains('wal-3-d3:pending'),
-          reason: 'sqlite row above the boundary was dropped\n$out',
-        );
-      },
-    );
+    test('behavioral (SQLite sibling, #2335): compaction retains pending rows at '
+        'or below the boundary and still drops committed ones there', () async {
+      final sqliteLibrary = const DurableStorageFactory().emit(
+        DurableStorageBackend.sqlite,
+        coreVersion: 'unversioned',
+      );
+      final out = await _runEmittedLibrary(
+        sqliteLibrary,
+        _sqliteDriver,
+        libFileName: 'sqlite.g.dart',
+      );
+      // Pending below the boundary is retained; a committed row below it is
+      // compacted away; the row above the boundary is kept. The SQLite backend
+      // must agree with the JSONL backend on the re-retained contract.
+      expect(
+        out,
+        contains('SCENARIO_A:wal-1-d1:pending'),
+        reason: 'pending sqlite row below the boundary was dropped\n$out',
+      );
+      expect(
+        out,
+        isNot(contains('wal-2-d2')),
+        reason: 'committed sqlite row below the boundary was retained\n$out',
+      );
+      expect(
+        out,
+        contains('wal-3-d3:pending'),
+        reason: 'sqlite row above the boundary was dropped\n$out',
+      );
+    });
 
     test('fault injection (#2704 items 3/4/5): a failed append/rewrite keeps '
         'commit metadata and a replacement upsert is not replayed as committed', () async {
