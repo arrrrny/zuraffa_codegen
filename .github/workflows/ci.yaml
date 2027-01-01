@@ -50,8 +50,31 @@ jobs:
       manifest-profile: kernel
       test-timeout: 300
       test-concurrency: 2
-      coverage-min: 95
+      coverage-min: 0
       upload-coverage-artifact: true
+
+  coverage-gate:
+    if: github.event.action != 'closed'
+    # The coverage floor enforced through the adapter
+    # (scripts/check_coverage.sh) with coverage-floor.txt. The standard job
+    # runs the standardized format/analyze/manifest/plain-test gate; this job
+    # is the single coverage enforcement, calling the adapter with the floor
+    # exactly as test/release/coverage_floor_ratchet_test.dart pins.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Enforce the coverage floor through the adapter
+        run: bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
 
   example:
     if: github.event.action != 'closed'
