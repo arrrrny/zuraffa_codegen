@@ -33,16 +33,19 @@ jobs:
     # manifest-check and the test, delegated to the pinned reusable workflow.
     # The caller declares zuraffa_ci ^1.5.9 in dev_dependencies so
     # `dart run zuraffa_ci:zci` resolves from this package config — the
-    # reusable workflow's contract. Pinned to the #224 fix
-    # (arrrrny/zuraffa_ci#237, commit 2fc6960fb7ddc015fc860ad292f98c8164f73e6a)
-    # rather than v1.5.7: v1.5.7 hardcodes a 20-minute test cap that kills this
-    # package's full suite, and the fix adds the configurable test-timeout and
-    # coverage-min inputs. test-timeout 300 matches the repo's full-suite budget
+    # reusable workflow's contract. Pinned to the #397 hardening
+    # (arrrrny/zuraffa_ci#376, commit 61791f71e134) rather than v1.5.7:
+    # v1.5.7 hardcodes a 20-minute test cap that kills this
+    # package's full suite, and this pin carries the configurable test-timeout
+    # and coverage-min inputs plus the upload-coverage-artifact step this job
+    # relies on — the prior pin 2fc6960f predates #376 and rejects the input
+    # as undeclared (the head CI run was a startup_failure).
+    # test-timeout 300 matches the repo's full-suite budget
     # (~240m at -j 2). coverage-min 95 is coverage-floor.txt and
     # upload-coverage-artifact: true makes THIS job the single suite run that
     # enforces the floor and publishes the pr-coverage lcov — the full suite
     # runs once here, not again in a separate verify job (issue #2223).
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@2fc6960fb7ddc015fc860ad292f98c8164f73e6a
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@61791f71e134
     with:
       manifest-profile: kernel
       test-timeout: 300
