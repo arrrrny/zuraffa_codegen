@@ -574,4 +574,75 @@ void main() {
       }
     });
   });
+
+  // Forklift issue #2630: the mutant `builtin.or_0` rewrote
+  // ZuraffaFlutterTestingEmitter._companionZorphyAnnotationConstraint's
+  // `||` to `&&`, and this emitter emitted no assertion on
+  // zorphy_annotation at all — so the mutant passed every test. Two inputs
+  // kill it, because they are the two branches where `||` and `&&` differ:
+  //
+  // - declared inside the floor ('^3.12.0' vs the '^3.11.8' floor): the
+  //   intersection equals the declared constraint and is not empty, so the
+  //   original emits the manifest string verbatim ('^3.12.0') and the mutant
+  //   falls through to the canonicalized intersection
+  //   ('>=3.12.0 <4.0.0');
+  // - declared disjoint from the floor ('>=4.0.0 <5.0.0'): the intersection
+  //   is empty, so the original keeps the manifest string and the mutant
+  //   emits the empty intersection ('<empty>').
+  group('the companion pubspec keeps the zorphy_annotation policy verbatim '
+      '(forklift #2630)', () {
+    Map<String, String> companionMap(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test('a declared constraint inside the floor is emitted verbatim '
+        '(the == declared branch builtin.or_0 rewrites)', () {
+      // '^3.12.0' intersects the '^3.11.8' floor to itself and is not the
+      // floor, so the original takes the `== declared` branch and emits the
+      // manifest string; the mutant takes the fall-through and emits
+      // '>=3.12.0 <4.0.0'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '^3.12.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '^3.12.0',
+        reason:
+            'forklift #2630: a declared constraint inside the floor must be '
+            'emitted verbatim; the builtin.or_0 mutant (|| -> &&) falls '
+            'through to intersection.toString() and emits the canonicalized '
+            "'>=3.12.0 <4.0.0'",
+      );
+    });
+
+    test('a declared constraint disjoint from the floor is kept verbatim '
+        '(the isEmpty branch builtin.or_0 rewrites)', () {
+      // Disjoint from the '^3.11.8' floor: the intersection is empty, so
+      // the original keeps the manifest string; the mutant emits '<empty>'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '>=4.0.0 <5.0.0',
+        reason:
+            'forklift #2630: a disjoint pin is kept verbatim, not replaced '
+            'by the empty intersection the builtin.or_0 mutant emits',
+      );
+    });
+  });
 }
