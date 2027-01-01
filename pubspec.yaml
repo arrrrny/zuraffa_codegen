@@ -100,11 +100,15 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # zuraffa .72 is published, so the facade hold is dropped and the facade
-  # line matches the kernel's .72 line (no entry in `_heldFacadeVersions`).
+  # HELD at .72 behind the .75 kernel: the zuraffa facade .75 is not published
+  # yet (arrrrny/zuraffa_codegen#2659), so the facade lock holds at the last
+  # hosted release. The hold is recorded in
+  # test/release/facade_lock_line_test.dart::_heldFacadeVersions; `^.72` still
+  # admits the .75 kernel this package resolves.
   zuraffa: ^8.0.0-dev.72
   # The GraphQL runtime the generated operations/datasources target, resolved
-  # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
+  # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`; the
+  # .75 line is not published, so it tracks the held .72 facade.
   zuraffa_graphql: ^8.0.0-dev.72
   test: ^1.32.0
   build_runner: ^2.16.1
