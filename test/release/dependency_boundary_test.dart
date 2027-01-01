@@ -6,8 +6,6 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import '../support/package_versions.dart';
-
 /// Layer 2 dependency-boundary gate (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The hand-written generator is Layer 2: it may depend on the kernel
@@ -59,10 +57,8 @@ void main() {
         core,
         '^8.0.0-dev.72',
         reason:
-            'zuraffa_core must be the zorphy 3.11.8-line release '
-            '8.0.0-dev.72 hosted on pub.dev (the package version is '
-            '$packageVersion, but kernel .76 needs zorphy_annotation ^5.0.0 '
-            'this generator does not target)',
+            'zuraffa_core must be pinned to the currently published '
+            '8.0.0-dev.72 hosted release',
       );
     },
   );
@@ -84,9 +80,8 @@ void main() {
       core['version'],
       '8.0.0-dev.72',
       reason:
-          'lock must pin zuraffa_core 8.0.0-dev.72 (the zorphy 3.11.8 line) '
-          'hosted on pub.dev; the package version $packageVersion tracks the '
-          'release line, not the kernel pin',
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.72 '
+          'hosted release',
     );
   });
 
