@@ -22,9 +22,11 @@ const List<String> _promotedBatch = <String>[
   'lib/src/core/builder/shared/naming.dart',
 ];
 
-/// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
-/// exemption, minus the 2 promoted files = 69.
-const int _expectedBudget = 69;
+/// The budget after the later re-bank (#2558, c7edb141) that followed the
+/// #2305 promotion: 69 at promotion time, raised to 99 with the re-banked
+/// entries. The invariant this test actually locks is budget == exempt count
+/// with the #2305 batch still scoped and not exempt.
+const int _expectedBudget = 99;
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
