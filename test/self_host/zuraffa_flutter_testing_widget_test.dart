@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
@@ -276,4 +278,98 @@ void main() {
       );
     });
   });
+
+  group('issue 2665: _normalizeContractId preserves dotted ids (defect 4)', () {
+    test('a bare dotted id is preserved (not dropped) and zfa.-dotted is not double-prefixed', () async {
+      final normalize = _extractFunction(
+        widget,
+        'String? _normalizeContractId(String raw)',
+      );
+      final observed = await _runNormalizeContractId(normalize);
+      expect(
+        observed['foo.bar'],
+        'foo.bar',
+        reason: 'a bare dotted id must be preserved, not return null (dropped)',
+      );
+      expect(
+        observed['zfa.foo.bar'],
+        'zfa.foo.bar',
+        reason:
+            'an already-qualified zfa. dotted id is preserved verbatim, '
+            'never double-prefixed',
+      );
+      expect(
+        observed['zfa:foo.bar'],
+        'zfa.foo.bar',
+        reason: 'the zfa: colon form converts to the dotted zfa. form',
+      );
+      expect(
+        observed['contract:foo.bar'],
+        'foo.bar',
+        reason:
+            'the contract: dotted id reduces to its bare dotted form '
+            '(resolved by the finder)',
+      );
+    });
+  });
+}
+
+/// Extracts one declared function (signature through its closing brace).
+String _extractFunction(String source, String signature) {
+  final start = source.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source declares no $signature');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $signature');
+}
+
+/// Runs the extracted `_normalizeContractId` against dotted inputs in a spawned
+/// Dart isolate; returns input -> observed value (`NULL` for null).
+Future<Map<String, String?>> _runNormalizeContractId(
+  String normalizeBody,
+) async {
+  final dir = Directory.systemTemp.createTempSync('zcg_norm_');
+  addTearDown(() {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  final probe = File('${dir.path}/normalize_probe.dart');
+  probe.writeAsStringSync('''
+$normalizeBody
+
+void main() {
+  for (final raw in <String>[
+    'foo.bar',
+    'zfa.foo.bar',
+    'zfa:foo.bar',
+    'contract:foo.bar',
+  ]) {
+    print('\$raw=\${_normalizeContractId(raw) ?? 'NULL'}');
+  }
+}
+''');
+  final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+  expect(
+    run.exitCode,
+    0,
+    reason: 'normalize probe failed:\n${run.stdout}\n${run.stderr}',
+  );
+  final observed = <String, String?>{};
+  for (final line in (run.stdout as String).split('\n')) {
+    final eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    final key = line.substring(0, eq);
+    final val = line.substring(eq + 1);
+    observed[key] = val == 'NULL' ? null : val;
+  }
+  return observed;
 }

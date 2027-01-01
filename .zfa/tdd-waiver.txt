@@ -55,6 +55,20 @@ lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after:
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2664 base-green split relocated the outbox/cursor emitter bodies into durable_storage_outbox_emitters.dart in e10b819e with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green (41/41 across the durable suites) commit=e10b819e
 lib/src/core/builder/factories/durable_storage_outbox_emitters.dart accepted test-after: #2664 base-green split added this role-based part in e10b819e with the paired test untouched (EXISTING_TEST; verbatim body move, emitted output byte-identical via the 75/75 golden compare); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green (41/41 across the durable suites) commit=e10b819e
 
+# #2692 (this PR branch): qualification-only import changes — the zuraffa_core
+# umbrella is aliased `zc`, zuraffa_core symbols qualified, and an explicit
+# package:meta/meta.dart import added; emitted output and public types unchanged
+# (no behaviour change, no test added). The branch is pushed (force-push
+# forbidden), so these are test-after waivers scoped to the commit that landed
+# the change. All paired suites are green (analyze clean under dev.72 and
+# dev.75/76; zfa proof check PASS 0/0).
+lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2692 qualification-only import change (umbrella aliased zc, symbols qualified, meta import added; no behaviour change, no test added); paired test test/core/builder/factories/di_bootstrap_factory_test.dart green commit=ca857119
+lib/src/core/builder/factories/di_bootstrap_core_emitters.dart accepted test-after: #2692 qualification-only import change (inherits the parent's zc alias via the part directive; no behaviour change, no test added); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green commit=ca857119
+lib/src/core/builder/factories/di_bootstrap_core_target.dart accepted test-after: #2692 qualification-only import change (inherits the parent's zc alias via the part directive; no behaviour change, no test added); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green commit=ca857119
+lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted test-after: #2692 qualification-only import change (inherits the parent's zc alias via the part directive; no behaviour change, no test added); paired test test/core/builder/factories/di_bootstrap_lifecycle_emitters_test.dart green commit=ca857119
+lib/src/self_host/link_factory.dart accepted test-after: #2692 qualification-only import change (umbrella aliased zc, symbols qualified; no behaviour change, no test added); paired test test/self_host/link_factory_test.dart green commit=ca857119
+lib/src/self_host/testing_factory.dart accepted test-after: #2692 qualification-only import change (umbrella aliased zc, symbols qualified, meta import added; no behaviour change, no test added); paired test test/self_host/testing_factory_test.dart green commit=ca857119
+lib/src/self_host/testing_factory_emit.dart accepted test-after: #2692 qualification-only import change (inherits the parent's zc alias via the part directive; no behaviour change, no test added); paired test test/self_host/testing_factory_test.dart green commit=ca857119
 # #2640 (janitor PR-fix 63ee5d1a): d16373b5 added nowMillis to the
 # ZfaTaskProgressBuilder._refresh dedup equality in the emitted Flutter body —
 # the slice now rebuilds when the clock advances instead of freezing on equal

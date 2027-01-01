@@ -335,11 +335,16 @@ void main() {
         // #1926: the 'zfa.' prefix is preserved in its canonical dotted form,
         // not stripped — the unconditional strip was the #1926 bug, enforced
         // in the sibling suite. Assert the preserving branch and its absence
-        // of the strip rather than the stale pre-#1926 expectation.
+        // of the strip rather than the stale pre-#1926 expectation. The
+        // emitting branch carries an explanatory comment, so match the full
+        // whitespace-flattened form.
         final flatXray = xray.replaceAll(RegExp(r'\s+'), ' ');
         expect(
           flatXray,
-          contains(r"if (value.startsWith('zfa.')) { return value; }"),
+          contains(
+            r"if (value.startsWith('zfa.')) { return value; // already-qualified "
+            r'zfa. — preserve verbatim, never double-prefix }',
+          ),
         );
         expect(
           flatXray,
