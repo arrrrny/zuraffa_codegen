@@ -68,41 +68,7 @@ abstract final class UseCaseResultBoundary {
       );
     }
     final body = storeFreshness != null
-        ? Block.of([
-            // The freshness body runs in `Result` space but, like the wired
-            // chain, it is wrapped in the kernel's typed try/catch so a
-            // throwing context abort or `AppFailure` answers `Err` instead of
-            // escaping the boundary (zuraffa_codegen#1338, mirroring
-            // [boundaryTry]).
-            Try(
-              (t) => t
-                ..body = freshnessBoundaryBody(
-                  outputType,
-                  storeFreshness,
-                  typeImports,
-                )
-                ..catches.add(
-                  Catch(
-                    (c) => c
-                      ..on = refer('ZfaContextAbortedException')
-                      ..exception = 'aborted'
-                      ..body = Block.of([
-                        const Code('return Result.err(aborted.failure);'),
-                      ]),
-                  ),
-                )
-                ..catches.add(
-                  Catch(
-                    (c) => c
-                      ..on = refer('AppFailure')
-                      ..exception = 'failure'
-                      ..body = Block.of([
-                        const Code('return Result.err(failure);'),
-                      ]),
-                  ),
-                ),
-            ),
-          ])
+        ? freshnessBoundaryBody(outputType, storeFreshness, typeImports)
         : wiredBoundaryBody(dependencies, phases, typeImports);
     final parameters = [
       Parameter(
