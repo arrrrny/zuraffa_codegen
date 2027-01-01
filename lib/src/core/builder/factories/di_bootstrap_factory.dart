@@ -20,7 +20,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
-import 'package:zuraffa_core/zuraffa_core.dart' as zc;
+import 'package:zuraffa_core/zuraffa_core.dart' as zc hide Field;
 
 import '../../ast/emission_helpers.dart';
 import '../../../version.dart';
