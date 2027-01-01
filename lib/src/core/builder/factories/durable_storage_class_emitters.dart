@@ -1,7 +1,7 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageClassEmitters on DurableStorageFactory {
-  Class _buildClass(String className, DurableStorageBackend backend) =>
+  Class _buildClass(String className, DurableStorageBackend backend, String coreVersion) =>
       Class((b) {
         b
           ..name = className
@@ -23,7 +23,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _fsyncMethod(backend),
             if (backend == DurableStorageBackend.jsonl) _leaveInFlightMethod(),
             ..._taskMethods(backend),
-            _tryAcquireMethod(backend),
+            _tryAcquireMethod(backend, coreVersion),
             ..._idempotencyMethods(backend),
             ..._journalMethods(backend),
             ..._outboxMethods(backend),

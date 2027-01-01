@@ -30,6 +30,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:meta/meta.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 part 'durable_storage_class_emitters.dart';
 part 'durable_storage_shared_emitters.dart';
@@ -46,6 +47,24 @@ part 'durable_storage_engine_apply_emitters.dart';
 part 'durable_storage_rewrite_emitters.dart';
 part 'durable_storage_rewrite_tails.dart';
 part 'durable_storage_container_emitters.dart';
+
+/// Whether the kernel at [coreVersion] refuses a non-due `waiting` record in
+/// `tryAcquire` (issue #680). Zuraffa_core dev.76 added the gate and refuses
+/// the non-due waiting record unconditionally; dev.72 and earlier have no such
+/// gate at all, and an unversioned / unparsable target is treated as pre-.76
+/// — the degradation that cannot invent a refusal the kernel does not make.
+bool _kernelHasNonDueWaitingGate(String coreVersion) {
+  if (coreVersion.trim() == 'unversioned' || coreVersion.trim().isEmpty) {
+    return false;
+  }
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= Version(8, 0, 0, pre: 'dev.76');
+}
 
 /// The two durable-runtime storage backends the factory emits.
 enum DurableStorageBackend {
@@ -129,7 +148,7 @@ final class DurableStorageFactory {
 
   /// Emits the backend library for [backend].
   String emit(DurableStorageBackend backend, {required String coreVersion}) {
-    final spec = buildLibrary(backend);
+    final spec = buildLibrary(backend, coreVersion: coreVersion);
     return '${_header(backend, coreVersion)}\n\n'
         '${CodeBuilderFactory.emit(spec)}';
   }
@@ -140,11 +159,14 @@ final class DurableStorageFactory {
   /// storage class) merges the directives and declarations into ONE library
   /// instead of concatenating two formatted ones, which would place the second
   /// library's imports after the first one's declarations.
-  Library buildLibrary(DurableStorageBackend backend) {
+  Library buildLibrary(
+    DurableStorageBackend backend, {
+    String coreVersion = 'unversioned',
+  }) {
     final className = this.className(backend);
     return Library((lib) {
       lib.directives.addAll(_imports(backend));
-      lib.body.add(_buildClass(className, backend));
+      lib.body.add(_buildClass(className, backend, coreVersion));
       if (backend == DurableStorageBackend.jsonl) {
         // The shared `_rewrite` body stages its temp file through the two
         // library-private `_rewriteIsolateTag` / `_rewriteSeq` variables; the

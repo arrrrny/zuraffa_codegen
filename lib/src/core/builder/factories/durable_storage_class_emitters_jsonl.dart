@@ -92,7 +92,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
         CodeBuilderFactory.emit(
           _jsonlSplitPart('../jsonl_durable_storage.dart', [
             _jsonlHelpersMixin(helperMethods),
-            _jsonlTaskPartMixin(),
+            _jsonlTaskPartMixin(coreVersion),
           ]),
         ),
       ),
@@ -241,7 +241,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
   ///
   /// Chained on `_JsonlJournalWalPart` so the append calls it makes resolve to
   /// the WAL path declared there.
-  Mixin _jsonlTaskPartMixin() => Mixin(
+  Mixin _jsonlTaskPartMixin(String coreVersion) => Mixin(
     (m) => m
       ..name = '_JsonlTaskPart'
       ..on = refer('_JsonlJournalWalPart')
@@ -249,7 +249,7 @@ extension _DurableStorageJsonlSplitEmitters on DurableStorageFactory {
       ..methods.addAll(
         <Method>[
           ..._taskMethods(DurableStorageBackend.jsonl),
-          _tryAcquireMethod(DurableStorageBackend.jsonl),
+          _tryAcquireMethod(DurableStorageBackend.jsonl, coreVersion),
         ].map(_withoutOverride),
       ),
   );

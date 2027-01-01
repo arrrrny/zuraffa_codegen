@@ -12,17 +12,32 @@ extension _DurableStorageTaskEmittersIdem on DurableStorageFactory {
   /// implementing both can only override them with a parameter type that is a
   /// supertype of both, so the emitted method takes `Object` and dispatches on
   /// what it was handed (an unrelated record is refused).
-  Method _tryAcquireMethod(DurableStorageBackend backend) => Method(
-    (m) => m
-      ..name = 'tryAcquire'
-      ..returns = refer('Future<bool>')
-      ..annotations.add(refer('override'))
-      ..requiredParameters.add(_param('record', 'Object'))
-      ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
-      ..body = _serializedSplit(
-        backend,
-        // SQLite: indexed lookups by id; no record maps.
-        r'''
+  Method _tryAcquireMethod(DurableStorageBackend backend, String coreVersion) {
+    // The non-due waiting refusal the kernel applies (issue #680): dev.76 and
+    // later refuse it unconditionally; dev.72 and earlier have no such gate and
+    // an unversioned target is treated as pre-.76, so no refusal is emitted
+    // that the kernel would not make.
+    final nonDueSnippet = _kernelHasNonDueWaitingGate(coreVersion)
+        ? '''
+  // #2682: non-due waiting refused unconditionally (dev.76 kernel refuses it
+  // unconditionally; issue #680; the parked-due conformance case).
+  if (existing.status == ZfaTaskStatus.waiting &&
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+    return false;
+  }
+'''
+        : '';
+    return Method(
+      (m) => m
+        ..name = 'tryAcquire'
+        ..returns = refer('Future<bool>')
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('record', 'Object'))
+        ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
+        ..body = _serializedSplit(
+          backend,
+          // SQLite: indexed lookups by id; no record maps.
+          '''
 if (record is ZfaTaskRecord) {
   final row = _db.select(
     'SELECT wire FROM durable_tasks WHERE id = ?',
@@ -36,21 +51,11 @@ if (record is ZfaTaskRecord) {
   if (existing.status == ZfaTaskStatus.completed) {
     return false;
   }
-  // A non-due waiting task that is still actively leased (not reclaimable by
-  // an expired lease or a recovery park) is not acquireable: stealing it early
-  // would run the task before its retry schedule allows. A reclaimable parked
-  // task (expired lease) IS acquirable, so the non-due check is gated on it not
-  // being reclaimable (issue #680; the parked-due conformance case).
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
-  if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
-      !leaseExpired &&
-      !parkedForRecovery) {
-    return false;
-  }
+$nonDueSnippet
   // A parked/aborting record is never downgraded by a stale candidate that
   // loaded before cancellation: aborting/compensationFailed never become
   // running through this stale candidate.
@@ -97,7 +102,7 @@ if (record is ZfaIdempotencyRecord) {
   return true;
 }
 return false;''',
-        '''
+          '''
 if (record is ZfaTaskRecord) {
   final existing = _tasks[record.taskId];
   if (existing == null) {
@@ -109,22 +114,11 @@ if (record is ZfaTaskRecord) {
   if (existing.status == ZfaTaskStatus.completed) {
     return false;
   }
-  // A non-due waiting task that is still actively leased (not reclaimable by
-  // an expired lease or a recovery park) is not acquireable: stealing it early
-  // would run the task before its retry schedule allows and defeat the
-  // backoff. A reclaimable parked task (expired lease) IS acquirable, so the
-  // non-due check is gated on it not being reclaimable (issue #680; the
-  // parked-due conformance case).
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
-  if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
-      !leaseExpired &&
-      !parkedForRecovery) {
-    return false;
-  }
+$nonDueSnippet
   // A parked/aborting record is never downgraded by a stale candidate that
   // loaded before the cancellation: aborting is never overwritten back to
   // running, and neither is a compensationFailed park run forward from. The
@@ -172,8 +166,9 @@ if (record is ZfaIdempotencyRecord) {
   return true;
 }
 return false;''',
-      ),
-  );
+        ),
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // ZfaIdempotencyStorage

@@ -86,7 +86,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
         CodeBuilderFactory.emit(
           _splitPart('../sqlite_durable_storage.dart', [
             _helpersMixin(helperMethods),
-            _taskMixin(),
+            _taskMixin(coreVersion),
           ]),
         ),
       ),
@@ -219,7 +219,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
   ///
   /// Chained on `_JournalWalPart` so the append calls it makes resolve to the
   /// WAL path declared there.
-  Mixin _taskMixin() => Mixin(
+  Mixin _taskMixin(String coreVersion) => Mixin(
     (m) => m
       ..name = '_TaskPart'
       ..on = refer('_JournalWalPart')
@@ -227,7 +227,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       ..methods.addAll(
         <Method>[
           ..._taskMethods(DurableStorageBackend.sqlite),
-          _tryAcquireMethod(DurableStorageBackend.sqlite),
+          _tryAcquireMethod(DurableStorageBackend.sqlite, coreVersion),
         ].map(_withoutOverride),
       ),
   );
