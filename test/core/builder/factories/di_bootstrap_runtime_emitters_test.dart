@@ -96,24 +96,37 @@ void main() {
       expect(disposed, greaterThan(override));
     });
 
-    test('a retried dispose repeats no teardown step', () {
+    test('dispose memoizes the shutdown and repeats no teardown step', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,
       );
 
-      // The in-flight guard makes an overlapping call a no-op, and the
-      // modules / sync transport are released once even when the container
-      // drain fails and the caller retries: a retry cannot stop a module or
-      // close the transport twice.
-      expect(source, contains('bool _disposing = false;'));
-      expect(source, contains('if (_disposed || _disposing) {'));
-      final dispose = source.indexOf('Future<void> dispose() async {');
+      // issue #2227: the shutdown is memoized in _disposeFuture, so an
+      // overlapping or repeated dispose awaits the SAME future, and the
+      // teardown steps live once in _shutdown — a retried dispose repeats
+      // none of them. The owned store is released after the container,
+      // before the storage lock, and a failed shutdown clears the memo.
+      expect(source, contains('Future<void>? _disposeFuture;'));
+      expect(source, contains('final pending = _disposeFuture;'));
+      expect(source, contains('final future = _shutdown();'));
+      expect(source, contains('_disposeFuture = future;'));
+      expect(source, contains('ownedStore?.dispose();'));
+      // The bootstrap dispose wrapper must not use the old in-flight flag
+      // (the emitted ZfaContainer legitimately has its own _disposing).
+      final wrapperStart = source.indexOf('final pending = _disposeFuture;');
+      expect(wrapperStart, greaterThanOrEqualTo(0));
+      expect(
+        source.substring(wrapperStart - 40, wrapperStart + 400),
+        isNot(contains('_disposing')),
+      );
+      final shutdown = source.indexOf('Future<void> _shutdown()');
+      expect(shutdown, greaterThanOrEqualTo(0));
       final modules = source.indexOf(
         'for (final module in _startedModules.reversed) {',
-        dispose,
+        shutdown,
       );
-      final cleared = source.indexOf('_startedModules.clear();', dispose);
-      final transport = source.indexOf('_closeSyncTransport = null;', dispose);
+      final cleared = source.indexOf('_startedModules.clear();', shutdown);
+      final transport = source.indexOf('_closeSyncTransport = null;', shutdown);
       expect(cleared, greaterThan(modules));
       expect(transport, greaterThan(cleared));
     });

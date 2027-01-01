@@ -11,6 +11,7 @@ lib/src/di/zfa_container.dart
 lib/src/di/zuraffa_bootstrap.dart
 lib/src/di/zuraffa_bootstrap/facade.dart
 lib/src/di/zuraffa_bootstrap/lifecycle.dart
+lib/src/infrastructure/durable/durable_shared.dart
 lib/src/infrastructure/durable/jsonl_durable_storage.dart
 lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart
 lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart
@@ -53,5 +54,6 @@ lib/src/testing/zfa_proof_harness.dart
 lib/src/version.dart
 lib/zuraffa.dart
 lib/zuraffa_testing.dart
+lib/zuraffa_web.dart
 pubspec.yaml
 test/smoke_test.dart

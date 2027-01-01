@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_transports.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 void main() {
   group('ZfaMcpServer (#60)', () {
@@ -92,7 +93,7 @@ void main() {
     test('tools/call zuraffa_make plans a chain in a sandbox', () async {
       final root = Directory.systemTemp.createTempSync('zfa_mcp_make_');
       addTearDown(() => root.deleteSync(recursive: true));
-      final response = (await server.handle({
+      final response = (await ZfaMcpServer(workingDirectory: root).handle({
         'jsonrpc': '2.0',
         'id': 20,
         'method': 'tools/call',
@@ -108,7 +109,7 @@ void main() {
         },
       }))!;
       final result = response['result'] as Map<String, Object?>;
-      expect(result['isError'], isNot(true));
+      expect(result['isError'], isFalse);
       final text =
           ((result['content'] as List).single as Map)['text'] as String;
       final payload = jsonDecode(text) as Map<String, Object?>;
@@ -125,7 +126,7 @@ void main() {
       () async {
         final root = Directory.systemTemp.createTempSync('zfa_mcp_make_check_');
         addTearDown(() => root.deleteSync(recursive: true));
-        final response = (await server.handle({
+        final response = (await ZfaMcpServer(workingDirectory: root).handle({
           'jsonrpc': '2.0',
           'id': 22,
           'method': 'tools/call',
@@ -141,7 +142,7 @@ void main() {
           },
         }))!;
         final result = response['result'] as Map<String, Object?>;
-        expect(result['isError'], isNot(true));
+        expect(result['isError'], isTrue);
         final text =
             ((result['content'] as List).single as Map)['text'] as String;
         final payload = jsonDecode(text) as Map<String, Object?>;
@@ -158,6 +159,92 @@ void main() {
         );
       },
     );
+
+    group('zuraffa_make path confinement (#2061)', () {
+      test('refuses a root outside the working directory', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_base_');
+        final escape = await Directory.systemTemp.createTemp(
+          'zfa_make_escape_',
+        );
+        addTearDown(() async {
+          if (base.existsSync()) await base.delete(recursive: true);
+          if (escape.existsSync()) await escape.delete(recursive: true);
+        });
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 30,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': escape.path, // absolute, outside the working directory
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        expect(text, contains('outside the base directory'));
+      });
+
+      test('a make that exits non-zero is an isError result', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_fail_');
+        addTearDown(() => base.delete(recursive: true));
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 31,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': base.path, // in-base: allowed, but the check fails
+              'check': true, // no package config in a bare root -> exit 1
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        final payload = jsonDecode(text) as Map<String, Object?>;
+        expect(payload['exitCode'], 1);
+      });
+
+      test('a root inside the working directory still runs', () async {
+        final base = await Directory.systemTemp.createTemp('zfa_make_inbase_');
+        addTearDown(() => base.delete(recursive: true));
+        final server = ZfaMcpServer(workingDirectory: base);
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 32,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': base.path, // in-base: allowed
+              'dryRun': true,
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(
+          result['isError'],
+          isNot(true),
+        ); // negative control: not over-refused
+      });
+    });
 
     test(
       'tools/call zuraffa_make reports a bad step as a tool error',
@@ -510,6 +597,171 @@ void main() {
           ((result['content'] as List).single as Map)['text'] as String;
       final decoded = jsonDecode(text) as Map<String, Object?>;
       expect(decoded['error'], contains('"store"'));
+    });
+  });
+
+  group('ZfaMcpServer JSON-RPC 2.0 validation (#2062)', () {
+    late ZfaMcpServer server;
+
+    setUp(() {
+      server = ZfaMcpServer();
+    });
+
+    test(
+      'a missing method returns -32600 Invalid Request, not -32602',
+      () async {
+        final response = (await server.handle({'jsonrpc': '2.0', 'id': 10}))!;
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32600);
+        expect(error['message'], contains('method must be a string'));
+      },
+    );
+
+    test('a non-string method returns -32600 Invalid Request', () async {
+      for (final method in <Object?>[
+        42,
+        1.5,
+        {'name': 'ping'},
+        ['ping'],
+      ]) {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 11,
+          'method': method,
+        }))!;
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32600, reason: 'method=$method');
+        expect(error['message'], contains('method must be a string'));
+      }
+    });
+
+    test('an id-less message with a missing method is answered with a null id '
+        'instead of being silently dropped', () async {
+      final response = await server.handle({'jsonrpc': '2.0'});
+      expect(response, isNotNull);
+      final error = response!['error'] as Map<String, Object?>;
+      expect(response['id'], isNull);
+      expect(error['code'], -32600);
+    });
+
+    test('a bool, object or array id returns -32600 with a null id '
+        '(JSON-RPC 2.0 forbids those id types)', () async {
+      for (final id in <Object?>[
+        true,
+        false,
+        {'a': 1},
+        [1, 2],
+      ]) {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': id,
+          'method': 'ping',
+        }))!;
+        expect(response['id'], isNull, reason: 'id=$id');
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32600, reason: 'id=$id');
+      }
+    });
+
+    test('ping returns an empty object result', () async {
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 12,
+        'method': 'ping',
+      }))!;
+      expect(response['result'], isA<Map<String, Object?>>());
+      expect((response['result'] as Map), isEmpty);
+    });
+
+    test('ping echoes a string id and accepts a null id', () async {
+      final withStringId = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 'ping-1',
+        'method': 'ping',
+      }))!;
+      expect(withStringId['id'], 'ping-1');
+      expect(withStringId['result'], isEmpty);
+
+      final withNullId = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': null,
+        'method': 'ping',
+      }))!;
+      expect(withNullId['id'], isNull);
+      expect(withNullId['result'], isEmpty);
+    });
+
+    test(
+      'initialize reports serverInfo zuraffa_codegen/packageVersion',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 13,
+          'method': 'initialize',
+          'params': <String, Object?>{},
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['serverInfo'], {
+          'name': 'zuraffa_codegen',
+          'version': packageVersion,
+        });
+      },
+    );
+
+    group('zfa_proof_check argument errors (#2177)', () {
+      test('a non-bool strict answers an isError result, not -32603', () async {
+        final root = Directory.systemTemp.createTempSync('zfa_proof_strict_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final response = (await ZfaMcpServer(workingDirectory: root).handle({
+          'jsonrpc': '2.0',
+          'id': 40,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zfa_proof_check',
+            'arguments': {'projectPath': root.path, 'strict': 'yes'},
+          },
+        }))!;
+        expect(
+          response.containsKey('error'),
+          isFalse,
+          reason: 'an ArgumentError must not escape as -32603',
+        );
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        expect(text, contains('invalid_arguments'));
+      });
+    });
+
+    group('TestCapability follows the server working directory (#2177)', () {
+      test('zfa_mutation_gate walks the working directory, not "."', () async {
+        final work = Directory.systemTemp.createTempSync('zfa_mcp_cwd_');
+        addTearDown(() => work.deleteSync(recursive: true));
+        File('${work.path}/lib/src/zz_unpaired.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void zz_unpaired() {}\n');
+        final response = (await ZfaMcpServer(workingDirectory: work).handle({
+          'jsonrpc': '2.0',
+          'id': 41,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zfa_mutation_gate',
+            'arguments': <String, Object?>{},
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isFalse);
+        final decoded = jsonDecode(
+          ((result['content'] as List).single as Map)['text'] as String,
+        ) as Map<String, Object?>;
+        expect(decoded['pairingOk'], isFalse);
+        expect(
+          decoded['unpaired'],
+          anyElement(contains('zz_unpaired.dart')),
+          reason: 'the mutation gate must walk the working directory, not "."',
+        );
+      });
     });
   });
 }

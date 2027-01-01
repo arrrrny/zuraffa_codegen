@@ -21,6 +21,7 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/form_patterns.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/builder/shared/kernel_barrels.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -114,11 +115,21 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   );
 
   /// Emits the `<Entity>FormSlice<T>` as a standalone compilation unit.
-  String emitFormSlice() => CodeBuilderFactory.emit(
+  ///
+  /// [coreVersion] is the locked target kernel. From dev.68 the runtime barrel
+  /// re-exports the zorphy surface (`ZorphyLens`, `FieldViolation`), so the
+  /// direct `zorphy_annotation` import is redundant and omitted; older targets
+  /// keep it (zuraffa_core#564, arrrrny/zuraffa_codegen#1915).
+  String emitFormSlice({String? coreVersion}) => CodeBuilderFactory.emit(
     Library(
       (b) => b
         ..directives.add(Directive.import('dart:async'))
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.addAll([
+          if (!(coreVersion != null &&
+              kernelReexportsZorphyAnnotation(coreVersion)))
+            Directive.import(SpecUrls.zorphyAnnotation),
+        ])
         ..body.add(formSliceClass()),
     ),
   );
@@ -130,7 +141,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         // One file per edited entity: a shared generic path let the second
         // form overwrite the first.
         path: 'lib/src/forms/${snakeCase(spec.entity)}_form_slice.dart',
-        content: emitFormSlice(),
+        content: emitFormSlice(coreVersion: context.lockedCoreVersion),
       ),
     ];
     return GenerationPlan(operations: operations);
@@ -250,6 +261,12 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       )
       ..body = const Code(
         'if (_disposed) return;\n'
+        'final violatedPaths = violations.map((violation) => violation.path).toSet();\n'
+        'for (final entry in _errors.entries.toList()) {\n'
+        '  if (!violatedPaths.contains(entry.key)) {\n'
+        '    entry.value.value = null;\n'
+        '  }\n'
+        '}\n'
         'for (final violation in violations) {\n'
         '  _errors\n'
         '      .putIfAbsent(\n'
@@ -282,11 +299,27 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         'if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {\n'
         '  _debounceCompleter!.complete();\n'
         '}\n'
+        // Guarded at the top: a disposed slice completes instead of starting a
+        // timer/validation against disposed signals. Brace-free so the
+        // post-await `_disposed` guard stays the first `if (_disposed) {`.
+        'if (_disposed) return Future<void>.value();\n'
         'final completer = Completer<void>();\n'
         '_debounceCompleter = completer;\n'
         '_debounceTimer = Timer(debounce, () async {\n'
-        '  final violations = await validator(_value.value);\n'
+        '  List<FieldViolation> violations;\n'
+        '  try {\n'
+        '    violations = await validator(_value.value);\n'
+        '  } on Object catch (_) {\n'
+        '    if (!completer.isCompleted) completer.complete();\n'
+        '    return;\n'
+        '  }\n'
         '  if (_disposed) {\n'
+        '    if (!completer.isCompleted) completer.complete();\n'
+        '    return;\n'
+        '  }\n'
+        '  // A validation superseded by a newer call is stale: drop its result\n'
+        '  // instead of writing violations the newer call has already replaced.\n'
+        '  if (_debounceCompleter != completer) {\n'
         '    if (!completer.isCompleted) completer.complete();\n'
         '    return;\n'
         '  }\n'
@@ -306,7 +339,23 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         '_debounceTimer?.cancel();\n'
         'if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {\n'
         '  _debounceCompleter!.complete();\n'
-        '}',
+        '}\n'
+        // Dispose the value signal and every per-field signal so no subscriber
+        // graph survives the slice, then clear the maps. Reading a disposed
+        // signal throws, which makes the release observable to consumers.
+        '_value.dispose();\n'
+        'for (final signal in _errors.values) {\n'
+        '  signal.dispose();\n'
+        '}\n'
+        '_errors.clear();\n'
+        'for (final signal in _touched.values) {\n'
+        '  signal.dispose();\n'
+        '}\n'
+        '_touched.clear();\n'
+        'for (final signal in _dirty.values) {\n'
+        '  signal.dispose();\n'
+        '}\n'
+        '_dirty.clear();',
       ),
   );
 

@@ -33,6 +33,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 
+part 'contract_skew_audit_models.dart';
+
 /// One `ZFA008` finding: the repo-relative [path] it is attributed to and the
 /// [message] naming the disagreement.
 typedef ContractSkewFinding = ({String path, String message});
@@ -106,7 +108,12 @@ final class ContractSkewAudit {
         ? params.keys.map((key) => '$key').toSet()
         : const <String>{};
     final contractIds = <String>{};
-    _walkNodes(decoded, (node) {
+    // The `initialLocalParams` data subtree is not UI: its values are literal
+    // JSON that may itself carry a string `nodeType`, which must not be read
+    // as a node. The local param names are still the `ui:` targets below.
+    final walkRoot = Map<String, Object?>.of(decoded)
+      ..remove('initialLocalParams');
+    _walkNodes(walkRoot, (node) {
       final contractId = node['contractId'];
       if (contractId is! String || contractId.isEmpty) {
         out.add((
@@ -181,7 +188,10 @@ final class ContractSkewAudit {
           ));
           return;
         }
-        if (scheme != 'store') return;
+        if (scheme == 'store-query') {
+          _auditStoreQuery(path, binding, rest, out);
+          return;
+        }
         if (segments.length < 2 || segments[1].isEmpty) {
           out.add((
             path: path,
@@ -209,7 +219,14 @@ final class ContractSkewAudit {
         }
       case 'domain':
         final segments = _pointerSegments(rest);
-        if (segments.isEmpty) return;
+        if (segments.isEmpty) {
+          out.add((
+            path: path,
+            message:
+                'binding "$binding" is a bare pointer with no path segment',
+          ));
+          return;
+        }
         if (!models.stateFields.contains(segments.first)) {
           out.add((
             path: path,
@@ -220,7 +237,14 @@ final class ContractSkewAudit {
         }
       case 'ui':
         final segments = _pointerSegments(rest);
-        if (segments.isEmpty) return;
+        if (segments.isEmpty) {
+          out.add((
+            path: path,
+            message:
+                'binding "$binding" is a bare pointer with no path segment',
+          ));
+          return;
+        }
         if (!localParams.contains(segments.first)) {
           out.add((
             path: path,
@@ -235,6 +259,96 @@ final class ContractSkewAudit {
           path: path,
           message: 'binding "$binding" uses unknown scheme "$scheme"',
         ));
+    }
+  }
+
+  /// Validates the query part of a `store-query:` binding against the
+  /// grammar of the runtime's `ZfaBindingUri` (#196): `where` must be a
+  /// percent-encoded JSON object and `sort` a percent-encoded JSON object or
+  /// a list of them, and every parameter name must be valid percent-encoded
+  /// text. Unknown parameter names are ignored exactly as the runtime ignores
+  /// them, so a valid URI is never rejected here.
+  void _auditStoreQuery(
+    String path,
+    String binding,
+    String rest,
+    List<ContractSkewFinding> out,
+  ) {
+    final question = rest.indexOf('?');
+    final queryPart = question < 0 ? '' : rest.substring(question + 1);
+    if (queryPart.isEmpty) return; // no parameters; the entity was checked
+    for (final part in queryPart.split('&')) {
+      if (part.isEmpty) continue;
+      final equals = part.indexOf('=');
+      final rawName = equals < 0 ? part : part.substring(0, equals);
+      final rawValue = equals < 0 ? '' : part.substring(equals + 1);
+      final name = _decodeQueryComponent(rawName);
+      if (name == null) {
+        out.add((
+          path: path,
+          message:
+              'binding "$binding" has a query parameter name that is not '
+              'valid percent-encoded text',
+        ));
+        continue;
+      }
+      switch (name) {
+        case 'where':
+          final value = _decodeQueryComponent(rawValue);
+          if (value == null || !_isJsonObject(value)) {
+            out.add((
+              path: path,
+              message:
+                  'binding "$binding" has a "where" that is not a JSON object',
+            ));
+          }
+        case 'sort':
+          final value = _decodeQueryComponent(rawValue);
+          if (value == null || !_isJsonSort(value)) {
+            out.add((
+              path: path,
+              message:
+                  'binding "$binding" has a "sort" that is not a JSON object '
+                  'or a list of them',
+            ));
+          }
+        // Unknown parameter names: ignored, like the runtime parser.
+      }
+    }
+  }
+
+  /// A query component decoded as text, or `null` when it is not valid
+  /// percent-encoded text.
+  static String? _decodeQueryComponent(String text) {
+    try {
+      return Uri.decodeQueryComponent(text);
+    } on ArgumentError {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Whether [text] is JSON decoding to an object.
+  static bool _isJsonObject(String text) {
+    try {
+      return jsonDecode(text) is Map<String, Object?>;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Whether [text] is JSON decoding to an object or a list of objects.
+  static bool _isJsonSort(String text) {
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map<String, Object?>) return true;
+      if (decoded is List) {
+        return decoded.every((entry) => entry is Map<String, Object?>);
+      }
+      return false;
+    } on FormatException {
+      return false;
     }
   }
 
@@ -288,35 +402,72 @@ final class ContractSkewAudit {
     }
   }
 
-  /// The `contractId` keys of the `codecs` map literal in [registry], or
-  /// `null` when the file declares none.
+  /// The `contractId` keys of the `codecs` map in [registry], or `null` when
+  /// the file declares no verifiable literal `codecs` map.
+  ///
+  /// A `codecs` map is read from a class field (the emitted shape), then a
+  /// class getter, then a top-level `const`/`final` variable. A map whose key
+  /// is not a simple string literal is not verifiable and yields `null` — it
+  /// is never recorded as the empty string, which would corrupt the key set
+  /// and mask a skew.
   Set<String>? _codecKeys(File registry) {
     final unit = parseString(
       content: registry.readAsStringSync(),
       path: registry.path,
       throwIfDiagnostics: false,
     ).unit;
+    final initializers = <Expression?>[];
+    var declaresCodecs = false;
     for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
-      for (final member
-          in declaration.body.members.whereType<FieldDeclaration>()) {
-        if (member.fields.variables.any((v) => v.name.lexeme != 'codecs')) {
-          continue;
+      for (final member in declaration.body.members) {
+        if (member is FieldDeclaration &&
+            member.fields.variables.any((v) => v.name.lexeme == 'codecs')) {
+          declaresCodecs = true;
+          initializers.add(member.fields.variables.first.initializer);
+        } else if (member is MethodDeclaration &&
+            member.isGetter &&
+            member.name.lexeme == 'codecs') {
+          declaresCodecs = true;
+          final body = member.body;
+          initializers.add(
+            body is ExpressionFunctionBody ? body.expression : null,
+          );
         }
-        final initializer = member.fields.variables.first.initializer;
-        if (initializer is! SetOrMapLiteral || initializer.isSet) continue;
-        final keys = <String>{};
-        var literal = true;
-        for (final element in initializer.elements) {
-          if (element is! MapLiteralEntry || element.key is! StringLiteral) {
-            literal = false;
-            continue;
-          }
-          keys.add((element.key as StringLiteral).stringValue ?? '');
-        }
-        if (literal) return keys;
       }
     }
+    if (!declaresCodecs) {
+      for (final declaration
+          in unit.declarations.whereType<TopLevelVariableDeclaration>()) {
+        if (declaration.variables.variables.any(
+          (v) => v.name.lexeme == 'codecs',
+        )) {
+          declaresCodecs = true;
+          initializers.add(declaration.variables.variables.first.initializer);
+        }
+      }
+    }
+    if (!declaresCodecs) return null;
+    for (final initializer in initializers) {
+      if (initializer == null) return null;
+      if (initializer is! SetOrMapLiteral || initializer.isSet) return null;
+      return _literalMapKeys(initializer);
+    }
     return null;
+  }
+
+  /// The keys of a literal string-keyed map [literal], or `null` when any key
+  /// is not a simple string literal (the set cannot be verified then).
+  static Set<String>? _literalMapKeys(SetOrMapLiteral literal) {
+    final keys = <String>{};
+    for (final element in literal.elements) {
+      if (element is! MapLiteralEntry || element.key is! StringLiteral) {
+        return null;
+      }
+      final value = (element.key as StringLiteral).stringValue;
+      if (value == null) return null;
+      keys.add(value);
+    }
+    return keys;
   }
 
   /// The non-empty segments of a JSON Pointer, leading `/` optional.
@@ -346,78 +497,4 @@ final class ContractSkewAudit {
 
   static String _relative(String root, String path) =>
       p.relative(path, from: root).replaceAll(r'\', '/');
-}
-
-/// The static shape of the app's zorphy models: `@ZorphyEntity` principal
-/// types and their fields, plus every `@ZorphyState` field.
-final class _ModelIndex {
-  const _ModelIndex({required this.entities, required this.stateFields});
-
-  /// Entity type name → its declared field names.
-  final Map<String, Set<String>> entities;
-
-  /// Every field name declared by a `@ZorphyState` class in the tree.
-  final Set<String> stateFields;
-
-  static _ModelIndex scan(String root) {
-    final entities = <String, Set<String>>{};
-    final stateFields = <String>{};
-    final lib = Directory(p.join(root, 'lib'));
-    if (lib.existsSync()) {
-      final files =
-          lib
-              .listSync(recursive: true)
-              .whereType<File>()
-              .where(
-                (file) =>
-                    file.path.endsWith('.dart') &&
-                    !ContractSkewAudit._generatedPart.hasMatch(file.path),
-              )
-              .toList()
-            ..sort((a, b) => a.path.compareTo(b.path));
-      for (final file in files) {
-        final unit = parseString(
-          content: file.readAsStringSync(),
-          path: file.path,
-          throwIfDiagnostics: false,
-        ).unit;
-        for (final declaration
-            in unit.declarations.whereType<ClassDeclaration>()) {
-          final isEntity = _hasAnnotation(declaration, 'ZorphyEntity');
-          final isState = _hasAnnotation(declaration, 'ZorphyState');
-          if (!isEntity && !isState) continue;
-          final name = declaration.namePart.typeName.lexeme.replaceFirst(
-            RegExp(r'^\$'),
-            '',
-          );
-          final fields = _fieldsOf(declaration);
-          if (isEntity) {
-            (entities[name] ??= <String>{}).addAll(fields);
-          }
-          if (isState) stateFields.addAll(fields);
-        }
-      }
-    }
-    return _ModelIndex(entities: entities, stateFields: stateFields);
-  }
-
-  static bool _hasAnnotation(ClassDeclaration declaration, String name) =>
-      declaration.metadata.any((annotation) {
-        final written = annotation.name.toString();
-        return written == name || written.endsWith('.$name');
-      });
-
-  static Set<String> _fieldsOf(ClassDeclaration declaration) {
-    final fields = <String>{};
-    for (final member in declaration.body.members) {
-      if (member is FieldDeclaration) {
-        for (final variable in member.fields.variables) {
-          fields.add(variable.name.lexeme);
-        }
-      } else if (member is MethodDeclaration && member.isGetter) {
-        fields.add(member.name.lexeme);
-      }
-    }
-    return fields;
-  }
 }

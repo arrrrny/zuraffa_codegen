@@ -15,10 +15,15 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../plugins/federated/federated_plugin_spec.dart';
+import 'mutation_gate_wiring.dart';
 
 part 'federated_plugin_audit_workspace.dart';
 
@@ -71,10 +76,14 @@ final class FederatedPluginAudit {
     }
     final directory = workspace.members[expected]!;
     final sources = _dartSources(p.join(directory, 'lib'));
-    final declaresToken = sources.any(
-      (source) =>
-          source.contains('verifyToken') || source.contains('ZfaPlatformPort'),
-    );
+    final declaresToken = sources.any((source) {
+      // Code, not prose: a comment or a message naming verifyToken must
+      // not satisfy the contract check (#2086). The AST matches the
+      // identifier exactly, so a `myverifyToken` does not count.
+      final shape = _UnitShape.of(_parseUnit(source));
+      return shape.identifiers.contains('verifyToken') ||
+          shape.identifiers.contains('ZfaPlatformPort');
+    });
     if (!declaresToken) {
       out.add((
         path: _relative(workspace.root, p.join(directory, 'lib')),
@@ -186,7 +195,13 @@ final class FederatedPluginAudit {
         if (dependencies is! YamlMap) continue;
         for (final dependency in dependencies.entries) {
           final name = '${dependency.key}';
-          final constraint = '${dependency.value}';
+          // A hosted dependency is a map whose `version` holds the constraint;
+          // stringifying the map would hide the constraint behind the map
+          // (#2086).
+          final raw = dependency.value;
+          final constraint = raw is YamlMap
+              ? '${raw['version'] ?? ''}'
+              : '$raw';
           final v7 = name.startsWith('zuraffa') && _pinsMajor(constraint, 7);
           final v2 =
               (name == 'zorphy' || name == 'zorphy_annotation') &&
@@ -207,33 +222,44 @@ final class FederatedPluginAudit {
   void _auditModule(_Workspace workspace, List<FederatedPluginFinding> out) {
     final directory = workspace.appFacingDirectory;
     if (directory == null) return;
-    final sources = _dartSources(p.join(directory, 'lib'));
-    final modules = sources
-        .where((source) => source.contains('extends ZfaModule'))
-        .toList();
+    final libPath = p.join(directory, 'lib');
+    final modules = <_UnitShape>[];
+    for (final source in _dartSources(libPath)) {
+      final shape = _UnitShape.of(_parseUnit(source));
+      if (_declaresModule(shape, 'ZfaModule')) modules.add(shape);
+    }
     if (modules.isEmpty) {
       out.add((
-        path: _relative(workspace.root, p.join(directory, 'lib')),
+        path: _relative(workspace.root, libPath),
         message:
             'the app-facing package declares no ZfaModule (extends ZfaModule) '
             'to own the plugin lifecycle',
       ));
       return;
     }
-    for (final source in modules) {
+    // Cache the platform contract names once per module pass: the old code
+    // re-read `platform_interface/lib/` for every module (O(M x P) disk
+    // reads, #2309). Computed after the empty-modules fast path so a tree
+    // with no modules never scans it, and at most once per workspace audit.
+    final contractNames = _platformContractNames(workspace);
+    for (final module in modules) {
       // A module that never names the platform contract owns no platform
       // lifecycle: `ZfaModule.stop()` is a no-op default, so there is nothing
       // to override or dispose (zuraffa_agent's package module registers
       // descriptors and reactions only, #1267).
-      if (!_ownsPlatform(workspace, source)) continue;
-      if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(source)) {
+      if (!_ownsPlatform(workspace, module, contractNames)) continue;
+      // Code, not prose: a comment or a string naming stop()/dispose( must
+      // not satisfy the lifecycle checks (#2086). The AST matches names
+      // exactly, so a `mydispose(` call does not count as disposing the
+      // platform.
+      if (!_declaresMethodReturning(module, 'stop', 'Future<void>')) {
         out.add((
-          path: _relative(workspace.root, p.join(directory, 'lib')),
+          path: _relative(workspace.root, libPath),
           message: 'the ZfaModule does not override stop()',
         ));
-      } else if (!source.contains('dispose(')) {
+      } else if (!_touchesMethod(module, 'dispose')) {
         out.add((
-          path: _relative(workspace.root, p.join(directory, 'lib')),
+          path: _relative(workspace.root, libPath),
           message:
               'the ZfaModule.stop() does not dispose the platform contract',
         ));
@@ -259,24 +285,42 @@ final class FederatedPluginAudit {
     final mutation = File(p.join(workflows, 'mutation.yml'));
     final mutationPath = _relative(workspace.root, mutation.path);
     final mutationExists = mutation.existsSync();
-    final mutationText = mutationExists ? mutation.readAsStringSync() : '';
     final mutationMissing = <String>[
       if (!mutationExists) '.github/workflows/mutation.yml',
-      if (mutationExists &&
-          !mutationText.contains(
-            'arrrrny/zuraffa_mutation_gate/.github/workflows/'
-            'reusable-mutation.yml@',
-          ))
-        'the reusable mutation caller',
-      if (mutationExists && !mutationText.contains('mode: diff')) 'mode: diff',
-      if (mutationExists &&
-          !RegExp(
-            r'arrrrny/zuraffa_mutation_gate/\.github/workflows/'
-            r'reusable-mutation\.yml@[0-9a-f]{40}$',
-            multiLine: true,
-          ).hasMatch(mutationText))
-        'a SHA-pinned mutation caller',
     ];
+    if (mutationExists) {
+      // Parsed, not regexed: a commented-out `# mode: diff` or a commented
+      // `# uses:` must not satisfy the mutation gate (#2086).
+      final mutationYaml = _parseYamlMapping(mutation.readAsStringSync());
+      if (mutationYaml == null) {
+        mutationMissing.addAll([
+          'the reusable mutation caller',
+          'mode: diff',
+          'a SHA-pinned mutation caller',
+        ]);
+      } else {
+        final mutationUses = _usesRefs(mutationYaml)
+            .where(
+              (u) => u.contains(
+                'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+                'reusable-mutation.yml@',
+              ),
+            )
+            .toList();
+        if (mutationUses.isEmpty) {
+          mutationMissing.add('the reusable mutation caller');
+        } else if (!mutationUses.every(
+          (u) => RegExp(r'@[0-9a-f]{40}$').hasMatch(u),
+        )) {
+          mutationMissing.add('a SHA-pinned mutation caller');
+        }
+        final modeGap = mutationGateWiringGap(
+          mutationYaml,
+          root: workspace.root,
+        );
+        if (modeGap != null) mutationMissing.add(modeGap);
+      }
+    }
     if (mutationMissing.isNotEmpty) {
       out.add((
         path: mutationPath,
@@ -295,25 +339,42 @@ final class FederatedPluginAudit {
     }
   }
 
-  /// The pin, privilege and caller rules one `ci.yml` must satisfy.
+  /// The pin, privilege and caller rules one `ci.yml` must satisfy, read from
+  /// the parsed YAML so comments and `run:` echo strings cannot satisfy them
+  /// and inline comments after a SHA stay allowed (#2086).
   void _auditCiFile(
     String path,
     String text,
     List<FederatedPluginFinding> out,
   ) {
-    final missing = <String>[
-      if (!text.contains('permissions:')) 'a least-privilege permissions block',
-      if (!text.contains('contents: read')) 'contents: read',
-      if (!text.contains(
+    final ci = _parseYamlMapping(text);
+    if (ci == null) {
+      out.add((
+        path: path,
+        message:
+            'the launch CI is not hardened: '
+            '${p.basename(path)} does not parse as a YAML mapping',
+      ));
+      return;
+    }
+    final missing = <String>[];
+    final permissions = ci['permissions'];
+    if (permissions is! YamlMap) {
+      missing.add('a least-privilege permissions block');
+    } else if (permissions['contents'] != 'read') {
+      missing.add('contents: read');
+    }
+    final uses = _usesRefs(ci);
+    if (!uses.any(
+      (u) => u.contains(
         'arrrrny/zuraffa_ci/.github/workflows/'
         'reusable-federated-plugin.yml@',
-      ))
-        'the zuraffa_ci reusable workflow caller',
-    ];
-    final unpinned = RegExp(r'uses:\s*([^\s#]+)')
-        .allMatches(text)
-        .map((m) => m.group(1)!)
-        .where((action) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(action))
+      ),
+    )) {
+      missing.add('the zuraffa_ci reusable workflow caller');
+    }
+    final unpinned = uses
+        .where((u) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(u))
         .toList();
     if (unpinned.isNotEmpty) {
       missing.add('SHA-pinned Actions (unpinned: ${unpinned.join(', ')})');
@@ -326,136 +387,54 @@ final class FederatedPluginAudit {
     }
   }
 
-  /// Whether [source] participates in the workspace's platform contract: it
-  /// imports the platform interface package, names one of the contract types
-  /// that package declares (`SharePlatform`, `SharePlatformFailure`), or names
-  /// a v8 platform port (`ZuraffaAgentPlatformPort`). Only a module that owns
-  /// the contract has a platform lifecycle to dispose.
-  static bool _ownsPlatform(_Workspace workspace, String source) {
-    if (_platformImport(workspace).hasMatch(_code(source, keepStrings: true))) {
+  /// Parses [text] as a workflow mapping, or `null` when it is not one or does
+  /// not parse — the caller then fails closed.
+  static YamlMap? _parseYamlMapping(String text) {
+    try {
+      final parsed = loadYaml(text);
+      return parsed is YamlMap ? parsed : null;
+    } on YamlException {
+      return null;
+    }
+  }
+
+  /// Every `uses:` reference under a parsed workflow [node], at any depth
+  /// (`jobs.*.uses` for reusable callers and `jobs.*.steps[].uses` for
+  /// actions). Comments are absent from the AST, so a commented-out `uses:`
+  /// never counts (#2086).
+  static List<String> _usesRefs(Object? node) {
+    final refs = <String>[];
+    if (node is YamlMap) {
+      for (final entry in node.entries) {
+        if (entry.key == 'uses' && entry.value is String) {
+          refs.add(entry.value as String);
+        } else {
+          refs.addAll(_usesRefs(entry.value));
+        }
+      }
+    } else if (node is YamlList) {
+      for (final item in node) {
+        refs.addAll(_usesRefs(item));
+      }
+    }
+    return refs;
+  }
+
+  /// Whether the parsed [module] participates in the workspace's platform
+  /// contract: it imports the platform interface package, names one of the
+  /// contract types that package declares (`SharePlatform`,
+  /// `SharePlatformFailure`), or names a v8 platform port
+  /// (`ZuraffaAgentPlatformPort`). Only a module that owns the contract has
+  /// a platform lifecycle to dispose.
+  static bool _ownsPlatform(
+    _Workspace workspace,
+    _UnitShape module,
+    Set<String> contractNames,
+  ) {
+    if (_importsPackage(module, '${workspace.pluginName}_platform_interface')) {
       return true;
     }
-    final code = _code(source);
-    if (_platformPort.hasMatch(code)) return true;
-    return _platformContractNames(workspace)
-        .any((name) => RegExp('\\b${RegExp.escape(name)}\\w*').hasMatch(code));
+    if (module.identifiers.any(_isPlatformPortName)) return true;
+    return module.identifiers.any((name) => contractNames.any(name.startsWith));
   }
-
-  /// The import (or export) of the workspace's platform interface package.
-  static RegExp _platformImport(_Workspace workspace) => RegExp(
-    '^\\s*(?:import|export)\\s+[\'"]package:'
-    '${RegExp.escape(workspace.pluginName)}_platform_interface/',
-    multiLine: true,
-  );
-
-  /// The platform contract type names the interface package itself declares
-  /// (`SharePlatform`, `SharePlatformFailure`, `FakeSharePlatform`), read from
-  /// its own sources. A module naming one of them owns the contract; a module
-  /// naming an unrelated SDK type (`TargetPlatform`, `PlatformException`) does
-  /// not.
-  static Set<String> _platformContractNames(_Workspace workspace) {
-    final directory =
-        workspace.members['${workspace.pluginName}_platform_interface'];
-    if (directory == null) return const {};
-    return {
-      for (final source in _dartSources(p.join(directory, 'lib')))
-        for (final match in _declaredType.allMatches(_code(source)))
-          if (!match.group(1)!.startsWith('_') &&
-              match.group(1)!.contains('Platform'))
-            match.group(1)!,
-    };
-  }
-
-  static final RegExp _declaredType = RegExp(
-    r'\b(?:abstract\s+|base\s+|final\s+|sealed\s+|interface\s+)*'
-    r'(?:class|mixin|enum|typedef|extension\s+type)\s+([A-Za-z_]\w*)',
-  );
-
-  /// A platform contract port (`ZfaPlatformPort`, `ZuraffaAgentPlatformPort`):
-  /// the v8 kernel shape no unrelated SDK type uses.
-  static final RegExp _platformPort = RegExp(r'\b[A-Z]\w*PlatformPort\b');
-
-  /// [source] with comments removed, and string literals blanked unless
-  /// [keepStrings] is set. Contract checks read code, never prose: a comment
-  /// or a message naming `PlatformException` must not count as naming the
-  /// platform contract.
-  static String _code(String source, {bool keepStrings = false}) {
-    final chunks = <String>[];
-    var index = 0;
-    while (index < source.length) {
-      final char = source[index];
-      if (char == '/' && source.startsWith('//', index)) {
-        final end = source.indexOf('\n', index);
-        index = end < 0 ? source.length : end;
-        continue;
-      }
-      if (char == '/' && source.startsWith('/*', index)) {
-        final end = source.indexOf('*/', index + 2);
-        index = end < 0 ? source.length : end + 2;
-        chunks.add(' ');
-        continue;
-      }
-      if (char == "'" || char == '"') {
-        final start = index;
-        final raw = index > 0 && source[index - 1] == 'r';
-        final triple = source.startsWith(char + char + char, index);
-        final delimiter = triple ? char + char + char : char;
-        var cursor = index + delimiter.length;
-        while (cursor < source.length) {
-          if (!raw && source[cursor] == r'\') {
-            cursor += 2;
-            continue;
-          }
-          if (source.startsWith(delimiter, cursor)) {
-            cursor += delimiter.length;
-            break;
-          }
-          cursor++;
-        }
-        index = cursor > source.length ? source.length : cursor;
-        chunks.add(keepStrings ? source.substring(start, index) : ' ');
-        continue;
-      }
-      chunks.add(char);
-      index++;
-    }
-    return chunks.join();
-  }
-
-  /// Whether [constraint] pins major version [major].
-  static bool _pinsMajor(String constraint, int major) {
-    final normalized = constraint.trim().replaceAll(RegExp(r'^[\^>=<\s]+'), '');
-    return normalized.startsWith('$major.');
-  }
-
-  /// The platform token in [member] (`share_android` → `android`), or `null`
-  /// when [member] is not an implementation of [plugin].
-  static String? _platformOf(String plugin, String member) {
-    final prefix = '${plugin}_';
-    if (!member.startsWith(prefix)) return null;
-    final suffix = member.substring(prefix.length);
-    return FederatedPlatform.values.any(
-          (platform) => platform.wireName == suffix,
-        )
-        ? suffix
-        : null;
-  }
-
-  /// Every Dart source under [directory], sorted, as raw text. Bounded to the
-  /// package's own `lib/` tree.
-  static List<String> _dartSources(String directory) {
-    final dir = Directory(directory);
-    if (!dir.existsSync()) return const [];
-    final files =
-        dir
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where((file) => file.path.endsWith('.dart'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
-    return [for (final file in files) file.readAsStringSync()];
-  }
-
-  static String _relative(String root, String path) =>
-      p.relative(path, from: root).replaceAll(r'\', '/');
 }

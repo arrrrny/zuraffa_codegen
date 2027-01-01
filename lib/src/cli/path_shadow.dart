@@ -135,13 +135,39 @@ class PathShadow {
     return raw.split(_separator).where((e) => e.isNotEmpty).toList();
   }
 
-  /// The first `zfa` resolvable on `PATH`, or null when none exists.
+  /// The first executable `zfa` resolvable on `PATH`, or null when none
+  /// exists.
+  ///
+  /// A candidate has to be runnable to count: on POSIX that is the execute
+  /// bit (`mode & 0x49` — owner, group or other), so a non-executable `zfa`
+  /// is not a shadow; Windows resolves `zfa` through executable extensions
+  /// instead of a POSIX mode bit, so it probes `zfa.exe`, `zfa.bat`,
+  /// `zfa.cmd`, then the bare `zfa`.
   String? get firstZfa {
+    final names = Platform.isWindows
+        ? const <String>['zfa.exe', 'zfa.bat', 'zfa.cmd', 'zfa']
+        : const <String>['zfa'];
     for (final dir in pathEntries) {
-      final candidate = p.join(dir, 'zfa');
-      if (File(candidate).existsSync()) return candidate;
+      for (final name in names) {
+        final candidate = p.join(dir, name);
+        if (_isExecutableZfa(candidate)) return candidate;
+      }
     }
     return null;
+  }
+
+  /// Whether [candidate] is a runnable `zfa`: on POSIX an execute bit is
+  /// set, on Windows any probed executable extension is present.
+  static bool _isExecutableZfa(String candidate) {
+    if (!File(candidate).existsSync()) return false;
+    if (Platform.isWindows) return true;
+    try {
+      final mode = File(candidate).statSync().mode;
+      return (mode & 0x49) != 0;
+    } on FileSystemException {
+      // Vanished between the existence check and the stat — not a candidate.
+      return false;
+    }
   }
 
   /// The shadow finding, or null when `zfa` resolves to this running tool.

@@ -5,9 +5,12 @@
 /// server class (#46, #736). `zfa mcp` is the entrypoint.
 ///
 /// The server speaks the Model Context Protocol over stdio: one JSON-RPC 2.0
-/// message per line. It advertises a single tool, `zuraffa_catalog`, whose
-/// result is the same deterministic [ZfaCatalog] JSON `zfa catalog --json`
-/// prints — so an MCP client and a CLI operator see byte-identical output.
+/// message per line. It advertises the generator's full tool surface —
+/// `zuraffa_catalog` (whose result is the same deterministic [ZfaCatalog] JSON
+/// `zfa catalog --json` prints, so an MCP client and a CLI operator see
+/// byte-identical output), `zuraffa_make`, the X-Ray tools, the
+/// durable-runtime tools and the generation/proof capability tools; the
+/// X-Ray and durable-runtime groups are catalogued in the sections below.
 ///
 /// The server is a pure function of the messages it is handed ([handle]), so a
 /// test drives it without a process or a pipe; [serve] is the thin stdio loop.
@@ -56,10 +59,12 @@ import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/test_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/xray_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_durable_tools.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_output_writer.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_spec_parsers.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_tool_descriptors.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_tool_support.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 part 'zfa_mcp_server_catalog.dart';
 
 /// The MCP protocol version this server speaks.
@@ -95,7 +100,11 @@ class ZfaMcpServer {
            [
              ArchCapability(registry: registry),
              CodeCapability(),
-             TestCapability(),
+             // The proof/mutation capability must walk the directory the server
+             // was built with (so `-C` reaches it), not the process cwd.
+             TestCapability(
+               repoRoot: (workingDirectory ?? Directory.current).path,
+             ),
              XrayCapability(bridge: xray),
            ] {
     for (final capability in _capabilities) {
@@ -158,16 +167,30 @@ class ZfaMcpServer {
         'invalid request: jsonrpc must be "2.0"',
       );
     }
-    // A notification carries no `id` and MUST NOT be answered (JSON-RPC 2.0).
-    if (!message.containsKey('id')) return null;
-    final method = message['method'];
-    if (method is! String) {
+    // JSON-RPC 2.0 allows only string, number, or null ids; bool/object/array
+    // ids are invalid requests. The error carries a null id — the shape every
+    // failure detected before the request is attributable takes.
+    if (id != null && id is! String && id is! num) {
       return JsonRpcEnvelope.error(
-        id,
-        JsonRpcError.invalidParams,
-        'missing method',
+        null,
+        JsonRpcError.invalidRequest,
+        'invalid request: id must be string, number, or null',
       );
     }
+    final method = message['method'];
+    if (method is! String) {
+      // An id-less message with an invalid method is not a notification
+      // either (a notification requires a string method), so it is answered
+      // with a null id instead of being silently dropped.
+      return JsonRpcEnvelope.error(
+        id,
+        JsonRpcError.invalidRequest,
+        'invalid request: method must be a string',
+      );
+    }
+    // A notification carries no `id` and a valid method: it MUST NOT be
+    // answered (JSON-RPC 2.0).
+    if (!message.containsKey('id')) return null;
     try {
       return await _dispatch(id, method, message);
     } on ZfaMisuseError catch (error) {
@@ -273,6 +296,8 @@ class ZfaMcpServer {
     Map<String, Object?> message,
   ) async {
     switch (method) {
+      case 'ping':
+        return JsonRpcEnvelope.result(id, const <String, Object?>{});
       case 'initialize':
         return JsonRpcEnvelope.result(id, _initializeResult(message['params']));
       case 'tools/list':
@@ -304,7 +329,7 @@ class ZfaMcpServer {
     return {
       'protocolVersion': version,
       'capabilities': {'tools': <String, Object?>{}},
-      'serverInfo': {'name': 'zuraffa_catalog', 'version': '1'},
+      'serverInfo': {'name': 'zuraffa_codegen', 'version': packageVersion},
     };
   }
 

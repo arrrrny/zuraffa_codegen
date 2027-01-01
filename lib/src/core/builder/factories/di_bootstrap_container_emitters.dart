@@ -165,7 +165,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The store this scope resolves: its own, else the nearest\n'
         "/// ancestor's.",
       )
-      ..body = const Code('return _store ?? parent?.store;'),
+      ..body = EmissionPatterns.storeGetterBody(),
   );
 
   /// Rebinds this scope's own store handle.
@@ -184,11 +184,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
     (m) => m
       ..name = 'requireStore'
       ..returns = refer('ZfaStore')
-      ..body = Code(_requireStoreBody().join('\n')),
+      ..body = EmissionPatterns.requireStoreBody(),
   );
 
   /// `register` binds any service under its static type (ZFA016's general DI
   /// seam): repositories, domain services, profile-scoped collaborators.
+  /// Throws [ZfaMisuseError] when the scope has been disposed.
   Method _registerServiceMethod() => Method(
     (m) => m
       ..name = 'register'
@@ -196,7 +197,10 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..returns = refer('void')
       ..docs.add('/// Binds [service] under its static type [T] in this scope.')
       ..requiredParameters.add(_param('service', 'T'))
-      ..body = const Code('_services[T] = service;'),
+      ..body = EmissionPatterns.diRegisterBody(
+        refer('_services').index(refer('T')),
+        refer('service'),
+      ),
   );
 
   /// `resolve` reads this scope's binding, then walks to its ancestors.
@@ -209,12 +213,13 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// The service bound under [T] in this scope or an ancestor,\n'
         '/// or `null` when none is.',
       )
-      ..body = const Code(
-        'final own = _services[T];\n'
-        'if (own is T) {\n'
-        '  return own;\n'
-        '}\n'
-        'return parent?.resolve<T>();',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'own',
+        initializer: refer('_services').index(refer('T')),
+        guardType: TypeReference((b) => b..symbol = 'T'),
+        fallbackMethod: 'resolve',
+        fallbackTypeArgs: [TypeReference((b) => b..symbol = 'T')],
+        fallbackArgs: const [],
       ),
   );
 
@@ -225,15 +230,23 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..types.add(_objectTypeParameter())
       ..returns = refer('T')
       ..docs.add('/// The service bound under [T], or a [ZfaMisuseError].')
-      ..body = const Code(
-        'final service = resolve<T>();\n'
-        'if (service == null) {\n'
-        '  throw ZfaMisuseError(\n'
-        "    'ZfaContainer has no \$T service registered',\n"
-        "    fixHint: 'Register it with ZfaContainer.register before resolving',\n"
-        '  );\n'
-        '}\n'
-        'return service;',
+      ..body = EmissionPatterns.requireService(
+        variable: 'service',
+        resolveExpression: InvokeExpression.newOf(
+          refer('resolve'),
+          const <Expression>[],
+          const <String, Expression>{},
+          [refer('T')],
+        ),
+        throwExpression: refer('ZfaMisuseError').call(
+          [literalString('ZfaContainer has no \$T service registered')],
+          {
+            'fixHint': literalString(
+              'Register it with ZfaContainer.register before resolving',
+            ),
+          },
+        ),
+        returnExpression: refer('service'),
       ),
   );
 
@@ -260,6 +273,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// is BORROWED, never claimed: the owning scope releases it, so a child
   /// disposal cannot break the parent's resolved adapter (zuraffa#2540
   /// finding 2).
+  /// Throws [ZfaMisuseError] when disposed, before the `_disposing` drain guard.
   Method _registerStoreAdapterMethod() => Method(
     (m) => m
       ..name = 'registerStoreAdapter'
@@ -278,33 +292,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// concurrent-modify the reverse walk and leak the registration.',
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
-      ..body = const Code(
-        'if (_disposing) {\n'
-        '  throw ZfaMisuseError(\n'
-        "    'ZfaContainer.registerStoreAdapter during dispose',\n"
-        "    fixHint: 'Register adapters before dispose, not while it drains',\n"
-        '  );\n'
-        '}\n'
-        'final previous = _storeAdapters[adapter.descriptor.typeName];\n'
-        'if (identical(previous, adapter)) {\n'
-        '  return;\n'
-        '}\n'
-        'if (identical(parent?.storeAdapter<T>(adapter.descriptor), adapter)) {\n'
-        '  // The ancestor owns this adapter: borrow it and drop any adapter\n'
-        '  // this scope bound for the same descriptor. The displaced adapter\n'
-        '  // stays owned by this scope (its disposal stays queued here), and\n'
-        '  // the parent-owned adapter is not enqueued for disposal here.\n'
-        '  _storeAdapters.remove(adapter.descriptor.typeName);\n'
-        '  return;\n'
-        '}\n'
-        '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
-        '// A re-registration of an adapter already queued (for example restoring\n'
-        '// one the borrow path displaced) must not queue it twice: one drain\n'
-        '// disposes it once, in reverse registration order.\n'
-        'if (!_storeAdapterDisposals.any((a) => identical(a, adapter))) {\n'
-        '  _storeAdapterDisposals.add(adapter);\n'
-        '}',
-      ),
+      ..body = EmissionPatterns.registerStoreAdapterBody(),
   );
 
   /// The adapter registered for [descriptor]'s entity type, or `null`.
@@ -320,16 +308,23 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = const Code(
-        'final adapter = _storeAdapters[descriptor.typeName];\n'
-        'if (adapter is ZfaStoreAdapter<T>) {\n'
-        '  return adapter;\n'
-        '}\n'
-        'return parent?.storeAdapter<T>(descriptor);',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'adapter',
+        initializer: refer('_storeAdapters')
+            .index(refer('descriptor').property('typeName')),
+        guardType: TypeReference(
+          (b) => b
+            ..symbol = 'ZfaStoreAdapter'
+            ..types.add(TypeReference((b) => b..symbol = 'T')),
+        ),
+        fallbackMethod: 'storeAdapter',
+        fallbackTypeArgs: [TypeReference((b) => b..symbol = 'T')],
+        fallbackArgs: [refer('descriptor')],
       ),
   );
 
   /// `registerSyncOutbox` keeps ONE outbox per entity type on the container.
+  /// Throws [ZfaMisuseError] when the scope has been disposed.
   Method _registerSyncOutboxMethod() => Method(
     (m) => m
       ..name = 'registerSyncOutbox'
@@ -346,7 +341,10 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
         _param('outbox', 'ZfaSyncOutbox<T, K>'),
       ])
-      ..body = const Code('_syncOutboxes[descriptor.typeName] = outbox;'),
+      ..body = EmissionPatterns.diRegisterBody(
+        refer('_syncOutboxes').index(refer('descriptor').property('typeName')),
+        refer('outbox'),
+      ),
   );
 
   /// The sync outbox registered for [descriptor]'s entity type, or `null`.
@@ -365,12 +363,24 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..requiredParameters.add(
         _param('descriptor', 'ZorphyEntityDescriptor<T>'),
       )
-      ..body = const Code(
-        'final outbox = _syncOutboxes[descriptor.typeName];\n'
-        'if (outbox is ZfaSyncOutbox<T, K>) {\n'
-        '  return outbox;\n'
-        '}\n'
-        'return parent?.syncOutbox<T, K>(descriptor);',
+      ..body = EmissionPatterns.ancestorFallbackBody(
+        variable: 'outbox',
+        initializer: refer('_syncOutboxes')
+            .index(refer('descriptor').property('typeName')),
+        guardType: TypeReference(
+          (b) => b
+            ..symbol = 'ZfaSyncOutbox'
+            ..types.addAll([
+              TypeReference((b) => b..symbol = 'T'),
+              TypeReference((b) => b..symbol = 'K'),
+            ]),
+        ),
+        fallbackMethod: 'syncOutbox',
+        fallbackTypeArgs: [
+          TypeReference((b) => b..symbol = 'T'),
+          TypeReference((b) => b..symbol = 'K'),
+        ],
+        fallbackArgs: [refer('descriptor')],
       ),
   );
 
@@ -410,43 +420,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '/// is disposed, including one a later registration replaced, in\n'
         '/// reverse registration order. An ancestor scope is untouched.',
       )
-      ..body = const Code(
-        'if (_disposed || _disposing) {\n'
-        '  return;\n'
-        '}\n'
-        '_disposing = true;\n'
-        'try {\n'
-        '  final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];\n'
-        '  final failures = <Object>[];\n'
-        '  for (final adapter in _storeAdapterDisposals.reversed) {\n'
-        '    try {\n'
-        '      await adapter.dispose();\n'
-        '    } on Object catch (error) {\n'
-        '      failed.add(adapter);\n'
-        '      failures.add(error);\n'
-        '    }\n'
-        '  }\n'
-        '  _storeAdapterDisposals\n'
-        '    ..clear()\n'
-        '    ..addAll(failed.reversed);\n'
-        '  if (failures.isNotEmpty) {\n'
-        '    throw AppFailure.storage(\n'
-        "      message: 'ZfaContainer.dispose could not drain \${failures.length} store '\n"
-        "          'adapter(s); they stay registered for a retry: '\n"
-        '          "\${failures.join(\'; \')}",\n'
-        '    );\n'
-        '  }\n'
-        '  _disposed = true;\n'
-        '  _storeAdapters.clear();\n'
-        '  _syncOutboxes.clear();\n'
-        '  _services.clear();\n'
-        '} finally {\n'
-        '  // Reset the in-flight guard unconditionally: a drain that threw an\n'
-        '  // unexpected error must not leave the container disabled, and the\n'
-        '  // failed adapters stay queued for a retry.\n'
-        '  _disposing = false;\n'
-        '}\n',
-      ),
+      ..body = EmissionPatterns.disposeBody(),
   );
 
   /// A required positional parameter of [type].

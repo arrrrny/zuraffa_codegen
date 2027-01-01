@@ -38,6 +38,7 @@ export 'legacy_to_current_models.dart';
 
 part 'legacy_to_current_rewrites.dart';
 part 'legacy_to_current_codemod_runner.dart';
+part 'legacy_to_current_helpers.dart';
 
 /// The single-pass rewriting visitor.
 final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
@@ -61,13 +62,16 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
 
   ImportDirective? _providerImport;
   ImportDirective? _getItImport;
+  String? _providerPrefix;
   bool _hasZfaFlutterImport = false;
   int _providerFlagged = 0;
   int _getItSites = 0;
   int _getItMigrated = 0;
   final List<(int, int)> _rewrittenSpans = <(int, int)>[];
   bool _usesZfaScope = false;
-  int _importInsertOffset = 0;
+  int _importInsertOffset = -1;
+  LibraryDirective? _libraryDirective;
+  bool _isPartOf = false;
 
   /// The edits plus the import bookkeeping computed after the traversal.
   List<LegacyToCurrentEdit> finalEdits() {
@@ -114,9 +118,29 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         '${residualProviderSymbols.join(', ')}',
       );
     }
+    // An aliased provider import is flagged through its prefix, not just the
+    // known symbol list: an API the list does not name (`p.ProviderScope`)
+    // would otherwise lose the import silently. A `<prefix>.<name>` use the
+    // codemod cannot rewrite keeps the import and is reported — unless a
+    // scope encloses a local or parameter that shadows the prefix, in which
+    // case it is not provider API; a library-scope name equal to the prefix
+    // is ambiguous, so every use is retained and reported (fail-closed).
+    final residualPrefixedUses =
+        providerImport != null && _providerPrefix != null
+        ? _residualPrefixedUses(_providerPrefix!)
+        : const <String>[];
+    if (residualPrefixedUses.isNotEmpty) {
+      _diagnose(
+        BoundaryRule.v7Locator,
+        providerImport!.offset,
+        'import "package:provider/provider.dart" as $_providerPrefix still '
+        'backs ${residualPrefixedUses.join(', ')}',
+      );
+    }
     if (providerImport != null &&
         _providerFlagged == 0 &&
-        residualProviderSymbols.isEmpty) {
+        residualProviderSymbols.isEmpty &&
+        residualPrefixedUses.isEmpty) {
       final keep = _usesZfaScope && !_hasZfaFlutterImport;
       edits.add(
         LegacyToCurrentEdit(
@@ -132,16 +156,25 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         ),
       );
     } else if (_usesZfaScope && !_hasZfaFlutterImport) {
-      edits.add(
-        LegacyToCurrentEdit(
-          offset: _importInsertOffset,
-          length: 0,
-          replacement:
-              "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\n",
-          line: _lineOf(_importInsertOffset),
-          reason: 'zuraffa_flutter import added for ZfaScope',
-        ),
-      );
+      final anchor = _importInsertOffset >= 0
+          ? _importInsertOffset
+          : _libraryDirective == null
+          ? (_isPartOf ? -1 : 0)
+          : _lineStartAfter(_libraryDirective!.end);
+      if (anchor >= 0) {
+        edits.add(
+          LegacyToCurrentEdit(
+            offset: anchor,
+            length: 0,
+            replacement:
+                "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\n",
+            line: _lineOf(anchor),
+            reason: 'zuraffa_flutter import added for ZfaScope',
+          ),
+        );
+      }
+      // No anchor: a `part of` file takes no imports, so the insertion is
+      // refused rather than injected where Dart rejects it.
     }
     edits.sort((a, b) => a.offset.compareTo(b.offset));
     return edits;
@@ -160,6 +193,25 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
     final parsed = parseString(content: migrated, throwIfDiagnostics: false);
     if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
     final collector = _ProviderSymbolCollector();
+    parsed.unit.accept(collector);
+    return collector.names.toList()..sort();
+  }
+
+  /// Collects the identifiers reached through an aliased provider import
+  /// [prefix], by re-parsing the migrated source.
+  ///
+  /// A `<prefix>.<name>` use is provider API only when no scope enclosing it
+  /// declares [prefix]: a local or parameter that shadows the prefix inside
+  /// one function is not a provider use, and the aliased import stays out of
+  /// the residual for it. A library-scope declaration equal to [prefix] makes
+  /// every use ambiguous, so all of them are retained and reported — the
+  /// aliased import is never dropped on a bare-only fallback (the
+  /// alias-ambiguity finding on this file).
+  List<String> _residualPrefixedUses(String prefix) {
+    final migrated = LegacyToCurrentCodemod._apply(source, _edits);
+    final parsed = parseString(content: migrated, throwIfDiagnostics: false);
+    if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
+    final collector = _PrefixedUseCollector(prefix, parsed.unit, migrated);
     parsed.unit.accept(collector);
     return collector.names.toList()..sort();
   }
@@ -189,9 +241,10 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitImportDirective(ImportDirective node) {
     final uri = node.uri.stringValue;
-    _importInsertOffset = node.end;
+    _importInsertOffset = _lineStartAfter(node.end);
     if (uri == 'package:provider/provider.dart') {
       _providerImport = node;
+      _providerPrefix = node.prefix?.name;
     }
     if (uri == 'package:get_it/get_it.dart') {
       _getItImport = node;
@@ -220,6 +273,33 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitLibraryDirective(LibraryDirective node) {
+    _libraryDirective = node;
+    super.visitLibraryDirective(node);
+  }
+
+  @override
+  void visitPartDirective(PartDirective node) {
+    // A `part of` file takes no imports; the insertion anchor is refused.
+    _isPartOf = true;
+    super.visitPartDirective(node);
+  }
+
+  /// The offset just past the line terminator after [offset] — the start of
+  /// the next line, where a new import is inserted so it stays on its own line
+  /// instead of concatenating onto the directive it follows.
+  int _lineStartAfter(int offset) {
+    var cursor = offset;
+    if (cursor < source.length && source[cursor] == '\r') {
+      cursor++;
+      if (cursor < source.length && source[cursor] == '\n') cursor++;
+    } else if (cursor < source.length && source[cursor] == '\n') {
+      cursor++;
+    }
+    return cursor;
+  }
+
+  @override
   void visitNamedType(NamedType node) {
     final name = node.name.lexeme;
     if (name == 'CancelToken') {
@@ -235,7 +315,10 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
         'HiveCePersistenceDescriptor is permanently out of scope',
       );
     } else if (name == 'ChangeNotifier' || name == 'ValueNotifier') {
-      final inPresentation = path.split('/').contains('presentation');
+      final inPresentation = path
+          .replaceAll(r'\', '/')
+          .split('/')
+          .contains('presentation');
       if (!inPresentation) {
         _providerFlagged++;
         _diagnose(
@@ -376,11 +459,17 @@ final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final type = node.constructorName.type;
     final name = type.name.lexeme;
-    if (name == 'CancelToken') {
-      _rewriteToken(
-        type.name,
-        'CancellationToken',
-        'CancelToken -> CancellationToken',
+    // A `const` constructor invocation is an InstanceCreationExpression, so
+    // the hiveCe diagnosis must live here too — the method-invocation path
+    // does not see it. The CancelToken type name is rewritten by
+    // visitNamedType (which walks this node's constructor type), so a rewrite
+    // here would duplicate the edit.
+    if (node.constructorName.name?.name == 'hiveCe' ||
+        node.constructorName.type.name.lexeme == 'hiveCe') {
+      _diagnose(
+        BoundaryRule.noHivePersistence,
+        node.offset,
+        'ZfaPersistenceDescriptor.hiveCe(...) is permanently out of scope',
       );
     } else if (name == 'Provider') {
       _migrateProviderNode(

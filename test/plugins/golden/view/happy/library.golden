@@ -1,0 +1,18 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../domain/entities/product/product.dart';
+import 'product_ui_state.zfa.dart';
+
+class ProductView {
+  ProductView(this.uiState);
+
+  final ZfaSignal<ProductUiState> uiState;
+
+  ProductUiState current() {
+    return uiState.value;
+  }
+
+  AsyncSlice<Product> get activeSlice {
+    return uiState.value.activeSlice;
+  }
+}

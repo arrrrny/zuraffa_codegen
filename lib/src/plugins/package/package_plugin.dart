@@ -15,6 +15,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
@@ -61,7 +62,7 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
       ..name = 'mode'
       ..type = MethodType.getter
       ..returns = refer('String')
-      ..body = literalString(package.mode).code,
+      ..body = SpecLibrary.dartStringLiteral(package.mode).code,
   );
 
   /// The `<Name>Package` class carrying the package mode contract.

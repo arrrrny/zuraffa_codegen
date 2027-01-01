@@ -109,15 +109,43 @@ class GraphqlEnumEmitter {
   /// usable Dart identifier (`USD`, `SHIPPING_DELAY`): zorphy's enum codec
   /// resolves an enum field with `values.byName`, so a member renamed to
   /// camelCase would fail to decode the server's value. A token that is a
-  /// reserved word or not an identifier falls back to the escaped camelCase
-  /// form and keeps its wire token in [wire].
+  /// reserved word, collides with the enum's own members or the implicit
+  /// `Enum` members, or starts with `_` is escaped with the documented `$`
+  /// suffix and keeps its wire token in [wire].
+  static String _constantName(String wire) {
+    final verbatim = _isDartIdentifier(wire) && !DartTypeNamer.isReserved(wire);
+    var sanitized = verbatim ? wire : DartTypeNamer.fieldName(wire);
+    final escaped = sanitized.startsWith('_') || _collides(sanitized);
+    if (sanitized.startsWith('_')) {
+      // A leading underscore would make the constant private; drop it and
+      // mark the rewrite with `$` instead of emitting a private constant.
+      sanitized = sanitized.replaceAll(RegExp(r'^_+'), '');
+      if (sanitized.isEmpty) sanitized = 'value';
+    }
+    if (escaped) sanitized = '$sanitized\$';
+    return sanitized;
+  }
+
+  /// Names a Dart enum constant shares with the enum's own members (the
+  /// `wire` field, the `fromWire` / `toWire` methods, the `_byWire` map) or
+  /// with an implicit `Enum` member — each would be a duplicate identifier.
+  static bool _collides(String name) => _reservedConstantNames.contains(name);
+
+  static const Set<String> _reservedConstantNames = {
+    // The universal implicit-`Enum` + codec-member names, shared with
+    // `DartTypeNamer.enumConstantCollisions` so `TypeMapper.enumValue` and
+    // this emitter cannot disagree on the collision set.
+    ...DartTypeNamer.enumConstantCollisions,
+    // This emitter's own generated map field. A member can never equal it (a
+    // leading `_` would be escaped), kept here so the emitter's set is unchanged.
+    '_byWire',
+  };
+
   static List<_EnumMember> _members(List<String> wireValues) {
     final used = <String>{};
     final members = <_EnumMember>[];
     for (final wire in wireValues) {
-      final base = _isDartIdentifier(wire) && !DartTypeNamer.isReserved(wire)
-          ? wire
-          : DartTypeNamer.fieldName(wire);
+      final base = _constantName(wire);
       var name = base;
       var suffix = 2;
       while (!used.add(name)) {

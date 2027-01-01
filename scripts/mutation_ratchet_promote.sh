@@ -145,6 +145,28 @@ record_batch() {
         | head -1 | cut -d= -f2 || true
 }
 
+# Refresh the `<!-- mutation-ratchet batch=<sha> -->` marker in an existing
+# stand-down record's body to the batch being promoted now, writing the result
+# to `$3`. `gate` reconciles on the marker the BODY carries — a comment leaves
+# the previous batch's marker in place and the ratchet stalls against the new
+# promotion — so only the marker sha is replaced here, and the rest of the body
+# (a human's edits included) survives. A record with no marker (filed before
+# the marker existed) gets it prepended, so the first marker the gate reads
+# names the current batch.
+refresh_record_marker() {
+    local number="$1" new_batch="$2" out="$3" body updated
+    local re='mutation-ratchet batch=[0-9a-f]+'
+    body="$(gh issue view "$number" --repo "$REPO" --json body --jq .body)" || return 1
+    if [[ "$body" =~ $re ]]; then
+        updated="$(printf '%s\n' "$body" \
+            | sed -E "s/(mutation-ratchet batch=)[0-9a-f]+/\1${new_batch}/g")"
+    else
+        updated="$(printf '<!-- mutation-ratchet batch=%s -->\n%s' "$new_batch" "$body")"
+    fi
+    printf '%s\n' "$updated" > "$out"
+    gh issue edit "$number" --repo "$REPO" --body-file "$out"
+}
+
 close_record() {
     local number="$1" why="$2"
     gh issue close "$number" --repo "$REPO" --reason completed \
@@ -345,8 +367,11 @@ promote() {
     existing="$(record)"
     if [ -n "$existing" ]; then
         existing="${existing%%$'\t'*}"
+        # The gate reads the batch marker from the record's BODY, not its
+        # comments, so refresh the marker before commenting the new batch.
+        refresh_record_marker "$existing" "$batch" "$WORK_DIR/record-body.md"
         gh issue comment "$existing" --repo "$REPO" --body-file "$issue_body"
-        log "updated stand-down record #$existing"
+        log "updated stand-down record #$existing (marker refreshed to batch $batch)"
     else
         gh issue create --repo "$REPO" \
             --title "${PROMOTION_ISSUE_TITLE:-mutation ratchet: promotion batch waiting for a pull request}" \

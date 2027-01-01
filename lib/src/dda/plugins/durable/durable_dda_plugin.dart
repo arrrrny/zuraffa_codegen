@@ -27,6 +27,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/naming.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/dart_reserved_words.dart';
@@ -40,6 +41,7 @@ import 'durable_type_syntax.dart';
 part 'durable_dda_plugin_codec_reader.dart';
 part 'durable_dda_plugin_readers.dart';
 part 'durable_dda_plugin_readers_helpers.dart';
+part 'durable_dda_plugin_wrappers.dart';
 
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
@@ -320,78 +322,6 @@ class DurableDdaPlugin extends DdaPlugin {
     );
   }
 
-  /// The public generic function named by `phaseWrapper:` on
-  /// `@ZfaDurableTask`, or null when the task declares none.
-  ///
-  /// Accepts a string literal or a bare identifier, refuses a private name
-  /// (the generated library cannot call one) and any non-name value, so a
-  /// mis-typed wrapper is a [ZfaMisuseError] rather than opaque emitted code
-  /// (issue #1760).
-  static String? _readPhaseWrapper(String task, Object? value) {
-    if (value == null) return null;
-    final String name;
-    if (value is String) {
-      name = value;
-    } else if (value is DecoratorIdentifier) {
-      name = value.name;
-    } else {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: $value, which is not a '
-        'function name',
-        fixHint:
-            'name a public generic function in the annotated library, e.g. '
-            "phaseWrapper: 'trackPhase' or phaseWrapper: trackPhase",
-      );
-    }
-    if (name.startsWith('_')) {
-      throw ZfaMisuseError(
-        'durable task "$task" declares phaseWrapper: "$name", which is '
-        'library-private',
-        fixHint:
-            'the generated library cannot call a private name; use a public '
-            'top-level generic function',
-      );
-    }
-    return name;
-  }
-
-  /// The same-library wrapper that calls [methodName] when it is
-  /// library-private, or null when it is public and callable directly.
-  ///
-  /// Deterministic and collision-free per task: the task name with the
-  /// private method's underscore kept, so `_fetch` on `PrivateTask` becomes
-  /// `zfaPrivateTask_fetch`. The readers and the companion emitter share this
-  /// one function so the generated call and the appended definition always
-  /// name the same wrapper (issue #1760).
-  static String? _wrapperName(String taskName, String methodName) =>
-      methodName.startsWith('_') ? 'zfa$taskName$methodName' : null;
-
-  /// A top-level function in the ANNOTATED library that calls one private
-  /// method, so the generated library can reach it through a public name.
-  ///
-  /// The wrapper mirrors the method's signature with the instance prepended
-  /// and delegates, keeping the private call inside the library that owns the
-  /// privacy (issue #1760). It is emitted into the annotated library by
-  /// [companionOperations], never into the generated file.
-  static String _wrapperSource(
-    String taskName,
-    String methodName,
-    DecoratorMethod method,
-  ) {
-    final wrapper = _wrapperName(taskName, methodName)!;
-    final params = method.parameters;
-    final String signature;
-    if (params.isEmpty) {
-      signature = '$taskName instance';
-    } else {
-      final rendered = params.map((p) => '${p.type} ${p.name}').join(', ');
-      signature = '$taskName instance, $rendered';
-    }
-    final args = params.map((p) => p.name).join(', ');
-    return '${method.returnType} $wrapper($signature) => '
-        'instance.$methodName($args);';
-  }
-
   /// Companion operation: append the same-library wrappers for this
   /// declaration's private phase/compensate methods to the annotated library,
   /// so the generated use case can call them (issue #1760).
@@ -417,6 +347,8 @@ class DurableDdaPlugin extends DdaPlugin {
         (phase.executeWrapper, phase.executeMethod),
         (phase.compensateWrapper, phase.compensateMethod),
         (phase.compensatePendingWrapper, phase.compensatePendingMethod),
+        if (phase.fanOut != null)
+          (phase.fanOut!.childMapWrapper, phase.fanOut!.childMapMethod),
       ];
       for (final role in roles) {
         final wrapper = role.$1;
@@ -434,8 +366,15 @@ class DurableDdaPlugin extends DdaPlugin {
     }
     if (missing.isEmpty) return const <FileOperation>[];
     final existing = fileSystem!.readSync(origin);
+    // Idempotent by declared name, not substring: a mention of the wrapper
+    // inside `zfaPrivateTask_fetchAll` or a comment must not suppress its
+    // declaration (issue #2056).
+    final declared = <String>{
+      for (final declaration in FileParser.parseString(existing).declarations)
+        if (declaration is FunctionDeclaration) declaration.name.lexeme,
+    };
     final toAppend = missing
-        .where((entry) => !existing.contains(entry.key))
+        .where((entry) => !declared.contains(entry.key))
         .map((entry) => entry.value)
         .join('\n\n');
     if (toAppend.isEmpty) return const <FileOperation>[];
@@ -447,26 +386,4 @@ class DurableDdaPlugin extends DdaPlugin {
       ),
     ];
   }
-}
-
-/// Collects the identifiers an expression names as values.
-///
-/// A property name, a method name and a named-argument label are not
-/// references: `runtime.idempotencyKey('x')` names only `runtime`.
-final class _NamedIdentifiers extends RecursiveAstVisitor<void> {
-  final Set<String> names = <String>{};
-
-  @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (_isReference(node)) names.add(node.name);
-    super.visitSimpleIdentifier(node);
-  }
-
-  static bool _isReference(SimpleIdentifier node) => switch (node.parent) {
-    PrefixedIdentifier(:final identifier) => !identical(identifier, node),
-    PropertyAccess(:final propertyName) => !identical(propertyName, node),
-    MethodInvocation(:final methodName) => !identical(methodName, node),
-    Label() => false,
-    _ => true,
-  };
 }

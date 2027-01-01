@@ -1,4 +1,5 @@
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
@@ -233,5 +234,194 @@ void main() {
       expect(out, contains('name: name ?? this.name'));
       expect(out, isNot(contains('return User();')));
     });
+  });
+
+  group('CodeBuilderFactory.emit — issue #2055 fail-loud / probe isolation / null symbol', () {
+    test('emit throws FormatterException instead of returning unformatted broken Dart', () {
+      // A spec whose emitted source does not parse: the formatter must throw,
+      // not silently return the broken/unformatted source (issue #2055, AC3).
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.body.add(Code('this is not valid dart ;;'));
+      });
+      expect(
+        () => CodeBuilderFactory.emit(lib),
+        throwsA(isA<FormatterException>()),
+      );
+    });
+
+    test('emit collapses a redundant plain import to exactly one import (probe isolation)', () {
+      // The dedup probe runs on a FRESH allocator with the same config as the
+      // emitter's, so the real allocator starts pristine and the dedup never
+      // leaves a stale/duplicate import (issue #2055, AC1). Guards the dedup
+      // invariant: one import, no duplicate, correct output.
+      final core = SpecUrls.zuraffaCore;
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.directives.add(Directive.import(core));
+        b.directives.add(Directive.import(core));
+        b.body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'C',
+            fields: [
+              CodeBuilderFactory.buildConstField(
+                name: 'f',
+                type: refer('ZfaApp', core),
+                assignment: Code('ZfaApp()'),
+              ),
+            ],
+          ),
+        );
+      });
+      final out = CodeBuilderFactory.emit(lib);
+      expect(
+        core.allMatches(out).length,
+        1,
+        reason: 'redundant plain import collapsed to a single import',
+      );
+      expect(out, contains('class C'));
+      expect(out, contains('ZfaApp()'));
+    });
+
+    test('emit does not crash with a null-check on a null-symbol reference', () {
+      // _CoreBarrelAllocator.allocate guards a null symbol instead of
+      // dereferencing it with `!` (issue #2055). Through the public emit the
+      // null-symbol TYPE position is intercepted by code_builder's emitter
+      // (BuiltValueNullFieldError, which builds a TypeReference itself), so the
+      // allocator guard is exercised where the allocator resolves a
+      // null-symbol reference without a null-check: an expression position.
+      final zorro = SpecUrls.zorphyAnnotation;
+      final lib = Library((b) {
+        b.name = 'demo';
+        b.body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'C',
+            methods: [
+              CodeBuilderFactory.buildMethod(
+                name: 'make',
+                returns: refer('void'),
+                body: Code('return ${Reference(null, zorro)};'),
+                static: true,
+              ),
+            ],
+          ),
+        );
+      });
+      var nullCheck = false;
+      try {
+        CodeBuilderFactory.emit(lib, coreVersion: '8.0.0-dev.68');
+      } catch (e) {
+        nullCheck = e is TypeError || e.toString().contains('Null check');
+      }
+      expect(
+        nullCheck,
+        isFalse,
+        reason: 'a null symbol must not crash with a null-check',
+      );
+    });
+  });
+
+  group('CodeBuilderFactory — _CoreBarrelAllocator collision prefixing', () {
+    // Two symbols with identical names from distinct URIs must receive
+    // deterministic prefixes, so the emitted library is not ambiguous.
+    // Red on the unfixed allocator (it returns the bare symbol and emits
+    // unprefixed imports), green once collision prefixing lands.
+    Library colliding() => Library(
+      (b) => b
+        ..name = 'collision_demo'
+        ..body.add(
+          CodeBuilderFactory.buildClass(
+            name: 'Both',
+            fields: [
+              Field(
+                (b) => b
+                  ..name = 'fromAlpha'
+                  ..type = refer('Foo', 'package:alpha/foo.dart'),
+              ),
+              Field(
+                (b) => b
+                  ..name = 'fromBeta'
+                  ..type = refer('Foo', 'package:beta/foo.dart'),
+              ),
+            ],
+          ),
+        ),
+    );
+
+    test('emit prefixes a symbol that collides across distinct URIs', () {
+      final out = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      expect(
+        out,
+        matches(RegExp(r'_i\d+\.Foo')),
+        reason:
+            'a symbol colliding across distinct URIs must carry an alias '
+            'prefix, otherwise the emitted library is ambiguous_import',
+      );
+      // Exactly one Foo stays bare; the colliding copy is aliased.
+      // Negative lookbehind: a bare occurrence must not be preceded by a word
+      // char or a dot, so an aliased copy (`_i1.Foo`) does not satisfy it.
+      // Without the anchor a total over-prefix (every URI aliased) still
+      // passes: `\bFoo\b` matches the `Foo` inside `_i1.Foo`.
+      expect(
+        RegExp(r'(?<![\w.])Foo\b').allMatches(out),
+        hasLength(1),
+        reason: 'exactly one Foo stays unprefixed',
+      );
+    });
+
+    test('collision prefixes are deterministic across runs', () {
+      final first = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      final second = CodeBuilderFactory.emit(
+        colliding(),
+        coreVersion: '8.0.0-dev.68',
+      );
+      expect(
+        second,
+        first,
+        reason: 'same input must yield byte-identical output',
+      );
+    });
+
+    test(
+      'emit leaves distinct symbol names unprefixed (no over-prefixing)',
+      () {
+        Library distinct() => Library(
+          (b) => b
+            ..name = 'distinct_demo'
+            ..body.add(
+              CodeBuilderFactory.buildClass(
+                name: 'Distinct',
+                fields: [
+                  Field(
+                    (b) => b
+                      ..name = 'a'
+                      ..type = refer('Foo', 'package:alpha/foo.dart'),
+                  ),
+                  Field(
+                    (b) => b
+                      ..name = 'b'
+                      ..type = refer('Bar', 'package:beta/bar.dart'),
+                  ),
+                ],
+              ),
+            ),
+        );
+        final out = CodeBuilderFactory.emit(
+          distinct(),
+          coreVersion: '8.0.0-dev.68',
+        );
+        expect(
+          out,
+          isNot(matches(RegExp(r'_i\d+\.'))),
+          reason: 'distinct symbols must not be aliased',
+        );
+      },
+    );
   });
 }

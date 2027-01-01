@@ -14,13 +14,26 @@ enum DecoratorKind { classDeclaration, function, method }
 
 /// One decorator (`@Repository`, `@ZfaRoute(path: …)`, …) on a declaration.
 ///
-/// [arguments] holds the annotation's named arguments by source name; the
-/// positional argument, when present, is stored under [positionalKey].
+/// [arguments] holds the annotation's named arguments by source name and the
+/// positional arguments under `positional` (the first) and `positional1`,
+/// `positional2`, … (see [positionalKeyFor]), so several positionals never
+/// overwrite each other.
 class DecoratorAnnotation {
   const DecoratorAnnotation({required this.name, this.arguments = const {}});
 
-  /// The key the single positional argument is stored under.
+  /// The base of the keys positional arguments are stored under: the i-th
+  /// positional argument lives at [positionalKeyFor](i) — `positional` for
+  /// the first, then `positional1`, `positional2`, … Giving each positional
+  /// its own key — instead of one shared [positionalKey] — stops later
+  /// positionals from overwriting earlier ones, and a NAMED argument called
+  /// `positional` no longer collides with the positional slot. The first
+  /// keeps the bare `positional` key so the durable policy guard (which reads
+  /// that key) keeps working unchanged.
   static const String positionalKey = 'positional';
+
+  /// The key of the [index]-th positional argument.
+  static String positionalKeyFor(int index) =>
+      index == 0 ? positionalKey : '$positionalKey$index';
 
   /// The decorator's simple name, without the leading `@`.
   final String name;
@@ -28,8 +41,19 @@ class DecoratorAnnotation {
   /// Named (and positional) arguments the decorator carried.
   final Map<String, Object?> arguments;
 
-  /// The positional argument, or null when the decorator had none.
-  Object? get positional => arguments[positionalKey];
+  /// The first positional argument, or null when the decorator had none.
+  Object? get positional => arguments[positionalKeyFor(0)];
+
+  /// Every positional argument, in source order; empty when there are none.
+  List<Object?> get positionals {
+    final values = <Object?>[];
+    for (var index = 0; ; index++) {
+      final key = positionalKeyFor(index);
+      if (!arguments.containsKey(key)) break;
+      values.add(arguments[key]);
+    }
+    return values;
+  }
 }
 
 /// One field of an annotated class, as the scanner read it.
@@ -179,6 +203,7 @@ class DecoratorMethod {
     required this.name,
     required this.returnType,
     this.parameters = const [],
+    this.parameterDefaults = const <String?>[],
     this.annotations = const [],
     this.isStatic = false,
   });
@@ -192,6 +217,12 @@ class DecoratorMethod {
 
   /// Its parameters, in source order.
   final List<DecoratorParameter> parameters;
+
+  /// Per-parameter default values, index-aligned with [parameters]: the
+  /// analyzer's default expression as source text, or null when the parameter
+  /// has none. The private-method wrapper renders these so a defaulted optional
+  /// is not dropped from the emitted signature (review #2255, finding 2).
+  final List<String?> parameterDefaults;
 
   /// The decorators on this method, in source order.
   final List<DecoratorAnnotation> annotations;

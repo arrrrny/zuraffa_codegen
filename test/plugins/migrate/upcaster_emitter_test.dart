@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/plugins/migrate/upcaster_emitter.dart';
 
 /// `zfa entity migrate <Entity> --from 1 --to 2` — the codegen half of schema
@@ -189,5 +190,62 @@ void main() {
         expect(run.stdout, contains('rejected'));
       },
     );
+  });
+
+  group('rejects an invalid migration range (issue #2067)', () {
+    test(
+      'fromVersion >= toVersion throws ZfaMisuseError, not a silent downgrade',
+      () {
+        expect(
+          () => buildUpcasterLibrary(
+            entity: 'Product',
+            fromVersion: 3,
+            toVersion: 1,
+          ),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      },
+    );
+
+    test('fromVersion < 1 throws ZfaMisuseError', () {
+      expect(
+        () => buildUpcasterLibrary(
+          entity: 'Product',
+          fromVersion: 0,
+          toVersion: 2,
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('an invalid entity name throws ZfaMisuseError', () {
+      expect(
+        () => buildUpcasterLibrary(
+          entity: '1Product',
+          fromVersion: 1,
+          toVersion: 2,
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        () => buildUpcasterLibrary(
+          entity: 'my-Product',
+          fromVersion: 1,
+          toVersion: 2,
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a valid range still emits (negative control)', () {
+      expect(
+        () => buildUpcasterLibrary(
+          entity: 'Product',
+          fromVersion: 1,
+          toVersion: 2,
+        ),
+        returnsNormally,
+      );
+    });
   });
 }

@@ -8,22 +8,20 @@ library;
 
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 
+import 'content_hash.dart' as content_hash;
 import 'file_operation.dart';
 
 /// Detects whether a planned operation is still safe to apply.
 abstract final class ConflictDetector {
   /// A stable, order-dependent digest of [content].
   ///
-  /// A 31-multiplier rolling hash is enough here: the digest only guards
-  /// against "the file changed between plan and commit" inside one run, it
-  /// is not a hostile-input-resistant checksum.
-  static int hashContent(String content) {
-    var hash = 0;
-    for (final unit in content.codeUnits) {
-      hash = (hash * 31 + unit) & 0x7fffffff;
-    }
-    return hash;
-  }
+  /// Retained for API compatibility — callers and tests pin its exact values —
+  /// but [detectConflict] no longer rests on this 31-bit rolling hash when the
+  /// plan recorded [FileOperation.previousContent]: it compares SHA-256 digests
+  /// via [content_hash.contentDigest] instead, because a 31-bit hash is not
+  /// collision-resistant. The implementation lives in the leaf [content_hash]
+  /// so `file_operation` can use it without importing this class (issue #2298).
+  static int hashContent(String content) => content_hash.hashContent(content);
 
   /// Null when [operation] may be applied to [fileSystem], otherwise the
   /// human-readable reason it may not.
@@ -42,6 +40,20 @@ abstract final class ConflictDetector {
       case FileOperationType.delete:
         if (!exists) return 'File missing';
         if (operation.force) return null;
+        final previous = operation.previousContent;
+        if (previous != null) {
+          // Compare the plan's own record with the live content under SHA-256,
+          // so a 31-bit collision cannot hide a concurrent edit.
+          if (content_hash.contentDigest(previous) !=
+              content_hash.contentDigest(
+                await fileSystem.read(operation.path),
+              )) {
+            return 'File modified since planning';
+          }
+          return null;
+        }
+        // No content recorded at plan time: fall back to the pinned hash only
+        // when an expected hash was supplied, and stay clean otherwise.
         final expected = operation.expectedHash;
         if (expected == null) return null;
         final current = await fileSystem.read(operation.path);

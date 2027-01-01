@@ -149,6 +149,54 @@ void main() {
       );
     });
 
+    test('the wired boundary rewrites bare stepInput but preserves literals and property accesses (#2285)', () {
+      // zuraffa_codegen#2285: the boundary's ephemeral rewrite is AST-aware —
+      // a string literal `'stepInput'` and a property access
+      // `_orderRepository.stepInput` are preserved verbatim; the bare
+      // identifier still rewrites to `intent`.
+      final phases = <DurablePhase>[
+        DurablePhase(
+          name: 'load',
+          inputType: 'LoadOrderIntent',
+          outputType: 'Order',
+          serviceField: '_orderRepository',
+          executeMethod: 'readOrder',
+          arguments: const [
+            PhaseArgument('stepInput'), // bare -> intent
+            PhaseArgument("'stepInput'"), // literal -> preserved
+            PhaseArgument(
+              '_orderRepository.stepInput',
+            ), // property -> preserved
+          ],
+        ),
+      ];
+      final methods = UseCaseResultBoundary.resultBoundary(
+        outputType: 'Order',
+        intentType: 'LoadOrderIntent',
+        dependencies: const <String>['OrderRepository'],
+        phases: phases,
+        typeImports: const <String, String>{},
+        storeFreshness: null,
+      );
+      final out = emit(
+        Class(
+          (b) => b
+            ..name = 'Probe'
+            ..methods.addAll(methods),
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r"_orderRepository\.readOrder\(\s*intent,\s*'stepInput',\s*"
+            r'_orderRepository\.stepInput,\s*',
+          ),
+        ),
+      );
+      expect(out, isNot(contains('_orderRepository.intent')));
+    });
+
     test(
       'the freshness boundary answers Ok from cache and commits only Ok',
       () {
@@ -180,6 +228,41 @@ void main() {
         expect(out, contains('return Result.ok(value);'));
       },
     );
+
+    test('the freshness boundary allocates the storeType import and contains '
+        'AppFailure in the kernel try/catch (#1338)', () {
+      // The freshness body runs in `Result` space under the kernel's typed
+      // try/catch (1823bd41, zuraffa_codegen#1338): a throwing context abort
+      // or `AppFailure` answers `Err` instead of escaping the boundary, and a
+      // raw catch-all stays out. The explicit abort checkpoint still
+      // short-circuits a pre-cancelled context.
+      final methods = UseCaseResultBoundary.resultBoundary(
+        outputType: 'Order',
+        intentType: 'LoadOrderIntent',
+        dependencies: const <String>['OrderRepository'],
+        phases: const <DurablePhase>[],
+        typeImports: const <String, String>{},
+        storeFreshness: const UseCaseStoreFreshnessSpec(
+          serviceField: '_orderRepository',
+          portMethod: 'refresh',
+          keyExpression: 'intent.orderId',
+          freshnessWindow: Duration(minutes: 5),
+        ),
+      );
+      final out = emit(
+        Class(
+          (b) => b
+            ..name = 'Probe'
+            ..methods.addAll(methods),
+        ),
+      );
+      expect(out, contains('on AppFailure catch (failure)'));
+      expect(out, contains('on ZfaContextAbortedException catch (aborted)'));
+      expect(out, isNot(contains('on Object catch')));
+      // The explicit abort checkpoint still short-circuits a pre-cancelled ctx.
+      expect(out, contains('final abort = ctx.abortFailure;'));
+      expect(out, contains('if (abort != null) return Result.err(abort);'));
+    });
 
     test('boundaryTry mirrors the kernel template catch clauses', () {
       final wrapped = UseCaseResultBoundary.boundaryTry('  final _ = 1;');
@@ -304,5 +387,40 @@ void main() {
         );
       },
     );
+
+    test('the freshness boundary allocates the storeType import for a distinct type', () {
+      // zuraffa_codegen#2167: freshnessBoundaryBody interpolated `storeType`
+      // into read<>/patch<>/descriptor/diff as a raw string, so the allocator
+      // never saw the type and the emitted library was missing its import.
+      final methods = UseCaseResultBoundary.resultBoundary(
+        outputType: 'Price',
+        intentType: 'LoadOrderIntent',
+        dependencies: const <String>['OrderRepository'],
+        phases: const <DurablePhase>[],
+        typeImports: const <String, String>{
+          'CachedPrice': 'package:models/models.dart',
+        },
+        storeFreshness: const UseCaseStoreFreshnessSpec(
+          serviceField: '_orderRepository',
+          portMethod: 'refresh',
+          keyExpression: 'intent.orderId',
+          freshnessWindow: Duration(minutes: 5),
+          storeType: 'CachedPrice',
+        ),
+      );
+      final out = emit(
+        Class(
+          (b) => b
+            ..name = 'Probe'
+            ..methods.addAll(methods),
+        ),
+      );
+      expect(
+        out,
+        contains("import 'package:models/models.dart';"),
+        reason: 'the storeType import must be allocated, not interpolated',
+      );
+      expect(out, contains('CachedPrice'));
+    });
   });
 }

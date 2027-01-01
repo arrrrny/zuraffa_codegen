@@ -148,8 +148,15 @@ void main() {
       ),
     );
     // zfa.foo.bar -> zfa.foo.bar: the canonical prefix is preserved, not
-    // stripped — the #1926 bug.
-    expect(flat, contains(r"if (value.startsWith('zfa.')) { return value; }"));
+    // stripped — the #1926 bug. The emitting branch keeps an explanatory
+    // comment, so assert the full emitted form (whitespace-flattened).
+    expect(
+      flat,
+      contains(
+        r"if (value.startsWith('zfa.')) { return value; // already-qualified "
+        r'zfa. — preserve verbatim, never double-prefix }',
+      ),
+    );
     // contract:btn.ok -> btn.ok still works (backward compatibility).
     expect(flat, contains(r"return value.substring('contract:'.length);"));
 
@@ -159,7 +166,74 @@ void main() {
     expect(flat, isNot(contains(r"label.startsWith('zfa:')")));
   });
 
+  test('the dispatch error context carries the X-Ray pointer message '
+      '(kills the arg4_0 stranded-message variant; arg4_1 / #2482 is a '
+      'whitespace-only re-indent of the closing parens — equivalent for the '
+      'formatted driver, not killable by this formatted assertion; #2482 '
+      'stays open)', () {
+    final driver =
+        emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+    // Collapse whitespace so the assertion does not depend on formatter layout.
+    final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
+    // The message must sit INSIDE the context ErrorDescription(...) — the
+    // arg4_0 mutant empties it (`ErrorDescription(),` then a stray string), so
+    // this fails while arg4_0 is in place and passes on the correct
+    // emitter. (arg4_1 / #2482 is a whitespace-only re-indentation of the
+    // closing parens — equivalent for the formatted driver, not killable by
+    // this assertion; see the PR and #2482.)
+    expect(
+      flat,
+      contains(
+        'context: ErrorDescription( '
+        "'while dispatching an X-Ray pointer event', )",
+      ),
+      reason:
+          'the X-Ray dispatch error lost its ErrorDescription message '
+          '(arg4_0 stranded-message mutant; arg4_1/#2482 is whitespace-equivalent)',
+    );
+  });
+
   test('xray emission is byte-deterministic', () {
     expect(emitTesting(), emitTesting());
+  });
+
+  test('#2110 the emitted driver guards unlaid-out boxes and releases '
+      '_hitTests on a failed tap/longPress', () {
+    final driver =
+        emitTesting()['lib/src/testing/zfa_flutter_xray_driver.dart']!;
+    final flat = driver.replaceAll(RegExp(r'\s+'), ' ');
+
+    // _nodeFor must not touch localToGlobal/size on an unlaid-out box
+    // (issue 2110: the `if (box != null)` guard threw on unlaid-out boxes).
+    expect(
+      flat,
+      contains('if (box != null && box.attached && box.hasSize) {'),
+      reason:
+          '#2110: _nodeFor must check box.attached && box.hasSize '
+          'before localToGlobal/size',
+    );
+
+    // _pointer must bail out on a box that is not attached or unlaid-out.
+    expect(
+      flat,
+      contains('if (box == null || !box.attached || !box.hasSize) return;'),
+      reason:
+          '#2110: _pointer must check box.attached && box.hasSize '
+          'before localToGlobal/size',
+    );
+
+    // tap/longPress release _hitTests[pointer] through try/finally, so a throw
+    // between pointer-down and pointer-up cannot leak the entry forever.
+    expect(
+      flat,
+      contains('try { await _pointer(element, down: true, pointer: pointer);'),
+      reason: '#2110: tap/longPress must wrap the pointer-down in try/finally',
+    );
+    expect(
+      flat,
+      contains('finally { _hitTests.remove(pointer); }'),
+      reason:
+          '#2110: tap/longPress must remove _hitTests[pointer] in a finally',
+    );
   });
 }

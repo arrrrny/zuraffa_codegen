@@ -1,7 +1,9 @@
 // zci-manifest-check: ignore-file — self-host emitter test/fixture — names the proof.v2 header / banned symbols it asserts
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
@@ -333,11 +335,16 @@ void main() {
         // #1926: the 'zfa.' prefix is preserved in its canonical dotted form,
         // not stripped — the unconditional strip was the #1926 bug, enforced
         // in the sibling suite. Assert the preserving branch and its absence
-        // of the strip rather than the stale pre-#1926 expectation.
+        // of the strip rather than the stale pre-#1926 expectation. The
+        // emitting branch carries an explanatory comment, so match the full
+        // whitespace-flattened form.
         final flatXray = xray.replaceAll(RegExp(r'\s+'), ' ');
         expect(
           flatXray,
-          contains(r"if (value.startsWith('zfa.')) { return value; }"),
+          contains(
+            r"if (value.startsWith('zfa.')) { return value; // already-qualified "
+            r'zfa. — preserve verbatim, never double-prefix }',
+          ),
         );
         expect(
           flatXray,
@@ -375,6 +382,399 @@ void main() {
           reason: '$suite must not import the deprecated flutter/material.dart',
         );
       }
+    });
+
+    test(
+      'issue #2422: the facade parent is emitted at the canonical apiPath',
+      () {
+        // Mutation-survivor #2422: `apiPath` was a dead constant — the emitter
+        // hardcoded the same path in `_apiFiles`, so a mutant corrupting the
+        // constant passed the suite silently. The facade parent is emitted from
+        // `apiPath` and pinned here: a mutant that changes the constant, or
+        // decouples the emitter from it, fails this test.
+        const canonical = 'lib/src/testing/zfa_e2e_driver.dart';
+        expect(
+          ZuraffaFlutterTestingEmitter.apiPath,
+          canonical,
+          reason: 'apiPath is the single source of truth for the facade parent',
+        );
+        final emitted = emitMap(manifest);
+        expect(
+          emitted.keys,
+          contains(canonical),
+          reason: 'the facade parent must be emitted at its canonical path',
+        );
+        // The parent is the library that declares the part siblings — not one
+        // of the part files, whose bodies open with `part of`.
+        expect(
+          emitted[canonical],
+          contains("part 'zfa_e2e_driver.zorphy.dart';"),
+          reason: 'the emitted parent must be the parent library, not a part',
+        );
+      },
+    );
+  });
+
+  group('issue 2079: the companion package', () {
+    Map<String, String> companionMap(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test(
+      'issue #2629: the companion selects the intersection, not the declared '
+      'constraint, on a partial overlap',
+      () {
+        // Mutation-survivor #2629: `builtin.op.eq_0` flipped
+        // `intersection == declared` to `!=` in
+        // _companionZorphyAnnotationConstraint (lib/src/self_host/
+        // zuraffa_flutter_testing.dart:172) and the suite passed, so no test
+        // exercised a non-empty intersection that is neither the declared
+        // constraint nor the floor. The sibling emitter guards the identical
+        // mutant (issue #2383, "a partial overlap emits the intersection
+        // itself"); the testing file's companion pubspec did not. A declared
+        // `>=3.0.0 <3.20.0` against the floor `^3.11.8` partially overlaps:
+        // the intersection `>=3.11.8 <3.20.0` is non-empty and neither side,
+        // so the fixed emitter emits the narrowed intersection and the
+        // `==`→`!=` mutant would emit the raw declared string.
+        const declared = '>=3.0.0 <3.20.0';
+        final manifest = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: <String>[],
+          capabilities: <CapabilityDescriptor>[],
+          bridges: <WidgetBridgeDescriptor>[],
+          zorphyAnnotationConstraint: declared,
+        );
+        final dependencies =
+            (loadYaml(companionMap(manifest)['pubspec.yaml']!)
+                    as YamlMap)['dependencies']
+                as YamlMap;
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=3.11.8 <3.20.0',
+          reason:
+              'issue #2629: a partial overlap between the declared '
+              'constraint (>=3.0.0 <3.20.0) and the floor (^3.11.8) emits the '
+              'narrowed intersection (>=3.11.8 <3.20.0), not the declared '
+              'line — the builtin.op.eq_0 mutant (==→!=) would emit the '
+              'declared string',
+        );
+        expect(
+          dependencies['zorphy_annotation'],
+          isNot(declared),
+          reason:
+              'fixture must be discriminating: the emitted value must not '
+              'be the raw declared constraint',
+        );
+      },
+    );
+
+    test(
+      'the companion pubspec is a dev-only package carrying the backends',
+      () {
+        final doc =
+            loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+        expect(doc['name'], 'zuraffa_flutter_testing');
+        final deps = doc['dependencies'] as YamlMap;
+        // The drivers' backends are regular dependencies of the companion: its
+        // lib/ imports them, and a consumer puts the companion in dev_dependencies
+        // and pays them there (issue 2079).
+        expect(deps.keys, containsAll(['flutter', 'zuraffa_core']));
+        expect(deps['flutter'], {'sdk': 'flutter'});
+        expect(
+          deps['flutter_test'],
+          {'sdk': 'flutter'},
+          reason:
+              'issue 2079: the companion pays flutter_test for the '
+              'in-process backend',
+        );
+        expect(
+          deps['vm_service'],
+          '^15.4.0',
+          reason:
+              'issue 2079: the companion pays vm_service for the live '
+              'backend',
+        );
+        expect(
+          deps.containsKey('zuraffa'),
+          isFalse,
+          reason: 'the companion depends on zuraffa_core, never the umbrella',
+        );
+        final dev = doc['dev_dependencies'] as YamlMap;
+        expect(
+          dev.keys,
+          containsAll([
+            'build_runner',
+            'zorphy',
+            'material_ui',
+            'flutter_lints',
+          ]),
+          reason:
+              'the companion builds the zfa_e2e_driver.zorphy.dart part '
+              '(#1998) and runs the material_ui suites (#1940)',
+        );
+        // No tool-time package is a runtime dependency of the companion.
+        for (final tool in ['analyzer', 'code_builder', 'dart_style', 'args']) {
+          expect(
+            deps.keys,
+            isNot(contains(tool)),
+            reason: 'the companion must not depend on tool-time package $tool',
+          );
+        }
+      },
+    );
+
+    test('a declared constraint covering the annotation floor still pins the floor (#2627)', () {
+      // Issue #2627: the mutation gate kept a `builtin.if_0` survivor at
+      // lib/src/self_host/zuraffa_flutter_testing.dart:169 — the
+      // `if (intersection == floorConstraint)` early return. A manifest
+      // declaring a broader constraint that still covers the floor must
+      // emit the canonical floor; the inverted condition would emit the
+      // intersection as a range instead.
+      const broader = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '^3.0.0',
+      );
+      final doc = loadYaml(companionMap(broader)['pubspec.yaml']!) as YamlMap;
+      expect(
+        doc['dependencies']['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2627: a declared constraint covering the floor pins the '
+            'floor, so the inverted branch cannot emit the intersection',
+      );
+    });
+
+    test(
+      'the companion drivers import the companion barrel, not the facade',
+      () {
+        final files = companionMap(manifest);
+        final widget = files['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+        expect(
+          widget,
+          contains(
+            'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+          ),
+          reason:
+              'issue 2079: the widget driver must import the companion barrel',
+        );
+        expect(
+          widget,
+          isNot(
+            contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
+          ),
+          reason:
+              'issue 2079: the widget driver must not import the facade barrel',
+        );
+        expect(
+          files['lib/zuraffa_flutter_testing.dart'],
+          contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+        );
+      },
+    );
+
+    test('every companion file is repointed to the companion identity', () {
+      final files = companionMap(manifest);
+      for (final entry in files.entries) {
+        if (!entry.key.endsWith('.dart')) continue;
+        if (entry.value.contains('part of ')) continue;
+        // Part files carry no proof.v2 header and no package URI of their own;
+        // the parent files carry the header and get repointed.
+        expect(
+          entry.value,
+          contains('package:zuraffa_flutter_testing'),
+          reason: '${entry.key} does not name the companion identity',
+        );
+        expect(
+          entry.value,
+          isNot(contains('package:zuraffa_flutter/')),
+          reason: '${entry.key} still imports the facade package',
+        );
+      }
+    });
+
+    test(
+      'the companion uses the #1998 codec and never the removed factory',
+      () {
+        final all = companionMap(manifest).values.join('\n');
+        expect(
+          all,
+          contains('ZfaE2eWireCodec.treeDiffBetween'),
+          reason: 'issue #1998: the companion must use the replacement codec',
+        );
+        expect(
+          all,
+          isNot(contains('ZfaE2eTreeDiff.between(')),
+          reason:
+              'issue #1998: the companion must not call the removed factory',
+        );
+      },
+    );
+
+    test('every companion runtime dependency is imported and every import is '
+        'declared', () {
+      final files = companionMap(manifest);
+      final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final runtimeDeps = (doc['dependencies'] as YamlMap).keys.cast<String>();
+      final declared = <String>{
+        ...runtimeDeps,
+        ...((doc['dev_dependencies'] as YamlMap).keys.cast<String>()),
+        doc['name'] as String,
+      };
+      final dartSources = files.entries
+          .where((e) => e.key.endsWith('.dart'))
+          .map((e) => e.value)
+          .join('\n');
+
+      for (final dep in runtimeDeps) {
+        expect(
+          dartSources.contains('package:$dep/'),
+          isTrue,
+          reason:
+              'companion runtime dependency "$dep" is declared but no '
+              'emitted file imports it (issue #417)',
+        );
+      }
+      for (final match in RegExp(
+        r'package:([a-z0-9_]+)/',
+      ).allMatches(dartSources)) {
+        expect(
+          declared,
+          contains(match.group(1)),
+          reason:
+              'companion imports package:${match.group(1)}/ but the pubspec '
+              'declares neither a dependency nor a dev dependency for it',
+        );
+      }
+    });
+
+    test('issue #2628: a declared annotation constraint above the floor emits '
+        'the floor constant when intersection == floorConstraint, so the '
+        'builtin.op.eq_0 mutant `!=` cannot fall through to '
+        'intersection.toString()', () {
+      // The survivor flips `if (intersection == floorConstraint)` to `!=`
+      // (lib/src/self_host/zuraffa_flutter_testing.dart:169). A declared
+      // constraint that is a strict superset of the floor makes the
+      // intersection equal the floor, so the correct code takes the floor
+      // branch and emits `packageZorphyAnnotationConstraint`; the mutant
+      // skips it and falls through to `intersection.toString()`, which the
+      // companion pubspec would emit verbatim. A partial overlap (the
+      // issue #2382 input on the emitter path) leaves intersection != floor
+      // and so never reaches this branch — the floor-branch case is what
+      // kills the flip on the companion path.
+      const aboveFloor = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '>=3.0.0',
+      );
+      final doc =
+          loadYaml(companionMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2628: when the declared constraint intersects the '
+            'floor to exactly the floor, the emitted companion '
+            'zorphy_annotation must be packageZorphyAnnotationConstraint, '
+            'not the mutant\'s fall-through intersection.toString()',
+      );
+    });
+  });
+
+  // Forklift issue #2630: the mutant `builtin.or_0` rewrote
+  // ZuraffaFlutterTestingEmitter._companionZorphyAnnotationConstraint's
+  // `||` to `&&`, and this emitter emitted no assertion on
+  // zorphy_annotation at all — so the mutant passed every test. Two inputs
+  // kill it, because they are the two branches where `||` and `&&` differ:
+  //
+  // - declared inside the floor ('^3.12.0' vs the '^3.11.8' floor): the
+  //   intersection equals the declared constraint and is not empty, so the
+  //   original emits the manifest string verbatim ('^3.12.0') and the mutant
+  //   falls through to the canonicalized intersection
+  //   ('>=3.12.0 <4.0.0');
+  // - declared disjoint from the floor ('>=4.0.0 <5.0.0'): the intersection
+  //   is empty, so the original keeps the manifest string and the mutant
+  //   emits the empty intersection ('<empty>').
+  group('the companion pubspec keeps the zorphy_annotation policy verbatim '
+      '(forklift #2630)', () {
+    Map<String, String> companionMap(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test('a declared constraint inside the floor is emitted verbatim '
+        '(the == declared branch builtin.or_0 rewrites)', () {
+      // '^3.12.0' intersects the '^3.11.8' floor to itself and is not the
+      // floor, so the original takes the `== declared` branch and emits the
+      // manifest string; the mutant takes the fall-through and emits
+      // '>=3.12.0 <4.0.0'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '^3.12.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '^3.12.0',
+        reason:
+            'forklift #2630: a declared constraint inside the floor must be '
+            'emitted verbatim; the builtin.or_0 mutant (|| -> &&) falls '
+            'through to intersection.toString() and emits the canonicalized '
+            "'>=3.12.0 <4.0.0'",
+      );
+    });
+
+    test('a declared constraint disjoint from the floor is kept verbatim '
+        '(the isEmpty branch builtin.or_0 rewrites)', () {
+      // Disjoint from the '^3.11.8' floor: the intersection is empty, so
+      // the original keeps the manifest string; the mutant emits '<empty>'.
+      final m = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: const ['Result'],
+        capabilities: const [],
+        bridges: const [],
+        zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
+      );
+      final doc = loadYaml(companionMap(m)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        '>=4.0.0 <5.0.0',
+        reason:
+            'forklift #2630: a disjoint pin is kept verbatim, not replaced '
+            'by the empty intersection the builtin.or_0 mutant emits',
+      );
+    });
+
+    test('the companion pubspec pins zuraffa_core to the next major, never the '
+        'previous one (mutation survivor #2626)', () {
+      final doc = loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      // The emitted range is '>=$coreVersion <${major + 1}.0.0'. The key
+      // alone is not enough: a mutant lowering the upper bound to the
+      // previous major still keeps 'zuraffa_core' and passes every
+      // key-only assertion. Pin the VALUE: 8.0.0-dev.1 must yield
+      // '<9.0.0', never '<7.0.0'.
+      expect(
+        deps['zuraffa_core'],
+        '>=8.0.0-dev.1 <9.0.0',
+        reason:
+            'the companion must pin zuraffa_core to <major+1.0.0; a '
+            '<major-1.0.0 upper bound would admit a breaking downgrade '
+            '(mutation survivor #2626)',
+      );
     });
   });
 }

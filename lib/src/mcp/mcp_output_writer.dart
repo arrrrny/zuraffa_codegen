@@ -88,9 +88,13 @@ final class McpOutputWriter {
     final type = FileSystemEntity.typeSync(normalized, followLinks: false);
     if (type == FileSystemEntityType.link) {
       final linkTarget = Link(normalized).targetSync();
+      // Resolve the parent first: joining a relative link target against the
+      // unresolved parent would lexically collapse `sub/../x` when `sub` is
+      // itself a symlink, escaping confinement (or landing on the wrong path).
+      final parentReal = await _realPath(p.dirname(normalized), depth: depth);
       final next = p.isAbsolute(linkTarget)
           ? linkTarget
-          : p.join(p.dirname(normalized), linkTarget);
+          : p.join(parentReal, linkTarget);
       return _realPath(next, depth: depth + 1);
     }
     if (type == FileSystemEntityType.notFound) {
@@ -110,5 +114,79 @@ final class McpOutputWriter {
         fixHint: 'pass an outputPath inside the working directory',
       );
     }
+  }
+}
+
+/// Resolves [candidate] against [baseDir] and proves it stays inside
+/// [baseDir] after every symlink is resolved, returning the resolved absolute
+/// path — or throwing [ZfaMisuseError] when it leaves [baseDir] lexically
+/// (`../`) or through a symlink.
+///
+/// The same confinement rule [McpOutputWriter] writes with, exposed so the MCP
+/// tool handlers confine their own path arguments — `zuraffa_make`'s `root`,
+/// `zfa_proof_check`'s `projectPath`, `zfa_mutation_gate`'s `repoRoot` — with
+/// the identical fail-closed check instead of reaching the filesystem directly.
+/// A tail that does not exist yet is kept as named, resolved against the
+/// longest existing prefix, so a not-yet-created in-base path is accepted and
+/// only a real escape is refused. The write path itself is deliberately left
+/// untouched: this is additive, so `McpOutputWriter`'s confinement is not
+/// weakened.
+String resolveConfinedDirectory(String candidate, {required String baseDir}) {
+  final base = _resolveConfinedReal(p.normalize(p.absolute(baseDir)));
+  final candidatePath = p.isAbsolute(candidate)
+      ? p.normalize(candidate)
+      : p.normalize(p.join(baseDir, candidate));
+  final resolved = _resolveConfinedReal(candidatePath);
+  if (p.equals(base, resolved) || p.isWithin(base, resolved)) return resolved;
+  throw ZfaMisuseError(
+    'refusing to resolve "$candidate": it resolves to "$resolved", '
+    'outside the base directory "$base"',
+    fixHint:
+        'pass a path inside the base directory, e.g. a project root relative '
+        'to it or one of its children',
+  );
+}
+
+/// The canonical symlink-resolved absolute path of [path]: every symlink in the
+/// existing prefix is resolved and a not-yet-existing suffix is kept as named,
+/// so a path that does not exist yet still resolves to where it would go. The
+/// mirror of `McpOutputWriter._realPath`, in sync form for the tool handlers.
+String _resolveConfinedReal(String path, {int depth = 0}) {
+  if (depth > 40) {
+    throw ZfaMisuseError(
+      'refusing to resolve "$path": more than 40 chained symlinks',
+      fixHint: 'pass a path inside the base directory',
+    );
+  }
+  final normalized = p.normalize(p.absolute(path));
+  final type = FileSystemEntity.typeSync(normalized, followLinks: false);
+  if (type == FileSystemEntityType.link) {
+    final linkTarget = Link(normalized).targetSync();
+    // Same fix as McpOutputWriter._realPath: resolve the parent first so a
+    // relative link target under a symlinked parent cannot collapse lexically.
+    final parentReal = _resolveConfinedReal(
+      p.dirname(normalized),
+      depth: depth,
+    );
+    final next = p.isAbsolute(linkTarget)
+        ? linkTarget
+        : p.join(parentReal, linkTarget);
+    return _resolveConfinedReal(next, depth: depth + 1);
+  }
+  if (type == FileSystemEntityType.notFound) {
+    final parent = p.dirname(normalized);
+    if (parent == normalized) return normalized;
+    return p.join(
+      _resolveConfinedReal(parent, depth: depth),
+      p.basename(normalized),
+    );
+  }
+  try {
+    return File(normalized).resolveSymbolicLinksSync();
+  } on FileSystemException catch (error) {
+    throw ZfaMisuseError(
+      'cannot resolve "$normalized": ${error.message}',
+      fixHint: 'pass a path inside the base directory',
+    );
   }
 }

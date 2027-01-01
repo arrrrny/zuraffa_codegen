@@ -51,10 +51,10 @@ jobs:
         run: dart pub get --enforce-lockfile --no-example
 
       - name: Formatter
-        run: dart format --set-exit-if-changed lib bin test
+        run: dart format --set-exit-if-changed lib bin test tool example
 
       - name: Analyze
-        run: dart analyze lib bin test --fatal-infos
+        run: dart analyze lib bin test tool example --fatal-infos
 
       - name: Test
         run: dart test -j 2
@@ -65,6 +65,23 @@ jobs:
         # consumer package built from the emitted slices resolves, analyzes
         # clean and tests green.
         run: ./scripts/verify_consumer_fixtures.sh
+
+      - name: Proof check (boundary hygiene)
+        run: dart run bin/zfa.dart proof check
+
+      - name: Zorphy parts freshness
+        run: bash scripts/check_zorphy_parts.sh
+
+      - name: Snippets validate
+        run: dart run snippets validate
+
+      - name: TDD pairing gate (whole tree)
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
+
+      - name: Example check (format, analyze, run)
+        # A release must not publish until the example/ package is green — the
+        # same check ci.yaml runs on every pull request (zuraffa_codegen#2220).
+        run: cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
 
       - name: Publish dry-run
         # BLOCKING: `zuraffa_core` is hosted (`8.0.0-dev.N` on pub.dev), so the

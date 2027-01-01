@@ -137,12 +137,19 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Finder',
         required: [_positional('contractId', 'String')],
         body: r'''
-    final exact = find.byKey(ValueKey<String>('zfa:$contractId'));
-    if (exact.evaluate().isNotEmpty) return exact;
-    final short = contractId.startsWith('zfa.')
-        ? contractId.substring('zfa.'.length)
-        : contractId;
-    return find.byKey(ValueKey<String>('zfa:$short'));''',
+    if (contractId.startsWith('zfa.')) {
+      final rest = contractId.substring('zfa.'.length);
+      final dotted = find.byKey(ValueKey<String>(contractId));
+      if (dotted.evaluate().isNotEmpty) return dotted;
+      final colon = find.byKey(ValueKey<String>('zfa:$rest'));
+      if (colon.evaluate().isNotEmpty) return colon;
+      return dotted;
+    }
+    final contract = find.byKey(ValueKey<String>('contract:$contractId'));
+    if (contract.evaluate().isNotEmpty) return contract;
+    final zfaForm = find.byKey(ValueKey<String>('zfa:$contractId'));
+    if (zfaForm.evaluate().isNotEmpty) return zfaForm;
+    return contract;''',
       ),
       _method(
         'tree',
@@ -162,59 +169,41 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'List<ZfaE2eNode>',
         required: [_positional('element', 'Element')],
         docs: ['/// Every contract-keyed node under [element], depth first.'],
+        body: '\n    final own = _nodeFor(element);\n    if (own != null) return <ZfaE2eNode>[own];\n    final found = <ZfaE2eNode>[];\n    element.visitChildren((child) {\n      found.addAll(_collect(child));\n    });\n    return found;',
+      ),
+      _method(
+        '_normalizeContractId',
+        returns: 'String?',
+        required: [_positional('raw', 'String')],
         body: r'''
-    final own = _nodeFor(element);
-    if (own != null) return <ZfaE2eNode>[own];
-    final found = <ZfaE2eNode>[];
-    element.visitChildren((child) {
-      found.addAll(_collect(child));
-    });
-    return found;''',
+    if (raw.startsWith('zfa.')) return raw; // already-qualified zfa. — preserve verbatim, never double-prefix
+    if (raw.startsWith('zfa:')) return 'zfa.${raw.substring('zfa:'.length)}';
+    if (raw.startsWith('contract:')) return raw.substring('contract:'.length);
+    if (raw.contains('.')) return raw; // bare dotted id — preserve, don't drop
+    return null;''',
       ),
       _method(
         '_nodeFor',
         returns: 'ZfaE2eNode?',
         required: [_positional('element', 'Element')],
-        body: r'''
-    final key = element.widget.key;
-    if (key is! ValueKey<String>) return null;
-    final raw = key.value;
-    if (!raw.startsWith('zfa:')) return null;
-    final rawId = raw.substring('zfa:'.length);
-    if (rawId.isEmpty) return null;
-    final contractId = rawId.startsWith('zfa.') ? rawId : 'zfa.$rawId';
-    final children = <ZfaE2eNode>[];
-    element.visitChildren((child) {
-      children.addAll(_collect(child));
-    });
-    final renderObject = element.renderObject;
-    final bounds = renderObject is RenderBox && renderObject.hasSize
-        ? ZfaE2eRect(
-            left: renderObject.localToGlobal(Offset.zero).dx,
-            top: renderObject.localToGlobal(Offset.zero).dy,
-            width: renderObject.size.width,
-            height: renderObject.size.height,
-          )
-        : null;
-    return ZfaE2eNode(
-      contractId: contractId,
-      text: _textUnder(element),
-      enabled: _enabled(element),
-      visible: bounds != null && bounds.width > 0 && bounds.height > 0,
-      bounds: bounds,
-      children: children,
-    );''',
+        body: '\n    final key = element.widget.key;\n    if (key is! ValueKey<String>) return null;\n    final contractId = _normalizeContractId(key.value);\n    if (contractId == null) return null;\n    final children = <ZfaE2eNode>[];\n    element.visitChildren((child) {\n      children.addAll(_collect(child));\n    });\n    final renderObject = element.renderObject;\n    final bounds = renderObject is RenderBox && renderObject.attached && renderObject.hasSize\n        ? ZfaE2eRect(\n            left: renderObject.localToGlobal(Offset.zero).dx,\n            top: renderObject.localToGlobal(Offset.zero).dy,\n            width: renderObject.size.width,\n            height: renderObject.size.height,\n          )\n        : null;\n    return ZfaE2eNode(\n      contractId: contractId,\n      text: _textUnder(element),\n      enabled: _enabled(element),\n      visible: bounds != null && bounds.width > 0 && bounds.height > 0,\n      bounds: bounds,\n      children: children,\n    );',
       ),
       _method(
         '_textUnder',
         returns: 'String?',
         required: [_positional('element', 'Element')],
         docs: [
-          '/// The joined text of every [Text] / [EditableText] under [element].',
+          '/// The joined text of every [Text] / [EditableText] under [element],',
+          '/// stopping at a nested contract key so nested subtrees are walked',
+          '/// once (issue 2111) instead of re-walked for every ancestor.',
         ],
         body: r'''
     final parts = <String>[];
-    void visit(Element node) {
+    bool hasContractKey(Element node) {
+      final key = node.widget.key;
+      return key is ValueKey<String> && _normalizeContractId(key.value) != null;
+    }
+    void visit(Element node, bool isRoot) {
       final widget = node.widget;
       if (widget is Text) {
         final data = widget.data ?? widget.textSpan?.toPlainText();
@@ -224,25 +213,18 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
           parts.add(widget.controller.text);
         }
       }
-      node.visitChildren(visit);
+      if (!isRoot && hasContractKey(node)) return;
+      node.visitChildren((child) => visit(child, false));
     }
 
-    visit(element);
+    visit(element, true);
     return parts.isEmpty ? null : parts.join(' ');''',
       ),
       _method(
         '_enabled',
         returns: 'bool',
         required: [_positional('element', 'Element')],
-        body: r'''
-    var enabled = true;
-    element.visitAncestorElements((ancestor) {
-      final widget = ancestor.widget;
-      if (widget is AbsorbPointer && widget.absorbing) enabled = false;
-      if (widget is IgnorePointer && widget.ignoring) enabled = false;
-      return enabled;
-    });
-    return enabled;''',
+        body: '\n    var enabled = true;\n    element.visitAncestorElements((ancestor) {\n      final widget = ancestor.widget;\n      if (widget is AbsorbPointer && widget.absorbing) enabled = false;\n      if (widget is IgnorePointer && widget.ignoring) enabled = false;\n      return enabled;\n    });\n    return enabled;',
       ),
       _method(
         'diff',
@@ -250,10 +232,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<ZfaE2eTreeDiff>',
         annotations: ['override'],
         optional: [_named('before', 'ZfaE2eNode?')],
-        body: r'''
-    final previous = before ?? _lastTree;
-    final current = await tree();
-    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);''',
+        body: '\n    final previous = before ?? _lastTree;\n    final current = await tree();\n    return ZfaE2eWireCodec.treeDiffBetween(previous ?? current, current);',
       ),
       _method(
         'waitFor',
@@ -280,9 +259,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<String?>',
         annotations: ['override'],
         required: [_positional('contractId', 'String')],
-        body: r'''
-    await _tester.pump();
-    return _textUnder(_element(contractId));''',
+        body: '\n    await _tester.pump();\n    return _textUnder(_element(contractId));',
       ),
       _method(
         'tap',
@@ -290,11 +267,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         returns: 'Future<void>',
         annotations: ['override'],
         required: [_positional('contractId', 'String')],
-        body: r'''
-    final finder = _finder(contractId);
-    await _ensureVisible(contractId);
-    await _tester.tap(finder);
-    await _tester.pump();''',
+        body: '\n    final finder = _finder(contractId);\n    await _ensureVisible(contractId);\n    await _tester.tap(finder);\n    await _tester.pump();',
       ),
       _method(
         'enterText',
@@ -305,14 +278,7 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
           _positional('contractId', 'String'),
           _positional('text', 'String'),
         ],
-        body: r'''
-    await _tester.pump();
-    final editable = find.descendant(
-      of: _finder(contractId),
-      matching: find.byType(EditableText),
-    );
-    await _tester.enterText(editable, text);
-    await _tester.pump();''',
+        body: '\n    await _tester.pump();\n    final editable = find.descendant(\n      of: _finder(contractId),\n      matching: find.byType(EditableText),\n    );\n    await _tester.enterText(editable, text);\n    await _tester.pump();',
       ),
       _method(
         'toggle',
@@ -344,6 +310,14 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
     final candidates = scoped.evaluate().isNotEmpty
         ? scoped
         : find.text(option);
+    final count = candidates.evaluate().length;
+    if (count == 0) {
+      throw ZfaE2eProtocolError(
+        'ui.select',
+        <String, Object?>{'target': contractId, 'option': option},
+        detail: 'no option "$option" found for "$contractId"',
+      );
+    }
     if (candidates.evaluate().length > 1) {
       throw StateError(
         'select("$contractId", "$option"): the option matches '

@@ -1,0 +1,27 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_theme_spec.zorphy.dart';
+
+@ZorphyValue()
+abstract class $ZfaThemeSpec {
+  $ZfaThemeSpec(
+    this.primary,
+    this.background,
+    this.fontFamily,
+    this.fontSizeBody,
+    this.spacingSmall,
+    this.spacingLarge,
+  );
+
+  final int primary;
+
+  final int background;
+
+  final String fontFamily;
+
+  final double fontSizeBody;
+
+  final double spacingSmall;
+
+  final double spacingLarge;
+}

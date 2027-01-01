@@ -1,0 +1,17 @@
+{
+  "screenId": "agent.workspace",
+  "title": "Agent Workspace",
+  "schemaVersion": 8,
+  "root": {
+    "nodeType": "zfa_column_node",
+    "children": [
+      {
+        "nodeType": "zfa_text_node",
+        "text": "Ask",
+        "contractId": "agent.workspace.workspace.prompt"
+      }
+    ],
+    "contractId": "agent.workspace.workspace"
+  },
+  "initialLocalParams": {}
+}

@@ -38,6 +38,8 @@ import 'type_library_resolver.dart';
 /// (which lives in the pub cache) would come back unresolved; these are known
 /// by contract, exactly as every other emitter references them through
 /// [SpecUrls].
+part 'port_spec_resolver_helpers.dart';
+
 const Map<String, String> _kernelTypeUris = <String, String>{
   'AppFailure': SpecUrls.zuraffaCore,
   'Result': SpecUrls.zuraffaCore,
@@ -205,33 +207,132 @@ final class _PortScope {
 
   final PackageConfigLookup _packages;
   final Map<String, List<CompilationUnit>> _units = {};
+  final Map<String, String> _sources = {};
 
   /// The units of the library at [path] (the library plus its parts).
   List<CompilationUnit> unitsAt(String path) => _units[path] ??= _unitsOf(path);
 
+  /// The raw source of the library at [path], read once.
+  ///
+  /// A prefixed export's prefix is not in the analyzer 14 AST (see
+  /// [_hasExportPrefix]), so the walk reads the raw statement to detect it.
+  String sourceAt(String path) =>
+      _sources.putIfAbsent(path, () => File(path).readAsStringSync());
+
   /// Resolves [name], written with the optional [prefix], as seen from the
   /// library at [from].
+  ///
+  /// A name is visible from [from] when [from] declares or exports it, or when
+  /// one of [from]'s direct imports declares or exports it. An export chain is
+  /// followed transitively (a barrel), with a cycle guard and the directive's
+  /// show/hide filtering; imports themselves are never followed transitively —
+  /// a name is visible through an import only because that imported library
+  /// declares or exports it.
   _TypeShape? resolve(String name, String? prefix, {required String from}) {
-    final units = unitsAt(from);
-    for (final unit in units) {
-      final shape = _shapeNamed(unit, name, from);
-      if (shape != null) return shape;
-    }
-    for (final unit in units) {
+    final own = _resolveVisible(name, from, <String>{from});
+    if (own != null) return own;
+    for (final unit in unitsAt(from)) {
       for (final directive in unit.directives.whereType<ImportDirective>()) {
         if (directive.prefix?.name != prefix) continue;
         final uri = directive.uri.stringValue;
         if (uri == null) continue;
         final target = _pathOf(uri, from);
         if (target == null || !File(target).existsSync()) continue;
-        for (final imported in unitsAt(target)) {
-          final shape = _shapeNamed(imported, name, target);
-          if (shape != null) return shape;
-        }
+        final shape = _resolveVisible(name, target, <String>{target});
+        if (shape != null) return shape;
       }
     }
     return null;
   }
+
+  /// Resolves [name] as visible from the library at [path]: its declarations
+  /// first, then the libraries its exports reach (transitively through
+  /// `export` directives, honoring show/hide and guarded against cycles).
+  /// Imports are not followed here — visibility through an import comes from
+  /// the imported library itself, never from a chain of imports.
+  _TypeShape? _resolveVisible(String name, String path, Set<String> visited) {
+    for (final unit in unitsAt(path)) {
+      final shape = _shapeNamed(unit, name, path);
+      if (shape != null) return shape;
+    }
+    for (final unit in unitsAt(path)) {
+      for (final directive in unit.directives.whereType<ExportDirective>()) {
+        final uri = directive.uri.stringValue;
+        if (uri == null) continue;
+        final target = _pathOf(uri, path);
+        if (target == null || !File(target).existsSync()) continue;
+        if (!_isExported(directive, name, sourceAt(path))) continue;
+        if (!visited.add(target)) continue; // cycle guard
+        final shape = _resolveVisible(name, target, visited);
+        if (shape != null) return shape;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the export at [directive] re-exposes [name] unqualified, honoring
+  /// its `show`/`hide` combinators. A prefixed export (`export 'x.dart' as p;`)
+  /// exposes the name only as `p.<name>` and never unqualified, so it is not
+  /// followed — the import path resolves prefixed references directly.
+  bool _isExported(ExportDirective directive, String name, String raw) {
+    if (_hasExportPrefix(directive, raw)) return false;
+    for (final combinator in directive.combinators) {
+      switch (combinator) {
+        case ShowCombinator():
+          if (!combinator.shownNames.map((n) => n.name).contains(name)) {
+            return false;
+          }
+        case HideCombinator():
+          if (combinator.hiddenNames.map((n) => n.name).contains(name)) {
+            return false;
+          }
+      }
+    }
+    return true;
+  }
+
+  /// Whether [directive] carries the `as` prefix (`export 'x.dart' as p;`).
+  ///
+  /// analyzer 14 detaches a prefixed export's prefix from the
+  /// [ExportDirective] — its span ends before `as p` and its `toSource` omits
+  /// it — so the prefix is read from the raw statement: after `export` and the
+  /// URI string literal, a prefixed export's next keyword is `as`.
+  bool _hasExportPrefix(ExportDirective directive, String raw) {
+    // Skip `export` and whitespace, then the URI string literal.
+    var i = directive.offset + 'export'.length;
+    i = _skipRawSpace(raw, i);
+    if (i >= raw.length) return false;
+    final quote = raw[i];
+    if (quote != '\'' && quote != '"') return false;
+    i++;
+    while (i < raw.length) {
+      if (raw[i] == '\\') {
+        i += 2;
+      } else if (raw[i] == quote) {
+        i++;
+        break;
+      } else {
+        i++;
+      }
+    }
+    i = _skipRawSpace(raw, i);
+    final start = i;
+    while (i < raw.length && _isRawIdentifierChar(raw[i])) {
+      i++;
+    }
+    return raw.substring(start, i) == 'as';
+  }
+
+  int _skipRawSpace(String raw, int i) {
+    while (i < raw.length &&
+        (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r')) {
+      i++;
+    }
+    return i;
+  }
+
+  bool _isRawIdentifierChar(String char) =>
+      char == '_' || char == '\$' || RegExp(r'[A-Za-z0-9]').hasMatch(char);
 
   String? _pathOf(String uri, String from) {
     final parsed = Uri.tryParse(uri);
@@ -296,172 +397,3 @@ _TypeShape? _shapeOf(CompilationUnitMember declaration, String path) {
 ///
 /// [members] is the full contract ([_membersOf]), so a `Result` member
 /// inherited from a supertype is enough to recognize the port.
-bool _isPort(ClassDeclaration declaration, List<PortMemberSpec> members) {
-  if (declaration.abstractKeyword == null) return false;
-  // A generic port would need its type parameters re-declared on the fake;
-  // until that shape is specified, leave it on the entity path.
-  if (declaration.namePart.typeName.next?.lexeme == '<') return false;
-  return members.any(
-    (member) => member.returnType != null && _namesResult(member.returnType),
-  );
-}
-
-bool _namesResult(String? source) =>
-    source != null && _namedTypesIn(source).contains('Result');
-
-Set<String> _namedTypesIn(String source) {
-  try {
-    return UseCasePatterns.namedTypesIn(source);
-  } on ZfaMisuseError {
-    return const <String>{};
-  }
-}
-
-bool _isPrivate(String name) => name.startsWith('_');
-
-/// Every member the fake must implement, in declaration order: the
-/// declaration's own members, then each supertype's.
-///
-/// The fake `implements` the port, so inherited interface members are part of
-/// the contract. Returns `null` when a supertype cannot be read faithfully
-/// (unresolvable, or generic, where every inherited signature would need its
-/// type arguments substituted).
-List<PortMemberSpec>? _membersOf(_TypeShape declaration, _PortScope scope) {
-  final members = <PortMemberSpec>[];
-  final collected = <String>{};
-  final visited = <String>{};
-
-  bool visit(_TypeShape shape) {
-    if (!visited.add('${shape.path}#${shape.name}')) return true;
-    if (shape.generic) return false;
-    for (final member in _ownMembersOf(shape.members)) {
-      if (collected.add('${member.kind.name}:${member.name}')) {
-        members.add(member);
-      }
-    }
-    for (final supertype in shape.supertypes) {
-      final name = supertype.name.lexeme;
-      // Every class has Object; it contributes nothing to implement.
-      if (name == 'Object') continue;
-      if (supertype.typeArguments != null) return false;
-      final resolved = scope.resolve(
-        name,
-        supertype.importPrefix?.name.lexeme,
-        from: shape.path,
-      );
-      if (resolved == null || !visit(resolved)) return false;
-    }
-    return true;
-  }
-
-  return visit(declaration) ? members : null;
-}
-
-/// The members declared directly by [members] (no supertype walk).
-List<PortMemberSpec> _ownMembersOf(List<ClassMember> members) {
-  final specs = <PortMemberSpec>[];
-  for (final member in members) {
-    if (member is MethodDeclaration) {
-      final name = member.name.lexeme;
-      if (member.isStatic || _isPrivate(name)) continue;
-      if (member.isGetter) {
-        specs.add(
-          PortMemberSpec(
-            name: name,
-            kind: PortMemberKind.getter,
-            returnType: member.returnType?.toSource(),
-          ),
-        );
-      } else if (member.isSetter) {
-        specs.add(
-          PortMemberSpec(
-            name: name,
-            kind: PortMemberKind.setter,
-            parameters: _parametersOf(member.parameters),
-          ),
-        );
-      } else {
-        specs.add(
-          PortMemberSpec(
-            name: name,
-            kind: PortMemberKind.method,
-            returnType: member.returnType?.toSource() ?? 'void',
-            parameters: _parametersOf(member.parameters),
-            typeParameters: [
-              if (member.typeParameters case final list?)
-                for (final parameter in list.typeParameters)
-                  PortTypeParameterSpec(
-                    name: parameter.name.lexeme,
-                    bound: parameter.bound?.toSource(),
-                  ),
-            ],
-          ),
-        );
-      }
-    } else if (member is FieldDeclaration) {
-      if (member.isStatic) continue;
-      final type = member.fields.type?.toSource();
-      for (final variable in member.fields.variables) {
-        final name = variable.name.lexeme;
-        if (_isPrivate(name)) continue;
-        specs.add(
-          PortMemberSpec(
-            name: name,
-            kind: PortMemberKind.getter,
-            returnType: type,
-          ),
-        );
-        if (!member.fields.isFinal && !member.fields.isConst) {
-          specs.add(PortMemberSpec(name: name, kind: PortMemberKind.setter));
-        }
-      }
-    }
-  }
-  return specs;
-}
-
-List<PortParameterSpec> _parametersOf(FormalParameterList? list) {
-  if (list == null) return const <PortParameterSpec>[];
-  final parameters = <PortParameterSpec>[];
-  for (final parameter in list.parameters) {
-    final name = parameter.name?.lexeme;
-    if (name == null) continue;
-    parameters.add(
-      PortParameterSpec(
-        name: name,
-        type: _typeOf(parameter),
-        named: parameter.isNamed,
-        required: parameter.isRequired,
-        defaultValue: parameter.defaultClause?.value.toSource(),
-      ),
-    );
-  }
-  return parameters;
-}
-
-/// The declared type of [parameter], read from the source before its name.
-///
-/// Slicing before the name token keeps function-typed parameters
-/// (`void Function(int) callback`) whole, which `parameter.type` alone does
-/// not express; the modifiers `code_builder` renders itself (`required`,
-/// `covariant`, `final`, `const`, `var`) are stripped from the slice.
-String? _typeOf(FormalParameter parameter) {
-  final name = parameter.name;
-  if (name == null) return null;
-  final source = parameter.toSource();
-  final end = name.offset - parameter.offset;
-  if (end <= 0 || end > source.length) return null;
-  var type = source.substring(0, end).trim();
-  for (final modifier in const [
-    'required ',
-    'covariant ',
-    'final ',
-    'const ',
-    'var ',
-  ]) {
-    while (type.startsWith(modifier)) {
-      type = type.substring(modifier.length).trimLeft();
-    }
-  }
-  return type.isEmpty ? null : type;
-}

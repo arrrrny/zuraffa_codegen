@@ -195,3 +195,64 @@ Library _library(List<Directive> directives, List<Spec> body) => Library((b) {
     ..directives.addAll(directives)
     ..body.addAll(body);
 });
+
+// ---------------------------------------------------------------------------
+// Compute pool
+// ---------------------------------------------------------------------------
+
+/// The isolate-backed compute pool.
+Library _computePoolLibrary() => _library(
+  [Directive.import('dart:isolate'), _runtimeImport],
+  [
+    _class(
+      'IsolateComputePool',
+      modifier: ClassModifier.final$,
+      implement: [_zfa('ZfaComputePool')],
+      docs: [
+        '/// The isolate-backed [ZfaComputePool].',
+        '///',
+        '/// Work runs on a background isolate through [Isolate.run], bounded',
+        '/// by a [ZfaPool] so at most [maxConcurrency] isolates exist at',
+        '/// once. [input] and [work] must be sendable across an isolate',
+        '/// boundary (a top-level or static function and plain data); a',
+        '/// callback that is not sendable answers a typed [Err] through the',
+        '/// pool instead of escaping.',
+      ],
+      constructors: [
+        Constructor((c) {
+          c.optionalParameters.add(
+            _namedWithDefault('maxConcurrency', refer('int'), Code('2')),
+          );
+          c.initializers.add(Code('_pool = ZfaPool(maxConcurrency)'));
+        }),
+      ],
+      fields: [_field('_pool', _zfa('ZfaPool'))],
+      methods: [
+        _getter('stats', _zfa('ZfaPoolStats'), Code('return _pool.stats;')),
+        _method(
+          'close',
+          returns: _type('Future', [refer('void')]),
+          body: Code('return _pool.close();'),
+          docs: ['/// Stops admitting work and drains what is in flight.'],
+        ),
+        _method(
+          'run',
+          async: true,
+          returns: _type('Future', [
+            _zfa('Result', [refer('O'), _zfa('AppFailure')]),
+          ]),
+          types: [_typeParam('I'), _typeParam('O')],
+          required: [
+            _param('input', refer('I')),
+            _param('work', _function(refer('O'), [refer('I')])),
+          ],
+          named: [_namedParam('context', _nullable(_zfa('ZfaContext')))],
+          override: true,
+          body: Code(
+            '\nfinal failure = context?.abortFailure;\nif (failure != null) {\nreturn Err<O, AppFailure>(failure);\n}\nfinal result = await _pool.withResource<O>(\n() => Isolate.run(() => work(input)),\n);\nfinal aborted = context?.abortFailure;\nif (aborted != null) {\nreturn Err<O, AppFailure>(aborted);\n}\nreturn result;',
+          ),
+        ),
+      ],
+    ),
+  ],
+);

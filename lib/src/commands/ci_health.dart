@@ -24,6 +24,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../proof/mutation_gate_wiring.dart';
+
 /// One CI health diagnostic: where it was found and what is wrong.
 class CiHealthFinding {
   const CiHealthFinding(this.path, this.message);
@@ -85,6 +87,7 @@ class CiHealth {
       p.join(repository, '.github', 'workflows'),
     );
     final workflows = <String, String>{};
+    final parsedWorkflows = <String, YamlMap?>{};
     if (!workflowsDirectory.existsSync()) {
       findings.add(
         const CiHealthFinding(
@@ -108,15 +111,21 @@ class CiHealth {
             .relative(file.path, from: repository)
             .replaceAll('\\', '/');
         final text = file.readAsStringSync();
+        final workflow = _parseWorkflow(text);
         workflows[relative] = text;
-        findings.addAll(_auditWorkflow(relative, text));
+        parsedWorkflows[relative] = workflow;
+        findings.addAll(_auditWorkflow(relative, text, workflow));
       }
     }
 
     // The caller may be any workflow file: a monorepo names it after the
-    // package it gates (`ci-v8.yml`), not after the scaffold's `ci.yml`.
+    // package it gates (`ci-v8.yml`), not after the scaffold's `ci.yml`. The
+    // check is structural — a job-level `uses` that names the reusable
+    // workflow — so a commented-out `# uses:` line cannot satisfy it (#2183).
     const ciCaller = 'arrrrny/zuraffa_ci/.github/workflows/';
-    if (!workflows.values.any((text) => text.contains(ciCaller))) {
+    if (!parsedWorkflows.values.any(
+      (workflow) => _callsReusable(workflow, ciCaller),
+    )) {
       findings.add(
         workflows.containsKey('.github/workflows/ci.yml')
             ? const CiHealthFinding(
@@ -132,10 +141,9 @@ class CiHealth {
 
     const mutationCaller =
         'arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml';
-    final mutationCallers = <String>[
-      for (final text in workflows.values)
-        if (text.contains(mutationCaller)) text,
-    ];
+    final mutationCallers = parsedWorkflows.entries
+        .where((entry) => _callsReusable(entry.value, mutationCaller))
+        .toList();
     if (mutationCallers.isEmpty) {
       findings.add(
         workflows.containsKey('.github/workflows/mutation.yml')
@@ -148,11 +156,13 @@ class CiHealth {
                 'missing: no mutation caller',
               ),
       );
-    } else if (!mutationCallers.any((text) => text.contains('mode: diff'))) {
+    } else if (!mutationCallers.any(
+      (entry) => mutationGateWiringGap(entry.value, root: repository) == null,
+    )) {
       findings.add(
         const CiHealthFinding(
           '.github/workflows/mutation.yml',
-          'does not run the gate in diff mode',
+          'does not run the gate in a wired mode: diff, or sharded with a scope manifest',
         ),
       );
     }
@@ -213,8 +223,130 @@ class CiHealth {
     return <String>{for (final name in devDependencies.keys) '$name'};
   }
 
-  /// The pin and privilege rules every workflow file must satisfy.
-  List<CiHealthFinding> _auditWorkflow(String path, String text) {
+  /// The pin and privilege rules every workflow file must satisfy, read from
+  /// the parsed YAML: a commented-out `uses:` or `permissions:` line is not a
+  /// declaration and a quoted value is not part of the ref (#2183).
+  List<CiHealthFinding> _auditWorkflow(
+    String path,
+    String text,
+    YamlMap? workflow,
+  ) {
+    if (workflow == null) {
+      // Not a readable YAML mapping: the text checks below are the only view
+      // of the file, so a broken one is still reported on what it shows.
+      return _auditWorkflowText(path, text);
+    }
+    final findings = <CiHealthFinding>[];
+    _auditUses(path, workflow, findings);
+    _auditPermissions(path, workflow, findings);
+    return findings;
+  }
+
+  /// The parsed workflow [text], or `null` when it is not a readable YAML
+  /// mapping (a broken file cannot be confirmed structurally).
+  static YamlMap? _parseWorkflow(String text) {
+    try {
+      final document = loadYaml(text);
+      return document is YamlMap ? document : null;
+    } on YamlException {
+      return null;
+    }
+  }
+
+  /// Whether any job in [workflow] calls a reusable workflow whose ref starts
+  /// with [prefix]. A step-level or commented-out `uses:` is not a job call.
+  static bool _callsReusable(YamlMap? workflow, String prefix) {
+    if (workflow == null) return false;
+    final jobs = workflow['jobs'];
+    if (jobs is! YamlMap) return false;
+    for (final job in jobs.values) {
+      if (job is! YamlMap) continue;
+      final uses = job['uses'];
+      if (uses is String && uses.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  /// Every action reference a job or step declares, checked for a full commit
+  /// SHA pin. Local composite actions (`./...`) and container images
+  /// (`docker://...`) are not repository refs.
+  static void _auditUses(
+    String path,
+    YamlMap workflow,
+    List<CiHealthFinding> findings,
+  ) {
+    final actions = <String>[];
+    final jobs = workflow['jobs'];
+    if (jobs is YamlMap) {
+      for (final job in jobs.values) {
+        if (job is! YamlMap) continue;
+        final jobUses = job['uses'];
+        if (jobUses is String) actions.add(jobUses);
+        final steps = job['steps'];
+        if (steps is YamlList) {
+          for (final step in steps) {
+            if (step is! YamlMap) continue;
+            final stepUses = step['uses'];
+            if (stepUses is String) actions.add(stepUses);
+          }
+        }
+      }
+    }
+    for (final action in actions) {
+      // Local composite actions and container images are not repository refs.
+      if (action.startsWith('./') || action.startsWith('docker://')) continue;
+      if (!RegExp(r'@[0-9a-f]{40}$').hasMatch(action)) {
+        findings.add(
+          CiHealthFinding(
+            path,
+            'unpinned action "$action": pin a full commit SHA',
+          ),
+        );
+      }
+    }
+  }
+
+  /// The `permissions:` rules: the workflow or any job must declare one, and
+  /// none of them may be `write-all`.
+  static void _auditPermissions(
+    String path,
+    YamlMap workflow,
+    List<CiHealthFinding> findings,
+  ) {
+    var declared = false;
+    var writeAll = false;
+    void checkPermissions(Object? permissions) {
+      if (permissions == null) return;
+      declared = true;
+      if (permissions == 'write-all') writeAll = true;
+    }
+
+    checkPermissions(workflow['permissions']);
+    final jobs = workflow['jobs'];
+    if (jobs is YamlMap) {
+      for (final job in jobs.values) {
+        if (job is! YamlMap) continue;
+        checkPermissions(job['permissions']);
+      }
+    }
+    if (!declared) {
+      findings.add(
+        CiHealthFinding(path, 'missing a least-privilege `permissions:` block'),
+      );
+    } else if (writeAll) {
+      findings.add(
+        CiHealthFinding(
+          path,
+          '`permissions: write-all` is not least privilege',
+        ),
+      );
+    }
+  }
+
+  /// The previous text-based checks, for a file that is not a readable YAML
+  /// mapping: the pin and privilege rules still run on the raw text so a
+  /// broken file is reported on what it shows.
+  List<CiHealthFinding> _auditWorkflowText(String path, String text) {
     final findings = <CiHealthFinding>[];
     for (final match in RegExp(
       r'^\s*-?\s*uses:\s*(\S+)',

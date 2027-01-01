@@ -8,6 +8,7 @@
 /// [ZfaMisuseError] carrying a fix hint rather than mis-decoding the payload.
 library;
 
+import 'package:path/path.dart' as p;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
@@ -58,26 +59,90 @@ extension GeneratedFileSpecJson on GeneratedFileSpec {
   Map<String, Object?> toPluginJson() => {'path': path, 'contents': contents};
 }
 
+/// The path prefix that marks a Windows drive-absolute path (`C:`, `C:/`,
+/// `C:\`).
+final RegExp _drivePrefixPath = RegExp(r'^[A-Za-z]:(/|[\\]|$)');
+
+/// Refuses [path] unless it is a non-empty, relative, POSIX-style path that
+/// stays inside the package root.
+///
+/// Rejects an empty path, a leading `/`, a Windows drive prefix, a `\`
+/// separator, and a path that normalizes to `.` / `..` or starts with `../`:
+/// those are path-traversal shapes an external plugin must not contribute.
+void _validateRelativePath(String path) {
+  if (path.trim().isEmpty) {
+    throw ZfaMisuseError(
+      'generated file path is empty or whitespace-only',
+      fixHint:
+          'a generatedFiles path must be a non-empty relative path inside '
+          'the package (e.g. "lib/features/foo.zfa.dart")',
+    );
+  }
+  if (path.startsWith('/')) {
+    throw ZfaMisuseError(
+      'generated file path "$path" is absolute',
+      fixHint:
+          'a generatedFiles path must be relative to the package root '
+          '(e.g. "lib/features/foo.zfa.dart"), not an absolute filesystem path',
+    );
+  }
+  if (path.contains('\\')) {
+    throw ZfaMisuseError(
+      'generated file path "$path" contains a backslash',
+      fixHint:
+          'a generatedFiles path uses POSIX-style "/" separators; '
+          'replace "\\" with "/"',
+    );
+  }
+  if (_drivePrefixPath.hasMatch(path)) {
+    throw ZfaMisuseError(
+      'generated file path "$path" has a Windows drive prefix',
+      fixHint:
+          'a generatedFiles path must be relative and POSIX-style '
+          '(no drive prefix such as "C:/")',
+    );
+  }
+  final normalized = p.posix.normalize(path);
+  if (normalized == '.' || normalized == '..' || normalized.startsWith('../')) {
+    throw ZfaMisuseError(
+      'generated file path "$path" escapes the package root',
+      fixHint:
+          'a generatedFiles path must stay inside the package '
+          '(no ".." segment that climbs above the package root)',
+    );
+  }
+}
+
 /// Reads a [GeneratedFileSpec] from [json], refusing a malformed payload.
 ///
 /// A missing or non-string `path`/`contents` throws a [ZfaMisuseError]
-/// whose fix hint names the offending field, so an external plugin's bad
-/// output is actionable rather than a bare [TypeError].
+/// whose fix hint names the offending field, and a [path] that is empty,
+/// absolute, drive-prefixed, backslash-separated, or escaping the package
+/// root throws a [ZfaMisuseError] with a traversal-specific hint, so an
+/// external plugin's bad output is actionable rather than a bare [TypeError]
+/// or a write outside the package.
 GeneratedFileSpec generatedFileSpecFromJson(Map<String, Object?> json) {
-  try {
-    return GeneratedFileSpec(
-      path: json['path']! as String,
-      contents: json['contents']! as String,
-    );
-  } on Object catch (error) {
+  final path = json['path'];
+  final contents = json['contents'];
+  if (path is! String || path.isEmpty) {
     throw ZfaMisuseError(
-      'generated file spec is malformed: $error',
+      'generated file spec has an empty or non-string "path"',
       fixHint:
-          'each generatedFiles entry must be an object with string "path" '
-          'and "contents" fields (zuraffa_codegen pluginApiVersion '
-          '$zfaPluginApiVersion)',
+          'each generatedFiles entry needs a non-empty string "path" that is '
+          'a relative, POSIX-style path inside the package (no leading "/", '
+          'no ".." segments, no backslashes)',
     );
   }
+  if (contents is! String) {
+    throw ZfaMisuseError(
+      'generated file spec for "$path" has a non-string "contents"',
+      fixHint:
+          'each generatedFiles entry needs a string "contents" with '
+          'the file text',
+    );
+  }
+  _validateRelativePath(path);
+  return GeneratedFileSpec(path: path, contents: contents);
 }
 
 /// The external-plugin JSON spelling of [ZfaPluginContract].
@@ -107,14 +172,32 @@ ZfaPluginContract zfaPluginContractFromJson(Map<String, Object?> json) {
           '$zfaPluginApiVersion (plugin is on $seen)',
     );
   }
+  final pluginId = json['pluginId'];
+  final version = json['version'];
+  if (pluginId is! String || pluginId.trim().isEmpty) {
+    throw ZfaMisuseError(
+      'plugin contract has an empty or non-string "pluginId"',
+      fixHint:
+          'a pluginApiVersion $zfaPluginApiVersion payload must carry a '
+          'non-empty string "pluginId" identifying the plugin',
+    );
+  }
+  if (version is! String || version.trim().isEmpty) {
+    throw ZfaMisuseError(
+      'plugin "${pluginId.trim()}" has an empty or non-string "version"',
+      fixHint:
+          'a pluginApiVersion $zfaPluginApiVersion payload must carry a '
+          'non-empty string "version" for the plugin',
+    );
+  }
   try {
     final files = (json['generatedFiles']! as List)
         .cast<Map<String, Object?>>()
         .map(generatedFileSpecFromJson)
         .toList();
     return ZfaPluginContract(
-      pluginId: json['pluginId']! as String,
-      version: json['version']! as String,
+      pluginId: pluginId,
+      version: version,
       generatedFiles: files,
     );
   } on ZfaMisuseError {

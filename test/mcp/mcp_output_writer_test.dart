@@ -98,4 +98,91 @@ void main() {
       );
     });
   });
+
+  group('symlinked parent resolution', () {
+    test('refuses a symlink under a symlinked parent that leaves the working directory', () async {
+      final outside = await Directory.systemTemp.createTemp('mcp-outside-');
+      addTearDown(() => outside.delete(recursive: true));
+      // root/sub -> outside/deep, and root/sub/link -> ../secret.dart
+      // (physically outside/deep/link, whose true target is outside/secret.dart).
+      // The old code resolved the link target against the unresolved parent
+      // root/sub, lexically collapsing to the inside-root root/secret.dart.
+      Directory(p.join(outside.path, 'deep')).createSync();
+      Link(p.join(root.path, 'sub')).createSync(p.join(outside.path, 'deep'));
+      Link(p.join(root.path, 'sub', 'link')).createSync('../secret.dart');
+      await expectLater(
+        writer.writeIfRequested({'outputPath': 'sub/link'}, 'x'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      // Neither the true outside target nor the wrongly-collapsed in-tree
+      // path may be written.
+      expect(File(p.join(outside.path, 'secret.dart')).existsSync(), isFalse);
+      expect(File(p.join(root.path, 'secret.dart')).existsSync(), isFalse);
+    });
+
+    test('resolves a chained relative symlink under a symlinked parent to its true target', () async {
+      // root/a/b is the real parent of the link; root/sub -> a/b. The link
+      // physically lives at root/a/b/link with target ../target.dart, so its
+      // true target is root/a/target.dart. Resolving it against the
+      // unresolved parent root/sub would land on root/target.dart instead.
+      final a = Directory(p.join(root.path, 'a'))..createSync();
+      Directory(p.join(a.path, 'b')).createSync();
+      File(p.join(a.path, 'target.dart')).writeAsStringSync('correct');
+      Link(p.join(root.path, 'sub')).createSync(p.join(a.path, 'b'));
+      Link(p.join(root.path, 'sub', 'link')).createSync('../target.dart');
+      final written = await writer.writeIfRequested({
+        'outputPath': 'sub/link',
+      }, 'written');
+      expect(
+        written,
+        File(p.join(a.path, 'target.dart')).resolveSymbolicLinksSync(),
+      );
+      expect(File(p.join(a.path, 'target.dart')).readAsStringSync(), 'written');
+      // The wrongly-collapsed in-tree path must not be written.
+      expect(File(p.join(root.path, 'target.dart')).existsSync(), isFalse);
+    });
+
+    test('a single-level relative symlink still resolves unchanged (negative control)', () async {
+      File(p.join(root.path, 'target.dart')).writeAsStringSync('orig');
+      Link(p.join(root.path, 'link')).createSync('target.dart');
+      final written = await writer.writeIfRequested({
+        'outputPath': 'link',
+      }, 'replaced');
+      expect(
+        written,
+        File(p.join(root.path, 'target.dart')).resolveSymbolicLinksSync(),
+      );
+      expect(
+        File(p.join(root.path, 'target.dart')).readAsStringSync(),
+        'replaced',
+      );
+    });
+  });
+
+  group('resolveConfinedDirectory symlinked parents', () {
+    test('refuses a symlink under a symlinked parent that leaves the base', () {
+      // The mirror of the writer defect: the identical 3-line pattern at
+      // line 163, reachable through the exported entry point.
+      final outside = Directory.systemTemp.createTempSync('mcp-outside-');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      Directory(p.join(outside.path, 'deep')).createSync();
+      Link(p.join(root.path, 'sub')).createSync(p.join(outside.path, 'deep'));
+      Link(p.join(root.path, 'sub', 'link')).createSync('../secret.dart');
+      expect(
+        () => resolveConfinedDirectory('sub/link', baseDir: root.path),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('resolves a chained relative symlink under a symlinked parent to its true target', () {
+      final a = Directory(p.join(root.path, 'a'))..createSync();
+      Directory(p.join(a.path, 'b')).createSync();
+      Link(p.join(root.path, 'sub')).createSync(p.join(a.path, 'b'));
+      Link(p.join(root.path, 'sub', 'link')).createSync('../target.dart');
+      expect(
+        resolveConfinedDirectory('sub/link', baseDir: root.path),
+        p.join(Directory(a.path).resolveSymbolicLinksSync(), 'target.dart'),
+      );
+    });
+  });
 }

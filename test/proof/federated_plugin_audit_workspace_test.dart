@@ -156,4 +156,63 @@ void main() {
       expect(messages, isNot(contains('no app-facing package named')));
     });
   });
+
+  group('issue #2309 — masking preserved (dense comment/string/escape fixture)', () {
+    test('prose and string mentions of module/contract tokens do not change audit results', () {
+      // Characterization guard for the #2309 scanner batching: masking must
+      // stay byte-identical, so tokens inside comments and string literals
+      // (line, block, single-quoted, raw, triple-quoted) must not be read as
+      // code. If a batching rewrite ever leaked a string or comment into the
+      // code view, the helper below would be misread as a module and this
+      // test fails.
+      final root = _tree({
+        'pubspec.yaml':
+            'name: share_workspace\nversion: 1.0.0\nworkspace:\n'
+            '  - packages/share\n'
+            '  - packages/share_platform_interface\n',
+        'packages/share/pubspec.yaml':
+            'name: share\nversion: 1.0.0\nresolution: workspace\n',
+        'packages/share_platform_interface/pubspec.yaml': 'name: share_platform_interface\nversion: 1.0.0\nresolution: workspace\n',
+        'packages/share_platform_interface/lib/share_platform.dart':
+            'abstract class SharePlatform {\n'
+            "  static const verifyToken = 'share';\n"
+            '}\n',
+        'packages/share/lib/src/zz_helper.dart':
+            "import 'package:share_platform_interface/share_platform_interface.dart';\n"
+            '// extends ZfaModule — prose, not code\n'
+            '/* extends ZfaModule */\n'
+            "const String single = 'extends ZfaModule';\n"
+            "const raw = r'extends ZfaModule /* c */ // c';\n"
+            "const triple = '''extends ZfaModule'''\n"
+            'class ShareHelper {\n'
+            "  String name => 'SharePlatform';\n"
+            '  // SharePlatform\n'
+            '}\n',
+        // A real module that owns the platform by contract NAME (no direct
+        // import, so it exercises the cached contract-name path) and disposes
+        // it in stop().
+        'packages/share/lib/src/share_module.dart':
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  SharePlatform get platform => throw UnimplementedError();\n'
+            '  @override\n'
+            '  Future<void> stop() async {\n'
+            '    platform.dispose();\n'
+            '  }\n'
+            '}\n',
+        '.github/workflows/ci.yml':
+            'name: CI\npermissions:\n  contents: read\njobs:\n  ci:\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/'
+            'reusable-federated-plugin.yml@${'a' * 40}\n',
+        '.github/workflows/mutation.yml':
+            'name: Mutation\njobs:\n  mutation:\n    uses: '
+            'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml@${'b' * 40}\n    with:\n      mode: diff\n',
+        'scripts/local_ci.sh': '#!/bin/sh\n',
+      });
+      // The helper is not a module and does not own the platform; the real
+      // module owns it by contract name and disposes it → no ZFA019 findings.
+      expect(_findings(root), isEmpty);
+    });
+  });
 }

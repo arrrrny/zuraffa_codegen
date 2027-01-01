@@ -95,10 +95,30 @@ Future<CheckOutcome> runCheckSandbox({
 
   try {
     _seedProjectLibrary(root, sandbox);
+    final sandboxRoot = p.canonicalize(sandbox.path);
+    final deletedPaths = <String>{};
     for (final operation in operations) {
-      final target = File(p.join(sandbox.path, operation.path));
-      target.parent.createSync(recursive: true);
-      target.writeAsStringSync(operation.content ?? '');
+      final targetPath = p.canonicalize(p.join(sandboxRoot, operation.path));
+      if (!p.isWithin(sandboxRoot, targetPath)) {
+        return CheckOutcome.fromTrusted(
+          ok: false,
+          report: 'check: operation escapes sandbox: ${operation.path}',
+        );
+      }
+      final target = File(targetPath);
+      switch (operation.type) {
+        case FileOperationType.create:
+        case FileOperationType.update:
+          target.parent.createSync(recursive: true);
+          target.writeAsStringSync(operation.content ?? '');
+        case FileOperationType.append:
+          final existing = target.existsSync() ? target.readAsStringSync() : '';
+          target.parent.createSync(recursive: true);
+          target.writeAsStringSync(operation.resolvedContent(existing));
+        case FileOperationType.delete:
+          deletedPaths.add(operation.path);
+          if (target.existsSync()) target.deleteSync();
+      }
     }
 
     final packageConfig = File(
@@ -201,7 +221,8 @@ Future<CheckOutcome> runCheckSandbox({
           // Only the planned files: the sandbox now carries a copy of the whole
           // project library, and a pre-existing app error is not this slice's red.
           for (final operation in operations)
-            p.join(sandbox.path, operation.path),
+            if (!deletedPaths.contains(operation.path))
+              p.join(sandbox.path, operation.path),
         ],
         workingDirectory: sandbox.path,
         timeout: analyzeTimeout,
@@ -221,7 +242,12 @@ Future<CheckOutcome> runCheckSandbox({
     ].where((s) => s.isNotEmpty).join('\n');
     return CheckOutcome.fromTrusted(
       ok: result.exitCode == 0,
-      report: output.isEmpty ? 'check: analyze clean' : output,
+      report: output.isNotEmpty
+          ? output
+          : result.exitCode == 0
+          ? 'check: analyze clean'
+          : 'check: dart analyze failed with exit code '
+                '${result.exitCode} (no output)',
       sandboxPath: keepSandbox ? sandbox.path : null,
     );
   } finally {
@@ -242,14 +268,23 @@ Future<CheckOutcome> runCheckSandbox({
 /// project. A project without a `lib/` (a bare fixture) contributes nothing.
 void _seedProjectLibrary(String root, Directory sandbox) {
   final projectLib = Directory(p.join(root, 'lib'));
-  if (!projectLib.existsSync()) return;
-  for (final entity in projectLib.listSync(recursive: true)) {
-    if (entity is! File) continue;
-    final target = File(
-      p.join(sandbox.path, p.relative(entity.path, from: root)),
-    );
-    target.parent.createSync(recursive: true);
-    target.writeAsBytesSync(entity.readAsBytesSync());
+  if (projectLib.existsSync()) {
+    for (final entity in projectLib.listSync(recursive: true)) {
+      if (entity is! File) continue;
+      final target = File(
+        p.join(sandbox.path, p.relative(entity.path, from: root)),
+      );
+      target.parent.createSync(recursive: true);
+      target.writeAsBytesSync(entity.readAsBytesSync());
+    }
+  }
+  // The project's analyzer options must reach the sandbox too, or
+  // `dart analyze --fatal-infos` runs without the project's lints, strictness
+  // and excludes (#2031).
+  final analysisOptions = File(p.join(root, 'analysis_options.yaml'));
+  if (analysisOptions.existsSync()) {
+    final sandboxOptions = File(p.join(sandbox.path, 'analysis_options.yaml'));
+    sandboxOptions.writeAsBytesSync(analysisOptions.readAsBytesSync());
   }
 }
 
@@ -366,7 +401,7 @@ String _rewrittenPackageConfig(
   final packages = decoded['packages'];
   if (packages is! List) return source;
   final base = config.parent.absolute.path;
-  final project = p.normalize(p.absolute(projectRoot));
+  final project = p.canonicalize(projectRoot);
   for (final entry in packages) {
     if (entry is! Map) continue;
     final uri = entry['rootUri'];
@@ -374,7 +409,9 @@ String _rewrittenPackageConfig(
     final resolved = uri.startsWith('file:')
         ? p.fromUri(uri)
         : p.normalize(p.join(base, uri));
-    final target = p.normalize(resolved) == project ? sandboxRoot : resolved;
+    final target = p.equals(p.canonicalize(resolved), project)
+        ? sandboxRoot
+        : resolved;
     final directoryUri = p.toUri(p.absolute(target)).toString();
     entry['rootUri'] = directoryUri.endsWith('/')
         ? directoryUri

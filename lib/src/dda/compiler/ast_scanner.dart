@@ -8,8 +8,10 @@
 library;
 
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
 /// Scans Dart source for the DDA decorators.
@@ -46,6 +48,22 @@ class AstScanner {
     final imports = List<DecoratorImport>.unmodifiable(_importsOf(unit));
     final nodes = <DecoratorAST>[];
     for (final declaration in unit.declarations) {
+      if (declaration is EnumDeclaration ||
+          declaration is MixinDeclaration ||
+          declaration is ExtensionTypeDeclaration) {
+        final decorators = _decoratorsOf(declaration.metadata);
+        if (decorators.isNotEmpty) {
+          throw ZfaMisuseError(
+            '${_declarationName(declaration)} is annotated with '
+            '${decorators.map((d) => d.name).join(', ')} but the DDA scanner '
+            'only supports annotated classes',
+            fixHint:
+                'move the annotation to a class, or remove it — a '
+                'decorated ${declaration.runtimeType} is not emitted today',
+          );
+        }
+        continue;
+      }
       if (declaration is! ClassDeclaration) continue;
       final decorators = _decoratorsOf(declaration.metadata);
       if (decorators.isEmpty) continue;
@@ -128,7 +146,7 @@ class AstScanner {
   List<DecoratorAnnotation> _decoratorsOf(List<Annotation> metadata) {
     final result = <DecoratorAnnotation>[];
     for (final annotation in metadata) {
-      final name = annotation.name.name;
+      final name = _simpleAnnotationName(annotation.name);
       if (!annotations.contains(name)) continue;
       result.add(
         DecoratorAnnotation(name: name, arguments: _argumentsOf(annotation)),
@@ -137,18 +155,47 @@ class AstScanner {
     return result;
   }
 
+  /// The simple name of [expression] with any import prefix stripped, so a
+  /// prefixed annotation (`@zfa.ZfaRoute`) is recognized identically to an
+  /// unprefixed one (`@ZfaRoute`), and a longer dotted chain
+  /// (`a.b.ZfaRoute`) resolves to its rightmost segment (issue #2288).
+  String _simpleAnnotationName(Expression expression) {
+    if (expression is SimpleIdentifier) return expression.name;
+    if (expression is PrefixedIdentifier) return expression.identifier.name;
+    final source = expression.toSource();
+    final dot = source.lastIndexOf('.');
+    return dot == -1 ? source : source.substring(dot + 1);
+  }
+
+  /// The source name of a non-class declaration, for the diagnosis message
+  /// (enum/extension type expose `namePart`, mixin exposes a `Token` name).
+  String _declarationName(CompilationUnitMember declaration) {
+    if (declaration is EnumDeclaration) {
+      return declaration.namePart.typeName.lexeme;
+    }
+    if (declaration is MixinDeclaration) {
+      return declaration.name.lexeme;
+    }
+    if (declaration is ExtensionTypeDeclaration) {
+      return declaration.namePart.typeName.lexeme;
+    }
+    return declaration.runtimeType.toString();
+  }
+
   Map<String, Object?> _argumentsOf(Annotation annotation) =>
       _argumentsFrom(annotation.arguments?.arguments);
 
   Map<String, Object?> _argumentsFrom(List<Argument>? arguments) {
     if (arguments == null) return const <String, Object?>{};
     final result = <String, Object?>{};
+    var positionalIndex = 0;
     for (final argument in arguments) {
-      final value = _literalValue(argument.argumentExpression);
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
-        result[DecoratorAnnotation.positionalKey] = value;
+        result[DecoratorAnnotation.positionalKeyFor(positionalIndex)] = value;
+        positionalIndex++;
       }
     }
     return result;
@@ -200,12 +247,14 @@ class AstScanner {
     _ => _plainLiteralValue(expression),
   };
 
-  /// The literal value of [expression] with no invocation decoding.
-  ///
-  /// This is the rule [_listValue] applies to each element: a list stays
-  /// all-or-nothing, so only plain literals (including nested lists) are
-  /// accepted, and a constructor or method invocation makes the whole list
-  /// null.
+  /// The literal value of [expression] with no invocation decoding and no
+  /// bare-identifier decoding: this is the rule [_listValue] applies to each
+  /// element, and a list stays all-or-nothing. Accepted: plain literals
+  /// (including nested lists), unary-minus numeric literals (`-1`, `-0.5`),
+  /// and qualified references (`Duration.zero`). Rejected (null, so a list
+  /// holding one is null): constructor/method invocations and bare
+  /// identifiers — a non-literal element never truncates a list silently
+  /// (issue #2288 adds the two accepted forms above).
   Object? _plainLiteralValue(Expression expression) => switch (expression) {
     BooleanLiteral(value: final value) => value,
     StringLiteral(stringValue: final value?) => value,
@@ -219,22 +268,77 @@ class AstScanner {
     ParenthesizedExpression(expression: final inner) => _plainLiteralValue(
       inner,
     ),
+    // A qualified reference (`Duration.zero`, `zfa.someConst`) is a stable
+    // reference, not a literal: keep it structured so a consumer re-emits
+    // the dotted name instead of flattening it to null (issue #2288).
+    PrefixedIdentifier() => DecoratorIdentifier(expression.toSource()),
+    // A unary minus over a numeric literal is the signed number itself
+    // (`-1` -> -1, `-0.5` -> -0.5); any other prefix (`~5`, `!flag`) stays
+    // null so the fail-closed rule holds (issue #2288).
+    PrefixExpression(operator: final operator, operand: final operand)
+        when operator.type == TokenType.MINUS =>
+      _negatedNumeric(operand),
     _ => null,
   };
+
+  /// The negation of a numeric [operand] (`1` -> `-1`, `0.5` -> `-0.5`), or
+  /// null when [operand] is not a numeric literal, so a non-numeric prefix
+  /// (`~5`, `!flag`) fails closed instead of being misread.
+  Object? _negatedNumeric(Expression operand) {
+    if (operand is IntegerLiteral || operand is DoubleLiteral) {
+      final parsed = num.tryParse(operand.toSource());
+      return parsed == null ? null : -parsed;
+    }
+    return null;
+  }
+
+  /// The value of a top-level argument expression: a plain literal, a bare
+  /// identifier ([DecoratorIdentifier]) or a unary-signed numeric literal
+  /// (`-1`, `+2`), in addition to the invocation shapes [_literalValue]
+  /// already decodes.
+  ///
+  /// A list element is never decoded here — [_listValue] stays all-or-nothing
+  /// strict, so `[#kept, someConst]` is still null, not a partial list.
+  Object? _argumentValue(Expression expression) => switch (expression) {
+    SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
+    PrefixExpression(operator: final operator, operand: final operand) =>
+      _signedNumeric(operator, operand),
+    _ => _literalValue(expression),
+  };
+
+  /// The magnitude of a unary-signed numeric literal, negated for `-` and
+  /// kept for `+`; null for any other operand or operator, so the caller
+  /// fails closed to "not a literal" instead of guessing.
+  Object? _signedNumeric(Token operator, Expression operand) {
+    final inner = switch (operand) {
+      ParenthesizedExpression(expression: final parenthesized) => parenthesized,
+      final expression => expression,
+    };
+    final num? magnitude = switch (inner) {
+      IntegerLiteral(value: final value) => value,
+      DoubleLiteral(value: final value) => value,
+      _ => null,
+    };
+    if (magnitude == null) return null;
+    return switch (operator.type) {
+      TokenType.MINUS => -magnitude,
+      TokenType.PLUS => magnitude,
+      _ => null,
+    };
+  }
 
   /// The arguments of a constructor invocation, decoded like an annotation's
   /// plus the bare identifier a policy references (`backoff: retryBackoff`).
   Map<String, Object?> _invocationArguments(List<Argument> arguments) {
     final result = <String, Object?>{};
+    var positionalIndex = 0;
     for (final argument in arguments) {
-      final value = switch (argument.argumentExpression) {
-        SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
-        final expression => _literalValue(expression),
-      };
+      final value = _argumentValue(argument.argumentExpression);
       if (argument is NamedArgument) {
         result[argument.name.lexeme] = value;
       } else {
-        result[DecoratorAnnotation.positionalKey] = value;
+        result[DecoratorAnnotation.positionalKeyFor(positionalIndex)] = value;
+        positionalIndex++;
       }
     }
     return result;
@@ -260,10 +364,20 @@ class AstScanner {
     for (final member in declaration.body.members) {
       if (member is! MethodDeclaration) continue;
       final parameters = <DecoratorParameter>[];
+      // Per-parameter default values, index-aligned with [parameters]. The
+      // default clause hangs off each parameter (analyzer 14:
+      // FormalParameter.defaultClause), so its source text is captured here
+      // and rendered by the wrapper — without this every default is dropped
+      // (review #2255, finding 2).
+      final parameterDefaults = <String?>[];
       final parameterList =
           member.parameters?.parameters ?? const <FormalParameter>[];
       for (var index = 0; index < parameterList.length; index++) {
         final parameter = parameterList[index];
+        // analyzer 14: the default clause hangs off the parameter itself
+        // (`FormalParameter.defaultClause`), so its source text is captured
+        // here and rendered by the wrapper (review #2255, finding 2).
+        final defaultText = parameter.defaultClause?.value.toSource();
         parameters.add(
           DecoratorParameter(
             name: parameter.name?.lexeme ?? '',
@@ -273,12 +387,14 @@ class AstScanner {
             isOptional: parameter.isOptional,
           ),
         );
+        parameterDefaults.add(defaultText);
       }
       methods.add(
         DecoratorMethod(
           name: member.name.lexeme,
           returnType: member.returnType?.toSource() ?? '',
           parameters: parameters,
+          parameterDefaults: parameterDefaults,
           annotations: _decoratorsOf(member.metadata),
           isStatic: member.isStatic,
         ),
@@ -291,7 +407,7 @@ class AstScanner {
     final fields = <DecoratorField>[];
     for (final member in declaration.body.members) {
       if (member is! FieldDeclaration) continue;
-      final type = member.fields.type?.toSource() ?? 'dynamic';
+      final type = member.fields.type?.toSource() ?? '';
       for (final variable in member.fields.variables) {
         fields.add(DecoratorField(name: variable.name.lexeme, type: type));
       }

@@ -1,6 +1,6 @@
 part of 'persistence_file_wal_rows_emitters.dart';
 
-extension PersistenceFileWalRowsSegments on PersistenceFactory {
+extension PersistenceFileWalRowsSegments on PersistenceFactoryTarget {
   List<Method> fileWalRowsSegmentMethods() => [
     Method(
       (m) => m
@@ -67,7 +67,7 @@ extension PersistenceFileWalRowsSegments on PersistenceFactory {
           '    corruptOffset = offset;\n'
           '    return true;\n'
           '  }\n'
-          '  if (_canonicalJson(record[\'key\']) != slot) return false;\n'
+          '  if (_canonicalKeySlot(record[\'key\']) != slot) return false;\n'
           '  live = row is Map;\n'
           '  return true;\n'
           '});\n'
@@ -160,20 +160,7 @@ extension PersistenceFileWalRowsSegments on PersistenceFactory {
           '    }\n'
           '    end = start;\n'
           '  }\n'
-                    '  if (pending.isNotEmpty) {\n'
-          '    final raw = utf8.decode(pending.reversed.toList(), allowMalformed: false);\n'
-          '    final stripped = raw.endsWith("\\r") ? raw.substring(0, raw.length - 1) : raw;\n'
-          '    var complete = false;\n'
-          '    if (stripped.isNotEmpty) {\n'
-          '      try {\n'
-          '        final rec = jsonDecode(stripped);\n'
-          '        complete = rec is Map && rec.containsKey("key") &&\n'
-          '            (rec["row"] is Map || (rec["erased"] == true && !rec.containsKey("row")));\n'
-          '      } on FormatException { complete = false; }\n'
-          '    }\n'
-          '    if (complete) visit(stripped, pendingLow, true);\n'
-          '    // invalid unterminated final: skip so _append repairs (#403)\n'
-          '  }\n'
+          '  if (pending.isNotEmpty) visitLine(pending, pendingLow);\n'
           '} finally {\n'
           '  await reader.close();\n'
           '}',

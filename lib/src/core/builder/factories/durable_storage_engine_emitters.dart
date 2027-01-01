@@ -3,10 +3,19 @@ part of 'durable_storage_factory.dart';
 extension _DurableStorageEngineEmitters on DurableStorageFactory {
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
-    _requireOpenMethod(),
+    // The close-guard is JSONL-only (#2119/#2282): on SQLite every mutation
+    // already runs inside serialized, which refuses a closed store with the
+    // same typed AppFailure, so the explicit _lockReleased guard is dead there
+    // and would need a coverage exemption. The SQLite facade relies on
+    // serialized's closed refusal for its close-guard.
+    if (backend == DurableStorageBackend.jsonl) _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
-    _rewriteMethod(backend),
+    // The SQLite compaction deletes only the compacted rows (see
+    // _deleteRowsById) and no longer re-emits the full-table _rewrite; the
+    // JSONL path has no row-level delete, so it keeps rewriting the file.
+    if (backend == DurableStorageBackend.sqlite) _deleteRowsByIdMethod(),
+    if (backend == DurableStorageBackend.jsonl) _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateLegacyTablesMethod(),
@@ -14,17 +23,33 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
-    _applyMethod(backend),
+    // Issue #2098: the SQLite backend is SQL-backed and its replay/methods
+    // no longer call `_apply` (it only existed to rebuild the removed maps);
+    // `_apply` is JSONL-only (its log-envelope replay). Zuraffa_codegen#2010
+    // split the two; #2098 drops the sqlite one entirely.
+    if (backend == DurableStorageBackend.jsonl) _applyMethod(),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
     if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
     _isTerminalMethod(),
-    _noteTerminalMethod(),
-    _journalOrderedMethod(),
+    if (backend == DurableStorageBackend.jsonl) _noteTerminalMethod(),
+    _journalOrderedMethod(backend),
     _checkpointKeyMethod(),
-    _acquireOwnerMethod(className(backend)),
-    _ownerAnswersMethod(),
-    _releaseOwnerMethod(),
+    // The single-owner fence is backend-specific (#2097): SQLite claims it with
+    // a side-owner database exclusive lock (no socket/probe/token), JSONL
+    // keeps the loopback socket + `<lock>.owner.<port>` token arbiter (a
+    // JSON-lines file has no database). Routing here keeps the JSONL emission
+    // byte-identical while the SQLite emission carries the database arbiter.
+    ...(backend == DurableStorageBackend.sqlite
+        ? [
+            _acquireOwnerDatabaseMethod(className(backend)),
+            _releaseOwnerDatabaseMethod(),
+          ]
+        : [
+            _acquireOwnerMethod(className(backend)),
+            _ownerAnswersMethod(),
+            _releaseOwnerMethod(),
+          ]),
   ];
 
   /// Refuses a mutation while the shared connection carries an open
@@ -40,17 +65,13 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     (m) => m
       ..name = '_requireAutocommit'
       ..returns = refer('void')
-      ..body = Code(r'''
-if (!_db.autocommit) {
-  throw AppFailure.storage(
-    message:
-        'SqliteDurableStorage refused: the shared connection has an open '
-        'transaction --> fix: commit or roll back before using the durable '
-        'runtime.',
-    code: 'storage.host_transaction',
-  );
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "if (!_db.autocommit) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage refused: the shared connection has an open '\n        'transaction --> fix: commit or roll back before using the durable '\n        'runtime.',\n    code: 'storage.host_transaction',\n  );\n}\n",
+          ),
+        ),
+      ),
   );
 
   /// Refuses a mutation the wrapper can no longer make durable.
@@ -59,28 +80,29 @@ if (!_db.autocommit) {
   /// lands behind the lock's new owner, whose replay already ran and can never
   /// see the record (zuraffa_codegen#825).
   ///
-  /// The predicate is [_lockReleased], not the `_closed` flag, because the two
-  /// mechanisms have to agree on the seam: `_closed` stops NEW work from
+  /// The predicate is [_lockReleased], not the `closed` flag, because the two
+  /// mechanisms have to agree on the seam: `closed` stops NEW work from
   /// joining the write queue (zuraffa_codegen#824), while a mutation admitted
-  /// before that still drains under this owner's lock. Refusing on `_closed`
+  /// before that still drains under this owner's lock. Refusing on `closed`
   /// would abort the very write `close` is waiting to finish; [_lockReleased]
   /// is only set once the queue and the in-flight writes have drained and the
   /// lock is about to change hands, so #825's guarantee and #824's drain
   /// guarantee hold at the same time.
+  ///
+  /// Emitted for the JSONL backend only (zuraffa_codegen#2119): the SQLite
+  /// facade no longer emits this guard — its mutations run inside `serialized`,
+  /// which refuses when `closed`, which is the #825 close-guard there.
   Method _requireOpenMethod() => Method(
     (m) => m
       ..name = '_requireOpen'
       ..returns = refer('void')
-      ..body = Code(r'''
-if (_lockReleased) {
-  throw AppFailure.storage(
-    message:
-        'durable storage refused: the storage is closed --> fix: open a new '
-        'storage instead of reusing a closed one.',
-    code: 'storage.closed',
-  );
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "if (_lockReleased) {\n  throw AppFailure.storage(\n    message:\n        'durable storage refused: the storage is closed --> fix: open a new '\n        'storage instead of reusing a closed one.',\n    code: 'storage.closed',\n  );\n}\n",
+          ),
+        ),
+      ),
   );
 
   /// Runs the SQLite schema migrations this build knows, forward only.
@@ -102,54 +124,13 @@ if (_lockReleased) {
     (m) => m
       ..name = '_migrate'
       ..returns = refer('void')
-      ..body = Code(r'''
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_meta ('
-  'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
-);
-final stamp = _db.select(
-  "SELECT value FROM durable_meta WHERE key = 'schema_version'",
-);
-final current = stamp.isEmpty
-    ? 0
-    : int.parse(stamp.first.columnAt(0) as String);
-if (current > _schemaVersion) {
-  throw AppFailure.storage(
-    message:
-        'SqliteDurableStorage.open refused: the durable schema is newer '
-        '(${current.toString()}) than this build (${_schemaVersion.toString()}) '
-        '--> fix: upgrade the application; never downgrade the durable tables.',
-    code: 'storage.schema_newer',
-  );
-}
-if (current < _schemaVersion) {
-  _createTables();
-  // The copy and the stamp are ONE unit: a crash between them would leave
-  // the store stamped as migrated while rows still lived only in the legacy
-  // tables, and every later open would skip them forever.
-  _db.execute('SAVEPOINT durable_migrate');
-  try {
-    if (current == 0) {
-      _migrateLegacyTables();
-    }
-    _db.execute(
-      "INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)",
-      <Object?>[_schemaVersion.toString()],
-    );
-    _db.execute('RELEASE durable_migrate');
-  } on Object {
-    try {
-      _db.execute('ROLLBACK TO durable_migrate');
-      _db.execute('RELEASE durable_migrate');
-    } on Object {
-      // SQLite already released the savepoint with the failed transaction
-      // (SQLITE_FULL rolls the whole transaction back); the original
-      // failure below is the one worth reporting.
-    }
-    rethrow;
-  }
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_meta ('\n  'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',\n);\nfinal stamp = _db.select(\n  \"SELECT value FROM durable_meta WHERE key = 'schema_version'\",\n);\nfinal rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;\nfinal current = rawStamp == null ? 0 : int.tryParse(rawStamp);\nif (current == null) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema stamp in '\n        'durable_meta.schema_version is not an integer (\$rawStamp) --> fix: '\n        'restore a valid schema_version.',\n    code: 'storage.corrupt_record',\n  );\n}\nif (current > _schemaVersion) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema is newer '\n        '(\${current.toString()}) than this build (\${_schemaVersion.toString()}) '\n        '--> fix: upgrade the application; never downgrade the durable tables.',\n    code: 'storage.schema_newer',\n  );\n}\nif (current < _schemaVersion) {\n  _createTables();\n  // The copy and the stamp are ONE unit: a crash between them would leave\n  // the store stamped as migrated while rows still lived only in the legacy\n  // tables, and every later open would skip them forever.\n  _db.execute('SAVEPOINT durable_migrate');\n  try {\n    if (current == 0) {\n      _migrateLegacyTables();\n    }\n    _db.execute(\n      \"INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)\",\n      <Object?>[_schemaVersion.toString()],\n    );\n    _db.execute('RELEASE durable_migrate');\n  } on Object {\n    try {\n      _db.execute('ROLLBACK TO durable_migrate');\n      _db.execute('RELEASE durable_migrate');\n    } on Object {\n      // SQLite already released the savepoint with the failed transaction\n      // (SQLITE_FULL rolls the whole transaction back); the original\n      // failure below is the one worth reporting.\n    }\n    rethrow;\n  }\n}\n",
+          ),
+        ),
+      ),
   );
 
   /// Carries a database written by the pre-namespace build forward: its rows
@@ -168,44 +149,13 @@ if (current < _schemaVersion) {
     (m) => m
       ..name = '_migrateLegacyTables'
       ..returns = refer('void')
-      ..body = Code(r'''
-if (_hasLegacyShape('tasks', const <String>['id', 'wire'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_tasks (id, wire) '
-    'SELECT id, wire FROM tasks',
-  );
-}
-if (_hasLegacyShape('checkpoints', const <String>['id', 'wire'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_checkpoints (id, wire) '
-    'SELECT id, wire FROM checkpoints',
-  );
-}
-if (_hasLegacyShape('idempotency', const <String>['id', 'wire'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_idempotency (id, wire) '
-    'SELECT id, wire FROM idempotency',
-  );
-}
-if (_hasLegacyShape('journal', const <String>['id', 'wire'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_journal (id, wire) '
-    'SELECT id, wire FROM journal',
-  );
-}
-if (_hasLegacyShape('outbox', const <String>['id', 'wire', 'delivered'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
-    'SELECT id, wire, delivered FROM outbox',
-  );
-}
-if (_hasLegacyShape('cursor', const <String>['id', 'wire'])) {
-  _db.execute(
-    'INSERT OR REPLACE INTO durable_cursor (id, wire) '
-    'SELECT id, wire FROM cursor',
-  );
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "if (_hasLegacyShape('tasks', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_tasks (id, wire) '\n    'SELECT id, wire FROM tasks',\n  );\n}\nif (_hasLegacyShape('checkpoints', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_checkpoints (id, wire) '\n    'SELECT id, wire FROM checkpoints',\n  );\n}\nif (_hasLegacyShape('idempotency', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_idempotency (id, wire) '\n    'SELECT id, wire FROM idempotency',\n  );\n}\nif (_hasLegacyShape('journal', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_journal (id, wire) '\n    'SELECT id, wire FROM journal',\n  );\n}\nif (_hasLegacyShape('outbox', const <String>['id', 'wire', 'delivered'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '\n    'SELECT id, wire, delivered FROM outbox',\n  );\n}\nif (_hasLegacyShape('cursor', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_cursor (id, wire) '\n    'SELECT id, wire FROM cursor',\n  );\n}\n",
+          ),
+        ),
+      ),
   );
 
   /// Whether [table] carries exactly [columns], in order: the shape the
@@ -219,17 +169,13 @@ if (_hasLegacyShape('cursor', const <String>['id', 'wire'])) {
         _param('table', 'String'),
         _param('columns', 'List<String>'),
       ])
-      ..body = Code(r'''
-final info = _db.select(
-  'SELECT name FROM pragma_table_info(?)',
-  <Object?>[table],
-);
-if (info.length != columns.length) return false;
-for (var index = 0; index < columns.length; index++) {
-  if (info[index]['name'] != columns[index]) return false;
-}
-return true;
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "final info = _db.select(\n  'SELECT name FROM pragma_table_info(?)',\n  <Object?>[table],\n);\nif (info.length != columns.length) {\n  return false;\n}\nfor (var index = 0; index < columns.length; index++) {\n  if (info[index]['name'] != columns[index]) {\n    return false;\n  }\n}\nreturn true;\n",
+          ),
+        ),
+      ),
   );
 
   /// The schema: one `durable_`-prefixed table per durability interface, each
@@ -243,33 +189,13 @@ return true;
     (m) => m
       ..name = '_createTables'
       ..returns = refer('void')
-      ..body = Code(r'''
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_tasks ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
-);
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_checkpoints ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
-);
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_idempotency ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
-);
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_journal ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
-);
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_outbox ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '
-  'delivered INTEGER NOT NULL DEFAULT 0)',
-);
-_db.execute(
-  'CREATE TABLE IF NOT EXISTS durable_cursor ('
-  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
-);
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_tasks ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_checkpoints ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_idempotency ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_journal ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_outbox ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '\n  'delivered INTEGER NOT NULL DEFAULT 0)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_cursor ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n",
+          ),
+        ),
+      ),
   );
 
   /// Decodes one stored wire column back into the record's wire map.
@@ -284,48 +210,53 @@ _db.execute(
       ),
   );
 
+  /// Streams the JSONL file one line at a time instead of loading the whole
+  /// file plus a split list into RAM at once (issue #2126). Invalid UTF-8
+  /// throws a `FormatException` from the strict decoder, which `_replay` maps
+  /// to `storage.corrupt_record`; an absent file is an empty stream.
   Method _readLinesMethod() => Method(
     (m) => m
       ..name = '_readLines'
-      ..returns = refer('Future<List<String>>')
+      ..returns = refer('Future<Stream<String>>')
       ..modifier = MethodModifier.async
-      ..body = Code(r'''
-if (!await _file.exists()) return const <String>[];
-final content = await _file.readAsString();
-return content.split('\n');
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            'if (!await _file.exists()) {\n  return const Stream<String>.empty();\n}\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
+          ),
+        ),
+      ),
   );
 
   /// Records [entry]'s `(entityType, keyDigest)` row in the keyed-read index.
   Method _indexOutboxEntryMethod() => Method(
     (m) => m
-      ..name = '_indexOutboxEntry'
+      ..name = 'indexOutboxEntry'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-      ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
-byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            'final byKey = entryIdByKey[entry.entityType] ??= <String, String>{};\nbyKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;\n',
+          ),
+        ),
+      ),
   );
 
   /// Drops [entry]'s keyed-read row, but only while it still names [entry] —
   /// a delivered tombstone and a newer entry can share the same key.
   Method _dropOutboxKeyMethod() => Method(
     (m) => m
-      ..name = '_dropOutboxKey'
+      ..name = 'dropOutboxKey'
       ..returns = refer('void')
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-      ..body = Code('''
-final byKey = _entryIdByKey[entry.entityType];
-if (byKey == null) return;
-final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
-if (byKey[digest] == entry.entryId) {
-  byKey.remove(digest);
-}
-if (byKey.isEmpty) {
-  _entryIdByKey.remove(entry.entityType);
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            'final byKey = entryIdByKey[entry.entityType];\nif (byKey == null) {\n  return;\n}\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  entryIdByKey.remove(entry.entityType);\n}\n',
+          ),
+        ),
+      ),
   );
 
   Method _encodeEnvelopeMethod() => Method(
@@ -339,43 +270,46 @@ if (byKey.isEmpty) {
         _param('id', 'String'),
         _param('wire', 'Map<String, Object?>'),
       ])
-      ..body = Code('''
-return jsonEncode(<String, Object?>{
-  'kind': kind,
-  'op': op,
-  'id': id,
-  'wire': wire,
-});
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "return jsonEncode(<String, Object?>{\n  'kind': kind,\n  'op': op,\n  'id': id,\n  'wire': wire,\n});\n",
+          ),
+        ),
+      ),
   );
 
   Method _noteTerminalMethod() => Method(
     (m) => m
-      ..name = '_noteTerminal'
+      ..name = 'noteTerminal'
       ..returns = refer('void')
       ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
-      ..body = Code('''
-final terminal = _isTerminal(record.status);
-_terminalOrder.remove(record.taskId);
-if (terminal) {
-  _terminalOrder.add(record.taskId);
-}
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            'final terminal = isTerminal(record.status);\nterminalOrder.remove(record.taskId);\nif (terminal) {\n  terminalOrder.add(record.taskId);\n}\n',
+          ),
+        ),
+      ),
   );
 
   /// The one terminal-status predicate: the kernel keeps a single
-  /// `_isTerminal`, and re-encoding its set per call site drifts the moment a
+  /// `isTerminal`, and re-encoding its set per call site drifts the moment a
   /// kernel release adds a terminal status.
   Method _isTerminalMethod() => Method(
     (m) => m
-      ..name = '_isTerminal'
+      ..name = 'isTerminal'
       ..returns = refer('bool')
       ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
-      ..body = Code('''
-return status == ZfaTaskStatus.completed ||
-    status == ZfaTaskStatus.failed ||
-    status == ZfaTaskStatus.aborted;
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            'return status == ZfaTaskStatus.completed ||\n'
+            '    status == ZfaTaskStatus.failed ||\n'
+            '    status == ZfaTaskStatus.aborted;',
+          ),
+        ),
+      ),
   );
 
   /// The one write queue every mutation and every compaction rewrite runs on.
@@ -398,7 +332,7 @@ return status == ZfaTaskStatus.completed ||
   /// already queued before it are drained by `close` itself.
   Method _serializedMethod() => Method(
     (m) => m
-      ..name = '_serialized'
+      ..name = 'serialized'
       ..types.add(refer('T'))
       ..returns = refer('Future<T>')
       ..requiredParameters.add(
@@ -408,22 +342,12 @@ return status == ZfaTaskStatus.completed ||
             ..type = refer('Future<T> Function()'),
         ),
       )
-      ..body = Code('''
-if (_closed) {
-  return Future<T>.error(
-    AppFailure.storage(
-      message:
-          'durable storage refused: the storage is closed --> fix: open a new '
-          'storage instead of reusing a closed one.',
-      code: 'storage.closed',
-    ),
-  );
-}
-final result = _writeTail.then((_) => action());
-// A failed mutation reaches its own caller, but never wedges the queue:
-// the next queued action still runs.
-_writeTail = result.then<void>((_) {}, onError: (Object _) {});
-return result;
-'''),
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(
+            "if (closed) {\n  return Future<T>.error(\n    AppFailure.storage(\n      message:\n          'durable storage refused: the storage is closed --> fix: open a new '\n          'storage instead of reusing a closed one.',\n      code: 'storage.closed',\n    ),\n  );\n}\nfinal result = writeTail.then((_) => action());\n// A failed mutation reaches its own caller, but never wedges the queue:\n// the next queued action still runs.\nwriteTail = result.then<void>((_) {}, onError: (Object _) {});\nreturn result;\n",
+          ),
+        ),
+      ),
   );
 }

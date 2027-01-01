@@ -43,6 +43,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 part 'runtime_provider_emitters.dart';
+part 'runtime_provider_market_context.dart';
 part 'runtime_spec_helpers.dart';
 
 /// The deterministic Layer 3 runtime-axis factory (issue #789).
@@ -200,16 +201,9 @@ final class RuntimeFactory {
                 '/// pauses on a dead link and resumes exactly once on the',
                 '/// transition that restores it.',
               ])
-              ..body = Code(r'''
-if (isOnline) return Future<void>.value();
-final completer = Completer<void>();
-late final void Function() stop;
-stop = onChange((_, next) {
-  if (!next.isOnline || completer.isCompleted) return;
-  completer.complete();
-  stop();
-});
-return completer.future;''');
+              ..body = Code(
+                '\nif (isOnline) return Future<void>.value();\nfinal completer = Completer<void>();\nlate final void Function() stop;\nstop = onChange((_, next) {\n  if (!next.isOnline || completer.isCompleted) return;\n  completer.complete();\n  stop();\n});\nreturn completer.future;',
+              );
           }),
         ],
       ),
@@ -264,6 +258,21 @@ return completer.future;''');
             ),
           ),
           _field('file', _type('File')),
+          Field(
+            (f) => f
+              ..name = '_tempSeq'
+              ..type = refer('int')
+              ..static = true
+              ..assignment = Code('0'),
+          ),
+          Field(
+            (f) => f
+              ..name = '_isolateTag'
+              ..modifier = FieldModifier.final$
+              ..static = true
+              ..type = refer('int')
+              ..assignment = Code('identityHashCode(Object())'),
+          ),
         ],
         methods: [
           _method(
@@ -281,23 +290,9 @@ return completer.future;''');
             'read',
             returns: _nullable(_type('List', [_zfa('ZfaFeatureFlag')])),
             override: true,
-            body: Code(r'''
-if (!file.existsSync()) return null;
-try {
-  final decoded = jsonDecode(file.readAsStringSync());
-  if (decoded is! List) return null;
-  final flags = <ZfaFeatureFlag>[];
-  for (final entry in decoded) {
-    if (entry is! Map<String, Object?>) continue;
-    final parsed = ZfaFeatureFlag.fromWire(entry);
-    if (parsed is BoundaryOk<ZfaFeatureFlag>) flags.add(parsed.value);
-  }
-  return flags;
-} on FileSystemException {
-  return null;
-} on FormatException {
-  return null;
-}'''),
+            body: Code(
+              '\nif (!file.existsSync()) return null;\ntry {\n  final decoded = jsonDecode(file.readAsStringSync());\n  if (decoded is! List) return null;\n  final flags = <ZfaFeatureFlag>[];\n  for (final entry in decoded) {\n    if (entry is! Map<String, Object?>) continue;\n    final parsed = ZfaFeatureFlag.fromWire(entry);\n    if (parsed is BoundaryOk<ZfaFeatureFlag>) flags.add(parsed.value);\n  }\n  return flags;\n} on FileSystemException {\n  return null;\n} on FormatException {\n  return null;\n}',
+            ),
           ),
           _method(
             'write',
@@ -308,11 +303,21 @@ try {
             override: true,
             body: Code(r'''
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-$_isolateTag-${_tempSeq++}.tmp');
+try {
 temp.writeAsStringSync(
   jsonEncode(<Object?>[for (final flag in flags) flag.toWire()]),
 );
-temp.renameSync(file.path);'''),
+temp.renameSync(file.path);
+} finally {
+if (temp.existsSync()) {
+try {
+temp.deleteSync();
+} on FileSystemException {
+// Cleanup is best effort: never mask the write/rename failure.
+}
+}
+}'''),
           ),
         ],
       ),

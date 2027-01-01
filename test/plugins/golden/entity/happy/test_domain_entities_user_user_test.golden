@@ -1,0 +1,56 @@
+import 'package:test/test.dart';
+
+import '../../../../lib/src/domain/entities/user/user.dart';
+
+void main() {
+  group('User', () {
+    test('descriptor carries the principal key', () {
+      final baseline = UserMockData.single();
+      expect(User.descriptor.principalKeyFields.single.name, 'id');
+      expect(baseline.principalKey, baseline.id);
+      expect(User.descriptor.encodeKey(baseline), {'id': baseline.id});
+      expect(User.descriptor.validateKey(baseline).isOk, isTrue);
+      expect(
+        User.descriptor.keyDigest(baseline),
+        User.descriptor.keyDigest(UserMockData.single()),
+      );
+      expect(User.descriptor.keyComponent(baseline, 'id'), baseline.id);
+    });
+    test('a patch applies field by field', () {
+      final baseline = UserMockData.single();
+      final patch = UserMockData.samplePatch();
+      final applied = patch.apply(baseline);
+      expect(UserPatch().isEmpty, isTrue);
+      expect(UserPatch.diff(baseline, applied).apply(baseline), applied);
+      final decoded = UserPatch.fromWire(
+        patch.toEnvelope(principalKey: baseline.principalKey),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull!.apply(baseline), applied);
+    });
+    test('a lens gets and sets one field', () {
+      final baseline = UserMockData.single();
+      final other = UserMockData.single(seed: 1);
+      final lens = User.lenses.name;
+      expect(lens.path, '/name');
+      expect(lens.get(baseline), baseline.name);
+      final updated = lens.set(baseline, other.name);
+      expect(updated, baseline.copyWith(name: other.name));
+      expect(UserFields.name.pointer, '/name');
+      expect(User.resolvePath('/name'), isNotNull);
+    });
+    test('fromWire(toWire()) round-trips', () {
+      final baseline = UserMockData.single();
+      final wire = baseline.toWire();
+      final decoded = User.fromWire(wire);
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, baseline);
+      expect(User.descriptor.fromWire(wire).valueOrNull, baseline);
+    });
+    test('fromWire rejects a corrupt map', () {
+      final wire = UserMockData.single().toWire();
+      wire.remove('id');
+      expect(User.fromWire(wire).isOk, isFalse);
+    });
+  });
+}

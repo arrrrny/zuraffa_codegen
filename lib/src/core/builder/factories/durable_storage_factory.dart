@@ -32,13 +32,19 @@ import 'package:code_builder/code_builder.dart';
 import 'package:meta/meta.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 part 'durable_storage_class_emitters.dart';
+part 'durable_storage_shared_emitters.dart';
+part 'durable_storage_class_tails.dart';
+part 'durable_storage_class_consts.dart';
 part 'durable_storage_class_emitters_jsonl.dart';
 part 'durable_storage_class_emitters_sqlite.dart';
 part 'durable_storage_task_emitters.dart';
+part 'durable_storage_task_emitters_idem.dart';
 part 'durable_storage_journal_emitters.dart';
+part 'durable_storage_outbox_emitters.dart';
 part 'durable_storage_engine_emitters.dart';
 part 'durable_storage_engine_apply_emitters.dart';
 part 'durable_storage_rewrite_emitters.dart';
+part 'durable_storage_rewrite_tails.dart';
 part 'durable_storage_container_emitters.dart';
 
 /// The two durable-runtime storage backends the factory emits.
@@ -139,6 +145,14 @@ final class DurableStorageFactory {
     return Library((lib) {
       lib.directives.addAll(_imports(backend));
       lib.body.add(_buildClass(className, backend));
+      if (backend == DurableStorageBackend.jsonl) {
+        // The shared `_rewrite` body stages its temp file through the two
+        // library-private `_rewriteIsolateTag` / `_rewriteSeq` variables; the
+        // flat single-file library needs them alongside the class (the split
+        // path declares them in its root — see
+        // `_DurableStorageJsonlSplitEmitters._jsonlRewriteStatics`).
+        lib.body.addAll(_jsonlRewriteStatics());
+      }
     });
   }
 

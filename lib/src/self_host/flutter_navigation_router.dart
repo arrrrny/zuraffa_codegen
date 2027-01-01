@@ -28,15 +28,20 @@ List<Method> _routerDelegateMovedMethods() => <Method>[
   withMatchMethod(),
   branchStateMethod(),
   lookupMethod(),
+  replayDeepLinksMethod(),
+  _buildLiteralMapsMethod(),
+  shellOfMethod(),
+  destinationForMethod(),
 ];
 
-/// The private extension carrying the six largest `ZfaRouterDelegate`
-/// methods (issue #1865): they exceed the 600-LOC per-file ceiling as one
-/// class, so they move to a same-library private extension — privacy is
-/// library-wide, so they keep access to the delegate's private state, and the
-/// public API is unchanged (the members are private). The class body calls
-/// them through `this.`; the extension calls them and the class's other
-/// members unqualified (both resolve inside the extension).
+/// The private extension carrying the delegate's largest private methods
+/// (issue #1865): they exceed the 600-LOC per-file ceiling as one class, so
+/// they move to a same-library private extension — privacy is library-wide,
+/// so they keep access to the delegate's private state, and the public API is
+/// unchanged (the members are private). The class body and the extension call
+/// each other unqualified — both resolve inside the one library. This list is
+/// the single source of truth: the class excludes exactly these names and the
+/// extension emits exactly these methods.
 Extension _routerDelegateActionsExtension() => Extension(
   (e) => e
     ..name = '_ZfaRouterDelegateActions'
@@ -98,6 +103,18 @@ Class _routerDelegateClass() {
             refer('ZfaRoutePattern'),
           ]),
         ),
+        Field((f) {
+          f.name = '_literalFirstAny';
+          f.type = navType('Map', [refer('String'), refer('ZfaDestination')]);
+          f.late = true;
+          f.modifier = FieldModifier.final$;
+        }),
+        Field((f) {
+          f.name = '_literalFirstShell';
+          f.type = navType('Map', [refer('String'), refer('ZfaDestination')]);
+          f.late = true;
+          f.modifier = FieldModifier.final$;
+        }),
         navField(
           'homePath',
           refer('String'),
@@ -321,7 +338,18 @@ Class _routerDelegateClass() {
             '      _navigationGeneration++;\n'
             '      _stack.removeAt(index);\n'
             '      _currentTab = _tabIndexFor(currentState) ?? _currentTab;\n'
-            '      _notify();\n'
+            '      // A removal during the build phase (persistentCallbacks)\n'
+            '      // would notify listeners synchronously and risk notifying\n'
+            '      // them while they build; defer the notify to the end of\n'
+            '      // the frame. Outside the build phase it stays synchronous.\n'
+            '      if (SchedulerBinding.instance.schedulerPhase ==\n'
+            '          SchedulerPhase.persistentCallbacks) {\n'
+            '        WidgetsBinding.instance.addPostFrameCallback((_) {\n'
+            '          _notify();\n'
+            '        });\n'
+            '      } else {\n'
+            '        _notify();\n'
+            '      }\n'
             '      return;\n'
             '    }\n'
             '  },\n'
@@ -421,3 +449,33 @@ List<Method> tabShellMethods() => <Method>[
   ),
   branchStateMethod(),
 ];
+
+/// The literal-path fast maps, built once in the constructor. Moved to the
+/// private extension (issue #1865) to keep the router part under the
+/// 600-LOC ceiling; the ordered scan stays the exact fallback for
+/// non-literal locations (issue #188).
+Method _buildLiteralMapsMethod() => navMethod(
+  '_buildLiteralMaps',
+  returns: refer('void'),
+  body: const Code(
+    'final literalPaths = <String>{};\n'
+    'for (final destination in _destinations) {\n'
+    '  if (!destination.path.contains(":")) literalPaths.add(destination.path);\n'
+    '  for (final tab in destination.tabs) {\n'
+    '    if (!tab.path.contains(":")) literalPaths.add(tab.path);\n'
+    '  }\n'
+    '}\n'
+    '_literalFirstAny = <String, ZfaDestination>{};\n'
+    '_literalFirstShell = <String, ZfaDestination>{};\n'
+    'for (final path in literalPaths) {\n'
+    '  for (final destination in _destinations) {\n'
+    '    final matches = _destinationPatterns[destination]!.match(path) != null ||\n'
+    '        destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);\n'
+    '    if (matches) _literalFirstAny.putIfAbsent(path, () => destination);\n'
+    '    if (destination.isTabShell && matches) {\n'
+    '      _literalFirstShell.putIfAbsent(path, () => destination);\n'
+    '    }\n'
+    '  }\n'
+    '}',
+  ),
+);

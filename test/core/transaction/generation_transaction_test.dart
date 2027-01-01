@@ -28,6 +28,20 @@ class FakeFormatter implements SourceFormatter {
   }
 }
 
+/// An in-memory FS where applying 'bad.txt' fails and rolling 'keep.txt' back
+/// to its original fails — to prove a rollback error is reported, not
+/// swallowed. The apply of keep.txt to 'new' succeeds.
+class _RollbackThrowingFileSystem extends InMemoryFileSystem {
+  @override
+  Future<void> write(String path, String content) async {
+    if (path == 'bad.txt') throw StateError('simulated apply failure');
+    if (path == 'keep.txt' && content == 'original') {
+      throw StateError('simulated rollback failure');
+    }
+    await super.write(path, content);
+  }
+}
+
 void main() {
   group('GenerationTransaction.validate', () {
     test('reports every conflict with its path', () async {
@@ -275,6 +289,203 @@ void main() {
         expect(fs.files['a.dart'], 'class A {}\n');
       },
     );
+
+    test('a forced create rollback restores the pre-existing file instead of deleting it', () async {
+      final inner = InMemoryFileSystem()..seed('a.dart', 'original');
+      final fs = ThrowingFileSystem(inner, throwOnWrite: 'b.dart');
+      final transaction = GenerationTransaction(formatter: FakeFormatter())
+        ..add(
+          FileOperation.create(
+            path: 'a.dart',
+            content: 'forced-new',
+            force: true,
+          ),
+        )
+        ..add(FileOperation.create(path: 'b.dart', content: 'B'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        fs.files['a.dart'],
+        'original',
+        reason: 'the forced create was rolled back by restoring prior bytes',
+      );
+    });
+
+    test('a dry run surfaces a conflict and writes nothing', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'original');
+      final transaction =
+          GenerationTransaction(dryRun: true, formatter: FakeFormatter())
+            ..add(FileOperation.create(path: 'a.dart', content: 'new'))
+            ..add(FileOperation.create(path: 'b.dart', content: 'B'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(result.dryRun, isTrue);
+      expect(result.conflicts, isNotEmpty);
+      expect(
+        fs.files['a.dart'],
+        'original',
+        reason: 'the conflicting file is untouched',
+      );
+      expect(fs.files.containsKey('b.dart'), isFalse);
+    });
+
+    test('a dry run still formats payloads without writing them', () async {
+      final formatter = FakeFormatter();
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(
+        dryRun: true,
+        formatter: formatter,
+      )..add(FileOperation.create(path: 'a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isTrue);
+      expect(
+        formatter.formatted,
+        contains('a.dart'),
+        reason: 'dry run formats',
+      );
+      expect(fs.files, isEmpty, reason: 'but writes nothing');
+    });
+
+    test('rejects unnormalized duplicate paths in one batch', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(formatter: FakeFormatter())
+        ..add(FileOperation.create(path: 'lib/a.dart', content: 'x'))
+        ..add(FileOperation.create(path: './lib/a.dart', content: 'y'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'lib/a.dart and ./lib/a.dart are the same path',
+      );
+      expect(fs.files, isEmpty, reason: 'nothing was written');
+    });
+
+    test(
+      'a rollback failure is reported in TransactionResult.errors',
+      () async {
+        final fs = _RollbackThrowingFileSystem()..seed('keep.txt', 'original');
+        final transaction = GenerationTransaction(formatter: FakeFormatter())
+          ..add(
+            FileOperation.update(
+              path: 'keep.txt',
+              content: 'new',
+              previousContent: 'original',
+            ),
+          )
+          ..add(FileOperation.create(path: 'bad.txt', content: 'B'));
+
+        final result = await transaction.commit(fs);
+
+        expect(result.success, isFalse);
+        expect(
+          result.errors.any((e) => e.contains('rollback failed for keep.txt')),
+          isTrue,
+          reason: 'the failed rollback is reported, not swallowed',
+        );
+        expect(
+          fs.files['keep.txt'],
+          'new',
+          reason: 'the restore failed, so the new content stands',
+        );
+      },
+    );
+  });
+
+  group('GenerationTransaction extension planner conflicts', () {
+    /// An extension set that collides with the batch or with itself is a plan
+    /// problem no policy resolves, so [commit] refuses it before any extension
+    /// is applied and leaves the tree exactly pre-commit.
+    GenerationTransaction conflictingTransaction(
+      Future<List<FileOperation>> Function(FileSystem, List<FileOperation>)
+      planner,
+    ) => GenerationTransaction(
+      formatter: FakeFormatter(),
+      extensionPlanner: planner,
+    );
+
+    test('an extension rewriting a batch path is rejected before any write', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        // The extension re-stages the batch's own path: a duplicate no policy
+        // resolves, so it must refuse before writing anything.
+        return [written.first.withContent('extended')];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'the extension path collides with the batch path',
+      );
+      expect(
+        fs.files,
+        isEmpty,
+        reason: 'the batch rolled back, nothing partial',
+      );
+    });
+
+    test('two extensions on one path are rejected before any write', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        return [
+          FileOperation.create(path: 'lib/x.dart', content: 'one'),
+          FileOperation.create(path: 'lib/x.dart', content: 'two'),
+        ];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('duplicate')),
+        isTrue,
+        reason: 'the two extensions share a path',
+      );
+      expect(
+        fs.files,
+        isEmpty,
+        reason: 'nothing partial — the batch rolled back',
+      );
+    });
+
+    test('an extension planning against a stale tree is rejected', () async {
+      final fs = InMemoryFileSystem()..seed('lib/x.dart', 'disk v1\n');
+      final transaction = conflictingTransaction((fileSystem, written) async {
+        return [
+          FileOperation.update(
+            path: 'lib/x.dart',
+            content: 'extended',
+            previousContent: 'stale v1\n', // does not match the tree
+          ),
+        ];
+      })..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      final result = await transaction.commit(fs);
+
+      expect(result.success, isFalse);
+      expect(
+        result.conflicts.any((c) => c.contains('File modified since planning')),
+        isTrue,
+        reason: 'the extension update is stale',
+      );
+      expect(fs.files['lib/a.dart'], isNull, reason: 'the batch rolled back');
+      expect(
+        fs.files['lib/x.dart'],
+        'disk v1\n',
+        reason: 'the stale extension never applied',
+      );
+    });
   });
 
   group('GenerationTransaction receipts', () {
@@ -423,5 +634,27 @@ void main() {
         );
       },
     );
+  });
+
+  group('the validate/commit docstring contract', () {
+    test('validate validates without formatting; commit formats', () async {
+      final fs = InMemoryFileSystem();
+      final formatter = FakeFormatter();
+      final transaction = GenerationTransaction(formatter: formatter)
+        ..add(FileOperation.create(path: 'a.dart', content: 'class  A{}'));
+
+      final validated = await transaction.validate(fs);
+      expect(validated.success, isTrue);
+      expect(
+        formatter.formatted,
+        isEmpty,
+        reason: 'validate() never formats — formatting runs in commit()',
+      );
+
+      final committed = await transaction.commit(fs);
+      expect(committed.success, isTrue);
+      expect(formatter.formatted, ['a.dart']);
+      expect(await fs.read('a.dart'), contains('// formatted'));
+    });
   });
 }

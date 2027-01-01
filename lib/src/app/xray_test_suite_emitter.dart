@@ -5,39 +5,50 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
   // test/xray/zfa_xray_test.dart
   // ---------------------------------------------------------------------------
 
-  String _testSuite(String appName, String coreVersion, String kernelImport) =>
-      _emit(
-        appName,
-        coreVersion,
-        Library((lib) {
-          lib
-            ..directives.addAll([
-              Directive.import('dart:async'),
-              Directive.import('dart:convert'),
-              Directive.import('dart:io'),
-              Directive.import('package:test/test.dart'),
-              Directive.import('package:vm_service/vm_service_io.dart'),
-              Directive.import(kernelImport),
-              Directive.import('package:$appName/src/app/$appName.dart'),
-              Directive.import('package:$appName/src/xray/zfa_xray.dart'),
-              Directive.import(
-                'package:$appName/src/xray/xray_test_client.dart',
-              ),
-            ])
-            ..body.addAll([
-              _fakeNavigationClass(),
-              _fakeUiHookClass(),
-              Method(
-                (m) => m
-                  ..name = 'main'
-                  ..returns = refer('void')
-                  ..body = Code(
-                    _testSuiteBody.replaceAll(_appNamePlaceholder, appName),
-                  ),
-              ),
-            ]);
-        }),
-      );
+  String _testSuite(String appName, String coreVersion, String kernelImport) {
+    // The app name is embedded verbatim into emitted string literals — the
+    // import URIs and the __APP_NAME__ suite placeholder — so escape it for a
+    // single-quoted non-raw literal first; a raw quote, backslash or `$` would
+    // otherwise change the value or end the literal early, emitting invalid
+    // Dart (the emitted seam must stay compilable for any name).
+    String escape(String v) => v
+        .replaceAll('\\', '\\\\')
+        .replaceAll("'", "\\'")
+        .replaceAll(r'$', r'\$');
+    final name = escape(appName);
+    return _emit(
+      appName,
+      coreVersion,
+      Library((lib) {
+        lib
+          ..directives.addAll([
+            Directive.import('dart:async'),
+            Directive.import('dart:convert'),
+            Directive.import('dart:io'),
+            Directive.import('package:test/test.dart'),
+            Directive.import('package:vm_service/vm_service_io.dart'),
+            Directive.import(kernelImport),
+            Directive.import('package:$name/src/app/$name.dart'),
+            Directive.import('package:$name/src/xray/zfa_xray.dart'),
+            // The client is emitted beside this suite under test/xray/, so the
+            // import is relative — not into the consumer's production lib/.
+            Directive.import('xray_test_client.dart'),
+          ])
+          ..body.addAll([
+            _fakeNavigationClass(),
+            _fakeUiHookClass(),
+            Method(
+              (m) => m
+                ..name = 'main'
+                ..returns = refer('void')
+                ..body = Code(
+                  _testSuiteBody.replaceAll(_appNamePlaceholder, name),
+                ),
+            ),
+          ]);
+      }),
+    );
+  }
 
   /// Replaced with the app's package name in the emitted suite: the raw
   /// suite keeps every Dart `$` literal, so the name travels as a token.
@@ -299,6 +310,42 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
           jsonDecode(zfaXrayPollStreamJson('{"streamId":"$id"}'))
               as Map<String, Object?>;
       expect(polled['events'], hasLength(2));
+      final cancelled =
+          jsonDecode(zfaXrayCancelStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(cancelled['cancelled'], isTrue);
+    });
+
+    test('poll until done with an empty final poll, then cancel is a clean no-op', () async {
+      installSeam(
+        streams: <String, ZfaXrayStreamBinding>{
+          'ticks': ZfaXrayStreamBinding(
+            open: (payload) => Stream<Map<String, Object?>>.fromIterable(
+              <Map<String, Object?>>[
+                <String, Object?>{'n': 1},
+                <String, Object?>{'n': 2},
+              ],
+            ),
+          ),
+        },
+      );
+      final opened =
+          jsonDecode(zfaXrayOpenStreamJson('{"stream":"ticks"}'))
+              as Map<String, Object?>;
+      final id = opened['streamId'] as String;
+      await Future<void>.delayed(Duration.zero);
+      final drained =
+          jsonDecode(zfaXrayPollStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(drained['events'], hasLength(2));
+      // The final poll finds the stream done with nothing buffered since the
+      // last poll: the probe evicts it from openStreams, so the following
+      // cancel must be a clean no-op rather than notFound.
+      final finalPoll =
+          jsonDecode(zfaXrayPollStreamJson('{"streamId":"$id"}'))
+              as Map<String, Object?>;
+      expect(finalPoll['done'], isTrue);
+      expect(finalPoll['events'], isEmpty);
       final cancelled =
           jsonDecode(zfaXrayCancelStreamJson('{"streamId":"$id"}'))
               as Map<String, Object?>;

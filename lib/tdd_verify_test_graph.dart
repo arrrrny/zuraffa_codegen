@@ -14,14 +14,32 @@ List<String> _resolvedTestPaths(
   final mirror = _pairedTestPath(source, packagePrefix);
   final library = imports.libraryOf(source);
   final resolved = <String>[mirror];
-  for (final test in imports.testFiles) {
+  // Both keys are consulted: a test that reaches the part covers it, and one
+  // that reaches the owner covers the part too. The merge is stable over the
+  // two sorted index lists, so the output order stays exactly the old scan's.
+  for (final test in _mergeCovered(
+    imports.invertedIndex[source] ?? const <String>[],
+    imports.invertedIndex[library] ?? const <String>[],
+  )) {
     if (test == mirror) continue;
-    final coverage = imports.coverageOf(test);
-    if (coverage.contains(source) || coverage.contains(library)) {
-      resolved.add(test);
-    }
+    resolved.add(test);
   }
   return resolved;
+}
+
+/// Merges two index lists (both in `testFiles` order, each duplicate-free)
+/// into one duplicate-free list in that same order — the old scan's order.
+List<String> _mergeCovered(List<String> a, List<String> b) {
+  final merged = <String>[];
+  var i = 0;
+  var j = 0;
+  while (i < a.length || j < b.length) {
+    final next = j >= b.length || (i < a.length && a[i].compareTo(b[j]) <= 0)
+        ? a[i++]
+        : b[j++];
+    if (merged.isEmpty || merged.last != next) merged.add(next);
+  }
+  return merged;
 }
 
 /// The package name declared by the package's `pubspec.yaml`, or the empty
@@ -46,12 +64,18 @@ final class _Directives {
     this.exports = const [],
     this.parts = const [],
     this.partOf,
+    this.declarationCount = 0,
   });
 
   final List<String> imports;
   final List<String> exports;
   final List<String> parts;
   final String? partOf;
+
+  /// Top-level declarations the file owns. A pure re-export barrel has none
+  /// (only export directives), which is what lets `_reach` tell an umbrella
+  /// barrel apart from a facade or a real source file.
+  final int declarationCount;
 }
 
 /// The package's test trees, indexed by the `lib/` libraries each test reaches.
@@ -61,8 +85,9 @@ final class _Directives {
 /// suite imports `<package>.dart`, which exports it. Reachability follows
 /// imports between test files (a shared harness is a real seam) but, from a
 /// `lib/` library, only its exports and parts: a library's private imports are
-/// not visible to the test that imports it. Both the canonical `test/` root
-/// and the Flutter-bound `test_flutter/` root are indexed.
+/// not visible to the test that imports it. The canonical `test/` root, the
+/// Flutter-bound `test_flutter/` root and the `integration_test/` root are
+/// indexed.
 final class _TestImportGraph {
   _TestImportGraph({
     required this.root,
@@ -86,15 +111,15 @@ final class _TestImportGraph {
   ///
   /// `test/` is the canonical suite, `test_flutter/` the Flutter-bound one:
   /// widget tests need `flutter_test`, which `dart test` cannot load, so a
-  /// package that runs both keeps them apart. A source covered from either
-  /// root is covered.
+  /// package that runs both keeps them apart. `integration_test/` holds the
+  /// Flutter E2E suites. A source covered from any root is covered.
   late final List<String> testRoots = _listTestRoots();
 
   /// Every `test*/**/*_test.dart` entry point, repo-relative and sorted.
   late final List<String> testFiles = _listTestFiles();
 
   List<String> _listTestRoots() => [
-    for (final name in const ['test', 'test_flutter'])
+    for (final name in const ['test', 'test_flutter', 'integration_test'])
       if (Directory(p.join(root, packagePrefix, name)).existsSync())
         '$packagePrefix$name/',
   ];
@@ -106,7 +131,11 @@ final class _TestImportGraph {
         Directory(p.join(root, testRoot))
             .listSync(recursive: true)
             .whereType<File>()
-            .map((file) => p.posix.normalize(p.relative(file.path, from: root)))
+            .map(
+              (file) => p.posix.normalize(
+                p.relative(file.path, from: root).replaceAll(r'\', '/'),
+              ),
+            )
             .where((path) => path.endsWith('_test.dart')),
       );
     }
@@ -116,6 +145,26 @@ final class _TestImportGraph {
   /// The `lib/` paths [testPath] reaches.
   Set<String> coverageOf(String testPath) =>
       _coverage.putIfAbsent(testPath, () => _reach(testPath));
+
+  /// The inverted index from each reached `lib/` path to the test files that
+  /// reach it, built once and kept in `testFiles` order (so every list is
+  /// sorted). [_resolvedTestPaths] looks a changed source up here instead of
+  /// re-scanning every test file per source — the O(S x T) that scaled
+  /// quadratically on large branches. Lazy: built on first lookup.
+  Map<String, List<String>>? _invertedIndex;
+
+  Map<String, List<String>> get invertedIndex =>
+      _invertedIndex ??= _buildInvertedIndex();
+
+  Map<String, List<String>> _buildInvertedIndex() {
+    final index = <String, List<String>>{};
+    for (final test in testFiles) {
+      for (final lib in coverageOf(test)) {
+        (index.putIfAbsent(lib, () => <String>[])).add(test);
+      }
+    }
+    return index;
+  }
 
   Set<String> _reach(String testPath) {
     final reached = <String>{};
@@ -130,8 +179,20 @@ final class _TestImportGraph {
       final directives = _directivesFor(path);
       if (isLib) {
         reached.add(path);
-        queue.addAll(_resolved(directives.exports, path));
-        queue.addAll(_resolved(directives.parts, path));
+        final d = directives;
+        // An umbrella barrel re-exports the whole package through exports only
+        // (no imports, parts, or declarations of its own) with more than one
+        // target. Following it would grant a test that imports the barrel
+        // blanket TEST_FIRST coverage of every unrelated lib/ file, so its
+        // exports are not traversed. Single-export facades and real sources
+        // still traverse their exports.
+        final umbrellaBarrel =
+            d.imports.isEmpty &&
+            d.parts.isEmpty &&
+            d.declarationCount == 0 &&
+            _resolved(d.exports, path).length > 1;
+        if (!umbrellaBarrel) queue.addAll(_resolved(d.exports, path));
+        queue.addAll(_resolved(d.parts, path));
         continue;
       }
       queue.addAll(_resolved(directives.imports, path));
@@ -192,6 +253,7 @@ final class _TestImportGraph {
       exports: exports.where((uri) => uri.isNotEmpty).toList(),
       parts: parts.where((uri) => uri.isNotEmpty).toList(),
       partOf: partOf,
+      declarationCount: unit.declarations.length,
     );
   });
 

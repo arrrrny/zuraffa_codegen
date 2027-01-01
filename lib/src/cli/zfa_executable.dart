@@ -21,7 +21,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -89,9 +88,17 @@ class ZfaCompilationException implements Exception {
 /// Resolution and AOT compilation of the zfa entrypoint.
 ///
 /// The surface is static and side-effect free apart from the cache it
-/// writes: no process-global mutable state, so parallel test files and
-/// nested CLI runs contend only through the on-disk build lock.
+/// writes: the one static counter below is per-isolate (Dart statics are not
+/// shared across isolates) and only uniquifies temp-directory names, so
+/// parallel test files and nested CLI runs contend only through the on-disk
+/// build lock.
 abstract final class ZfaExecutable {
+  /// Monotonic counter folded into [attemptId] alongside the PID and the
+  /// microsecond timestamp. Isolates share a PID, so two attempts can stamp
+  /// the same microsecond and previously collided on the temp directory name
+  /// (issue #2088).
+  static int _attemptCounter = 0;
+
   /// Whether [path] names a Dart SOURCE entrypoint. Anything else — a
   /// compiled executable, a snapshot, a scripted fake bin — spawns directly.
   static bool isDartScript(String path) => path.endsWith('.dart');
@@ -224,6 +231,12 @@ abstract final class ZfaExecutable {
     required Map<String, String> environment,
     Duration? compileTimeout,
   }) async {
+    // Canonicalize first: a relative candidate/sourceRoot must not be
+    // reinterpreted relative to the (possibly relative) workingDirectory,
+    // which double-prefixes the compile argv (issue #2217).
+    candidate = p.normalize(p.absolute(candidate));
+    sourceRoot = p.normalize(p.absolute(sourceRoot));
+
     final cacheDir = Directory(
       p.join(sourceRoot, p.joinAll(kZfaBinaryCacheDir)),
     );
@@ -231,8 +244,10 @@ abstract final class ZfaExecutable {
         ? kZfaBinaryName
         : '${kZfaBinaryName}_${_shortDigest(p.normalize(candidate))}';
     final artifactStem = p.basenameWithoutExtension(p.normalize(candidate));
+    // Windows appends .exe to the AOT binary name (issue #2088).
+    final binaryName = Platform.isWindows ? '$artifactStem.exe' : artifactStem;
     final slotDir = Directory(p.join(cacheDir.path, slotName));
-    final exePath = p.join(slotDir.path, 'bin', artifactStem);
+    final exePath = p.join(slotDir.path, 'bin', binaryName);
     final exeFile = File(exePath);
 
     if (exeFile.existsSync() && !_isStale(exeFile, candidate, sourceRoot)) {
@@ -255,7 +270,8 @@ abstract final class ZfaExecutable {
       // the PID, so the advisory file lock does not serialize them, and a
       // shared output directory would let one attempt delete the other's
       // in-progress bundle. The leaf keeps the `$slotName.tmp` name.
-      final attemptId = '${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      final attemptId =
+          '${pid}_${DateTime.now().microsecondsSinceEpoch}_${_attemptCounter++}';
       final attemptDir = Directory(
         p.join(cacheDir.path, '$slotName.attempt_$attemptId'),
       );
@@ -272,36 +288,19 @@ abstract final class ZfaExecutable {
       ];
       final budget = _compileTimeout(environment, override: compileTimeout);
       final ZfaProcessResult result;
-      ZfaProcess? child;
       try {
-        // `Process.run` cannot terminate its child when the future times out,
-        // so a slow compile leaked `dart build cli` and raced the temp-dir
-        // cleanup. A live child can be killed, and its exit awaited.
-        child = await processManager.start(
+        // Run to completion through the seam with a budget. The seam's
+        // LocalZfaProcessManager.run terminates a child that overruns it
+        // (SIGTERM, then SIGKILL after a short grace) and cancels the drain
+        // subscriptions, so a timed-out compiler is escalated and reaped
+        // instead of orphaned, and no pipe futures leak (issue #2217).
+        result = await processManager.run(
           argv.first,
           argv.skip(1).toList(),
           workingDirectory: sourceRoot,
-        );
-        final stdoutText = child.stdout.transform(utf8.decoder).join();
-        final stderrText = child.stderr.transform(utf8.decoder).join();
-        final exitCode = await child.exitCode.timeout(budget);
-        result = ZfaProcessResult(
-          exitCode: exitCode,
-          stdout: await stdoutText,
-          stderr: await stderrText,
+          timeout: budget,
         );
       } on TimeoutException {
-        final timedOut = child;
-        if (timedOut != null) {
-          timedOut.kill();
-          // Wait for the child to actually die before deleting the directory
-          // it was writing, so it cannot recreate or keep writing to it.
-          try {
-            await timedOut.exitCode.timeout(const Duration(seconds: 5));
-          } on TimeoutException {
-            // It ignored the kill; the host reaps the pid eventually.
-          }
-        }
         _deleteQuietly(attemptDir);
         throw ZfaCompilationException(
           reason:
@@ -325,7 +324,7 @@ abstract final class ZfaExecutable {
         );
       }
       final builtDir = Directory(p.join(tmpDir.path, 'bundle'));
-      final builtExe = File(p.join(builtDir.path, 'bin', artifactStem));
+      final builtExe = File(p.join(builtDir.path, 'bin', binaryName));
       if (!builtExe.existsSync()) {
         _deleteQuietly(attemptDir);
         throw ZfaCompilationException(
@@ -358,7 +357,15 @@ abstract final class ZfaExecutable {
       }
       try {
         builtDir.renameSync(slotDir.path);
-      } on FileSystemException {
+      } on Object {
+        if (oldDir.existsSync() && !slotDir.existsSync()) {
+          // The swap failed after the previous bundle was moved aside. Put it
+          // back so a failed swap never leaves the cache without a bundle at
+          // the slot path (issue #2088); the new compile did not land, so the
+          // failure still surfaces.
+          oldDir.renameSync(slotDir.path);
+          rethrow;
+        }
         if (!exeFile.existsSync()) rethrow;
         // A concurrent writer won the slot; keep its bundle and drop ours.
         _deleteQuietly(builtDir);
@@ -372,8 +379,8 @@ abstract final class ZfaExecutable {
   }
 
   /// True when the cached binary is older than the entrypoint, the source
-  /// root's `pubspec.yaml`/`pubspec.lock`, or any file under its `lib/` —
-  /// i.e. the binary no longer reflects this tree.
+  /// root's `pubspec.yaml`/`pubspec.lock`, or any file under its `lib/`,
+  /// `bin/` or `hook/` — i.e. the binary no longer reflects this tree.
   static bool _isStale(File exeFile, String candidate, String sourceRoot) {
     final builtAt = exeFile.lastModifiedSync();
     for (final path in [
@@ -386,9 +393,10 @@ abstract final class ZfaExecutable {
         return true;
       }
     }
-    final libDir = Directory(p.join(sourceRoot, 'lib'));
-    if (libDir.existsSync()) {
-      for (final entity in libDir.listSync(recursive: true)) {
+    for (final dir in ['lib', 'bin', 'hook']) {
+      final dirPath = p.join(sourceRoot, dir);
+      if (!Directory(dirPath).existsSync()) continue;
+      for (final entity in Directory(dirPath).listSync(recursive: true)) {
         if (entity is File && entity.lastModifiedSync().isAfter(builtAt)) {
           return true;
         }

@@ -325,6 +325,264 @@ void main() {
     expect(r.criteriaCovered, lessThanOrEqualTo(r.criteriaTotal));
   });
 
+  // --- #2048: non-branch audit git history -----------------------------------
+
+  test('non-branch history parses an R100 rename and counts the new path as touched', () {
+    // git log reports newest-first by default. The audit must walk oldest-first
+    // (--reverse) and match R100/C100 renames taking the new path, so a test
+    // that was renamed still counts as the touched test.
+    final feature = _miniFeature(
+      ws,
+      'mini-renamed',
+      spec: '- [ ] AC-1: renamed evidence\n',
+      rows: [
+        [
+          'A9',
+          'renamed test evidence',
+          'AC-1',
+          'example',
+          'DONE',
+          'test/fixtures/mini-renamed/new_test.dart',
+        ],
+      ],
+      cycleIds: ['A9'],
+    );
+    final fake = _gitFake(
+      // newest commit first, as real git prints it: an unrelated M, then the
+      // older R100 rename of the test (old path <tab> new path).
+      nameStatus:
+          'M\tlib/other.dart\n'
+          'R100\ttest/fixtures/mini-renamed/old_test.dart'
+          '\ttest/fixtures/mini-renamed/new_test.dart\n',
+    );
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: feature.path,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+    // Unfixed: the R100 line is skipped, so new_test.dart is not touched and
+    // the evidence collapses to LIKELY. The fix walks oldest-first and records
+    // the rename's new path.
+    expect(r.evidence['A9'], Evidence.proven);
+  });
+
+  test('non-branch first-touch records the OLDEST commit, not the newest', () {
+    // The traced test is ADDED in the oldest commit and MODIFIED in the newest.
+    // With --reverse the map records the oldest first-touch ('A'); dropping
+    // --reverse makes it record the newest ('M'). The evidence path reads only
+    // the key set, so the map value is asserted directly to give this test
+    // teeth on the ordering the R100 test above cannot see.
+    final feature = _miniFeature(
+      ws,
+      'mini-order',
+      spec: '- [ ] AC-1: oldest first touch\n',
+      rows: [
+        [
+          'O1',
+          'oldest first touch',
+          'AC-1',
+          'example',
+          'DONE',
+          'test/fixtures/mini-order/foo_test.dart',
+        ],
+      ],
+      cycleIds: ['O1'],
+    );
+    final fake = _gitFakeOrdered(
+      commitsNewestFirst: [
+        // newest commit: modifies the traced test and an unrelated file
+        'M\ttest/fixtures/mini-order/foo_test.dart\n'
+            'M\tlib/other.dart\n',
+        // oldest commit: adds the traced test
+        'A\ttest/fixtures/mini-order/foo_test.dart\n',
+      ],
+    );
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: feature.path,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+    expect(r.evidence['O1'], Evidence.proven);
+    final touched = touchedFilesForTest(ws.path, false, fake);
+    expect(
+      touched['test/fixtures/mini-order/foo_test.dart'],
+      'A',
+      reason:
+          'first-touch must be the OLDEST commit (A), not the newest (M); '
+          'dropping --reverse records M and fails this assertion',
+    );
+  });
+
+  test(
+    'a non-zero git log does not feed truncated stdout into the touched set',
+    () {
+      final feature = _miniFeature(
+        ws,
+        'mini-partial',
+        spec: '- [ ] AC-1: partial stdout\n',
+        rows: [
+          [
+            'A10',
+            'partial stdout must not count',
+            'AC-1',
+            'example',
+            'DONE',
+            'test/fixtures/mini-partial/foo_test.dart',
+          ],
+        ],
+        cycleIds: ['A10'],
+      );
+      final fake = _gitFake(
+        // git failed (exit 128) but printed a partial line naming the test.
+        nameStatus: 'M\ttest/fixtures/mini-partial/foo_test.dart\n',
+        nameStatusExit: 128,
+      );
+      final r = runAudit(
+        repoRoot: ws.path,
+        featureDir: feature.path,
+        modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+        verifiedAtOverride: 'deadbeef',
+        writeReport: false,
+        writeTasks: false,
+        processManager: fake,
+      );
+      // Unfixed: the partial stdout is parsed, foo_test.dart counts as touched
+      // and the evidence is PROVEN. The fix surfaces the non-zero exit as empty
+      // data, so the evidence is only LIKELY.
+      expect(r.evidence['A10'], Evidence.likely);
+    },
+  );
+
+  test('a multi-ID trace cell counts each criterion it names', () {
+    final feature = _miniFeature(
+      ws,
+      'mini-multi',
+      spec: '- [ ] AC-1: one\n- [ ] AC-2: two\n',
+      rows: [
+        [
+          'B1',
+          'both criteria',
+          'AC-1, AC-2',
+          'example',
+          'DONE',
+          'test/fixtures/mini-multi/a1.dart',
+        ],
+      ],
+      cycleIds: ['B1'],
+    );
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: feature.path,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+    );
+    // Unfixed: the combined cell "AC-1, AC-2" is not itself a real id, so
+    // nothing is covered. The fix splits the cell on ',' and counts both.
+    expect(r.criteriaTotal, 2);
+    expect(r.criteriaCovered, 2);
+  });
+
+  test('repeated writeTasks calls keep exactly one remediation section', () {
+    final feature = _miniFeature(
+      ws,
+      'mini-remediate',
+      spec: '- [ ] AC-1: remediate\n',
+      rows: [
+        [
+          'C1',
+          'needs remediation',
+          'AC-1',
+          'example',
+          'DONE',
+          'test/fixtures/mini-remediate/c1_test.dart',
+        ],
+      ],
+      cycleIds: [], // no red cycle -> a HIGH finding on every run
+    );
+    void runOnce() => runAudit(
+      repoRoot: ws.path,
+      featureDir: feature.path,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: true,
+    );
+    runOnce(); // first write
+    runOnce(); // second write: must replace, not append
+    final tasks = File(p.join(feature.path, 'tasks.md')).readAsStringSync();
+    expect(
+      tasks.split('## TDD remediation').length - 1,
+      1,
+      reason: 'repeated writeTasks must replace, not duplicate, the section',
+    );
+    expect(tasks, contains('Remediate finding 1'));
+  });
+
+  test(
+    'a pre-duplicated tasks.md is healed to a single remediation section',
+    () {
+      // Seeds the exact bug this PR fixes: the old appending code left TWO
+      // remediation sections in tasks.md. The strip must remove every one and
+      // the append must leave exactly one fresh section.
+      final feature = _miniFeature(
+        ws,
+        'mini-dup-remediate',
+        spec: '- [ ] AC-1: dup remediate\n',
+        rows: [
+          [
+            'C2',
+            'needs remediation',
+            'AC-1',
+            'example',
+            'DONE',
+            'test/fixtures/mini-dup-remediate/c2_test.dart',
+          ],
+        ],
+        cycleIds: [], // no red cycle -> findings on every run, so a fresh block is written
+      );
+      File(p.join(feature.path, 'tasks.md')).writeAsStringSync(
+        '# Tasks: mini-dup-remediate\n'
+        '- [X] C2 needs remediation\n'
+        '\n'
+        '## TDD remediation\n'
+        'Remediate finding 1 (stale)\n'
+        '- stale item one\n'
+        '\n'
+        '## TDD remediation\n'
+        'Remediate finding 2 (stale)\n'
+        '- stale item two\n',
+      );
+      runAudit(
+        repoRoot: ws.path,
+        featureDir: feature.path,
+        modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+        verifiedAtOverride: 'deadbeef',
+        writeReport: false,
+        writeTasks: true,
+      );
+      final tasks = File(p.join(feature.path, 'tasks.md')).readAsStringSync();
+      expect(
+        tasks.split('## TDD remediation').length - 1,
+        1,
+        reason:
+            'a pre-duplicated tasks.md must be healed to exactly one section',
+      );
+      expect(tasks, contains('Remediate finding 1')); // the fresh block
+      expect(tasks, isNot(contains('stale item one')));
+      expect(tasks, isNot(contains('stale item two')));
+    },
+  );
+
   group('branch audit', () {
     late Directory repo;
 
@@ -502,6 +760,122 @@ void main() {
 
       expect(audit.files, hasLength(1));
       expect(audit.files.single.evidence, BranchEvidence.noTest);
+    });
+
+    group('issue 2046: a deleted or unasserted test cannot earn testFirst', () {
+      late Directory repo;
+      late String initSha;
+
+      setUp(() {
+        repo = Directory.systemTemp.createTempSync('zfa-branch-gate-');
+        _git(repo, ['init', '-q', '-b', 'main']);
+        _git(repo, ['config', 'user.email', 'test@example.com']);
+        _git(repo, ['config', 'user.name', 'Test']);
+        _write(repo, 'README.md', '# fixture\n');
+        initSha = _commit(repo, 'chore: init');
+      });
+
+      tearDown(() {
+        if (repo.existsSync()) repo.deleteSync(recursive: true);
+      });
+
+      test(
+        'a deleted test commit (D) cannot grant BranchEvidence.testFirst',
+        () {
+          _write(repo, 'test/a_test.dart', 'void main() { expect(1, 1); }\n');
+          final pinSha = _commit(repo, 'test: pin a');
+          _git(repo, ['rm', '-q', 'test/a_test.dart']);
+          _commit(repo, 'test: remove a');
+          _write(repo, 'lib/src/a.dart', 'int a() => 1;\n');
+          _commit(repo, 'feat: a');
+
+          final audit = runBranchAudit(repoRoot: repo.path, base: pinSha);
+
+          final file = audit.files.singleWhere(
+            (f) => f.source == 'lib/src/a.dart',
+          );
+          expect(
+            file.evidence,
+            isNot(BranchEvidence.testFirst),
+            reason:
+                'a deleted test must not prove the later source was '
+                'test-first',
+          );
+          expect(audit.passed, isFalse);
+        },
+      );
+
+      test("an empty test('...', () {}) file without assertions fails the "
+          'branch audit', () {
+        _write(
+          repo,
+          'test/b_test.dart',
+          "void main() { test('todo', () {}); }\n",
+        );
+        _commit(repo, 'test: stub b');
+        _write(repo, 'lib/src/b.dart', 'int b() => 1;\n');
+        _commit(repo, 'feat: b');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: initSha);
+
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/b.dart',
+        );
+        expect(
+          file.evidence,
+          isNot(BranchEvidence.testFirst),
+          reason: 'a stub test with no assertions is not a proof',
+        );
+        expect(
+          audit.passed,
+          isFalse,
+          reason: 'an unasserted paired test must fail the branch audit',
+        );
+      });
+
+      test(
+        '// NOT GENERATED BY zuraffa_codegen does not skip the branch audit',
+        () {
+          _write(
+            repo,
+            'lib/src/c.dart',
+            '// NOT GENERATED BY zuraffa_codegen\nint c() => 1;\n',
+          );
+          _commit(repo, 'feat: c');
+
+          final audit = runBranchAudit(repoRoot: repo.path, base: initSha);
+
+          expect(audit.files, hasLength(1));
+          expect(audit.files.single.source, 'lib/src/c.dart');
+          expect(audit.files.single.evidence, BranchEvidence.noTest);
+          expect(audit.passed, isFalse);
+        },
+      );
+
+      test('a renamed lib source is audited under its new path '
+          '(renames must not fall through the status gate)', () {
+        _write(repo, 'lib/src/a.dart', 'int a() => 1;\n');
+        _write(repo, 'test/a_test.dart', 'void main() { expect(a(), 1); }\n');
+        final pinSha = _commit(repo, 'feat: pin a');
+        _git(repo, ['mv', 'lib/src/a.dart', 'lib/src/z.dart']);
+        _git(repo, ['mv', 'test/a_test.dart', 'test/z_test.dart']);
+        _commit(repo, 'refactor: rename a to z');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: pinSha);
+
+        final renamed = audit.files.where((f) => f.source == 'lib/src/z.dart');
+        expect(
+          renamed,
+          hasLength(1),
+          reason: 'a rename must still produce a row for the new path',
+        );
+        expect(
+          renamed.single.evidence,
+          BranchEvidence.sameCommit,
+          reason: 'the source and its test rename in one commit',
+        );
+        expect(audit.passed, isTrue);
+      });
     });
 
     test('a source change with a pre-existing, untouched test is '
@@ -1111,6 +1485,169 @@ void main() {
         expect(file.testCommit, firstSha);
         expect(file.evidence, BranchEvidence.testFirst);
       });
+
+      test('the resolved order is the sorted test-file order, not index '
+          'insertion order', () {
+        // Neither covering test lands after base, so the chosen test is the
+        // first existing one in resolved order; a scrambled index would pick
+        // zzz instead of mmm.
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/mmm_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: foo and its covering tests');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order is [mirror (absent), test/mmm_test.dart,
+        // test/zzz_test.dart]; no covering test landed after base, so the
+        // pick is the first in that order — testFiles sorted order.
+        expect(file.test, 'test/mmm_test.dart');
+      });
+
+      test('a part with no mirror is covered by its owner suites in sorted '
+          'order', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(
+          repo,
+          'test/zzz_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/aaa_owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(repo, 'chore: owner and its suites');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _commit(repo, 'feat: owner part');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+
+        // The part has no mirror; both suites reach it through the owner. No
+        // suite landed after base, so the pick is the first covering test in
+        // sorted order — aaa, not zzz — and not the missing mirror.
+        expect(file.test, 'test/aaa_owner_test.dart');
+      });
+
+      test('an umbrella barrel does not cover a part, but a single-export '
+          'facade does', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _write(repo, 'lib/src/other.dart', 'int other() => 1;\n');
+        _write(repo, 'lib/src/facade_owner.dart', 'int facadeOwner() => 1;\n');
+        _write(
+          repo,
+          'lib/umbrella.dart',
+          "export 'src/owner.dart';\n"
+              "export 'src/other.dart';\n",
+        );
+        _write(repo, 'lib/facade.dart', "export 'src/facade_owner.dart';\n");
+        final base = _commit(repo, 'chore: sources, umbrella and facade');
+        _write(
+          repo,
+          'test/umbrella_test.dart',
+          "import 'package:app/umbrella.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/facade_test.dart',
+          "import 'package:app/facade.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        _commit(repo, 'test: barrels');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _write(
+          repo,
+          'lib/src/facade_part.dart',
+          "part of 'facade_owner.dart';\n"
+              '\n'
+              'int facadePart() => 3;\n',
+        );
+        _commit(repo, 'feat: parts');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final part = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/owner_part.dart',
+        );
+        final facadePart = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/facade_part.dart',
+        );
+
+        // Two-export umbrella: its exports are not traversed, so its part has
+        // no covering test. Single-export facade: traversed, so its part is
+        // covered by the facade suite — the sibling distinction survives.
+        expect(part.evidence, BranchEvidence.noTest);
+        expect(facadePart.evidence, BranchEvidence.testFirst);
+        expect(facadePart.test, 'test/facade_test.dart');
+      });
+
+      test('the mirror is the first resolved candidate and wins the '
+          'untouched degenerate pick', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/src/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _write(
+          repo,
+          'test/zzz_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(2, 2); }\n',
+        );
+        final base = _commit(
+          repo,
+          'chore: foo with its mirror and a second suite',
+        );
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 3;\n');
+        _commit(repo, 'feat: change foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        final file = audit.files.singleWhere(
+          (f) => f.source == 'lib/src/foo.dart',
+        );
+
+        // resolved order = [mirror, test/zzz_test.dart]; neither test landed
+        // after base, so the pick is the mirror — first in resolved order.
+        expect(file.test, 'test/src/foo_test.dart');
+      });
     });
 
     group('flutter test layouts', () {
@@ -1203,6 +1740,286 @@ void main() {
       );
     });
   });
+
+  group('barrel fan-out and waivers', () {
+    late Directory repo;
+
+    setUp(() {
+      repo = Directory.systemTemp.createTempSync('zfa-barrel-');
+      _git(repo, ['init', '-q', '-b', 'main']);
+      _git(repo, ['config', 'user.email', 'test@example.com']);
+      _git(repo, ['config', 'user.name', 'Test']);
+      _write(repo, 'README.md', '# fixture\n');
+      _commit(repo, 'chore: init');
+    });
+
+    tearDown(() {
+      if (repo.existsSync()) repo.deleteSync(recursive: true);
+    });
+
+    test('a test importing only an umbrella barrel does not cover an unrelated lib file', () {
+      _write(repo, 'pubspec.yaml', 'name: app\n');
+      _write(
+        repo,
+        'lib/umbrella.dart',
+        "export 'src/a.dart';\nexport 'src/unrelated.dart';\n",
+      );
+      _write(repo, 'lib/src/a.dart', 'int a() => 1;\n');
+      final base = _commit(repo, 'chore: scaffold umbrella');
+      _write(
+        repo,
+        'test/umbrella_test.dart',
+        "import 'package:app/umbrella.dart';\n"
+            'void main() { expect(1, 1); }\n',
+      );
+      _commit(repo, 'test: umbrella barrel');
+      _write(repo, 'lib/src/unrelated.dart', 'int unrelated() => 1;\n');
+      _commit(repo, 'feat: unrelated source');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: base);
+      final unrelated = audit.files.singleWhere(
+        (f) => f.source == 'lib/src/unrelated.dart',
+      );
+      // Unfixed: the umbrella barrel's exports cover unrelated.dart for the
+      // barrel test, so it reads TEST_FIRST. The fix refuses to follow a
+      // re-export barrel that re-exports more than one file, so the unrelated
+      // source has no covering test and the branch fails.
+      expect(unrelated.evidence, isNot(BranchEvidence.testFirst));
+      expect(unrelated.evidence, BranchEvidence.noTest);
+      expect(audit.passed, isFalse);
+    });
+
+    test(
+      'an integration_test/ suite is indexed and can prove a source test-first',
+      () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        final base = _commit(repo, 'chore: scaffold');
+        _write(
+          repo,
+          'integration_test/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              'void main() { expect(1, 1); }\n',
+        );
+        _commit(repo, 'test: foo (integration)');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: base);
+        expect(audit.files, hasLength(1));
+        expect(audit.files.single.source, 'lib/src/foo.dart');
+        expect(audit.files.single.test, 'integration_test/foo_test.dart');
+        expect(audit.files.single.evidence, BranchEvidence.testFirst);
+      },
+    );
+
+    test('a bare "*" waiver is rejected as a usage error', () {
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+      _write(repo, '.zfa/tdd-waiver.txt', '* accepted test-after\n');
+      _commit(repo, 'chore: blanket waiver');
+      expect(
+        () => runBranchAudit(repoRoot: repo.path, base: 'HEAD~2'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a bare "**" waiver is rejected as a usage error', () {
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+      _write(repo, '.zfa/tdd-waiver.txt', '** accepted test-after\n');
+      _commit(repo, 'chore: blanket waiver');
+      expect(
+        () => runBranchAudit(repoRoot: repo.path, base: 'HEAD~2'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+  });
+
+  group('issue 2148: commit-scoped waivers (#2148)', () {
+    late Directory repo;
+
+    setUp(() {
+      repo = Directory.systemTemp.createTempSync('zfa-2148-');
+      _git(repo, ['init', '-q', '-b', 'main']);
+      _git(repo, ['config', 'user.email', 'test@example.com']);
+      _git(repo, ['config', 'user.name', 'Test']);
+      _write(repo, 'README.md', '# fixture\n');
+    });
+
+    tearDown(() {
+      if (repo.existsSync()) repo.deleteSync(recursive: true);
+    });
+
+    /// commit0 is the audited base; lib/a.dart is TEST_AFTER in base..head
+    /// (source commit2 before test commit3). [outOfRange] is a commit that is
+    /// NOT in base..head, [inRange] one that is.
+    ({String base, String outOfRange, String inRange}) shaFixture() {
+      final outOfRange = _commit(repo, 'chore: before base');
+      _write(repo, 'BASE.txt', 'base\n');
+      final base = _commit(repo, 'chore: base');
+      _write(repo, 'lib/a.dart', 'int a() => 1;\n');
+      final inRange = _commit(repo, 'feat: a');
+      _write(repo, 'test/a_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin a');
+      return (base: base, outOfRange: outOfRange, inRange: inRange);
+    }
+
+    test('a waiver scoped to a commit inside base..head waives the row', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: scoped to the source commit '
+            'commit=${f.inRange}\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      expect(audit.passed, isTrue);
+      expect(audit.files.single.waived, isTrue);
+    });
+
+    test('a waiver scoped to a commit outside base..head does NOT waive the '
+        'row (the permanent-exemption defect)', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: stale scope from a merged commit '
+            'commit=${f.outOfRange}\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      // The scoped waiver must not apply outside its range, so the TEST_AFTER
+      // row blocks the branch. Unfixed code treated the row as an unscoped
+      // waiver and passed this fixture.
+      expect(audit.files.single.waived, isFalse);
+      expect(audit.passed, isFalse);
+      expect(audit.verdict, Verdict.fail);
+    });
+
+    test(
+      'a malformed commit= token is a misuse error, never a silent waiver',
+      () {
+        final f = shaFixture();
+        _write(
+          repo,
+          '.zfa/tdd-waiver.txt',
+          'lib/a.dart accepted commit=not-a-sha\n',
+        );
+        expect(
+          () => runBranchAudit(repoRoot: repo.path, base: f.base),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+      },
+    );
+
+    test('an unscoped waiver still waives (backwards-compatible negative '
+        'control)', () {
+      final f = shaFixture();
+      _write(
+        repo,
+        '.zfa/tdd-waiver.txt',
+        'lib/a.dart accepted test-after: no commit scope\n',
+      );
+      final audit = runBranchAudit(repoRoot: repo.path, base: f.base);
+      expect(audit.passed, isTrue);
+      expect(audit.files.single.waived, isTrue);
+    });
+  });
+
+  group('scripts/tdd_verify_ci.sh PR-body waiver gate (#2148)', () {
+    late Directory stubBin;
+    late String bodyFile;
+    late String script;
+
+    setUp(() {
+      script = p.join(Directory.current.path, 'scripts', 'tdd_verify_ci.sh');
+      stubBin = Directory.systemTemp.createTempSync('zfa-ci-stubs-');
+      bodyFile = p.join(stubBin.path, 'body.md');
+      _writeExe(stubBin, 'dart', r'''
+#!/usr/bin/env bash
+if [ "${STUB_DART_EXIT:-1}" = "0" ]; then
+  printf 'zfa tdd verify --branch: PASS (1/1 lib file(s) test-first, base origin/master, head deadbeef)\\n'
+  exit 0
+fi
+printf 'zfa tdd verify --branch: FAIL (0/1 lib file(s) test-first, base origin/master, head deadbeef)\\n'
+exit 1
+''');
+      _writeExe(stubBin, 'gh', r'''
+#!/usr/bin/env bash
+case "$*" in
+  *"pr view"*"--json body"*) cat "$STUB_BODY_FILE" ;;
+  *"pr list"*) echo 7 ;;
+  *) exit 0 ;;
+esac
+''');
+      _writeExe(stubBin, 'git', r'''
+#!/usr/bin/env bash
+case "$1" in
+  branch) echo "test-branch" ;;
+  fetch) exit 0 ;;
+  *) exit 0 ;;
+esac
+''');
+    });
+
+    tearDown(() {
+      if (stubBin.existsSync()) stubBin.deleteSync(recursive: true);
+    });
+
+    Future<int> runGate(String body, {int dartExit = 1}) async {
+      File(bodyFile).writeAsStringSync(body);
+      final env = <String, String>{
+        ...Platform.environment,
+        'PATH':
+            '${stubBin.path}:${Platform.environment['PATH'] ?? '/usr/bin:/bin'}',
+        'GITHUB_BASE_REF': 'master',
+        'STUB_BODY_FILE': bodyFile,
+        'STUB_DART_EXIT': '$dartExit',
+      }..remove('GITHUB_EVENT_PATH');
+      final r = await Process.run('bash', [script], environment: env);
+      return r.exitCode;
+    }
+
+    test(
+      'a real, non-fenced waiver line waives a red verdict (control)',
+      () async {
+        expect(await runGate('test-after waiver: real reason\n'), 0);
+      },
+    );
+
+    test(
+      'a blank-reason waiver line does not waive a red verdict (#2148)',
+      () async {
+        // Unfixed: the grep honoured the blank line and exited 0.
+        expect(await runGate('test-after waiver:\n'), isNot(0));
+      },
+    );
+
+    test('a waiver line inside a fenced block does not waive a red verdict '
+        '(#2148)', () async {
+      // Unfixed: the grep honoured the fenced line and exited 0.
+      expect(
+        await runGate('```\ntest-after waiver: faked reason\n```\n'),
+        isNot(0),
+      );
+    });
+
+    test(
+      'a real waiver line beside a fenced one still waives (edge)',
+      () async {
+        expect(
+          await runGate(
+            '```\ntest-after waiver: faked\n```\n'
+            'test-after waiver: real reason\n',
+          ),
+          0,
+        );
+      },
+    );
+
+    test('a green verdict passes without any waiver (control)', () async {
+      expect(await runGate('no waiver here\n', dartExit: 0), 0);
+    });
+  });
 }
 
 void _copyTree(Directory src, String dest) {
@@ -1261,3 +2078,111 @@ FakeZfaProcessManager _mutationFake(String output) => FakeZfaProcessManager(
     return const ZfaProcessResult(exitCode: 0);
   },
 );
+
+/// A minimal feature directory under [ws]/test/fixtures/`<name>` with a spec, a
+/// test list, a red cycle per [cycleIds] (none when empty), and a tasks.md.
+/// Each row's test path (ws-relative) is created under [ws] with a passing
+/// assertion when absent. Returns the feature directory.
+Directory _miniFeature(
+  Directory ws,
+  String name, {
+  required String spec,
+  required List<List<String>> rows, // [id, text, traces, kind, state, test]
+  required List<String> cycleIds,
+}) {
+  final dir = p.join(ws.path, 'test', 'fixtures', name);
+  Directory(dir).createSync(recursive: true);
+  Directory(p.join(dir, 'tdd')).createSync(recursive: true);
+  File(p.join(dir, 'spec.md'))
+      .writeAsStringSync('# Feature: $name\n\n## Acceptance criteria\n\n$spec');
+  final list = StringBuffer(
+    '# Test List: $name\n\n'
+    '| id | behavior | traces | kind | state | test |\n'
+    '| --- | --- | --- | --- | --- | --- |\n',
+  );
+  final tasks = StringBuffer('# Tasks: $name\n');
+  for (final r in rows) {
+    list.writeln(
+      '| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} | ${r[4]} | `${r[5]}` |',
+    );
+    tasks.writeln('- [X] ${r[0]} ${r[1]}');
+    final rel = r[5];
+    if (rel.isEmpty) continue;
+    final file = File(p.join(ws.path, rel));
+    if (!file.existsSync()) {
+      file
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          "import 'package:test/test.dart';\n"
+          "void main() { test('${r[0]}', () { expect(1, 1); }); }\n",
+        );
+    }
+  }
+  File(p.join(dir, 'tdd', 'test-list.md')).writeAsStringSync(list.toString());
+  File(p.join(dir, 'tasks.md')).writeAsStringSync(tasks.toString());
+  final cycles = StringBuffer('# Cycle Log: $name\n\n');
+  for (final id in cycleIds) {
+    cycles.writeln('## Cycle 1: $id\n\n- red: expected failure\n');
+  }
+  File(p.join(dir, 'tdd', 'cycle-log.md')).writeAsStringSync(cycles.toString());
+  return Directory(dir);
+}
+
+/// A [FakeZfaProcessManager] scripted for a non-branch audit: two commits, a
+/// `--name-status` stdout with its exit code, and a HEAD sha.
+FakeZfaProcessManager _gitFake({
+  required String nameStatus,
+  int nameStatusExit = 0,
+  String commits = 'ccc1111\nbbb2222\n',
+}) => FakeZfaProcessManager(
+  onRunSync: (executable, arguments, workingDirectory) {
+    if (executable == 'git') {
+      if (arguments.contains('--name-status')) {
+        return ZfaProcessResult(exitCode: nameStatusExit, stdout: nameStatus);
+      }
+      if (arguments.contains('--format=%h')) {
+        return ZfaProcessResult(exitCode: 0, stdout: commits);
+      }
+      if (arguments.contains('rev-parse')) {
+        return const ZfaProcessResult(exitCode: 0, stdout: 'abc1234\n');
+      }
+    }
+    return const ZfaProcessResult(exitCode: 0);
+  },
+);
+
+/// A [FakeZfaProcessManager] that models COMMIT ORDER for a non-branch audit:
+/// `commitsNewestFirst` is a list of per-commit `--name-status` blocks in
+/// newest-first order. When the audit passes `--reverse` the blocks are emitted
+/// oldest-first, like real git; otherwise newest-first, like unfixed git. This
+/// lets a test observe which commit a touched path was FIRST seen in.
+FakeZfaProcessManager _gitFakeOrdered({
+  required List<String> commitsNewestFirst,
+  List<String> commitShas = const ['ccc1111', 'bbb2222'],
+}) => FakeZfaProcessManager(
+  onRunSync: (executable, arguments, workingDirectory) {
+    if (executable == 'git') {
+      if (arguments.contains('--name-status')) {
+        final blocks = arguments.contains('--reverse')
+            ? commitsNewestFirst.reversed.toList()
+            : commitsNewestFirst;
+        return ZfaProcessResult(exitCode: 0, stdout: blocks.join());
+      }
+      if (arguments.contains('--format=%h')) {
+        return ZfaProcessResult(
+          exitCode: 0,
+          stdout: '${commitShas.join('\n')}\n',
+        );
+      }
+      if (arguments.contains('rev-parse')) {
+        return const ZfaProcessResult(exitCode: 0, stdout: 'abc1234\n');
+      }
+    }
+    return const ZfaProcessResult(exitCode: 0);
+  },
+);
+
+void _writeExe(Directory dir, String name, String content) {
+  final f = File(p.join(dir.path, name))..writeAsStringSync(content);
+  Process.runSync('chmod', ['+x', f.path]);
+}

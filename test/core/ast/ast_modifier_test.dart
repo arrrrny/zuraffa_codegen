@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/ast_modifier.dart';
+import 'package:zuraffa_codegen/src/core/ast/file_parser.dart';
 
 void main() {
   group('AstModifier.addImport', () {
@@ -109,6 +110,13 @@ class User {
       expect(again, out);
     });
 
+    test('an unnamed constructor is idempotent on itself', () {
+      const ctorSource = 'class Foo {\n  Foo();\n}\n';
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo();'), ctorSource);
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo() {}'), ctorSource);
+      expect(AstModifier.addMethod(ctorSource, 'Foo', 'Foo();'), ctorSource);
+    });
+
     test('indents the new member like the existing ones', () {
       const twoSpace = 'class A {\n  void a() {}\n}\n';
       final out = AstModifier.addMethod(twoSpace, 'A', 'void b() {}');
@@ -208,6 +216,13 @@ class User {
       expect(out, isNot(contains('\n\n\n')));
     });
 
+    test('addImport lands after a trailing comment with no final newline', () {
+      const source = '// only a comment';
+      final out = AstModifier.addImport(source, "import 'dart:async';");
+      expect(out, startsWith('// only a comment\nimport \'dart:async\';\n'));
+      expect(out, isNot(contains('\nimport \'dart:async\';\n// only')));
+    });
+
     test('addImport does not double the break between adjacent imports', () {
       const source = "import 'a.dart';\nimport 'b.dart';\n";
       expect(
@@ -238,6 +253,35 @@ class User {
         AstModifier.addExport(source, "export 'b.dart';"),
         "export 'a.dart';\r\nexport 'b.dart';\r\n",
       );
+    });
+  });
+
+  group('AstModifier.parseStrict and multi-line members', () {
+    test('addMethod refuses syntactically invalid source via parseStrict', () {
+      expect(
+        () => AstModifier.addMethod('class A { void ( ', 'A', 'int x() {}'),
+        throwsA(isA<FileParserException>()),
+      );
+    });
+
+    test(
+      'addMethod refuses syntactically invalid methodSource via parseStrict',
+      () {
+        expect(
+          () => AstModifier.addMethod('class A {}', 'A', 'void ( ) {}'),
+          throwsA(isA<FileParserException>()),
+        );
+      },
+    );
+
+    test('indents every non-empty line of a multi-line member, blank lines stay blank', () {
+      const source = 'class A {\n  void a() {}\n}\n';
+      final out = AstModifier.addMethod(
+        source,
+        'A',
+        'int value() {\n\nreturn 1;\n}',
+      );
+      expect(out, contains('  int value() {\n\n  return 1;\n  }'));
     });
   });
 }

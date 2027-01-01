@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// The Layer 3 manifest reader (ZCG-011 / issue #45).
 ///
@@ -168,13 +169,77 @@ void main() {
       expect(manifest.coreVersion, isNot(contains('path')));
     });
 
-    test('the default core pin is the prerelease line, not a build', () {
+    test('the default core pin is the hosted layerLine, not a frozen literal '
+        '(issue #2059)', () {
       expect(
         ManifestReader.defaultCoreVersion,
-        '8.0.0-dev.6',
+        layerLine,
+        reason:
+            'the default must track layerLine so the facade never pins a '
+            'drifted core line (issue #2059)',
+      );
+      expect(
+        ManifestReader.defaultCoreVersion,
+        isNot(contains('+')),
         reason: 'a + build suffix is not the prerelease line the kernel ships',
       );
     });
+
+    test('captures extension type declarations in the public surface '
+        '(issue #2059)', () {
+      // Dart 3.3+ extension types are part of a library's public surface; the
+      // analyzer AST walk must not silently drop them (issue #2059).
+      final core = Directory('${root.path}/ext-core')
+        ..createSync(recursive: true);
+      File('${core.path}/pubspec.yaml').writeAsStringSync(
+        'name: zuraffa_core\n'
+        'version: 8.0.0-dev.12\n',
+      );
+      _write(core, 'lib/zuraffa_core.dart', "export 'src/ext.dart';\n");
+      _write(
+        core,
+        'lib/src/ext.dart',
+        'extension type const Tag(int value) {}\n'
+            'class Plain {}\n',
+      );
+
+      final manifest = ManifestReader(
+        coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+      ).read();
+
+      expect(manifest.publicSurface, contains('Tag'));
+      expect(manifest.publicSurface, contains('Plain'));
+    });
+
+    test(
+      'a corrupt pubspec.yaml falls back instead of throwing (issue #2059)',
+      () {
+        // _readCorePin must catch YamlException and return the defaults rather
+        // than letting a malformed pubspec kill the read (issue #2059).
+        final core = Directory('${root.path}/core-corrupt')
+          ..createSync(recursive: true);
+        File('${core.path}/pubspec.yaml').writeAsStringSync(
+          'name: zuraffa_core\n'
+          'version: 8.0.0-dev.12\n'
+          'dependencies: [unclosed\n',
+        );
+        _write(core, 'lib/zuraffa_core.dart', "export 'src/a.dart';\n");
+        _write(core, 'lib/src/a.dart', 'class Alpha {}\n');
+
+        final manifest = ManifestReader(
+          coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        ).read();
+
+        expect(
+          manifest.coreVersion,
+          ManifestReader.defaultCoreVersion,
+          reason:
+              'a YamlException in _readCorePin must fall back to the '
+              'defaults, not throw (issue #2059)',
+        );
+        expect(manifest.publicSurface, contains('Alpha'));
+      },
+    );
 
     test('an empty or non-string pin falls back to the default', () {
       final core = Directory('${root.path}/core3')..createSync(recursive: true);

@@ -58,14 +58,19 @@ class GraphQLScalarType extends GraphQLType {
 
   @override
   String get dartType {
+    // Custom scalars have no fixed Dart mapping; `Object?` replaces the old
+    // `dynamic` fallback (strict lints reject bare `dynamic`, and the old
+    // `'$mapped?'` emitted an invalid `dynamic?` / `List<dynamic?>?`). The
+    // nullability marker is carried per branch, so a custom scalar can never
+    // yield a double `??`.
     final mapped = switch (name) {
-      'String' || 'ID' => 'String',
-      'Int' => 'int',
-      'Float' => 'double',
-      'Boolean' => 'bool',
-      _ => 'dynamic',
+      'String' || 'ID' => 'String?',
+      'Int' => 'int?',
+      'Float' => 'double?',
+      'Boolean' => 'bool?',
+      _ => 'Object?',
     };
-    return '$mapped?';
+    return mapped;
   }
 }
 
@@ -84,7 +89,7 @@ class GraphQLObjectType extends GraphQLType {
   final List<String> interfaces;
 
   @override
-  String get dartType => name;
+  String get dartType => '$name?';
 }
 
 /// Input object type (`ProductOptions`, …).
@@ -96,7 +101,7 @@ class GraphQLInputObjectType extends GraphQLType {
   final List<GraphQLInputField> inputFields;
 
   @override
-  String get dartType => name;
+  String get dartType => '$name?';
 }
 
 /// Union type (`AddItemToOrderResult`, …).
@@ -108,7 +113,7 @@ class GraphQLUnionType extends GraphQLType {
   final List<String> possibleTypes;
 
   @override
-  String get dartType => name;
+  String get dartType => '$name?';
 }
 
 /// Enum type.
@@ -120,7 +125,7 @@ class GraphQLEnumType extends GraphQLType {
   final List<String> values;
 
   @override
-  String get dartType => name;
+  String get dartType => '$name?';
 }
 
 /// Interface type.
@@ -138,7 +143,7 @@ class GraphQLInterfaceType extends GraphQLType {
   final List<String> possibleTypes;
 
   @override
-  String get dartType => name;
+  String get dartType => '$name?';
 }
 
 /// List wrapper type.

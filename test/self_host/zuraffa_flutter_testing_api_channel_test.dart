@@ -1,8 +1,30 @@
+import 'dart:io';
+
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 
 import 'zuraffa_flutter_testing_support.dart';
+
+/// Cuts one declared function out of emitted source, from its signature to
+/// the brace that closes it, so a probe can execute the exact emitted text.
+String _extractFunction(String source, String signature) {
+  final start = source.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source declares no $signature');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $signature');
+}
 
 /// The shared channel driver: one `call` primitive, every state-plane
 /// operation encoded on top of it, so both backends speak one protocol.
@@ -354,15 +376,99 @@ void main() {
       // survived (issue #1603).
       expect(
         api,
-        contains('''
+        contains(r'''
   Map<String, Object?> _success(String operation, Map<String, Object?> answer) {
     final failure = answer['failure'];
     if (failure is Map<String, Object?>) {
       throw ZfaE2eFailure(operation, failure);
     }
+    if (answer.isEmpty) {
+      throw ZfaE2eUnavailable(
+        operation,
+        'the adapter returned no acknowledgment (empty answer) for $operation; '
+        'the operation outcome is unknown and must be revalidated',
+      );
+    }
     return answer;
   }'''),
       );
+    });
+
+    test('an empty acknowledgment is an unknown outcome, not success (issue #2113)', () async {
+      final success = _extractFunction(api, 'Map<String, Object?> _success(');
+      final workspace = await Directory.systemTemp.createTemp('zcg_ch_');
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/success_probe.dart')
+        ..writeAsStringSync('''
+class ZfaE2eFailure implements Exception {
+  ZfaE2eFailure(this.operation, this.details);
+  final String operation;
+  final Map<String, Object?> details;
+  @override
+  String toString() => 'ZfaE2eFailure(\$operation)';
+}
+
+class ZfaE2eUnavailable implements Exception {
+  ZfaE2eUnavailable(this.operation, this.message);
+  final String operation;
+  final String message;
+  @override
+  String toString() => 'ZfaE2eUnavailable(\$operation)';
+}
+
+$success
+
+void main() {
+  bool throwsUnavailable(String op, Map<String, Object?> answer) {
+    try {
+      _success(op, answer);
+      return false;
+    } on ZfaE2eUnavailable {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool throwsFailure(String op, Map<String, Object?> answer) {
+    try {
+      _success(op, answer);
+      return false;
+    } on ZfaE2eFailure {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void check(bool actual, String label) {
+    if (!actual) throw StateError('failed: \$label');
+  }
+
+  for (final op in ['store.seed', 'dispatch', 'navigate', 'query', 'task.waitIdle']) {
+    check(
+      throwsUnavailable(op, const <String, Object?>{}),
+      'empty ack for \$op throws unknown outcome',
+    );
+  }
+  check(
+    throwsFailure('dispatch', <String, Object?>{'failure': {'code': 'nope'}}),
+    'a structured failure still throws ZfaE2eFailure',
+  );
+  final normal = <String, Object?>{'ok': true, 'result': {'id': '1'}};
+  check(_success('dispatch', normal) == normal, 'a normal answer passes through');
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason: 'the emitted _success failed: ${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
 
     test('declares _timeout operation and timeout as required positional parameters', () {

@@ -95,6 +95,9 @@ final class _MemoryPipelineFs implements PipelineFileSystem {
   Future<void> write(String path, String content) async {
     files[path] = content;
   }
+
+  @override
+  Future<void> delete(String path) async => files.remove(path);
 }
 
 final class _FakeArchetypeValidator implements ArchetypeValidator {
@@ -549,7 +552,7 @@ Future<void> verifyReq03PipelineAndTransactions() async {
   final pipeOk = await pipeline.run(
     plan: const PlanBatch(
       pluginLabel: 'demo',
-      operations: [PlannedFile(path: 'lib/a.dart', content: 'class A {}')],
+      operations: [PlannedFile(path: 'lib/a.zfa.dart', content: 'class A {}')],
     ),
     fileSystem: pipeFs,
   );
@@ -888,9 +891,14 @@ void verifyReq05DiBootstrapAndStorage() {
   check(boot1.contains('notify-warehouse'), 'bootstrap wires reaction binding');
   check(DiArtifact.values.length == 2, 'DiArtifact has 2 entries');
 
-  // Core DI target emission.
+  // Core DI target emission. Measured 14 files with the scenario's own
+  // coreVersion (layerLine): container + owner provider (2), bootstrap root/
+  // facade/lifecycle split (#1866) (3), the shared durable projection core
+  // (durable_shared.dart, #2282/#2098) (1), jsonl durable storage split (4)
+  // and sqlite durable storage split (4) from #1958/#2009 — the generator's
+  // current emit count, not the stale 13 the previous assertion carried.
   final coreOps = diFactory.emitCoreDi(coreVersion: layerLine);
-  check(coreOps.length == 3, 'emitCoreDi emits 3 files');
+  check(coreOps.length == 14, 'emitCoreDi emits 14 files');
 
   // BootstrapAstEmitter across every BootstrapStorageBackend.
   const astEmitter = BootstrapAstEmitter();

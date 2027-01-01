@@ -1,6 +1,6 @@
 part of 'persistence_adapter_mutation_emitters.dart';
 
-extension PersistenceAdapterWriteEmitters on PersistenceFactory {
+extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
   /// The per-key mutation chain every mechanism-backed mutator of a key
   /// (`upsert`, `patch`, `compareAndSet`, `delete`) runs through.
   ///
@@ -130,13 +130,15 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'final key = _descriptor.zfaPrincipalKeyOf(entity);\n'
-              '// The store buckets by this digest and refuses a key kind it has\n'
-              '// no canonical form for, so refuse it before the row is written:\n'
-              '// a persisted row under such a key can never be read back.\n'
-              'zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '// The rows driver buckets a row by this digest and refuses a key\n'
+              '// kind it has no canonical form for, so refuse it before the row\n'
+              '// is written — and persist UNDER the digest, not the raw key: a raw\n'
+              '// DateTime/Enum/Map key cannot be jsonEncoded into the WAL or\n'
+              '// re-encodes to a different slot for a reordered Map.\n'
+              'final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
               'await _rows.put(\n'
               '  _descriptor.typeName,\n'
-              '  key,\n'
+              '  keyDigest,\n'
               '  _descriptor.toWire(entity),\n'
               ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',
@@ -180,7 +182,8 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
               '  return await _serialized(key, () async {\n'
-              '    await _rows.erase(_descriptor.typeName, key);\n'
+              '    final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '    await _rows.erase(_descriptor.typeName, keyDigest);\n'
               '    final removed = _store.delete<T>(_descriptor, key);\n'
               '    _notify();\n'
               '    return Result<bool, AppFailure>.ok(removed);\n'
@@ -264,6 +267,13 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
 
   /// The `batch` body of a mechanism-backed adapter: the commit and the
   /// durable flush of exactly what it applied, as one bulk mutation.
+  ///
+  /// The flush is one rows write per entry, so a mid-batch failure can leave
+  /// earlier rows on disk (#2279). Before flushing, the touched buckets'
+  /// durable rows are snapshotted; on failure they are restored and EVERY
+  /// touched bucket is reconciled from the restored durable, so a failed batch
+  /// leaves the mirror and the durable storage at the pre-batch state instead
+  /// of promoting the flushed prefix and orphaning the sibling buckets.
   static const String _persistentBatchBody =
       'try {\n'
       '  return await _serializedAll(() async {\n'
@@ -282,15 +292,26 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       '      case Err(: final failure):\n'
       '        return Result<ZfaStoreMutation, AppFailure>.err(failure);\n'
       '      case Ok(: final value):\n'
+      '        // #2279: snapshot the touched buckets before the per-row flush so\n'
+      '        // a mid-batch failure can restore them, and reconcile EVERY\n'
+      '        // touched bucket — not just this adapter\'s own type.\n'
+      '        final touchedTypeNames = <String>{};\n'
+      '        for (final entry in value.entries) {\n'
+      '          touchedTypeNames.add(entry.typeName);\n'
+      '        }\n'
+      '        final snapshot = await _snapshotTouchedDurable(value);\n'
       '        try {\n'
       '          await _flush(value);\n'
       '        } on Object catch (error, stackTrace) {\n'
-      '          // Reconcile the mirror to the durable rows BEFORE notifying, so watchers\n'
-      '          // observe the reconciled mirror, then answer the failure (zuraffa_codegen#1912).\n'
-      '          // Reconciliation reports its own outcome: emit the normal snapshot only\n'
-      '          // when the mirror was actually restored, so a failed reconciliation\n'
-      '          // never publishes the un-reconciled batch as committed.\n'
-      '          if (await _reconcileMirrorToDurable()) {\n'
+      '          // Restore the pre-batch durable rows, then reconcile every\n'
+      '          // touched bucket from them, so neither the flushed prefix nor\n'
+      '          // the un-flushed sibling entries survive in the mirror or on\n'
+      '          // disk. Reconciliation reports its own outcome: emit the normal\n'
+      '          // snapshot only when the mirror was actually restored, so a\n'
+      '          // failed reconciliation never publishes the unreconciled batch\n'
+      '          // as committed (zuraffa_codegen#1912, #2279).\n'
+      '          await _restoreDurableSnapshot(snapshot);\n'
+      '          if (await _reconcileMirrorToDurable(touchedTypeNames)) {\n'
       '            _notify();\n'
       '          }\n'
       '          return Result<ZfaStoreMutation, AppFailure>.err(\n'
@@ -336,74 +357,21 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
       )
       ..body = Code(
         'for (final entry in mutation.entries) {\n'
+        '  final descriptor = _store.registry.require(entry.typeName);\n'
         '  if (entry.kind == ZfaStoreMutationKind.delete) {\n'
-        '    await _rows.erase(entry.typeName, entry.key);\n'
+        '    await _rows.erase(\n'
+        '      entry.typeName,\n'
+        '      zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    );\n'
         '    continue;\n'
         '  }\n'
         '  final entity = entry.entity;\n'
         '  if (entity == null) continue;\n'
         '  await _rows.put(\n'
         '    entry.typeName,\n'
-        '    entry.key,\n'
-        '    _store.registry.require(entry.typeName).toWire(entity),\n'
+        '    zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    descriptor.toWire(entity),\n'
         '  );\n'
-        '}',
-      ),
-  );
-
-  /// Reconciles the in-memory mirror to the durable rows for this adapter's
-  /// entity type: re-reads the driver's rows and re-mirrors them, so entries
-  /// that already flushed stay and entries that did not revert. Best effort —
-  /// the caller still answers the batch failure it saw (zuraffa_codegen#1912).
-  Method reconcileMirrorToDurableMethod({bool coreTarget = false}) => Method(
-    (m) => m
-      ..name = '_reconcileMirrorToDurable'
-      ..returns = refer('Future<bool>')
-      ..modifier = MethodModifier.async
-      ..docs.add(
-        '/// Reconciles the mirror to the durable rows for this entity type:\n'
-        '/// re-reads the driver and re-mirrors them, keeping flushed entries\n'
-        '/// and reverting un-flushed ones. Reports whether the mirror was\n'
-        '/// restored. Every row is strict-decoded in a preflight BEFORE the\n'
-        '/// mirror is touched: a decode failure is not an absent durable row,\n'
-        '/// so the method answers false without mutating the mirror (the\n'
-        '/// deletion loop must not drop a row that still exists). Any other\n'
-        '/// failure also answers false, so the caller can suppress the normal\n'
-        '/// snapshot notification instead of publishing a stale mirror\n'
-        '/// (zuraffa_codegen#1912). Best effort — the caller still answers the\n'
-        '/// batch failure it saw.',
-      )
-      ..body = Code(
-        'try {\n'
-        '  final durable = <T>[];\n'
-        '  final durableKeys = <Object>{};\n'
-        '  for (final raw in await _rows.rows(_descriptor.typeName)) {\n'
-        '    final decoded = ${coreTarget ? '' : 'await '}_store.decode<T>(\n'
-        '      _descriptor, raw, mode: ZorphyWireMode.strict);\n'
-        '    switch (decoded) {\n'
-        '      case Ok(: final value):\n'
-        '        durable.add(value);\n'
-        '        durableKeys.add(_descriptor.zfaPrincipalKeyOf(value));\n'
-        '      case Err():\n'
-        '        // Preflight: a row that fails strict decode is not an absent\n'
-        '        // durable row — stop before the mirror is mutated so the\n'
-        '        // deletion loop cannot drop a row that still exists.\n'
-        '        return false;\n'
-        '    }\n'
-        '  }\n'
-        '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
-        '    final key = _descriptor.zfaPrincipalKeyOf(stale);\n'
-        '    if (!durableKeys.contains(key)) {\n'
-        '      _store.delete<T>(_descriptor, key);\n'
-        '    }\n'
-        '  }\n'
-        '  for (final entity in durable) {\n'
-        '    _store.upsert<T>(_descriptor, entity);\n'
-        '  }\n'
-        '  return true;\n'
-        '} on Object catch (_) {\n'
-        '  // Best effort: the caller still answers the batch failure it saw.\n'
-        '  return false;\n'
         '}',
       ),
   );

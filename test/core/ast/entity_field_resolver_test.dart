@@ -153,5 +153,41 @@ abstract final class UserFields {
       expect(info.fieldByPointer('/id/child'), isNull);
       expect(info.fieldByPointer('id'), isNull);
     });
+
+    test('a MapEntry<String, int> in <Entity>Fields is not a field', () {
+      const source = '''
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+
+abstract final class UserFields {
+  static const ZorphyField<User, String> id =
+      ZorphyField<User, String>(name: 'id', pointer: '/id');
+  static const pair = MapEntry<String, int>('a', 1);
+}
+''';
+      final info = EntityFieldResolver.resolve(source)!;
+      expect(info.fields.map((f) => f.name), ['id']);
+      expect(info.fields.map((f) => f.valueType), ['String']);
+    });
+  });
+
+  group('EntityFieldResolver — prefixed annotations', () {
+    test('a prefixed @z.ZorphyEntity() resolves as an entity', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart' as z;
+
+@z.ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+''';
+      final info = EntityFieldResolver.resolve(source);
+      expect(info, isNotNull);
+      expect(info!.archetype, ZorphyArchetype.entity);
+      expect(info.entityName, 'User');
+      expect(info.principalKey, 'id');
+    });
   });
 }

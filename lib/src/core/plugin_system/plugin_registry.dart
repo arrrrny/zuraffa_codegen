@@ -68,20 +68,33 @@ class PluginRegistry {
   final Map<String, ZuraffaCodegenPlugin> _byId = {};
   final Map<Capability, String> _providerByCapability = {};
 
-  /// Registers [plugin], rejecting a duplicate id or an exclusive capability
-  /// already claimed by another plugin.
+  /// Validates [plugin] against the already-committed (or staged) registries,
+  /// throwing before any state changes.
+  void _validateAgainst(
+    Map<String, ZuraffaCodegenPlugin> byId,
+    Map<Capability, String> providerByCapability,
+    ZuraffaCodegenPlugin plugin,
+  ) {
+    if (plugin.id.trim().isEmpty) {
+      throw ArgumentError.value(plugin.id, 'id', 'plugin id must not be empty');
+    }
+    if (byId.containsKey(plugin.id)) throw DuplicatePluginException(plugin.id);
+    for (final capability in plugin.provides) {
+      final existing = providerByCapability[capability];
+      if (existing != null && capability.isExclusive) {
+        throw CapabilityConflictException(capability, existing, plugin.id);
+      }
+    }
+  }
+
+  /// Registers [plugin], rejecting an empty id, a duplicate id, or an
+  /// exclusive capability already claimed by another plugin.
   ///
   /// A shared capability ([Capability.ui]) accepts several providers; the
   /// last registration answers [getById]-style provider lookups, while
   /// ordering places every dependent after all of them.
   void register(ZuraffaCodegenPlugin plugin) {
-    if (_byId.containsKey(plugin.id)) throw DuplicatePluginException(plugin.id);
-    for (final capability in plugin.provides) {
-      final existing = _providerByCapability[capability];
-      if (existing != null && capability.isExclusive) {
-        throw CapabilityConflictException(capability, existing, plugin.id);
-      }
-    }
+    _validateAgainst(_byId, _providerByCapability, plugin);
     _plugins.add(plugin);
     _byId[plugin.id] = plugin;
     for (final capability in plugin.provides) {
@@ -89,11 +102,34 @@ class PluginRegistry {
     }
   }
 
-  /// Registers every plugin in [plugins].
+  /// Registers every plugin in [plugins] atomically.
+  ///
+  /// The whole batch is validated against a staged copy of the registries
+  /// first; only if every entry passes do the staged maps replace the live
+  /// ones, so a later entry failing (empty id, duplicate id, or a capability
+  /// conflict) leaves the registry exactly as it was.
   void registerAll(Iterable<ZuraffaCodegenPlugin> plugins) {
-    for (final plugin in plugins) {
-      register(plugin);
+    final batch = plugins.toList();
+    final stagedPlugins = <ZuraffaCodegenPlugin>[..._plugins];
+    final stagedById = <String, ZuraffaCodegenPlugin>{..._byId};
+    final stagedProviders = <Capability, String>{..._providerByCapability};
+    for (final plugin in batch) {
+      _validateAgainst(stagedById, stagedProviders, plugin);
+      stagedPlugins.add(plugin);
+      stagedById[plugin.id] = plugin;
+      for (final capability in plugin.provides) {
+        stagedProviders[capability] = plugin.id;
+      }
     }
+    _plugins
+      ..clear()
+      ..addAll(stagedPlugins);
+    _byId
+      ..clear()
+      ..addAll(stagedById);
+    _providerByCapability
+      ..clear()
+      ..addAll(stagedProviders);
   }
 
   /// The plugin with [id], or null.
@@ -136,8 +172,11 @@ class PluginRegistry {
     // Edge direction: `topologicalSort` places each node after the nodes with
     // edges leading to it, so an edge must point from a provider to the plugin
     // that consumes it — i.e. `edges(provider)` is the provider's dependents.
-    final dependents = <ZuraffaCodegenPlugin, List<ZuraffaCodegenPlugin>>{
-      for (final plugin in _plugins) plugin: <ZuraffaCodegenPlugin>[],
+    // A Set (not a List) so a plugin depending on two capabilities the same
+    // provider supplies is not pushed into the edge list twice; duplicates
+    // would violate `topologicalSort`'s precondition.
+    final dependents = <ZuraffaCodegenPlugin, Set<ZuraffaCodegenPlugin>>{
+      for (final plugin in _plugins) plugin: <ZuraffaCodegenPlugin>{},
     };
     for (final plugin in _plugins) {
       for (final capability in plugin.dependsOn) {

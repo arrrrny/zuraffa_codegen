@@ -1,0 +1,123 @@
+import 'dart:async';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class ProductFormSlice<T> {
+  ProductFormSlice(
+    T initial, {
+    this.debounce = const Duration(milliseconds: 300),
+  }) : _errors = <String, ZfaSignal<String?>>{},
+       _touched = <String, ZfaSignal<bool>>{},
+       _dirty = <String, ZfaSignal<bool>>{} {
+    _value = ZfaSignal<T>(this, initial);
+  }
+
+  late final ZfaSignal<T> _value;
+
+  final Map<String, ZfaSignal<String?>> _errors;
+
+  final Map<String, ZfaSignal<bool>> _touched;
+
+  final Map<String, ZfaSignal<bool>> _dirty;
+
+  final Duration debounce;
+
+  Timer? _debounceTimer;
+
+  Completer<void>? _debounceCompleter;
+
+  bool _disposed = false;
+
+  ZfaSignal<T> get value {
+    return _value;
+  }
+
+  ZfaSignal<String?> errorOf<V>(ZorphyLens<T, V> lens) {
+    return _errors.putIfAbsent(lens.path, () => ZfaSignal<String?>(this, null));
+  }
+
+  ZfaSignal<bool> touchedOf<V>(ZorphyLens<T, V> lens) {
+    return _touched.putIfAbsent(lens.path, () => ZfaSignal<bool>(this, false));
+  }
+
+  ZfaSignal<bool> dirtyOf<V>(ZorphyLens<T, V> lens) {
+    return _dirty.putIfAbsent(lens.path, () => ZfaSignal<bool>(this, false));
+  }
+
+  void touch<V>(ZorphyLens<T, V> lens, V current, V initial) {
+    touchedOf(lens).value = true;
+    dirtyOf(lens).value = current != initial;
+  }
+
+  void applyViolations(List<FieldViolation> violations) {
+    if (_disposed) return;
+    final violatedPaths = violations.map((violation) => violation.path).toSet();
+    for (final entry in _errors.entries.toList()) {
+      if (!violatedPaths.contains(entry.key)) {
+        entry.value.value = null;
+      }
+    }
+    for (final violation in violations) {
+      _errors
+              .putIfAbsent(violation.path, () => ZfaSignal<String?>(this, null))
+              .value =
+          violation.actual;
+    }
+  }
+
+  Future<void> validateDebounced(
+    Future<List<FieldViolation>> Function(T) validator,
+  ) async {
+    _debounceTimer?.cancel();
+    if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {
+      _debounceCompleter!.complete();
+    }
+    if (_disposed) return Future<void>.value();
+    final completer = Completer<void>();
+    _debounceCompleter = completer;
+    _debounceTimer = Timer(debounce, () async {
+      List<FieldViolation> violations;
+      try {
+        violations = await validator(_value.value);
+      } on Object catch (_) {
+        if (!completer.isCompleted) completer.complete();
+        return;
+      }
+      if (_disposed) {
+        if (!completer.isCompleted) completer.complete();
+        return;
+      }
+      // A validation superseded by a newer call is stale: drop its result
+      // instead of writing violations the newer call has already replaced.
+      if (_debounceCompleter != completer) {
+        if (!completer.isCompleted) completer.complete();
+        return;
+      }
+      applyViolations(violations);
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
+  void dispose() {
+    _disposed = true;
+    _debounceTimer?.cancel();
+    if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {
+      _debounceCompleter!.complete();
+    }
+    _value.dispose();
+    for (final signal in _errors.values) {
+      signal.dispose();
+    }
+    _errors.clear();
+    for (final signal in _touched.values) {
+      signal.dispose();
+    }
+    _touched.clear();
+    for (final signal in _dirty.values) {
+      signal.dispose();
+    }
+    _dirty.clear();
+  }
+}

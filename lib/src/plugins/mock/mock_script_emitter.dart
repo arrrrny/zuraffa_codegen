@@ -326,31 +326,57 @@ return _steps[_consumed++];''');
               }),
           ),
         ]);
-        m.body = Code('''
-switch (policy) {
-  case MockScenarioPolicy.happyPath:
-    return nominal();
-  case MockScenarioPolicy.empty:
-    return onEmpty?.call() ?? nominal();
-  case MockScenarioPolicy.failure:
-    return onFailure(
-      AppFailure.network(
-        message: 'scenario failing',
-        code: 'port.unavailable',
-      ),
+        m.body = Code(
+          '\nswitch (policy) {\n  case MockScenarioPolicy.happyPath:\n    return nominal();\n  case MockScenarioPolicy.empty:\n    return onEmpty?.call() ?? nominal();\n  case MockScenarioPolicy.failure:\n    return onFailure(\n      AppFailure.network(\n        message: \'scenario failing\',\n        code: \'port.unavailable\',\n      ),\n    );\n  case MockScenarioPolicy.timeout:\n    return onFailure(\n      AppFailure.timeout(message: \'scenario timed out\', code: \'port.timeout\'),\n    );\n  case MockScenarioPolicy.cancelled:\n    return onFailure(\n      AppFailure.cancelled(\n        message: \'scenario cancelled\',\n        code: \'port.cancelled\',\n      ),\n    );\n}',
+        );
+      }),
     );
-  case MockScenarioPolicy.timeout:
-    return onFailure(
-      AppFailure.timeout(message: 'scenario timed out', code: 'port.timeout'),
-    );
-  case MockScenarioPolicy.cancelled:
-    return onFailure(
-      AppFailure.cancelled(
-        message: 'scenario cancelled',
-        code: 'port.cancelled',
-      ),
-    );
-}''');
+    // Synchronous twin of [run]: a port with sync scripted methods replays
+    // through it so the scenario policy still applies without awaiting
+    // (issue #2151 — the old sync path bypassed the driver entirely).
+    c.methods.add(
+      Method((m) {
+        m.name = 'runSync';
+        m.types.add(refer('T'));
+        m.returns = refer('T');
+        m.optionalParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'port'
+              ..named = true
+              ..required = true
+              ..type = refer('String'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'nominal'
+              ..named = true
+              ..required = true
+              ..type = FunctionType((f) => f..returnType = refer('T')),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'onFailure'
+              ..named = true
+              ..required = true
+              ..type = FunctionType((f) {
+                f.returnType = refer('T');
+                f.requiredParameters.add(refer('AppFailure'));
+              }),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'onEmpty'
+              ..named = true
+              ..type = FunctionType((f) {
+                f.returnType = refer('T');
+                f.isNullable = true;
+              }),
+          ),
+        ]);
+        m.body = Code(
+          '\nswitch (policy) {\n  case MockScenarioPolicy.happyPath:\n    return nominal();\n  case MockScenarioPolicy.empty:\n    return onEmpty?.call() ?? nominal();\n  case MockScenarioPolicy.failure:\n    return onFailure(\n      AppFailure.network(\n        message: \'scenario failing\',\n        code: \'port.unavailable\',\n      ),\n    );\n  case MockScenarioPolicy.timeout:\n    return onFailure(\n      AppFailure.timeout(message: \'scenario timed out\', code: \'port.timeout\'),\n    );\n  case MockScenarioPolicy.cancelled:\n    return onFailure(\n      AppFailure.cancelled(\n        message: \'scenario cancelled\',\n        code: \'port.cancelled\',\n      ),\n    );\n}',
+        );
       }),
     );
   });

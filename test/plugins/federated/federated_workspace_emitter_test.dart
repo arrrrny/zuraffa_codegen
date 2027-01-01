@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
@@ -102,9 +103,15 @@ void main() {
       expect(scripts, contains('mutation_test --run mutation-scope.xml'));
       expect(scripts, contains('api: dart run tool/api_summary.dart --check'));
       final root = byPath['pubspec.yaml']!.content!;
-      expect(root, contains('  zuraffa_mutation_test: ^2.0.1'));
-      expect(root, contains('  zuraffa_mutation_gate: ^0.18.1'));
-      expect(root, contains('  zuraffa_ci: ^1.5.1'));
+      expect(
+        root,
+        contains('  zuraffa_mutation_test: $mutationTestConstraint'),
+      );
+      expect(
+        root,
+        contains('  zuraffa_mutation_gate: $zuraffaMutationGateConstraint'),
+      );
+      expect(root, contains('  zuraffa_ci: $zuraffaCiConstraint'));
       expect(root, isNot(contains('  mutation_test: ')));
       final tool = byPath['tool/api_summary.dart']!.content!;
       expect(tool, contains("const packageName = 'share';"));
@@ -152,11 +159,22 @@ void main() {
         final package = _flavor.platformPackage(platform);
         final content = byPath['packages/$package/pubspec.yaml']!.content!;
         expect(content, contains('implements: share'), reason: package);
-        expect(
-          content,
-          contains('pluginClass: ${_flavor.platformClassFor(platform)}'),
-          reason: package,
-        );
+        if (platform == FederatedPlatform.web) {
+          expect(
+            content,
+            contains('pluginClass: ${_flavor.platformClassFor(platform)}'),
+            reason: package,
+          );
+          expect(content, contains('fileName: $package.dart'), reason: package);
+          expect(content, contains('flutter_web_plugins:'), reason: package);
+        } else {
+          expect(
+            content,
+            contains('dartPluginClass: ${_flavor.platformClassFor(platform)}'),
+            reason: package,
+          );
+          expect(content, isNot(contains('pluginClass:')), reason: package);
+        }
       }
     });
 
@@ -196,11 +214,19 @@ void main() {
         final content =
             byPath['packages/$package/lib/src/${package}_platform.dart']!
                 .content!;
-        expect(
-          content,
-          contains('static void registerWith()'),
-          reason: package,
-        );
+        if (platform == FederatedPlatform.web) {
+          expect(
+            content,
+            contains('static void registerWith(Registrar registrar)'),
+            reason: package,
+          );
+        } else {
+          expect(
+            content,
+            contains('static void registerWith()'),
+            reason: package,
+          );
+        }
         expect(
           content,
           contains(
@@ -269,6 +295,82 @@ void main() {
       expect(byPath['hooks/pre_push.dart']!.content, contains('PrePushHook'));
     });
 
+    test('scripts.yaml and the pre-push hook drive a Flutter workspace with flutter test', () {
+      final scripts = byPath['scripts.yaml']!.content!;
+      expect(scripts, contains('flutter test'));
+      expect(scripts, isNot(contains('dart test -j 2 packages')));
+      final prePush = byPath['hooks/pre_push.dart']!.content!;
+      expect(prePush, contains('flutter test'));
+      expect(prePush, isNot(contains('dart test -j 2 packages')));
+    });
+
+    test('descriptions are YAML-quoted so special characters survive', () {
+      const spec = FederatedPluginSpec(
+        name: 'share',
+        description: 'A share plugin: v2 # with specials',
+      );
+      final plan = const FederatedWorkspaceEmitter(spec: spec).plan();
+      final byPath = {
+        for (final operation in plan) operation.path: operation.content!,
+      };
+
+      for (final path in ['pubspec.yaml', 'packages/share/pubspec.yaml']) {
+        expect(
+          byPath[path],
+          contains('description: "A share plugin: v2 # with specials"'),
+          reason: path,
+        );
+        final parsed = loadYaml(byPath[path]!);
+        expect(
+          parsed['description'],
+          'A share plugin: v2 # with specials',
+          reason: path,
+        );
+      }
+    });
+
+    test('duplicate platforms are emitted once', () {
+      const spec = FederatedPluginSpec(
+        name: 'share',
+        platforms: [
+          FederatedPlatform.android,
+          FederatedPlatform.android,
+          FederatedPlatform.ios,
+        ],
+      );
+      final plan = const FederatedWorkspaceEmitter(spec: spec).plan();
+      final paths = plan.map((operation) => operation.path).toList();
+
+      expect(
+        paths.toSet().length,
+        paths.length,
+        reason: 'a path was emitted twice',
+      );
+      expect(paths, contains('packages/share_android/pubspec.yaml'));
+      expect(paths, contains('packages/share_ios/pubspec.yaml'));
+
+      final byPath = {for (final operation in plan) operation.path: operation};
+      final root = byPath['pubspec.yaml']!.content!;
+      expect(
+        root.split('packages/share_android').length - 1,
+        1,
+        reason: 'root listed the android member once',
+      );
+      expect(
+        root.split('packages/share_ios').length - 1,
+        1,
+        reason: 'root listed the ios member once',
+      );
+
+      final appPubspec = byPath['packages/share/pubspec.yaml']!.content!;
+      expect(
+        appPubspec.split('share_android: ^').length - 1,
+        1,
+        reason: 'dependency declared once',
+      );
+      expect(appPubspec, contains('share_ios: ^0.1.0'));
+    });
+
     test('every Dart artifact carries the generated header', () {
       for (final entry in byPath.entries) {
         if (!entry.key.endsWith('.dart')) continue;
@@ -285,7 +387,7 @@ void main() {
       }
     });
 
-    test('the mutation scope names a real emitted file', () {
+    test('the mutation scope names a real emitted file and gates Flutter with flutter test', () {
       final content = byPath['mutation-scope.xml']!.content!;
       expect(
         content,
@@ -293,7 +395,8 @@ void main() {
           '<file>packages/share_platform_interface/lib/src/share_platform.dart</file>',
         ),
       );
-      expect(content, contains('dart test -j 2 packages'));
+      expect(content, contains('flutter test'));
+      expect(content, isNot(contains('dart test -j 2 packages')));
     });
 
     group('pure-Dart workspace', () {
@@ -354,6 +457,23 @@ void main() {
             .content!;
         expect(io, contains('Platform.isLinux'));
         expect(io, contains('FfiBridgeLinux.registerWith();'));
+      });
+
+      test('the pure-Dart mutation scope targets the interface package', () {
+        final content = dartPlan
+            .firstWhere((operation) => operation.path == 'mutation-scope.xml')
+            .content!;
+        expect(
+          content,
+          contains('dart test -j 2 packages/ffi_bridge_platform_interface'),
+        );
+      });
+
+      test('the pure-Dart scripts.yaml keeps the full dart test command', () {
+        final scripts = dartPlan
+            .firstWhere((operation) => operation.path == 'scripts.yaml')
+            .content!;
+        expect(scripts, contains('dart test -j 2 packages'));
       });
     });
   });

@@ -129,5 +129,39 @@ void main() {
         );
       },
     );
+
+    test('dataSource decodes through the boundary, not the raw result', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      // Regression (#2152): the unfixed emitter returned the boundary result
+      // itself (`Result.ok(User.fromWire(raw))`), which does not type-check
+      // against a real Zorphy v3 entity whose `fromWire` answers
+      // `ZorphyBoundaryResult<User>`. The decode must unwrap it and map a
+      // violation to a typed `AppFailure.boundaryViolation`.
+      expect(out, isNot(contains('Result.ok(User.fromWire(raw))')));
+      expect(out, contains('BoundaryOk<User>'));
+      expect(out, contains('BoundaryErr<User>'));
+      expect(out, contains('AppFailure.boundaryViolation'));
+    });
+
+    test(
+      'dataSource watch() checkpoints abort before the loop and guards errors',
+      () {
+        final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+        // Regression (#2152): the emitted watch carried only a per-event abort
+        // probe and no try/on Object, so a cancelled context before the first
+        // event or a throwing backend escaped the `Stream<Result<…>>`
+        // contract. The fix adds the pre-loop checkpoint and the catch, and
+        // decodes each row through the boundary (a violation yields a typed
+        // Err and closes the stream).
+        expect(out, contains('watch decode failed'));
+        expect(
+          RegExp('on Object catch \\(error, stackTrace\\)')
+              .allMatches(out)
+              .length,
+          7,
+          reason: 'six _override methods plus the watch try/catch',
+        );
+      },
+    );
   });
 }

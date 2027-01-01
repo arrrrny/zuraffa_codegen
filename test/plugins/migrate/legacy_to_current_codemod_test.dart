@@ -7,11 +7,15 @@ import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.da
 void main() {
   const codemod = LegacyToCurrentCodemod();
 
-  LegacyToCurrentFileResult migrate(String source, {int? zuraffaMajorVersion}) {
+  LegacyToCurrentFileResult migrate(
+    String source, {
+    int? zuraffaMajorVersion,
+    String path = 'lib/app/download.dart',
+  }) {
     final engine = zuraffaMajorVersion == null
         ? codemod
         : LegacyToCurrentCodemod(zuraffaMajorVersion: zuraffaMajorVersion);
-    return engine.migrate(path: 'lib/app/download.dart', source: source);
+    return engine.migrate(path: path, source: source);
   }
 
   List<String> codes(LegacyToCurrentFileResult result) => [
@@ -383,5 +387,269 @@ void main(CancelToken token) {
         contains(contains('lib/app/download.dart:1:')),
       );
     });
+
+    test('a Windows presentation path is not flagged outside presentation/ (#2067)', () {
+      const source = '''
+class Counter extends ChangeNotifier {
+  int value = 0;
+}
+''';
+      final result = migrate(
+        source,
+        path: r'lib\features\presentation\widget.dart',
+      );
+
+      expect(result.output, source);
+      expect(result.diagnostics, isEmpty);
+      expect(codes(result), isNot(contains('ZFA016')));
+    });
+
+    test('an aliased package:provider import is flagged instead of silently deleted (#2067)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+    });
+
+    test('an aliased Provider.of lookup keeps its aliased import and is flagged (#2067)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+Widget build(BuildContext context) => p.Provider.of<ClockService>(context);
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+    });
+
+    test('a library-scope name equal to the alias prefix keeps the aliased import and flags it (fail-closed)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class p {}
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('ProviderScope'),
+      );
+    });
+
+    test('a local shadowing the alias prefix does not false-positive ZFA016 (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run() {
+  final p = Client();
+  return p.fetch();
+}
+''';
+      final result = migrate(source);
+
+      expect(codes(result), isNot(contains('ZFA016')));
+      expect(
+        result.output,
+        isNot(contains("import 'package:provider/provider.dart' as p;")),
+      );
+    });
+
+    test('a parameter shadowing the alias prefix does not false-positive ZFA016 (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run(Client p) => p.fetch();
+''';
+      final result = migrate(source);
+
+      expect(codes(result), isNot(contains('ZFA016')));
+      expect(
+        result.output,
+        isNot(contains("import 'package:provider/provider.dart' as p;")),
+      );
+    });
+
+    test('a real prefixed use outside a shadowed function is still flagged and retained (#2067 review)', () {
+      const source = '''
+import 'package:provider/provider.dart' as p;
+
+class Client {
+  String fetch() => 'x';
+}
+
+String run() {
+  final p = Client();
+  return p.fetch();
+}
+
+Widget build() => p.ProviderScope(child: const SizedBox.shrink());
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart' as p;"),
+      );
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('ProviderScope'),
+      );
+    });
+
+    group('issue 2163 regressions', () {
+      test('inserts the flutter import on its own line after the last import (#2163)', () {
+        const source = '''
+import 'package:a/a.dart';
+import 'package:b/b.dart';
+
+Widget build(BuildContext context) => Provider.of<ClockService>(context);
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains(
+            "import 'package:b/b.dart';\n"
+            "import 'package:zuraffa_flutter/zuraffa_flutter.dart';",
+          ),
+        );
+        expect(
+          result.output,
+          isNot(contains("b.dart';import 'package:zuraffa_flutter")),
+        );
+        expect(result.output, contains('ZfaScope.of<ClockService>(context)'));
+      });
+
+      test('inserts the flutter import after the library directive when there are no imports (#2163)', () {
+        const source = '''
+library app;
+
+Widget build(BuildContext context) => Provider.of<ClockService>(context);
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains(
+            'library app;\n'
+            "import 'package:zuraffa_flutter/zuraffa_flutter.dart';",
+          ),
+        );
+        expect(
+          result.output,
+          isNot(
+            contains(
+              "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\nlibrary app;",
+            ),
+          ),
+        );
+        expect(result.output, contains('ZfaScope.of<ClockService>(context)'));
+      });
+
+      test('diagnoses a const hiveCe constructor as ZFA013 (#2163)', () {
+        const source = '''
+final d = const ZfaPersistenceDescriptor.hiveCe(directory: 'db');
+''';
+        final result = migrate(source);
+
+        expect(result.output, source);
+        expect(codes(result), contains('ZFA013'));
+      });
+
+      test(
+        'a const hiveCe inside a const list is still diagnosed once (#2163)',
+        () {
+          const source = '''
+const xs = [ZfaPersistenceDescriptor.hiveCe(directory: 'db')];
+''';
+          final result = migrate(source);
+
+          expect(result.output, source);
+          expect(codes(result), ['ZFA013']);
+        },
+      );
+
+      test(
+        'a const CancelToken constructor emits no duplicate edit (#2163)',
+        () {
+          const source = '''
+import 'package:zuraffa/zuraffa.dart';
+void main() {
+  final x = const CancelToken();
+  print(x);
+}
+''';
+          final result = migrate(source);
+
+          expect(result.output, contains('const CancellationToken()'));
+          expect(result.output, isNot(contains('CancelToken')));
+          _expectNoDuplicateSpans(result);
+        },
+      );
+
+      test('a non-const CancelToken constructor still rewrites without a duplicate (#2163)', () {
+        const source = '''
+import 'package:zuraffa/zuraffa.dart';
+void main() {
+  final token = CancelToken();
+  print(token);
+}
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('CancellationToken()'));
+        expect(result.output, isNot(contains('CancelToken')));
+        _expectNoDuplicateSpans(result);
+      });
+
+      test('a bare CancelToken type annotation still rewrites (#2163)', () {
+        const source = '''
+import 'package:zuraffa/zuraffa.dart';
+CancelToken? x;
+''';
+        final result = migrate(source);
+
+        expect(result.output, contains('CancellationToken? x;'));
+        expect(result.output, isNot(contains('CancelToken')));
+      });
+    });
   });
+}
+
+/// Fails when two edits share the same source span — the duplicate-edit
+/// defect (issue 2163).
+void _expectNoDuplicateSpans(LegacyToCurrentFileResult result) {
+  final spans = <String>{};
+  for (final edit in result.edits) {
+    final key = '${edit.offset}:${edit.length}';
+    expect(spans.add(key), isTrue, reason: 'duplicate edit on span $key');
+  }
 }

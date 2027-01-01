@@ -1,9 +1,12 @@
 /// Pure `code_builder` AST emitter for standard and durable use cases.
 library;
 
+import 'package:analyzer/dart/ast/ast.dart' as ast;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
+import '../../ast/file_parser.dart';
 import '../../../proof/proof_diagnostic.dart';
 import '../shared/kernel_barrels.dart';
 import '../shared/spec_library.dart';
@@ -46,7 +49,9 @@ final class UseCaseAstEmitter {
   UseCaseAstEmitter({DartFormatter? formatter})
     : _formatter =
           formatter ??
-          DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
+          DartFormatter(
+            languageVersion: sdkLanguageVersion(emittedSdkConstraint),
+          );
 
   /// Emits formatted Dart source for [spec].
   ///
@@ -69,16 +74,23 @@ final class UseCaseAstEmitter {
     final diagnostics = validate(spec);
     if (diagnostics.isNotEmpty) throw UseCaseEmissionException(diagnostics);
 
-    // A durable file names only `durable.dart` + `zorphy_annotation` types:
-    // `ZfaDurableUseCase`, `ZfaTask`, `ZfaTaskPhase`, `ZfaTaskRegistry` and
-    // `ZorphyWireMode` all resolve without `runtime.dart`, so importing it
-    // too would be an `unused_import` under `--fatal-infos`. A standard file
-    // names `ZfaUseCase` and `ZfaContext`, which live in `runtime.dart`.
+    // A durable file names the kernel barrel the symbols live in plus the
+    // annotation surface it needs. From dev.68 the umbrella re-exports
+    // durable.dart, runtime.dart and the zorphy surface (zuraffa_core#564), so
+    // it is the single import a dev.68+ durable file needs; below that the
+    // durable symbols live in durable.dart and the annotations in their own
+    // package (zuraffa_codegen#2167 — importing only durable.dart left
+    // `ZorphyWireMode` undefined, because durable.dart does not re-export it).
+    // A standard file names `ZfaUseCase` and `ZfaContext`, which live in
+    // `runtime.dart`.
     final importUris = <String>{
       if (spec.isDurable) ...<String>[
-        'package:zuraffa_core/durable.dart',
-        if (!kernelReexportsZorphyAnnotation(spec.coreVersion))
+        if (kernelReexportsZorphyAnnotation(spec.coreVersion))
+          SpecUrls.zuraffaCore
+        else ...<String>[
+          'package:zuraffa_core/durable.dart',
           SpecUrls.zorphyAnnotation,
+        ],
       ] else
         'package:zuraffa_core/runtime.dart',
       // `ZfaStore` lives in the durable half; the freshness template reads
@@ -208,8 +220,11 @@ final class UseCaseAstEmitter {
           // The identity map normalizes wire-only values (an Enum, a Zorphy
           // archetype, a collection of either) before the kernel
           // canonicalizes it into taskId. It lives on the class: only the
-          // registry helper belongs at library scope.
-          if (_usesIdentityFields(spec)) identityWireValue(),
+          // registry helper belongs at library scope. The core version is
+          // threaded so the helper's `ZorphyWireEncodable` reference resolves
+          // through the same barrel the file imports (zuraffa_codegen#2167).
+          if (_usesIdentityFields(spec))
+            identityWireValue(coreVersion: spec.coreVersion),
         ]),
     );
   }
@@ -429,17 +444,42 @@ final class UseCaseAstEmitter {
       )
       .toList(growable: false);
 
+  /// Whether [source] is itself a function expression (a closure the caller
+  /// wrote) rather than the body of one.
+  ///
+  /// Detected by parsing, not by sniffing for `=>`: a body can contain an inner
+  /// lambda (`ledger.post((item) => item, …)`) or be a block-bodied closure
+  /// (`(phaseInput, runtime) { … }`, no `=>`), and a `contains('=>')` test
+  /// misclassifies both — the first as a closure (never wrapped) and the second
+  /// as a body (wrapped twice). A candidate that does not even parse as an
+  /// expression is treated as a body, so the wrap still happens.
+  bool _isFunctionExpression(String source) {
+    try {
+      final unit = FileParser.parseStrict(
+        'Object? __zfaProbe(Object? input) => $source;\n',
+      );
+      final probe = unit.declarations
+          .whereType<ast.FunctionDeclaration>()
+          .first;
+      final body = probe.functionExpression.body;
+      return body is ast.ExpressionFunctionBody &&
+          body.expression is ast.FunctionExpression;
+    } on FileParserException {
+      return false;
+    }
+  }
+
   /// Emits [expressionOrClosure] as a closure over [paramName].
   ///
-  /// A string that already contains `=>` is a closure the caller wrote and is
-  /// passed through verbatim; anything else is the *body* and is wrapped.
-  /// This is what keeps `(input) => {…}` from becoming
-  /// `(input) => (input) => {…}`.
+  /// A string that is itself a closure (parsed, not string-matched) is passed
+  /// through verbatim; anything else is the *body* and is wrapped. This is what
+  /// keeps `(input) => {…}` and inner lambdas/block bodies from double-wrapping
+  /// or slipping through unwrapped (zuraffa_codegen#2167).
   Expression _wrapClosure({
     required String paramName,
     required String expressionOrClosure,
   }) {
-    if (expressionOrClosure.contains('=>')) {
+    if (_isFunctionExpression(expressionOrClosure)) {
       return CodeExpression(Code(expressionOrClosure));
     }
     return Method(

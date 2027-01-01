@@ -8,6 +8,7 @@
 library;
 
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'identity_determinism.dart';
@@ -91,24 +92,52 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
 
   bool get _guarded => _assertDepth > 0 || _debugModeDepth > 0;
 
-  /// Whether [expression] tests `kDebugMode` (bare or prefixed), the
-  /// `const false` in a release build whose branch is tree-shaken.
-  static bool _mentionsKDebugMode(Expression expression) {
+  /// Whether [expression] is a *positive* `kDebugMode` test — one that can
+  /// only hold in a debug build, so a branch guarded by it is release-safe.
+  ///
+  /// The negated and falsy forms (`!kDebugMode`, `kDebugMode == false`,
+  /// `true || kDebugMode`) run in a release build too, so they are not guards
+  /// and report `false`.
+  static bool _isPositiveDebugGuard(Expression expression) {
+    if (expression is ParenthesizedExpression) {
+      return _isPositiveDebugGuard(expression.expression);
+    }
     if (expression is SimpleIdentifier) return expression.name == 'kDebugMode';
     if (expression is PrefixedIdentifier) {
       return expression.identifier.name == 'kDebugMode';
     }
-    if (expression is ParenthesizedExpression) {
-      return _mentionsKDebugMode(expression.expression);
-    }
-    if (expression is PrefixExpression) {
-      return _mentionsKDebugMode(expression.operand);
-    }
     if (expression is BinaryExpression) {
-      return _mentionsKDebugMode(expression.leftOperand) ||
-          _mentionsKDebugMode(expression.rightOperand);
+      final op = expression.operator.type;
+      if (op == TokenType.AMPERSAND_AMPERSAND) {
+        // The branch runs only when both operands hold, so a positive
+        // `kDebugMode` conjunct anywhere makes the whole condition positive.
+        return _isPositiveDebugGuard(expression.leftOperand) ||
+            _isPositiveDebugGuard(expression.rightOperand);
+      }
+      if (op == TokenType.EQ_EQ) {
+        return (_isKDebugModeIdent(expression.leftOperand) &&
+                expression.rightOperand is BooleanLiteral &&
+                (expression.rightOperand as BooleanLiteral).value) ||
+            (_isKDebugModeIdent(expression.rightOperand) &&
+                expression.leftOperand is BooleanLiteral &&
+                (expression.leftOperand as BooleanLiteral).value);
+      }
+      // `||`, `!=` and every other operator cannot prove a debug-only branch.
+      return false;
     }
     return false;
+  }
+
+  /// Whether [expression] is the bare `kDebugMode` identifier (possibly
+  /// parenthesized), the left or right operand of an `==` test.
+  static bool _isKDebugModeIdent(Expression expression) {
+    if (expression is ParenthesizedExpression) {
+      return _isKDebugModeIdent(expression.expression);
+    }
+    return (expression is SimpleIdentifier &&
+            expression.name == 'kDebugMode') ||
+        (expression is PrefixedIdentifier &&
+            expression.identifier.name == 'kDebugMode');
   }
 
   /// Walks [unit].
@@ -123,7 +152,7 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
 
   @override
   void visitIfStatement(IfStatement node) {
-    final debugMode = _mentionsKDebugMode(node.expression);
+    final debugMode = _isPositiveDebugGuard(node.expression);
     node.expression.accept(this);
     if (debugMode) _debugModeDepth++;
     node.thenStatement.accept(this);
@@ -150,12 +179,34 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
   @override
   void visitAssignmentExpression(AssignmentExpression node) {
     final left = node.leftHandSide;
-    if (left is SimpleIdentifier &&
-        mutableTopLevelNames.contains(left.name) &&
+    final target = left is SimpleIdentifier
+        ? left
+        : left is IndexExpression
+        ? left.target
+        : null;
+    if (target is SimpleIdentifier &&
+        mutableTopLevelNames.contains(target.name) &&
         !_guarded) {
       unguardedStateWrites.add(node.offset);
     }
     super.visitAssignmentExpression(node);
+  }
+
+  /// Records `++x` / `--x` on a top-level mutable identifier — the prefix
+  /// forms `visitPostfixExpression` does not cover.
+  @override
+  void visitPrefixExpression(PrefixExpression node) {
+    final operand = node.operand;
+    final increments =
+        node.operator.type == TokenType.PLUS_PLUS ||
+        node.operator.type == TokenType.MINUS_MINUS;
+    if (increments &&
+        operand is SimpleIdentifier &&
+        mutableTopLevelNames.contains(operand.name) &&
+        !_guarded) {
+      unguardedStateWrites.add(node.offset);
+    }
+    super.visitPrefixExpression(node);
   }
 
   @override
@@ -222,7 +273,51 @@ final class PhaseClockFinder extends RecursiveAstVisitor<void> {
         return;
       }
     }
+
+    // An import-prefixed type: `core.DateTime.now()` — the target is the
+    // prefixed type and the method name is the static.
+    if (target is PrefixedIdentifier) {
+      final type = target.identifier.name;
+      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(type) ||
+          (type == 'DateTime' &&
+              IdentityDeterminismRules.bannedDateTimeStatics.contains(name))) {
+        tokens.add(
+          IdentityDeterminismFinding(
+            '${target.prefix.name}.$type.$name()',
+            node.offset,
+          ),
+        );
+        return;
+      }
+    }
     super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final rawType = node.constructorName.type
+        .toSource()
+        .split('<')
+        .first
+        .trim();
+    // The analyzer folds a named constructor into the type source, so
+    // `new DateTime.now()` has type "DateTime.now" and no constructor name.
+    final segments = rawType.split('.');
+    final simpleTypeName = segments.last;
+    if (IdentityDeterminismRules.bannedGeneratorTypes.contains(
+      simpleTypeName,
+    )) {
+      tokens.add(IdentityDeterminismFinding('$rawType()', node.offset));
+    } else if (segments.length > 1 &&
+        segments[segments.length - 2] == 'DateTime' &&
+        IdentityDeterminismRules.bannedDateTimeStatics.contains(
+          simpleTypeName,
+        )) {
+      tokens.add(
+        IdentityDeterminismFinding('DateTime.$simpleTypeName()', node.offset),
+      );
+    }
+    super.visitInstanceCreationExpression(node);
   }
 
   @override

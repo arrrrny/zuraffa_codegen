@@ -6,11 +6,13 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
+import 'package:zuraffa_codegen/src/core/ast/emission_helpers.dart';
+
+import 'package:zuraffa_codegen/src/self_host/sync_config.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_emit_support.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_http_json_support_emitters.dart';
 
-extension SyncHttpJsonEmitters on SyncFactory {
+extension SyncHttpJsonEmitters on SyncFactoryTarget {
   /// The HTTP-JSON transport module.
   Library httpJsonLibrary() => Library(
     (b) => b
@@ -69,6 +71,10 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '/// an authentication rejection and a stale cursor become their',
               '/// own failure kinds, so `ZfaSyncWorker` backs off, asks for a',
               '/// login or drops the cursor instead of retrying blindly.',
+              '///',
+              '/// Pass [decodeKey] to decode a non-primitive key (a composite,',
+              '/// an enum, a `DateTime` or a `Uri`) on pull; without it the',
+              '/// key must already be a `K`.',
             ])
             ..requiredParameters.addAll([
               Parameter(
@@ -117,6 +123,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
               Parameter(
                 (p) => p
+                  ..name = 'onUnauthorized'
+                  ..named = true
+                  ..type = refer('Future<void> Function()?'),
+              ),
+              Parameter(
+                (p) => p
                   ..name = 'encodeKey'
                   ..named = true
                   ..required = true
@@ -136,6 +148,12 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..required = true
                   ..type = refer('ZorphyPatch<T> Function(Object? json)'),
               ),
+              Parameter(
+                (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
+              ),
             ])
             ..initializers.addAll([
               Code('_endpoint = baseUri.resolve(resource)'),
@@ -145,7 +163,9 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_timeout = timeout'),
               Code('_clock = clock ?? const SystemClockProvider()'),
               Code('_authorize = authorize'),
+              Code('_onUnauthorized = onUnauthorized'),
               Code('_encodeKey = encodeKey'),
+              Code('_decodeKey = decodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
             ]),
@@ -196,9 +216,21 @@ extension SyncHttpJsonEmitters on SyncFactory {
         ),
         Field(
           (f) => f
+            ..name = '_onUnauthorized'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Future<void> Function()?'),
+        ),
+        Field(
+          (f) => f
             ..name = '_encodeKey'
             ..modifier = FieldModifier.final$
             ..type = refer('Object? Function(K key)'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_decodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f
@@ -276,126 +308,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..type = refer('String?'),
               ),
             )
-            ..body = Code(
-              'final target = cursor == null\n'
-              '    ? _endpoint\n'
-              '    : _endpoint.replace(\n'
-              '        queryParameters: <String, Object>{\n'
-              '          ..._endpoint.queryParametersAll,\n'
-              '          \'cursor\': <String>[cursor],\n'
-              '        },\n'
-              '      );\n'
-              'final http.Response response;\n'
-              'try {\n'
-              '  response = await _send(\n'
-              '    (headers) => _dispatch(\n'
-              '      http.Request(\'GET\', target),\n'
-              '      headers: headers,\n'
-              '    ),\n'
-              '  );\n'
-              '} on TimeoutException {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.timeout(\n'
-              '      message: \'sync pull timed out after \${_timeout.inSeconds}s\',\n'
-              '    ),\n'
-              '  );\n'
-              '} on Object catch (error, stackTrace) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.from(error, stackTrace),\n'
-              '  );\n'
-              '}\n'
-              'final failure = _statusFailure(response);\n'
-              'if (failure != null) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(failure);\n'
-              '}\n'
-              'final Object? decoded;\n'
-              'try {\n'
-              '  decoded = jsonDecode(response.body);\n'
-              '} on FormatException catch (error) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered invalid JSON: \$error\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'if (decoded is! Map) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered a non-object body\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'final envelope = Map<String, Object?>.from(decoded);\n'
-              'final next = envelope[\'cursor\'];\n'
-              'if (next != null && next is! String) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull cursor is not a string\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.cursor\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'final elements = envelope[\'entries\'];\n'
-              'if (elements is! List) {\n'
-              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered a non-list entries\',\n'
-              '      violations: const <FieldViolation>[],\n'
-              '      code: \'sync.pull.body\',\n'
-              '    ),\n'
-              '  );\n'
-              '}\n'
-              'final patches = <K, ZorphyPatch<T>>{};\n'
-              'for (final element in elements) {\n'
-              '  if (element is! Map) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull entry is not a JSON object\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.entry\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  final entry = Map<String, Object?>.from(element);\n'
-              '  final key = entry[\'key\'];\n'
-              '  final decodedKey = _keyFromWire(key);\n'
-              '  if (decodedKey == null) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      _keyFailure(key),\n'
-              '    );\n'
-              '  }\n'
-              '  final ZorphyPatch<T> patch;\n'
-              '  try {\n'
-              '    patch = _decodePatch(entry[\'patch\']);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull patch is corrupt: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.patch\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  if (patches.containsKey(decodedKey)) {\n'
-              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync pull entry repeats a key\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.pull.duplicate\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  patches[decodedKey] = patch;\n'
-              '}\n'
-              'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
-              '  ZfaSyncPull<T, K>(patches: patches, cursor: next as String?),\n'
-              ');',
-            ),
+            ..body = EmissionPatterns.syncRemotePatchesBody(),
         ),
         Method(
           (m) => m
@@ -419,61 +332,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
                   ..type = refer('String'),
               ),
             )
-            ..body = Code(
-              'final body = <Map<String, Object?>>[];\n'
-              'for (final entry in patches.entries) {\n'
-              '  final Object? encodedKey;\n'
-              '  try {\n'
-              '    encodedKey = _encodeKey(entry.key);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<void, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync push key could not be encoded: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.push.key\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  final Object? encodedPatch;\n'
-              '  try {\n'
-              '    encodedPatch = _encodePatch(entry.value);\n'
-              '  } on Object catch (error) {\n'
-              '    return Err<void, AppFailure>(\n'
-              '      AppFailure.boundaryViolation(\n'
-              '        message: \'sync push patch could not be encoded: \$error\',\n'
-              '        violations: const <FieldViolation>[],\n'
-              '        code: \'sync.push.patch\',\n'
-              '      ),\n'
-              '    );\n'
-              '  }\n'
-              '  body.add(<String, Object?>{\'key\': encodedKey, \'patch\': encodedPatch});\n'
-              '}\n'
-              'final http.Response response;\n'
-              'try {\n'
-              '  response = await _send(\n'
-              '    (headers) => _dispatch(\n'
-              '      http.Request(\'POST\', _endpoint)\n'
-              '        ..headers.addAll(<String, String>{\n'
-              '          \'content-type\': \'application/json\',\n'
-              '          \'idempotency-key\': idempotencyKey,\n'
-              '        })\n'
-              '        ..body = jsonEncode(body),\n'
-              '      headers: headers,\n'
-              '    ),\n'
-              '  );\n'
-              '} on TimeoutException {\n'
-              '  return Err<void, AppFailure>(\n'
-              '    AppFailure.timeout(\n'
-              '      message: \'sync push timed out after \${_timeout.inSeconds}s\',\n'
-              '    ),\n'
-              '  );\n'
-              '} on Object catch (error, stackTrace) {\n'
-              '  return Err<void, AppFailure>(AppFailure.from(error, stackTrace));\n'
-              '}\n'
-              'final failure = _statusFailure(response);\n'
-              'if (failure != null) return Err<void, AppFailure>(failure);\n'
-              'return const Ok<void, AppFailure>(null);',
-            ),
+            ..body = EmissionPatterns.syncPushBody(),
         ),
         ...httpJsonSupportMethods(),
       ]),

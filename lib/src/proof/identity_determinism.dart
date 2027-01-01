@@ -187,6 +187,36 @@ final class _IdentityDeterminismScanner extends RecursiveAstVisitor<void> {
         super.visitMethodInvocation(node);
         return;
       }
+      // Import-prefixed construction: `math.Random()` — the target is the
+      // import prefix and the constructor is the method name.
+      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(name)) {
+        _report(node, '${target.name}.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
+    }
+
+    // Import-prefixed type: `core.DateTime.now()` — the target is the
+    // prefixed type and the method name is the static.
+    if (target is PrefixedIdentifier) {
+      final type = target.identifier.name;
+      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(type)) {
+        _report(node, '${target.prefix.name}.$type.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
+      if (type == 'DateTime' &&
+          IdentityDeterminismRules.bannedDateTimeStatics.contains(name)) {
+        _report(node, '${target.prefix.name}.$type.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
+      if (type == 'Object' &&
+          IdentityDeterminismRules.bannedObjectStatics.contains(name)) {
+        _report(node, '${target.prefix.name}.$type.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
     }
 
     super.visitMethodInvocation(node);
@@ -194,12 +224,25 @@ final class _IdentityDeterminismScanner extends RecursiveAstVisitor<void> {
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final rawType = node.constructorName.type.toSource();
-    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
+    final rawType = node.constructorName.type
+        .toSource()
+        .split('<')
+        .first
+        .trim();
+    // The analyzer folds a named constructor into the type source, so
+    // `new DateTime.now()` has type "DateTime.now" and no constructor name.
+    final segments = rawType.split('.');
+    final simpleTypeName = segments.last;
     if (IdentityDeterminismRules.bannedGeneratorTypes.contains(
       simpleTypeName,
     )) {
-      _report(node, simpleTypeName);
+      _report(node, rawType);
+    } else if (segments.length > 1 &&
+        segments[segments.length - 2] == 'DateTime' &&
+        IdentityDeterminismRules.bannedDateTimeStatics.contains(
+          simpleTypeName,
+        )) {
+      _report(node, 'DateTime.$simpleTypeName');
     }
     super.visitInstanceCreationExpression(node);
   }

@@ -24,6 +24,64 @@ void main() {
     return rest.substring(0, next?.start ?? rest.length);
   }
 
+  String jobOrEmpty(String source, String id) {
+    final start = RegExp(
+      r'^  ' + RegExp.escape(id) + r':\s*$',
+      multiLine: true,
+    ).firstMatch(source);
+    if (start == null) return '';
+    final rest = source.substring(start.end);
+    final next = RegExp(
+      r'^  [A-Za-z_][A-Za-z0-9_-]*:\s*$',
+      multiLine: true,
+    ).firstMatch(rest);
+    return rest.substring(0, next?.start ?? rest.length);
+  }
+
+  String stepBlock(String jobText, String id) {
+    final start = RegExp(
+      r'^      - id: ' + RegExp.escape(id) + r'\s*$',
+      multiLine: true,
+    ).firstMatch(jobText);
+    expect(start, isNotNull, reason: 'missing step $id');
+    final rest = jobText.substring(start!.end);
+    final next = RegExp(r'^      - id: ', multiLine: true).firstMatch(rest);
+    return rest.substring(0, next?.start ?? rest.length);
+  }
+
+  List<String> runBlocks(String source) {
+    final blocks = <String>[];
+    final lines = source.split('\n');
+    var i = 0;
+    while (i < lines.length) {
+      final runMatch = RegExp(r'^(\s*)run: \|\s*$').firstMatch(lines[i]);
+      if (runMatch == null) {
+        i++;
+        continue;
+      }
+      final indent = runMatch.group(1)!.length;
+      final block = <String>[];
+      i++;
+      while (i < lines.length) {
+        final line = lines[i];
+        if (line.trim().isEmpty) {
+          block.add(line);
+          i++;
+          continue;
+        }
+        final lineIndent = line.length - line.trimLeft().length;
+        if (lineIndent > indent) {
+          block.add(line);
+          i++;
+        } else {
+          break;
+        }
+      }
+      blocks.add(block.join('\n'));
+    }
+    return blocks;
+  }
+
   void chmod(String path) {
     final result = Process.runSync('chmod', ['+x', path]);
     expect(result.exitCode, 0, reason: result.stderr.toString());
@@ -107,7 +165,12 @@ exit 0
       root.resolveSymbolicLinksSync(),
     );
     expect(args, containsAll(['--plan', '--job', 'verify']));
-    expect(File(version).readAsStringSync(), '^1.5.1');
+    final pubspec = read('pubspec.yaml');
+    final floor = RegExp(
+      r'^\s*zuraffa_ci:\s*(\S+)\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1)!;
+    expect(File(version).readAsStringSync(), floor);
     expect(read('scripts/local_ci.sh'), contains('zci_engine_guard'));
     expect(File('scripts/zci_engine.sh').existsSync(), isTrue);
   });
@@ -224,22 +287,52 @@ exit 0
     expect(File('${root.path}/coverage/lcov.head').existsSync(), isFalse);
   });
 
-  test('the main workflow runs coverage once and uploads PR evidence', () {
+  test('the full suite runs once: standard owns the floor and pr-coverage, nothing duplicates it', () {
     final workflow = active(read('.github/workflows/ci.yaml'));
-    final verify = job(workflow, 'verify');
-
+    // standard is the single suite owner: it passes the floor
+    // (coverage-floor.txt) and opts into the pr-coverage artifact in the one
+    // reusable suite run (arrrrny/zuraffa_ci#376).
+    final standard = job(workflow, 'standard');
     expect(
-      RegExp('bash scripts/check_coverage.sh').allMatches(verify),
-      hasLength(1),
+      standard,
+      contains('coverage-min: 95'),
+      reason: 'standard must enforce the floor from coverage-floor.txt',
     );
-    expect(verify, contains('name: pr-coverage'));
-    expect(verify, contains('coverage/lcov.head'));
-    expect(verify, contains("github.event_name == 'pull_request'"));
     expect(
-      RegExp(r'^\s+run: dart test -j 2\s*$', multiLine: true).hasMatch(verify),
-      isFalse,
-      reason: 'the suite must not run once plainly and again under coverage',
+      standard,
+      contains('upload-coverage-artifact: true'),
+      reason: 'standard must upload the pr-coverage lcov in the same run',
     );
+    // No other job runs the full suite a second time: the old verify
+    // check_coverage.sh run and any bare `dart test -j 2` are gone from
+    // ci.yaml, and no surviving job re-runs the suite.
+    expect(
+      workflow,
+      isNot(contains('check_coverage.sh')),
+      reason: 'the redundant full-suite-with-coverage run must be gone',
+    );
+    for (final id in [
+      'verify',
+      'example',
+      'tdd-pairing',
+      'proof',
+      'tdd-verify',
+      'consumer-fixtures',
+      'zorphy-parts',
+      'snippets',
+    ]) {
+      final jobText = jobOrEmpty(workflow, id);
+      expect(
+        jobText,
+        isNot(contains('check_coverage.sh')),
+        reason: '$id must not run the suite a second time',
+      );
+      expect(
+        jobText,
+        isNot(RegExp(r'^\s+run: .*dart test -j 2\s*$', multiLine: true)),
+        reason: '$id must not run the full suite plainly',
+      );
+    }
   });
 
   test('pull requests do not run a mutation sweep', () {
@@ -275,6 +368,47 @@ exit 0
     expect(aggregate, contains('name: mutation-report'));
   });
 
+  test(
+    'the mutation scope step feeds untrusted SHAs through the environment',
+    () {
+      final workflow = active(read('.github/workflows/mutation-gate.yaml'));
+      final step = stepBlock(job(workflow, 'mutation-scope-check'), 'scope');
+      final run = runBlocks(step).single;
+
+      // The run: script carries no raw github interpolation: untrusted input
+      // reaches the shell only through the environment, as the step's own env
+      // comment requires. This is the defect at mutation-gate.yaml:146.
+      expect(
+        run,
+        isNot(contains(r'${{')),
+        reason: 'raw expression interpolation in run:',
+      );
+      expect(run, contains(r'base="$EVENT_BEFORE"'));
+
+      // The bindings themselves live in env:, where they belong.
+      expect(step, contains(r'EVENT_BEFORE: ${{ github.event.before }}'));
+      expect(step, contains(r'BASE_REF: ${{ github.base_ref }}'));
+
+      // Negative control: the step's behaviour is unchanged — it still exports
+      // base/sweep and keeps the zeros-SHA and HEAD~1 fallbacks.
+      expect(run, contains(r'echo "base=$base" >> "$GITHUB_OUTPUT"'));
+      expect(run, contains(r'echo "sweep=true" >> "$GITHUB_OUTPUT"'));
+      expect(run, contains('0000000000000000000000000000000000000000'));
+      expect(run, contains('HEAD~1'));
+    },
+  );
+
+  test('ci.yaml never interpolates github contexts into run: scripts', () {
+    final workflow = active(read('.github/workflows/ci.yaml'));
+    for (final block in runBlocks(workflow)) {
+      expect(
+        block,
+        isNot(contains(r'${{ github.')),
+        reason: 'raw github interpolation in a ci.yaml run: script',
+      );
+    }
+  });
+
   test('secondary sweeps use the maintained engine executable', () {
     final secondary = read('scripts/mutation_secondary.sh');
     expect(secondary, contains('dart run zuraffa_mutation_test'));
@@ -285,38 +419,28 @@ exit 0
 
   test('mutation dependencies use the published replacement versions', () {
     final pubspec = read('pubspec.yaml');
-    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.11'));
-    expect(pubspec, contains('zuraffa_mutation_gate: ^0.20.2'));
+    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.13'));
+    expect(pubspec, contains('zuraffa_mutation_gate: ^0.20.4'));
     expect(
       RegExp(r'^\s+mutation_test:', multiLine: true).hasMatch(pubspec),
       isFalse,
     );
   });
 
-  test('the verify job declares a step budget the suite fits in', () {
-    final verify = job(active(read('.github/workflows/ci.yaml')), 'verify');
-    final declared = RegExp(
-      r'^\s+timeout-minutes:\s*(\d+)\s*$',
-      multiLine: true,
-    ).firstMatch(verify);
+  test('the standard job requests a test budget the suite fits in', () {
+    final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
+    // The suite now runs inside the pinned reusable workflow, whose test job
+    // carries timeout-minutes: ${{ inputs.test-timeout }}. The caller passes
+    // test-timeout 300 (the ~240m full-suite budget) so the single suite run
+    // is capped correctly and not killed at the engine's 45m default
+    // (issue #1258) — the budget moved with the suite into the one owner.
     expect(
-      declared,
-      isNotNull,
+      standard,
+      contains('test-timeout: 300'),
       reason:
-          'without timeout-minutes the engine caps every step at 45m and '
-          'kills the coverage suite mid-run (issue #1258)',
-    );
-    // The 527-file suite at -j 2 measured ~7m per batch on moskva: batch
-    // 17/34 after 119m32s at the 120m kill, so the full suite needs ~240m and
-    // was still progressing (#1432). The budget must outlast that with
-    // headroom; a lower one kills the run before the coverage step reports.
-    expect(
-      int.parse(declared!.group(1)!),
-      greaterThanOrEqualTo(300),
-      reason:
-          'the 527-file suite at -j 2 needs ~240m on a 2-core shared host '
-          '(batch 17/34 after 119m32s at the 120m kill, #1432); a lower '
-          'budget kills the run before the coverage step reports',
+          'the single suite run needs the ~240m budget: without a declared '
+          'timeout the engine caps the coverage suite at 45m and kills it '
+          'mid-run (issue #1258)',
     );
   });
 
@@ -332,19 +456,19 @@ exit 0
           'gate-run.sh falls back to a guessed budget without it and '
           'prints the budget UNDECLARED (issue #1258)',
     );
-    final verify = job(active(read('.github/workflows/ci.yaml')), 'verify');
-    final minutes = int.parse(
+    final standard = job(active(read('.github/workflows/ci.yaml')), 'standard');
+    final suiteMinutes = int.parse(
       RegExp(
-        r'^\s+timeout-minutes:\s*(\d+)\s*$',
+        r'^\s+test-timeout:\s*(\d+)\s*$',
         multiLine: true,
-      ).firstMatch(verify)!.group(1)!,
+      ).firstMatch(standard)!.group(1)!,
     );
     expect(
       int.parse(header!.group(1)!),
-      greaterThanOrEqualTo(minutes * 60 + 3600),
+      greaterThanOrEqualTo(suiteMinutes * 60 + 3600),
       reason:
-          'the outer gate budget must outlast the verify job it wraps plus '
-          'a 60m margin for the jobs after it (mutation-pr, proof, '
+          'the outer gate budget must outlast the single suite run it wraps '
+          '(test-timeout) plus a 60m margin for the jobs after it (proof, '
           'tdd-verify, consumer-fixtures, zorphy-parts, snippets)',
     );
   });

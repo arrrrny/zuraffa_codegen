@@ -1,0 +1,13 @@
+type Query {
+  hello: String
+  product(id: ID!): Product
+  moneyTotal: Money
+}
+
+type Product {
+  id: ID!
+  name: String!
+  price: Money!
+}
+
+scalar Money

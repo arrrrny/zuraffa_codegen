@@ -59,19 +59,13 @@ Library _uncaughtErrorBridge() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-$chain._register(this);
-'''),
+            body: Code('\nsuper.initState();\n$chain._register(this);\n'),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-$chain._unregister(this);
-super.dispose();
-'''),
+            body: Code('\n$chain._unregister(this);\nsuper.dispose();\n'),
           ),
           _method(
             'build',
@@ -84,11 +78,9 @@ super.dispose();
             '_forwardFlutterError',
             returns: refer('void'),
             required: [_param('details', _flutter('FlutterErrorDetails'))],
-            body: Code('''
-widget.onFailure?.call(
-  AppFailure.from(details.exception, details.stack),
-);
-'''),
+            body: Code(
+              '\nwidget.onFailure?.call(\n  AppFailure.from(details.exception, details.stack),\n);\n',
+            ),
           ),
           _method(
             '_forwardPlatformError',
@@ -97,9 +89,9 @@ widget.onFailure?.call(
               _param('error', refer('Object')),
               _param('stack', _flutter('StackTrace')),
             ],
-            body: Code('''
-widget.onFailure?.call(AppFailure.from(error, stack));
-'''),
+            body: Code(
+              '\nwidget.onFailure?.call(AppFailure.from(error, stack));\n',
+            ),
           ),
         ],
       ),
@@ -168,61 +160,35 @@ Class _uncaughtErrorChainClass(String state) => Class((c) {
       static: true,
       returns: refer('void'),
       required: [_param('s', _type(state))],
-      body: Code('''
-if (!_flutterHooked) {
-  _flutterOriginal = FlutterError.onError;
-  FlutterError.onError = _dispatchFlutter;
-  _flutterHooked = true;
-}
-if (!_platformHooked) {
-  _platformOriginal = PlatformDispatcher.instance.onError;
-  PlatformDispatcher.instance.onError = _dispatchPlatform;
-  _platformHooked = true;
-}
-_states.add(s);
-'''),
+      body: Code(
+        '\nif (!_flutterHooked) {\n  _flutterOriginal = FlutterError.onError;\n  FlutterError.onError = _dispatchFlutter;\n  _flutterHooked = true;\n}\nif (!_platformHooked) {\n  _platformOriginal = PlatformDispatcher.instance.onError;\n  PlatformDispatcher.instance.onError = _dispatchPlatform;\n  _platformHooked = true;\n}\n_states.add(s);\n',
+      ),
     ),
     _method(
       '_unregister',
       static: true,
       returns: refer('void'),
       required: [_param('s', _type(state))],
-      body: Code('''
-_states.removeWhere((candidate) => identical(candidate, s));
-_restoreIfIdle();
-'''),
+      body: Code(
+        '\n_states.removeWhere((candidate) => identical(candidate, s));\n_restoreIfIdle();\n',
+      ),
     ),
     _method(
       '_restoreIfIdle',
       static: true,
       returns: refer('void'),
-      body: Code('''
-if (_flutterHooked && _states.isEmpty) {
-  FlutterError.onError = _flutterOriginal;
-  _flutterHooked = false;
-}
-if (_platformHooked && _states.isEmpty) {
-  PlatformDispatcher.instance.onError = _platformOriginal;
-  _platformHooked = false;
-}
-'''),
+      body: Code(
+        '\nif (_flutterHooked && _states.isEmpty) {\n  FlutterError.onError = _flutterOriginal;\n  _flutterHooked = false;\n}\nif (_platformHooked && _states.isEmpty) {\n  PlatformDispatcher.instance.onError = _platformOriginal;\n  _platformHooked = false;\n}\n',
+      ),
     ),
     _method(
       '_dispatchFlutter',
       static: true,
       returns: refer('void'),
       required: [_param('details', _flutter('FlutterErrorDetails'))],
-      body: Code('''
-for (final s in List<$state>.of(_states).reversed) {
-  s._forwardFlutterError(details);
-}
-final original = _flutterOriginal;
-if (original != null) {
-  original(details);
-} else {
-  FlutterError.presentError(details);
-}
-'''),
+      body: Code(
+        '\nfor (final s in List<$state>.of(_states).reversed) {\n  s._forwardFlutterError(details);\n}\nfinal original = _flutterOriginal;\nif (original != null) {\n  original(details);\n} else {\n  FlutterError.presentError(details);\n}\n',
+      ),
     ),
     _method(
       '_dispatchPlatform',
@@ -232,13 +198,9 @@ if (original != null) {
         _param('error', refer('Object')),
         _param('stack', _flutter('StackTrace')),
       ],
-      body: Code('''
-for (final s in List<$state>.of(_states).reversed) {
-  s._forwardPlatformError(error, stack);
-}
-final original = _platformOriginal;
-return original != null ? original(error, stack) : _states.isNotEmpty;
-'''),
+      body: Code(
+        '\nfor (final s in List<$state>.of(_states).reversed) {\n  s._forwardPlatformError(error, stack);\n}\nfinal original = _platformOriginal;\nreturn original != null ? original(error, stack) : _states.isNotEmpty;\n',
+      ),
     ),
   ]);
 });
@@ -395,34 +357,25 @@ Library _appLifecycleBridge() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_listener = AppLifecycleListener(
-  onStateChange: _onStateChange,
-  onExitRequested: _onExitRequested,
-);
-'''),
+            body: Code(
+              '\nsuper.initState();\n_listener = AppLifecycleListener(\n  onStateChange: _onStateChange,\n  onExitRequested: _onExitRequested,\n);\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_listener?.dispose();
-_listener = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_listener?.dispose();\n_listener = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_onStateChange',
             returns: refer('void'),
             required: [_param('state', _flutter('AppLifecycleState'))],
-            body: Code('''
-if (state == AppLifecycleState.paused ||
-    state == AppLifecycleState.detached) {
-  unawaited(_flush());
-}
-'''),
+            body: Code(
+              '\nif (state == AppLifecycleState.paused ||\n    state == AppLifecycleState.detached) {\n  unawaited(_flush());\n}\n',
+            ),
           ),
           _method(
             '_flush',

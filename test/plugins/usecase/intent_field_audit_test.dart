@@ -360,5 +360,92 @@ void main() {
       );
       expect(problems(extension), isEmpty);
     });
+
+    test('a scope token inside a string literal is not a read', () {
+      // The literal mentions intent.cartId, but no phase reads cartId for
+      // real; the audit must ignore the literal and still flag it (#2303).
+      writeIntent(
+        'class ApplyPromoIntent {\n'
+        '  ApplyPromoIntent({required this.cartId, required this.promoCode});\n'
+        '  final String cartId;\n'
+        '  final String promoCode;\n'
+        '}\n',
+      );
+      final found = problems(
+        _spec(
+          phases: [
+            _phase(const [
+              PhaseArgument('"intent.cartId is stale" + intent.promoCode'),
+            ]),
+          ],
+        ),
+      );
+      expect(found, hasLength(1));
+      expect(found.single, contains('cartId'));
+      expect(found.single, isNot(contains('promoCode')));
+    });
+
+    test('a scope token inside a comment is not a read', () {
+      writeIntent(
+        'class ApplyPromoIntent {\n'
+        '  ApplyPromoIntent({required this.cartId, required this.promoCode});\n'
+        '  final String cartId;\n'
+        '  final String promoCode;\n'
+        '}\n',
+      );
+      final found = problems(
+        _spec(
+          phases: [
+            _phase(const [
+              PhaseArgument('intent.promoCode // intent.cartId is stale'),
+            ]),
+          ],
+        ),
+      );
+      expect(found, hasLength(1));
+      expect(found.single, contains('cartId'));
+      expect(found.single, isNot(contains('promoCode')));
+    });
+
+    test('a bare scope word inside a string does not mark the whole intent', () {
+      writeIntent(
+        'class ApplyPromoIntent {\n'
+        '  ApplyPromoIntent({required this.cartId, required this.promoCode});\n'
+        '  final String cartId;\n'
+        '  final String promoCode;\n'
+        '}\n',
+      );
+      final found = problems(
+        _spec(
+          phases: [
+            _phase(const [
+              PhaseArgument('"mention intent here" + intent.promoCode'),
+            ]),
+          ],
+        ),
+      );
+      expect(found, hasLength(1));
+      expect(found.single, contains('cartId'));
+    });
+
+    test('does not flag framework getters or private members as unread', () {
+      writeIntent(
+        'class ApplyPromoIntent {\n'
+        '  ApplyPromoIntent({required this.cartId});\n'
+        '  final String cartId;\n'
+        '  String get copyWith => this;\n'
+        '  String get principalKey => cartId;\n'
+        '  int _internalCounter = 0;\n'
+        '}\n',
+      );
+      final found = problems(
+        _spec(
+          phases: [
+            _phase(const [PhaseArgument('intent.cartId')]),
+          ],
+        ),
+      );
+      expect(found, isEmpty);
+    });
   });
 }

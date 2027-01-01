@@ -18,6 +18,16 @@
 # Exit: 0 success (updates applied or nothing to do), 1 a real failure.
 set -euo pipefail
 
+# Temp cleanup on every exit: the issue-body file below must not leak when
+# the mint fails or the run is interrupted. The EXIT trap covers normal exits
+# and `exit` from the INT/TERM traps, which an untrapped signal would otherwise
+# skip.
+BODY=""
+cleanup() { if [ -n "$BODY" ]; then rm -f "$BODY"; fi; return 0; }
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
 DRY=0; NO_ISSUE=0
 for arg in "$@"; do
   case "$arg" in
@@ -31,16 +41,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PUBSPEC="$ROOT/pubspec.yaml"
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "need python3" >&2; exit 1; }
-
-# latest_version <pkg> — the newest published version on pub.dev, or empty.
-latest_version() {
-  curl -s --max-time 20 "https://pub.dev/api/packages/$1" 2>/dev/null \
-    | "$PYTHON" -c 'import sys,json
-try:
-    d=json.load(sys.stdin); print(d.get("latest",{}).get("version",""))
-except Exception:
-    print("")'
-}
 
 # The plan is computed in python (robust pubspec parsing + semver compare) and
 # emitted as tab-separated rows: name<TAB>current<TAB>latest<TAB>kind
@@ -80,8 +80,62 @@ def latest(pkg):
         return ''
 
 def parse_caret(v):
-    m = re.match(r'^\^(\d+)\.(\d+)\.(\d+)', v)
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+    # ^8.0.0 / ^8.0.0-dev.5 -> (major, minor, patch, prerelease). The
+    # prerelease suffix is kept, not dropped: a prerelease is not the stable
+    # release it is named after, and conflating them is how a floor would get
+    # bumped onto a -dev build.
+    m = re.match(
+        r'^\^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
+        v.strip(),
+    )
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4) or '')
+
+
+def _pre_key(pre):
+    # Semver prerelease ordering: numeric identifiers compare numerically and
+    # sort below alphanumeric ones, and a shorter identifier list sorts below a
+    # longer one with the same prefix. The empty prerelease (stable) sorts
+    # above every prerelease of the same core.
+    if pre == '':
+        return None
+    return [
+        (0, int(ident), '') if ident.isdigit() else (1, 0, ident)
+        for ident in pre.split('.')
+    ]
+
+
+def ver_cmp(a, b):
+    # -1 / 0 / 1 for a < b / a == b / a > b, prerelease-aware.
+    for i in range(3):
+        if a[i] != b[i]:
+            return -1 if a[i] < b[i] else 1
+    if a[3] == b[3]:
+        return 0
+    if a[3] == '':
+        return 1  # stable outranks its own prereleases
+    if b[3] == '':
+        return -1
+    ka, kb = _pre_key(a[3]), _pre_key(b[3])
+    return (ka > kb) - (ka < kb)
+
+
+def classify(cur, lat):
+    # Is `lat` inside the caret range the current pin implies — may the floor
+    # move to it without breaking? Caret semantics:
+    #   ^0.a.b => >=0.a.b <0.(a+1).0, so under 0.y only a patch move is
+    #             non-breaking: 0.18.1 -> 0.20.1 crosses the minor and breaks.
+    #   ^a.b.c (a>=1) => >=a.b.c <(a+1).0.0, so any same-major move is safe.
+    if lat[3] and not cur[3]:
+        # A prerelease latest is never auto-bumped onto from a stable line:
+        # there is no explicit prerelease opt-in, so the line is left alone.
+        return 'keep'
+    if ver_cmp(lat, cur) <= 0:
+        return 'keep'
+    if cur[0] == 0:
+        return 'nonbreaking' if lat[1] == cur[1] else 'breaking'
+    return 'nonbreaking' if lat[0] == cur[0] else 'breaking'
 
 rows = []
 for block_name in ('dependencies', 'dev_dependencies'):
@@ -101,14 +155,7 @@ for block_name in ('dependencies', 'dev_dependencies'):
         if lv is None:
             rows.append((name, val, lat, 'skip'))
             continue
-        if lv <= cur:
-            rows.append((name, val, lat, 'keep'))
-        elif lv[0] == cur[0]:
-            # same major → inside the caret range → non-breaking, bump the floor
-            rows.append((name, val, lat, 'nonbreaking'))
-        else:
-            # newer major → outside the caret range → breaking, evaluate
-            rows.append((name, val, lat, 'breaking'))
+        rows.append((name, val, lat, classify(cur, lv)))
 
 for r in rows:
     print('\t'.join(r))
@@ -145,8 +192,20 @@ pubspec = sys.argv[1]
 bumps = dict(a.split(':', 1) for a in sys.argv[2:])
 lines = open(pubspec).read().splitlines(keepends=True)
 out = []
+in_scope = False
 for line in lines:
-    m = re.match(r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$', line.rstrip('\n'))
+    if re.match(r'^[A-Za-z0-9_-]+:[ \t]*$', line):
+        # A top-level section header: scope the rewrite to the two dependency
+        # blocks the plan reads — never dependency_overrides or any other
+        # section (the unscoped rewrite could change an override's pin).
+        in_scope = line.split(':', 1)[0] in ('dependencies', 'dev_dependencies')
+    # Group 3 is the full caret constraint including any prerelease/build
+    # suffix; the bump replaces it whole. Appending the old line's suffix (the
+    # old group 4) corrupted ^8.0.0-dev.69 -> 8.0.1 into ^8.0.1-dev.69.
+    m = re.match(
+        r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(\s*)$',
+        line.rstrip('\n'),
+    ) if in_scope else None
     if m and m.group(1) in bumps:
         nl = '\n' if line.endswith('\n') else ''
         out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}')

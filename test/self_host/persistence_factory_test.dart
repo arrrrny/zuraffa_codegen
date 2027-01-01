@@ -149,7 +149,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -419,8 +433,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      unawaited(subscription?.cancel());
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -428,9 +451,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      unawaited(subscription?.cancel());
+    };
     return controller.stream;
   }
 
@@ -687,15 +718,18 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           content,
-          contains('await _rows.erase(_descriptor.typeName, key);'),
-          reason: '${op.path} must erase the persisted row on delete',
+          contains('await _rows.erase(_descriptor.typeName, keyDigest);'),
+          reason:
+              '${op.path} must erase the persisted row under its canonical '
+              'principal-key digest on delete',
         );
         expect(
           content,
           matches(
             RegExp(
               r'_serialized\(key, \(\) async \{\s*'
-              r'await _rows\.erase\(_descriptor\.typeName, key\);',
+              r'final keyDigest = zfaPrincipalKeyDigest\(_descriptor, key\);\s*'
+              r'await _rows\.erase\(_descriptor\.typeName, keyDigest\);',
             ),
           ),
           reason:
@@ -829,7 +863,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           op.content,
-          contains('_store.registry.require(entry.typeName).toWire(entity),'),
+          contains('descriptor.toWire(entity),'),
           reason:
               '${op.path} must encode each entry through the descriptor its '
               'typeName names, so a batch spanning types persists all of them',
@@ -1585,6 +1619,7 @@ final class SeededRows implements PersistentStoreRows {
       File('${temp.path}/bin/probe.dart').writeAsStringSync(r'''
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
@@ -1609,6 +1644,7 @@ Future<void> main() async {
   await watcherFailureIsolated();
   await strictPersistenceBoundary();
   await migrationBeforeDecode();
+  await decodeUnderIsolatePool();
 }
 
 /// A persisted row carrying an undeclared key is rejected with a boundary
@@ -1844,6 +1880,72 @@ Future<void> watcherFailureIsolated() async {
   await subscription.cancel();
   await adapter.dispose();
 }
+
+/// issue #2635: an isolate-backed [ZfaComputePool] mirroring the emitted
+/// `IsolateComputePool` — input and work cross a real isolate boundary. A
+/// decode closure capturing `this` or a non-sendable listener would fail that
+/// send and answer `Err`; the record + static-worker decode (#2123/#2691) is
+/// sendable, so it answers `Ok`.
+class _IsolatePool implements ZfaComputePool {
+  const _IsolatePool();
+
+  @override
+  Future<Result<O, AppFailure>> run<I, O>(
+    I input,
+    O Function(I) work, {
+    ZfaContext? context,
+  }) async {
+    final failure = context?.abortFailure;
+    if (failure != null) return Result.err(failure);
+    try {
+      return Result.ok(await Isolate.run(() => work(input)));
+    } on Object catch (error, stackTrace) {
+      return Result.err(AppFailure.from(error, stackTrace));
+    }
+  }
+}
+
+/// Both persistence facades decode under a real isolate computePool while a
+/// live non-sendable listener is registered on the adapter: the closure must
+/// not capture the adapter/store, only the sendable (descriptor, raw) record
+/// and the static worker. A strict undeclared key still answers `Err`.
+Future<void> decodeUnderIsolatePool() async {
+  final pool = const _IsolatePool();
+  var failed = false;
+
+  Future<void> check(
+    String label,
+    Future<Result<Widget, AppFailure>> Function() decode,
+  ) async {
+    final result = await decode();
+    switch (result) {
+      case Ok():
+        stdout.writeln('POOL_$label=OK');
+      case Err(:final failure):
+        failed = true;
+        stdout.writeln('POOL_$label=ERR:${failure.message}');
+    }
+  }
+
+  // InMemoryStoreDataSource with a live non-sendable listener registered.
+  final mem = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  final memSub = mem.watch().listen((_) {});
+  await check('INMEMORY', () => mem.decode(
+      {'id': 'w20', 'name': 'twenty'}, computePool: pool));
+  await memSub.cancel();
+  await mem.dispose();
+
+  // FileWalStoreDataSource with a live non-sendable listener registered.
+  final wal = FileWalStoreDataSource<Widget>(
+      freshStore(), descriptor, rows: MemoryRows());
+  final walSub = wal.watch().listen((_) {});
+  await check('FILEWAL', () => wal.decode(
+      {'id': 'w21', 'name': 'twentyone'}, computePool: pool));
+  await walSub.cancel();
+  await wal.dispose();
+
+  if (failed) exit(1);
+}
 ''');
 
       final pubCache = Platform.environment['PUB_CACHE'];
@@ -1882,6 +1984,8 @@ Future<void> watcherFailureIsolated() async {
         'LOAD_STRICT=unknown_field:/ghost',
         'DECODE_STRICT=unknown_field:/ghost',
         'MIGRATED=nine',
+        'POOL_INMEMORY=OK',
+        'POOL_FILEWAL=OK',
       ]);
     });
 
@@ -2087,7 +2191,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on AppFailure catch (error) {
+      // The store port throws AppFailure('key.unsupported') for a key it
+      // cannot address: answer a typed Result instead of letting the throw
+      // escape the Future<Result<T?, AppFailure>> this method promises.
+      return Result<T?, AppFailure>.err(error);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'read failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.read.failed',
+        ),
+      );
+    }
   }
 
   @override
@@ -2359,8 +2477,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     final controller = StreamController<List<T>>();
-    late final StreamSubscription<void> subscription;
+    StreamSubscription<void>? subscription;
+    void detach() {
+      unawaited(subscription?.cancel());
+      _watches.remove(controller);
+    }
+
     controller.onListen = () {
+      if (_disposed || _changes.isClosed) {
+        unawaited(controller.close());
+        return;
+      }
       subscription = _changes.stream.listen((_) {
         try {
           controller.add(_snapshot(where));
@@ -2368,9 +2495,17 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      _watches[controller] = detach;
+      try {
+        controller.add(_snapshot(where));
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
     };
-    controller.onCancel = () => subscription.cancel();
+    controller.onCancel = () {
+      _watches.remove(controller);
+      unawaited(subscription?.cancel());
+    };
     return controller.stream;
   }
 

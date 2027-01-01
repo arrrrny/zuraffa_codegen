@@ -20,7 +20,7 @@ abstract final class AstModifier {
   /// directive, or at the top of the file when there is neither — so the import
   /// block stays contiguous.
   static String addImport(String source, String directive) {
-    final unit = FileParser.parseString(source);
+    final unit = FileParser.parseStrict(source);
     final uri = _directiveUri(directive);
     if (uri != null && NodeFinder.hasImport(unit, uri)) return source;
     final offset = _importInsertionOffset(source, unit);
@@ -29,7 +29,7 @@ abstract final class AstModifier {
 
   /// Inserts [directive] (an export) into [source] unless it is already present.
   static String addExport(String source, String directive) {
-    final unit = FileParser.parseString(source);
+    final unit = FileParser.parseStrict(source);
     final uri = _directiveUri(directive);
     if (uri != null && NodeFinder.hasExport(unit, uri)) return source;
     final offset = _exportInsertionOffset(source, unit);
@@ -48,10 +48,10 @@ abstract final class AstModifier {
     String className,
     String methodSource,
   ) {
-    final unit = FileParser.parseString(source);
+    final unit = FileParser.parseStrict(source);
     final cls = NodeFinder.findClass(unit, className);
     if (cls == null) return source;
-    final keys = _memberKeys(methodSource);
+    final keys = _memberKeys(methodSource, className);
     if (keys.isNotEmpty && _classHasMember(cls, keys)) return source;
     final indent = _memberIndent(cls, source);
     final member = _indentMember(methodSource, indent);
@@ -168,7 +168,12 @@ abstract final class AstModifier {
       }
       if (c == '/' && i + 1 < len && source[i + 1] == '/') {
         final newline = source.indexOf('\n', i);
-        if (newline < 0) break;
+        if (newline < 0) {
+          // A trailing line comment with no final newline: the header runs
+          // to the end of the file, so the anchor is the end itself.
+          i = len;
+          break;
+        }
         i = newline + 1;
         continue;
       }
@@ -188,9 +193,14 @@ abstract final class AstModifier {
 
   /// Every stable identity the member [methodSource] declares, or an empty set
   /// when the source does not parse into a recognizable member.
-  static Set<String> _memberKeys(String methodSource) {
-    final wrapped = 'class __ZcgProbe { $methodSource }';
-    final unit = FileParser.parseString(wrapped);
+  ///
+  /// Wrapped in [className] — the class the member is being added to — because
+  /// a named or canonical constructor must name its enclosing class; parsing
+  /// the member under a probe class name would reject `User.named` as a syntax
+  /// error under the strict parser.
+  static Set<String> _memberKeys(String methodSource, String className) {
+    final wrapped = 'class $className { $methodSource }';
+    final unit = FileParser.parseStrict(wrapped);
     for (final decl in unit.declarations) {
       if (decl is! ClassDeclaration) continue;
       for (final member in decl.body.members) {
@@ -244,8 +254,13 @@ abstract final class AstModifier {
     return '  ';
   }
 
-  /// Indents only the member's first (structural) line to [indent]; the
-  /// remaining lines are spliced verbatim so the contents of a multi-line
-  /// string literal keep their internal layout.
-  static String _indentMember(String member, String indent) => '$indent$member';
+  /// Indents every non-empty line of [member] to [indent], so a multi-line
+  /// member lines up with the class's existing members; blank lines stay
+  /// blank so the member's internal layout is preserved exactly.
+  static String _indentMember(String member, String indent) {
+    return member
+        .split('\n')
+        .map((line) => line.trim().isEmpty ? line : '$indent$line')
+        .join('\n');
+  }
 }

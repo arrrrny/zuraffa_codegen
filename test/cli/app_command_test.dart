@@ -79,7 +79,7 @@ void main() {
         'lib/src/app/demo_app.dart',
         'lib/src/app/jsonl_durable_storage.dart',
         'lib/src/app/sqlite_durable_storage.dart',
-        'lib/src/xray/xray_test_client.dart',
+        'test/xray/xray_test_client.dart',
         'lib/src/xray/zfa_xray.dart',
         'pubspec.yaml',
         'test/app_smoke_test.dart',
@@ -229,7 +229,7 @@ dependencies:
         'lib/src/app/demo_app.dart',
         'lib/src/app/demo_app_bootstrap.dart',
         'lib/src/xray/zfa_xray.dart',
-        'lib/src/xray/xray_test_client.dart',
+        'test/xray/xray_test_client.dart',
       ]) {
         expect(
           File(p.join(temp.path, path)).readAsStringSync(),
@@ -277,6 +277,74 @@ dev_dependencies:
       expect(plan['persistence'], 'inMemory');
       expect(plan['dryRun'], isTrue);
       expect(plan['files'], contains('pubspec.yaml'));
+    });
+
+    // #2050: `zfa app --json` must emit one JSON document on stdout for a
+    // real write, and a JSON error envelope (never a plan or prose) on every
+    // failure path.
+    test(
+      '--json writes the composition and stdout is one JSON document',
+      () async {
+        writeManifest();
+
+        expect(await run(['--json']), ExitProtocol.success);
+        final plan = jsonDecode(out.toString()) as Map<String, Object?>;
+        expect(plan['app'], 'demo_app');
+        expect(plan['dryRun'], isFalse);
+        expect(plan['files'], contains('pubspec.yaml'));
+        // No trailing 'wrote N files; next: ...' summary on the JSON path (#2050).
+        expect(out.toString(), isNot(contains('wrote ')));
+      },
+    );
+
+    test('--json conflict exits 4 with one JSON envelope on stdout', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('name: mine\n');
+
+      expect(await run(['--json']), ExitProtocol.conflict);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.conflict);
+      expect(envelope['error'], contains('refusing to overwrite'));
+      expect(envelope['fix'], contains('--force'));
+    });
+
+    test(
+      '--json malformed manifest exits 2 with one JSON envelope on stdout',
+      () async {
+        File(p.join(temp.path, appManifestFileName)).writeAsStringSync('{');
+
+        expect(await run(['--json']), ExitProtocol.usage);
+        final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+        expect(envelope['exitCode'], ExitProtocol.usage);
+        expect(envelope['error'], contains('.zfa.json'));
+      },
+    );
+
+    test('--json manifest declaring both app and package exits 2 with an '
+        'envelope', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'app': {'name': 'demo', 'persistence': 'inMemory'},
+          'package': {'name': 'ledger'},
+        }),
+      );
+
+      expect(await run(['--json']), ExitProtocol.usage);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.usage);
+      expect(envelope['error'], contains('both "app" and "package"'));
+    });
+
+    test('--json pubspec merge refusal exits 4 with one JSON envelope on '
+        'stdout', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: mine\ndependencies: {http: ^1.0.0}\n');
+
+      expect(await run(['--force', '--json']), ExitProtocol.conflict);
+      final envelope = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(envelope['exitCode'], ExitProtocol.conflict);
+      expect(envelope['fix'], contains('block mapping'));
     });
 
     test('--help prints the usage and writes nothing', () async {
@@ -409,6 +477,69 @@ dev_dependencies:
 
       expect(await run(['--migrate']), ExitProtocol.usage);
       expect(err.toString(), contains('no "name" in pubspec.yaml'));
+    });
+
+    // #2181: the v7 rewrite used to land BEFORE the conflict check, so a
+    // refused run still mutated .zfa.json and printed the plan on stdout.
+    test('--migrate refuses a conflict without rewriting the manifest or '
+        'printing the plan', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: legacy_app\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+      // pubspec.yaml is a planned operation and exists, so the run
+      // conflicts and must refuse.
+
+      expect(await run(['--migrate']), ExitProtocol.conflict);
+      // The manifest is still the v7 document — not rewritten to v8.
+      final onDisk = File(p.join(temp.path, appManifestFileName))
+          .readAsStringSync();
+      expect(onDisk, contains('"plugins"'));
+      expect(onDisk, isNot(contains('"app"')));
+      // No plan was printed to stdout before the refusal.
+      expect(out.toString(), isNot(contains('composing')));
+      expect(err.toString(), contains('refusing to overwrite'));
+    });
+
+    test('--migrate reads a QUOTED pubspec name (YAML, not a regex)', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: "quoted_app"\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate', '--force']), ExitProtocol.success);
+      final rewritten = jsonDecode(
+        File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect((rewritten['app']! as Map)['name'], 'quoted_app');
+    });
+
+    test('--migrate reads a pubspec name with a trailing comment', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: legacy_app # the app name\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate', '--force']), ExitProtocol.success);
+      final rewritten = jsonDecode(
+        File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect((rewritten['app']! as Map)['name'], 'legacy_app');
     });
   });
 }

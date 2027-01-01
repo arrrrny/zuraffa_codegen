@@ -337,13 +337,16 @@ void main() {
       },
     );
 
-    test(
-      'ZuraffaAppRunner disposes a bootstrap that resolves after unmount',
-      () {
-        final source = emit('ZuraffaAppRunner');
-        expect(source, contains('await result.valueOrNull?.dispose();'));
-      },
-    );
+    test('ZuraffaAppRunner routes a stale bootstrap disposal through _disposeBootstrap', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('final stale = result.valueOrNull;'));
+      expect(source, contains('await _disposeBootstrap(stale);'));
+      expect(
+        source,
+        isNot(contains('await result.valueOrNull?.dispose();')),
+        reason: 'the unguarded stale dispose must be gone',
+      );
+    });
   });
 
   /// The five bridge defects issue #740 confirms against the emitted runtime.
@@ -351,10 +354,35 @@ void main() {
   group('bridge hardening (issue #740)', () {
     test('ZfaSignalBuilder guards setState behind mounted', () {
       final source = emit('ZfaSignalBuilder');
+      // The mounted guard is the after-unmount safety: a signal notification
+      // after unmount must not rebuild. The rebuild itself is unconditional
+      // (no `_started` gate): that gate was ineffective — the redundant read
+      // was its de-facto rebuild trigger, and it skipped the first change
+      // once the read was removed (#2540) — so #2540 removes it and rebuilds
+      // on every notification. The mounted safety guard is preserved.
       expect(
         source,
-        contains('if (!mounted) {\n      return;\n    }\n    if (_started)'),
-        reason: 'a signal notification after unmount must not setState',
+        contains(
+          'if (!mounted) {\n      return;\n    }\n'
+          '    // Track the source inside the effect so ZfaEffect re-subscribes to it\n'
+          '    // (issue #2665): the read closure lives on the widget, so read it via\n'
+          '    // the widget; without this read the effect has no dependencies and\n'
+          '    // later signal writes leave the widget stale until another rebuild.\n'
+          '    widget._read();\n'
+          '    _rebuild();',
+        ),
+        reason:
+            'a signal notification after unmount must not setState/rebuild; '
+            'the effect re-subscribes by reading the source via widget._read() '
+            '(issue #2665 defect 2)',
+      );
+      expect(source, isNot(contains('if (_started)')));
+      expect(
+        source,
+        isNot(contains('_read(); // track the source inside the effect')),
+        reason:
+            'the effect must read via widget._read() (the closure lives on '
+            'the widget), not a bare state _read() (#2665 defect 2)',
       );
     });
 

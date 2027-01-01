@@ -140,7 +140,7 @@ void main() {
     tearDown(() => sandbox.deleteSync(recursive: true));
 
     test(
-      'a non-empty repoRoot argument overrides the capability root',
+      'a non-empty repoRoot argument outside the capability root is refused',
       () async {
         final capability = TestCapability(repoRoot: fallbackRoot);
 
@@ -148,8 +148,25 @@ void main() {
           'repoRoot': '  $requestedRoot  ',
         });
 
-        expect(result['unpaired'], ['lib/src/root_probe.dart']);
-        expect(result['pairingOk'], isFalse);
+        expect(result['isError'], isTrue);
+        expect(result['code'], 'path_outside_repo_root');
+        expect(result['message'], contains('outside the base directory'));
+      },
+    );
+
+    test(
+      'a non-empty repoRoot argument inside the capability root is inspected',
+      () async {
+        File(p.join(fallbackRoot, 'lib', 'src', 'inside_probe.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('// probe');
+        final capability = TestCapability(repoRoot: sandbox.path);
+        final result = await capability.call('zfa_mutation_gate', {
+          'repoRoot':
+              fallbackRoot, // inside the capability root, not equal to it
+        });
+        expect(result['isError'], isNot(true));
+        expect(result['unpaired'], contains('lib/src/inside_probe.dart'));
       },
     );
 

@@ -161,4 +161,136 @@ void main() {
       });
     });
   });
+
+  group('XrayStoreQuery logical predicates (#2144)', () {
+    test('parse accepts an and predicate with its filters', () {
+      final query = XrayStoreQuery.parse({
+        'store': 'Product',
+        'where': [
+          {
+            'op': 'and',
+            'filters': [
+              {'field': '/price', 'op': 'lt', 'value': 100},
+              {'field': '/inStock', 'op': 'eq', 'value': true},
+            ],
+          },
+        ],
+      });
+
+      expect(query.where, [
+        {
+          'op': 'and',
+          'filters': [
+            {'field': '/price', 'op': 'lt', 'value': 100},
+            {'field': '/inStock', 'op': 'eq', 'value': true},
+          ],
+        },
+      ]);
+    });
+
+    test('parse accepts or and not predicates with recursive validation', () {
+      final query = XrayStoreQuery.parse({
+        'store': 'Product',
+        'where': [
+          {
+            'op': 'or',
+            'filters': [
+              {'field': '/price', 'op': 'gt', 'value': 100},
+              {
+                'op': 'not',
+                'filter': {'field': '/archived', 'op': 'eq', 'value': true},
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(query.where.single['op'], 'or');
+      final filters = query.where.single['filters'] as List;
+      expect(filters.length, 2);
+      expect((filters[1] as Map<String, Object?>)['op'], 'not');
+    });
+
+    test('parse rejects an and with an empty filters list', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'op': 'and', 'filters': <Object?>[]},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('"filters" list'),
+          ),
+        ),
+      );
+    });
+
+    test('parse rejects an and whose filters are not a list', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {
+              'op': 'and',
+              'filters': {'field': '/price', 'op': 'lt', 'value': 1},
+            },
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('"filters" list'),
+          ),
+        ),
+      );
+    });
+
+    test('parse rejects a not whose filter is not an object', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'op': 'not', 'filter': <Object?>[]},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('"filter" object'),
+          ),
+        ),
+      );
+    });
+
+    test('parse validates nested logical predicates recursively', () {
+      // An inner unknown op must surface as such — the recursion validates
+      // the whole tree, not just the top entry.
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {
+              'op': 'and',
+              'filters': [
+                {'field': '/a', 'op': 'between'},
+              ],
+            },
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('unknown op "between"'),
+          ),
+        ),
+      );
+    });
+  });
 }

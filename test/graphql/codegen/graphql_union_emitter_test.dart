@@ -148,4 +148,20 @@ void main() {
   test('output is deterministic', () {
     expect(emit(union), emit(union));
   });
+
+  test('a member needing an escaped class name uses it in the getter', () {
+    const type = GraphQLUnionType(
+      name: 'SearchResult',
+      possibleTypes: ['Product', 'map', 'snake_case'],
+    );
+    final code = emit(type);
+    // The variant class and the getter's return type both use the escaped
+    // Dart class name, not the raw GraphQL member ($map / $snake_case would be
+    // a wrong type — the raw-member compile error). The getter NAME is a field
+    // name and is escaped separately ('map$' because 'map' is reserved).
+    expect(code, contains(r'$SearchResult$Map$'));
+    expect(code, contains(r'$Map$ get map$;'));
+    expect(code, contains(r'$SearchResult$SnakeCase'));
+    expect(code, contains(r'$SnakeCase get snakeCase;'));
+  });
 }

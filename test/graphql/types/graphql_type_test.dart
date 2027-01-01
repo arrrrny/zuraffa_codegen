@@ -11,8 +11,20 @@ void main() {
       expect(const GraphQLScalarType(name: 'Boolean').dartType, 'bool?');
       expect(
         const GraphQLScalarType(name: 'Money').dartType,
-        'dynamic?',
-        reason: 'custom scalars fall back to dynamic',
+        'Object?',
+        reason: 'custom scalars map to Object?, never dynamic?',
+      );
+      expect(
+        GraphQLListType(ofType: const GraphQLScalarType(name: 'Money'))
+            .dartType,
+        'List<Object?>?',
+        reason: 'a list of custom scalars maps to List<Object?>?',
+      );
+      expect(
+        GraphQLNonNullType(ofType: const GraphQLScalarType(name: 'Money'))
+            .dartType,
+        'Object',
+        reason: 'a non-null custom scalar maps to Object',
       );
     });
 
@@ -84,7 +96,14 @@ void main() {
       expect(product.interfaces, ['Node']);
       expect(product.fields.first.name, 'id');
       expect(product.fields.first.type.isNonNull, isTrue);
-      expect(product.dartType, 'Product');
+      expect(
+        product.dartType,
+        'Product?',
+        reason:
+            'a nullable named composite carries its nullable marker '
+            '(zuraffa_codegen#2190); the old bare name collapsed it with '
+            'non-null Product!',
+      );
     });
 
     test('input object carries input fields with defaults', () {
@@ -158,6 +177,109 @@ void main() {
       expect(plain.isDeprecated, isFalse);
       expect(plain.deprecationReason, isNull);
       expect(plain.args, isEmpty);
+    });
+
+    test(
+      'nullable composites carry ?, non-null strips it uniformly (#2190)',
+      () {
+        expect(
+          const GraphQLObjectType(name: 'Product', fields: []).dartType,
+          'Product?',
+        );
+        expect(
+          const GraphQLNonNullType(
+            ofType: GraphQLObjectType(name: 'Product', fields: []),
+          ).dartType,
+          'Product',
+        );
+        expect(
+          const GraphQLInputObjectType(
+            name: 'ProductOptions',
+            inputFields: [],
+          ).dartType,
+          'ProductOptions?',
+        );
+        expect(
+          const GraphQLNonNullType(
+            ofType: GraphQLInputObjectType(
+              name: 'ProductOptions',
+              inputFields: [],
+            ),
+          ).dartType,
+          'ProductOptions',
+        );
+        expect(
+          const GraphQLUnionType(
+            name: 'SearchResult',
+            possibleTypes: [],
+          ).dartType,
+          'SearchResult?',
+        );
+        expect(
+          const GraphQLNonNullType(
+            ofType: GraphQLUnionType(name: 'SearchResult', possibleTypes: []),
+          ).dartType,
+          'SearchResult',
+        );
+        expect(
+          const GraphQLEnumType(name: 'Currency', values: []).dartType,
+          'Currency?',
+        );
+        expect(
+          const GraphQLNonNullType(
+            ofType: GraphQLEnumType(name: 'Currency', values: []),
+          ).dartType,
+          'Currency',
+        );
+        expect(
+          const GraphQLInterfaceType(name: 'Node', fields: []).dartType,
+          'Node?',
+        );
+        expect(
+          const GraphQLNonNullType(
+            ofType: GraphQLInterfaceType(name: 'Node', fields: []),
+          ).dartType,
+          'Node',
+        );
+      },
+    );
+
+    test('lists compose with the named nullable marker (#2190)', () {
+      const product = GraphQLObjectType(name: 'Product', fields: []);
+      // [Product] — nullable list of nullable Product.
+      expect(
+        const GraphQLListType(ofType: product).dartType,
+        'List<Product?>?',
+      );
+      // [Product]! — non-null list of nullable Product.
+      expect(
+        const GraphQLNonNullType(ofType: GraphQLListType(ofType: product))
+            .dartType,
+        'List<Product?>',
+      );
+      // [Product!]! — non-null list of non-null Product.
+      expect(
+        const GraphQLNonNullType(
+          ofType: GraphQLListType(ofType: GraphQLNonNullType(ofType: product)),
+        ).dartType,
+        'List<Product>',
+      );
+      // Product! stays Product.
+      expect(const GraphQLNonNullType(ofType: product).dartType, 'Product');
+    });
+
+    test('scalar mapping is untouched (negative control)', () {
+      expect(const GraphQLScalarType(name: 'String').dartType, 'String?');
+      expect(const GraphQLScalarType(name: 'Money').dartType, 'Object?');
+      expect(
+        const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money'))
+            .dartType,
+        'Object',
+      );
+      expect(
+        const GraphQLListType(ofType: GraphQLScalarType(name: 'Int')).dartType,
+        'List<int?>?',
+      );
     });
   });
 }

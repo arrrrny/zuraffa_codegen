@@ -83,61 +83,32 @@ Library _signalBuilder() {
             _nullable(_zfa('ZfaSignalLeakDetector')),
             finalField: false,
           ),
-          _field(
-            '_started',
-            refer('bool'),
-            assignment: Code('false'),
-            finalField: false,
-          ),
         ],
         methods: [
           _method(
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-assert(() {
-  _leaks = ZfaSignalLeakDetector();
-  return true;
-}());
-_effect = ZfaEffect(this, _onChanged);
-_leaks?.watch(_effect!);
-'''),
+            body: Code(
+              '\nsuper.initState();\nassert(() {\n  _leaks = ZfaSignalLeakDetector();\n  return true;\n}());\n_effect = ZfaEffect(this, _onChanged);\n_leaks?.watch(_effect!);\n',
+            ),
           ),
           _method(
             'didUpdateWidget',
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', widgetType)],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (identical(oldWidget._source, widget._source)) {
-  return;
-}
-final effect = _effect;
-if (effect != null) {
-  _leaks?.unwatch(effect);
-  effect.dispose();
-}
-_started = false;
-_effect = ZfaEffect(this, _onChanged);
-_leaks?.watch(_effect!);
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif (identical(oldWidget._source, widget._source)) {\n  return;\n}\nfinal effect = _effect;\nif (effect != null) {\n  _leaks?.unwatch(effect);\n  effect.dispose();\n}\n_effect = ZfaEffect(this, _onChanged);\n_leaks?.watch(_effect!);\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-final effect = _effect;
-_effect = null;
-if (effect != null) {
-  _leaks?.unwatch(effect);
-  effect.dispose();
-}
-super.dispose();
-'''),
+            body: Code(
+              '\nfinal effect = _effect;\n_effect = null;\nif (effect != null) {\n  _leaks?.unwatch(effect);\n  effect.dispose();\n}\nsuper.dispose();\n',
+            ),
           ),
           _method(
             'leakDetector',
@@ -174,16 +145,19 @@ return leaks;
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code('''
-widget._read();
-if (!mounted) {
-  return;
-}
-if (_started) {
-  _rebuild();
-}
-_started = true;
-'''),
+            // Track the source inside the effect so ZfaEffect re-subscribes to
+            // it; without this read the effect has no dependencies and later
+            // signal writes leave the widget stale until another rebuild.
+            // (issue #2665 defect 2 — restores the read #2540 removed)
+            body: Code(
+              '\nif (!mounted) {\n  return;\n}\n'
+              '// Track the source inside the effect so ZfaEffect re-subscribes to it\n'
+              '// (issue #2665): the read closure lives on the widget, so read it via\n'
+              '// the widget; without this read the effect has no dependencies and\n'
+              '// later signal writes leave the widget stale until another rebuild.\n'
+              'widget._read();\n'
+              '_rebuild();\n',
+            ),
           ),
           _rebuild(
             'A signal written while the tree is building must not call setState\n'
@@ -258,10 +232,9 @@ Library _cleanView() {
             static: true,
             returns: _zfa('ZfaContext'),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final scope = context.dependOnInheritedWidgetOfExactType<$scope>();
-return scope?.context ?? ZfaContext.root();
-'''),
+            body: Code(
+              '\nfinal scope = context.dependOnInheritedWidgetOfExactType<$scope>();\nreturn scope?.context ?? ZfaContext.root();\n',
+            ),
             docs: ['/// The context scoped by the nearest [CleanView].'],
           ),
           _method(
@@ -290,24 +263,9 @@ return scope?.context ?? ZfaContext.root();
             override: true,
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
-            body: Code('''
-final inherited = context.dependOnInheritedWidgetOfExactType<$scope>();
-final scoped = widget.context ?? inherited?.context ?? _rootContext;
-return $scope(
-  context: scoped,
-  child: Builder(
-    builder: (context) => switch (widget.slice) {
-      AsyncSliceIdle<T>() =>
-        widget.empty?.call(context) ?? const SizedBox.shrink(),
-      AsyncSliceLoading<T>() =>
-        widget.loading?.call(context) ?? const SizedBox.shrink(),
-      AsyncSliceReady<T>(:final data) => widget.ready(context, data),
-      AsyncSliceFailed<T>(:final failure) =>
-        widget.error?.call(context, failure) ?? const SizedBox.shrink(),
-    },
-  ),
-);
-'''),
+            body: Code(
+              '\nfinal inherited = context.dependOnInheritedWidgetOfExactType<$scope>();\nfinal scoped = widget.context ?? inherited?.context ?? _rootContext;\nreturn $scope(\n  context: scoped,\n  child: Builder(\n    builder: (context) => switch (widget.slice) {\n      AsyncSliceIdle<T>() =>\n        widget.empty?.call(context) ?? const SizedBox.shrink(),\n      AsyncSliceLoading<T>() =>\n        widget.loading?.call(context) ?? const SizedBox.shrink(),\n      AsyncSliceReady<T>(:final data) => widget.ready(context, data),\n      AsyncSliceFailed<T>(:final failure) =>\n        widget.error?.call(context, failure) ?? const SizedBox.shrink(),\n    },\n  ),\n);\n',
+            ),
           ),
         ],
       ),

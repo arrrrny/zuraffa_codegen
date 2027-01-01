@@ -63,21 +63,26 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// single-owner storage lock release, so an in-flight task never finishes
   /// against torn-down dependencies.
   ///
-  /// Idempotent: a call while another is in flight is a clean no-op, and a
-  /// call after a completed run is one too, so a runner may call it before a
-  /// retry and again from `State.dispose()` without double-stopping a module
-  /// or double-closing storage.
+  /// Memoized: the shutdown future is stored in [_disposeFuture], so a call
+  /// while another is in flight awaits the SAME shutdown instead of returning
+  /// early, and a call after a completed run returns the settled future — so a
+  /// runner may call it before a retry and again from `State.dispose()`
+  /// without double-stopping a module or double-closing storage. A shutdown
+  /// that throws clears [_disposeFuture] inside [_shutdown], leaving the
+  /// bootstrap retryable while in-flight callers still see the original
+  /// error.
   ///
   /// An incomplete container drain is PROPAGATED, not swallowed: the storage
   /// lock stays open because an accepted write may still be running, and the
   /// container itself stays retryable (zuraffa#2540 finding 3). The modules
   /// and the sync transport are released exactly once even across that
-  /// retry, and [_disposed] is set only after storage actually closed, so the
-  /// retry can still reach [_closeStorage].
+  /// retry; the bootstrap-owned store is released after the container and
+  /// before the storage lock, and a failed shutdown clears [_disposeFuture]
+  /// so the retry re-runs the whole shutdown.
   ///
   /// [_closeStorageOverride] is a testing seam (#1325): it runs after the
   /// real storage close, so the lock is released even when it throws, and
-  /// before [_disposed] is set, so an injected failure leaves the bootstrap
+  /// before the shutdown settles, so an injected failure leaves the bootstrap
   /// retryable exactly as a real close failure does.
   ///
   /// A run that outlives the budget is never torn down mid-phase; it keeps
@@ -87,31 +92,59 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// The drain is emitted only for a kernel that declares it
   /// ([kernelShipsDrainAndClose]): the emitter still targets older kernels,
   /// where naming the member would make the generated bootstrap uncompilable.
-  Method _disposeMethod(String coreVersion) => Method((m) {
+  Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code(
         <String>[
-          'if (_disposed || _disposing) {',
+          'final pending = _disposeFuture;',
+          'if (pending != null) {',
+          '  await pending;',
           '  return;',
           '}',
-          '_disposing = true;',
+          'final future = _shutdown();',
+          '_disposeFuture = future;',
+          'await future;',
+        ].join('\n'),
+      );
+  });
+
+  /// The bounded shutdown body behind [dispose], run at most once — the
+  /// [_disposeFuture] memo in [dispose] guards it. issue #2227 also releases
+  /// the bootstrap-owned ZfaStore after the container and before the storage
+  /// lock, and clears [_disposeFuture] on failure so a retry re-runs the
+  /// shutdown while an in-flight caller still observes the original error.
+  Method _shutdownMethod(String coreVersion) => Method((m) {
+    m
+      ..name = '_shutdown'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code(
+        <String>[
           'try {',
           // A schedule is a producer: a wakeup firing during or after the
           // drain would submit to a closed runner, so cancel them first.
           if (kernelShipsBackgroundSchedulerPort(coreVersion)) ...<String>[
             '  final scheduler = backgroundScheduler;',
             '  if (scheduler != null) {',
-            '    try {',
-            '      final cancelResult = await scheduler.cancelAll(_runContext.withoutCancellation());',
-            '      if (cancelResult.isErr) {',
-            '        throw cancelResult.errorOrNull!;',
-            '      }',
-            '    } on Object {',
-            '      // Isolated: a scheduler that fails to cancel must not',
-            '      // skip the drain or the storage lock.',
+            '    // #2100: an exhaustive switch over the shutdown policy —',
+            '    // cancelAll releases the OS schedules, preserveScheduled',
+            '    // leaves durable OS wakeups intact across shutdown.',
+            '    switch (_backgroundShutdownPolicy) {',
+            '      case ZfaBackgroundShutdownPolicy.cancelAll:',
+            '        try {',
+            '          final cancelResult = await scheduler.cancelAll(_runContext.withoutCancellation());',
+            '          if (cancelResult.isErr) {',
+            '            throw cancelResult.errorOrNull!;',
+            '          }',
+            '        } on Object {',
+            '          // Isolated: a scheduler that fails to cancel must not',
+            '          // skip the drain or the storage lock.',
+            '        }',
+            '      case ZfaBackgroundShutdownPolicy.preserveScheduled:',
+            '        // Leave the OS-persisted wakeups intact; nothing to cancel.',
             '    }',
             '  }',
           ],
@@ -170,14 +203,22 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
           '    // let the caller retry the container.',
           '    Error.throwWithStackTrace(containerError, containerStack!);',
           '  }',
+          '  try {',
+          '    ownedStore?.dispose();',
+          '  } on Object {',
+          '    // Isolated: a store that fails to dispose must not skip the',
+          '    // storage lock release.',
+          '  }',
           '  await _closeStorage();',
           '  final closeStorageOverride = _closeStorageOverride;',
           '  if (closeStorageOverride != null) {',
           '    await closeStorageOverride();',
           '  }',
-          '  _disposed = true;',
-          '} finally {',
-          '  _disposing = false;',
+          '} on Object catch (error, stackTrace) {',
+          '  // issue #2227: a failed shutdown clears the memo so a retry can',
+          '  // re-run it; in-flight callers still observe this failure.',
+          '  _disposeFuture = null;',
+          '  Error.throwWithStackTrace(error, stackTrace);',
           '}',
         ].join('\n'),
       );
@@ -189,16 +230,25 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
       ..docs.add(
         '/// Orders [modules] so every dependency starts before its dependents.\n'
         '///\n'
-        '/// A duplicate id, a `dependsOn` naming no declared module, or a\n'
-        '/// dependency cycle is a typed [AppFailure], never a raw throw.',
+        '/// An empty id, a duplicate id, a `dependsOn` naming no declared\n'
+        '/// module, or a dependency cycle is a typed [AppFailure], never a\n'
+        '/// raw throw. Dependencies are visited in sorted order so the\n'
+        '/// emitted order is deterministic (issue #2227).',
       )
       ..name = '_sortModules'
-      ..static = true
       ..returns = refer('Result<List<ZfaModule>, AppFailure>')
       ..requiredParameters.add(_param('modules', 'List<ZfaModule>'))
       ..body = const Code(
         'final byId = <String, ZfaModule>{};\n'
         'for (final module in modules) {\n'
+        '  if (module.id.isEmpty) {\n'
+        '    return Err<List<ZfaModule>, AppFailure>(\n'
+        '      _moduleFailure(\n'
+        '        \'ZfaModule id is empty\',\n'
+        '        \'bootstrap.module_empty_id\',\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
         '  if (byId.containsKey(module.id)) {\n'
         '    return Err<List<ZfaModule>, AppFailure>(\n'
         '      _moduleFailure(\n'
@@ -210,7 +260,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '  byId[module.id] = module;\n'
         '}\n'
         'for (final module in modules) {\n'
-        '  for (final dependency in module.dependsOn) {\n'
+        '  for (final dependency in module.dependsOn.toList()..sort()) {\n'
         '    if (!byId.containsKey(dependency)) {\n'
         '      return Err<List<ZfaModule>, AppFailure>(\n'
         '        _moduleFailure(\n'
@@ -236,7 +286,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '      ),\n'
         '    );\n'
         '  }\n'
-        '  for (final dependency in module.dependsOn) {\n'
+        '  for (final dependency in module.dependsOn.toList()..sort()) {\n'
         '    final failure = visit(byId[dependency]!).errorOrNull;\n'
         '    if (failure != null) {\n'
         '      return Err<void, AppFailure>(failure);\n'
@@ -263,7 +313,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   Method _moduleFailureMethod() => Method((m) {
     m
       ..name = '_moduleFailure'
-      ..static = true
       ..returns = refer('AppFailure')
       ..requiredParameters.addAll(<Parameter>[
         _param('message', 'String'),
@@ -299,7 +348,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '/// releases the single-owner storage lock.',
       )
       ..name = '_teardownModules'
-      ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))
@@ -400,92 +448,6 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
     '  intentName: intentName,',
     '  decodeIntent: decodeIntent,',
     '  useCase: useCase,',
-    ');',
-  ];
-
-  /// The cache pipeline (ZFC-009): the bootstrap's [CachePolicy] as the
-  /// outermost [ZfaStoreCacheMiddleware], over the caller's own layers.
-  ///
-  /// A bootstrap without a cache policy answers the pipeline unchanged, so a
-  /// host opts into caching by passing one to `run`.
-  Method _cachePipelineMethod() => Method(
-    (m) => m
-      ..name = 'cachePipeline'
-      ..types.add(refer('I'))
-      ..types.add(refer('O'))
-      ..returns = refer('ZfaPipeline<I, O>')
-      ..requiredParameters.add(_param('decode', 'ZfaCacheDecoder<I>'))
-      // Required rather than defaulted: a default value naming `I`/`O`
-      // crashes the analyzer's manifest encoder (a type parameter inside a
-      // const default), and an inferred `const []` would name them anyway.
-      ..optionalParameters.add(
-        _namedParam('middlewares', 'List<ZfaMiddleware<I, O>>'),
-      )
-      ..body = Code(_cachePipelineBody().join('\n')),
-  );
-
-  List<String> _cachePipelineBody() => [
-    'final policy = cachePolicy;',
-    'return ZfaPipeline<I, O>(',
-    '  middlewares: <ZfaMiddleware<I, O>>[',
-    '    if (policy != null)',
-    '      ZfaStoreCacheMiddleware<I, O>(policy: policy, decode: decode),',
-    '    ...middlewares,',
-    '  ],',
-    ');',
-  ];
-
-  /// The sync-worker seam (ZFC-013): one [ZfaSyncWorker] per outbox over the
-  /// transport `run` was given.
-  ///
-  /// The transport is a raw [ZfaSyncTransport] on the bootstrap because the
-  /// entity types are the host's; the type test here is what makes a mismatched
-  /// transport a typed [AppFailure] instead of a cast error.
-  Method _startSyncWorkerMethod() => Method(
-    (m) => m
-      ..name = 'startSyncWorker'
-      ..types.add(
-        TypeReference(
-          (t) => t
-            ..symbol = 'T'
-            ..bound = refer('ZorphyEntityBase<K>'),
-        ),
-      )
-      ..types.add(refer('K'))
-      ..returns = refer('Result<ZfaSyncWorker<T, K>, AppFailure>')
-      ..requiredParameters.addAll(<Parameter>[
-        _param('outbox', 'ZfaSyncOutbox<T, K>'),
-        _param('clock', 'ClockService'),
-      ])
-      ..optionalParameters.add(
-        Parameter((p) {
-          p
-            ..name = 'policy'
-            ..named = true
-            ..type = refer('ZfaSyncDrainPolicy')
-            ..defaultTo = Code('const ZfaSyncDrainPolicy.manual()');
-        }),
-      )
-      ..body = Code(_startSyncWorkerBody().join('\n')),
-  );
-
-  List<String> _startSyncWorkerBody() => [
-    'final transport = syncTransport;',
-    'if (transport is! ZfaSyncTransport<T, K>) {',
-    '  return Err<ZfaSyncWorker<T, K>, AppFailure>(',
-    '    AppFailure.policyDenied(',
-    "      message: 'No ZfaSyncTransport<T, K> configured for this outbox',",
-    "      code: 'sync.transport_missing',",
-    '    ),',
-    '  );',
-    '}',
-    'return Ok<ZfaSyncWorker<T, K>, AppFailure>(',
-    '  ZfaSyncWorker<T, K>(',
-    '    outbox: outbox,',
-    '    clock: clock,',
-    '    transport: transport,',
-    '    policy: policy,',
-    '  ),',
     ');',
   ];
 }

@@ -9,7 +9,8 @@
 ///  * `1` drift (a receipt digest no longer matches its artifact),
 ///  * `2` boundary / axis violation,
 ///  * `3` missing receipt (a generated artifact with no receipt),
-///  * `4` version skew (a receipt pinned to a different generator major).
+///  * `4` version skew (a receipt pinned to a different generator version,
+///  major or prerelease).
 ///
 /// The precedence is boundary > missing > skew > drift > clean, so the most
 /// actionable structural failure wins. Every non-clean report ends with a
@@ -30,12 +31,14 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'boundary_hygiene_auditor.dart';
 import 'proof_diagnostic.dart';
 import 'proof_chain_visitors.dart';
 import 'receipt_verifier.dart';
+import '../version.dart';
 
 part 'proof_chain_runner.zorphy.dart';
 part 'proof_chain_models.dart';
@@ -46,14 +49,26 @@ final class ProofChainRunner {
   const ProofChainRunner({
     required this.root,
     this.expectedMajor = '8',
+    this.expectedVersion,
     this.strict = false,
   });
 
   /// The source tree to verify.
   final String root;
 
-  /// The generator major every receipt must match, e.g. `'8'`.
+  /// The generator major line named in the skew fix hint, e.g. `'8'`.
+  ///
+  /// The version a receipt is graded against is the full [expectedVersion] or
+  /// [packageVersion]; this major labels the line a regeneration must land on.
   final String expectedMajor;
+
+  /// The full generator version every receipt must pin exactly.
+  ///
+  /// Defaults to [packageVersion]: a receipt is pinned to the exact generator
+  /// build that wrote the artifact, so a same-major different prerelease
+  /// (`8.0.0-dev.1` under `8.0.0-dev.71`) is skew too, not only a different
+  /// major. Pass [expectedVersion] to grade against a different full version.
+  final String? expectedVersion;
 
   /// Whether `ZFA009` findings fail the run instead of being warned about.
   final bool strict;
@@ -232,12 +247,18 @@ final class ProofChainRunner {
       );
     }
 
-    final receipts = _readReceipts();
+    final parsed = _readReceipts();
     final generated = _generatedArtifacts();
 
     final missing = <String>[];
     for (final artifact in generated) {
-      if (!receipts.containsKey(artifact)) missing.add(artifact);
+      if (parsed.receipts.containsKey(artifact)) continue;
+      // A receipt file that exists but did not parse or shape is drift, not
+      // a missing receipt (#2036): the artifact is pinned by something on
+      // disk, it is just unreadable. Only an absent receipt file is missing.
+      final receiptPath = ReceiptWriter.receiptPathFor(artifact);
+      if (File(p.join(root, receiptPath)).existsSync()) continue;
+      missing.add(artifact);
     }
     if (missing.isNotEmpty) {
       missing.sort();
@@ -263,50 +284,66 @@ final class ProofChainRunner {
       );
     }
 
-    final skew = <String>[];
-    for (final receipt in receipts.values) {
+    final expected = Version.parse(expectedVersion ?? packageVersion);
+    final skewed = <ProofDiagnostic>[];
+    for (final receipt in parsed.receipts.values) {
       final version = receipt.version;
-      if (version != null && !_majorMatches(version)) {
-        skew.add(receipt.artifact);
-      }
+      // A receipt with no pinned version carries no skew to grade.
+      if (version == null) continue;
+      final parsed = _tryParseVersion(version);
+      // An unparseable version is skew, not clean: it cannot be proven to
+      // match the generator that is checking. A same-major different
+      // prerelease is skew too — the comparison is the full version, not
+      // the major line (#2036).
+      if (parsed != null && parsed == expected) continue;
+      skewed.add(
+        ProofDiagnostic.fromTrusted(
+          code: receiptSkewCode,
+          severity: ProofSeverity.error,
+          filePath: receipt.artifact,
+          line: 0,
+          column: 0,
+          message: parsed == null
+              ? 'receipt version "$version" is not a valid semver'
+              : 'receipt version $version does not match the generator version '
+                    '$expected',
+          fixHint:
+              '--> fix: regenerate with the matching zuraffa_codegen '
+              '$expectedMajor.x line',
+        ),
+      );
     }
-    if (skew.isNotEmpty) {
-      skew.sort();
+    if (skewed.isNotEmpty) {
+      skewed.sort((a, b) => a.filePath.compareTo(b.filePath));
       return _ChainOutcome(
         exitCode: exitVersionSkew,
         boundary: const <BoundaryViolation>[],
         warnings: warnings,
-        receiptDiagnostics: <ProofDiagnostic>[
-          for (final artifact in skew)
-            ProofDiagnostic.fromTrusted(
-              code: receiptSkewCode,
-              severity: ProofSeverity.error,
-              filePath: artifact,
-              line: 0,
-              column: 0,
-              message: 'receipt is pinned to a different generator major',
-              fixHint:
-                  '--> fix: regenerate with the matching zuraffa_codegen '
-                  '$expectedMajor.x line',
-            ),
-        ],
+        receiptDiagnostics: List<ProofDiagnostic>.unmodifiable(skewed),
       );
     }
 
     final drifted = <String>[];
     final verifier = ReceiptVerifier(root: root);
-    for (final receiptFile in _receiptFiles()) {
-      // A retained proof.v1 record is history, not drift: it carries
-      // `command`/`repro`/`files` and no proof.v2 `artifact`/`sha256`, so the
-      // digest verifier has nothing to check it against.
-      if (_isLegacyReceipt(receiptFile)) continue;
-      final check = verifier.check(receiptFile.path);
+    // The drift phase grades the entries the single pass already decoded:
+    // each receipt file was read and jsonDecode'd exactly once, in
+    // _readReceipts, so nothing is re-read or re-decoded here (#2308).
+    for (final entry in parsed.files) {
+      final check = entry.malformed
+          ? ReceiptCheck.fromTrusted(
+              artifact: entry.file.path,
+              ok: false,
+              reason: 'receipt is not valid JSON',
+            )
+          : verifier.checkParsed(entry.decoded, entry.file.path);
       if (check.ok) continue;
-      final artifact = receipts[check.artifact]?.artifact;
+      final artifact = parsed.receipts[check.artifact]?.artifact;
       drifted.add(
         artifact != null && artifact.isNotEmpty
             ? artifact
-            : p.relative(receiptFile.path, from: root),
+            : ReceiptWriter.normalizeArtifact(
+                p.relative(entry.file.path, from: root),
+              ),
       );
     }
     if (drifted.isNotEmpty) {
@@ -349,28 +386,11 @@ final class ProofChainRunner {
     return files;
   }
 
-  /// Whether [file] is a retained proof.v1 record.
+  /// Whether [decoded] is the proof.v1 shape the drift phase treats as
+  /// history.
   ///
-  /// A proof.v1 receipt is a JSON object carrying the legacy
-  /// `command`/`repro`/`files` fields and no proof.v2 top-level
-  /// `artifact`/`sha256`. It documents a superseded generator major and is
-  /// kept for traceability, so the drift phase skips it. Anything else that
-  /// is not the proof.v2 shape stays actionable drift: a malformed file, or
-  /// a receipt that names an artifact but no digest, is still reported.
-  bool _isLegacyReceipt(File file) {
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(file.readAsStringSync());
-    } on FormatException {
-      return false;
-    }
-    return _isLegacyJson(decoded);
-  }
-
-  /// Whether [decoded] is the proof.v1 shape [_isLegacyReceipt] recognizes.
-  ///
-  /// Split out so [_readReceipts] grades a file from the JSON it already
-  /// decoded instead of reading it a second time.
+  /// Split out so the single pass grades every file from the JSON it already
+  /// decoded instead of reading it a second time (issue #2308).
   bool _isLegacyJson(Object? decoded) {
     if (decoded is! Map) return false;
     final artifact = decoded['artifact'];
@@ -386,33 +406,42 @@ final class ProofChainRunner {
         decoded.containsKey('files');
   }
 
-  /// Parses the receipts keyed by artifact, skipping any that are unreadable
-  /// or retained proof.v1 records.
+  /// Parses every receipt file exactly once: the in-memory receipts keyed by
+  /// artifact for the missing/skew phases, and the decoded entries the drift
+  /// phase grades through [ReceiptVerifier.checkParsed].
   ///
-  /// A malformed receipt is not a parse failure here: [ReceiptVerifier] reports
-  /// it as actionable drift in the drift phase, so this only collects the
-  /// well-formed receipts the missing/skew phases need. A proof.v1 record is
-  /// history: its `version` (when present) names a superseded generator major,
-  /// so grading it in the skew phase would fail a tree whose v2 receipts are
-  /// clean (zuraffa_codegen#727).
-  Map<String, ProofReceipt> _readReceipts() {
+  /// A malformed receipt is not a parse failure here — the drift phase reports
+  /// it as actionable drift — and a proof.v1 record is history: its `version`
+  /// (when present) names a superseded generator major, so grading it in the
+  /// skew phase would fail a tree whose v2 receipts are clean
+  /// (zuraffa_codegen#727), and the drift phase skips it too. Both decisions
+  /// are made from the one decode (issue #2308).
+  _ReceiptPass _readReceipts() {
     final receipts = <String, ProofReceipt>{};
+    final files = <_DecodedReceipt>[];
     for (final file in _receiptFiles()) {
       final Object? decoded;
       try {
         decoded = jsonDecode(file.readAsStringSync());
       } on FormatException {
+        files.add(_DecodedReceipt.malformed(file));
         continue;
       }
-      if (decoded is! Map) continue;
+      if (decoded is! Map) {
+        // Valid JSON that is not an object: the drift phase grades it as
+        // drift; it has no artifact key to be usefully keyed by.
+        files.add(_DecodedReceipt.parsed(file, decoded));
+        continue;
+      }
       if (_isLegacyJson(decoded)) continue;
       final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
-        p.relative(file.path, from: root),
+        ReceiptWriter.normalizeArtifact(p.relative(file.path, from: root)),
       );
       if (receipt.artifact.isNotEmpty) receipts[receipt.artifact] = receipt;
+      files.add(_DecodedReceipt.parsed(file, decoded));
     }
-    return receipts;
+    return (receipts: receipts, files: files);
   }
 
   /// Every `*.zfa.dart` artifact under `lib/`, repo-relative and sorted.
@@ -425,35 +454,20 @@ final class ProofChainRunner {
           !entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix)) {
         continue;
       }
-      artifacts.add(p.relative(entity.path, from: root));
+      artifacts.add(
+        ReceiptWriter.normalizeArtifact(p.relative(entity.path, from: root)),
+      );
     }
     artifacts.sort();
     return artifacts;
   }
 
-  bool _majorMatches(String version) {
-    final major = version.split('.').first;
-    return major == expectedMajor;
+  /// Parses [version] as a [Version], or null when it is not valid semver.
+  Version? _tryParseVersion(String version) {
+    try {
+      return Version.parse(version);
+    } on FormatException {
+      return null;
+    }
   }
-}
-
-/// The structured verdict of one chain walk: what [runReport] serializes
-/// and [run] renders as text, produced once so neither can drift.
-final class _ChainOutcome {
-  const _ChainOutcome({
-    required this.exitCode,
-    required this.boundary,
-    required this.warnings,
-    required this.receiptDiagnostics,
-  });
-
-  final int exitCode;
-  final List<BoundaryViolation> boundary;
-  final List<BoundaryViolation> warnings;
-  final List<ProofDiagnostic> receiptDiagnostics;
-
-  /// The receipt-phase artifacts in walk order, for the text renderer.
-  List<String> get receiptArtifacts => [
-    for (final d in receiptDiagnostics) d.filePath,
-  ];
 }

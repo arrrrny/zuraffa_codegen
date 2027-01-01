@@ -61,6 +61,7 @@ Constructor routerDelegateConstructor(
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
     ..body = Block.of([
+      const Code('_buildLiteralMaps();'),
       const Code('final initial = _resolve(initialLocation ?? homePath);'),
       const Code('_stack.add(_StackEntry(_nextStackId++, initial.state));'),
       const Code('_currentTab = initial.tabIndex ?? 0;'),
@@ -93,7 +94,7 @@ Method selectTabGuardedMethod() => navMethod(
     "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
     'final previous = _stack.last;\n'
     'try {\n'
-    "  final redirected = await _redirect(_resolve('\$location\$query').state, context);\n"
+    "  final redirected = await _redirect(_resolve('\$location\$query').state, context.withoutCancellation());\n"
     '  if (_disposed ||\n'
     '      generation != _navigationGeneration ||\n'
     '      serial != _selectionSerial ||\n'
@@ -109,6 +110,16 @@ Method selectTabGuardedMethod() => navMethod(
     '    return;\n'
     '  }\n'
     '  _currentTab = _tabIndexFor(redirectedState) ?? _currentTab;\n'
+    '  final shell = _shellOf(redirectedState);\n'
+    '  if (shell != null) {\n'
+    '    final existing = _stack.indexWhere((entry) => _shellOf(entry.state) == shell);\n'
+    '    if (existing >= 0) {\n'
+    '      _stack.removeRange(existing + 1, _stack.length);\n'
+    '      _stack[existing] = _StackEntry(_stack[existing].id, redirectedState);\n'
+    '      _notify();\n'
+    '      return;\n'
+    '    }\n'
+    '  }\n'
     '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
     '  _notify();\n'
     '} on Object catch (error, stackTrace) {\n'

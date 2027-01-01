@@ -62,7 +62,8 @@ void main() {
     expect(
       source,
       contains('_decodePooled<T>'),
-      reason: 'the pool.run worker must be the static _decodePooled<T> tear-off',
+      reason:
+          'the pool.run worker must be the static _decodePooled<T> tear-off',
     );
     expect(
       source,
@@ -71,7 +72,9 @@ void main() {
     );
     expect(
       source,
-      contains('({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})'),
+      contains(
+        '({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})',
+      ),
       reason: 'pool.run must be typed over the record input',
     );
     expect(
@@ -139,7 +142,8 @@ void main() {
     expect(
       source,
       contains('static Result<E, AppFailure> _decodeStrict'),
-      reason: 'the generated class must register the static _decodeStrict helper',
+      reason:
+          'the generated class must register the static _decodeStrict helper',
     );
     expect(
       source,
@@ -149,7 +153,8 @@ void main() {
     expect(
       source,
       contains('_decodePooled<T>'),
-      reason: 'the generated decode closure must use the _decodePooled<T> tear-off',
+      reason:
+          'the generated decode closure must use the _decodePooled<T> tear-off',
     );
     expect(
       source,
@@ -165,6 +170,38 @@ void main() {
       source,
       isNot(contains('(input) => _store.decode')),
       reason: 'the generated closure must not capture _store',
+    );
+  });
+
+  // Issue #703 / #2620: the emitted _decodeStrict must fail CLOSED on a
+  // non-int non-null schemaVersion BEFORE coercing it to v1, mirroring
+  // ZfaStore.decode (zuraffa_core, lib/src/durable/store/zfa_store.dart).
+  test('issue #2620: emitted _decodeStrict rejects a non-int schemaVersion before the v1 coercion', () {
+    final source = emit(factory.decodeStrictHelperMethod());
+    // the guard is present
+    expect(
+      source,
+      contains('if (rawVersion != null && rawVersion is! int) {'),
+      reason: 'the emitted helper must reject a non-int non-null schemaVersion',
+    );
+    // it carries the #703 FieldViolation with the core message shape
+    expect(source, contains(r"path: '/schemaVersion'"));
+    expect(source, contains(r"expected: 'an int'"));
+    expect(source, contains(r"actual: '${rawVersion.runtimeType}'"));
+    expect(source, contains(r"code: 'invalid_schema_version'"));
+    expect(source, contains(r'/schemaVersion must be an int, got'));
+    // and it runs BEFORE the `is int ? … : 1` coercion — fail closed, not open
+    final guard = source.indexOf(
+      'if (rawVersion != null && rawVersion is! int)',
+    );
+    final coercion = source.indexOf(
+      'final fromVersion = rawVersion is int ? rawVersion : 1;',
+    );
+    expect(guard, greaterThan(-1));
+    expect(
+      coercion,
+      greaterThan(guard),
+      reason: 'the guard must precede the v1 coercion',
     );
   });
 }

@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
 
 /// Unit tests for the Day-1 CI scaffold (zuraffa_codegen#760).
 ///
@@ -148,6 +150,42 @@ void main() {
       expect(content, contains('exec dart run zuraffa_ci:local_ci "\$@"'));
     });
 
+    test('pre_push.sh does not forward Git remote args to the local gate', () {
+      for (final profile in CiProfile.values) {
+        final prePush = ciScaffoldFiles(profile)
+            .firstWhere((file) => file.path == 'hooks/pre_push.sh')
+            .content;
+        expect(
+          prePush,
+          contains('exec sh scripts/local_ci.sh'),
+          reason: profile.wireName,
+        );
+        expect(
+          prePush,
+          isNot(contains('\$@')),
+          reason:
+              '${profile.wireName}: pre_push.sh must drop Git\'s '
+              '<remote-name> <remote-url> arguments so they cannot reach the '
+              'gate as CLI flags (mirrors arrrrny/zuraffa_ci#317)',
+        );
+      }
+    });
+
+    test('local_ci.sh still forwards args for manual invocation', () {
+      // Negative control: the adapter keeps "$@" so a manual
+      // `sh scripts/local_ci.sh <flags>` still works; only the hook drops it.
+      for (final profile in CiProfile.values) {
+        final localCi = ciScaffoldFiles(profile)
+            .firstWhere((file) => file.path == 'scripts/local_ci.sh')
+            .content;
+        expect(
+          localCi,
+          contains('exec dart run zuraffa_ci:local_ci "\$@"'),
+          reason: profile.wireName,
+        );
+      }
+    });
+
     test('install_hooks.sh falls back to the real git hooks directory', () {
       final content = ciScaffoldFiles(CiProfile.app)
           .firstWhere((file) => file.path == 'scripts/install_hooks.sh')
@@ -277,15 +315,87 @@ void main() {
     });
 
     test('the published Zuraffa mutation stack is emitted together', () {
-      expect(zuraffaCiConstraint, '^1.5.1');
-      expect(zuraffaMutationGateConstraint, '^0.18.1');
-      expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.1');
+      expect(zuraffaCiConstraint, '^1.5.15');
+      expect(zuraffaMutationGateConstraint, '^0.20.4');
+      expect(ciDevDependencies['zuraffa_mutation_test'], '^2.0.13');
       expect(ciDevDependencies, isNot(contains('mutation_test')));
-      expect(zuraffaCiWorkflowRef, '87cb3550371cf4a9d024547ab0758878c99d04cd');
+      expect(zuraffaCiWorkflowRef, 'e71a8df69904b12087016970b49d3de02d982f7d');
       expect(
         zuraffaMutationGateWorkflowRef,
-        '4a706ea5560237f435ab0aa340100c9084992635',
+        '77eebf5dfe8b37cb1ffbadf9501376daba3cc8df',
       );
     });
+  });
+
+  group('pubspec parity', () {
+    /// The constraint pubspec.yaml declares for [key], or a test failure.
+    String pubspecConstraint(String key) {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final pattern = r'^\s*' + RegExp.escape(key) + r':\s*(\S+)\s*$';
+      final match = RegExp(pattern, multiLine: true).firstMatch(pubspec);
+      expect(match, isNotNull, reason: 'pubspec.yaml declares no $key');
+      return match!.group(1)!;
+    }
+
+    test('the three scaffold constraints match pubspec.yaml', () {
+      expect(zuraffaCiConstraint, pubspecConstraint('zuraffa_ci'));
+      expect(
+        zuraffaMutationGateConstraint,
+        pubspecConstraint('zuraffa_mutation_gate'),
+      );
+      expect(
+        mutationTestConstraint,
+        pubspecConstraint('zuraffa_mutation_test'),
+      );
+    });
+
+    test('the four scripts default zuraffa_ci to the pubspec floor', () {
+      final floor = pubspecConstraint('zuraffa_ci');
+      for (final script in <String>[
+        'scripts/check_coverage.sh',
+        'scripts/local_ci.sh',
+        'scripts/ci_queue_janitor.sh',
+        'scripts/zci_engine.sh',
+      ]) {
+        final text = File(script).readAsStringSync();
+        final match = RegExp(r'\$\{ZURAFFA_CI_VERSION:[-=](\^[^\}]*)\}')
+            .firstMatch(text);
+        expect(
+          match,
+          isNotNull,
+          reason: '$script does not default ZURAFFA_CI_VERSION',
+        );
+        expect(
+          match!.group(1),
+          floor,
+          reason: '$script defaults ${match.group(1)}, pubspec floor is $floor',
+        );
+      }
+    });
+
+    test(
+      'the federated workspace interpolates the constraints, not literals',
+      () {
+        final root = FederatedWorkspaceEmitter(
+          spec: const FederatedPluginSpec(name: 'share'),
+        ).rootPubspec().content!;
+        final deps = (loadYaml(root) as Map)['dev_dependencies'] as Map;
+        expect(
+          deps['zuraffa_mutation_test'],
+          mutationTestConstraint,
+          reason: 'root pubspec must interpolate mutationTestConstraint',
+        );
+        expect(
+          deps['zuraffa_ci'],
+          zuraffaCiConstraint,
+          reason: 'root pubspec must interpolate zuraffaCiConstraint',
+        );
+        expect(
+          deps['zuraffa_mutation_gate'],
+          zuraffaMutationGateConstraint,
+          reason: 'root pubspec must interpolate zuraffaMutationGateConstraint',
+        );
+      },
+    );
   });
 }

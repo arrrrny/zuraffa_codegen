@@ -210,6 +210,16 @@ extension XrayStateEmitter on XraySeamFactory {
             ..type = refer('bool')
             ..assignment = literalFalse.code,
         ),
+        Field(
+          (f) => f
+            ..name = 'droppedEvents'
+            ..type = refer('int')
+            ..assignment = literalNum(0).code
+            ..docs.add(
+              '/// Events dropped from the front of [events] once the buffer\n'
+              '/// reached its cap, so a runaway stream stays bounded.',
+            ),
+        ),
       ])
       ..constructors.add(
         Constructor((ctor) {
@@ -223,7 +233,7 @@ extension XrayStateEmitter on XraySeamFactory {
             )
             ..body = Code(
               'subscription = source.listen(\n'
-              '  events.add,\n'
+              '  _bufferEvent,\n'
               '  onError: (Object error) {\n'
               '    failure = error is AppFailure\n'
               '        ? error\n'
@@ -236,6 +246,33 @@ extension XrayStateEmitter on XraySeamFactory {
               ');',
             );
         }),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_bufferEvent'
+            ..returns = refer('void')
+            ..docs.add(
+              '/// Buffers one event, dropping the oldest once the buffer holds\n'
+              '/// [maxBufferedEvents] entries so a runaway stream cannot grow\n'
+              '/// unbounded.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'event'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..body = Code(
+              'const int maxBufferedEvents = 1000;\n'
+              '  if (events.length >= maxBufferedEvents) {\n'
+              '    events.removeAt(0);\n'
+              '    droppedEvents += 1;\n'
+              '  }\n'
+              '  events.add(event);',
+            ),
+        ),
       );
   });
 
@@ -277,6 +314,19 @@ extension XrayStateEmitter on XraySeamFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('Map<String, _ZfaXrayStream>')
             ..assignment = Code('<String, _ZfaXrayStream>{}'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'evictedDoneStreams'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<String>')
+            ..assignment = Code('<String>[]')
+            ..docs.add(
+              '/// Ids evicted from [openStreams] after a stream finished and\n'
+              '/// drained, so cancelling one is a clean no-op instead of\n'
+              '/// notFound. Bounded like every other seam structure: the\n'
+              '/// oldest id drops out once the tombstone holds its cap.',
+            ),
         ),
         Field(
           (f) => f
@@ -348,6 +398,48 @@ extension XrayStateEmitter on XraySeamFactory {
               ),
             ]);
         }),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_markEvictedDone'
+            ..returns = refer('void')
+            ..docs.add(
+              '/// Records [id] as evicted-done so a later cancel is a clean\n'
+              '/// no-op. Bounded: the oldest id drops out at\n'
+              '/// [maxEvictedDoneStreams] entries.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'id'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code(
+              'const int maxEvictedDoneStreams = 64;\n'
+              '  evictedDoneStreams.remove(id);\n'
+              '  if (evictedDoneStreams.length >= maxEvictedDoneStreams) {\n'
+              '    evictedDoneStreams.removeAt(0);\n'
+              '  }\n'
+              '  evictedDoneStreams.add(id);',
+            ),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = '_isEvictedDone'
+            ..returns = refer('bool')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'id'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code('return evictedDoneStreams.contains(id);'),
+        ),
       );
   });
 
@@ -361,6 +453,19 @@ extension XrayStateEmitter on XraySeamFactory {
         '/// It is assigned exclusively from `zfaXrayInstall`\'s `assert`\n'
         '/// closure, so a release build carries neither the state nor the\n'
         '/// extensions that read it (`ZFA020` enforces the shape).',
+      );
+  });
+
+  Field _pendingUiHookField() => Field((f) {
+    f
+      ..name = '_pendingUiHook'
+      ..type = refer('ZfaXrayUiHook?')
+      ..docs.add(
+        '/// The UI hook registered before `zfaXrayInstall` ran.\n'
+        '///\n'
+        '/// `zfaXrayRegisterUiHook` stores it here while the seam is not\n'
+        '/// installed and `zfaXrayInstall` adopts it (or `zfaXrayClearUiHook`\n'
+        '/// drops it), so a pre-install registration is not silently lost.',
       );
   });
 }

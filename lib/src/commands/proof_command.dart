@@ -7,8 +7,8 @@
 ///
 /// `--app <path>` switches the boundary phase from "is this generated package
 /// clean" to "does this consumer application consume the framework completely"
-/// (issue #230): [AppHygieneAuditor] reports `ZFA015`–`ZFA018` over the app's
-/// `lib/` tree instead of the package chain.
+/// (issue #230): [AppHygieneAuditor] reports `ZFA015`–`ZFA018`, `ZFA020`
+/// over the app's `lib/` tree instead of the package chain.
 ///
 /// `--strict` grades `ZFA009` (deterministic durable task identity) as a
 /// violation. Without it those findings are warnings: the rule is reported so
@@ -80,7 +80,7 @@ void _configureProof(ArgParser parser) => parser
     'app',
     help:
         'audit the consumer application at <path> for hand-written v7 '
-        'glue (ZFA015-ZFA018) instead of the package chain',
+        'glue (ZFA015-ZFA018, ZFA020) instead of the package chain',
   );
 
 Future<int> _run(
@@ -128,10 +128,21 @@ Future<int> _run(
       return report.passed ? ExitProtocol.success : ExitProtocol.failure;
     case 'boundary':
       final findings = BoundaryHygieneAuditor(root: base).audit();
-      for (final warning in findings.where((f) => !runner.isViolation(f))) {
+      final warnings = findings.where((f) => !runner.isViolation(f)).toList();
+      final violations = runner.violationsOf(findings);
+      if (asJson) {
+        final report = _boundaryReport(
+          root: base,
+          strict: strict,
+          warnings: warnings,
+          violations: violations,
+        );
+        context.stdout.writeln(jsonEncode(_wireReport(report)));
+        return report.passed ? ExitProtocol.success : ExitProtocol.failure;
+      }
+      for (final warning in warnings) {
         context.stderr.writeln('proof: warning: ${warning.reportLine}');
       }
-      final violations = runner.violationsOf(findings);
       if (violations.isEmpty) {
         context.stdout.writeln('proof boundary: OK');
         return ExitProtocol.success;
@@ -144,13 +155,49 @@ Future<int> _run(
       }
       return ExitProtocol.failure;
     case 'skew':
-      final result = SkewContract(root: base).run();
-      context.stdout.writeln(result.report);
+      final result = SkewContract(root: base, strict: strict).run();
+      if (asJson) {
+        context.stdout.writeln(
+          jsonEncode({
+            'ok': result.ok,
+            'outcome': result.outcome.name,
+            'report': result.report,
+          }),
+        );
+      } else {
+        context.stdout.writeln(result.report);
+      }
       return result.ok ? ExitProtocol.success : ExitProtocol.drift;
     default:
       context.stderr.writeln(_usage);
       return ExitProtocol.usage;
   }
+}
+
+/// Builds the [ProofReport] that `boundary --json` prints from the boundary
+/// auditor's findings, reusing the same [BoundaryViolation.toDiagnostic]
+/// conversion the receipt chain uses so the JSON cannot disagree with the text
+/// verdict about what is a violation. The process exit mirrors `check`:
+/// non-zero when the boundary does not pass.
+ProofReport _boundaryReport({
+  required String root,
+  required bool strict,
+  required List<BoundaryViolation> warnings,
+  required List<BoundaryViolation> violations,
+}) {
+  final diagnostics = <ProofDiagnostic>[
+    for (final v in violations) v.toDiagnostic(strict: strict),
+    for (final w in warnings) w.toDiagnostic(strict: strict),
+  ]..sort(ProofReport.compareDiagnostics);
+  return ProofReport(
+    projectRoot: root,
+    strict: strict,
+    passed: violations.isEmpty,
+    exitCode: violations.isEmpty
+        ? ProofReport.exitClean
+        : ProofChainRunner.exitBoundary,
+    diagnostics: diagnostics,
+  );
 }
 
 /// Runs the consumer-application audit (`--app`) and maps it onto the exit
@@ -193,7 +240,7 @@ const _usage =
     '             as a violation instead of a warning\n'
     '  --json     print a machine-readable report of `check` instead of text\n'
     '  --app      audit the consumer application at <path> for hand-written\n'
-    '             v7 glue (ZFA015-ZFA018) instead of the package chain';
+    '             v7 glue (ZFA015-ZFA018, ZFA020) instead of the package chain';
 
 /// Writes the terminal form of [report]: the findings, then the one-line
 /// `PASS:` / `FAIL:` verdict, so a CI log can be grepped without parsing the

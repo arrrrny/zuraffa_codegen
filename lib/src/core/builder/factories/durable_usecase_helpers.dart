@@ -63,22 +63,7 @@ Code _taskBody({
       taskInput: 'input',
       hook: 'decodeFinalOutput on @ZfaDurableTask',
     );
-    return '''
-    return ${a(taskType)}(
-      name: ${literalString(taskName)},
-      version: $version,
-      input: input,
-      extractIdentity: (input) => <String, Object?>{
-$identityEntries
-      },
-      encodeInitialInput: $encodeInitial,
-      decodeFinalOutput: $decodeFinal,$retry
-      phases: <${a(phaseRef)}<Object?, Object?>>[
-$phaseEntries
-      ],
-      parentId: parentId,
-      childKey: childKey,
-    );''';
+    return '\n    return ${a(taskType)}(\n      name: ${literalString(taskName)},\n      version: $version,\n      input: input,\n      extractIdentity: (input) => <String, Object?>{\n$identityEntries\n      },\n      encodeInitialInput: $encodeInitial,\n      decodeFinalOutput: $decodeFinal,$retry\n      phases: <${a(phaseRef)}<Object?, Object?>>[\n$phaseEntries\n      ],\n      parentId: parentId,\n      childKey: childKey,\n    );';
   });
 }
 
@@ -167,23 +152,9 @@ String _durablePhase(
       phase.inputType == phase.outputType &&
       phase.fanOut == null;
   if (typed) {
-    return '''
-        ${a(phaseRef)}.typed<${a(inRef)}>(
-          name: ${literalString(phase.name)},
-          decodeInput: $decodeInput,
-          encodeOutput: $encodeOutput,
-          execute: $execute,$compensate$compensatePending
-        ),''';
+    return '\n        ${a(phaseRef)}.typed<${a(inRef)}>(\n          name: ${literalString(phase.name)},\n          decodeInput: $decodeInput,\n          encodeOutput: $encodeOutput,\n          execute: $execute,$compensate$compensatePending\n        ),';
   }
-  return '''
-        ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(
-          name: ${literalString(phase.name)},
-          decodeInput: $decodeInput,
-          encodeInput: $encodeInput,
-          decodeOutput: $decodeOutput,
-          encodeOutput: $encodeOutput,
-          execute: $execute,$compensate$compensatePending
-        ),''';
+  return '\n        ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(\n          name: ${literalString(phase.name)},\n          decodeInput: $decodeInput,\n          encodeInput: $encodeInput,\n          decodeOutput: $decodeOutput,\n          encodeOutput: $encodeOutput,\n          execute: $execute,$compensate$compensatePending\n        ),';
 }
 
 /// The `execute` closure of one phase.
@@ -235,18 +206,10 @@ String _executeExpression(
   // error can retry instead of compensating. `AppFailure.from` keeps a
   // programming error an `UnexpectedFailure` and a timeout retryable.
   final catches =
-      '''
-          } on ${a(failureRef)} catch (failure) {
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
-          } on Object catch (error, stackTrace) {
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
-              ${a(failureRef)}.from(error, stackTrace),
-            );
-          }''';
+      '\n          } on ${a(failureRef)} catch (failure) {\n            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);\n          } on Object catch (error, stackTrace) {\n            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(\n              ${a(failureRef)}.from(error, stackTrace),\n            );\n          }';
   final String attempt;
   if (!phase.memoized) {
-    attempt = '''try {
-            return await $call;$catches''';
+    attempt = 'try {\n            return await $call;$catches';
   } else {
     final encodeOutput = _encodeClosure(
       a,
@@ -281,9 +244,7 @@ String _executeExpression(
             return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);$catches''';
   }
   if (durableGuard == null) {
-    return '''(stepInput, runtime) async {
-          $attempt
-        }''';
+    return '(stepInput, runtime) async {\n          $attempt\n        }';
   }
   // The guard's action and outer closure each own their closing brace, so
   // [attempt] deliberately stops after the last catch clause.
@@ -344,43 +305,15 @@ String _guardedExecute(
     hook: 'decodeOutput on @ZfaPhase "${phase.name}"',
   );
   final journal = guard.journalFirst
-      ? '''final journal = await $wal.appendWire(
-              intentName: ${literalString(phase.inputType)},
-              wirePayload: $wirePayload,
-              replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},
-            );'''
+      ? 'final journal = await $wal.appendWire(\n              intentName: ${literalString(phase.inputType)},\n              wirePayload: $wirePayload,\n              replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},\n            );'
       : '';
   final commitCondition = guard.commitOnTerminalFailure
       ? 'outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'
       : 'outcome.isOk';
   final commit = guard.journalFirst
-      ? '''if ($commitCondition) {
-              await $wal.markCommitted(journal.recordId);
-            }'''
+      ? 'if ($commitCondition) {\n              await $wal.markCommitted(journal.recordId);\n            }'
       : '';
-  return '''(stepInput, runtime) async {
-          try {
-            $journal
-            final outcome = await $idempotency.executeOnce<${a(outRef)}>(
-              requestId: $requestId,
-              context: runtime.context,
-              encode: $encodeOutput,
-              decode: $decodeOutput,
-              replayPolicy: ${a(replayPolicy)}.${guard.replayPolicy.kernelName},
-              action: (_) async {
-                $attempt
-              },
-            );
-            $commit
-            return outcome;
-          } on ${a(failureRef)} catch (failure) {
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
-          } on Object catch (error, stackTrace) {
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
-              ${a(failureRef)}.from(error, stackTrace),
-            );
-          }
-        }''';
+  return '(stepInput, runtime) async {\n          try {\n            $journal\n            final outcome = await $idempotency.executeOnce<${a(outRef)}>(\n              requestId: $requestId,\n              context: runtime.context,\n              encode: $encodeOutput,\n              decode: $decodeOutput,\n              replayPolicy: ${a(replayPolicy)}.${guard.replayPolicy.kernelName},\n              action: (_) async {\n                $attempt\n              },\n            );\n            $commit\n            return outcome;\n          } on ${a(failureRef)} catch (failure) {\n            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);\n          } on Object catch (error, stackTrace) {\n            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(\n              ${a(failureRef)}.from(error, stackTrace),\n            );\n          }\n        }';
 }
 
 /// The `compensatePending` closure of one phase.
@@ -396,9 +329,7 @@ String _compensatePendingExpression(DurablePhase phase, DurablePhaseCall call) {
   final target = phase.compensatePendingWrapper != null
       ? '${phase.compensatePendingWrapper}(${phase.serviceField}, $arguments)'
       : '${phase.serviceField}.${phase.compensatePendingMethod}($arguments)';
-  return '''
-        compensatePending: (pendingInput, runtime) =>
-            $target,''';
+  return '\n        compensatePending: (pendingInput, runtime) =>\n            $target,';
 }
 
 /// The `compensate` closure of one phase.
@@ -410,9 +341,7 @@ String _compensateExpression(DurablePhase phase, DurablePhaseCall call) {
   final target = phase.compensateWrapper != null
       ? '${phase.compensateWrapper}(${phase.serviceField}, $arguments)'
       : '${phase.serviceField}.${phase.compensateMethod}($arguments)';
-  return '''
-        compensate: (committedOutput, runtime) =>
-            $target,''';
+  return '\n        compensate: (committedOutput, runtime) =>\n            $target,';
 }
 
 /// The convention's own trailing argument(s) for [call].

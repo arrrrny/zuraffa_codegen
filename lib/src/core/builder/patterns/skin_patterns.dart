@@ -21,7 +21,7 @@ part 'skin_patterns.zorphy.dart';
 /// One widget kind a [UiNode] can describe.
 ///
 /// The interactive kinds are exactly the three the issue's acceptance criterion
-/// names; [isInteractive] is the single source of truth the ZFA008 audit reads.
+/// names; [isInteractive] is the single source of truth the ZFA_A11Y_LABEL audit reads.
 enum UiNodeKind {
   /// A labelled push button.
   button,
@@ -45,7 +45,7 @@ enum UiNodeKind {
   ///
   /// The generator cannot see inside a custom widget, so it is opaque and
   /// non-interactive: it is never one of the a11y-bearing kinds and never fails
-  /// ZFA008 on its own. A custom node carries the [UiNode.contractId] it was
+  /// ZFA_A11Y_LABEL on its own. A custom node carries the [UiNode.contractId] it was
   /// registered under (issue #70).
   custom;
 
@@ -143,7 +143,7 @@ extension UiNodeSemantics on UiNode {
   /// Whether this node is interactive, and therefore a11y-bearing.
   bool get isInteractive => kind.isInteractive;
 
-  /// Whether this node must carry a [semanticsLabel] to pass ZFA008.
+  /// Whether this node must carry a [semanticsLabel] to pass ZFA_A11Y_LABEL.
   ///
   /// A node needs a label exactly when it is interactive and kept in the a11y
   /// tree: an excluded node is out of the tree by construction, and a
@@ -253,31 +253,43 @@ String skinAssetConstantName(String path) {
 /// `FontFamily`: `Inter` becomes `interFontFamily`, `Open Sans` becomes
 /// `openSansFontFamily`.
 String skinFontFamilyConstantName(String family) {
-  final words = _identifierWords(family);
+  final words = _identifierWords(family, stripExtension: false);
   final name = words.isEmpty ? 'font' : _camelCase(words);
   final guarded = _needsPrefix(name) ? 'asset${_upperFirst(name)}' : name;
   return '${guarded}FontFamily';
 }
 
-/// The identifier words of [value]: the leading `assets/` segment dropped, the
-/// last segment's extension dropped, and everything split on separators.
-List<String> _identifierWords(String value) {
+/// The identifier words of [value]: the leading `assets/` segment dropped,
+/// the last segment's extension dropped (unless [stripExtension] is false —
+/// a font family name is not a path and its dots are not an extension), and
+/// everything split on separators.
+List<String> _identifierWords(String value, {bool stripExtension = true}) {
   var path = value.replaceAll(r'\', '/').trim();
   if (path.startsWith('./')) path = path.substring(2);
-  if (path.startsWith('assets/')) path = path.substring('assets/'.length);
+  if (stripExtension && path.startsWith('assets/')) {
+    path = path.substring('assets/'.length);
+  }
   final segments = path
       .split('/')
       .where((segment) => segment.isNotEmpty)
       .toList();
   if (segments.isEmpty) return const [];
   final last = segments.removeLast();
-  final dot = last.lastIndexOf('.');
-  final stem = dot > 0 ? last.substring(0, dot) : last;
+  final stem = stripExtension ? _stripExtension(last) : last;
   return [
     for (final segment in [...segments, stem])
       for (final word in segment.split(RegExp('[^A-Za-z0-9]+')))
         if (word.isNotEmpty) word.toLowerCase(),
   ];
+}
+
+/// Drops a file extension: everything after the last `.` in [last].
+///
+/// A dot at index 0 (`.well-known`) or with an empty stem keeps the segment
+/// whole, so a leading dot is not treated as an extension mark.
+String _stripExtension(String last) {
+  final dot = last.lastIndexOf('.');
+  return dot > 0 ? last.substring(0, dot) : last;
 }
 
 /// Joins [words] as `lowerCamelCase`, preserving digit runs as words.

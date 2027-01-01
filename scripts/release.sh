@@ -11,9 +11,9 @@
 #
 # What a release does, in order:
 #   1. (production only) assert three-Layer version parity via
-#      scripts/check_three_layer_version_sync.sh, when the sibling zuraffa/
-#      monorepo is present — the carrier is version-locked with zuraffa_core
-#      and zuraffa (arrrrny/zuraffa#2257).
+#      scripts/check_three_layer_version_sync.sh, when the sibling
+#      zuraffa_core package is checked out beside this one — the carrier is
+#      version-locked with zuraffa_core and zuraffa (arrrrny/zuraffa#2257).
 #   2. Run the release gate — the SAME steps .github/workflows/release.yml
 #      runs on a clean checkout (the fleet release-gate rule): resolve against
 #      the committed lock, format, analyze --fatal-infos, test.
@@ -138,6 +138,27 @@ fi
 
 RELEASE_VERSION="${VERSION:-$CURRENT_VERSION}"
 
+# Rollback for a version bump: the two version sources are rewritten before
+# the release gates run, so a failed pre-publish gate must not leave the tree
+# carrying a bumped, uncommitted version. Snapshot them before the rewrite and
+# restore them when the script exits non-zero with the bump applied but the
+# release commit not yet made. On success, or once the release commit exists,
+# the bump stays (it is committed or intentionally left for the operator).
+VERSION_BACKUP_DIR=""
+BUMP_APPLIED=false
+RELEASE_COMMITTED=false
+rollback_versions() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ "$BUMP_APPLIED" = true ] && [ "$RELEASE_COMMITTED" = false ]; then
+    echo "release: rolling back the version bump after a failed pre-publish step (exit $status)" >&2
+    [ -n "$VERSION_BACKUP_DIR" ] && cp -p "$VERSION_BACKUP_DIR/pubspec.yaml" "$PUBSPEC"
+    [ -n "$VERSION_BACKUP_DIR" ] && cp -p "$VERSION_BACKUP_DIR/version.dart" "$VERSION_DART"
+  fi
+  [ -n "$VERSION_BACKUP_DIR" ] && rm -rf "$VERSION_BACKUP_DIR"
+  return 0
+}
+trap rollback_versions EXIT
+
 # run <cmd...> — execute, or in dry-run just print the command.
 run() {
   if [ "$DRY_RUN" = true ]; then
@@ -162,6 +183,12 @@ if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
     echo "  [dry-run] rewrite version: in $PUBSPEC"
     echo "  [dry-run] rewrite packageVersion in $VERSION_DART"
   else
+    # Snapshot the version sources so a failed pre-publish gate can roll the
+    # bump back (see the EXIT trap above).
+    VERSION_BACKUP_DIR="$(mktemp -d)"
+    cp -p "$PUBSPEC" "$VERSION_BACKUP_DIR/pubspec.yaml"
+    cp -p "$VERSION_DART" "$VERSION_BACKUP_DIR/version.dart"
+    BUMP_APPLIED=true
     # Rewrite only the top-level version: line, leaving the rest byte-identical.
     tmp="$(mktemp)"
     sed "s/^version:[[:space:]]*.*/version: $RELEASE_VERSION/" "$PUBSPEC" > "$tmp"
@@ -178,7 +205,7 @@ fi
 #    clone (the publish task's /tmp clone) does not carry it, so it is skipped
 #    there rather than failing the carrier publish for a missing sibling.
 SYNC_SCRIPT="$ROOT/scripts/check_three_layer_version_sync.sh"
-CORE_PUBSPEC="$ROOT/../zuraffa/zuraffa_core/pubspec.yaml"
+CORE_PUBSPEC="$ROOT/../zuraffa_core/pubspec.yaml"
 if [ "$ENVIRONMENT" = production ] && [ -f "$CORE_PUBSPEC" ]; then
   echo "three-layer version parity:"
   run bash "$SYNC_SCRIPT" "$RELEASE_VERSION" --root "$ROOT"
@@ -211,6 +238,7 @@ if [ "$DRY_RUN" = true ]; then
   echo "  [dry-run] ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
   echo "  [dry-run] ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
   echo "  [dry-run] ( cd $ROOT && dart test -j 2 )"
+  echo "  [dry-run] ( cd $ROOT && bash $ROOT/scripts/verify_consumer_fixtures.sh )"
 else
   ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
   if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
@@ -221,11 +249,13 @@ else
     echo "  SKIPPED (--skip): ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
     echo "  SKIPPED (--skip): ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
     echo "  SKIPPED (--skip): ( cd $ROOT && dart test -j 2 )"
+    echo "  SKIPPED (--skip): ( cd $ROOT && bash $ROOT/scripts/verify_consumer_fixtures.sh )"
     echo "  WARNING (--skip): the local checks did not run; CI still grades every commit"
   else
     ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
     ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
     ( cd "$ROOT" && run dart test -j 2 )
+    ( cd "$ROOT" && run bash "$ROOT/scripts/verify_consumer_fixtures.sh" )
   fi
 fi
 
@@ -261,6 +291,10 @@ if [ "$ENVIRONMENT" = production ]; then
     else
       git -C "$ROOT" commit -m "chore(release): $RELEASE_VERSION" -- "${RELEASE_PATHS[@]}"
     fi
+
+    # The bump is committed from here on: a later guard/publish failure must
+    # not roll back files that are already in the release commit.
+    RELEASE_COMMITTED=true
 
     HEAD_VERSION="$(git -C "$ROOT" show HEAD:pubspec.yaml 2>/dev/null \
       | sed -n 's/^version:[[:space:]]*//p' | head -n1 | sed 's/[[:space:]]*$//' || true)"

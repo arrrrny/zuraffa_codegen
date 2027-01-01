@@ -14,11 +14,7 @@
 /// with a `--> fix:` line.
 library;
 
-import 'dart:io';
-
-import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
-import 'package:yaml/yaml.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package_config_reader.dart';
@@ -193,6 +189,28 @@ final class SkewContract {
       skipped.clear();
     }
 
+    if (skewed.isNotEmpty && unavailable.isNotEmpty) {
+      // Report both groups: the refusal must not drop an unavailable required
+      // layer just because another layer is skewed (#2222). The verdict stays
+      // `skewed` (drift); the report names both problem groups and both fix
+      // steps.
+      final lines = <String>['skew: refusal:'];
+      for (final problem in [...skewed, ...unavailable]) {
+        lines.add('  $problem');
+      }
+      lines.add(
+        '--> fix: align zorphy and zorphy_annotation on the same 3.x release, '
+        'and zuraffa_core, zuraffa and zuraffa_flutter on the '
+        '$expectedMajor.x line at or above their surface floors; '
+        'resolve the unavailable required layer(s) listed above with '
+        '`dart pub get`',
+      );
+      return SkewResult.fromTrusted(
+        ok: false,
+        outcome: SkewOutcome.skewed,
+        report: '${lines.join('\n')}\n',
+      );
+    }
     if (skewed.isNotEmpty) {
       return _refusal(SkewOutcome.skewed, skewed);
     }
@@ -248,31 +266,35 @@ final class SkewContract {
     );
   }
 
-  /// The package name -> resolved version map, in package_config file order.
+  /// The SkewLayer package name -> resolved version map, in layer order.
+  ///
+  /// Reads the pubspec of each [SkewLayer] package only: an unrelated
+  /// transitive dependency's pubspec is never opened, so a malformed one
+  /// cannot crash the contract (#2222). Non-layer packages are neither
+  /// resolved nor checked for skew.
   Map<String, Version> _resolvePackages() {
     final config = ZfaPackageConfig.load(root);
-    _roots
-      ..clear()
-      ..addEntries(config.packages.map((e) => MapEntry(e.name, e.root)));
     final resolved = <String, Version>{};
-    for (final entry in config.packages) {
-      final version = ZfaPubspec.load(entry.root).version;
-      if (version != null) resolved[entry.name] = version;
+    _roots.clear();
+    for (final layer in SkewLayer.values) {
+      final packageRoot = config.rootOf(layer.package);
+      if (packageRoot == null) continue;
+      _roots[layer.package] = packageRoot;
+      final version = ZfaPubspec.load(packageRoot).version;
+      if (version != null) resolved[layer.package] = version;
     }
     return resolved;
   }
 
   /// The declared `surface_floor:` from a package's pubspec, or null.
+  ///
+  /// Reuses the guarded [ZfaPubspec] reader (issue #2040): CRLF-normalized and
+  /// YAML-error-guarded, so an absent or unparseable floor yields null (the
+  /// layer is then checked without a floor) instead of a raw exception.
   Version? _surfaceFloor(String packageName) {
     final entry = _resolvedRoots[packageName];
     if (entry == null) return null;
-    final pubspec = File(p.join(entry, 'pubspec.yaml'));
-    if (!pubspec.existsSync()) return null;
-    final decoded = loadYaml(pubspec.readAsStringSync());
-    if (decoded is! YamlMap) return null;
-    final raw = decoded['surface_floor'];
-    if (raw is! String) return null;
-    return Version.parse(raw);
+    return ZfaPubspec.load(entry).surfaceFloor;
   }
 
   /// The package name -> resolved root, populated by [_resolvePackages].

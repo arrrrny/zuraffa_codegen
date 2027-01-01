@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/commands/test_command.dart';
 
 import '../support/fake_zfa_process_manager.dart';
@@ -31,6 +33,18 @@ void main() {
     final err = StringBuffer();
     final code = await testCommand(processManager: processes)
         .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return (code, out.toString(), err.toString());
+  }
+
+  Future<(int, String, String)> runWithCwd(
+    List<String> args,
+    String cwd, {
+    ZfaProcessManager? processes,
+  }) async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await testCommand(processManager: processes)
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: cwd));
     return (code, out.toString(), err.toString());
   }
 
@@ -121,23 +135,29 @@ void main() {
       expect(source, contains("'en-US',\n    TextDirection.ltr"));
     });
 
-    test('--run hands the emitted suite to flutter test', () async {
-      final processes = FakeZfaProcessManager.succeeding();
+    test(
+      '--run hands the emitted suite to flutter test with --concurrency=2',
+      () async {
+        final processes = FakeZfaProcessManager.succeeding();
 
-      final (code, _, _) = await run(
-        matrix(extra: ['--run']),
-        processes: processes,
-      );
+        final (code, _, _) = await run(
+          matrix(extra: ['--run']),
+          processes: processes,
+        );
 
-      expect(code, ExitProtocol.success);
-      final invocation = processes.invocations.single;
-      expect(invocation.executable, 'flutter');
-      expect(invocation.arguments, [
-        'test',
-        '${root.path}/test/presentation/dynamic_ui/'
-            'agent_workspace_ui_matrix_test.dart',
-      ]);
-    });
+        expect(code, ExitProtocol.success);
+        final invocation = processes.invocations.single;
+        // The fix resolves the flutter executable instead of spawning the bare
+        // 'flutter' name, and caps the suite at --concurrency=2 (issue #2088).
+        expect(invocation.executable, resolveFlutterExecutable());
+        expect(invocation.arguments, [
+          'test',
+          '--concurrency=2',
+          '${root.path}/test/presentation/dynamic_ui/'
+              'agent_workspace_ui_matrix_test.dart',
+        ]);
+      },
+    );
 
     test('--run maps a failing flutter test onto the failure exit', () async {
       final processes = FakeZfaProcessManager(
@@ -171,6 +191,58 @@ void main() {
       },
     );
 
+    group('a relative -C resolves against the run context', () {
+      test('--run passes one absolute suite path and working directory (no double prefix)', () async {
+        // A relative -C: the emitted suite and the flutter child must both
+        // resolve against the same absolute base, or the path double-prefixes
+        // (apps/demo/apps/demo/...).
+        final rel = p.relative('${root.path}/apps/demo');
+        final base = p.normalize(p.absolute(rel));
+        final processes = FakeZfaProcessManager.succeeding();
+
+        final (code, _, _) = await runWithCwd(
+          matrix(extra: ['--run']),
+          rel,
+          processes: processes,
+        );
+
+        expect(code, ExitProtocol.success);
+        final invocation = processes.invocations.single;
+        final expected = p.join(
+          base,
+          'test/presentation/dynamic_ui/'
+          'agent_workspace_ui_matrix_test.dart',
+        );
+        expect(invocation.arguments, ['test', '--concurrency=2', expected]);
+        expect(invocation.workingDirectory, base);
+      });
+
+      test('a relative -C emits the golden directory under the run context', () async {
+        final rel = p.relative('${root.path}/apps/demo');
+        final base = p.normalize(p.absolute(rel));
+        final out = StringBuffer();
+
+        await testCommand().run(
+          matrix(extra: ['--goldens']),
+          CliRunContext(stdout: out, stderr: StringBuffer(), cwd: rel),
+        );
+
+        final emitted = File(
+          p.join(
+            base,
+            'test/presentation/dynamic_ui/'
+            'agent_workspace_ui_matrix_test.dart',
+          ),
+        ).readAsStringSync();
+        expect(
+          emitted,
+          contains(p.join(base, 'test/presentation/dynamic_ui/goldens')),
+          reason:
+              'the golden directory must resolve under -C, not the process cwd',
+        );
+      });
+    });
+
     test('rejects a malformed locale', () async {
       await expectLater(
         run(matrix(extra: ['--locales', 'en-US:sideways'])),
@@ -202,6 +274,26 @@ void main() {
     test('rejects an unknown animations mode', () async {
       await expectLater(
         run(matrix(extra: ['--animations', 'sometimes'])),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    for (final bad in const ['NaN', 'Infinity']) {
+      test('--locales rejects a non-finite text scale ($bad)', () async {
+        await expectLater(
+          run(matrix(extra: ['--locales', 'en-US:$bad'])),
+          throwsA(isA<CliUsageException>()),
+        );
+      });
+    }
+
+    test('--viewports rejects a non-finite dimension', () async {
+      await expectLater(
+        run(matrix(extra: ['--viewports', 'wide:NaNx100'])),
+        throwsA(isA<CliUsageException>()),
+      );
+      await expectLater(
+        run(matrix(extra: ['--viewports', 'wide:100xInfinity'])),
         throwsA(isA<CliUsageException>()),
       );
     });

@@ -76,7 +76,7 @@ Library _connectivityBanner() {
   const state = '_ZfaConnectivityBannerState';
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -161,39 +161,24 @@ Library _connectivityBanner() {
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', _type(widget))],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (identical(oldWidget.service, widget.service)) {
-  return;
-}
-_effect?.dispose();
-_started = false;
-_effect = ZfaEffect(this, _onChanged);
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif (identical(oldWidget.service, widget.service)) {\n  return;\n}\n_effect?.dispose();\n_started = false;\n_effect = ZfaEffect(this, _onChanged);\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_effect?.dispose();\n_effect = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code('''
-widget.service.state.value;
-if (!mounted) {
-  return;
-}
-if (_started) {
-  setState(() {});
-}
-_started = true;
-'''),
+            body: Code(
+              '\nwidget.service.state.value;\nif (!mounted) {\n  return;\n}\nif (_started) {\n  _rebuild();\n}\n_started = true;\n',
+            ),
           ),
           _method(
             'build',
@@ -222,6 +207,11 @@ return ColoredBox(
 );
 '''),
           ),
+          _rebuild(
+            'A connectivity change written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
+          ),
         ],
       ),
     ],
@@ -234,7 +224,7 @@ Library _featureFlagBuilder() {
   const state = '_ZfaFeatureFlagBuilderState';
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -313,45 +303,24 @@ Library _featureFlagBuilder() {
             returns: refer('void'),
             override: true,
             required: [_param('oldWidget', _type(widget))],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (identical(oldWidget.service, widget.service) &&
-    oldWidget.flag == widget.flag &&
-    oldWidget.orElse == widget.orElse) {
-  return;
-}
-_effect?.dispose();
-_started = false;
-_effect = ZfaEffect(this, _onChanged);
-'''),
+            body: Code(
+              '\nsuper.didUpdateWidget(oldWidget);\nif (identical(oldWidget.service, widget.service) &&\n    oldWidget.flag == widget.flag &&\n    oldWidget.orElse == widget.orElse) {\n  return;\n}\n_effect?.dispose();\n_started = false;\n_effect = ZfaEffect(this, _onChanged);\n',
+            ),
           ),
           _method(
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_effect?.dispose();\n_effect = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_onChanged',
             returns: refer('void'),
-            body: Code('''
-final next = widget.service
-    .watchFlag(widget.flag, orElse: widget.orElse)
-    .value;
-if (!mounted) {
-  return;
-}
-if (_started) {
-  setState(() => _value = next);
-} else {
-  _value = next;
-}
-_started = true;
-'''),
+            body: Code(
+              '\nfinal next = widget.service\n    .watchFlag(widget.flag, orElse: widget.orElse)\n    .value;\nif (!mounted) {\n  return;\n}\nif (_started) {\n  if (next != _value) {\n    _value = next;\n    _rebuild();\n  }\n} else {\n  _value = next;\n}\n_started = true;\n',
+            ),
           ),
           _method(
             'build',
@@ -359,6 +328,11 @@ _started = true;
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('return widget.builder(context, _value);'),
+          ),
+          _rebuild(
+            'A feature-flag change written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),

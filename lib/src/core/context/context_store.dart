@@ -33,14 +33,18 @@ class ContextStore {
     return value is T ? value : null;
   }
 
-  /// Stores [value] under [key] and notifies that key's listeners.
+  /// Stores [value] under [key] and notifies that key's listeners when the
+  /// key is new or the value differs from the stored one.
   void set<T>(String key, T value) {
+    final hadKey = _data.containsKey(key);
+    final prev = _data[key];
     _data[key] = value;
-    _notifyListeners(key);
+    if (!hadKey || prev != value) _notifyListeners(key);
   }
 
-  /// Removes [key] and notifies its listeners.
+  /// Removes [key] and notifies its listeners when the key was present.
   void remove(String key) {
+    if (!_data.containsKey(key)) return;
     _data.remove(key);
     _notifyListeners(key);
   }
@@ -65,7 +69,11 @@ class ContextStore {
   }
 
   void _notifyListeners(String key) {
-    for (final callback in _listeners[key] ?? const <VoidCallback>{}) {
+    final listeners = _listeners[key];
+    if (listeners == null || listeners.isEmpty) return;
+    // Iterate a snapshot: a listener that adds or removes listeners during
+    // dispatch must not throw ConcurrentModificationError.
+    for (final callback in List<VoidCallback>.of(listeners)) {
       callback();
     }
   }

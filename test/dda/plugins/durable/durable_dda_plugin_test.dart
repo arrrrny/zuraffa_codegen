@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// One declarative durable task: three phases, one memoized, one compensated,
 /// one fan-out, plus the two helper methods the phase decorators name.
@@ -124,7 +125,15 @@ void main() {
       expect(source, contains('undoPublish(committedOutput, runtime)'));
 
       // Phase 3 fans out through the kernel seam with deterministic ids.
-      expect(source, contains('runtime.childTask<ChildInput, ChildOutput>('));
+      // The emitter breaks the method chain across lines (dart_style), so the
+      // chain is matched with whitespace tolerated; the tokens are identical.
+      expect(
+        RegExp(r'runtime\s*\.\s*childTask<ChildInput,\s*ChildOutput>\(')
+            .hasMatch(source),
+        isTrue,
+        reason:
+            'the fan-out phase must spawn children through the runtime seam',
+      );
       expect(source, contains('childKey: entry.key'));
       expect(source, contains('parentId: parentId'));
       expect(source, contains('childKey: childKey'));
@@ -264,6 +273,38 @@ class Retrying {
             (error) => error.message,
             'message',
             contains('ZfaTaskRetryPolicy'),
+          ),
+        ),
+      );
+    });
+
+    test('a multi-positional retry policy is refused: named arguments only', () {
+      // The scanner keeps the first positional under the canonical `positional`
+      // key and the rest under positional1/2…; the durable policy must still
+      // refuse every positional form instead of rendering them as named
+      // arguments (issue #2288).
+      const source = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(1, 2),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('positional argument'),
           ),
         ),
       );
@@ -427,6 +468,64 @@ class NoUndo {
       );
     });
 
+    test('rejects a compensate that is not a symbol (silent drop today)', () {
+      const source = '''
+@ZfaDurableTask(name: 'StrUndo', identity: [#id])
+class StrUndo {
+  @ZfaPhase(name: 'run', compensate: 'undoPublish')
+  Future<Result<RunOutput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoPublish(
+    RunOutput output,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+    });
+
+    test(
+      'rejects a children list with a non-symbol element (silent filter today)',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'BadFan', identity: [#id])
+class BadFan {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks, 'oops'])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    PublishSummary input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    PublishSummary input,
+  ) => throw UnimplementedError();
+}
+''';
+
+        expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+      },
+    );
+
+    test('rejects a negative concurrency instead of bypassing the guard', () {
+      const source = '''
+@ZfaDurableTask(name: 'NegConc', identity: [#id])
+class NegConc {
+  @ZfaPhase(name: 'run', concurrency: -1)
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
+    });
+
     test('rejects duplicate phase names', () {
       const source = '''
 @ZfaDurableTask(name: 'Duplicated', identity: [#id])
@@ -542,8 +641,12 @@ class BulkFanOut {
       expect(emitted, contains('final pool = ZfaPool(3);'));
       expect(emitted, contains('final failed = <String, AppFailure>{};'));
       expect(
-        emitted,
-        contains('_bulkFanOut.fanOut(stepInput, committed, failed, runtime);'),
+        RegExp(
+          r'_bulkFanOut\.fanOut\(\s*stepInput,\s*committed,\s*failed,\s*runtime\s*,?\s*\)',
+        ).hasMatch(emitted),
+        isTrue,
+        reason:
+            'the partial-failure fan-out hands both maps to the phase method',
       );
     });
 
@@ -2446,6 +2549,576 @@ class Bad {
             (error) => error.message,
             'message',
             allOf(contains('decodeFinal'), contains('positional required')),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('companionOperations declared-name check', () {
+    test('the emitter appends to the origin it is given; the pipeline makes it '
+        'session-relative', () {
+      // The emitter's contract is "append the wrapper to the annotated source",
+      // passing the origin through. Under a rooted DefaultFileSystem that
+      // origin is an absolute OS path; making it session-relative is
+      // BuildPipeline.plan's job (only the pipeline knows the session root) —
+      // issue #2139. This pins that the emitter still contributes exactly one
+      // append to the given origin, so the pipeline fix has one path to
+      // normalize and no companion is dropped or duplicated.
+      const source = '''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+class AppendInput {
+  const AppendInput(this.value);
+  final String value;
+}
+
+class AppendOutput {
+  const AppendOutput(this.done);
+  final String done;
+}
+
+@ZfaDurableTask(name: 'AppendNote', version: 1, identity: [#note])
+class AppendNote {
+  final String note;
+
+  @ZfaPhase(name: 'run')
+  Future<Result<AppendOutput, AppFailure>> _run(
+    AppendInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      const origin = 'lib/task.dart';
+      final fs = InMemoryFileSystem()..seed(origin, source);
+      final node = const AstScanner().scan(source, origin: origin).single;
+
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+
+      expect(ops, hasLength(1));
+      expect(ops.single.path, origin);
+      expect(ops.single.type, FileOperationType.append);
+      expect(ops.single.content, contains('zfaAppendNote_run('));
+      expect(ops.single.previousContent, source);
+    });
+    test('appends the wrapper when a longer name or a comment mentions it', () {
+      // `zfaPrivateTask_fetchAll` and a comment mentioning
+      // `zfaPrivateTask_fetch` must not suppress the `zfaPrivateTask_fetch`
+      // wrapper (issue #2056): the check is a declared-name check, not a
+      // substring match.
+      const source = '''
+String zfaPrivateTask_fetchAll(String input) => input;
+// zfaPrivateTask_fetch is the per-item wrapper
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('zfaPrivateTask_fetch('));
+      expect(ops.single.content, contains('instance._fetch('));
+    });
+
+    test('does not append a wrapper that is already declared', () {
+      // Idempotency: a wrapper genuinely declared as a top-level function is
+      // not appended again (issue #2056 keeps the declared-name check, so
+      // real declarations still suppress duplicates).
+      const source = '''
+String zfaPrivateTask_fetch(String input) => input;
+
+@ZfaDurableTask(name: 'PrivateTask', identity: [#id])
+class PrivateTask {
+  @ZfaPhase(name: 'fetch')
+  Future<Result<String, AppFailure>> _fetch(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, isEmpty);
+    });
+  });
+
+  group('_wrapperSource parameter fidelity', () {
+    test('wraps private compensate methods with named and optional parameters faithfully', () {
+      // The wrapper mirrors each private method's signature and forwards named
+      // args by name; the old all-positional emitter broke this (issue #2056).
+      // Dart forbids mixing optional positional and named in one parameter
+      // list, so each shape gets its own private compensate method.
+      const source = '''
+@ZfaDurableTask(name: 'NamedTask', identity: [#id])
+class NamedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoNamed)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  @ZfaPhase(name: 'done', compensate: #_undoOptional)
+  Future<Result<String, AppFailure>> done(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoNamed(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, int? backoff},
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoOptional(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    [int? attempts],
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(ops.single.content, contains('{required String reason'));
+      expect(ops.single.content, contains('int? backoff'));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('backoff: backoff'));
+      expect(ops.single.content, contains('[int? attempts]'));
+      expect(ops.single.content, contains('instance._undoOptional('));
+      expect(ops.single.content, contains('instance._undoNamed('));
+      // ONE named group, required first — not two brace groups. The emitter
+      // used to emit `{required String reason}, {int? backoff}`; Dart allows
+      // a single named group, so that output did not parse (review #2255,
+      // finding 1).
+      expect(
+        ops.single.content,
+        contains('{required String reason, int? backoff}'),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+    });
+
+    test('renders defaulted optionals inside one named group (review #2255 '
+        'finding 2)', () {
+      // A private compensate with a non-nullable optional default and a
+      // nullable optional default: the emitter must render every default and
+      // keep ONE named group (required first). Before the fix it emitted two
+      // brace groups and dropped every default, so the wrapper was invalid
+      // Dart (`missing_default_value_for_parameter` / silently lost default).
+      const source = '''
+@ZfaDurableTask(name: 'DefaultedTask', identity: [#id])
+class DefaultedTask {
+  @ZfaPhase(name: 'run', compensate: #_undoDefaulted)
+  Future<Result<String, AppFailure>> run(
+    String input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<void> _undoDefaulted(
+    String committed,
+    ZfaPhaseRuntime runtime,
+    {required String reason, String mode = 'safe', int? retries = 3},
+  ) async => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, hasLength(1));
+      expect(
+        ops.single.content,
+        contains(
+          "{required String reason, String mode = 'safe', int? retries = 3}",
+        ),
+      );
+      expect(ops.single.content, isNot(contains('}, {')));
+      expect(ops.single.content, contains('reason: reason'));
+      expect(ops.single.content, contains('mode: mode'));
+      expect(ops.single.content, contains('retries: retries'));
+    });
+  });
+
+  group('_readPhaseWrapper validation', () {
+    test(
+      'refuses a reserved word and an invalid identifier as phaseWrapper',
+      () {
+        for (final value in <String>["'class'", "'1bad'"]) {
+          final source =
+              '''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: $value)
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+          expect(
+            () => emit(source),
+            throwsA(
+              isA<ZfaMisuseError>().having(
+                (error) => error.message,
+                'message',
+                contains('phaseWrapper'),
+              ),
+            ),
+            reason: '$value must be refused as a phaseWrapper',
+          );
+        }
+      },
+    );
+
+    test('still refuses a private phaseWrapper and accepts a public one', () {
+      expect(
+        () => emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: '_hidden')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+      expect(
+        emit('''
+class In {}
+class Out {}
+
+@ZfaDurableTask(name: 'Wrapped', identity: [#id], phaseWrapper: 'trackPhase')
+class Wrapped {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(
+    In input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+'''),
+        contains('trackPhase'),
+      );
+    });
+  });
+
+  group('issue #2213 durable phase type resolution', () {
+    // D1: a generic/nullable phase type must import the library declaring its
+    // argument, not fall back to the annotated library.
+    InMemoryFileSystem d1Tree() => InMemoryFileSystem()
+      ..seed(
+        '.dart_tool/package_config.json',
+        jsonEncode(<String, Object?>{
+          'configVersion': 2,
+          'packages': <Object?>[
+            <String, Object?>{
+              'name': 'app',
+              'rootUri': '../',
+              'packageUri': 'lib/',
+            },
+            <String, Object?>{
+              'name': 'dws_contract',
+              'rootUri': '../dws_contract',
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      )
+      ..seed('dws_contract/lib/dws_contract.dart', "export 'src/orders.dart';")
+      ..seed(
+        'dws_contract/lib/src/orders.dart',
+        'class Order { const Order(this.v); final String v; }\n'
+            'class Receipt { const Receipt(this.v); final String v; }',
+      );
+
+    test('resolves generic child types to the foreign library', () {
+      const source = '''
+import 'package:dws_contract/dws_contract.dart';
+
+class FanIn { const FanIn(this.v); final String v; }
+
+@ZfaDurableTask(name: 'OrderFlow', identity: [#id])
+class OrderFlow {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<FanIn, AppFailure>> fanOut(
+    FanIn input,
+    Map<String, List<Receipt>> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<List<Order>, List<Receipt>>> childTasks(FanIn input) =>
+      throw UnimplementedError();
+}
+''';
+      final emitted = emit(
+        source,
+        origin: 'lib/tasks/order_flow.dart',
+        emitter: DurableDdaPlugin(
+          fileSystem: d1Tree()..seed('lib/tasks/order_flow.dart', source),
+        ),
+      );
+      // The generic child types List<Order>/List<Receipt> must resolve to the
+      // foreign library (issue #2213: uriFor used to reject the generic
+      // wrapper and fall back to the annotated library).
+      expect(
+        emitted,
+        contains("import 'package:dws_contract/dws_contract.dart';"),
+      );
+    });
+
+    // D2: a private child-map method must get a companion wrapper and the
+    // generated fan-out must call that wrapper, not the raw private name.
+    test('companionOperations wraps a private child-map method', () {
+      const source = '''
+@ZfaDurableTask(name: 'PrivChild', identity: [#id])
+class PrivChild {
+  @ZfaPhase(name: 'fanOut', children: [#_childTasks])
+  Future<Result<String, AppFailure>> fanOut(
+    String input,
+    Map<String, String> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<String, String>> _childTasks(String input) =>
+      throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      final node = const AstScanner()
+          .scan(source, origin: 'lib/task.dart')
+          .single;
+      final ops = DurableDdaPlugin(fileSystem: fs).companionOperations(node);
+      expect(ops, isNotEmpty);
+      expect(ops.single.content, contains('zfaPrivChild_childTasks'));
+      expect(ops.single.content, contains('instance._childTasks'));
+    });
+
+    test('generated fan-out calls the private child-map wrapper, not the raw method', () {
+      const source = '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+@ZfaDurableTask(name: 'PrivChild', identity: [#id])
+class PrivChild {
+  @ZfaPhase(name: 'fanOut', children: [#_childTasks])
+  Future<Result<Out, AppFailure>> fanOut(
+    In input,
+    Map<String, Out> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<In, Out>> _childTasks(In input) => throw UnimplementedError();
+}
+''';
+      final emitted = emit(source, origin: 'lib/task.dart');
+      expect(emitted, contains('zfaPrivChild_childTasks('));
+      expect(emitted, isNot(contains('instance._childTasks(stepInput)')));
+    });
+
+    // D3: static and named/optional parameters on the directly-called
+    // (public) phase/compensate/child methods emit uncompilable calls; refuse.
+    String durable(String body) =>
+        '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+$body
+''';
+
+    test('refuses a static phase method', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'StaticPhase', identity: [#id])
+class StaticPhase {
+  @ZfaPhase(name: 'run')
+  static Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('static'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a static child-map method', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'StaticChild', identity: [#id])
+class StaticChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  static Map<String, ZfaTask<In, Out>> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('static'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a public child-map method with a named parameter', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'ChildNamed', identity: [#id])
+class ChildNamed {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<String, ZfaTask<In, Out>> childTasks(In input, {required int depth}) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('named'),
+          ),
+        ),
+      );
+    });
+
+    test('refuses a public compensate method with a named parameter', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'NamedComp', identity: [#id])
+class NamedComp {
+  @ZfaPhase(name: 'run', compensate: #undo)
+  Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Future<void> undo(Out committed, ZfaPhaseRuntime runtime, {required String reason}) async => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('named'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'refuses a public phase method with a named parameter (clean message)',
+      () {
+        expect(
+          () => emit(
+            durable('''
+@ZfaDurableTask(name: 'NamedPhase', identity: [#id])
+class NamedPhase {
+  @ZfaPhase(name: 'run')
+  Future<Result<Out, AppFailure>> run(In input, ZfaPhaseRuntime runtime, {required String mode}) async => throw UnimplementedError();
+}
+'''),
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('named'),
+            ),
+          ),
+        );
+      },
+    );
+
+    // D4a: a malformed child map must fail closed with ZfaMisuseError, not a
+    // raw StateError from the naive type slicing.
+    test('refuses a child map that is not Map<String, ZfaTask<..>> instead of '
+        'a raw StateError', () {
+      expect(
+        () => emit(
+          durable('''
+@ZfaDurableTask(name: 'KeyChild', identity: [#id])
+class KeyChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<ZfaTask<In, Out>, String> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('accepts a child map with nested generics in the arguments', () {
+      final emitted = emit(
+        durable('''
+@ZfaDurableTask(name: 'NestedChild', identity: [#id])
+class NestedChild {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(In input, Map<String, Out> committed, ZfaPhaseRuntime runtime) async => throw UnimplementedError();
+  Map<String, ZfaTask<List<In>, Out>> childTasks(In input) => throw UnimplementedError();
+}
+'''),
+      );
+      expect(emitted, contains('List<In>'));
+    });
+
+    // D4b: the committed map's key must be String.
+    test('refuses a committed map whose key is not String', () {
+      const source = '''
+class In { const In(this.v); final String v; }
+class Out { const Out(this.v); final String v; }
+class Committed { const Committed(this.v); final String v; }
+@ZfaDurableTask(name: 'BadKeyCommitted', identity: [#id])
+class BadKeyCommitted {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<Out, AppFailure>> fanOut(
+    In input,
+    Map<Committed, Out> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+  Map<String, ZfaTask<In, Out>> childTasks(In input) => throw UnimplementedError();
+}
+''';
+      final fs = InMemoryFileSystem()..seed('lib/task.dart', source);
+      expect(
+        () => emit(
+          source,
+          origin: 'lib/task.dart',
+          emitter: DurableDdaPlugin(
+            fileSystem: fs..seed('lib/task.dart', source),
+          ),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('committed'),
           ),
         ),
       );

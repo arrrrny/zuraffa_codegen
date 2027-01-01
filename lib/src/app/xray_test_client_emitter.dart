@@ -2,7 +2,7 @@ part of 'xray_seam_factory.dart';
 
 extension XrayTestClientEmitter on XraySeamFactory {
   // ---------------------------------------------------------------------------
-  // lib/src/xray/xray_test_client.dart
+  // test/xray/xray_test_client.dart
   // ---------------------------------------------------------------------------
 
   String _testClient(String appName, String coreVersion, String kernelImport) =>
@@ -172,25 +172,40 @@ extension XrayTestClientEmitter on XraySeamFactory {
         _clientMethod(
           name: 'diff',
           probe: 'zfaXrayDiffJson',
-          params: const [],
-          request: 'const <String, Object?>{}',
+          params: [
+            _named('before', 'Map<String, Object?>?'),
+            _named('after', 'Map<String, Object?>?'),
+          ],
+          request:
+              '<String, Object?>{\n'
+              "    'before': ?before,\n"
+              "    'after': ?after,\n"
+              '  }',
         ),
         _clientMethod(
           name: 'uiAct',
           probe: 'zfaXrayUiActJson',
           params: [
             _named('action', 'String', required: true),
-            _named('target', 'String', required: true),
+            _named('target', 'String?'),
             _named(
               'arguments',
               'Map<String, Object?>',
               defaultTo: 'const <String, Object?>{}',
             ),
           ],
+          prelude:
+              "if (action != 'waitIdle' && target == null) {\n"
+              '  throw ArgumentError.value(\n'
+              '    target,\n'
+              "    'target',\n"
+              "    'uiAct needs a target for action \"\$action\"; only \"waitIdle\" may omit it',\n"
+              '  );\n'
+              '}',
           request:
               '<String, Object?>{\n'
               "    'action': action,\n"
-              "    'target': target,\n"
+              "    'target': ?target,\n"
               '    ...arguments,\n'
               '  }',
         ),
@@ -256,8 +271,15 @@ extension XrayTestClientEmitter on XraySeamFactory {
         _clientMethod(
           name: 'openStream',
           probe: 'zfaXrayOpenStreamJson',
-          params: [_named('stream', 'String', required: true)],
-          request: "<String, Object?>{'stream': stream}",
+          params: [
+            _named('stream', 'String', required: true),
+            _named('payload', 'Map<String, Object?>?'),
+          ],
+          request:
+              '<String, Object?>{\n'
+              "    'stream': stream,\n"
+              "    'payload': ?payload,\n"
+              '  }',
         ),
         _clientMethod(
           name: 'pollStream',
@@ -293,6 +315,7 @@ extension XrayTestClientEmitter on XraySeamFactory {
     required String probe,
     required List<Parameter> params,
     required String request,
+    String? prelude,
   }) => Method((m) {
     m
       ..name = name
@@ -300,13 +323,16 @@ extension XrayTestClientEmitter on XraySeamFactory {
       ..returns = refer('Future<Map<String, Object?>>')
       ..optionalParameters.addAll(params)
       ..docs.add('/// Calls `$probe` and decodes its answer.')
-      ..body = Code(
-        'final answer = await transport.evaluate(\n'
-        "  '$probe',\n"
-        '  jsonEncode($request),\n'
-        ');\n'
-        'return _decodeAnswer(answer);',
-      );
+      ..body = Block.of([
+        if (prelude != null) Code(prelude),
+        Code(
+          'final answer = await transport.evaluate(\n'
+          "  '$probe',\n"
+          '  jsonEncode($request),\n'
+          ');',
+        ),
+        Code('return _decodeAnswer(answer);'),
+      ]);
   });
 
   Method _decodeAnswer() => Method((m) {

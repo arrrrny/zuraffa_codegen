@@ -6,9 +6,9 @@
 /// delegates both entry points here unchanged.
 library;
 
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart' as ast;
 
+import '../../ast/file_parser.dart';
 import '../../../proof/identity_determinism.dart';
 import '../../../proof/proof_diagnostic.dart';
 import 'identity_expression_inspector.dart';
@@ -150,6 +150,36 @@ final class UseCaseAstValidator {
       }
     }
 
+    // Conflicting templates are refused, not silently precedence-resolved:
+    // emitting one while the other is declared leaves an unused import and a
+    // phase chain that never runs (zuraffa_codegen#2167).
+    if (spec.streaming != null && spec.storeFreshness != null) {
+      throw ArgumentError(
+        'A use case declares both "streaming" and "storeFreshness" '
+        '--> fix: declare one template per use case',
+      );
+    }
+    if (spec.isDurable &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'A durable use case cannot use the streaming/storeFreshness templates '
+        '--> fix: drop the template, or model the phases explicitly',
+      );
+    }
+    if (!spec.isDurable && spec.durableGuard != null) {
+      throw ArgumentError(
+        'A durable guard requires a durable use case '
+        '--> fix: set isDurable, or drop the durableGuard',
+      );
+    }
+    if (spec.phases.isNotEmpty &&
+        (spec.streaming != null || spec.storeFreshness != null)) {
+      throw ArgumentError(
+        'phases cannot be combined with the streaming/storeFreshness templates '
+        '--> fix: drop the phases, or declare one template',
+      );
+    }
+
     if (!spec.isDurable) {
       // A template (streaming / store freshness) owns the execute body, so an
       // explicit expression is optional there (zuraffa_codegen#1167).
@@ -246,39 +276,75 @@ final class UseCaseAstValidator {
     required String expressionSource,
   }) {
     // Parsed as a function body so both a bare map expression and a full
-    // closure are syntactically valid in the same probe.
-    final parsed = parseString(
-      content:
-          'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
-          '    $expressionSource;',
-      throwIfDiagnostics: false,
-    );
-    if (parsed.errors.isNotEmpty) {
+    // closure are syntactically valid in the same probe. Routed through
+    // FileParser (the kernel's single parse entry point) and fail-closed: a
+    // syntax error is caught here and reported as the ZFA009 diagnostic
+    // below, never as an exception — the validator still never throws.
+    ast.CompilationUnit unit;
+    try {
+      unit = FileParser.parseStrict(
+        'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
+        '    $expressionSource;',
+      );
+    } on FileParserException catch (error) {
       return <ProofDiagnostic>[
         _zfa009(
           'Durable task `$taskName` has a syntactically invalid '
-              '`identityExpression`: ${parsed.errors.first.message}.',
+              '`identityExpression`: ${error.errors.first.message}.',
           '--> fix: supply a valid Dart `Map<String, Object?>` expression '
               'referencing `input`.',
         ),
       ];
     }
 
-    final body = parsed.unit.declarations
+    final body = unit.declarations
         .whereType<ast.FunctionDeclaration>()
         .first
         .functionExpression
         .body;
-    final inspector = IdentityExpressionAstInspector();
-    body.accept(inspector);
+    // The identity source may itself be a closure with its own parameters
+    // (`(order) => {'id': order.id}`): those parameters, not the wrapper's
+    // `input`, are the identity inputs (issue #2212). The probe wrapper is
+    // arrow-formed, so its body is an expression body.
+    final expression = body is ast.ExpressionFunctionBody
+        ? body.expression
+        : null;
+    final rootExpression = expression == null
+        ? null
+        : expression is ast.ParenthesizedExpression
+        ? expression.expression
+        : expression;
+    final closure = rootExpression is ast.FunctionExpression
+        ? rootExpression
+        : null;
+    final paramNames = closure == null
+        ? const <String>{'input'}
+        : _closureParameterNames(closure);
+    // Inspect the closure's body when the source is one, otherwise the
+    // wrapper body: the inspected root is never a nested function, so a lambda
+    // inside it is correctly not the root's return (issue #2212). Inspecting
+    // the bare expression directly would skip the return recognition, so a
+    // bare empty map would fall through to the "does not reference `input`"
+    // message instead of the "non-empty" one.
+    final inspected = closure?.body ?? body;
+    final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
+    inspected.accept(inspector);
+    // A bare (non-closure) identity expression is not rooted by the inspector
+    // as a return or a closure body, so it never sets [returnsEmptyMap]; it
+    // falls through to the `!referencesInput` check below and is diagnosed as
+    // not referencing `input` — which is correct: a bare map literal is static
+    // and derives no identity from `input` (issue #2612). A closure returning
+    // an empty map is still caught by the inspector's return-root as
+    // `returnsEmptyMap` / "non-empty".
 
     // Non-determinism is decided by the single shared ZFA009 detector, so the
     // emitter's `validate`, the proof-chain source seam and the boundary
-    // auditor cannot drift. The wrapper's parameter is always `input`.
+    // auditor cannot drift. The wrapper's parameter is always `input`; a
+    // closure's own parameters are extracted above (issue #2212).
     inspector.nonDeterministicConstructs.addAll(
       scanIdentityDeterminism(
-        body,
-        intentParamNames: const <String>{'input'},
+        inspected,
+        intentParamNames: paramNames,
       ).map((finding) => finding.token),
     );
 
@@ -318,6 +384,23 @@ final class UseCaseAstValidator {
       );
     }
     return diagnostics;
+  }
+
+  /// The parameter names of a closure expression, in source order. A closure
+  /// with no parameters contributes an empty set — it references nothing.
+  /// Parameters without a simple identifier (patterns) contribute nothing: the
+  /// identity inputs of a closure expression are plain named parameters.
+  Set<String> _closureParameterNames(ast.FunctionExpression closure) {
+    final names = <String>{};
+    for (final parameter
+        in closure.parameters?.parameters ?? const <ast.FormalParameter>[]) {
+      // The same AST read the resolver uses (`parameter.name?.lexeme`): a
+      // simple parameter contributes its name; a function-typed or pattern
+      // parameter has none and contributes nothing.
+      final name = parameter.name?.lexeme;
+      if (name != null) names.add(name);
+    }
+    return names;
   }
 
   ProofDiagnostic _zfa009(String message, String fixHint) =>

@@ -22,11 +22,15 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
 
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
+import 'package:zuraffa_codegen/src/skew/pubspec_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The verdict of one verification pass.
@@ -173,8 +177,29 @@ final class SelfHostVerifier {
             recursive: true,
             followLinks: false,
           )) {
+            if (entity is Link) {
+              // Issue #2189: a symlink under lib/ is not an emitted file (the
+              // emitter never writes links), so the strict gate reports it by
+              // its own path instead of silently skipping it as a non-File.
+              // `followLinks: false` keeps the gate deterministic: the link is
+              // judged at its own path, never stat-ed as its target.
+              final linkRel = p
+                  .relative(entity.path, from: libDir.path)
+                  .replaceAll(r'\', '/');
+              // Placeholder symlinks (e.g. a `.gitkeep` link) are never emitted
+              // but must not fail the gate on a clean checkout.
+              if (p.basename(linkRel).startsWith('.')) continue;
+              final linkKey = '$pkg/lib/$linkRel';
+              // A link of an axis outside the stated selection is neither
+              // expected nor drift (issue #201).
+              if (unselectedPaths.contains(linkKey)) continue;
+              drifted.add(linkKey);
+              continue;
+            }
             if (entity is! File) continue;
-            final relPath = p.relative(entity.path, from: libDir.path);
+            final relPath = p
+                .relative(entity.path, from: libDir.path)
+                .replaceAll(r'\', '/');
             // Placeholder files (e.g. `.gitkeep`, added by #589) are never
             // emitted but must not fail the gate on a clean checkout.
             if (p.basename(relPath).startsWith('.')) continue;
@@ -218,16 +243,21 @@ final class SelfHostVerifier {
       return '$package target ($targetDir) is not a v8 Layer 3 checkout '
           '(no pubspec.yaml)';
     }
-    String? version;
-    for (final line in pubspec.readAsStringSync().split('\n')) {
-      final trimmed = line.trim();
-      if (trimmed.startsWith('version:')) {
-        version = trimmed.substring('version:'.length).trim();
-        break;
-      }
+    // Issue #2058: read the version through [ZfaPubspec] (YAML, top-level
+    // `version`), never a line scan — a quoted `version: "8.0.0-dev.70"` or a
+    // nested `version:` key misparses in a line scanner. Fail closed on a
+    // pubspec that does not parse or does not carry a valid semver.
+    Version? version;
+    try {
+      version = ZfaPubspec.load(targetDir).version;
+    } on YamlException catch (e) {
+      return '$package target ($targetDir) is not a v8 Layer 3 checkout '
+          '(invalid pubspec.yaml: ${e.message})';
+    } on FormatException catch (e) {
+      return '$package target ($targetDir) is not a v8 Layer 3 checkout '
+          '(version ${e.message})';
     }
-    final major = version?.split('.').first;
-    if (major != '8') {
+    if (version?.major != 8) {
       return '$package target ($targetDir) is not a v8 Layer 3 checkout '
           '(version ${version ?? 'absent'})';
     }
@@ -250,6 +280,14 @@ final class SelfHostVerifier {
     }
     for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
       emitted['zuraffa_flutter/${op.path}'] = op.content!;
+    }
+    // Issue 2079: the E2E drivers live in the dev-only companion package,
+    // emitted beside the facade under zuraffa_flutter_testing/.
+    for (final op in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(
+      manifest,
+    )) {
+      emitted['zuraffa_flutter/zuraffa_flutter_testing/${op.path}'] =
+          op.content!;
     }
     return emitted;
   }

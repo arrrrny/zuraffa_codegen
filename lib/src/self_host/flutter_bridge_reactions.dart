@@ -20,7 +20,7 @@ Library _reactionListener() {
   ]);
 
   return _library(
-    [_flutterImport, _dartAsyncImport, _zuraffaImport],
+    [_flutterImport, _dartAsyncImport, _zuraffaImport, _cleanViewImport],
     [
       _class(
         widget,
@@ -76,10 +76,21 @@ Library _reactionListener() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_effect = ZfaEffect(this, _onIntent);
-'''),
+            // The effect is NOT created here: _onIntent calls
+            // CleanView.of(context) (an inherited-widget read) when no explicit
+            // context is given, which is invalid during initState and drops the
+            // initial intent. Initialize once from didChangeDependencies instead.
+            // (issue #2665 defect 1)
+            body: Code('\nsuper.initState();\n'),
+          ),
+          _method(
+            'didChangeDependencies',
+            returns: refer('void'),
+            override: true,
+            body: Code(
+              '\nsuper.didChangeDependencies();\n'
+              '_effect ??= ZfaEffect(this, _onIntent);\n',
+            ),
           ),
           _method(
             'didUpdateWidget',
@@ -94,6 +105,16 @@ if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.context, widget.context)) {
   return;
 }
+// A re-subscribe re-delivers the current intent. A bus/intents change must
+// not have it dropped by the stale _lastIntent (issue #187); the reset is
+// scoped to those dispatch inputs. A handler-closure or context-only
+// re-subscribe must NOT refire an unchanged intent (pinned by 'does not
+// refire an unchanged intent' and 'uses an updated context'), so those stay
+// deduped.
+if (!identical(oldWidget.bus, widget.bus) ||
+    !identical(oldWidget.intents, widget.intents)) {
+  _lastIntent = null;
+}
 _effect?.dispose();
 _effect = ZfaEffect(this, _onIntent);
 '''),
@@ -102,22 +123,23 @@ _effect = ZfaEffect(this, _onIntent);
             'dispose',
             returns: refer('void'),
             override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-super.dispose();
-'''),
+            body: Code(
+              '\n_effect?.dispose();\n_effect = null;\nsuper.dispose();\n',
+            ),
           ),
           _method(
             '_runIntent',
             returns: _type('Future', [refer('void')]),
-            required: [_param('intent', refer('Object?'))],
+            required: [
+              _param('intent', refer('Object?')),
+              _param('runContext', _zfa('ZfaContext')),
+            ],
             async: true,
             body: Code('''
 try {
   final result = await widget.bus.run(
     intent,
-    widget.context ?? ZfaContext.root(),
+    runContext,
     handler: widget.handler,
   );
   if (!mounted) {
@@ -139,17 +161,9 @@ try {
           _method(
             '_onIntent',
             returns: refer('void'),
-            body: Code('''
-final intent = widget.intents.value;
-if (intent == _lastIntent) {
-  return;
-}
-_lastIntent = intent;
-if (intent == null) {
-  return;
-}
-unawaited(_runIntent(intent));
-'''),
+            body: Code(
+              '\nfinal intent = widget.intents.value;\nif (intent == _lastIntent) {\n  return;\n}\n_lastIntent = intent;\nif (intent == null) {\n  return;\n}\nfinal runContext = widget.context ?? CleanView.of(context);\nunawaited(_runIntent(intent, runContext));\n',
+            ),
           ),
           _method(
             'build',

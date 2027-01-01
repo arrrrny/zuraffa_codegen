@@ -132,18 +132,39 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `VirtualClockProvider` capability provider (ZCG-011).
 final class VirtualClockProvider implements ClockService {
-  const VirtualClockProvider(int nowMs) : _nowMs = nowMs;
+  VirtualClockProvider(int nowMs) : _nowMs = nowMs;
 
-  final int _nowMs;
+  int _nowMs;
+
+  final Map<int, List<Completer<void>>> _sleepers =
+      <int, List<Completer<void>>>{};
 
   @override
   DateTime now() {
-    return DateTime.fromMillisecondsSinceEpoch(_nowMs);
+    return DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true);
   }
 
   @override
   Future<void> sleep(Duration duration) {
-    return Future<void>.value();
+    if (duration <= Duration.zero) {
+      return Future<void>.value();
+    }
+    final targetMs = _nowMs + duration.inMilliseconds;
+    final completer = Completer<void>();
+    _sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);
+    return completer.future;
+  }
+
+  void advance(Duration delta) {
+    _nowMs += delta.inMilliseconds;
+    final due = _sleepers.keys.where((target) => target <= _nowMs).toList()
+      ..sort();
+    for (final target in due) {
+      final completers = _sleepers.remove(target) ?? const <Completer<void>>[];
+      for (final completer in completers) {
+        completer.complete();
+      }
+    }
   }
 }
 ''',
@@ -230,53 +251,31 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// [key]); [applyOverlay] merges an OTA patch into the catalog
 /// and publishes it on [overlayUpdates].
 final class MapI18nProvider implements I18nService {
-  MapI18nProvider(Map<String, String> messages)
-    : _messages = <String, String>{...messages};
+  MapI18nProvider(
+    Map<String, String> messages, {
+    String activeLocale = 'en',
+    String defaultLocale = 'en',
+  }) : _messages = <String, String>{...messages},
+       activeLocale = activeLocale,
+       defaultLocale = defaultLocale;
 
   final Map<String, String> _messages;
+
+  @override
+  final String activeLocale;
+
+  @override
+  final String defaultLocale;
 
   final StreamController<Map<String, String>> _overlayUpdates =
       StreamController<Map<String, String>>.broadcast();
 
   @override
-  String get activeLocale {
-    return 'en';
-  }
-
-  String get defaultLocale {
-    return 'en';
-  }
-
   List<String> get fallbackChain {
-    final subtags = activeLocale.split('-');
-    final language = subtags.first;
-    String? script;
-    String? region;
-    for (final subtag in subtags.skip(1)) {
-      if (script == null && subtag.length == 4) {
-        script = subtag;
-      } else if (region == null && (subtag.length == 2 || subtag.length == 3)) {
-        region = subtag;
-      } else {
-        break;
-      }
-    }
-    final chain = <String>[];
-    void add(String tag) {
-      if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);
-    }
-
-    if (script != null && region != null) {
-      add('$language-$script-$region');
-      add('$language-$region');
-    } else if (script != null) {
-      add('$language-$script');
-    } else if (region != null) {
-      add('$language-$region');
-    }
-    add(language);
-    add(defaultLocale);
-    return chain;
+    return I18nService.fallbackChainFor(
+      activeLocale,
+      defaultLocale: defaultLocale,
+    );
   }
 
   @override
@@ -289,10 +288,12 @@ final class MapI18nProvider implements I18nService {
     return _interpolate(_messages[key] ?? key, params);
   }
 
+  @override
   String? resolve(String key) {
     return _messages[key];
   }
 
+  @override
   String plural(String key, num count, [Map<String, Object?>? params]) {
     final category = _pluralCategory(count);
     final template =
@@ -306,22 +307,29 @@ final class MapI18nProvider implements I18nService {
     });
   }
 
+  @override
   Future<void> applyOverlay(Map<String, String> messages) async {
     _messages.addAll(messages);
-    _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+    if (!_overlayUpdates.isClosed) {
+      _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+    }
   }
 
   String _interpolate(String template, Map<String, Object?>? params) {
-    var result = template;
-    for (final entry in (params ?? const <String, Object?>{}).entries) {
-      result = result.replaceAll('{${entry.key}}', '${entry.value}');
-    }
-    return result;
+    final resolved = params ?? const <String, Object?>{};
+    return template.replaceAllMapped(
+      RegExp(r'\{([^}]+)\}'),
+      (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
+    );
   }
 
   String _pluralCategory(num count) {
-    if (count == 1) return 'one';
-    return 'other';
+    return I18nService.pluralCategoryFor(activeLocale, count);
+  }
+
+  /// Closes the [overlayUpdates] broadcast stream.
+  Future<void> close() {
+    return _overlayUpdates.close();
   }
 }
 ''',
@@ -524,6 +532,10 @@ final class PersistedSessionProvider implements SessionService {
   ///
   /// Queued behind the mutations that preceded it, so a
   /// concurrent [clear] cannot be undone by a stale read.
+  /// The generation is captured here and checked by
+  /// [_hydrate] after every read: a [clear] that lands while
+  /// a read is in flight aborts the reload instead of
+  /// writing the stale value back into the snapshot.
   /// [KeyValueStore] cannot list keys, so a persisted key
   /// absent from the seed (and never written since) cannot be
   /// discovered here. `Ok(null)` is a tombstone, not a value:
@@ -537,12 +549,27 @@ final class PersistedSessionProvider implements SessionService {
     if (store == null) {
       return Future<void>.value();
     }
-    return _enqueue(() => _hydrate(store));
+    final generation = _generation;
+    return _enqueue(() => _hydrate(store, generation));
   }
 
-  Future<void> _hydrate(KeyValueStore store) async {
+  /// Reloads the seeded keys from [store], publishing each
+  /// value only while [generation] is still current.
+  ///
+  /// A [clear] or [dispose] that lands mid-loop bumps
+  /// [_generation] or sets [_disposed]; the next check
+  /// returns without writing, so a read suspended across
+  /// that mutation cannot resurrect a cleared or released
+  /// snapshot.
+  Future<void> _hydrate(KeyValueStore store, int generation) async {
     for (final key in _tokens.keys.toList()) {
+      if (_disposed || generation != _generation) {
+        return;
+      }
       final result = await store.read(key);
+      if (_disposed || generation != _generation) {
+        return;
+      }
       final failure = result.errorOrNull;
       if (failure != null) {
         _record(failure, StackTrace.current);
@@ -588,8 +615,12 @@ final class PersistedSessionProvider implements SessionService {
   /// successful one; the rejection is recorded for
   /// [takeFailure]. A write a [clear] superseded does not
   /// publish, so a cleared value cannot come back in memory.
-  /// The write releases its pending count either way, and the
-  /// key stays tracked while a later write for it is queued.
+  /// A successful write also retires [key] from
+  /// [_failedTombstones]: the store now holds the value, so
+  /// the retained tombstone is stale and the next [clear]
+  /// would only re-tombstone a live key. The write releases
+  /// its pending count either way, and the key stays tracked
+  /// while a later write for it is queued.
   Future<void> _persist(
     KeyValueStore store,
     String key,
@@ -601,8 +632,11 @@ final class PersistedSessionProvider implements SessionService {
       final failure = result.errorOrNull;
       if (failure != null) {
         _record(failure, StackTrace.current);
-      } else if (generation == _generation) {
-        _tokens[key] = value;
+      } else {
+        _failedTombstones.remove(key);
+        if (generation == _generation) {
+          _tokens[key] = value;
+        }
       }
     } finally {
       final remaining = (_pendingWrites[key] ?? 1) - 1;
@@ -828,6 +862,14 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   }
 
   Future<Result<void, AppFailure>> _write(String key, Object? value) async {
+    if (_disposed) {
+      return Result<void, AppFailure>.err(
+        AppFailure.storage(
+          message: 'FileKeyValueStoreProvider has been disposed',
+          code: 'key_value_store.disposed',
+        ),
+      );
+    }
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
       _writes[key] = (_writes[key] ?? 0) + 1;
@@ -865,11 +907,17 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   @override
   ZfaSignal<Object?> watch(String key) {
     if (_disposed) {
-      throw StateError('FileKeyValueStoreProvider has been disposed');
+      throw const ZfaMisuseError(
+        'FileKeyValueStoreProvider has been disposed',
+        fixHint: 'Stop watching after dispose or open a new provider',
+      );
     }
     final existing = _watchers.remove(key);
     final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);
     while (_watchers.length >= _maxWatchers) {
+      // Evict the least-recently-watched signal WITHOUT disposing it:
+      // the dropped signal freezes at its last published value (issue
+      // #2704) instead of being disposed and fenced.
       _watchers.remove(_watchers.keys.first);
     }
     _watchers[key] = signal;
@@ -892,7 +940,7 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   ///
   /// Later reads, writes and hydrations never touch a disposed
   /// signal, and [watch] on a disposed provider throws a
-  /// [StateError].
+  /// [ZfaMisuseError].
   void dispose() {
     _disposed = true;
     for (final signal in _watchers.values) {
@@ -1233,6 +1281,111 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
             '${run.stdout}\n${run.stderr}',
       );
       expect(run.stdout, contains('SCHEDULER_PROOF_OK'));
+    });
+
+    test('virtualClock runtime: sleep suspends until advance, advance completes in order, now is UTC', () async {
+      final temp = await Directory.systemTemp.createTemp('zcg_vclock_proof_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final op = const CapabilityFactory()
+          .emit(coreVersion: '8.0.0-dev.5')
+          .firstWhere((o) => o.path.endsWith('virtual_clock_provider.dart'));
+      final file = File('${temp.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_vclock_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_vclockProofScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'virtual clock runtime proof failed:\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('VCLOCK_PROOF_OK'));
+    });
+
+    // Regression for the review finding on #2406: a duplicate-target sleeper
+    // orphaned the first completer (the single-key `_sleepers[targetMs]`
+    // map drops the first completer, and advance() completes only the last),
+    // so the FIRST sleep never completed — a hang. Both sleeps to the same
+    // instant must complete. Fails on the pre-fix emitter (timeout → the
+    // proof throws, exit non-zero) and passes after the list-per-target fix.
+    test('virtualClock runtime: duplicate-target sleepers both complete (no orphaned first sleeper)', () async {
+      final temp = await Directory.systemTemp.createTemp('zcg_vclock_dup_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final op = const CapabilityFactory()
+          .emit(coreVersion: '8.0.0-dev.5')
+          .firstWhere((o) => o.path.endsWith('virtual_clock_provider.dart'));
+      final file = File('${temp.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_vclock_dup_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_vclockDuplicateSleeperScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'duplicate-target sleeper proof failed (first sleeper orphaned → '
+            'hang):\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('VCLOCK_DUP_OK'));
     });
   });
 
@@ -1896,17 +2049,133 @@ Future<void> main() async {
   var watchThrew = false;
   try {
     disposeStore.watch('late');
-  } on StateError {
+  } on ZfaMisuseError {
     watchThrew = true;
   }
   if (!watchThrew) {
-    throw StateError('watch on a disposed provider did not throw');
+    throw StateError(
+      'watch on a disposed provider did not throw a ZfaMisuseError',
+    );
   }
   final afterDispose = await disposeStore.write('late', 'written');
-  if (afterDispose.isErr) {
-    throw StateError('a write after dispose failed: $afterDispose');
+  final disposedFailure = afterDispose.errorOrNull;
+  if (disposedFailure == null ||
+      disposedFailure.code != 'key_value_store.disposed') {
+    throw StateError(
+      'a write after dispose must return key_value_store.disposed: '
+      '$afterDispose',
+    );
   }
 
   stdout.writeln('SCHEDULER_PROOF_OK');
+}
+''';
+
+/// The proof harness the virtual-clock runtime gate runs against the EMITTED
+/// [VirtualClockProvider]: a fixed clock that only advances through
+/// [VirtualClockProvider.advance], proving sleep suspends until advanced,
+/// advance completes due sleepers in chronological order, and now() is UTC.
+const String _vclockProofScript = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:l3_vclock_proof/src/data/providers/virtual_clock_provider.dart';
+
+Future<void> _turn() => Future<void>.delayed(Duration.zero);
+
+Future<void> main() async {
+  final clock = VirtualClockProvider(0);
+
+  // 1. now() is UTC and starts at the epoch for a 0 seed.
+  if (!clock.now().isUtc) {
+    throw StateError('now() is not UTC: ${clock.now()}');
+  }
+  if (clock.now() != DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)) {
+    throw StateError('now() != epoch UTC: ${clock.now()}');
+  }
+
+  // 2. sleep SUSPENDS until advance — the bug returned Future.value() at once.
+  final completed = Completer<void>();
+  clock.sleep(const Duration(seconds: 5)).then((_) => completed.complete());
+  await _turn();
+  await _turn();
+  if (completed.isCompleted) {
+    throw StateError('sleep(5s) completed before advance — time did not gate it');
+  }
+
+  // 3. negative control: a zero-duration sleep completes immediately (the
+  // carve-out), so only positive durations suspend.
+  final immediate = Completer<void>();
+  clock.sleep(Duration.zero).then((_) => immediate.complete());
+  await _turn();
+  if (!immediate.isCompleted) {
+    throw StateError('sleep(Duration.zero) did not complete immediately');
+  }
+
+  // 4. advance completes sleepers in chronological order and gates the 5s
+  // sleeper at its own target (not before).
+  final order = <String>[];
+  clock.sleep(const Duration(seconds: 2)).then((_) => order.add('2s'));
+  clock.sleep(const Duration(seconds: 1)).then((_) => order.add('1s'));
+  clock.advance(const Duration(seconds: 3));
+  await _turn();
+  await _turn();
+  await _turn();
+  if (order.join(',') != '1s,2s') {
+    throw StateError('sleepers completed out of order: ${order.join(",")}');
+  }
+  if (completed.isCompleted) {
+    throw StateError('5s sleeper completed at 3s — advance over-completed');
+  }
+
+  // 5. the remaining 2s completes the 5s sleeper, and now() reflects the
+  // mutated _nowMs (UTC).
+  clock.advance(const Duration(seconds: 2));
+  await completed.future;
+  if (clock.now() != DateTime.fromMillisecondsSinceEpoch(5000, isUtc: true)) {
+    throw StateError('now() did not advance to 5s: ${clock.now()}');
+  }
+
+  stdout.writeln('VCLOCK_PROOF_OK');
+}
+''';
+
+// Regression for the review finding on #2406: two sleeps to the SAME target
+// instant must both complete. The single-key sleeper map
+// (`_sleepers[targetMs] = completer`) overwrites the first completer and
+// advance() completes only the last, orphaning the first sleep (hang).
+const String _vclockDuplicateSleeperScript = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:l3_vclock_dup_proof/src/data/providers/virtual_clock_provider.dart';
+
+Future<void> _turn() => Future<void>.delayed(Duration.zero);
+
+Future<void> main() async {
+  final clock = VirtualClockProvider(0);
+
+  // 1. two sleeps to the SAME target instant (both land at 1000ms).
+  final first = Completer<void>();
+  final second = Completer<void>();
+  clock.sleep(const Duration(seconds: 1)).then((_) => first.complete());
+  clock.sleep(const Duration(seconds: 1)).then((_) => second.complete());
+  clock.advance(const Duration(seconds: 1));
+  await _turn();
+  await _turn();
+
+  // 2. both must complete. On the single-key map the first completer is
+  // overwritten and never completed → this times out and throws (a hang).
+  try {
+    await first.future.timeout(const Duration(seconds: 10));
+    await second.future.timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    throw StateError(
+      'duplicate-target sleeper orphaned: one of the two 1s sleeps never '
+      'completed after advance (single-key sleeper map drops the first)',
+    );
+  }
+
+  stdout.writeln('VCLOCK_DUP_OK');
 }
 ''';

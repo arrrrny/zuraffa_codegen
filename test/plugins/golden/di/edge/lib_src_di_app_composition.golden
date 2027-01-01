@@ -1,0 +1,36 @@
+import 'package:zuraffa/zuraffa.dart';
+
+import 'order_module.dart';
+import 'product_module.dart';
+
+/// The compile-time composition root: every DI module and every
+/// repository port the application was generated with, held as a
+/// typed final field. There is no service locator.
+final class AppComposition {
+  const AppComposition({
+    required this.bootstrap,
+    required this.productModule,
+    required this.orderModule,
+  });
+
+  final ZuraffaBootstrap bootstrap;
+
+  final ProductModule productModule;
+
+  final OrderModule orderModule;
+
+  void registerDescriptors(ZfaTypeRegistry registry) {
+    productModule.registerProductModule(registry);
+    orderModule.registerOrderModule(registry);
+  }
+
+  /// Builds the composition: module instances here, ports
+  /// injected by the caller.
+  static AppComposition compose({required ZuraffaBootstrap bootstrap}) {
+    return AppComposition(
+      bootstrap: bootstrap,
+      productModule: ProductModule(),
+      orderModule: OrderModule(),
+    );
+  }
+}

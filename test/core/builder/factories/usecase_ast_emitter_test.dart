@@ -132,6 +132,9 @@ void main() {
       );
 
       expect(diagnostics.single.code, 'ZFA009');
+      // 1823bd41 inspects the wrapper body, so a bare empty map answers the
+      // 'non-empty' diagnostic (usecase_ast_validator.dart), matching the
+      // closure case above, instead of falling through to 'does not reference'.
       expect(diagnostics.single.message, contains('non-empty'));
     });
 
@@ -1197,6 +1200,126 @@ void main() {
       expect(report['recoveryStatus'], 'resumed');
     }, timeout: const Timeout(Duration(minutes: 5)));
   });
+
+  group('zuraffa_codegen#2167 — dev.68+ durable imports and closure parsing', () {
+    test(
+      'a durable spec targeting dev.68+ imports the umbrella, not durable.dart',
+      () {
+        // zuraffa_codegen#2167: the emitter dropped the annotation import for
+        // dev.68+ assuming durable.dart re-exports it, but durable.dart does
+        // not — the emitted file had `undefined_identifier: ZorphyWireMode`.
+        // The umbrella re-exports durable.dart AND the zorphy surface, so it is
+        // the one import dev.68+ durable files need.
+        final source = emitter.emit(
+          UseCaseEmissionSpec(
+            name: 'ProcessRefund',
+            inputType: 'RefundIntent',
+            outputType: 'RefundReceipt',
+            isDurable: true,
+            coreVersion: '8.0.0-dev.72',
+            identityFields: const ['refundId'],
+            phases: const [
+              DurablePhaseSpec(
+                name: 'issue_refund',
+                inputType: 'RefundIntent',
+                outputType: 'RefundReceipt',
+                executeExpression: 'Result.ok(phaseInput)',
+              ),
+            ],
+          ),
+        );
+
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          reason: 'dev.68+ durable files import the umbrella barrel',
+        );
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa_core/durable.dart';")),
+          reason: 'the umbrella replaces the narrower durable.dart barrel',
+        );
+        // identityWireValue is threaded the core version, so the helper's
+        // ZorphyWireEncodable reference resolves through the umbrella too.
+        expect(source, contains('ZorphyWireEncodable'));
+      },
+    );
+
+    test('a dev.68+ guarded durable use case analyzes clean against the real kernel', () async {
+      final tempDir = Directory.systemTemp.createTempSync('zfa_dev72_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final source = emitter.emit(
+        UseCaseEmissionSpec(
+          name: 'ProcessRefund',
+          inputType: 'RefundIntent',
+          outputType: 'RefundReceipt',
+          isDurable: true,
+          coreVersion: '8.0.0-dev.72',
+          imports: const <String>['models.dart'],
+          dependencies: const <UseCaseDependencySpec>[
+            UseCaseDependencySpec(type: 'RefundLedger', name: 'ledger'),
+            UseCaseDependencySpec(type: 'ZfaWalJournal', name: '_wal'),
+            UseCaseDependencySpec(
+              type: 'ZfaIdempotencyStore',
+              name: '_idempotency',
+            ),
+          ],
+          identityFields: const ['refundId'],
+          phases: const [
+            DurablePhaseSpec(
+              name: 'issue_refund',
+              inputType: 'RefundIntent',
+              outputType: 'RefundReceipt',
+              executeExpression: 'ledger.debit(phaseInput, runtime.context)',
+            ),
+          ],
+          durableGuard: const UseCaseDurableGuardSpec(
+            replayPolicy: UseCaseReplayPolicy.safe,
+          ),
+        ),
+      );
+      File(p.join(tempDir.path, 'models.dart'))
+          .writeAsStringSync(_dev72ModelsSource);
+      File(p.join(tempDir.path, 'process_refund_usecase.zfa.dart'))
+          .writeAsStringSync(source);
+      await _materializePackageConfig(tempDir);
+
+      final analyze = Process.runSync(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+        tempDir.path,
+      ], workingDirectory: tempDir.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'dev.68+ emitted durable use case does not analyze clean:\n'
+            '${analyze.stdout}',
+      );
+    });
+
+    test('an identityExpression map body with an inner lambda is wrapped once', () {
+      // zuraffa_codegen#2167: `.contains('=>')` mistook the inner lambda for a
+      // top-level closure, so the map body was emitted verbatim (with `input`
+      // unbound) instead of wrapped as `(input) => ...`.
+      final source = emitter.emit(
+        durableSpec(
+          identityFields: const <String>[],
+          identityExpression:
+              "<String, Object?>{'k': (x) => x, 'id': input.refundId}",
+        ),
+      );
+
+      final squeeze = source.replaceAll(RegExp(r'\s+'), '');
+      expect(
+        squeeze,
+        contains("(input)=><String,Object?>{'k':(x)=>x,'id':input.refundId"),
+        reason: 'the map body is wrapped once as a closure',
+      );
+      expect(squeeze, isNot(contains('(input)=>(input)=>')));
+    });
+  });
 }
 
 /// Writes this package's resolved `package_config.json` into [sandbox] as
@@ -1249,6 +1372,69 @@ Matcher containsIgnoringWhitespace(String expected) => predicate<String>(
   (source) => _squash(source).contains(_squash(expected)),
   'contains (ignoring whitespace) ${expected.replaceAll('\n', ' ')}',
 );
+
+/// Stub models for the dev.68+ compiles-clean test: the phase input/output
+/// plus the ledger the guarded phase calls. The kernel-side types
+/// (`ZfaWalJournal`, `ZfaIdempotencyStore`, `ZfaReplayPolicy`, …) come from
+/// the real `zuraffa_core` the temp package resolves.
+const String _dev72ModelsSource = r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class RefundIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
+  final String refundId;
+
+  const RefundIntent(this.refundId);
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'refundId': refundId};
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('RefundIntent', toWire());
+
+  static ZorphyBoundaryResult<RefundIntent> fromWire(
+    Map<String, Object?> wire, {
+    ZorphyWireMode mode = ZorphyWireMode.strict,
+  }) {
+    final refundId = wire['refundId'];
+    if (refundId is! String) {
+      return BoundaryErr<RefundIntent>(
+        targetType: 'RefundIntent',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<RefundIntent>(RefundIntent(refundId));
+  }
+}
+
+final class RefundReceipt {
+  final String receiptId;
+
+  const RefundReceipt(this.receiptId);
+
+  Map<String, Object?> toWire() => <String, Object?>{'receiptId': receiptId};
+
+  static ZorphyBoundaryResult<RefundReceipt> fromWire(
+    Map<String, Object?> wire, {
+    ZorphyWireMode mode = ZorphyWireMode.strict,
+  }) {
+    final receiptId = wire['receiptId'];
+    if (receiptId is! String) {
+      return BoundaryErr<RefundReceipt>(
+        targetType: 'RefundReceipt',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<RefundReceipt>(RefundReceipt(receiptId));
+  }
+}
+
+abstract interface class RefundLedger {
+  Future<Result<RefundReceipt, AppFailure>> debit(
+    RefundIntent intent,
+    ZfaContext context,
+  );
+}
+''';
 
 const String _vmRuntimeModelsSource = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';

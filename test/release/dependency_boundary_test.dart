@@ -48,6 +48,11 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
+      // zuraffa_core tracks the zorphy 3.11.8 line at .72 — see the committed
+      // lock and pubspec.yaml — not the package version .76: zuraffa_core
+      // 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line this generator
+      // does not target (the published zuraffa_codegen 8.0.0-dev.76 depends on
+      // zuraffa_core ^8.0.0-dev.72 for the same reason). Assert the real pin.
       expect(
         core,
         '^8.0.0-dev.72',
@@ -86,10 +91,10 @@ void main() {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
       // 3.11.8, the newest 3.x stable this release emits against. The lock
-      // also stays resolvable by the held facade runtime half: zuraffa
-      // 8.0.0-dev.70 declares `zorphy_annotation ^3.11.4`, which 3.11.8
-      // satisfies — the facade itself stays on 8.0.0-dev.70 because .72 is
-      // not published yet (see facade_lock_line_test's hold).
+      // also stays resolvable by the facade runtime half: the current release
+      // declares `zorphy_annotation ^3.11.4`, which 3.11.8 satisfies — the
+      // facade moved onto the current line once its release published
+      // (facade_lock_line_test holds no exception any more).
       const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
       final doc = _pubspec(File('pubspec.yaml'));

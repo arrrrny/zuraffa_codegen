@@ -93,4 +93,60 @@ void main() {
       }
     });
   });
+
+  group('fileKeyValueStore lifecycle fixes (issue #2128)', () {
+    test('evicting a watcher drops the LRU watcher WITHOUT disposing it, '
+        'freezing it at its last value (issue #2704)', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      expect(source, contains('_watchers.remove(_watchers.keys.first);'));
+      // The eviction must not dispose the dropped signal: the old
+      // `?.dispose()` form would fence it. (The provider's own dispose()
+      // still releases retained signals — asserted elsewhere.)
+      expect(
+        source,
+        isNot(contains('_watchers.remove(_watchers.keys.first)?.dispose();')),
+      );
+    });
+
+    test('watch after dispose throws ZfaMisuseError, not StateError', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      expect(source, contains('throw const ZfaMisuseError('));
+      expect(
+        source,
+        contains(
+          "fixHint: 'Stop watching after dispose or open a new provider',",
+        ),
+      );
+      expect(
+        source,
+        isNot(
+          contains(
+            "throw StateError('FileKeyValueStoreProvider has been disposed');",
+          ),
+        ),
+      );
+    });
+
+    test('write after dispose short-circuits with key_value_store.disposed before put', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      final guard = source.indexOf("code: 'key_value_store.disposed'");
+      expect(
+        guard,
+        greaterThan(-1),
+        reason: 'the disposed write guard is missing',
+      );
+      final put = source.indexOf(
+        'await put(collection, key, <String, Object?>{',
+      );
+      expect(
+        guard,
+        lessThan(put),
+        reason: 'the disposed guard must precede put()',
+      );
+      expect(
+        source,
+        contains("message: 'FileKeyValueStoreProvider has been disposed'"),
+      );
+    });
+  });
 }

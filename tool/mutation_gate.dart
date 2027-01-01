@@ -1,9 +1,11 @@
 /// `mutation_gate` — the TDD file-pairing gate for this package.
 ///
 /// `--check-tdd-pairing [--all]` fails when a hand-written source under
-/// `lib/src/**` has no paired `test/**_test.dart`. Generated parts
-/// (`*.zorphy.dart`, `*.g.dart`, `*.zfa.dart`) are exempt: they are builder
-/// output, pinned by the contract suite the same descriptors emit.
+/// `lib/**` (top-level `lib/*.dart` and `lib/src/**`) has no paired
+/// `test/**_test.dart`. Generated parts (`*.zorphy.dart`, `*.g.dart`,
+/// `*.zfa.dart`) are exempt: they are builder output, pinned by the contract
+/// suite the same descriptors emit. The two pure export barrels in
+/// [_pairingAllowlist] are allowlisted, never silently.
 ///
 /// Everything else this tool used to do — scope parsing, shard partition, shard
 /// manifest emission, report grading and the textual mutant runner — now comes
@@ -22,6 +24,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 
 Future<void> main(List<String> args) async {
@@ -35,7 +38,7 @@ Future<void> main(List<String> args) async {
       '`scripts/mutation_gate.sh` (--list-scope, --emit-shard-config, --run,\n'
       '--report, --shard).',
     );
-    exit(64);
+    exit(ExitProtocol.usage);
   }
   exit(
     await _checkPairing(
@@ -45,13 +48,23 @@ Future<void> main(List<String> args) async {
   );
 }
 
-/// The sources held to pairing: every changed non-generated `lib/src` file, or
-/// with `--all` the whole tree.
+/// Pure export barrels: the package entry points that re-export the `lib/src`
+/// tree and are held by their own contract tests, not by a 1:1 mirror pairing.
+/// Explicit and documented (issue #2047) — never silent.
+const _pairingAllowlist = <String>{
+  'lib/builder.dart',
+  'lib/graphql.dart',
+  'lib/zuraffa_codegen.dart',
+};
+
+/// The sources held to pairing: every changed non-generated `lib/**` file, or
+/// with `--all` the whole tree. Top-level `lib/*.dart` is included like
+/// `lib/src/**` (#2047); the barrels in [_pairingAllowlist] are excluded.
 Future<int> _checkPairing(String repoRoot, {required bool all}) async {
   final sources = all
       ? <String>[
           for (final entity in Directory(
-            p.join(repoRoot, 'lib/src'),
+            p.join(repoRoot, 'lib'),
           ).listSync(recursive: true))
             if (entity is File && entity.path.endsWith('.dart'))
               p.relative(entity.path, from: repoRoot).replaceAll(r'\', '/'),
@@ -60,7 +73,7 @@ Future<int> _checkPairing(String repoRoot, {required bool all}) async {
   final unpaired = findUnpairedSources(repoRoot, [
     for (final source in sources)
       if (!isGeneratedPart(source)) source,
-  ]);
+  ], allowlist: _pairingAllowlist);
   if (unpaired.isEmpty) {
     stdout.writeln('mutation_gate: every source has a paired test');
     return 0;
@@ -72,7 +85,8 @@ Future<int> _checkPairing(String repoRoot, {required bool all}) async {
   return 1;
 }
 
-/// `lib/src/**` sources touched by the branch, against the default branch.
+/// `lib/**` sources (top-level and `lib/src/`) touched by the branch, against
+/// the default branch.
 Future<List<String>> _changedSources(String repoRoot) async {
   final base = await _git(repoRoot, ['rev-parse', '--verify', 'origin/master']);
   final range = base == null ? 'HEAD~1..HEAD' : '$base..HEAD';
@@ -80,7 +94,8 @@ Future<List<String>> _changedSources(String repoRoot) async {
   if (out == null) return const <String>[];
   return <String>[
     for (final line in out.split('\n'))
-      if (line.trim().startsWith('lib/src/')) line.trim(),
+      if (line.trim().startsWith('lib/') && line.trim().endsWith('.dart'))
+        line.trim(),
   ];
 }
 

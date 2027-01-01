@@ -135,7 +135,7 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
   /// Emitting a body verbatim would hand a `Result` to a `Future` slot.
   String _phaseExecuteSource(UseCaseEmissionSpec spec, DurablePhaseSpec phase) {
     final trimmed = phase.executeExpression.trim();
-    final source = trimmed.contains('=>')
+    final source = _isFunctionExpression(trimmed)
         ? trimmed
         : '(phaseInput, runtime) async => $trimmed';
     final guard = spec.durableGuard;
@@ -151,6 +151,13 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
   /// action, so a committed request replays its answer instead of repeating
   /// the effect. The journal record is appended before the barrier and marked
   /// committed after it on success (and, when declared, on a terminal failure).
+  ///
+  /// The guard scope binds `stepInput` and `runtime` — the documented scope of
+  /// [UseCaseDurableGuardSpec.idempotencyKeyTemplate] — and the barrier's
+  /// encode/decode are the phase's own output codecs
+  /// (`encodeOutputExpression`/`decodeOutputExpression`), defaulting to
+  /// `toWire`/`fromWire` rather than silently falling back to the defaults when
+  /// the phase overrode them (zuraffa_codegen#2167).
   String _guardedPhaseExecute(
     UseCaseEmissionSpec spec,
     DurablePhaseSpec phase,
@@ -177,7 +184,7 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
     final journal = guard.journalFirst
         ? '''final journal = await $wal.appendWire(
             intentName: '${phase.inputType.trim()}',
-            wirePayload: phaseInput.toWire(),
+            wirePayload: stepInput.toWire(),
             replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},
           );'''
         : '';
@@ -185,25 +192,45 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
         ? 'outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'
         : 'outcome.isOk';
     final commit = guard.journalFirst
-        ? '''if ($commitCondition) {
-            await $wal.markCommitted(journal.recordId);
-          }'''
+        ? 'if ($commitCondition) {\n            await $wal.markCommitted(journal.recordId);\n          }'
         : '';
-    return '''(phaseInput, runtime) async {
+    final encodeOutput = _wrappedClosureSource(
+      paramName: 'value',
+      expressionOrClosure:
+          phase.encodeOutputExpression?.trim() ?? 'value.toWire()',
+    );
+    final decodeOutput = _wrappedClosureSource(
+      paramName: 'wire',
+      expressionOrClosure:
+          phase.decodeOutputExpression?.trim() ??
+          '$outputType.fromWire(wire, mode: ZorphyWireMode.strict).getOrThrow()',
+    );
+    return '''(stepInput, runtime) async {
       $journal
       final outcome = await ${idempotency.name}.executeOnce<$outputType>(
         requestId: $requestId,
         context: runtime.context,
-        encode: (value) => value.toWire(),
-        decode: (wire) => $outputType.fromWire(
-          wire,
-          mode: ZorphyWireMode.strict,
-        ).getOrThrow(),
+        encode: $encodeOutput,
+        decode: $decodeOutput,
         replayPolicy: ZfaReplayPolicy.${guard.replayPolicy.kernelName},
-        action: (_) async => await ($source)(phaseInput, runtime),
+        action: (_) async => await ($source)(stepInput, runtime),
       );
       $commit
       return outcome;
     }''';
+  }
+
+  /// Renders [expressionOrClosure] as a closure over [paramName]: verbatim when
+  /// it is already a function expression (parsed, not string-matched),
+  /// otherwise `($paramName) => body`. Shares the parse-based detection with
+  /// [UseCaseAstEmitter._wrapClosure] so the guard codecs and the phase codecs
+  /// classify identically (zuraffa_codegen#2167).
+  String _wrappedClosureSource({
+    required String paramName,
+    required String expressionOrClosure,
+  }) {
+    final trimmed = expressionOrClosure.trim();
+    if (_isFunctionExpression(trimmed)) return trimmed;
+    return '($paramName) => $trimmed';
   }
 }

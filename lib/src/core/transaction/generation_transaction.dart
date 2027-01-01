@@ -9,6 +9,7 @@
 /// files when any write (or any format) fails.
 library;
 
+import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 
 import 'conflict_detector.dart';
@@ -66,7 +67,9 @@ class GenerationTransaction {
   /// Stages [operation] for the next [commit].
   void add(FileOperation operation) => _operations.add(operation);
 
-  /// Formats every `.dart` payload and rejects self-conflicting batches.
+  /// Validates the batch: rejects self-conflicting batches and reports tree
+  /// drift per [ConflictPolicy]. It never formats or writes — [commit]
+  /// formats and writes.
   ///
   /// A conflict here is a *plan* problem (two operations on one path), which
   /// no policy can resolve — `force` covers tree drift, not an incoherent
@@ -78,8 +81,11 @@ class GenerationTransaction {
     final checkTree = conflictPolicy != ConflictPolicy.force;
 
     for (final operation in _operations) {
-      if (!seen.add(operation.path)) {
-        if (duplicates.add(operation.path)) {
+      // Normalize before the duplicate check so './lib/a.dart' and
+      // 'lib/a.dart' are the same path and collide as one conflict.
+      final key = p.posix.normalize(operation.path.replaceAll(r'\', '/'));
+      if (!seen.add(key)) {
+        if (duplicates.add(key)) {
           conflicts.add('${operation.path}: duplicate operation in one batch');
         }
         continue;
@@ -102,21 +108,14 @@ class GenerationTransaction {
 
   /// Validates, formats, and writes the batch.
   ///
-  /// * `dryRun` returns a successful result without touching the tree.
+  /// * `dryRun` validates and formats but never writes and never runs the
+  ///   extension planner, so it reports what a commit would do.
   /// * A validation conflict returns `success: false` with every reason.
   /// * A format failure aborts BEFORE any write — nothing to roll back.
-  /// * A write failure rolls back every operation already applied, then
-  ///   returns `success: false` with the failure in `errors`.
+  /// * A write failure rolls back every operation already applied (restoring a
+  ///   forced create's prior bytes), records any rollback failure in `errors`,
+  ///   then returns `success: false` with the failures.
   Future<TransactionResult> commit(FileSystem fileSystem) async {
-    if (dryRun) {
-      return TransactionResult(
-        success: true,
-        dryRun: true,
-        operations: operations,
-        conflicts: const [],
-      );
-    }
-
     final validation = await validate(fileSystem);
     if (!validation.success) return validation;
 
@@ -126,49 +125,153 @@ class GenerationTransaction {
     } on Object catch (error) {
       return TransactionResult(
         success: false,
-        dryRun: false,
+        dryRun: dryRun,
         operations: operations,
         errors: ['Format failed: $error'],
+      );
+    }
+
+    if (dryRun) {
+      // Validated and formatted, but nothing is written and no extension
+      // planner runs — a dry run reports what a commit would do.
+      return TransactionResult(
+        success: true,
+        dryRun: true,
+        operations: pending,
+        conflicts: const [],
       );
     }
 
     final applied = <FileOperation>[];
     try {
       for (final operation in pending) {
-        await operation.apply(fileSystem);
-        applied.add(operation);
+        final toApply = await _withCreateSnapshot(operation, fileSystem);
+        await toApply.apply(fileSystem);
+        applied.add(toApply);
       }
       // Extensions (e.g. proof receipts pinning the artifacts just written)
       // join the same batch, so their failure rolls the artifacts back too.
       final planner = extensionPlanner;
       if (planner != null) {
-        for (final operation in await planner(fileSystem, pending)) {
-          await operation.apply(fileSystem);
-          applied.add(operation);
+        final extensionOperations = await planner(fileSystem, pending);
+        final conflicts = await _extensionConflicts(
+          extensionOperations,
+          pending,
+          fileSystem,
+        );
+        if (conflicts.isNotEmpty) {
+          // Nothing extension-shaped is written yet, but the batch is: roll
+          // it back so the tree is exactly pre-commit, then report the
+          // conflicts instead of applying a half batch.
+          final rollbackErrors = <String>[];
+          for (final operation in applied.reversed) {
+            try {
+              await operation.rollback(fileSystem);
+            } on Object catch (rollbackError) {
+              rollbackErrors.add(
+                'rollback failed for ${operation.path}: $rollbackError',
+              );
+            }
+          }
+          return TransactionResult(
+            success: false,
+            dryRun: false,
+            operations: pending,
+            conflicts: conflicts,
+            errors: [
+              'extension planner rejected: ${conflicts.join('; ')}',
+              ...rollbackErrors,
+            ],
+          );
+        }
+        for (final operation in extensionOperations) {
+          final toApply = await _withCreateSnapshot(operation, fileSystem);
+          await toApply.apply(fileSystem);
+          applied.add(toApply);
         }
       }
       return TransactionResult(
         success: true,
         dryRun: false,
-        operations: operations,
+        operations: pending,
         conflicts: const [],
       );
     } on Object catch (error) {
+      final rollbackErrors = <String>[];
       for (final operation in applied.reversed) {
         try {
           await operation.rollback(fileSystem);
-        } on Object {
-          // A rollback that itself fails cannot un-write the file; the
-          // batch error below is the report the caller acts on.
+        } on Object catch (rollbackError) {
+          rollbackErrors.add(
+            'rollback failed for ${operation.path}: $rollbackError',
+          );
         }
       }
       return TransactionResult(
         success: false,
         dryRun: false,
-        operations: operations,
-        errors: ['Commit failed: $error'],
+        operations: pending,
+        errors: ['Commit failed: $error', ...rollbackErrors],
       );
     }
+  }
+
+  /// Duplicate paths and stale-tree conflicts across the batch and the
+  /// extension set, checked before any extension is applied.
+  ///
+  /// A duplicate is a plan problem (two operations on one path) no policy
+  /// resolves; a stale extension fails the same [ConflictDetector] test the
+  /// batch passes in [validate]. On either the caller rolls the batch back,
+  /// so a conflicting extension never reaches the disk half-applied.
+  Future<List<String>> _extensionConflicts(
+    List<FileOperation> extensionOperations,
+    List<FileOperation> batchOperations,
+    FileSystem fileSystem,
+  ) async {
+    final conflicts = <String>[];
+    final seen = <String>{};
+    for (final operation in [...batchOperations, ...extensionOperations]) {
+      // Normalize before the duplicate check so './lib/a.dart' and
+      // 'lib/a.dart' are the same path and collide as one conflict.
+      final key = p.posix.normalize(operation.path.replaceAll(r'\', '/'));
+      if (!seen.add(key)) {
+        conflicts.add(
+          '${operation.path}: duplicate path in batch or extensions',
+        );
+      }
+    }
+    for (final operation in extensionOperations) {
+      final conflict = await ConflictDetector.detectConflict(
+        operation,
+        fileSystem,
+      );
+      if (conflict != null) conflicts.add('${operation.path}: $conflict');
+    }
+    return conflicts;
+  }
+
+  /// Snapshots [operation]'s prior bytes when it is a create that would clobber
+  /// an existing file, so the applied operation carries rollback evidence and
+  /// [FileOperation.rollback] restores the file instead of deleting it.
+  Future<FileOperation> _withCreateSnapshot(
+    FileOperation operation,
+    FileSystem fileSystem,
+  ) async {
+    if (operation.type != FileOperationType.create) return operation;
+    if (operation.previousContent != null) {
+      return operation; // already evidenced
+    }
+    if (!await fileSystem.exists(operation.path)) return operation;
+    final priorBytes = await fileSystem.read(operation.path);
+    return FileOperation(
+      type: operation.type,
+      path: operation.path,
+      content: operation.content,
+      previousContent: priorBytes,
+      expectedHash: operation.expectedHash,
+      existedAtPlan: true,
+      force: operation.force,
+    );
   }
 
   /// Format every `.dart` payload up front so a parse error aborts the batch

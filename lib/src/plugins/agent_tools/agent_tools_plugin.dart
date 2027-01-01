@@ -27,6 +27,7 @@ import '../../core/plugin_system/plugin_context.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../emitter_support.dart';
+import '../../core/dart_reserved_words.dart';
 
 part 'agent_tools_specs.dart';
 part 'agent_tool_emitter_support.dart';
@@ -41,6 +42,13 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
   /// The packs to emit.
   final List<AgentToolPackSpec> packs;
 
+  /// Every problem across [packs]: per-pack problems plus cross-pack pack
+  /// name/path and tool intent/use-case collisions.
+  List<String> get _problems => [
+    ...packs.expand((pack) => pack.problems),
+    ...crossPackProblems(packs),
+  ];
+
   @override
   String get id => 'agent_tools';
 
@@ -52,7 +60,7 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<ValidationResult> validate(PluginContext context) async {
-    final reasons = [for (final pack in packs) ...pack.problems];
+    final reasons = _problems;
     if (reasons.isEmpty) return ValidationResult.success();
     return ValidationResult.failure(
       reasons,
@@ -64,7 +72,7 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
   Future<GenerationPlan> plan(GenerationContext context) async {
     // Fail closed even when a caller skipped `validate`: a plugin that planned
     // nothing would look like a successful no-op.
-    final reasons = [for (final pack in packs) ...pack.problems];
+    final reasons = _problems;
     if (reasons.isNotEmpty) {
       throw ZfaMisuseError(
         reasons.join('; '),
