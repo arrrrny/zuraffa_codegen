@@ -36,7 +36,8 @@ void main() {
       expect(
         normalized,
         isNot(contains('r.status != ZfaWalStatus.pending')),
-        reason: 'compactThrough retained pending records: '
+        reason:
+            'compactThrough retained pending records: '
             '${_fragment(normalized, 'final doomed')}',
       );
       expect(
@@ -133,13 +134,15 @@ void main() {
       expect(
         out,
         isNot(contains('wal-1-d1')),
-        reason: 'compactThrough retained a pending record at or below the '
+        reason:
+            'compactThrough retained a pending record at or below the '
             'boundary\n$out',
       );
       expect(
         out,
         isNot(contains('wal-2-d2')),
-        reason: 'compactThrough retained a pending record at or below the '
+        reason:
+            'compactThrough retained a pending record at or below the '
             'boundary\n$out',
       );
       // Criterion 2: the commit envelope carrying commitMetadata survives the
