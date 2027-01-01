@@ -23,7 +23,11 @@ await _append('wal', 'upsert', record.recordId, record.toWire());
 if (record.sequence > _walMaxSequence) {
   _walMaxSequence = record.sequence;
 }
-_journal[record.recordId] = record;''',
+_journal[record.recordId] = record;
+  // A replacement upsert supersedes committed metadata for this id (issue
+  // #2704): clear it after the successful append so a retained rewrite does
+  // not emit the old commit envelope.
+  _commitMetadata.remove(record.recordId);''',
         ),
     ),
     Method(
@@ -152,13 +156,15 @@ if (existing == null) {
 }
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
 if (commitMetadata == null) {
-  _commitMetadata.remove(recordId);
   await _append(
     'wal',
     'commit',
     recordId,
     <String, Object?>{'commitMetadata': null},
   );
+  // Move the removal AFTER the successful append so a failed append still
+  // leaves the in-memory metadata intact for the next rewrite (issue #2704).
+  _commitMetadata.remove(recordId);
   _journal[recordId] = committed;
   return;
 }
@@ -226,13 +232,15 @@ final previousRow = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
   <Object?>[entry.entryId],
 );
-if (previousRow.isNotEmpty) {
-  final previous = ZfaOutboxEntry.fromWire(
-    _decodeWire(previousRow.first['wire']! as String),
-  ).getOrThrow();
+final previous = previousRow.isNotEmpty
+    ? ZfaOutboxEntry.fromWire(
+        _decodeWire(previousRow.first['wire']! as String),
+      ).getOrThrow()
+    : null;
+await _append('out', 'upsert', entry.entryId, entry.toWire());
+if (previous != null) {
   dropOutboxKey(previous);
 }
-await _append('out', 'upsert', entry.entryId, entry.toWire());
 indexOutboxEntry(entry);''',
           '''
 await _append('out', 'upsert', entry.entryId, entry.toWire());
