@@ -512,8 +512,8 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '/// encoded recursively, so a reordered composite Map addresses the\n'
           '/// same slot as the same Map in another insertion order; an Enum\n'
           '/// and a DateTime keep their canonical form. Everything else keeps\n'
-          '/// `jsonEncode\'s exact text through a JSON round-trip, so rows\n'
-          '/// written under the old slot are still found.\n',
+          '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
+          '/// are still found.\n',
         )
         ..body = Code(
           'if (key is Map) {\n'
@@ -526,12 +526,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  ]..sort((a, b) => a.key.compareTo(b.key));\n'
           '  final parts = <String>[];\n'
           '  for (final entry in entries) {\n'
-          '    parts.add(entry.key + ":" + entry.value);\n'
+          "    parts.add(entry.key + ':' + entry.value);\n"
           '  }\n'
-          '  return "{" + parts.join(",") + "}";\n'
+          "  return '{' + parts.join(',') + '}';\n"
           '}\n'
           'if (key is List) {\n'
-          '  return "[" + key.map(_canonicalKeySlot).join(",") + "]";\n'
+          "  return '[' + key.map(_canonicalKeySlot).join(',') + ']';\n"
           '}\n'
           'if (key is Enum) {\n'
           '  return jsonEncode(key.name);\n'

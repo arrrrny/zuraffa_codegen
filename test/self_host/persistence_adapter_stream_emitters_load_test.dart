@@ -37,37 +37,28 @@ void main() {
     }
   });
 
-  // Issue #2691: the pool.run input is a record (descriptor + raw) and the
-  // worker is a static tear-off (_decodePooled<T>), so the closure captures
-  // NOTHING — not `this`, not `_store`, not even the descriptor as a local.
-  // This supersedes the descriptor-only closure of #2123/#2396.
-  test('issue #2691: the pool.run closure passes a record and a static tear-off, capturing nothing', () {
+  // Issue #2724: the adapter `decode` pins the COMMITTED simple closure
+  // (`pool.run` over the raw map with a plain `(input) => _store.decode(...)`
+  // lambda), not the #2691 record-input / static `_decodePooled` / `_decodeStrict`
+  // form — the strong-72 emitter must reproduce the committed
+  // `persistent_store_adapter.dart` / `in_memory_store_datasource.dart` exactly.
+  test('issue #2724: the adapter decode pins the committed simple closure', () {
     final source = factory.decodeMethod().body.toString();
     expect(
       source,
-      contains('_decodePooled<T>'),
-      reason: 'the pool.run worker must be the static _decodePooled<T> tear-off',
+      contains('pool.run<Map<String, Object?>, Result<T, AppFailure>>'),
+      reason: 'committed decode runs pool.run over the raw map',
     );
+    expect(source, contains('(input) =>'));
     expect(
       source,
-      contains('(descriptor: _descriptor, raw: raw)'),
-      reason: 'the pool input must be the (descriptor, raw) record',
+      contains(
+        '_store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict)',
+      ),
     );
-    expect(
-      source,
-      contains('({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})'),
-      reason: 'pool.run must be typed over the record input',
-    );
-    expect(
-      source,
-      isNot(contains('(input) => _store.decode')),
-      reason: 'the pool.run closure must not capture _store',
-    );
-    expect(
-      source,
-      isNot(contains('(input) => _decodeStrict')),
-      reason: 'the pool.run closure must not be a descriptor-only lambda',
-    );
+    expect(source, isNot(contains('_decodePooled')));
+    expect(source, isNot(contains('_decodeStrict')));
+    expect(source, isNot(contains('(descriptor: _descriptor, raw: raw)')));
   });
 
   test(

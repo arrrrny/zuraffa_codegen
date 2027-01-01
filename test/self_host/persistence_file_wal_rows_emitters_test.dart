@@ -69,21 +69,32 @@ void main() {
     // backward-compat JSON round-trip), not `_canonicalJson` directly.
     expect(source, contains('_isLive(collection, _canonicalKeySlot(key))'));
     expect(source, contains('latest[_canonicalKeySlot(record[\'key\'])]'));
-    expect(source, contains('return _canonicalJson(jsonDecode(jsonEncode(key)));'));
+    expect(
+      source,
+      contains('return _canonicalJson(jsonDecode(jsonEncode(key)));'),
+    );
 
     // Strict: the backward-read `visitLine` strips a trailing CR and skips
     // empty lines, and the pending unterminated tail is only visited when it
     // is a complete valid record (else `_append` repairs it, #403).
     expect(source, contains('line.codeUnitAt(line.length - 1) == 0x0D'));
     expect(source, contains('if (line.isEmpty) return false;'));
-    expect(source, contains('if (complete) visit(stripped, pendingLow, true);'));
+    expect(
+      source,
+      contains('if (complete) visit(stripped, pendingLow, true);'),
+    );
 
     // Restructured (must NOT be present): the strong-72 emit used
     // `_canonicalJson` directly and called `visitLine(pending, pendingLow)`
     // with no completeness check.
     expect(source, isNot(contains('_isLive(collection, _canonicalJson(key))')));
     expect(source, isNot(contains('latest[_canonicalJson(record[\'key\'])]')));
-    expect(source, isNot(contains('if (pending.isNotEmpty) visitLine(pending, pendingLow);')));
+    expect(
+      source,
+      isNot(
+        contains('if (pending.isNotEmpty) visitLine(pending, pendingLow);'),
+      ),
+    );
   });
 
   /// Issue #2724: the strong-72 emit must pin the COMMITTED strict
