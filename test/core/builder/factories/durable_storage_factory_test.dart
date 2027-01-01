@@ -2367,12 +2367,15 @@ void main() {
 
           final first = await backend.openStorage(backingFile);
           final tasks = first as ZfaTaskStorage;
+          // Checkpoint while the task is owned and non-terminal: a completed
+          // task rejects saveCheckpoint (the shared contract), so the
+          // completion lands after the checkpoint.
           await tasks.upsertTask(
             const ZfaTaskRecord(
               taskId: taskId,
               taskName: 'CheckoutOrder',
               taskVersion: 1,
-              status: ZfaTaskStatus.completed,
+              status: ZfaTaskStatus.running,
               initialWireInput: <String, Object?>{},
               ownerId: owner,
               leaseExpiresAtMillis: 0,
@@ -2389,6 +2392,14 @@ void main() {
                 status: ZfaCheckpointStatus.committed,
                 wireInput: <String, Object?>{},
               ),
+              ownerId: owner,
+            ),
+            isTrue,
+          );
+          expect(
+            await tasks.updateTaskStatus(
+              taskId,
+              ZfaTaskStatus.completed,
               ownerId: owner,
             ),
             isTrue,
@@ -2430,12 +2441,15 @@ void main() {
           const owner = 'owner-1';
 
           Future<void> completeWithCheckpoints(String taskId) async {
+            // Checkpoint while the task is owned and non-terminal; a completed
+            // task rejects saveCheckpoint (the shared contract). The completion
+            // lands after the checkpoints so the task is terminal when compacted.
             await tasks.upsertTask(
               ZfaTaskRecord(
                 taskId: taskId,
                 taskName: 'CheckoutOrder',
                 taskVersion: 1,
-                status: ZfaTaskStatus.completed,
+                status: ZfaTaskStatus.running,
                 initialWireInput: <String, Object?>{},
                 ownerId: owner,
                 leaseExpiresAtMillis: 0,
@@ -2458,6 +2472,14 @@ void main() {
                 isTrue,
               );
             }
+            expect(
+              await tasks.updateTaskStatus(
+                taskId,
+                ZfaTaskStatus.completed,
+                ownerId: owner,
+              ),
+              isTrue,
+            );
           }
 
           // 'a' is the compacted-away task; 'a|b' is the sibling whose

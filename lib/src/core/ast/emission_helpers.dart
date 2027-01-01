@@ -566,7 +566,7 @@ class EmissionPatterns {
       message:
           'ZfaContainer.dispose could not drain ${failures.length} store '
           'adapter(s); they stay registered for a retry: '
-          '${failures.join('; ')}',
+          "${failures.join('; ')}",
     );'''),
                     ]),
                 ),
