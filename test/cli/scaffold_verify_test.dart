@@ -105,6 +105,38 @@ final class _OverrideBeforePubGet implements ZfaProcessManager {
       zuraffaRoot: roots.zuraffa,
       zuraffaCoreRoot: roots.zuraffaCore,
     );
+    _overrideHostedZorphyAnnotation(Directory(workingDirectory));
+  }
+
+  /// The zorphy-5 migration shim (issue #2682): the path-overridden zuraffa
+  /// fixture (8.0.0-dev.72) still declares the zorphy-3 annotation line while
+  /// the scaffolded app pins `zorphy_annotation: ^5.0.0` — force the
+  /// annotation package graph-wide, hosted, matching the root pubspec shim.
+  /// Idempotent: an existing `zorphy_annotation` override is left alone.
+  void _overrideHostedZorphyAnnotation(Directory project) {
+    final pubspec = File('${project.path}/pubspec.yaml');
+    final source = pubspec.readAsStringSync();
+    final document = loadYaml(source);
+    final overrides = document is YamlMap
+        ? document['dependency_overrides']
+        : null;
+    if (overrides is YamlMap && overrides['zorphy_annotation'] != null) return;
+    final entry = '  zorphy_annotation: ^5.0.0\n';
+    final header = RegExp(
+      r'^dependency_overrides:[ \t]*$',
+      multiLine: true,
+    ).firstMatch(source);
+    if (header == null) {
+      final separator = source.endsWith('\n') ? '' : '\n';
+      pubspec.writeAsStringSync(
+        '$source${separator}dependency_overrides:\n$entry',
+      );
+      return;
+    }
+    final insertAt = source.indexOf('\n', header.end) + 1;
+    pubspec.writeAsStringSync(
+      '${source.substring(0, insertAt)}$entry${source.substring(insertAt)}',
+    );
   }
 
   @override
