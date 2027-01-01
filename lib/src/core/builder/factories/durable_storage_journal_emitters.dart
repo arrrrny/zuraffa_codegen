@@ -95,14 +95,14 @@ _journal[record.recordId] = record;
   ];
 
   String _jsonlCompactThroughBody() => '''
-// Compaction is inclusive through [sequenceNumber] for EVERY record at or
-// below it, pending included: the shared contract (zuraffa_core's journal
-// conformance suite, and the SQLite backend which deletes rows without a
-// status filter) drops all of them. A pending record below the compact point
-// is superseded by the same id's later commit or is dead, and keeping it would
-// diverge the JSONL log from the SQL store on the same contract.
+// Compaction is inclusive through [sequenceNumber] for COMMITTED records at or
+// below it and RETAINS pending ones: uncommitted WAL work must not be discarded
+// by a compaction boundary (#2679; facade re-emit arrrrny/zuraffa#2720). Only
+// committed records at/below the boundary are removed; a pending record is kept
+// so the uncommitted work stays visible to a later commit/compaction.
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) =>
+        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -123,15 +123,16 @@ try {
 ''';
 
   String _sqliteCompactThroughBody() => r'''
-// SQLite: the journal table is the store, so compaction deletes every row at
-// or below the sequence — pending included (the conformance contracts that:
-// compactThrough(2) with a pending seq-2 still yields only seq-3). The delete
-// is atomic inside _deleteRowsById's savepoint, so a rollback leaves the table
-// intact.
+// SQLite: the journal table is the store, so compaction deletes COMMITTED rows
+// at or below the sequence and RETAINS pending ones (#2679; facade re-emit
+// arrrrny/zuraffa#2720) — uncommitted work is not discarded by a compaction
+// boundary. The delete is atomic inside _deleteRowsById's savepoint, so a
+// rollback leaves the table intact.
 final doomed = _db
     .select(
       'SELECT id FROM durable_journal '
-      "WHERE CAST(json_extract(wire, '\$.sequence') AS INTEGER) <= ?",
+      "WHERE CAST(json_extract(wire, '\$.sequence') AS INTEGER) <= ? "
+      "AND json_extract(wire, '\$.status') != 'pending'",
       <Object?>[sequenceNumber],
     )
     .map((r) => r['id']! as String)
