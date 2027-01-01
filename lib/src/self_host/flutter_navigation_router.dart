@@ -472,7 +472,9 @@ Method _buildLiteralMapsMethod() => navMethod(
     '    final matches = _destinationPatterns[destination]!.match(path) != null ||\n'
     '        destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);\n'
     '    if (matches) _literalFirstAny.putIfAbsent(path, () => destination);\n'
-    '    if (destination.isTabShell && matches) _literalFirstShell.putIfAbsent(path, () => destination);\n'
+    '    if (destination.isTabShell && matches) {\n'
+    '      _literalFirstShell.putIfAbsent(path, () => destination);\n'
+    '    }\n'
     '  }\n'
     '}',
   ),
