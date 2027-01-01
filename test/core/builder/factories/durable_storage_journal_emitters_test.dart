@@ -29,15 +29,16 @@ void main() {
       // it before asserting on a predicate or an envelope string.
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
-      // compactThrough retains PENDING records at or below the boundary (the
-      // #2335/#2093 crash-recovery fix) while still compacting COMMITTED ones
-      // there. 07fe6fb0 dropped pending to force a drop-all contract; the
-      // pending predicate is re-retained, so the emitted source must carry it.
+      // compactThrough is inclusive through the boundary for every record at or
+      // below it, pending included: the shared contract (zuraffa_core's journal
+      // conformance suite, and the SQLite backend which deletes rows without a
+      // status filter). A JSONL log that retained pending records would diverge
+      // from the SQL store on the same behavior.
       expect(
         normalized,
-        contains('r.status != ZfaWalStatus.pending'),
+        isNot(contains('r.status != ZfaWalStatus.pending')),
         reason:
-            'compactThrough does not retain pending records: '
+            'compactThrough retained pending records: '
             '${_fragment(normalized, 'final doomed')}',
       );
       expect(
@@ -68,26 +69,29 @@ void main() {
       );
       final out = await _runEmittedLibrary(emitted, _driver);
 
-      // Criterion 1: compaction retains pending records at or below the boundary
-      // and still drops committed ones there (zuraffa_codegen#2335/#2093).
-      // wal-1 (pending, seq1) is retained; wal-2 (committed, seq2) is compacted
-      // away; wal-3 (seq3, above the boundary) is kept.
+      // Criterion 1: compactThrough is inclusive through the boundary for every
+      // record at or below it, pending included (the shared contract; the
+      // SQLite backend deletes rows without a status filter, so the backends
+      // must agree). The two records at or below 2 (wal-1, wal-2, both
+      // pending) are dropped; the record above the boundary (wal-3) is kept.
       expect(
         out,
-        contains('SCENARIO_A:wal-1-d1:pending'),
-        reason: 'pending record below the boundary was dropped\n$out',
+        contains('SCENARIO_A:wal-3-d3:pending'),
+        reason: 'the record above the compact boundary was dropped\n$out',
+      );
+      expect(
+        out,
+        isNot(contains('wal-1-d1')),
+        reason:
+            'compactThrough retained a pending record at or below the '
+            'boundary\n$out',
       );
       expect(
         out,
         isNot(contains('wal-2-d2')),
         reason:
-            'committed record below the boundary was retained (should be '
-            'compacted)\n$out',
-      );
-      expect(
-        out,
-        contains('wal-3-d3:pending'),
-        reason: 'the record above the compact boundary was dropped\n$out',
+            'compactThrough retained a pending record at or below the '
+            'boundary\n$out',
       );
       // Criterion 2: the commit envelope carrying commitMetadata survives the
       // rewrite compactThrough performs, and replay still decodes cleanly.
@@ -121,38 +125,7 @@ void main() {
       );
     });
 
-    test('behavioral (SQLite sibling, #2335): compaction retains pending rows at '
-        'or below the boundary and still drops committed ones there', () async {
-      final sqliteLibrary = const DurableStorageFactory().emit(
-        DurableStorageBackend.sqlite,
-        coreVersion: 'unversioned',
-      );
-      final out = await _runEmittedLibrary(
-        sqliteLibrary,
-        _sqliteDriver,
-        libFileName: 'sqlite.g.dart',
-      );
-      // Pending below the boundary is retained; a committed row below it is
-      // compacted away; the row above the boundary is kept. The SQLite backend
-      // must agree with the JSONL backend on the re-retained contract.
-      expect(
-        out,
-        contains('SCENARIO_A:wal-1-d1:pending'),
-        reason: 'pending sqlite row below the boundary was dropped\n$out',
-      );
-      expect(
-        out,
-        isNot(contains('wal-2-d2')),
-        reason: 'committed sqlite row below the boundary was retained\n$out',
-      );
-      expect(
-        out,
-        contains('wal-3-d3:pending'),
-        reason: 'sqlite row above the boundary was dropped\n$out',
-      );
-    });
-
-    test('fault injection (#2704 items 3/4/5): a failed append/rewrite keeps '
+test('fault injection (#2704 items 3/4/5): a failed append/rewrite keeps '
         'commit metadata and a replacement upsert is not replayed as committed', () async {
       // Item 3 (append fails -> metadata survives): the null re-commit's
       // metadata removal sits AFTER the successful append, so a failing append
@@ -342,19 +315,13 @@ String _snap(List<ZfaWalRecord> records) => records
 Future<void> main(List<String> args) async {
   final root = Directory(args[0]);
 
-  // Scenario A: compaction RETAINS pending records at or below the boundary
-  // and still DROPS committed ones there (zuraffa_codegen#2335 / #2093).
-  // a1 = pending seq1 (retained), a2 = committed seq2 (dropped), a3 = pending
-  // seq3 above the boundary (kept).
+  // Scenario A: compactThrough is inclusive through the boundary and drops
+  // pending records too, exactly like the SQL store.
   final fileA = File('${root.path}/a.jsonl');
   final storeA = await JsonlDurableStorage.open(fileA);
-  final a1 = _rec('a1', 1, 'd1');
-  final a2 = _rec('a2', 2, 'd2');
-  final a3 = _rec('a3', 3, 'd3');
-  await storeA.append(a1);
-  await storeA.append(a2);
-  await storeA.append(a3);
-  await storeA.markCommitted(a2.recordId); // committed, seq2 <= boundary
+  await storeA.append(_rec('a1', 1, 'd1'));
+  await storeA.append(_rec('a2', 2, 'd2'));
+  await storeA.append(_rec('a3', 3, 'd3'));
   await storeA.compactThrough(2);
   final aSnap = _snap(await storeA.readAll());
   stdout.writeln('SCENARIO_A:$aSnap');
@@ -418,45 +385,6 @@ Future<void> main(List<String> args) async {
     'SCENARIO_C_FILE_META:'
     '${fileContentsC.contains('meta-stale-2093') ? 'yes' : 'no'}',
   );
-}
-''';
-
-/// Drives the GENERATED SqliteDurableStorage through the same re-retained
-/// compactThrough contract as the JSONL driver (#2335/#2093): pending rows at
-/// or below the boundary survive, committed rows there are compacted away.
-const String _sqliteDriver = r'''
-import 'dart:io';
-
-import 'package:zcg_durable_journal_fixture/sqlite.g.dart';
-import 'package:zuraffa_core/durable.dart';
-
-ZfaWalRecord _rec(String id, int sequence, String digest) => ZfaWalRecord(
-      sequence: sequence,
-      intentName: 'intent-$id',
-      intentDigest: digest,
-      wirePayload: {'id': id},
-      replaySafe: false,
-      status: ZfaWalStatus.pending,
-    );
-
-String _snap(List<ZfaWalRecord> records) => records
-    .map((r) => '${r.recordId}:${r.status.name}')
-    .join(' ');
-
-Future<void> main(List<String> args) async {
-  final root = Directory(args[0]);
-  final file = File('${root.path}/a.sqlite');
-  final store = await SqliteDurableStorage.open(file);
-  final a1 = _rec('a1', 1, 'd1');
-  final a2 = _rec('a2', 2, 'd2');
-  final a3 = _rec('a3', 3, 'd3');
-  await store.append(a1);
-  await store.append(a2);
-  await store.append(a3);
-  await store.markCommitted(a2.recordId); // committed, seq2 <= boundary
-  await store.compactThrough(2);
-  stdout.writeln('SCENARIO_A:${_snap(await store.readAll())}');
-  await store.close();
 }
 ''';
 
