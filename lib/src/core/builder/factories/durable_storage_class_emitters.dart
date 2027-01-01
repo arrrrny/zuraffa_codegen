@@ -420,10 +420,14 @@ try {
       )
       ..body = const Code('''
 _inFlight--;
-if (_inFlight > 0) return;
+if (_inFlight > 0) {
+  return;
+}
 final drained = _drained;
 _drained = null;
-if (drained != null && !drained.isCompleted) drained.complete();
+if (drained != null && !drained.isCompleted) {
+  drained.complete();
+}
 '''),
   );
 }

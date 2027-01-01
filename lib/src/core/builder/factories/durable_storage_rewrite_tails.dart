@@ -27,7 +27,9 @@ _requireAutocommit();
       ..body = Code(r'''
 _requireAutocommit();
 final idList = ids.toList(growable: false);
-if (idList.isEmpty) return;
+if (idList.isEmpty) {
+  return;
+}
 _db.execute('SAVEPOINT durable_compact');
 try {
   // Per-id DELETE through the statement API, matching the existing _append
