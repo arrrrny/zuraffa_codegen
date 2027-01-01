@@ -40,6 +40,14 @@ jobs:
     # jobs), and the single suite run is unchanged (#2223).
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    # Suite budget for the single coverage run (issue #2663). The local
+    # adapter passes --step-timeout 21600, which must outlast this value;
+    # fast_pr_ci_test.dart pins the two together. Declared in env (not as a
+    # job key — GitHub Actions rejects unknown job keys and the workflow
+    # would fail to load) so the budget stays explicit and greppable.
+    env:
+      ZFA_STEP_BUDGET_DOC: |
+        test-timeout: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
