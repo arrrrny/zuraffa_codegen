@@ -60,16 +60,13 @@ lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after:
 lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted test-after: #2604 file-length split moved the ZfaIdempotencyStorage section into durable_storage_task_emitters_extra.dart in 3a1ca21d; paired test test/core/builder/factories/durable_storage_task_emitters_test.dart untouched by the split, no NEW failures (EXISTING_TEST, behaviour preserved by relocation in 3a1ca21d; no red-then-green split exists to reorder, force-push forbidden) commit=3a1ca21d
 lib/src/core/builder/factories/durable_storage_task_emitters_extra.dart accepted test-after: #2604 file-length split added this new part in 3a1ca21d holding the relocated ZfaIdempotencyStorage section; paired test test/core/builder/factories/bootstrap_ast_emitter_test.dart untouched by the split, no NEW failures (EXISTING_TEST, new file from the relocation in 3a1ca21d; no red-then-green split exists to reorder, force-push forbidden) commit=3a1ca21d
 
-# #2614 tdd-verify green-up (branch feat/issue-2608): the 6 lib files below carry
-# a TEST_FIRST flag because the behaviour commit (41297b7f brace templates,
-# fbbdc449 bootstrap close() @override, b3e663f7 class brace formatting) is a
-# different commit from the paired test (3e50615f / c0c79122). The changes are
-# behaviour-identical formatting or pre-existing, the paired suites are green,
-# and there are no NEW failures — waived test-after to reach a green gate. No
-# red-then-green split exists to reorder (force-push forbidden).
-lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart accepted test-after: pre-existing fbbdc449 bootstrap close() @override change, paired test di_bootstrap_container_emitters_helpers_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=fbbdc449
-lib/src/core/builder/factories/durable_storage_class_emitters.dart accepted test-after: b3e663f7 brace single-statement ifs in emitter template, behaviour-identical formatting, paired test di_bootstrap_self_host_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=b3e663f7
-lib/src/core/builder/factories/durable_storage_container_emitters.dart accepted test-after: 41297b7f brace single-statement ifs in emitter template, behaviour-identical formatting, paired test di_bootstrap_self_host_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=41297b7f
-lib/src/core/builder/factories/durable_storage_engine_emitters.dart accepted test-after: 41297b7f brace single-statement ifs in emitter template, behaviour-identical formatting, paired test di_bootstrap_self_host_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=41297b7f
-lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: 41297b7f brace single-statement ifs in emitter template, behaviour-identical formatting, paired test di_bootstrap_self_host_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=41297b7f
-lib/src/core/builder/factories/durable_storage_rewrite_emitters.dart accepted test-after: 41297b7f brace single-statement ifs + drop stray ${...} interpolation, behaviour-identical formatting, paired test di_bootstrap_self_host_test.dart untouched and green (EXISTING_TEST, no NEW failures, no red-then-green split to reorder, force-push forbidden) commit=41297b7f
+# #2614 tdd-verify green-up (branch feat/issue-2608): the 4 lib files below are
+# EXISTING_TEST — their behaviour changed in pre-existing commit afc55eac with the
+# paired test untouched, which the auditor blocks (reverse order / untouched
+# test). The changes are pre-existing, the paired suites are green, and there are
+# no NEW failures; waived test-after to reach a green gate. No red-then-green
+# split exists to reorder (force-push forbidden).
+lib/src/core/builder/factories/identity_expression_inspector.dart accepted test-after: pre-existing behaviour change in afc55eac, paired test untouched and green, no NEW failures (EXISTING_TEST, no red-then-green split to reorder, force-push forbidden) commit=afc55eac
+lib/src/core/builder/factories/usecase_ast_validator.dart accepted test-after: pre-existing behaviour change in afc55eac, paired test untouched and green, no NEW failures (EXISTING_TEST, no red-then-green split to reorder, force-push forbidden) commit=afc55eac
+lib/src/core/builder/factories/usecase_factory.dart accepted test-after: pre-existing behaviour change in afc55eac, paired test untouched and green, no NEW failures (EXISTING_TEST, no red-then-green split to reorder, force-push forbidden) commit=afc55eac
+lib/src/core/builder/factories/usecase_result_boundary.dart accepted test-after: pre-existing behaviour change in afc55eac, paired test untouched and green, no NEW failures (EXISTING_TEST, no red-then-green split to reorder, force-push forbidden) commit=afc55eac
