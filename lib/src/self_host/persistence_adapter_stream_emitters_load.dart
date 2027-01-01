@@ -146,6 +146,25 @@ extension PersistenceAdapterLoadEmitters on PersistenceFactoryTarget {
       ..body = Code(
         'final current = descriptor.schemaVersion;\n'
         "final rawVersion = raw['schemaVersion'];\n"
+        '// A non-int non-null `schemaVersion` is corrupt, not an older version:\n'
+        '// fail closed here instead of coercing it to v1 and letting `migrateWire`\n'
+        '// rewrite the record with `current` (issue #703).\n'
+        'if (rawVersion != null && rawVersion is! int) {\n'
+        '  return Result<E, AppFailure>.err(\n'
+        '    AppFailure.boundaryViolation(\n'
+        "      message: 'decode failed for \${descriptor.typeName}: /schemaVersion must be an int, got \${rawVersion.runtimeType}',\n"
+        '      violations: <FieldViolation>[\n'
+        '        FieldViolation(\n'
+        "          path: '/schemaVersion',\n"
+        "          expected: 'an int',\n"
+        "          actual: '\${rawVersion.runtimeType}',\n"
+        "          code: 'invalid_schema_version',\n"
+        '        ),\n'
+        '      ],\n'
+        '    ),\n'
+        '  );\n'
+        '}\n'
+        '// `rawVersion` is null (omitted, means v1) or an int here.\n'
         'final fromVersion = rawVersion is int ? rawVersion : 1;\n'
         'final migrate = descriptor.migrateWire;\n'
         'var effective = raw;\n'
