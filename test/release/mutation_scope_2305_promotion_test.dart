@@ -23,8 +23,11 @@ const List<String> _promotedBatch = <String>[
 ];
 
 /// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
-/// exemption, minus the 2 promoted files = 69.
-const int _expectedBudget = 69;
+/// exemption, minus the 2 promoted files = 69. The budget has since been
+/// re-banded to 99 by the #2556 decomposition merge (which raised the exempt
+/// list to match), so this pin tracks the current budget; the #2305 promotion
+/// itself still holds (its batch is scoped and not exempt, asserted above).
+const int _expectedBudget = 99;
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
