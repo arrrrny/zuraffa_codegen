@@ -70,8 +70,9 @@ List<int> _bareFieldOffsets(String source) {
           break;
         }
       }
-      if (prev >= 0 && source.codeUnitAt(prev) == 46)
+      if (prev >= 0 && source.codeUnitAt(prev) == 46) {
         return; // qualified x.Field
+      }
       offsets.add(start);
     }
   }
