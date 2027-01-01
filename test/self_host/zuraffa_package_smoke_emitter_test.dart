@@ -102,4 +102,41 @@ void main() {
       );
     }
   });
+
+  test('the emitted kill test asserts the typed-Result failure, not a thrown StateError', () {
+    // dev.75 core: ZfaTaskRunner.runOrResume returns Future<Result<O, AppFailure>>
+    // and surfaces a storage-boundary kill as Result.err(AppFailure.from(...))
+    // (zuraffa_core 8.0.0-dev.75 zfa_task_runner.dart:221-224). The emitted kill
+    // test must assert the typed-Result failure, not the pre-refactor throw.
+    final current = Manifest(
+      coreVersion: '8.0.0-dev.53',
+      publicSurface: manifest.publicSurface,
+      capabilities: manifest.capabilities,
+      bridges: manifest.bridges,
+    );
+    final source = smoke(current, {SelfHostAxis.runtime});
+    final killStart = source.indexOf("test('a durable task killed mid-phase");
+    expect(
+      killStart >= 0,
+      isTrue,
+      reason: 'the durable kill test is emitted for a runtime kernel',
+    );
+    final killEnd = source.indexOf("test('a failing phase", killStart);
+    final killBlock = source.substring(killStart, killEnd);
+    expect(
+      killBlock,
+      isNot(contains('throwsA')),
+      reason: 'no pre-refactor throw assertion in the kill test',
+    );
+    expect(
+      killBlock,
+      contains('isErr'),
+      reason: 'the kill test asserts the typed-Result failure',
+    );
+    expect(
+      killBlock,
+      contains("expect(journal.single.phaseName, 'reserve')"),
+      reason: 'the kill journal assertions are intact',
+    );
+  });
 }
