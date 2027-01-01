@@ -129,7 +129,10 @@ void main() {
       // The value-form checkpoint runs before the first phase.
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) {'));
-      expect(out, isNot(contains('if (abort != null) return Result.err(abort);')));
+      expect(
+        out,
+        isNot(contains('if (abort != null) return Result.err(abort);')),
+      );
       // An intermediate Err returns here instead of being rethrown.
       expect(out, contains('case Err(:final failure):'));
       expect(out, contains('return Result.err(failure);'));
@@ -263,7 +266,10 @@ void main() {
       // The explicit abort checkpoint still short-circuits a pre-cancelled ctx.
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) {'));
-      expect(out, isNot(contains('if (abort != null) return Result.err(abort);')));
+      expect(
+        out,
+        isNot(contains('if (abort != null) return Result.err(abort);')),
+      );
     });
 
     test('boundaryTry mirrors the kernel template catch clauses', () {

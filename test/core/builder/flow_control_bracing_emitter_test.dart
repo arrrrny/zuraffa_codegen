@@ -53,8 +53,7 @@ List<String>? _unbraced(String source) {
 
 void main() {
   group('persistence emitter output is brace-normalized (issue #2668)', () {
-    test('every emitted persistence file has no unbraced single-statement flow',
-        () {
+    test('every emitted persistence file has no unbraced single-statement flow', () {
       // PersistenceFactory emits the adapter root + the store_internals part
       // through the _emitPart path (issue #2598), which used to skip the
       // brace-normalizing funnel and keep `if (!byKey.containsKey(key)) await …`
@@ -72,7 +71,8 @@ void main() {
         expect(
           unbraced,
           isNotNull,
-          reason: 'an emitted persistence file does not parse '
+          reason:
+              'an emitted persistence file does not parse '
               '(possible over-bracing):\n${content.substring(0, content.length > 2000 ? 2000 : content.length)}',
         );
         expect(

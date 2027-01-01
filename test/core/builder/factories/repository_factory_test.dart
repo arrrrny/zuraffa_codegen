@@ -66,7 +66,10 @@ void main() {
       final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) {'));
-      expect(out, isNot(contains('if (abort != null) return Result.err(abort);')));
+      expect(
+        out,
+        isNot(contains('if (abort != null) return Result.err(abort);')),
+      );
     });
 
     test('dataSource forwards the conditional write to its backend', () {

@@ -61,7 +61,9 @@ final class BootstrapAstEmitter {
               languageVersion: sdkLanguageVersion(emittedSdkConstraint),
             ))
         .format(
-          CodeBuilderFactory.applyBraceNormalization('${library.accept(emitter)}'),
+          CodeBuilderFactory.applyBraceNormalization(
+            '${library.accept(emitter)}',
+          ),
         );
   }
 
