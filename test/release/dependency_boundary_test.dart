@@ -6,8 +6,6 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import '../support/package_versions.dart';
-
 /// Layer 2 dependency-boundary gate (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The hand-written generator is Layer 2: it may depend on the kernel
@@ -50,12 +48,16 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
+      // zuaffa_codegen .76 cannot pin zuraffa_core .76 (annotation 5.x):
+      // zuraffa/zuraffa_graphql .72 (the facade deps) pin annotation
+      // ^3.11.8 and facade .76 (annotation 5.x) is not published, so
+      // zuraffa_core tracks the facade .72 annotation-3.x line.
       expect(
         core,
-        '^$packageVersion',
+        '^8.0.0-dev.72',
         reason:
-            'zuraffa_core must be pinned to the currently published '
-            '$packageVersion hosted release',
+            'zuraffa_core must be pinned to the facade-consistent '
+            '8.0.0-dev.72 hosted release (annotation 3.x line); .76 needs facade .76',
       );
     },
   );
@@ -75,10 +77,10 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      packageVersion,
+      '8.0.0-dev.72',
       reason:
-          'lock must pin the currently published zuraffa_core $packageVersion '
-          'hosted release',
+          'lock must pin the facade-consistent zuraffa_core 8.0.0-dev.72 '
+          'hosted release (annotation 3.x line; .76 needs facade .76)',
     );
   });
 
