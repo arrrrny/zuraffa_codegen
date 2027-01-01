@@ -258,6 +258,7 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
       readAllMethod(),
       decodeMethod(),
       decodeStrictHelperMethod(),
+      decodePooledHelperMethod(),
       upsertMethod(mechanism),
       patchMethod(mechanism, coreVersion),
       compareAndSetMethod(mechanism),
@@ -293,6 +294,7 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
     readAllMethod(),
     decodeMethod(),
     decodeStrictHelperMethod(),
+    decodePooledHelperMethod(),
     upsertMethod(mechanism),
     // #2598: the durable root delegates its patch to the private _patch on
     // the state base, keeping the root under the 600-LOC emitted ceiling.
