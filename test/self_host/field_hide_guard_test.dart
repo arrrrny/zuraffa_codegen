@@ -14,14 +14,14 @@ import 'package:test/test.dart';
 /// `Field` (zuraffa_package_emitter dual-imports but never names `Field`) is
 /// unaffected.
 ///
-/// The fix (#2662) qualifies the `code_builder` `Field` references through a
-/// prefixed import (`cb_field.Field`) so the bare `Field` name is
+/// The fix (#2662) qualifies the bare `Field` references through a prefixed
+/// public `code_builder` import (`cb.Field`) so the bare `Field` name is
 /// unambiguous — no `hide Field` (which the .72 lock, where the barrel hides
-/// `Field`, would flag as `undefined_hidden_name`). This guard fails the build
-/// the moment a dual-importing library carries a bare `Field` reference without
-/// hiding `Field`, so the ambiguity cannot return through a sibling file or a
-/// part. Orphan static guards are an existing repo pattern (see
-/// test/no_zuraffa_import_test.dart).
+/// `Field`, would flag as `undefined_hidden_name`, so it is not viable here).
+/// This guard fails the build the moment a dual-importing library carries a
+/// bare `Field` reference that is not qualified, so the ambiguity cannot
+/// return through a sibling file or a part. Orphan static guards are an
+/// existing repo pattern (see test/no_zuraffa_import_test.dart).
 ///
 /// The compiled defect is proven at the real boundary by resolving
 /// zuraffa_core to 8.0.0-dev.74+ and running `dart analyze --fatal-warnings`
@@ -31,8 +31,6 @@ import 'package:test/test.dart';
 String _stripComments(String source) => source
     .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
     .replaceAll(RegExp(r'//[^\n]*'), '');
-
-final _importRe = RegExp(r"^import\s+'([^']+)'\s*([^;]*);", multiLine: true);
 
 /// Offsets of bare `Field` identifiers in [source]: whole identifiers named
 /// exactly `Field` that are not qualified (`x.Field`) and not inside a comment
@@ -110,7 +108,7 @@ List<int> _bareFieldOffsets(String source) {
         i += 2;
         continue;
       }
-      if (c == strQuote![0]) strQuote = null;
+      if (c == strQuote[0]) strQuote = null;
       i++;
       continue;
     }
@@ -289,9 +287,10 @@ void main() {
             'Against zuraffa_core >= 8.0.0-dev.74 (which re-exports '
             'zorphy_annotation.Field unqualified — issue #881/#882) every such '
             'reference is an ambiguous_import and the package stops compiling. '
-            'Qualify the code_builder Field references via a prefixed import '
-            '(cb_field.Field) or hide Field on the zuraffa_core import. '
-            'Offenders:\n'
+            'Qualify the bare Field references via a prefixed public '
+            'code_builder import (cb.Field); hiding Field on the zuraffa_core '
+            'import is rejected (it fails the .72 lock with '
+            'undefined_hidden_name). Offenders:\n'
             '${offenders.map((p) => '  - $p').join('\n')}',
       );
     },
