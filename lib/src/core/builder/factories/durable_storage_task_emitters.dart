@@ -308,13 +308,13 @@ final task = _db.select(
 );
 if (task.isEmpty) { return false; }
 final existing = zfaDecodeTaskRecord(_decodeWire(task.first['wire']! as String)).getOrThrow();
-if (isTerminal(existing.status) || existing.ownerId != ownerId) { return false; }
+if (existing.ownerId != ownerId) { return false; }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 await _append('cp', 'upsert', key, checkpoint.toWire());
 return true;''',
           '''
 final task = _tasks[checkpoint.taskId];
-if (task == null || isTerminal(task.status) || task.ownerId != ownerId) {
+if (task == null || task.ownerId != ownerId) {
   return false;
 }
 final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
@@ -405,6 +405,7 @@ try {
         backend,
         // SQLite: indexed lookups by id; no record maps.
         r'''
+_requireAutocommit();
 if (record is ZfaTaskRecord) {
   final row = _db.select(
     'SELECT wire FROM durable_tasks WHERE id = ?',
@@ -416,10 +417,14 @@ if (record is ZfaTaskRecord) {
   }
   final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();
   if (existing.status == ZfaTaskStatus.completed) { return false; }
-  // A non-due waiting task is not acquireable: stealing it early would run
-  // the task before its retry schedule allows.
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  // A non-due waiting task is not acquireable while its lease is still valid:
+  // stealing it early would run the task before its retry schedule allows. An
+  // expired lease is re-acquirable and the stale parked instant is cleared
+  // below, so the due-instant check must not block on its own.
   if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
+      !leaseExpired) {
     return false;
   }
   // A parked/aborting record is never downgraded by a stale candidate that
@@ -430,7 +435,6 @@ if (record is ZfaTaskRecord) {
       existing.status == ZfaTaskStatus.compensationFailed;
   if (freshParked && record.status == ZfaTaskStatus.running) { return false; }
   final sameOwner = existing.ownerId == record.ownerId;
-  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
   if (!sameOwner && !leaseExpired && !parkedForRecovery) { return false; }
@@ -478,13 +482,16 @@ if (record is ZfaTaskRecord) {
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) { return false; }
-  // A non-due waiting task is not acquireable: stealing it early would run
-  // the task before its retry schedule allows and defeat the backoff. This
-  // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU -
-  // the caller may have loaded the task as due, but this fresh record
-  // decides (issue #680).
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  // A non-due waiting task is not acquireable while its lease is still valid:
+  // stealing it early would run the task before its retry schedule allows and
+  // defeat the backoff. An expired lease is re-acquirable and the stale parked
+  // instant is cleared below. This is the atomic re-read that closes the
+  // loadTask-to-tryAcquire TOCTOU - the caller may have loaded the task as
+  // due, but this fresh record decides (issue #680).
   if (existing.status == ZfaTaskStatus.waiting &&
-      (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+      (existing.nextAttemptAtMillis ?? 0) > nowMillis &&
+      !leaseExpired) {
     return false;
   }
   // A parked/aborting record is never downgraded by a stale candidate that
@@ -498,7 +505,6 @@ if (record is ZfaTaskRecord) {
       existing.status == ZfaTaskStatus.compensationFailed;
   if (freshParked && record.status == ZfaTaskStatus.running) { return false; }
   final sameOwner = existing.ownerId == record.ownerId;
-  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
   if (!sameOwner && !leaseExpired && !parkedForRecovery) { return false; }

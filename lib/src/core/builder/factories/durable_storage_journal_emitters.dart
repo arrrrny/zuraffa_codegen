@@ -92,8 +92,7 @@ _journal[record.recordId] = record;''',
 
   String _jsonlCompactThroughBody() => '''
 final doomed = _journal.values
-    .where((r) =>
-        r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
+    .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
@@ -115,9 +114,11 @@ try {
 
   String _sqliteCompactThroughBody() => r'''
 // SQLite: the journal table is the store, so compaction deletes the rows at
-// or below the sequence. The sqlite semantic deliberately does not filter
-// pending (matching the previous behavior; the JSONL log filters it). There
-// is no `_journal` map to restore; the delete is atomic inside the savepoint,
+// or below the sequence. Inclusive compaction discards every record through
+// the sequence — pending included — which is what the shared journal
+// conformance expects (a compacted-through record is gone after the rewrite,
+// whether or not it was committed); the JSONL body mirrors this.
+// There is no `_journal` map to restore; the delete is atomic inside the savepoint,
 // so a rollback leaves the table intact.
 final doomed = _db
     .select(
@@ -480,7 +481,10 @@ try {
 // SQLite: the outbox `delivered` column is the store, so compaction deletes
 // the delivered rows directly. There is no `_outbox`/`_delivered` map to
 // restore; the delete is atomic inside the savepoint, so a rollback leaves
-// the table intact.
+// the table intact. The host-transaction guard fires first: a write inside a
+// caller's open transaction is refused (it cannot observe the host commit and
+// would desync the model), matching the mutation path.
+_requireAutocommit();
 final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
     .map((r) => r['id']! as String)
