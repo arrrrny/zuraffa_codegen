@@ -222,7 +222,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "if (!await _file.exists()) return const Stream<String>.empty();\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n",
+            'if (!await _file.exists()) return const Stream<String>.empty();\nreturn _file.openRead().transform(const Utf8Decoder()).transform(const LineSplitter());\n',
           ),
         ),
       ),
@@ -237,7 +237,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "final byKey = entryIdByKey[entry.entityType] ??= <String, String>{};\nbyKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;\n",
+            'final byKey = entryIdByKey[entry.entityType] ??= <String, String>{};\nbyKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;\n',
           ),
         ),
       ),
@@ -253,7 +253,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "final byKey = entryIdByKey[entry.entityType];\nif (byKey == null) return;\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  entryIdByKey.remove(entry.entityType);\n}\n",
+            'final byKey = entryIdByKey[entry.entityType];\nif (byKey == null) return;\nfinal digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);\nif (byKey[digest] == entry.entryId) {\n  byKey.remove(digest);\n}\nif (byKey.isEmpty) {\n  entryIdByKey.remove(entry.entityType);\n}\n',
           ),
         ),
       ),
@@ -287,7 +287,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "final terminal = isTerminal(record.status);\nterminalOrder.remove(record.taskId);\nif (terminal) {\n  terminalOrder.add(record.taskId);\n}\n",
+            'final terminal = isTerminal(record.status);\nterminalOrder.remove(record.taskId);\nif (terminal) {\n  terminalOrder.add(record.taskId);\n}\n',
           ),
         ),
       ),
