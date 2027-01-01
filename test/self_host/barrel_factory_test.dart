@@ -11,6 +11,27 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 /// group. The kernel's runtime and durable barrels are re-exported in full
 /// except for the compiler-only descriptor specs.
 void main() {
+  group('issue 2665: facade barrel hides the four compiler-only descriptors (defect 5 guard)', () {
+    test('the trusted facade spec hides ZfaCapabilityDescriptor, ZfaDiBootstrapDescriptor, ZfaLinkDescriptor, ZfaWidgetBridgeDescriptor', () {
+      // The four compiler-only descriptors must stay hidden from the facade
+      // barrel (issue #2189 / ZFA-002); the api.txt golden is regenerated to
+      // match (they are not facade exports). (issue #2665 defect 5)
+      final spec = const ZfaLayerSpec.fromTrusted();
+      for (final name in [
+        'ZfaCapabilityDescriptor',
+        'ZfaDiBootstrapDescriptor',
+        'ZfaLinkDescriptor',
+        'ZfaWidgetBridgeDescriptor',
+      ]) {
+        expect(
+          spec.hiddenExports.values.any((names) => names.contains(name)),
+          isTrue,
+          reason: '$name must be hidden from the facade barrel (compiler-only)',
+        );
+      }
+    });
+  });
+
   group('BarrelFactory', () {
     test('emits lib/zuraffa.dart as a single curated file', () {
       final ops = const BarrelFactory().emit(
