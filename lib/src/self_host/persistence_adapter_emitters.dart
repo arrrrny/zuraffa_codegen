@@ -294,7 +294,9 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
     decodeMethod(),
     decodeStrictHelperMethod(),
     upsertMethod(mechanism),
-    patchMethod(mechanism, coreVersion),
+    // #2598: the durable root delegates its patch to the private _patch on
+    // the state base, keeping the root under the 600-LOC emitted ceiling.
+    patchDelegatedMethod(coreVersion),
     compareAndSetMethod(mechanism),
     deleteMethod(mechanism),
     batchMethod(mechanism),
@@ -309,7 +311,8 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
   /// extends that base; the helpers are methods on it beside the adapter
   /// fields, so they read the state directly (single-public-root shape).
   List<Method> _adapterPrivateHelpers(
-    PersistenceMechanism mechanism, {
+    PersistenceMechanism mechanism,
+    String coreVersion, {
     bool coreTarget = false,
   }) {
     final persistent = mechanism != PersistenceMechanism.inMemory;
@@ -322,6 +325,10 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
       if (persistent) reconcileBucketToDurableMethod(coreTarget: coreTarget),
       if (persistent) snapshotTouchedDurableMethod(),
       if (persistent) restoreDurableSnapshotMethod(),
+      // #2598: the full patch body lives here as the private _patch; the
+      // root's public patch delegates to it (patchDelegatedMethod), so the
+      // root stays under the 600-LOC emitted ceiling.
+      if (persistent) patchPartMethod(_durableShape, coreVersion),
       if (persistent) ...[
         decodeAllMethod(coreTarget: coreTarget),
         persistMethod(mechanism),
@@ -431,7 +438,11 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
             _adapterFields(_durableShape, coreVersion, coreTarget: coreTarget),
           )
           ..methods.addAll(
-            _adapterPrivateHelpers(_durableShape, coreTarget: coreTarget),
+            _adapterPrivateHelpers(
+              _durableShape,
+              coreVersion,
+              coreTarget: coreTarget,
+            ),
           );
       }),
     );

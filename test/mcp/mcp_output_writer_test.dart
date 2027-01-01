@@ -133,7 +133,10 @@ void main() {
       final written = await writer.writeIfRequested({
         'outputPath': 'sub/link',
       }, 'written');
-      expect(written, p.join(a.path, 'target.dart'));
+      expect(
+        written,
+        File(p.join(a.path, 'target.dart')).resolveSymbolicLinksSync(),
+      );
       expect(File(p.join(a.path, 'target.dart')).readAsStringSync(), 'written');
       // The wrongly-collapsed in-tree path must not be written.
       expect(File(p.join(root.path, 'target.dart')).existsSync(), isFalse);
@@ -145,7 +148,10 @@ void main() {
       final written = await writer.writeIfRequested({
         'outputPath': 'link',
       }, 'replaced');
-      expect(written, p.join(root.path, 'target.dart'));
+      expect(
+        written,
+        File(p.join(root.path, 'target.dart')).resolveSymbolicLinksSync(),
+      );
       expect(
         File(p.join(root.path, 'target.dart')).readAsStringSync(),
         'replaced',
@@ -175,7 +181,7 @@ void main() {
       Link(p.join(root.path, 'sub', 'link')).createSync('../target.dart');
       expect(
         resolveConfinedDirectory('sub/link', baseDir: root.path),
-        p.join(a.path, 'target.dart'),
+        p.join(Directory(a.path).resolveSymbolicLinksSync(), 'target.dart'),
       );
     });
   });

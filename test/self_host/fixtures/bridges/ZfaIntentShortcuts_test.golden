@@ -53,8 +53,8 @@ void main() {
               : ZfaIntentShortcuts<_StubController>(
                   bindings:
                       const <ShortcutActivator, ZorphyIntentBase Function()>{},
-                  child: const Text('target'),
                   autofocus: true,
+                  child: const Text('target'),
                 ),
         ),
       );

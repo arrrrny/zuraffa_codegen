@@ -103,7 +103,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactoryTarget {
         'final controller = StreamController<List<T>>();\n'
         'StreamSubscription<void>? subscription;\n'
         'void detach() {\n'
-        '  subscription?.cancel();\n'
+        '  unawaited(subscription?.cancel());\n'
         '  _watches.remove(controller);\n'
         '}\n'
         'controller.onListen = () {\n'
@@ -130,7 +130,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactoryTarget {
         '};\n'
         'controller.onCancel = () {\n'
         '  _watches.remove(controller);\n'
-        '  subscription?.cancel();\n'
+        '  unawaited(subscription?.cancel());\n'
         '};\n'
         'return controller.stream;',
       ),
