@@ -13,30 +13,36 @@ void main() {
     flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
   );
 
-  group('issue 2665: reaction listener initializes after dependencies (defect 1)', () {
-    test('the effect is created in didChangeDependencies, not initState', () {
-      final source = emit('ZfaReactionListener');
-      final initState = _extractFunction(source, 'void initState(');
-      // The effect must not be created in initState: _onIntent calls
-      // CleanView.of(context) (an inherited-widget read) when no explicit
-      // context is given, which is invalid during initState and drops the
-      // initial intent. (issue #2665 defect 1)
-      expect(
-        initState,
-        isNot(contains('ZfaEffect(this, _onIntent)')),
-        reason: 'the effect must not be created in initState',
-      );
-      final didChange =
-          _extractFunction(source, 'void didChangeDependencies(');
-      expect(
-        didChange,
-        contains('ZfaEffect(this, _onIntent)'),
-        reason: 'the effect is initialized once from didChangeDependencies '
-            'after inherited deps are available',
-      );
-      expect(didChange, contains('super.didChangeDependencies()'));
-    });
-  });
+  group(
+    'issue 2665: reaction listener initializes after dependencies (defect 1)',
+    () {
+      test('the effect is created in didChangeDependencies, not initState', () {
+        final source = emit('ZfaReactionListener');
+        final initState = _extractFunction(source, 'void initState(');
+        // The effect must not be created in initState: _onIntent calls
+        // CleanView.of(context) (an inherited-widget read) when no explicit
+        // context is given, which is invalid during initState and drops the
+        // initial intent. (issue #2665 defect 1)
+        expect(
+          initState,
+          isNot(contains('ZfaEffect(this, _onIntent)')),
+          reason: 'the effect must not be created in initState',
+        );
+        final didChange = _extractFunction(
+          source,
+          'void didChangeDependencies(',
+        );
+        expect(
+          didChange,
+          contains('ZfaEffect(this, _onIntent)'),
+          reason:
+              'the effect is initialized once from didChangeDependencies '
+              'after inherited deps are available',
+        );
+        expect(didChange, contains('super.didChangeDependencies()'));
+      });
+    },
+  );
 
   group('reaction listener bridge', () {
     test('the reaction listener dispatches its intents', () {

@@ -25,11 +25,21 @@ void main() {
       // The generated lifecycle test creates a tempDir + bootstrap and must
       // register teardown for both, so a failure still cleans them up.
       // (issue #2665 defect 6, finding 9)
-      expect(generated, contains('addTearDown'),
-          reason: 'the generated lifecycle test must register a teardown');
-      expect(generated, contains('tempDir'), reason: 'temp dir cleanup missing');
-      expect(generated, contains('bootstrap.dispose'),
-          reason: 'bootstrap dispose missing');
+      expect(
+        generated,
+        contains('addTearDown'),
+        reason: 'the generated lifecycle test must register a teardown',
+      );
+      expect(
+        generated,
+        contains('tempDir'),
+        reason: 'temp dir cleanup missing',
+      );
+      expect(
+        generated,
+        contains('bootstrap.dispose'),
+        reason: 'bootstrap dispose missing',
+      );
     });
   });
 

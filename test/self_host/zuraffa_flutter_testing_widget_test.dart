@@ -280,20 +280,36 @@ void main() {
   });
 
   group('issue 2665: _normalizeContractId preserves dotted ids (defect 4)', () {
-    test('a bare dotted id is preserved (not dropped) and zfa.-dotted is not double-prefixed', () {
-      final normalize =
-          _extractFunction(widget, 'String? _normalizeContractId(String raw)');
-      final observed = _runNormalizeContractId(normalize);
-      expect(observed['foo.bar'], 'foo.bar',
-          reason: 'a bare dotted id must be preserved, not return null (dropped)');
-      expect(observed['zfa.foo.bar'], 'zfa.foo.bar',
-          reason: 'an already-qualified zfa. dotted id is preserved verbatim, '
-              'never double-prefixed');
-      expect(observed['zfa:foo.bar'], 'zfa.foo.bar',
-          reason: 'the zfa: colon form converts to the dotted zfa. form');
-      expect(observed['contract:foo.bar'], 'foo.bar',
-          reason: 'the contract: dotted id reduces to its bare dotted form '
-              '(resolved by the finder)');
+    test('a bare dotted id is preserved (not dropped) and zfa.-dotted is not double-prefixed', () async {
+      final normalize = _extractFunction(
+        widget,
+        'String? _normalizeContractId(String raw)',
+      );
+      final observed = await _runNormalizeContractId(normalize);
+      expect(
+        observed['foo.bar'],
+        'foo.bar',
+        reason: 'a bare dotted id must be preserved, not return null (dropped)',
+      );
+      expect(
+        observed['zfa.foo.bar'],
+        'zfa.foo.bar',
+        reason:
+            'an already-qualified zfa. dotted id is preserved verbatim, '
+            'never double-prefixed',
+      );
+      expect(
+        observed['zfa:foo.bar'],
+        'zfa.foo.bar',
+        reason: 'the zfa: colon form converts to the dotted zfa. form',
+      );
+      expect(
+        observed['contract:foo.bar'],
+        'foo.bar',
+        reason:
+            'the contract: dotted id reduces to its bare dotted form '
+            '(resolved by the finder)',
+      );
     });
   });
 }
@@ -319,7 +335,9 @@ String _extractFunction(String source, String signature) {
 
 /// Runs the extracted `_normalizeContractId` against dotted inputs in a spawned
 /// Dart isolate; returns input -> observed value (`NULL` for null).
-Map<String, String?> _runNormalizeContractId(String normalizeBody) {
+Future<Map<String, String?>> _runNormalizeContractId(
+  String normalizeBody,
+) async {
   final dir = Directory.systemTemp.createTempSync('zcg_norm_');
   addTearDown(() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
@@ -339,8 +357,12 @@ void main() {
   }
 }
 ''');
-  final run = Process.run(Platform.resolvedExecutable, [probe.path]);
-  expect(run.exitCode, 0, reason: 'normalize probe failed:\n${run.stdout}\n${run.stderr}');
+  final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+  expect(
+    run.exitCode,
+    0,
+    reason: 'normalize probe failed:\n${run.stdout}\n${run.stderr}',
+  );
   final observed = <String, String?>{};
   for (final line in (run.stdout as String).split('\n')) {
     final eq = line.indexOf('=');

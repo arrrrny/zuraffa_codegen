@@ -89,9 +89,7 @@ Library _reactionListener() {
             override: true,
             body: Code(
               '\nsuper.didChangeDependencies();\n'
-              'if (_effect == null) {\n'
-              '  _effect = ZfaEffect(this, _onIntent);\n'
-              '}\n',
+              '_effect ??= ZfaEffect(this, _onIntent);\n',
             ),
           ),
           _method(

@@ -151,7 +151,11 @@ return leaks;
             // (issue #2665 defect 2 — restores the read #2540 removed)
             body: Code(
               '\nif (!mounted) {\n  return;\n}\n'
-              '_read(); // track the source inside the effect (issue #2665)\n'
+              '// Track the source inside the effect so ZfaEffect re-subscribes to it\n'
+              '// (issue #2665): the read closure lives on the widget, so read it via\n'
+              '// the widget; without this read the effect has no dependencies and\n'
+              '// later signal writes leave the widget stale until another rebuild.\n'
+              'widget._read();\n'
               '_rebuild();\n',
             ),
           ),

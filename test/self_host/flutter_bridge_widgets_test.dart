@@ -34,11 +34,9 @@ void main() {
       final source = emit('ZfaSignalBuilder');
       // build still reads once per rebuild to hand the builder the current value.
       expect(source, contains('widget.builder(context, widget._read())'));
-      // The removed form was a redundant bare `widget._read();` statement in
-      // _onChanged; #2665 restores the effect's subscription read through the
-      // state's `_read` closure (a different symbol, not a redundant
-      // `widget._read()`), so this stays false.
-      expect(source, isNot(contains('widget._read();')));
+      // #2665 supersedes the #2540 read-removal: the effect reads the source
+      // via `widget._read()` to subscribe the effect (the build still reads
+      // once for the value). The read is the subscription, not redundant.
       // The ineffective `_started` gate (which skipped the first change) stays gone.
       expect(source, isNot(contains('_started')));
     });
@@ -94,19 +92,19 @@ Future<Map<String, int>> _runOnChangedProbe(String onChangedBody) async {
   });
   final probe = File('${dir.path}/on_changed_probe.dart');
   probe.writeAsStringSync('''
+class _Widget { int reads = 0; void _read() { reads++; } }
 class Harness {
   bool mounted = true;
-  int reads = 0;
   int rebuilds = 0;
-  void _read() { reads++; }
+  final widget = _Widget();
   void _rebuild() { rebuilds++; }
 $onChangedBody
-  }
+}
 
 void main() {
   final h = Harness();
   h._onChanged();
-  print('reads=\${h.reads}');
+  print('reads=\${h.widget.reads}');
   print('rebuilds=\${h.rebuilds}');
 }
 ''');

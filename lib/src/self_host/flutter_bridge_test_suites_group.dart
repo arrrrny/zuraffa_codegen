@@ -165,7 +165,6 @@ testWidgets(
   (tester) async {
     final tempDir = await Directory.systemTemp.createTemp('lifecycle_');
     addTearDown(() => tempDir.delete(recursive: true));
-    late final ZuraffaBootstrap bootstrap;
     final bootstrapped = await tester.runAsync(() async {
       final bootstrapped = await ZuraffaBootstrap.run(
         descriptors: const [],
@@ -176,7 +175,8 @@ testWidgets(
       expect(bootstrapped.errorOrNull, isNull);
       return bootstrapped.valueOrNull;
     });
-    bootstrap = bootstrapped;
+    expect(bootstrapped, isNotNull);
+    late final ZuraffaBootstrap bootstrap = bootstrapped!;
     addTearDown(() => bootstrap.dispose());
 
     var pauseCalls = 0;
