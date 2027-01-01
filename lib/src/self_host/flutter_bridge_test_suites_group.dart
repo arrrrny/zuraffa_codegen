@@ -338,6 +338,11 @@ testWidgets(
   'ControlledWidget',
   (tester) async {
     final controller = _StubController();
+    // A focus handle the test owns: the bridge's own Focus has no external
+    // focusNode (autofocus:false leaves it unfocused), so the test focuses a
+    // focusable child it controls to put the subtree in the focus tree.
+    final subtreeFocus = FocusNode();
+    addTearDown(subtreeFocus.dispose);
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
@@ -348,7 +353,10 @@ testWidgets(
               const SingleActivator(LogicalKeyboardKey.enter): () =>
                   const _MyIntent(),
             },
-            child: const Text('target'),
+            child: Focus(
+              focusNode: subtreeFocus,
+              child: const Text('target'),
+            ),
           ),
         ),
       ),
@@ -357,12 +365,9 @@ testWidgets(
     expect(controller.dispatched, isEmpty);
 
     // The bridge defaults autofocus:false, so the subtree is not focused yet
-    // and the key event would never reach the bindings. Focus the shortcuts
-    // Focus explicitly so the dispatch exercises the real binding path.
-    final shortcutsFocus = tester.widget<Focus>(
-      find.ancestor(of: find.text('target'), matching: find.byType(Focus)).first,
-    );
-    shortcutsFocus.focusNode.requestFocus();
+    // and the key event would never reach the bindings. Focus the subtree
+    // explicitly so the dispatch exercises the real binding path.
+    subtreeFocus.requestFocus();
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
