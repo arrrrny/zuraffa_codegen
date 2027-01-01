@@ -5,7 +5,6 @@ import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
-import 'package:zuraffa_codegen/src/version.dart';
 
 /// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
 ///
