@@ -41,3 +41,16 @@ lib/src/self_host/zuraffa_package_pubspec.dart accepted test-after: #2484 commen
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart accepted test-after: #2612 behaviour change landed in f69018dd with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/bootstrap_ast_lifecycle_emitters_test.dart green commit=f69018dd
 lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2606 durable conformance landed with its paired test in e64e8197 (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=e64e8197
 lib/src/core/builder/factories/durable_storage_task_emitters.dart accepted test-after: #2606 durable conformance landed with its paired test in e64e8197 (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/durable_storage_task_emitters_test.dart green commit=e64e8197
+
+# #2612 (this PR branch, post-rebase): the emission_helpers split (ad4c5d5d)
+# relocated method bodies into role-based part files with the paired tests
+# untouched (EXISTING_TEST), and the remote validator-align fix (4648d302)
+# changed usecase_ast_validator with its paired test untouched. The auditor
+# cannot prove test-first within a commit and the branch is pushed (force-push
+# forbidden), so these are test-after waivers scoped to the landing commits.
+# All paired suites are green.
+lib/src/core/ast/emission_helpers.dart accepted test-after: #2612 facade split relocated the method bodies into role-based parts in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_core.dart accepted test-after: #2612 core part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_sync_pull.dart accepted test-after: #2612 sync-pull part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/ast/emission_helpers_sync_push.dart accepted test-after: #2612 sync-push part added by the split in ad4c5d5d with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/ast/emission_helpers_cas_test.dart green commit=ad4c5d5d
+lib/src/core/builder/factories/usecase_ast_validator.dart accepted test-after: #2612 validator-align fix landed in 4648d302 with the paired test untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired test test/core/builder/factories/usecase_ast_validator_test.dart green commit=4648d302
