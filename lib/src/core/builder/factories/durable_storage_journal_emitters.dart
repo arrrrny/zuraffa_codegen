@@ -68,7 +68,7 @@ _journal[recordId] = committed;
         ..requiredParameters.add(_param('sequenceNumber', 'int'))
         ..body = _serializedBody('''
 final doomed = _journal.values
-    .where((r) => r.sequence <= sequenceNumber)
+    .where((r) => r.sequence <= sequenceNumber && r.status != ZfaWalStatus.pending)
     .map((r) => r.recordId)
     .toList();
 final removed = <String, ZfaWalRecord>{};
