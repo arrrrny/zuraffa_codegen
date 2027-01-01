@@ -178,18 +178,14 @@ for (var attempt = 0; attempt < 8; attempt++) {
         refused = true;
         break;
       }
-      if (age == 0) {
-        // One filesystem tick cannot be decided in one pass: the rival may
-        // be mid-scan (both claimants must back off) or the owner that
-        // already returned (only this one must). Retry after a jittered
-        // pause with a fresh token: its later timestamp tells the two
-        // apart on the next scan, where a surviving rival is older.
-        // The pause grows with the attempt: a fixed 3-19 ms jitter can be
-        // shorter than a coarse filesystem mtime tick, repeating the tie
-        // until the attempt budget is exhausted.
-        retryAfter = Duration(
-          milliseconds: (3 + socket.port % 17) * (attempt + 1),
-        );
+      final tieRetry = _ownerClaimRetryAfter(
+        rivalCreated,
+        claimCreated,
+        socket.port,
+        attempt,
+      );
+      if (tieRetry != null) {
+        retryAfter = tieRetry;
         break;
       }
     }
@@ -221,6 +217,47 @@ throw AppFailure.storage(
   code: 'storage.lock_held',
 );
 '''),
+  );
+
+  /// The testable tie seam for the single-owner arbiter (#2690): the
+  /// equal-mtime response, emitted as a static method so a test can drive
+  /// the tie policy with controlled timestamps instead of forcing a race.
+  Method _ownerClaimRetryAfterMethod() => Method(
+    (m) => m
+      ..name = '_ownerClaimRetryAfter'
+      ..static = true
+      ..returns = refer('Duration?')
+      ..docs.addAll([
+        '/// The single-owner arbiter\'s tie response.',
+        '///',
+        '/// Returns the jittered pause to retry after when the rival claim',
+        '/// [rivalCreated] and our claim [claimCreated] carry the same',
+        '/// filesystem timestamp (one tick — the undecidable window where the',
+        '/// rival may be mid-scan or the owner that already returned, so both',
+        '/// must back off and a fresh token settles it on the next scan), and',
+        '/// `null` when the timestamps differ, leaving the refuse/proceed',
+        '/// decision to the caller.',
+        '///',
+        '/// Extracted from the tie branch so the policy is testable directly:',
+        '/// the equal-mtime window depends on clock-resolution timestamps a',
+        '/// caller cannot force through the public API (#2690).',
+      ])
+      ..requiredParameters.addAll([
+        _param('rivalCreated', 'DateTime'),
+        _param('claimCreated', 'DateTime'),
+        _param('port', 'int'),
+        _param('attempt', 'int'),
+      ])
+      ..body = Code('''
+        if (rivalCreated.compareTo(claimCreated) != 0) {
+          return null;
+        }
+        // Jitter by port: claimants that tied must not retry in lockstep. The
+        // pause grows with the attempt: a fixed 3-19 ms jitter can be shorter
+        // than a coarse filesystem mtime tick, repeating the tie until the
+        // attempt budget is exhausted.
+        return Duration(milliseconds: (3 + port % 17) * (attempt + 1));
+      '''),
   );
 
   /// Whether the claimant that bound [port] is still alive: it answers a
