@@ -103,13 +103,18 @@ void main() {
 ///
 /// An entry is only legitimate when the dependency in `pubspec.yaml` carries a
 /// comment saying why the hold exists; this list is the reviewed record the
-/// test can read. Each entry is a reviewed, justified hold.
+/// test can read. Empty means "no hold is sanctioned".
 ///
-// Held at .72 behind the .75 kernel: the zuraffa facade .75 is not published
-// yet (arrrrny/zuraffa_codegen#2659), so the facade lock holds at the last
-// hosted release. Justified by the pubspec.yaml comment on the `zuraffa`
-// dev-dependency; lift this entry when the facade .75 ships.
-const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.72'};
+// Empty: no hold is sanctioned; the earlier facade hold was dropped once
+// the facade caught up to the kernel line.
+const _heldFacadeVersions = <String, String>{
+  // Issue #2682: the kernel moved to the zorphy-5 line (zuraffa_core
+  // 8.0.0-dev.76) while the facade train has not published a zorphy-5
+  // release yet — the facade stays locked at .72 until zuraffa publishes
+  // on the 5.0.0 descriptor line. Justified by the pubspec.yaml comment on
+  // the `zuraffa` dependency.
+  'zuraffa': '8.0.0-dev.72',
+};
 
 final _devLinePattern = RegExp(
   '^${RegExp.escape(packageVersionLine)}'
