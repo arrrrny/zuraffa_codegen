@@ -127,7 +127,10 @@ void main() {
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
         expect(pubspec, contains('sdk: flutter'));
-        expect(pubspec, contains('zuraffa_core: $packageZuraffaCoreConstraint'));
+        expect(
+          pubspec,
+          contains('zuraffa_core: $packageZuraffaCoreConstraint'),
+        );
         expect(pubspec, contains('zuraffa: ^$layerLine'));
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
