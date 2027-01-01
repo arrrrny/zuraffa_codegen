@@ -7,11 +7,11 @@ permissions:
   contents: read
 jobs:
   ci:
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-federated-plugin.yml@63a86d3882e3a3d6309dbdf4a6b19d2bb4d176fa
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-federated-plugin.yml@e71a8df69904b12087016970b49d3de02d982f7d
     with:
       test-concurrency: 2
   flutter:
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-flutter.yml@63a86d3882e3a3d6309dbdf4a6b19d2bb4d176fa
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-flutter.yml@e71a8df69904b12087016970b49d3de02d982f7d
     with:
       working-directory: packages/share
       test-concurrency: 2

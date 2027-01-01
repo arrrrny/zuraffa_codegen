@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   mutation:
-    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@ec1004c49b22f56a1a3a81a3f8cc1f3e53e8e005
+    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@77eebf5dfe8b37cb1ffbadf9501376daba3cc8df
     with:
       mode: diff
       auto-scope: true
