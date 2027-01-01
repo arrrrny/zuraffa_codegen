@@ -23,7 +23,7 @@
 # source cannot collide with the adapter's own names. POSIX sh only.
 
 zci_engine_pin() {
-  printf '%s' "${ZURAFFA_CI_VERSION:-^1.5.14}"
+  printf '%s' "${ZURAFFA_CI_VERSION:-^1.5.15}"
 }
 
 zci_engine_activated() {
