@@ -939,4 +939,78 @@ Future<void> main() async {
       expect(walLinesOf(run), <String>['VERDICT=WAL_CORRUPTION']);
     });
   });
+
+  /// The review finding on PR #2698: the emitted `_walkBackwards` reader's
+  /// CRLF tolerance — the trailing-CR strip and the blank-line skip in
+  /// `lib/src/self_host/persistence_file_wal_rows_segments.dart` — had no test
+  /// that fails without it (the suite only ever wrote LF-only segments, so
+  /// removing either line still passed everything). The blank CRLF line is
+  /// only reachable through `_walkBackwards`, whose sole public caller is
+  /// `erase` (`erase` -> `_isLive` -> `_walkBackwards`); `rows` reads through
+  /// the fold, so the erase test below is the one that fails without the lines.
+  group(
+    'the emitted reader tolerates CRLF line endings (PR #2698 finding)',
+    () {
+      test(
+        'erasing from a CRLF segment with a trailing blank line tolerates it',
+        () async {
+          final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_crlf_erase_');
+  // CRLF segment whose final line is blank: erase() -> _isLive ->
+  // _walkBackwards must skip the blank CRLF line instead of raising
+  // WalCorruption. Without the trailing-CR strip / empty skip the "\r" line
+  // is corrupt, so this fails when the CRLF lines are removed.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"k1","row":{"v":1}}\r\n'
+    '\r\n',
+  );
+  final erased = await FileWalRows(directoryPath: dir.path).erase('C', 'k1');
+  stdout.writeln('ERASED=$erased');
+  final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+  stdout.writeln('COUNT=${rows.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+          expect(walLinesOf(run), <String>[
+            'ERASED=true',
+            'COUNT=0',
+          ], reason: '${run.stdout}');
+        },
+      );
+
+      test('a CRLF segment with a blank line loads via rows and skips the blank line', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_crlf_rows_');
+  // Read path (the fold): a CRLF segment with a blank line must load the
+  // records and skip the blank line rather than raise WalCorruption.
+  File('${dir.path}/C.wal').writeAsStringSync(
+    '{"key":"a","row":{"v":1}}\r\n'
+    '\r\n'
+    '{"key":"b","row":{"v":2}}\r\n',
+  );
+  final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+  stdout.writeln('COUNT=${rows.length}');
+  stdout.writeln('HAS_A=${rows.any((row) => row['v'] == 1)}');
+  stdout.writeln('HAS_B=${rows.any((row) => row['v'] == 2)}');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(walLinesOf(run), <String>[
+          'COUNT=2',
+          'HAS_A=true',
+          'HAS_B=true',
+        ], reason: '${run.stdout}');
+      });
+    },
+  );
 }
