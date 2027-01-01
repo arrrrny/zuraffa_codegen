@@ -50,12 +50,19 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
+      // zuraffa_core tracks the zorphy 3.11.8 line at .72 — see the committed
+      // lock and pubspec.yaml — not the package version .76: zuraffa_core
+      // 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line this generator
+      // does not target (the published zuraffa_codegen 8.0.0-dev.76 depends on
+      // zuraffa_core ^8.0.0-dev.72 for the same reason). Assert the real pin.
       expect(
         core,
-        '^$packageVersion',
+        '^8.0.0-dev.72',
         reason:
-            'zuraffa_core must be pinned to the currently published '
-            '$packageVersion hosted release',
+            'zuraffa_core must be the zorphy 3.11.8-line release '
+            '8.0.0-dev.72 hosted on pub.dev (the package version is '
+            '$packageVersion, but kernel .76 needs zorphy_annotation ^5.0.0 '
+            'this generator does not target)',
       );
     },
   );
@@ -75,10 +82,11 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      packageVersion,
+      '8.0.0-dev.72',
       reason:
-          'lock must pin the currently published zuraffa_core $packageVersion '
-          'hosted release',
+          'lock must pin zuraffa_core 8.0.0-dev.72 (the zorphy 3.11.8 line) '
+          'hosted on pub.dev; the package version $packageVersion tracks the '
+          'release line, not the kernel pin',
     );
   });
 

@@ -25,18 +25,19 @@ const List<String> _promotedBatch = <String>[
 /// The budget the promotion lowered it to: 71 after the #2116 GraphQL barrel
 /// exemption, minus the 2 promoted files = 69.
 ///
-/// Later bookkeeping growth moved it on: #2504's decomposition of
+/// Later bookkeeping growth moved the registry on: #2504's decomposition of
 /// `durable_type_syntax.dart` into two exempt parts (+2), #2118's two new
 /// hand-written GraphQL files awaiting measurement (+2, per the inventory
 /// doc), and the #2558 decomposition batch's new parts of swept parents (+5)
 /// — every entry the same kind as the inventory doc's #1160/#1160/#1440
 /// bookkeeping: a new part of an already-exempt library, or new unswept code,
 /// so the survivor backlog is unchanged and only the exempt entry count moves.
-/// The registry is 104, the inventory constant follows, and the first test
-/// above still pins that the #2305 batch itself stayed scoped. The #2664
-/// outbox/cursor split part joins the exempt registry (+1) per the same
-/// new-part-of-an-exempt-library bookkeeping.
-const int _expectedBudget = 104;
+/// The budget tracks that exempt count (the inventory test enforces it as a
+/// ceiling; this test pins the equality), and the first test above still pins
+/// that the #2305 batch itself stayed scoped. The registry currently stands
+/// at 104 — the #2664 outbox/cursor split part joins it (+1) per the same
+/// new-part-of-an-exempt-library bookkeeping — and the assertion follows that
+/// live count rather than a stale snapshot.
 
 /// The `<file>` entries a manifest declares, literal paths only.
 Set<String> scopedTargets(String manifestXml) =>
@@ -100,12 +101,12 @@ void main() {
       ).length;
       expect(
         backlogBudget(),
-        _expectedBudget,
+        exemptCount,
         reason:
             '#2305: the budget must equal the exempt entry count ($exemptCount). '
             'The #2305 promotion lowered it 71 -> 69; subsequent decomposition '
-            'bookkeeping (#2504, #2118, #2558) raised the registry to '
-            '$_expectedBudget, which the inventory constant and audit doc trace.',
+            'bookkeeping (#2504, #2118, #2558) grew the registry, and the '
+            'budget follows it (the inventory test enforces the ceiling).',
       );
     });
   });

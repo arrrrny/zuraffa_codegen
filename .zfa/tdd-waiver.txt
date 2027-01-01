@@ -69,3 +69,11 @@ lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted tes
 lib/src/self_host/link_factory.dart accepted test-after: #2692 qualification-only import change (umbrella aliased zc, symbols qualified; no behaviour change, no test added); paired test test/self_host/link_factory_test.dart green commit=ca857119
 lib/src/self_host/testing_factory.dart accepted test-after: #2692 qualification-only import change (umbrella aliased zc, symbols qualified, meta import added; no behaviour change, no test added); paired test test/self_host/testing_factory_test.dart green commit=ca857119
 lib/src/self_host/testing_factory_emit.dart accepted test-after: #2692 qualification-only import change (inherits the parent's zc alias via the part directive; no behaviour change, no test added); paired test test/self_host/testing_factory_test.dart green commit=ca857119
+# #2640 (janitor PR-fix 63ee5d1a): d16373b5 added nowMillis to the
+# ZfaTaskProgressBuilder._refresh dedup equality in the emitted Flutter body —
+# the slice now rebuilds when the clock advances instead of freezing on equal
+# records. The paired suite test/self_host/flutter_bridge_data_test.dart is
+# green (12/12) and the new dedup clause is pinned by a focused assertion in
+# that file; the behaviour commit landed before the test and the branch is
+# pushed (force-push forbidden), so this is a scoped test-after waiver.
+lib/src/self_host/flutter_bridge_data.dart accepted test-after: #2640 d16373b5 added nowMillis to the ZfaTaskProgressBuilder._refresh dedup equality (emitted body); paired suite test/self_host/flutter_bridge_data_test.dart green (12/12) and the new dedup clause pinned by a focused assertion; behaviour commit landed before the test (force-push forbidden) commit=d16373b5

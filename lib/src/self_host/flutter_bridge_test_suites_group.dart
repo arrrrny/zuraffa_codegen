@@ -163,8 +163,9 @@ testWidgets(
 testWidgets(
   'ZfaAppLifecycleBridge mounts, calls onPause on paused and disposes cleanly',
   (tester) async {
-    final bootstrap = await tester.runAsync(() async {
-      final tempDir = await Directory.systemTemp.createTemp('lifecycle_');
+    final tempDir = await Directory.systemTemp.createTemp('lifecycle_');
+    addTearDown(() => tempDir.delete(recursive: true));
+    final bootstrapped = await tester.runAsync(() async {
       final bootstrapped = await ZuraffaBootstrap.run(
         descriptors: const [],
         persistence: ZfaPersistenceDescriptor.fileWal(
@@ -174,14 +175,16 @@ testWidgets(
       expect(bootstrapped.errorOrNull, isNull);
       return bootstrapped.valueOrNull;
     });
-    expect(bootstrap, isNotNull);
+    expect(bootstrapped, isNotNull);
+    late final ZuraffaBootstrap bootstrap = bootstrapped!;
+    addTearDown(() => bootstrap.dispose());
 
     var pauseCalls = 0;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: ZfaAppLifecycleBridge(
-          bootstrap: bootstrap!,
+          bootstrap: bootstrap,
           onPause: () async {
             pauseCalls++;
           },
@@ -197,8 +200,6 @@ testWidgets(
 
     await tester.pumpWidget(const SizedBox.shrink());
     expect(pauseCalls, 1, reason: 'unmount must not re-fire onPause');
-
-    await tester.runAsync(() => bootstrap.dispose());
   },
 );
 ''',
@@ -338,6 +339,11 @@ testWidgets(
   'ControlledWidget',
   (tester) async {
     final controller = _StubController();
+    // A focus handle the test owns: the bridge's own Focus has no external
+    // focusNode (autofocus:false leaves it unfocused), so the test focuses a
+    // focusable child it controls to put the subtree in the focus tree.
+    final subtreeFocus = FocusNode();
+    addTearDown(subtreeFocus.dispose);
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
@@ -348,13 +354,22 @@ testWidgets(
               const SingleActivator(LogicalKeyboardKey.enter): () =>
                   const _MyIntent(),
             },
-            child: const Text('target'),
+            child: Focus(
+              focusNode: subtreeFocus,
+              child: const Text('target'),
+            ),
           ),
         ),
       ),
     );
     expect(find.text('target'), findsOneWidget);
     expect(controller.dispatched, isEmpty);
+
+    // The bridge defaults autofocus:false, so the subtree is not focused yet
+    // and the key event would never reach the bindings. Focus the subtree
+    // explicitly so the dispatch exercises the real binding path.
+    subtreeFocus.requestFocus();
+    await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();

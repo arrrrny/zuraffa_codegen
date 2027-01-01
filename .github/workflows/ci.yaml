@@ -29,29 +29,65 @@ env:
 jobs:
   standard:
     if: github.event.action != 'closed'
-    # The standardized Dart gate (issue #1859): resolve, format, analyze,
-    # manifest-check and the test, delegated to the pinned reusable workflow.
-    # The caller declares zuraffa_ci ^1.5.9 in dev_dependencies so
-    # `dart run zuraffa_ci:zci` resolves from this package config — the
-    # reusable workflow's contract. Pinned to the #397 hardening
-    # (arrrrny/zuraffa_ci#376, commit 61791f71e1344e983af530b6bd4ff0afdb75e944) rather than v1.5.7:
-    # v1.5.7 hardcodes a 20-minute test cap that kills this
-    # package's full suite, and this pin carries the configurable test-timeout
-    # and coverage-min inputs plus the upload-coverage-artifact step this job
-    # relies on — the prior pin 2fc6960f predates #376 and rejects the input
-    # as undeclared (the head CI run was a startup_failure).
-    # test-timeout 300 matches the repo's full-suite budget
-    # (~240m at -j 2). coverage-min 95 is coverage-floor.txt and
-    # upload-coverage-artifact: true makes THIS job the single suite run that
-    # enforces the floor and publishes the pr-coverage lcov — the full suite
-    # runs once here, not again in a separate verify job (issue #2223).
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@61791f71e1344e983af530b6bd4ff0afdb75e944
-    with:
-      manifest-profile: kernel
-      test-timeout: 300
-      test-concurrency: 2
-      coverage-min: 95
-      upload-coverage-artifact: true
+    # The full Dart gate (issue #1859): resolve, format, analyze, manifest-check,
+    # file-length, then the single suite run with the line-coverage floor read
+    # from the committed coverage-floor.txt. The coverage gate drives the suite
+    # and exits non-zero when the floor is not met or the suite is red, so the
+    # floor is enforced in the same run and the suite is not run twice. The
+    # pinned-SHA reusable workflow is replaced by these local steps so the floor
+    # reads the file instead of a hardcoded value; the checks and the pr-coverage
+    # artifact are preserved (replicating the reusable workflow's analyze/test
+    # jobs), and the single suite run is unchanged (#2223).
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          channel: stable
+          cache: true
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - run: dart --version
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Analyze
+        run: dart analyze --fatal-infos
+
+      - name: Formatter
+        run: dart format --set-exit-if-changed .
+
+      - name: Manifest check (kernel profile)
+        run: dart run zuraffa_ci:zci manifest-check --profile kernel
+
+      - name: File-length check (600-LOC ceiling)
+        run: dart run zuraffa_ci:zci file-length-check --max-lines 600
+
+      - name: Test + line-coverage floor
+        # One suite run, two verdicts. `zci coverage` drives this package's own
+        # `dart test -j 2` suite and exits non-zero when the floor is not met
+        # or the suite is red — coverage of a red suite is not a verdict — so
+        # folding the test step into the gate costs no extra suite. The floor
+        # is read from the committed coverage-floor.txt (only ever rises toward
+        # 100); coverage_floor_ratchet_test fails on a lowered one.
+        run: bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.4.0
+        with:
+          name: pr-coverage
+          path: |
+            coverage/lcov.info
+            coverage/lcov.head
+          if-no-files-found: error
 
   example:
     if: github.event.action != 'closed'
