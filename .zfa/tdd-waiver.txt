@@ -163,3 +163,11 @@ lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 
 # paired test untouched (EXISTING_TEST); scoped to 0269bc13.
 lib/src/core/builder/factories/durable_specs_invocation.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 with its paired test test/core/builder/factories/usecase_factory_test.dart in the same commit (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
 lib/src/core/builder/factories/durable_usecase_helpers.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 leaving the paired test test/core/builder/factories/durable_usecase_helpers_test.dart untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
+# #2705 (this PR FIX branch): the core kernel-floor constants
+# (packageZuraffaCoreConstraint/emittedCoreVersion) in lib/src/version.dart
+# were aligned to the resolved 8.0.0-dev.75 kernel (pubspec.yaml in
+# lockstep) to fix the pre-existing red release gates. As in the #2654
+# version-bump row, the paired tests assert the floor/coherence, not a
+# red-then-green split, and were untouched in the branch (EXISTING_TEST);
+# they are green after the alignment. Logic behaviour unchanged.
+lib/src/version.dart accepted test-after: #2705 core kernel-floor constants aligned to the resolved 8.0.0-dev.75 kernel (pubspec.yaml in lockstep) to fix the pre-existing red release gates; paired tests pre-existed on base and are green (EXISTING_TEST, as #2654); alignment fix only, no red-then-green split to reorder commit=56d425b0
