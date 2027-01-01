@@ -3,6 +3,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
 
 /// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
@@ -470,6 +471,30 @@ void main() {
         }
       },
     );
+
+    test('a declared constraint covering the annotation floor still pins the floor (#2627)', () {
+      // Issue #2627: the mutation gate kept a `builtin.if_0` survivor at
+      // lib/src/self_host/zuraffa_flutter_testing.dart:169 — the
+      // `if (intersection == floorConstraint)` early return. A manifest
+      // declaring a broader constraint that still covers the floor must
+      // emit the canonical floor; the inverted condition would emit the
+      // intersection as a range instead.
+      const broader = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '^3.0.0',
+      );
+      final doc = loadYaml(companionMap(broader)['pubspec.yaml']!) as YamlMap;
+      expect(
+        doc['dependencies']['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2627: a declared constraint covering the floor pins the '
+            'floor, so the inverted branch cannot emit the intersection',
+      );
+    });
 
     test(
       'the companion drivers import the companion barrel, not the facade',
