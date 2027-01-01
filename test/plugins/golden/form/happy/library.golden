@@ -51,7 +51,9 @@ final class ProductFormSlice<T> {
   }
 
   void applyViolations(List<FieldViolation> violations) {
-    if (_disposed) return;
+    if (_disposed) {
+      return;
+    }
     final violatedPaths = violations.map((violation) => violation.path).toSet();
     for (final entry in _errors.entries.toList()) {
       if (!violatedPaths.contains(entry.key)) {
@@ -73,7 +75,9 @@ final class ProductFormSlice<T> {
     if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {
       _debounceCompleter!.complete();
     }
-    if (_disposed) return Future<void>.value();
+    if (_disposed) {
+      return Future<void>.value();
+    }
     final completer = Completer<void>();
     _debounceCompleter = completer;
     _debounceTimer = Timer(debounce, () async {
@@ -81,21 +85,29 @@ final class ProductFormSlice<T> {
       try {
         violations = await validator(_value.value);
       } on Object catch (_) {
-        if (!completer.isCompleted) completer.complete();
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
         return;
       }
       if (_disposed) {
-        if (!completer.isCompleted) completer.complete();
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
         return;
       }
       // A validation superseded by a newer call is stale: drop its result
       // instead of writing violations the newer call has already replaced.
       if (_debounceCompleter != completer) {
-        if (!completer.isCompleted) completer.complete();
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
         return;
       }
       applyViolations(violations);
-      if (!completer.isCompleted) completer.complete();
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
     });
     return completer.future;
   }

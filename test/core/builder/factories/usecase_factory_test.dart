@@ -1501,7 +1501,8 @@ void main() {
       // The boundary owns the kernel's pre-flight checkpoint, so a cancelled
       // context never reaches the port or commits a value (#1343).
       expect(out, contains('final abort = ctx.abortFailure;'));
-      expect(out, contains('if (abort != null) return Result.err(abort);'));
+      expect(out, contains('if (abort != null) {'));
+      expect(out, isNot(contains('if (abort != null) return Result.err(abort);')));
       // The freshness boundary runs under the kernel's typed try/catch
       // (1823bd41, #1338): a thrown AppFailure or context abort answers
       // Err. No raw catch-all.

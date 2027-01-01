@@ -64,7 +64,9 @@ final class ProductController
   }
 
   void patchUiState(ProductUiState Function(ProductUiState) patch) {
-    if (_disposed) return;
+    if (_disposed) {
+      return;
+    }
     _state.value = patch(_state.value);
   }
 
@@ -73,7 +75,9 @@ final class ProductController
     int generation,
     ProductUiState Function(ProductUiState) patch,
   ) {
-    if (_sliceGenerations[slice] != generation) return;
+    if (_sliceGenerations[slice] != generation) {
+      return;
+    }
     patchUiState(patch);
   }
 

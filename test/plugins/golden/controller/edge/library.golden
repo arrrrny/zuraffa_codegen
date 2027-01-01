@@ -56,7 +56,9 @@ final class OrderController
   }
 
   void patchUiState(OrderUiState Function(OrderUiState) patch) {
-    if (_disposed) return;
+    if (_disposed) {
+      return;
+    }
     _state.value = patch(_state.value);
   }
 
@@ -65,7 +67,9 @@ final class OrderController
     int generation,
     OrderUiState Function(OrderUiState) patch,
   ) {
-    if (_sliceGenerations[slice] != generation) return;
+    if (_sliceGenerations[slice] != generation) {
+      return;
+    }
     patchUiState(patch);
   }
 

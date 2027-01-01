@@ -16,7 +16,9 @@ final class RemoteUserDataSource implements UserRepository {
   Future<Result<User, AppFailure>> getById(String id, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.read('/user/$id');
       final decoded = User.fromWire(raw);
       return switch (decoded) {
@@ -40,7 +42,9 @@ final class RemoteUserDataSource implements UserRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final rows = await backend.query(query);
       final decoded = <User>[];
       for (final raw in rows) {
@@ -107,7 +111,9 @@ final class RemoteUserDataSource implements UserRepository {
   Future<Result<User, AppFailure>> save(User entity, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.write(entity.toWire());
       final decoded = User.fromWire(raw);
       return switch (decoded) {
@@ -132,7 +138,9 @@ final class RemoteUserDataSource implements UserRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.patch(id, delta);
       final decoded = User.fromWire(raw);
       return switch (decoded) {
@@ -158,10 +166,14 @@ final class RemoteUserDataSource implements UserRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.compareAndSet(id, predicate, next);
       final decoded = raw == null ? null : User.fromWire(raw);
-      if (decoded == null) return Result<User?, AppFailure>.ok(null);
+      if (decoded == null) {
+        return Result<User?, AppFailure>.ok(null);
+      }
       return switch (decoded) {
         BoundaryOk<User>(:final value) => Result<User?, AppFailure>.ok(value),
         BoundaryErr<User>(:final violations) => Result<User?, AppFailure>.err(
@@ -180,7 +192,9 @@ final class RemoteUserDataSource implements UserRepository {
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       await backend.delete(id);
       return Result.ok(null);
     } on Object catch (error, stackTrace) {

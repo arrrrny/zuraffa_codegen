@@ -16,7 +16,9 @@ final class RemoteOrderDataSource implements OrderRepository {
   Future<Result<Order, AppFailure>> getById(String id, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.read('/order/$id');
       final decoded = Order.fromWire(raw);
       return switch (decoded) {
@@ -40,7 +42,9 @@ final class RemoteOrderDataSource implements OrderRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final rows = await backend.query(query);
       final decoded = <Order>[];
       for (final raw in rows) {
@@ -107,7 +111,9 @@ final class RemoteOrderDataSource implements OrderRepository {
   Future<Result<Order, AppFailure>> save(Order entity, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.write(entity.toWire());
       final decoded = Order.fromWire(raw);
       return switch (decoded) {
@@ -132,7 +138,9 @@ final class RemoteOrderDataSource implements OrderRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.patch(id, delta);
       final decoded = Order.fromWire(raw);
       return switch (decoded) {
@@ -158,10 +166,14 @@ final class RemoteOrderDataSource implements OrderRepository {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final raw = await backend.compareAndSet(id, predicate, next);
       final decoded = raw == null ? null : Order.fromWire(raw);
-      if (decoded == null) return Result<Order?, AppFailure>.ok(null);
+      if (decoded == null) {
+        return Result<Order?, AppFailure>.ok(null);
+      }
       return switch (decoded) {
         BoundaryOk<Order>(:final value) => Result<Order?, AppFailure>.ok(value),
         BoundaryErr<Order>(:final violations) => Result<Order?, AppFailure>.err(
@@ -180,7 +192,9 @@ final class RemoteOrderDataSource implements OrderRepository {
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       await backend.delete(id);
       return Result.ok(null);
     } on Object catch (error, stackTrace) {

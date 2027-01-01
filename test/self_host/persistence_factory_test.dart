@@ -486,7 +486,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         return false;
       }
       for (var index = 0; index < next.length; index++) {
-        if (previous[index] != next[index]) return false;
+        if (previous[index] != next[index]) {
+          return false;
+        }
       }
       return true;
     }
@@ -494,7 +496,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     void emitNow() {
       pending = false;
       final next = watch!.value;
-      if (sameAsLast(next)) return;
+      if (sameAsLast(next)) {
+        return;
+      }
       last = next;
       controller.add(next);
     }
@@ -502,7 +506,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     void emit() {
       timer?.cancel();
       timer = null;
-      if (controller.isClosed) return;
+      if (controller.isClosed) {
+        return;
+      }
       if (controller.isPaused) {
         pending = true;
         return;
@@ -540,7 +546,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         emitNow();
       },
       onResume: () {
-        if (pending) emit();
+        if (pending) {
+          emit();
+        }
       },
       onCancel: () {
         _watches.remove(controller);
@@ -568,7 +576,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   }
 
   void _notify() {
-    if (_changes.isClosed) return;
+    if (_changes.isClosed) {
+      return;
+    }
     _changes.add(null);
   }
 
@@ -2530,7 +2540,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         return false;
       }
       for (var index = 0; index < next.length; index++) {
-        if (previous[index] != next[index]) return false;
+        if (previous[index] != next[index]) {
+          return false;
+        }
       }
       return true;
     }
@@ -2538,7 +2550,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     void emitNow() {
       pending = false;
       final next = watch!.value;
-      if (sameAsLast(next)) return;
+      if (sameAsLast(next)) {
+        return;
+      }
       last = next;
       controller.add(next);
     }
@@ -2546,7 +2560,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     void emit() {
       timer?.cancel();
       timer = null;
-      if (controller.isClosed) return;
+      if (controller.isClosed) {
+        return;
+      }
       if (controller.isPaused) {
         pending = true;
         return;
@@ -2584,7 +2600,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         emitNow();
       },
       onResume: () {
-        if (pending) emit();
+        if (pending) {
+          emit();
+        }
       },
       onCancel: () {
         _watches.remove(controller);
@@ -2613,7 +2631,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   }
 
   void _notify() {
-    if (_changes.isClosed) return;
+    if (_changes.isClosed) {
+      return;
+    }
     _changes.add(null);
   }
 

@@ -34,7 +34,9 @@ final class CapabilitySet {
     if (rawAvailability is Map<String, Object?>) {
       for (final entry in rawAvailability.entries) {
         final resolved = _availabilityByName(entry.value);
-        if (resolved != null) availability[entry.key] = resolved;
+        if (resolved != null) {
+          availability[entry.key] = resolved;
+        }
       }
     }
     return CapabilitySet(
@@ -122,14 +124,18 @@ extension BrowserRpcCapabilitySetWire on CapabilitySet {
 
 BrowserRpcTransport? _transportByName(Object? name) {
   for (final transport in BrowserRpcTransport.values) {
-    if (transport.name == name) return transport;
+    if (transport.name == name) {
+      return transport;
+    }
   }
   return null;
 }
 
 BrowserRpcCapabilityAvailability? _availabilityByName(Object? name) {
   for (final availability in BrowserRpcCapabilityAvailability.values) {
-    if (availability.name == name) return availability;
+    if (availability.name == name) {
+      return availability;
+    }
   }
   return null;
 }
