@@ -58,9 +58,12 @@ void main() {
       expect(pubspecSource, contains('name: my_app'));
       expect(
         pubspecSource,
-        contains('zuraffa_core: ^$layerLine'),
+        contains('zuraffa_core: $packageZuraffaCoreConstraint'),
         reason:
-            'a generated app must consume hosted zuraffa_core, never git/path',
+            'the scaffolded zuraffa_core floor is the pubspec-mirrored kernel '
+            'floor (issue #2216), not the facade line layerLine the lock '
+            'deliberately holds behind it — and a generated app must consume '
+            'hosted zuraffa_core, never git/path',
       );
       expect(pubspecSource, isNot(contains('git:')));
       expect(pubspecSource, isNot(contains('path: zuraffa_core')));
@@ -124,7 +127,13 @@ void main() {
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
         expect(pubspec, contains('sdk: flutter'));
-        expect(pubspec, contains('zuraffa_core: ^$layerLine'));
+        expect(
+          pubspec,
+          contains('zuraffa_core: $packageZuraffaCoreConstraint'),
+          reason:
+              'the flutter scaffold pins the same kernel floor as the '
+              'pure-Dart one (issue #2216), not the held facade line',
+        );
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(
