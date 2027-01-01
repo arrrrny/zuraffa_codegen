@@ -36,12 +36,12 @@ if (record is ZfaTaskRecord) {
   if (existing.status == ZfaTaskStatus.completed) {
     return false;
   }
-  // A non-due waiting task is not acquireable before its retry schedule allows:
-  // stealing it early would run the task before its next attempt is due, and a
-  // lease-released (parked) record is still non-due, so the non-due check does
-  // not gate on lease expiry (issue #680). A DUE task with an expired lease is
-  // reclaimable and stays acquirable. A recovery park (compensationFailed) is
-  // the reclaimable recovery case and is not refused here.
+  // A non-due waiting task is not acquireable: stealing it early would run
+  // the task before its retry schedule allows. Lease expiry alone does not
+  // make a non-due waiting record acquirable (issue #680; under .75 the parked
+  // conformance case refuses a non-due waiting record even with an expired
+  // lease). Only a parked-for-recovery record (compensationFailed/aborting) is
+  // exempt from the non-due refusal.
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
@@ -109,13 +109,12 @@ if (record is ZfaTaskRecord) {
   if (existing.status == ZfaTaskStatus.completed) {
     return false;
   }
-  // A non-due waiting task is not acquireable before its retry schedule allows:
-  // stealing it early would run the task before its next attempt is due and
-  // defeat the backoff, and a lease-released (parked) record is still non-due,
-  // so the non-due check does not gate on lease expiry (issue #680). A DUE
-  // task with an expired lease is reclaimable and stays acquirable. A recovery
-  // park (compensationFailed) is the reclaimable recovery case and is not
-  // refused here.
+  // A non-due waiting task is not acquireable: stealing it early would run
+  // the task before its retry schedule allows and defeat the backoff. Lease
+  // expiry alone does not make a non-due waiting record acquirable (issue
+  // #680; under .75 the parked conformance case refuses a non-due waiting
+  // record even with an expired lease). Only a parked-for-recovery record
+  // (compensationFailed/aborting) is exempt from the non-due refusal.
   final sameOwner = existing.ownerId == record.ownerId;
   final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
   final parkedForRecovery =
