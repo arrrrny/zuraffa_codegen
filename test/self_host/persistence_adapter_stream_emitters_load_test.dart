@@ -62,7 +62,8 @@ void main() {
     expect(
       source,
       contains('_decodePooled<T>'),
-      reason: 'the pool.run worker must be the static _decodePooled<T> tear-off',
+      reason:
+          'the pool.run worker must be the static _decodePooled<T> tear-off',
     );
     expect(
       source,
@@ -71,7 +72,9 @@ void main() {
     );
     expect(
       source,
-      contains('({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})'),
+      contains(
+        '({ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> raw})',
+      ),
       reason: 'pool.run must be typed over the record input',
     );
     expect(
@@ -139,7 +142,8 @@ void main() {
     expect(
       source,
       contains('static Result<E, AppFailure> _decodeStrict'),
-      reason: 'the generated class must register the static _decodeStrict helper',
+      reason:
+          'the generated class must register the static _decodeStrict helper',
     );
     expect(
       source,
@@ -149,7 +153,8 @@ void main() {
     expect(
       source,
       contains('_decodePooled<T>'),
-      reason: 'the generated decode closure must use the _decodePooled<T> tear-off',
+      reason:
+          'the generated decode closure must use the _decodePooled<T> tear-off',
     );
     expect(
       source,
