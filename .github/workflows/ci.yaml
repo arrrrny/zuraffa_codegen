@@ -63,6 +63,12 @@ jobs:
         with:
           sdk: ${{ env.dart_sdk_version }}
 
+      - name: Get root dependencies
+        # The example tour compiles the root CLI (../bin/zfa.dart) as a
+        # subprocess; that needs the root package config, which the example-only
+        # pub get below does not produce (fresh checkout has no root/.dart_tool).
+        run: dart pub get --enforce-lockfile
+
       - name: Example check (format, analyze, run)
         run: cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
 

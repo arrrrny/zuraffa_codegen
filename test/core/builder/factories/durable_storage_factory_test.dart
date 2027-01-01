@@ -451,9 +451,7 @@ void main() {
       expect(jsonl, contains('claimStat = await token.stat();'));
       expect(
         jsonl,
-        contains(
-          'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
-        ),
+        contains('if (rivalStat.type == FileSystemEntityType.notFound) {'),
       );
       expect(
         jsonl,
@@ -853,8 +851,9 @@ void main() {
       expect(
         jsonl.substring(leave),
         contains(
-          'if (drained != null && !drained.isCompleted) '
-          'drained.complete();',
+          'if (drained != null && !drained.isCompleted) {\n'
+          '      drained.complete();\n'
+          '    }',
         ),
       );
 

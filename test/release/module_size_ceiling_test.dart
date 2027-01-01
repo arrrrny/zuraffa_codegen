@@ -48,7 +48,12 @@ const int moduleSizeCeiling = 500;
 /// 661→693 (+32). Issue #2608 then decomposed `emission_helpers.dart` (1395)
 /// into a root plus two parts, each under the 500 ceiling, so its baseline
 /// entry was removed and this budget lowered 1255→360 in the same PR.
-const int moduleSizeBacklogBudget = 360;
+/// Issue #2614/#2604 then split `durable_storage_task_emitters.dart` (693) into
+/// a root (549) plus `durable_storage_task_emitters_extra.dart` (158, under the
+/// ceiling, not baselined), so the root's excess fell 193→47 and this budget
+/// lowered 360→220 in the same PR (task_emitters re-banked 543→549 and
+/// journal 562→566 by #2614's 6354ff01 semantics commit, plus `dart format`).
+const int moduleSizeBacklogBudget = 220;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';

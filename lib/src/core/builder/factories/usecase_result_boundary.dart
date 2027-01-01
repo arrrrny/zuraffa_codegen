@@ -282,32 +282,30 @@ abstract final class UseCaseResultBoundary {
       const <String, Expression>{},
       <Reference>[storeTypeRef],
     );
-    // The boundary owns the kernel's typed try/catch: a port AppFailure
-      // answers Err and a programming error escapes (#1343). Without it the
-      // emitted use case lost the `on AppFailure catch` the boundary contract
-      // requires. The cached read stays a code_builder expression so the
-      // storeType import is still allocated (#2167); the switch below resolves
-      // through it.
-      return Block.of([
-        Code('try {'),
-        Code('  final abort = ctx.abortFailure;'),
-        Code('  if (abort != null) return Result.err(abort);'),
-        Code('  final key = ${spec.keyExpression};'),
-        // The typed cache read allocates the storeType import (#2167).
-        declareFinal('cached').assign(read).statement,
-        Code(
-          '  if (cached != null &&\n'
-          '      ctx.clock.now.difference(cached.${spec.freshField}) <=\n'
-          '          const Duration(\n'
-          '            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n'
-          '          )) {\n'
-          '    return Result.ok(cached);\n'
-          '  }',
-        ),
-        Code('  final outcome = await $call;'),
-        // The switch keeps its pattern text verbatim; its storeType references
-        // resolve through the import the cached read above allocates.
-        Code('''  switch (outcome) {
+    // No error containment: #2440 removed the unrequested try/on AppFailure
+    // wrapper and the freshness boundary must not wrap the port call in
+    // try/catch (usecase_result_boundary_test). The cached read stays a
+    // code_builder expression so the storeType import is still allocated
+    // (#2167); the switch below resolves through it.
+    return Block.of([
+      Code('  final abort = ctx.abortFailure;'),
+      Code('  if (abort != null) return Result.err(abort);'),
+      Code('  final key = ${spec.keyExpression};'),
+      // The typed cache read allocates the storeType import (#2167).
+      declareFinal('cached').assign(read).statement,
+      Code(
+        '  if (cached != null &&\n'
+        '      ctx.clock.now.difference(cached.${spec.freshField}) <=\n'
+        '          const Duration(\n'
+        '            milliseconds: ${spec.freshnessWindow.inMilliseconds},\n'
+        '          )) {\n'
+        '    return Result.ok(cached);\n'
+        '  }',
+      ),
+      Code('  final outcome = await $call;'),
+      // The switch keeps its pattern text verbatim; its storeType references
+      // resolve through the import the cached read above allocates.
+      Code('''  switch (outcome) {
     case Err(:final failure):
       return Result.err(failure);
     case Ok(:final value):
@@ -326,10 +324,7 @@ abstract final class UseCaseResultBoundary {
       }
       return Result.ok(value);
   }'''),
-        Code('} on AppFailure catch (failure) {'),
-        Code('  return Result.err(failure);'),
-        Code('}'),
-      ]);
+    ]);
   }
 
   /// The injection map of a wired chain, validating that every phase names an

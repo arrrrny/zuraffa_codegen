@@ -357,7 +357,7 @@ byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
       ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
       ..body = Code('''
 final byKey = entryIdByKey[entry.entityType];
-if (byKey == null) return;
+if (byKey == null) { return; }
 final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
 if (byKey[digest] == entry.entryId) {
   byKey.remove(digest);
