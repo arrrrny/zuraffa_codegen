@@ -79,15 +79,23 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
     if (contractId.startsWith('zfa.')) {
       final rest = contractId.substring('zfa.'.length);
       final dotted = find.byKey(ValueKey<String>(contractId));
-      if (dotted.evaluate().isNotEmpty) return dotted;
+      if (dotted.evaluate().isNotEmpty) {
+        return dotted;
+      }
       final colon = find.byKey(ValueKey<String>('zfa:$rest'));
-      if (colon.evaluate().isNotEmpty) return colon;
+      if (colon.evaluate().isNotEmpty) {
+        return colon;
+      }
       return dotted;
     }
     final contract = find.byKey(ValueKey<String>('contract:$contractId'));
-    if (contract.evaluate().isNotEmpty) return contract;
+    if (contract.evaluate().isNotEmpty) {
+      return contract;
+    }
     final zfaForm = find.byKey(ValueKey<String>('zfa:$contractId'));
-    if (zfaForm.evaluate().isNotEmpty) return zfaForm;
+    if (zfaForm.evaluate().isNotEmpty) {
+      return zfaForm;
+    }
     return contract;
   }
 
@@ -102,7 +110,9 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
   /// Every contract-keyed node under [element], depth first.
   List<ZfaE2eNode> _collect(Element element) {
     final own = _nodeFor(element);
-    if (own != null) return <ZfaE2eNode>[own];
+    if (own != null) {
+      return <ZfaE2eNode>[own];
+    }
     final found = <ZfaE2eNode>[];
     element.visitChildren((child) {
       found.addAll(_collect(child));
@@ -111,17 +121,27 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
   }
 
   String? _normalizeContractId(String raw) {
-    if (raw.startsWith('contract:')) return raw.substring('contract:'.length);
-    if (raw.startsWith('zfa:')) return 'zfa.${raw.substring('zfa:'.length)}';
-    if (raw.startsWith('zfa.')) return raw;
+    if (raw.startsWith('contract:')) {
+      return raw.substring('contract:'.length);
+    }
+    if (raw.startsWith('zfa:')) {
+      return 'zfa.${raw.substring('zfa:'.length)}';
+    }
+    if (raw.startsWith('zfa.')) {
+      return raw;
+    }
     return null;
   }
 
   ZfaE2eNode? _nodeFor(Element element) {
     final key = element.widget.key;
-    if (key is! ValueKey<String>) return null;
+    if (key is! ValueKey<String>) {
+      return null;
+    }
     final contractId = _normalizeContractId(key.value);
-    if (contractId == null) return null;
+    if (contractId == null) {
+      return null;
+    }
     final children = <ZfaE2eNode>[];
     element.visitChildren((child) {
       children.addAll(_collect(child));
@@ -162,13 +182,17 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
       final widget = node.widget;
       if (widget is Text) {
         final data = widget.data ?? widget.textSpan?.toPlainText();
-        if (data != null && data.isNotEmpty) parts.add(data);
+        if (data != null && data.isNotEmpty) {
+          parts.add(data);
+        }
       } else if (widget is EditableText) {
         if (widget.controller.text.isNotEmpty) {
           parts.add(widget.controller.text);
         }
       }
-      if (!isRoot && hasContractKey(node)) return;
+      if (!isRoot && hasContractKey(node)) {
+        return;
+      }
       node.visitChildren((child) => visit(child, false));
     }
 
@@ -180,8 +204,12 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
     var enabled = true;
     element.visitAncestorElements((ancestor) {
       final widget = ancestor.widget;
-      if (widget is AbsorbPointer && widget.absorbing) enabled = false;
-      if (widget is IgnorePointer && widget.ignoring) enabled = false;
+      if (widget is AbsorbPointer && widget.absorbing) {
+        enabled = false;
+      }
+      if (widget is IgnorePointer && widget.ignoring) {
+        enabled = false;
+      }
       return enabled;
     });
     return enabled;
@@ -200,7 +228,9 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
     final watch = Stopwatch()..start();
     while (true) {
       final node = (await tree()).find(contractId);
-      if (node != null) return node;
+      if (node != null) {
+        return node;
+      }
       if (watch.elapsed >= budget) {
         throw await _timeout('ui.waitFor($contractId)', budget);
       }
@@ -320,7 +350,9 @@ final class ZfaWidgetE2eUi implements ZfaE2eUi {
     try {
       final described = await _driver.describe().timeout(deadline);
       final value = described['route'];
-      if (value is String) route = value;
+      if (value is String) {
+        route = value;
+      }
       final tasks = described['pendingTasks'];
       if (tasks is List<Object?>) {
         pending = <String>[

@@ -23,9 +23,13 @@ final class ZfaFlutterXrayDriver {
 
   /// The live tree, depth first, or empty in `kReleaseMode`.
   Future<List<ZfaE2eNode>> tree() async {
-    if (kReleaseMode) return const <ZfaE2eNode>[];
+    if (kReleaseMode) {
+      return const <ZfaE2eNode>[];
+    }
     final root = WidgetsBinding.instance.rootElement;
-    if (root == null) return const <ZfaE2eNode>[];
+    if (root == null) {
+      return const <ZfaE2eNode>[];
+    }
     final nodes = <ZfaE2eNode>[];
     _walk(root, nodes, <String, Element>{});
     return nodes;
@@ -33,7 +37,9 @@ final class ZfaFlutterXrayDriver {
 
   /// Taps [contractId] with a real primary-button tap.
   Future<void> tap(String contractId) async {
-    if (kReleaseMode) return;
+    if (kReleaseMode) {
+      return;
+    }
     final element = _index()[contractId];
     if (element == null) {
       throw StateError('no contract node "$contractId" in the live tree');
@@ -51,7 +57,9 @@ final class ZfaFlutterXrayDriver {
 
   /// Holds a primary button down through several frames, then releases — the live long-press hold (zuraffa_flutter#110).
   Future<void> longPress(String contractId) async {
-    if (kReleaseMode) return;
+    if (kReleaseMode) {
+      return;
+    }
     final element = _index()[contractId];
     if (element == null) {
       throw StateError('no contract node "$contractId" in the live tree');
@@ -69,7 +77,9 @@ final class ZfaFlutterXrayDriver {
 
   /// Types [text] into the editable field behind [contractId] through `EditableTextState.userUpdateTextEditingValue`, so the field's controller and validation run for real.
   Future<void> enterText(String contractId, String text) async {
-    if (kReleaseMode) return;
+    if (kReleaseMode) {
+      return;
+    }
     final element = _index()[contractId];
     if (element == null) {
       throw StateError('no contract node "$contractId" in the live tree');
@@ -87,7 +97,9 @@ final class ZfaFlutterXrayDriver {
 
   /// Scrolls the nearest `Scrollable` so [contractId] is visible, via `Scrollable.ensureVisible`.
   Future<void> scrollIntoView(String contractId) async {
-    if (kReleaseMode) return;
+    if (kReleaseMode) {
+      return;
+    }
     final element = _index()[contractId];
     if (element == null) {
       throw StateError('no contract node "$contractId" in the live tree');
@@ -102,7 +114,9 @@ final class ZfaFlutterXrayDriver {
 
   /// Waits until the scheduler has no frames queued — frame settle, never a wall-clock sleep.
   Future<void> waitIdle() async {
-    if (kReleaseMode) return;
+    if (kReleaseMode) {
+      return;
+    }
     final binding = WidgetsBinding.instance;
     var rounds = 0;
     while (binding.hasScheduledFrame && rounds < 64) {
@@ -149,7 +163,9 @@ final class ZfaFlutterXrayDriver {
     }
 
     final byKey = idFromKey(element.widget.key);
-    if (byKey != null) return byKey;
+    if (byKey != null) {
+      return byKey;
+    }
     final widget = element.widget;
     if (widget is Semantics) {
       final properties = widget.properties;
@@ -192,8 +208,12 @@ final class ZfaFlutterXrayDriver {
 
   static String? _textOf(Element element) {
     final widget = element.widget;
-    if (widget is EditableText) return widget.controller.text;
-    if (widget is Text) return widget.data ?? widget.textSpan?.toPlainText();
+    if (widget is EditableText) {
+      return widget.controller.text;
+    }
+    if (widget is Text) {
+      return widget.data ?? widget.textSpan?.toPlainText();
+    }
     if (widget is Semantics) {
       final properties = widget.properties;
       return properties.label ?? properties.tooltip;
@@ -203,25 +223,33 @@ final class ZfaFlutterXrayDriver {
 
   static bool _enabledOf(Element element) {
     final widget = element.widget;
-    if (widget is Semantics) return widget.properties.enabled ?? true;
+    if (widget is Semantics) {
+      return widget.properties.enabled ?? true;
+    }
     return true;
   }
 
   static bool _visibleOf(Element element) {
     final box = _renderBoxOf(element);
-    if (box == null) return false;
+    if (box == null) {
+      return false;
+    }
     return box.attached && box.size != Size.zero;
   }
 
   static EditableTextState? _editableTextState(Element element) {
     if (element.widget is EditableText && element is StatefulElement) {
       final state = element.state;
-      if (state is EditableTextState) return state;
+      if (state is EditableTextState) {
+        return state;
+      }
     }
     for (final child in _descendants(element)) {
       if (child.widget is EditableText && child is StatefulElement) {
         final state = child.state;
-        if (state is EditableTextState) return state;
+        if (state is EditableTextState) {
+          return state;
+        }
       }
     }
     return null;
@@ -242,7 +270,9 @@ final class ZfaFlutterXrayDriver {
     required bool down,
   }) async {
     final box = _renderBoxOf(element);
-    if (box == null || !box.attached || !box.hasSize) return;
+    if (box == null || !box.attached || !box.hasSize) {
+      return;
+    }
     final position = box.localToGlobal(box.size.center(Offset.zero));
     final event = down
         ? PointerDownEvent(
@@ -257,7 +287,9 @@ final class ZfaFlutterXrayDriver {
   static void _dispatch(PointerEvent event) {
     final binding = GestureBinding.instance;
     final hitTestResult = _hitTestFor(event, binding);
-    if (hitTestResult == null) return;
+    if (hitTestResult == null) {
+      return;
+    }
     WidgetsBinding.instance.mouseTracker.updateWithEvent(
       event,
       event is PointerMoveEvent ? null : hitTestResult,
@@ -309,7 +341,9 @@ final class ZfaFlutterXrayDriver {
   Map<String, Element> _index() {
     final byId = <String, Element>{};
     final root = WidgetsBinding.instance.rootElement;
-    if (root != null) _walk(root, <ZfaE2eNode>[], byId);
+    if (root != null) {
+      _walk(root, <ZfaE2eNode>[], byId);
+    }
     return byId;
   }
 }

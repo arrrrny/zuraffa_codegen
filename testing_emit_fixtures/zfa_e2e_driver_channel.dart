@@ -153,7 +153,9 @@ abstract base class ZfaE2eChannelDriver implements ZfaE2eDriver {
         }),
       );
     } on ZfaE2eFailure catch (failure) {
-      if (failure.code != 'xray.task.timeout') rethrow;
+      if (failure.code != 'xray.task.timeout') {
+        rethrow;
+      }
       throw await _timeout(
         'waitForTaskIdle${taskName == null ? '' : '($taskName)'}',
         timeout,
@@ -189,7 +191,9 @@ abstract base class ZfaE2eChannelDriver implements ZfaE2eDriver {
     try {
       final described = await describe().timeout(deadline);
       final value = described['route'];
-      if (value is String) route = value;
+      if (value is String) {
+        route = value;
+      }
       pending = _stringList(described['pendingTasks']);
     } on Object {
       // The timeout is the failure; diagnostics are optional, and a diagnostic
@@ -294,13 +298,17 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
       }),
     );
     final result = answer['result'];
-    if (result is! Map<String, Object?>) return null;
+    if (result is! Map<String, Object?>) {
+      return null;
+    }
     // Issue 1927: read the resolved text directly when present, else fall
     // back to the first match of the ui.query envelope (zuraffa_ui answers
     // {'count': N, 'matches': [node.debugJson(), ...]} with resolvedText on
     // each match), else null. The legacy {'text': ...} result still reads.
     final direct = _textOf(result);
-    if (direct != null) return direct;
+    if (direct != null) {
+      return direct;
+    }
     final matches = result['matches'];
     if (matches is List &&
         matches.isNotEmpty &&
@@ -398,7 +406,9 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
     try {
       final described = await _driver.describe().timeout(deadline);
       final value = described['route'];
-      if (value is String) route = value;
+      if (value is String) {
+        route = value;
+      }
       pending = _stringList(described['pendingTasks']);
     } on Object {
       // Diagnostics are best effort; a diagnostic deadline expiry keeps the
@@ -430,11 +440,15 @@ String? _textOf(Map<String, Object?> json) {
   // preserving '' when nothing non-empty exists.
   for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
     final value = json[key];
-    if (value is String && value.isNotEmpty) return value;
+    if (value is String && value.isNotEmpty) {
+      return value;
+    }
   }
   for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
     final value = json[key];
-    if (value is String) return value;
+    if (value is String) {
+      return value;
+    }
   }
   return null;
 }

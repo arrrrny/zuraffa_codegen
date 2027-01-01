@@ -296,7 +296,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
       return Err<void, AppFailure>(AppFailure.from(error, stackTrace));
     }
     final failure = _statusFailure(response);
-    if (failure != null) return Err<void, AppFailure>(failure);
+    if (failure != null) {
+      return Err<void, AppFailure>(failure);
+    }
     return const Ok<void, AppFailure>(null);
   }
 
@@ -392,7 +394,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
   /// (`X-Token`, `Private-Token`, `X-Goog-Api-Key`, …), so an
   /// unknown name is treated as a credential.
   bool _carriesCredentials(Map<String, String> headers) {
-    if (_endpoint.userInfo.isNotEmpty) return true;
+    if (_endpoint.userInfo.isNotEmpty) {
+      return true;
+    }
     return headers.entries.any(
       (entry) =>
           entry.value.trim().isNotEmpty &&
@@ -402,7 +406,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
 
   AppFailure? _statusFailure(http.Response response) {
     final status = response.statusCode;
-    if (status >= 200 && status < 300) return null;
+    if (status >= 200 && status < 300) {
+      return null;
+    }
     final retryAfter = _retryAfter(response);
     if (status == 429) {
       return AppFailure.rateLimit(
@@ -459,13 +465,17 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
   Duration? _retryAfter(http.Response response) {
     final value =
         response.headers['retry-after'] ?? response.headers['Retry-After'];
-    if (value == null) return null;
+    if (value == null) {
+      return null;
+    }
     final seconds = int.tryParse(value.trim());
     if (seconds != null) {
       return seconds < 0 ? Duration.zero : Duration(seconds: seconds);
     }
     final date = _parseHttpDate(value);
-    if (date == null) return null;
+    if (date == null) {
+      return null;
+    }
     final wait = date.difference(_clock.now().toUtc());
     return wait.isNegative ? Duration.zero : wait;
   }
@@ -488,7 +498,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
   /// anywhere else is still rejected.
   DateTime? _parseHttpDate(String value) {
     final match = _httpDatePattern.firstMatch(value.trim());
-    if (match == null) return null;
+    if (match == null) {
+      return null;
+    }
     const months = <String, int>{
       'Jan': 1,
       'Feb': 2,
@@ -504,7 +516,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
       'Dec': 12,
     };
     final month = months[match.group(2)];
-    if (month == null) return null;
+    if (month == null) {
+      return null;
+    }
     final year = int.parse(match.group(3)!);
     final day = int.parse(match.group(1)!);
     final hour = int.parse(match.group(4)!);
@@ -538,7 +552,9 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
   /// never a dropped patch and never a thrown exception.
   K? _keyFromWire(Object? key) {
     final decodeKey = _decodeKey;
-    if (decodeKey != null) return decodeKey(key);
+    if (decodeKey != null) {
+      return decodeKey(key);
+    }
     return key is K ? key : null;
   }
 
@@ -554,6 +570,8 @@ class HttpJsonSyncTransport<T extends ZorphyEntityBase<K>, K>
   ///
   /// An injected client belongs to its caller, so it is left open.
   Future<void> close() async {
-    if (_ownsClient) _client.close();
+    if (_ownsClient) {
+      _client.close();
+    }
   }
 }

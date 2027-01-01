@@ -424,4 +424,32 @@ void main() {
       },
     );
   });
+
+  group('issue #2668 — emit braces single-statement flow control', () {
+    test('braces an unbraced if/for built into a method body', () {
+      final lib = Library(
+        (b) => b
+          ..name = 'paired_lib'
+          ..body.add(
+            Method(
+              (m) => m
+                ..name = 'm'
+                ..returns = refer('void')
+                ..body = Code('if (x) y();\nfor (final e in l) use(e);'),
+            ),
+          ),
+      );
+      final out = CodeBuilderFactory.emit(lib);
+      expect(
+        out,
+        matches(RegExp(r'if\s*\(x\)\s*\{')),
+        reason: 'if not braced:\n$out',
+      );
+      expect(
+        out,
+        matches(RegExp(r'for\s*\(final e in l\)\s*\{')),
+        reason: 'for not braced:\n$out',
+      );
+    });
+  });
 }

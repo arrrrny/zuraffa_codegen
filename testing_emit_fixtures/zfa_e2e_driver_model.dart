@@ -13,7 +13,9 @@ extension ZfaE2eNodeFlattened on ZfaE2eNode {
   /// The node carrying [contractId], or `null`.
   ZfaE2eNode? find(String contractId) {
     for (final node in flattened) {
-      if (node.contractId == contractId) return node;
+      if (node.contractId == contractId) {
+        return node;
+      }
     }
     return null;
   }
@@ -118,10 +120,18 @@ final class ZfaE2eWireCodec {
         ? contractId
         : fallbackId;
     final text = _textOf(raw);
-    if (text != null) normalized['text'] = text;
-    if (raw.containsKey('value')) normalized['value'] = raw['value'];
-    if (raw.containsKey('enabled')) normalized['enabled'] = raw['enabled'];
-    if (raw.containsKey('visible')) normalized['visible'] = raw['visible'];
+    if (text != null) {
+      normalized['text'] = text;
+    }
+    if (raw.containsKey('value')) {
+      normalized['value'] = raw['value'];
+    }
+    if (raw.containsKey('enabled')) {
+      normalized['enabled'] = raw['enabled'];
+    }
+    if (raw.containsKey('visible')) {
+      normalized['visible'] = raw['visible'];
+    }
     final rawBounds = raw['bounds'];
     if (rawBounds != null) {
       normalized['bounds'] = _normalizeRectWire(rawBounds);
@@ -205,11 +215,19 @@ final class ZfaE2eWireCodec {
         a.visible != b.visible) {
       return false;
     }
-    if (!_sameZfaE2eValue(a.value, b.value)) return false;
-    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) return false;
-    if (a.children.length != b.children.length) return false;
+    if (!_sameZfaE2eValue(a.value, b.value)) {
+      return false;
+    }
+    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) {
+      return false;
+    }
+    if (a.children.length != b.children.length) {
+      return false;
+    }
     for (var i = 0; i < a.children.length; i++) {
-      if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;
+      if (!_sameZfaE2eNode(a.children[i], b.children[i])) {
+        return false;
+      }
     }
     return true;
   }
@@ -217,19 +235,31 @@ final class ZfaE2eWireCodec {
   /// Structural equality for a node's collection-valued `value`
   /// (issue #2121): maps and lists recurse, primitives use `==`.
   static bool _sameZfaE2eValue(Object? a, Object? b) {
-    if (identical(a, b)) return true;
+    if (identical(a, b)) {
+      return true;
+    }
     if (a is Map && b is Map) {
-      if (a.length != b.length) return false;
+      if (a.length != b.length) {
+        return false;
+      }
       for (final entry in a.entries) {
-        if (!b.containsKey(entry.key)) return false;
-        if (!_sameZfaE2eValue(entry.value, b[entry.key])) return false;
+        if (!b.containsKey(entry.key)) {
+          return false;
+        }
+        if (!_sameZfaE2eValue(entry.value, b[entry.key])) {
+          return false;
+        }
       }
       return true;
     }
     if (a is List && b is List) {
-      if (a.length != b.length) return false;
+      if (a.length != b.length) {
+        return false;
+      }
       for (var i = 0; i < a.length; i++) {
-        if (!_sameZfaE2eValue(a[i], b[i])) return false;
+        if (!_sameZfaE2eValue(a[i], b[i])) {
+          return false;
+        }
       }
       return true;
     }
@@ -240,7 +270,9 @@ final class ZfaE2eWireCodec {
   /// the edges directly so the node equality does not depend on the
   /// generated `==` shape.
   static bool _sameZfaE2eBounds(ZfaE2eRect? a, ZfaE2eRect? b) {
-    if (a == null || b == null) return a == b;
+    if (a == null || b == null) {
+      return a == b;
+    }
     return a.left == b.left &&
         a.top == b.top &&
         a.width == b.width &&

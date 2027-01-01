@@ -71,7 +71,9 @@ final class LiveVmServiceClient implements ZfaVmServiceClient {
     final result = <ZfaVmIsolate>[];
     for (final ref in refs) {
       final id = ref.id;
-      if (id == null) continue;
+      if (id == null) {
+        continue;
+      }
       try {
         final isolate = await _service.getIsolate(id);
         result.add(
@@ -110,7 +112,9 @@ final class LiveVmServiceClient implements ZfaVmServiceClient {
       args: <String, String>{'request': payload},
     );
     final json = response.json;
-    if (json == null) return const <String, Object?>{};
+    if (json == null) {
+      return const <String, Object?>{};
+    }
     return Map<String, Object?>.from(json);
   }
 
@@ -192,7 +196,9 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
     final stdout = stdoutLines.listen((line) {
       onOutput?.call(line);
       final parsed = zfaVmServiceUriFromFlutterRunOutput(line);
-      if (parsed != null && !uri.isCompleted) uri.complete(parsed);
+      if (parsed != null && !uri.isCompleted) {
+        uri.complete(parsed);
+      }
     });
     final stderr = stderrLines.listen((chunk) {
       onOutput?.call(chunk.trimRight());
@@ -302,7 +308,9 @@ final class ZfaVmServiceE2eDriver extends ZfaE2eChannelDriver {
 
   Future<String> _isolate() async {
     final cached = _isolateId;
-    if (cached != null) return cached;
+    if (cached != null) {
+      return cached;
+    }
     return _isolateId = await _discoverIsolate();
   }
 
@@ -362,14 +370,18 @@ Uri? zfaVmServiceUriFromFlutterRunOutput(String line) {
 /// a known service isolate. Deterministic: the input order decides ties.
 String? selectMainFlutterIsolate(Iterable<ZfaVmIsolate> isolates) {
   final list = isolates.toList(growable: false);
-  if (list.isEmpty) return null;
+  if (list.isEmpty) {
+    return null;
+  }
   for (final isolate in list) {
     if (isolate.extensionRPCs.any((name) => name.startsWith('ext.zuraffa.'))) {
       return isolate.id;
     }
   }
   for (final isolate in list) {
-    if (isolate.name == 'main') return isolate.id;
+    if (isolate.name == 'main') {
+      return isolate.id;
+    }
   }
   for (final isolate in list) {
     if (isolate.extensionRPCs.any((name) => name.startsWith('ext.flutter.'))) {
@@ -383,7 +395,9 @@ String? selectMainFlutterIsolate(Iterable<ZfaVmIsolate> isolates) {
     'dds',
   };
   for (final isolate in list) {
-    if (!serviceNames.contains(isolate.name)) return isolate.id;
+    if (!serviceNames.contains(isolate.name)) {
+      return isolate.id;
+    }
   }
   return null;
 }

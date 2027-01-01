@@ -13,7 +13,9 @@ final class GavellingStorageProvider implements StorageService {
   Future<Result<Uint8List, AppFailure>> read(String key, ZfaContext ctx) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final value = await backend.read(key);
       return Result.ok(value);
     } on Object catch (error, stackTrace) {

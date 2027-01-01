@@ -95,7 +95,9 @@ extension ZfaE2eNodeFlattened on ZfaE2eNode {
   /// The node carrying [contractId], or `null`.
   ZfaE2eNode? find(String contractId) {
     for (final node in flattened) {
-      if (node.contractId == contractId) return node;
+      if (node.contractId == contractId) {
+        return node;
+      }
     }
     return null;
   }
@@ -200,10 +202,18 @@ final class ZfaE2eWireCodec {
         ? contractId
         : fallbackId;
     final text = _textOf(raw);
-    if (text != null) normalized['text'] = text;
-    if (raw.containsKey('value')) normalized['value'] = raw['value'];
-    if (raw.containsKey('enabled')) normalized['enabled'] = raw['enabled'];
-    if (raw.containsKey('visible')) normalized['visible'] = raw['visible'];
+    if (text != null) {
+      normalized['text'] = text;
+    }
+    if (raw.containsKey('value')) {
+      normalized['value'] = raw['value'];
+    }
+    if (raw.containsKey('enabled')) {
+      normalized['enabled'] = raw['enabled'];
+    }
+    if (raw.containsKey('visible')) {
+      normalized['visible'] = raw['visible'];
+    }
     final rawBounds = raw['bounds'];
     if (rawBounds != null) {
       normalized['bounds'] = _normalizeRectWire(rawBounds);
@@ -287,11 +297,19 @@ final class ZfaE2eWireCodec {
         a.visible != b.visible) {
       return false;
     }
-    if (!_sameZfaE2eValue(a.value, b.value)) return false;
-    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) return false;
-    if (a.children.length != b.children.length) return false;
+    if (!_sameZfaE2eValue(a.value, b.value)) {
+      return false;
+    }
+    if (!_sameZfaE2eBounds(a.bounds, b.bounds)) {
+      return false;
+    }
+    if (a.children.length != b.children.length) {
+      return false;
+    }
     for (var i = 0; i < a.children.length; i++) {
-      if (!_sameZfaE2eNode(a.children[i], b.children[i])) return false;
+      if (!_sameZfaE2eNode(a.children[i], b.children[i])) {
+        return false;
+      }
     }
     return true;
   }
@@ -299,19 +317,31 @@ final class ZfaE2eWireCodec {
   /// Structural equality for a node's collection-valued `value`
   /// (issue #2121): maps and lists recurse, primitives use `==`.
   static bool _sameZfaE2eValue(Object? a, Object? b) {
-    if (identical(a, b)) return true;
+    if (identical(a, b)) {
+      return true;
+    }
     if (a is Map && b is Map) {
-      if (a.length != b.length) return false;
+      if (a.length != b.length) {
+        return false;
+      }
       for (final entry in a.entries) {
-        if (!b.containsKey(entry.key)) return false;
-        if (!_sameZfaE2eValue(entry.value, b[entry.key])) return false;
+        if (!b.containsKey(entry.key)) {
+          return false;
+        }
+        if (!_sameZfaE2eValue(entry.value, b[entry.key])) {
+          return false;
+        }
       }
       return true;
     }
     if (a is List && b is List) {
-      if (a.length != b.length) return false;
+      if (a.length != b.length) {
+        return false;
+      }
       for (var i = 0; i < a.length; i++) {
-        if (!_sameZfaE2eValue(a[i], b[i])) return false;
+        if (!_sameZfaE2eValue(a[i], b[i])) {
+          return false;
+        }
       }
       return true;
     }
@@ -322,7 +352,9 @@ final class ZfaE2eWireCodec {
   /// the edges directly so the node equality does not depend on the
   /// generated `==` shape.
   static bool _sameZfaE2eBounds(ZfaE2eRect? a, ZfaE2eRect? b) {
-    if (a == null || b == null) return a == b;
+    if (a == null || b == null) {
+      return a == b;
+    }
     return a.left == b.left &&
         a.top == b.top &&
         a.width == b.width &&
@@ -738,7 +770,9 @@ abstract base class ZfaE2eChannelDriver implements ZfaE2eDriver {
         }),
       );
     } on ZfaE2eFailure catch (failure) {
-      if (failure.code != 'xray.task.timeout') rethrow;
+      if (failure.code != 'xray.task.timeout') {
+        rethrow;
+      }
       throw await _timeout(
         'waitForTaskIdle${taskName == null ? '' : '($taskName)'}',
         timeout,
@@ -774,7 +808,9 @@ abstract base class ZfaE2eChannelDriver implements ZfaE2eDriver {
     try {
       final described = await describe().timeout(deadline);
       final value = described['route'];
-      if (value is String) route = value;
+      if (value is String) {
+        route = value;
+      }
       pending = _stringList(described['pendingTasks']);
     } on Object {
       // The timeout is the failure; diagnostics are optional, and a diagnostic
@@ -879,13 +915,17 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
       }),
     );
     final result = answer['result'];
-    if (result is! Map<String, Object?>) return null;
+    if (result is! Map<String, Object?>) {
+      return null;
+    }
     // Issue 1927: read the resolved text directly when present, else fall
     // back to the first match of the ui.query envelope (zuraffa_ui answers
     // {'count': N, 'matches': [node.debugJson(), ...]} with resolvedText on
     // each match), else null. The legacy {'text': ...} result still reads.
     final direct = _textOf(result);
-    if (direct != null) return direct;
+    if (direct != null) {
+      return direct;
+    }
     final matches = result['matches'];
     if (matches is List &&
         matches.isNotEmpty &&
@@ -983,7 +1023,9 @@ final class ZfaE2eExtensionUi implements ZfaE2eUi {
     try {
       final described = await _driver.describe().timeout(deadline);
       final value = described['route'];
-      if (value is String) route = value;
+      if (value is String) {
+        route = value;
+      }
       pending = _stringList(described['pendingTasks']);
     } on Object {
       // Diagnostics are best effort; a diagnostic deadline expiry keeps the
@@ -1015,11 +1057,15 @@ String? _textOf(Map<String, Object?> json) {
   // preserving '' when nothing non-empty exists.
   for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
     final value = json[key];
-    if (value is String && value.isNotEmpty) return value;
+    if (value is String && value.isNotEmpty) {
+      return value;
+    }
   }
   for (final key in const <String>['resolvedText', 'text', 'label', 'title']) {
     final value = json[key];
-    if (value is String) return value;
+    if (value is String) {
+      return value;
+    }
   }
   return null;
 }

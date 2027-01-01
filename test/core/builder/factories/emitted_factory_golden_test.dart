@@ -142,7 +142,9 @@ final class CameraCameraProvider implements CameraService {
   ) async {
     try {
       final abort = ctx.abortFailure;
-      if (abort != null) return Result.err(abort);
+      if (abort != null) {
+        return Result.err(abort);
+      }
       final value = await backend.capture(photoId);
       return Result.ok(value);
     } on Object catch (error, stackTrace) {

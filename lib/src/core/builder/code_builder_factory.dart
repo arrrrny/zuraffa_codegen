@@ -8,6 +8,9 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart' as ast;
+import 'package:analyzer/dart/ast/visitor.dart' as ast_vis;
 
 import 'shared/kernel_barrels.dart';
 import 'shared/spec_library.dart';
@@ -223,12 +226,52 @@ abstract final class CodeBuilderFactory {
   /// emitted source does not parse is a generator defect and fails loudly
   /// instead of returning unformatted/broken Dart (issue #2055).
   static String _formatEmitted(String source) {
+    final normalized = _braceSingleStatementFlow(source);
     try {
-      return _formatter.format(source);
+      return _formatter.format(normalized);
     } on FormatterException {
       rethrow;
     }
   }
+
+  /// Braces every single-statement `if`/`for`/`while`/`do` body in emitted
+  /// [source] (issue #2668) so generated Dart passes
+  /// `curly_braces_in_flow_control_structures` under `dart analyze
+  /// --fatal-infos`. Already-braced bodies, collection elements and string
+  /// literals are left untouched; the splice is deterministic and does not
+  /// reformat (the caller formats the result). A source that does not parse is
+  /// returned unchanged rather than risk a corrupt splice.
+  static String _braceSingleStatementFlow(String source) {
+    if (!_hasControlKeyword(source)) return source;
+    final parsed = parseString(content: source, throwIfDiagnostics: false);
+    if (parsed.errors.isNotEmpty) return source;
+    final bodies = <ast.Statement>[];
+    _BraceFlowVisitor(bodies).visitCompilationUnit(parsed.unit);
+    if (bodies.isEmpty) return source;
+    final insertions = <(int, String)>[];
+    final seenOffsets = <int>{};
+    for (final body in bodies) {
+      if (!seenOffsets.add(body.offset)) continue;
+      insertions.add((body.offset, '{'));
+      insertions.add((body.offset + body.length, '}'));
+    }
+    // Apply descending so each insertion's offset is still valid in `out`.
+    insertions.sort((a, b) => b.$1.compareTo(a.$1));
+    var out = source;
+    for (final insertion in insertions) {
+      out =
+          out.substring(0, insertion.$1) +
+          insertion.$2 +
+          out.substring(insertion.$1);
+    }
+    return out;
+  }
+
+  /// Cheap guard: skip the parse entirely when the source has no control
+  /// keyword at all (nothing could be unbraced). Never skips a source that
+  /// contains one, so no unbraced control can slip through.
+  static bool _hasControlKeyword(String source) =>
+      RegExp(r'\b(?:if|for|while|do)\b').hasMatch(source);
 
   /// Drops the plain, unprefixed `package:zorphy_annotation/...` import
   /// directives from [unit] when the allocator remaps them to the core barrel:
@@ -412,5 +455,47 @@ class _CoreBarrelAllocator implements Allocator {
       }
     }
     return aliases;
+  }
+}
+
+/// Records every single-statement flow-control body that needs braces
+/// (issue #2668): an `if` then/else (an `else if` chain is a nested
+/// `IfStatement`, visited on its own, so the chain is not double-recorded) and
+/// the body of every `for`/`for-in`/`for-of`/`while`/`do`. Collection elements
+/// (`ForElement`) are not statements and are deliberately not recorded — they
+/// must never be braced.
+class _BraceFlowVisitor extends ast_vis.RecursiveAstVisitor<void> {
+  final List<ast.Statement> bodies;
+  _BraceFlowVisitor(this.bodies);
+
+  static bool _needsBrace(ast.Statement body) =>
+      body is! ast.Block && body is! ast.EmptyStatement;
+
+  @override
+  void visitIfStatement(ast.IfStatement node) {
+    if (_needsBrace(node.thenStatement)) bodies.add(node.thenStatement);
+    final else_ = node.elseStatement;
+    if (else_ != null && _needsBrace(else_) && else_ is! ast.IfStatement) {
+      bodies.add(else_);
+    }
+    super.visitIfStatement(node);
+  }
+
+  @override
+  void visitForStatement(ast.ForStatement node) {
+    if (_needsBrace(node.body)) bodies.add(node.body);
+    super.visitForStatement(node);
+  }
+
+  @override
+  void visitWhileStatement(ast.WhileStatement node) {
+    if (_needsBrace(node.body)) bodies.add(node.body);
+    super.visitWhileStatement(node);
+  }
+
+  @override
+  void visitDoStatement(ast.DoStatement node) {
+    if (_needsBrace(node.body)) bodies.add(node.body);
+    super.visitDoStatement(node);
   }
 }
