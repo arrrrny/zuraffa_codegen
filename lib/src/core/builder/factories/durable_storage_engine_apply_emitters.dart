@@ -59,6 +59,10 @@ switch (kind) {
     _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
   case 'wal':
     _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
+    // A replacement upsert supersedes committed metadata for this id
+    // (issue #2704): clear stale metadata so a retained rewrite does not
+    // replay the old commit envelope as committed.
+    _commitMetadata.remove(id);
   case 'out':
     if (op == 'deliver') {
       _delivered.add(id);

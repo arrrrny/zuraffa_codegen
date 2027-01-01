@@ -198,7 +198,15 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         ),
         capabilityMethod(
           '_write',
-          'try {\n'
+          'if (_disposed) {\n'
+              '  return Result<void, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              "      message: 'FileKeyValueStoreProvider has been disposed',\n"
+              "      code: 'key_value_store.disposed',\n"
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'try {\n'
               '  await put(collection, key, <String, Object?>{\n'
               "    'key': key,\n"
               "    'value': value,\n"
@@ -251,12 +259,18 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         capabilityMethod(
           'watch',
           'if (_disposed) {\n'
-              "  throw StateError('FileKeyValueStoreProvider has been disposed');\n"
+              '  throw const ZfaMisuseError(\n'
+              "    'FileKeyValueStoreProvider has been disposed',\n"
+              "    fixHint: 'Stop watching after dispose or open a new provider',\n"
+              '  );\n'
               '}\n'
               'final existing = _watchers.remove(key);\n'
               'final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);\n'
               'while (_watchers.length >= _maxWatchers) {\n'
-              '  _watchers.remove(_watchers.keys.first);\n'
+            '  // Evict the least-recently-watched signal WITHOUT disposing it:\n'
+            '  // the dropped signal freezes at its last published value (issue\n'
+            '  // #2704) instead of being disposed and fenced.\n'
+            '  _watchers.remove(_watchers.keys.first);\n'
               '}\n'
               '_watchers[key] = signal;\n'
               'if (_cache == null || existing != null) {\n'
@@ -293,7 +307,7 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
             '///',
             '/// Later reads, writes and hydrations never touch a disposed',
             '/// signal, and [watch] on a disposed provider throws a',
-            '/// [StateError].',
+            '/// [ZfaMisuseError].',
           ],
         ),
         capabilityMethod(
