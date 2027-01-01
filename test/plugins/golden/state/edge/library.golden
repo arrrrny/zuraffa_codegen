@@ -1,0 +1,18 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../../../domain/entities/order/order.dart';
+
+part 'order_domain_state.zfa.zorphy.dart';
+
+@ZorphyState()
+abstract class $OrderDomainState {
+  ZfaFeatureState<Order> get featureState;
+  AsyncSlice<Order>? sliceFor(String id) {
+    return featureState.get(id);
+  }
+
+  void bindEntity(Order entity) {
+    featureState.put(entity, AsyncSliceReady<Order>(data: entity));
+  }
+}

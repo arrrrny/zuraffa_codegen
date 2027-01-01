@@ -1,0 +1,12 @@
+import 'package:zuraffa_tui/zuraffa_tui.dart';
+
+/// A `zuraffa_tui` screen composing the widget contract ids.
+final class DashboardScreen extends Screen {
+  const DashboardScreen({super.key});
+
+  List<String> widgets() => const [];
+
+  @override
+  Column build(Object? context) =>
+      Column(children: widgets().map(Text.new).toList());
+}

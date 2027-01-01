@@ -1,0 +1,24 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../../domain/entities/product/product.dart';
+import 'product_controller.zfa.dart';
+
+class ProductPresenter {
+  ProductPresenter(this.controller);
+
+  final ProductController controller;
+
+  Future<Result<Object?, AppFailure>> loadProduct(
+    LoadProductIntent intent, {
+    ZfaContext? ctx,
+  }) {
+    return controller.dispatch(intent, ctx ?? ZfaContext.root());
+  }
+
+  Future<Result<Object?, AppFailure>> saveProduct(
+    SaveProductIntent intent, {
+    ZfaContext? ctx,
+  }) {
+    return controller.dispatch(intent, ctx ?? ZfaContext.root());
+  }
+}

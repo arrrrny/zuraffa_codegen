@@ -1,0 +1,13 @@
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+class SettingsViewRouteParams extends ZfaRouteParams {
+  SettingsViewRouteParams({required bool enabled}) : enabled = enabled;
+
+  factory SettingsViewRouteParams.fromState({required ZfaRouteState state}) {
+    return SettingsViewRouteParams(
+      enabled: state.queryParameters['enabled'] == 'true',
+    );
+  }
+
+  final bool enabled;
+}

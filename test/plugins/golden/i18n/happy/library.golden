@@ -1,0 +1,6 @@
+abstract interface class Strings {
+  String get locale;
+  String get greeting;
+  String itemCount(int count);
+  String welcomeBack(String gender);
+}

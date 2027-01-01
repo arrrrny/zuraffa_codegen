@@ -1,0 +1,56 @@
+import 'package:test/test.dart';
+
+import '../../../../lib/src/domain/entities/order/order.dart';
+
+void main() {
+  group('Order', () {
+    test('descriptor carries the principal key', () {
+      final baseline = OrderMockData.single();
+      expect(Order.descriptor.principalKeyFields.single.name, 'id');
+      expect(baseline.principalKey, baseline.id);
+      expect(Order.descriptor.encodeKey(baseline), {'id': baseline.id});
+      expect(Order.descriptor.validateKey(baseline).isOk, isTrue);
+      expect(
+        Order.descriptor.keyDigest(baseline),
+        Order.descriptor.keyDigest(OrderMockData.single()),
+      );
+      expect(Order.descriptor.keyComponent(baseline, 'id'), baseline.id);
+    });
+    test('a patch applies field by field', () {
+      final baseline = OrderMockData.single();
+      final patch = OrderMockData.samplePatch();
+      final applied = patch.apply(baseline);
+      expect(OrderPatch().isEmpty, isTrue);
+      expect(OrderPatch.diff(baseline, applied).apply(baseline), applied);
+      final decoded = OrderPatch.fromWire(
+        patch.toEnvelope(principalKey: baseline.principalKey),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull!.apply(baseline), applied);
+    });
+    test('a lens gets and sets one field', () {
+      final baseline = OrderMockData.single();
+      final other = OrderMockData.single(seed: 1);
+      final lens = Order.lenses.title;
+      expect(lens.path, '/title');
+      expect(lens.get(baseline), baseline.title);
+      final updated = lens.set(baseline, other.title);
+      expect(updated, baseline.copyWith(title: other.title));
+      expect(OrderFields.title.pointer, '/title');
+      expect(Order.resolvePath('/title'), isNotNull);
+    });
+    test('fromWire(toWire()) round-trips', () {
+      final baseline = OrderMockData.single();
+      final wire = baseline.toWire();
+      final decoded = Order.fromWire(wire);
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, baseline);
+      expect(Order.descriptor.fromWire(wire).valueOrNull, baseline);
+    });
+    test('fromWire rejects a corrupt map', () {
+      final wire = OrderMockData.single().toWire();
+      wire.remove('id');
+      expect(Order.fromWire(wire).isOk, isFalse);
+    });
+  });
+}
