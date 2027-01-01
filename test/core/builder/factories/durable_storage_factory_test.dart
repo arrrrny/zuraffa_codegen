@@ -452,7 +452,9 @@ void main() {
       expect(
         jsonl,
         contains(
-          'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
+          'if (rivalStat.type == FileSystemEntityType.notFound) {\n'
+          '            continue;\n'
+          '          }',
         ),
       );
       expect(
@@ -870,8 +872,9 @@ void main() {
       expect(
         jsonl.substring(leave),
         contains(
-          'if (drained != null && !drained.isCompleted) '
-          'drained.complete();',
+          'if (drained != null && !drained.isCompleted) {\n'
+          '      drained.complete();\n'
+          '    }',
         ),
       );
 
