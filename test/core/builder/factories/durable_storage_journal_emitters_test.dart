@@ -282,15 +282,15 @@ Future<String> _runEmittedLibrary(
 /// Drives the GENERATED JsonlDurableStorage across the reported data-loss
 /// bugs.
 ///
-/// Scenario A: three records at or below compactThrough(2) — two pending and
-/// one committed — the pending ones are RETAINED and the committed one is
-/// dropped, inclusive through the boundary (the shared contract; both backends
-/// apply the status filter, so neither drops pending rows). Scenario B: one
+/// Scenario A: compaction is inclusive through compactThrough(2) and drops
+/// records at or below the boundary, pending and committed alike (drop-all,
+/// exactly like the SQL store), while a record above the boundary is kept.
+/// Scenario B: one
 /// pending record committed with
 /// commitMetadata, then a compactThrough that forces a rewrite, then a
 /// fresh-process reopen — the commit envelope must carry the metadata and
 /// replay must decode cleanly. b1 is committed and sits above the compact
-/// boundary, so compaction retains it while the rewrite exercises the
+/// boundary, so compaction keeps it while the rewrite exercises the
 /// metadata re-emission. Scenario C: a null re-commit must clear
 /// commitMetadata, and the clear must survive replay (reopen) and a rewrite.
 const String _driver = r'''
