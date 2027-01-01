@@ -102,3 +102,11 @@ lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 lan
 # reorder (branch pushed, force-push forbidden), so this is a scoped test-after
 # waiver on the behaviour commit.
 lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316
+# #2680 (this PR branch): commit 3cfb6d10 mirrored the dev.75 kernel floor into
+# lib/src/version.dart — packageZuraffaCoreConstraint / emittedCoreVersion moved
+# to ^8.0.0-dev.75 from pubspec.yaml's dependencies.zuraffa_core (layerLine and
+# packageVersion stay at .72; the zuraffa facade is held at .72 by the
+# coherent-stack revert 367ced46). The paired test test/release/package_metadata_test.dart
+# asserts those constants equal the pubspec floor (coherence, not the value), so no
+# new test is required; the auditor cannot prove test-first inside a pushed commit
+# (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
