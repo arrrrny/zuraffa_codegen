@@ -18,7 +18,7 @@ void main() {
       expect(source, contains('saveCursor'));
     });
 
-    test('emitted compactThrough retains pending records and markCommitted '
+    test('emitted compactThrough drops pending records and markCommitted '
         'persists commitMetadata through a commit envelope', () {
       final factory = const DurableStorageFactory();
       final source = factory.emit(
@@ -60,7 +60,7 @@ void main() {
       );
     });
 
-    test('generated JsonlDurableStorage retains pending records across '
+    test('generated JsonlDurableStorage drops pending records across '
         'compactThrough and persists commitMetadata through a rewrite + '
         'reopen', () async {
       final emitted = const DurableStorageFactory().emit(
@@ -125,7 +125,7 @@ void main() {
       );
     });
 
-test('fault injection (#2704 items 3/4/5): a failed append/rewrite keeps '
+    test('fault injection (#2704 items 3/4/5): a failed append/rewrite keeps '
         'commit metadata and a replacement upsert is not replayed as committed', () async {
       // Item 3 (append fails -> metadata survives): the null re-commit's
       // metadata removal sits AFTER the successful append, so a failing append
