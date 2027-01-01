@@ -137,7 +137,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
         '    final byKey = <Object, Map<String, Object?>>{};\n'
         '    for (final raw in await _rows.rows(typeName)) {\n'
         '      final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
-        '        descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '        descriptor, raw, mode: ZorphyWireMode.tolerant);\n'
         '      switch (decoded) {\n'
         '        case Ok(: final value):\n'
         '          byKey[descriptor.zfaPrincipalKeyOf(value)] = raw;\n'
