@@ -48,10 +48,14 @@ abstract final class UseCaseResultBoundary {
   /// failure instead of rethrowing it, so no caller of the boundary needs a
   /// try/catch. `execute` stays implemented because the kernel fixes its
   /// signature at `Future<O>`: it unwraps the boundary for a caller that still
-  /// enters through the hook. The try/catch mirrors the kernel template this
-  /// overrides (`ZfaUseCase.call`): a context abort and a typed [AppFailure]
-  /// both answer `Err`, and a raw error still escapes (normalizing it is the
-  /// controller boundary's job).
+  /// enters through the hook. The wired phase chain is wrapped in the kernel
+  /// template's typed try/catch (`ZfaUseCase.call`): a context abort and a
+  /// typed [AppFailure] both answer `Err`, a raw error still escapes
+  /// (normalizing it is the controller boundary's job). The store-freshness
+  /// body is emitted unwrapped — #2440 removed its unrequested error
+  /// containment; its explicit `abortFailure` checkpoint still short-circuits
+  /// a pre-cancelled context (zuraffa_codegen#2167 scope; containment stays
+  /// with #1338/#1343).
   static List<Method> resultBoundary({
     required String outputType,
     required String intentType,
@@ -67,36 +71,13 @@ abstract final class UseCaseResultBoundary {
         'storeFreshness',
       );
     }
+    // The freshness body runs in `Result` space unwrapped: #2440 removed the
+    // unrequested error containment, and only the wired-chain path below
+    // mirrors the kernel template's typed try/catch (zuraffa_codegen#1338,
+    // #1343). The explicit abortFailure checkpoint in the body still
+    // short-circuits a pre-cancelled context before the port.
     final body = storeFreshness != null
-        ? Block.of([
-            // The freshness body runs in `Result` space but, like the wired
-            // chain, it is wrapped in the kernel's typed try/catch so a
-            // throwing context abort or `AppFailure` answers `Err` instead of
-            // escaping the boundary (zuraffa_codegen#1338, mirroring
-            // [boundaryTry]).
-            Try((t) => t
-              ..body = freshnessBoundaryBody(
-                outputType,
-                storeFreshness,
-                typeImports,
-              )
-              ..catches.add(
-                Catch((c) => c
-                  ..on = refer('ZfaContextAbortedException')
-                  ..exception = 'aborted'
-                  ..body = Block.of([
-                    const Code('return Result.err(aborted.failure);'),
-                  ])),
-              )
-              ..catches.add(
-                Catch((c) => c
-                  ..on = refer('AppFailure')
-                  ..exception = 'failure'
-                  ..body = Block.of([
-                    const Code('return Result.err(failure);'),
-                  ])),
-              )),
-          ])
+        ? freshnessBoundaryBody(outputType, storeFreshness, typeImports)
         : wiredBoundaryBody(dependencies, phases, typeImports);
     final parameters = [
       Parameter(

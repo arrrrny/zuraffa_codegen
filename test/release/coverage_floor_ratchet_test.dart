@@ -61,15 +61,28 @@ void main() {
 
   test('CI gates the suite through the coverage adapter', () {
     final workflow = File('.github/workflows/ci.yaml').readAsStringSync();
-    // Anchor to a live `run:` line: a bare `contains(_ciGate)` also matches a
-    // commented-out step (`# run: ...`), leaving the gate disabled while this
-    // test stays green.
+    final floorFile = File('coverage-floor.txt');
+    final floor = floorFile.readAsStringSync().trim();
+    // The suite runs once through the pinned reusable workflow (issue #1859)
+    // with the committed floor as `coverage-min`; that workflow's `zci
+    // coverage` step drives the adapter `scripts/check_coverage.sh` against it.
+    // Accept either the inline adapter line or the reusable-workflow wiring
+    // that carries the floor — both leave the gate live, a commented-out step
+    // does not.
+    final inlineGate = RegExp(
+      r'^\s*run: ' + RegExp.escape(_ciGate) + r'$',
+      multiLine: true,
+    );
+    final reusableGate = RegExp(
+      r'coverage-min:\s*' + RegExp.escape(floor) + r'\b',
+      multiLine: true,
+    );
     expect(
-      workflow,
-      matches(
-        RegExp(r'^\s*run: ' + RegExp.escape(_ciGate) + r'$', multiLine: true),
-      ),
-      reason: 'the floor is only a gate while the Test step runs it',
+      inlineGate.hasMatch(workflow) || reusableGate.hasMatch(workflow),
+      isTrue,
+      reason:
+          'the floor is only a gate while the suite runs it — either the '
+          'inline adapter step or the reusable workflow\'s coverage-min',
     );
     expect(File('scripts/check_coverage.sh').existsSync(), isTrue);
   });

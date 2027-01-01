@@ -321,12 +321,15 @@ final class UseCaseAstValidator {
         ? const <String>{'input'}
         : _closureParameterNames(closure);
     // Inspect the closure's body when the source is one, otherwise the
-    // wrapper body: the inspected root is never a nested function, so a lambda
-    // inside it is correctly not the root's return (issue #2212). Inspecting
-    // the bare expression directly would skip the return recognition, so a
-    // bare empty map would fall through to the "does not reference `input`"
-    // message instead of the "non-empty" one.
-    final inspected = closure?.body ?? body;
+    // expression; the inspected root is never a nested function, so a lambda
+    // inside it is correctly not the root's return (issue #2212). A bare
+    // (non-closure) expression is inspected as the bare expression, so it
+    // falls through to the `!referencesInput` check and is diagnosed as not
+    // referencing `input` — correct: a bare map literal is static and derives
+    // no identity from `input` (issue #2612). A closure returning an empty map
+    // is still caught by the inspector's return-root as `returnsEmptyMap` /
+    // "non-empty".
+    final inspected = closure?.body ?? expression ?? body;
     final inspector = IdentityExpressionAstInspector(paramNames: paramNames);
     inspected.accept(inspector);
     // A bare (non-closure) identity expression is not rooted by the inspector
