@@ -94,5 +94,38 @@ void main() {
       expect(source, contains('owner.close();'));
       expect(source, isNot(contains('_ownerSocket')));
     });
+
+    // #2690: the equal-mtime (`age == 0`) tie branch is not deterministically
+    // reachable through the public API — claim-token mtimes are OS-assigned
+    // and Dart offers no way to plant an equal mtime on a token the arbiter
+    // creates — so the tie policy is extracted into an emitted
+    // `ownerClaimRetryAfter` seam that a test drives with controlled
+    // timestamps. Both the single-file and the split JSONL emissions must
+    // carry the seam and route the tie through it.
+    test('the acquireOwner tie branch routes through the testable seam', () {
+      final single = const DurableStorageFactory().emitJsonlDurableStorage();
+      // The seam is emitted as a static helper on the container class.
+      expect(single, contains('static Duration? ownerClaimRetryAfter('));
+      // The tie policy: equal timestamps retry, anything else does not.
+      expect(single, contains('rivalCreated.compareTo(claimCreated) != 0'));
+      expect(
+        single,
+        contains('milliseconds: (3 + port % 17) * (attempt + 1)'),
+      );
+      // The tie branch calls the seam instead of inlining the jitter.
+      expect(single, contains('ownerClaimRetryAfter('));
+      expect(single, contains('retryAfter = tieRetry;'));
+
+      // The split JSONL emission renders the same seam as a library-level
+      // function (a mixin cannot hold `static`) and routes the tie through it.
+      final split = const DurableStorageFactory().emitJsonlDurableStorageFiles();
+      final splitSource = split.values.join('\n');
+      expect(splitSource, contains('Duration? ownerClaimRetryAfter('));
+      expect(
+        splitSource,
+        contains('milliseconds: (3 + port % 17) * (attempt + 1)'),
+      );
+      expect(splitSource, contains('ownerClaimRetryAfter('));
+    });
   });
 }
