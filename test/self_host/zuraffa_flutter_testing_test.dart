@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_testing.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// The `zuraffa_flutter` testing-entrypoint emitter (issue #1431).
 ///
@@ -572,6 +573,41 @@ void main() {
               'declares neither a dependency nor a dev dependency for it',
         );
       }
+    });
+
+    test('issue #2628: a declared annotation constraint above the floor emits '
+        'the floor constant when intersection == floorConstraint, so the '
+        'builtin.op.eq_0 mutant `!=` cannot fall through to '
+        'intersection.toString()', () {
+      // The survivor flips `if (intersection == floorConstraint)` to `!=`
+      // (lib/src/self_host/zuraffa_flutter_testing.dart:169). A declared
+      // constraint that is a strict superset of the floor makes the
+      // intersection equal the floor, so the correct code takes the floor
+      // branch and emits `packageZorphyAnnotationConstraint`; the mutant
+      // skips it and falls through to `intersection.toString()`, which the
+      // companion pubspec would emit verbatim. A partial overlap (the
+      // issue #2382 input on the emitter path) leaves intersection != floor
+      // and so never reaches this branch — the floor-branch case is what
+      // kills the flip on the companion path.
+      const aboveFloor = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: <String>[],
+        capabilities: <CapabilityDescriptor>[],
+        bridges: <WidgetBridgeDescriptor>[],
+        zorphyAnnotationConstraint: '>=3.0.0',
+      );
+      final doc =
+          loadYaml(companionMap(aboveFloor)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      expect(
+        deps['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'issue #2628: when the declared constraint intersects the '
+            'floor to exactly the floor, the emitted companion '
+            'zorphy_annotation must be packageZorphyAnnotationConstraint, '
+            'not the mutant\'s fall-through intersection.toString()',
+      );
     });
   });
 }
