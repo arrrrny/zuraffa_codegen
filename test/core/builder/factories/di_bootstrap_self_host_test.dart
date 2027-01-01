@@ -1729,6 +1729,11 @@ Result<ZfaTypeRegistry, AppFailure> _registerDescriptorsPhase(
           '    path: ${coreRoot.path}\n'
           '  zuraffa:\n'
           '    path: ${zuraffaRoot.path}\n'
+          // The zorphy-5 migration shim (issue #2682): the path-overridden
+          // zuraffa fixture (8.0.0-dev.72) still declares the zorphy-3
+          // annotation line while the scratch pins the locked 5.0.0 — force
+          // the annotation package graph-wide, matching the root pubspec shim.
+          '  zorphy_annotation: ^5.0.0\n'
           // The local zuraffa checkout still pins sqlite3 ^2.9.0, but the
           // emitted adapter calls `close()` (3.x): resolve the sandbox against
           // 3.x so the analyzed output matches a 3.x consumer
@@ -1841,6 +1846,11 @@ Result<ZfaTypeRegistry, AppFailure> _registerDescriptorsPhase(
           '    path: ${coreRoot.path}\n'
           '  zuraffa:\n'
           '    path: ${zuraffaRoot.path}\n'
+          // The zorphy-5 migration shim (issue #2682): the path-overridden
+          // zuraffa fixture (8.0.0-dev.72) still declares the zorphy-3
+          // annotation line while the scratch pins the locked 5.0.0 — force
+          // the annotation package graph-wide, matching the root pubspec shim.
+          '  zorphy_annotation: ^5.0.0\n'
           '  sqlite3: ^3.0.0\n',
         );
 

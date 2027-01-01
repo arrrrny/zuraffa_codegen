@@ -48,17 +48,17 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
-      // zuraffa_core tracks the zorphy 3.11.8 line — .72 (the hold) or .75
-      // (the #2654/#2659 ambiguous-Field pairing, which re-exports `Field`) —
-      // see the committed lock and pubspec.yaml — not the package version .76:
-      // zuraffa_core 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line
-      // this generator does not target. Assert the real 3.x pin: .72 or .75.
+      // zuraffa_core tracks the zorphy 5.0.0 line at .76 (issue #2682) —
+      // the first zorphy-5 kernel the generated parts are built against.
+      // The #2681 hold at .72 ("the last 3.x-compatible kernel") is
+      // superseded by the migration: the zorphy_annotation ^5.0.0 graph is
+      // carried by the documented dev-time hosted shim.
       expect(
-        core == '^8.0.0-dev.72' || core == '^8.0.0-dev.75',
-        isTrue,
+        core,
+        '^8.0.0-dev.76',
         reason:
-            'zuraffa_core must be pinned to a hosted 3.x kernel: the .72 hold '
-            'or the .75 #2659 pairing (not the .76 zorphy-5.x line)',
+            'zuraffa_core must be pinned to the currently published '
+            '8.0.0-dev.76 hosted release',
       );
     },
   );
@@ -77,11 +77,12 @@ void main() {
     expect(description['name'], 'zuraffa_core');
     expect(description['url'], 'https://pub.dev');
     expect(
-      core['version'] == '8.0.0-dev.72' || core['version'] == '8.0.0-dev.75',
-      isTrue,
+      core['version'],
+      '8.0.0-dev.76',
       reason:
-          'lock must pin the zuraffa_core 3.x kernel (.72 hold or .75 #2659 '
-          'pairing) from hosted pub.dev; a stale or ghost lock fails',
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.76 '
+          'hosted release (issue #2682: the zorphy-5 kernel the generated '
+          'parts are built against; the #2681 hold at .72 is superseded)',
     );
   });
 

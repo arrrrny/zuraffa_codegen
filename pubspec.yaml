@@ -111,14 +111,17 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.20.4
+  zuraffa_mutation_gate: ^0.20.6
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # zuraffa .72 is published, so the facade hold is dropped and the facade
-  # line matches the kernel's .72 line (no entry in `_heldFacadeVersions`).
+  # Issue #2682: the kernel moved to the zorphy-5 line (zuraffa_core
+  # 8.0.0-dev.76) but the facade train has not published a zorphy-5 release
+  # yet — the facade holds at .72 (recorded in `_heldFacadeVersions` in
+  # test/release/facade_lock_line_test.dart) until zuraffa publishes on the
+  # 5.0.0 descriptor line.
   zuraffa: ^8.0.0-dev.72
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
