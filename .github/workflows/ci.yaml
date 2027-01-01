@@ -64,7 +64,12 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Example check (format, analyze, run)
-        run: cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
+        # The scenarios compile ../bin/zfa.dart (the root CLI), which resolves
+        # against the ROOT package config — `cd example && dart pub get` alone
+        # does not generate it (.dart_tool is gitignored), so the root must be
+        # resolved first or every scenario fails with unresolved packages
+        # (#2220 example job).
+        run: dart pub get --enforce-lockfile --no-example && cd example && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed bin && dart analyze --fatal-infos && dart run
 
   tdd-pairing:
     if: github.event.action != 'closed'
