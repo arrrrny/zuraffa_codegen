@@ -297,17 +297,20 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
   /// The emitted default for [policy], as the const redirecting factory the
   /// kernel generates. A `switch` with no default arm: a new kernel policy is
   /// a compile error here, never a silently stale default.
-  String _singletonPolicyDefault(ZfaSingletonPolicy policy) => switch (policy) {
-    EagerSingletonPolicy() => 'const ZfaSingletonPolicy.eager()',
-    LazySingletonPolicy() => 'const ZfaSingletonPolicy.lazy()',
-  };
+  String _singletonPolicyDefault(zc.ZfaSingletonPolicy policy) =>
+      switch (policy) {
+        zc.EagerSingletonPolicy() => 'const ZfaSingletonPolicy.eager()',
+        zc.LazySingletonPolicy() => 'const ZfaSingletonPolicy.lazy()',
+      };
 
   /// The emitted default for [policy], as the const redirecting factory the
   /// kernel generates.
-  String _recoveryPolicyDefault(ZfaRecoveryPolicy policy) => switch (policy) {
-    RecoverOnStartupPolicy() => 'const ZfaRecoveryPolicy.recoverOnStartup()',
-    DeferRecoveryPolicy() => 'const ZfaRecoveryPolicy.deferRecovery()',
-  };
+  String _recoveryPolicyDefault(zc.ZfaRecoveryPolicy policy) =>
+      switch (policy) {
+        zc.RecoverOnStartupPolicy() =>
+          'const ZfaRecoveryPolicy.recoverOnStartup()',
+        zc.DeferRecoveryPolicy() => 'const ZfaRecoveryPolicy.deferRecovery()',
+      };
 
   /// Module-contributed task registrars (zuraffa_core#496).
   ///

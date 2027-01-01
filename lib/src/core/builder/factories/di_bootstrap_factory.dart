@@ -19,7 +19,8 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:meta/meta.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' as zc;
 
 import '../../ast/emission_helpers.dart';
 import '../../../version.dart';
@@ -89,8 +90,8 @@ final class DiBootstrapSpec {
     this.externalDependencies = const <String, String>{},
     this.extraImports = const <String>[],
     this.defaultIdempotencyTtl = const Duration(hours: 24),
-    this.singletonPolicy = const ZfaSingletonPolicy.eager(),
-    this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
+    this.singletonPolicy = const zc.ZfaSingletonPolicy.eager(),
+    this.recoveryPolicy = const zc.ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
     this.containerImport = 'zfa_container.dart',
     this.processOwnerImport = 'package:zuraffa/zuraffa.dart',
@@ -149,10 +150,10 @@ final class DiBootstrapSpec {
   /// A policy value, never a behavioural `bool`: the emitted `switch` over it
   /// is exhaustive, so a third policy cannot be added without revisiting the
   /// composition root.
-  final ZfaSingletonPolicy singletonPolicy;
+  final zc.ZfaSingletonPolicy singletonPolicy;
 
   /// The recovery policy the emitted `run` defaults to (ZFC-D1).
-  final ZfaRecoveryPolicy recoveryPolicy;
+  final zc.ZfaRecoveryPolicy recoveryPolicy;
 
   /// Whether the emitted bootstrap library declares [ZfaContainer] itself.
   ///
@@ -195,8 +196,8 @@ final class DiBootstrapSpec {
     Map<String, String>? externalDependencies,
     List<String>? extraImports,
     Duration? defaultIdempotencyTtl,
-    ZfaSingletonPolicy? singletonPolicy,
-    ZfaRecoveryPolicy? recoveryPolicy,
+    zc.ZfaSingletonPolicy? singletonPolicy,
+    zc.ZfaRecoveryPolicy? recoveryPolicy,
     bool? includeContainer,
     String? containerImport,
     String? processOwnerImport,
@@ -220,10 +221,11 @@ final class DiBootstrapSpec {
   );
 
   /// This spec with its policy defaults taken from a self-host contract.
-  DiBootstrapSpec withContract(ZfaDiBootstrapDescriptor contract) => copyWith(
-    singletonPolicy: contract.singletonPolicy,
-    recoveryPolicy: contract.recoveryPolicy,
-  );
+  DiBootstrapSpec withContract(zc.ZfaDiBootstrapDescriptor contract) =>
+      copyWith(
+        singletonPolicy: contract.singletonPolicy,
+        recoveryPolicy: contract.recoveryPolicy,
+      );
 }
 
 /// AST-based generator emitting `ZuraffaBootstrap` (#106) via `code_builder`.
