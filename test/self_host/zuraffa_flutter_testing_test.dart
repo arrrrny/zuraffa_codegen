@@ -573,5 +573,24 @@ void main() {
         );
       }
     });
+
+    test('the companion pubspec pins zuraffa_core to the next major, never the '
+        'previous one (mutation survivor #2626)', () {
+      final doc = loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      // The emitted range is '>=$coreVersion <${major + 1}.0.0'. The key
+      // alone is not enough: a mutant lowering the upper bound to the
+      // previous major still keeps 'zuraffa_core' and passes every
+      // key-only assertion. Pin the VALUE: 8.0.0-dev.1 must yield
+      // '<9.0.0', never '<7.0.0'.
+      expect(
+        deps['zuraffa_core'],
+        '>=8.0.0-dev.1 <9.0.0',
+        reason:
+            'the companion must pin zuraffa_core to <major+1.0.0; a '
+            '<major-1.0.0 upper bound would admit a breaking downgrade '
+            '(mutation survivor #2626)',
+      );
+    });
   });
 }
