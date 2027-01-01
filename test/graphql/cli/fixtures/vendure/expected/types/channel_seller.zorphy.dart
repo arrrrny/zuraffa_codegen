@@ -392,28 +392,6 @@ final class ChannelSeller
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ChannelSeller, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/channel/')) {
-        final nested = Channel.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ChannelSeller, Channel>(
-          path: channelPointer,
-          get: (root) => root.channel,
-          set: (root, value) => root.copyWith(channel: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/seller/')) {
-        final nested = Seller.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ChannelSeller, Seller>(
-          path: sellerPointer,
-          get: (root) => root.seller,
-          set: (root, value) => root.copyWith(seller: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       idPointer => ZorphyLens<ChannelSeller, Object?>(
         path: idPointer,
@@ -935,8 +913,6 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
       seller: this.seller.isUnchanged ? target.seller : this.seller.valueOrNull,
       channels: this.channels.isUnchanged
           ? target.channels
-          : this.channels.isDelta
-          ? this.channels.deltaOrNull!.apply(target.channels)
           : this.channels.valueOrNull,
       customFields: this.customFields.isUnchanged
           ? target.customFields
@@ -968,19 +944,7 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
           : next.commission,
       channel: next.channel.isUnchanged ? this.channel : next.channel,
       seller: next.seller.isUnchanged ? this.seller : next.seller,
-      channels: next.channels.isUnchanged
-          ? this.channels
-          : next.channels.isSet
-          ? next.channels
-          : this.channels.isUnchanged
-          ? next.channels
-          : this.channels.isDelta
-          ? PatchValue.delta(
-              this.channels.deltaOrNull!.compose(next.channels.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.channels.deltaOrNull!.apply(this.channels.valueOrNull!),
-            ),
+      channels: next.channels.isUnchanged ? this.channels : next.channels,
       customFields: next.customFields.isUnchanged
           ? this.customFields
           : next.customFields,
@@ -1022,8 +986,6 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
           : PatchValue.set(before.seller),
       channels: this.channels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.channels.isDelta
-          ? PatchValue.delta(this.channels.deltaOrNull!.invert(before.channels))
           : PatchValue.set(before.channels),
       customFields: this.customFields.isUnchanged
           ? const PatchValue.unchanged()
@@ -1051,10 +1013,6 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
       wire['channels'] = this.channels.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.channels.isDelta)
-      wire['channels'] = (this.channels.deltaOrNull! as ListPatchDelta<Channel>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.customFields.isSet)
       wire['customFields'] = this.customFields.valueOrNull;
     return wire;
@@ -1103,13 +1061,7 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
         : const PatchValue<Seller>.unchanged();
     final patch_channels =
         !zorphyCollectionEquals(previous.channels, next.channels)
-        ? PatchValue<List<Channel>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.channels,
-              next.channels,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Channel>>.set(next.channels)
         : const PatchValue<List<Channel>>.unchanged();
     final patch_customFields = previous.customFields != next.customFields
         ? PatchValue<Object?>.set(next.customFields)
@@ -1131,8 +1083,11 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
   }
 
   static ZorphyBoundaryResult<ChannelSellerPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1293,9 +1248,12 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
           );
           return map == null
               ? null
-              : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                  error,
-                ) {
+              : Channel.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Channel?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/channel'),
                   );
@@ -1323,9 +1281,12 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
           );
           return map == null
               ? null
-              : Seller.fromWire(map).fold<Seller?>((decoded) => decoded, (
-                  error,
-                ) {
+              : Seller.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Seller?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/seller'),
                   );
@@ -1345,68 +1306,34 @@ final class ChannelSellerPatch implements ZorphyPatch<ChannelSeller> {
         violations,
       );
       channelsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/channels',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final channelsDecoded = ZorphyPatchWire.listValue<Channel>(
+          rawValue,
+          '$prefix/channels',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Channel.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Channel?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return channelsDecoded == null
+            ? null
+            : PatchValue<List<Channel>>.set(channelsDecoded);
       })();
     }
     PatchValue<Object?>? customFieldsValue;
@@ -2018,6 +1945,100 @@ final class _ChannelSellerDescriptor
         ZorphySingleKeyDigestible<ChannelSeller> {
   const _ChannelSellerDescriptor._();
 
+  static final List<ZorphyDescriptorField<ChannelSeller, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'channelId',
+      (entity) => entity.channelId,
+      (entity, value) => entity.copyWith(channelId: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'sellerId',
+      (entity) => entity.sellerId,
+      (entity, value) => entity.copyWith(sellerId: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'isActive',
+      (entity) => entity.isActive,
+      (entity, value) => entity.copyWith(isActive: value as bool),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'commission',
+      (entity) => entity.commission,
+      (entity, value) => entity.copyWith(commission: value as double?),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'channel',
+      (entity) => entity.channel,
+      (entity, value) => entity.copyWith(channel: value as Channel),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'seller',
+      (entity) => entity.seller,
+      (entity, value) => entity.copyWith(seller: value as Seller),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) => entity.copyWith(channels: value as List<Channel>),
+    )),
+    (ZorphyDescriptorField<ChannelSeller, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ChannelSeller.idPointer,
+    ChannelSeller.createdAtPointer,
+    ChannelSeller.updatedAtPointer,
+    ChannelSeller.codePointer,
+    ChannelSeller.channelIdPointer,
+    ChannelSeller.sellerIdPointer,
+    ChannelSeller.isActivePointer,
+    ChannelSeller.commissionPointer,
+    ChannelSeller.channelPointer,
+    ChannelSeller.sellerPointer,
+    ChannelSeller.channelsPointer,
+    ChannelSeller.customFieldsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ChannelSeller.idPointer,
+    ChannelSeller.createdAtPointer,
+    ChannelSeller.updatedAtPointer,
+    ChannelSeller.codePointer,
+    ChannelSeller.channelIdPointer,
+    ChannelSeller.sellerIdPointer,
+    ChannelSeller.isActivePointer,
+    ChannelSeller.commissionPointer,
+    ChannelSeller.channelPointer,
+    ChannelSeller.sellerPointer,
+    ChannelSeller.channelsPointer,
+    ChannelSeller.customFieldsPointer,
+  ];
+
   String get typeName {
     return 'ChannelSeller';
   }
@@ -2031,9 +2052,9 @@ final class _ChannelSellerDescriptor
     return null;
   }
 
-  List<Field<ChannelSeller, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ChannelSeller, Object?>> get principalKeyFields {
     return [
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2041,7 +2062,7 @@ final class _ChannelSellerDescriptor
     ];
   }
 
-  Field<ChannelSeller, Object?> get principalKeyField {
+  ZorphyDescriptorField<ChannelSeller, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2105,64 +2126,64 @@ final class _ChannelSellerDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ChannelSeller, Object?>> get fields {
+  List<ZorphyDescriptorField<ChannelSeller, Object?>> get fields {
     return [
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'channelId',
         (entity) => entity.channelId,
         (entity, value) => entity.copyWith(channelId: value as String),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'sellerId',
         (entity) => entity.sellerId,
         (entity, value) => entity.copyWith(sellerId: value as String),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'isActive',
         (entity) => entity.isActive,
         (entity, value) => entity.copyWith(isActive: value as bool),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'commission',
         (entity) => entity.commission,
         (entity, value) => entity.copyWith(commission: value as double?),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'channel',
         (entity) => entity.channel,
         (entity, value) => entity.copyWith(channel: value as Channel),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'seller',
         (entity) => entity.seller,
         (entity, value) => entity.copyWith(seller: value as Seller),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(channels: value as List<Channel>),
       ),
-      Field<ChannelSeller, Object?>(
+      ZorphyDescriptorField<ChannelSeller, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
@@ -2224,23 +2245,17 @@ final class _ChannelSellerDescriptor
     return entity.id;
   }
 
-  Field<ChannelSeller, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ChannelSeller, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ChannelSeller> a,
     ZorphyPatch<ChannelSeller> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ChannelSeller> composePatches(
@@ -2248,5 +2263,23 @@ final class _ChannelSellerDescriptor
     ZorphyPatch<ChannelSeller> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ChannelSeller, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

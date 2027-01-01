@@ -346,6 +346,25 @@ class IDOperatorsMockData {
   }
 }
 
+class IDOperatorsWireFixtures {
+  IDOperatorsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return IDOperatorsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['eq'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['in'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['isNull'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['notEq'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['notIn'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -551,33 +570,78 @@ final class _IDOperatorsDescriptor
     implements ZorphyValueDescriptor<IDOperators> {
   const _IDOperatorsDescriptor._();
 
+  static final List<ZorphyDescriptorField<IDOperators, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<IDOperators, Object?>(
+      'eq',
+      (entity) => entity.eq,
+      (entity, value) => entity.copyWith(eq: value as String?),
+    )),
+    (ZorphyDescriptorField<IDOperators, Object?>(
+      'in\$',
+      (entity) => entity.in$,
+      (entity, value) => entity.copyWith(in$: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<IDOperators, Object?>(
+      'isNull',
+      (entity) => entity.isNull,
+      (entity, value) => entity.copyWith(isNull: value as bool?),
+    )),
+    (ZorphyDescriptorField<IDOperators, Object?>(
+      'notEq',
+      (entity) => entity.notEq,
+      (entity, value) => entity.copyWith(notEq: value as String?),
+    )),
+    (ZorphyDescriptorField<IDOperators, Object?>(
+      'notIn',
+      (entity) => entity.notIn,
+      (entity, value) => entity.copyWith(notIn: value as List<String>?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    IDOperators.eqPointer,
+    IDOperators.in$Pointer,
+    IDOperators.isNullPointer,
+    IDOperators.notEqPointer,
+    IDOperators.notInPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    IDOperators.eqPointer,
+    '/in',
+    IDOperators.isNullPointer,
+    IDOperators.notEqPointer,
+    IDOperators.notInPointer,
+  ];
+
   String get typeName {
     return 'IDOperators';
   }
 
-  List<Field<IDOperators, Object?>> get fields {
+  List<ZorphyDescriptorField<IDOperators, Object?>> get fields {
     return [
-      Field<IDOperators, Object?>(
+      ZorphyDescriptorField<IDOperators, Object?>(
         'eq',
         (entity) => entity.eq,
         (entity, value) => entity.copyWith(eq: value as String?),
       ),
-      Field<IDOperators, Object?>(
+      ZorphyDescriptorField<IDOperators, Object?>(
         'in\$',
         (entity) => entity.in$,
         (entity, value) => entity.copyWith(in$: value as List<String>?),
       ),
-      Field<IDOperators, Object?>(
+      ZorphyDescriptorField<IDOperators, Object?>(
         'isNull',
         (entity) => entity.isNull,
         (entity, value) => entity.copyWith(isNull: value as bool?),
       ),
-      Field<IDOperators, Object?>(
+      ZorphyDescriptorField<IDOperators, Object?>(
         'notEq',
         (entity) => entity.notEq,
         (entity, value) => entity.copyWith(notEq: value as String?),
       ),
-      Field<IDOperators, Object?>(
+      ZorphyDescriptorField<IDOperators, Object?>(
         'notIn',
         (entity) => entity.notIn,
         (entity, value) => entity.copyWith(notIn: value as List<String>?),
@@ -596,12 +660,24 @@ final class _IDOperatorsDescriptor
     return IDOperators.fromWire(raw, mode: mode);
   }
 
-  Field<IDOperators, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<IDOperators, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<IDOperators, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

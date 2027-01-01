@@ -194,6 +194,22 @@ class RemoveOrderLineVariablesMockData {
   }
 }
 
+class RemoveOrderLineVariablesWireFixtures {
+  RemoveOrderLineVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveOrderLineVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveOrderLineData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveOrderLineData.fromTrusted({required this.removeOrderLine});
@@ -350,19 +366,6 @@ final class RemoveOrderLineData
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RemoveOrderLineData, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/removeOrderLine/')) {
-        final nested = RemoveOrderItemsResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RemoveOrderLineData, RemoveOrderItemsResult>(
-          path: removeOrderLinePointer,
-          get: (root) => root.removeOrderLine,
-          set: (root, value) => root.copyWith(removeOrderLine: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       removeOrderLinePointer => ZorphyLens<RemoveOrderLineData, Object?>(
         path: removeOrderLinePointer,
@@ -400,16 +403,8 @@ class RemoveOrderLineDataMockData {
   RemoveOrderLineDataMockData._();
 
   static RemoveOrderLineData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RemoveOrderLineDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RemoveOrderLineData.fromTrusted(
-      removeOrderLine: RemoveOrderItemsResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'RemoveOrderLineDataMockData has no seedable value: removeOrderLine is RemoveOrderItemsResult, which this emitter cannot seed',
     );
   }
 
@@ -426,6 +421,21 @@ class RemoveOrderLineDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveOrderLineDataWireFixtures {
+  RemoveOrderLineDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveOrderLineDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('removeOrderLine'));
+    return maps;
   }
 }
 
@@ -595,13 +605,30 @@ final class _RemoveOrderLineVariablesDescriptor
     implements ZorphyValueDescriptor<RemoveOrderLineVariables> {
   const _RemoveOrderLineVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveOrderLineVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveOrderLineVariables, Object?>(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveOrderLineVariables.orderLineIdPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveOrderLineVariables.orderLineIdPointer,
+  ];
+
   String get typeName {
     return 'RemoveOrderLineVariables';
   }
 
-  List<Field<RemoveOrderLineVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveOrderLineVariables, Object?>> get fields {
     return [
-      Field<RemoveOrderLineVariables, Object?>(
+      ZorphyDescriptorField<RemoveOrderLineVariables, Object?>(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
@@ -620,12 +647,25 @@ final class _RemoveOrderLineVariablesDescriptor
     return RemoveOrderLineVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveOrderLineVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveOrderLineVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveOrderLineVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -636,13 +676,31 @@ final class _RemoveOrderLineDataDescriptor
     implements ZorphyValueDescriptor<RemoveOrderLineData> {
   const _RemoveOrderLineDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveOrderLineData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveOrderLineData, Object?>(
+      'removeOrderLine',
+      (entity) => entity.removeOrderLine,
+      (entity, value) =>
+          entity.copyWith(removeOrderLine: value as RemoveOrderItemsResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveOrderLineData.removeOrderLinePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveOrderLineData.removeOrderLinePointer,
+  ];
+
   String get typeName {
     return 'RemoveOrderLineData';
   }
 
-  List<Field<RemoveOrderLineData, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveOrderLineData, Object?>> get fields {
     return [
-      Field<RemoveOrderLineData, Object?>(
+      ZorphyDescriptorField<RemoveOrderLineData, Object?>(
         'removeOrderLine',
         (entity) => entity.removeOrderLine,
         (entity, value) =>
@@ -662,12 +720,25 @@ final class _RemoveOrderLineDataDescriptor
     return RemoveOrderLineData.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveOrderLineData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveOrderLineData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveOrderLineData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

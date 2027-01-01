@@ -756,8 +756,11 @@ final class FulfillmentPatch implements ZorphyPatch<Fulfillment> {
   }
 
   static ZorphyBoundaryResult<FulfillmentPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -834,13 +837,17 @@ final class FulfillmentPatch implements ZorphyPatch<Fulfillment> {
             );
             return map == null
                 ? null
-                : FulfillmentLine.fromWire(map)
-                      .fold<FulfillmentLine?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : FulfillmentLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<FulfillmentLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return linesDecoded == null
@@ -1369,6 +1376,72 @@ final class _FulfillmentDescriptor
         ZorphySingleKeyDigestible<Fulfillment> {
   const _FulfillmentDescriptor._();
 
+  static final List<ZorphyDescriptorField<Fulfillment, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(lines: value as List<FulfillmentLine>),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'trackingCode',
+      (entity) => entity.trackingCode,
+      (entity, value) => entity.copyWith(trackingCode: value as String?),
+    )),
+    (ZorphyDescriptorField<Fulfillment, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Fulfillment.createdAtPointer,
+    Fulfillment.customFieldsPointer,
+    Fulfillment.idPointer,
+    Fulfillment.linesPointer,
+    Fulfillment.methodPointer,
+    Fulfillment.statePointer,
+    Fulfillment.trackingCodePointer,
+    Fulfillment.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Fulfillment.createdAtPointer,
+    Fulfillment.customFieldsPointer,
+    Fulfillment.idPointer,
+    Fulfillment.linesPointer,
+    Fulfillment.methodPointer,
+    Fulfillment.statePointer,
+    Fulfillment.trackingCodePointer,
+    Fulfillment.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Fulfillment';
   }
@@ -1382,9 +1455,9 @@ final class _FulfillmentDescriptor
     return null;
   }
 
-  List<Field<Fulfillment, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Fulfillment, Object?>> get principalKeyFields {
     return [
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1392,7 +1465,7 @@ final class _FulfillmentDescriptor
     ];
   }
 
-  Field<Fulfillment, Object?> get principalKeyField {
+  ZorphyDescriptorField<Fulfillment, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1456,45 +1529,45 @@ final class _FulfillmentDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Fulfillment, Object?>> get fields {
+  List<ZorphyDescriptorField<Fulfillment, Object?>> get fields {
     return [
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) =>
             entity.copyWith(lines: value as List<FulfillmentLine>),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'trackingCode',
         (entity) => entity.trackingCode,
         (entity, value) => entity.copyWith(trackingCode: value as String?),
       ),
-      Field<Fulfillment, Object?>(
+      ZorphyDescriptorField<Fulfillment, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1553,23 +1626,15 @@ final class _FulfillmentDescriptor
     return entity.id;
   }
 
-  Field<Fulfillment, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Fulfillment, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Fulfillment> a,
     ZorphyPatch<Fulfillment> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Fulfillment> composePatches(
@@ -1577,5 +1642,23 @@ final class _FulfillmentDescriptor
     ZorphyPatch<Fulfillment> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Fulfillment, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -675,6 +675,22 @@ class FacetValueFilterParameterMockData {
   }
 }
 
+class FacetValueFilterParameterWireFixtures {
+  FacetValueFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FacetValueFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['and'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['or'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1068,56 +1084,132 @@ final class _FacetValueFilterParameterDescriptor
     implements ZorphyValueDescriptor<FacetValueFilterParameter> {
   const _FacetValueFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<FacetValueFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'and',
+      (entity) => entity.and,
+      (entity, value) =>
+          entity.copyWith(and: value as List<FacetValueFilterParameter?>?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'or',
+      (entity) => entity.or,
+      (entity, value) =>
+          entity.copyWith(or: value as List<FacetValueFilterParameter?>?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) =>
+          entity.copyWith(languageCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FacetValueFilterParameter.andPointer,
+    FacetValueFilterParameter.orPointer,
+    FacetValueFilterParameter.codePointer,
+    FacetValueFilterParameter.createdAtPointer,
+    FacetValueFilterParameter.facetIdPointer,
+    FacetValueFilterParameter.idPointer,
+    FacetValueFilterParameter.languageCodePointer,
+    FacetValueFilterParameter.namePointer,
+    FacetValueFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FacetValueFilterParameter.andPointer,
+    FacetValueFilterParameter.orPointer,
+    FacetValueFilterParameter.codePointer,
+    FacetValueFilterParameter.createdAtPointer,
+    FacetValueFilterParameter.facetIdPointer,
+    FacetValueFilterParameter.idPointer,
+    FacetValueFilterParameter.languageCodePointer,
+    FacetValueFilterParameter.namePointer,
+    FacetValueFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'FacetValueFilterParameter';
   }
 
-  List<Field<FacetValueFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<FacetValueFilterParameter, Object?>> get fields {
     return [
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'and',
         (entity) => entity.and,
         (entity, value) =>
             entity.copyWith(and: value as List<FacetValueFilterParameter?>?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'or',
         (entity) => entity.or,
         (entity, value) =>
             entity.copyWith(or: value as List<FacetValueFilterParameter?>?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as StringOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as IDOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) =>
             entity.copyWith(languageCode: value as StringOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as StringOperators?),
       ),
-      Field<FacetValueFilterParameter, Object?>(
+      ZorphyDescriptorField<FacetValueFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -1136,12 +1228,25 @@ final class _FacetValueFilterParameterDescriptor
     return FacetValueFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<FacetValueFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FacetValueFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FacetValueFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

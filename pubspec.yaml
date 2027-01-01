@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.11.8
+  zorphy: ^5.0.0
   # The kernel declares its own floor (`zuraffa_core` depends on
   # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.11.8
+  zorphy_annotation: ^5.0.0
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -44,15 +44,14 @@ dependencies:
   # (zuraffa_core#558, PR #559) that the generated xray seed seam
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
-  # emitter cannot emit that call against a kernel without it. This is the
-  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
-  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
-  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
-  # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
-  # resolve alongside this package's enforced zorphy 3.11.8 emitter line (see
-  # the zorphy gate and AGENTS.md). Documented hold, not drift: see
-  # test/release/dependency_boundary_test.dart.
-  zuraffa_core: ^8.0.0-dev.75
+  # emitter cannot emit that call against a kernel without it. The pin tracks
+  # the current master line, .76 — the first zorphy-5 kernel the generated
+  # parts are built against (issue #2682). The #2681 hold at .72 ("the last
+  # 3.x-compatible kernel") is superseded by this migration: zorphy 5.0.0 +
+  # zorphy_annotation ^5.0.0 resolve graph-wide (the dev-time shim below
+  # carries the facade fixtures across until they publish zorphy-5 lines),
+  # and the emitted parts no longer name the removed bare `Field`.
+  zuraffa_core: ^8.0.0-dev.76
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -87,6 +86,18 @@ dependencies:
   # `CommandRunner`. Both are pure Dart and dev-time-only like this package.
   args: ^2.7.0
   cli_completion: ^0.7.0
+
+dependency_overrides:
+  # The zorphy-5 migration shim (issue #2682): zuraffa_core 8.0.0-dev.76 needs
+  # zorphy_annotation ^5.0.0, but the dev-time facade fixtures
+  # (zuraffa ^8.0.0-dev.72, zuraffa_graphql ^8.0.0-dev.72) still declare the
+  # zorphy-3 annotation line. Their hand-written sources carry zero bare
+  # `Field` sites (verified against both published packages), so forcing the
+  # annotation package to ^5.0.0 graph-wide compiles cleanly.
+  # REMOVAL TRIGGER: delete this override when zuraffa_graphql publishes a
+  # zorphy-5 annotation line — its `^3.11.8` pin is the only blocker — and
+  # drop the facade fixtures to that release in the same change.
+  zorphy_annotation: ^5.0.0
 
 dev_dependencies:
   # The standardized CI engine + reusable-dart workflow (issue #1859):

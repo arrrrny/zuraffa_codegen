@@ -207,6 +207,22 @@ class RequestPasswordResetVariablesMockData {
   }
 }
 
+class RequestPasswordResetVariablesWireFixtures {
+  RequestPasswordResetVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestPasswordResetVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('emailAddress'));
+    maps.add(Map<String, Object?>.of(base)..['emailAddress'] = 12345);
+    return maps;
+  }
+}
+
 final class RequestPasswordResetData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RequestPasswordResetData.fromTrusted({this.requestPasswordReset});
@@ -413,17 +429,7 @@ class RequestPasswordResetDataMockData {
   RequestPasswordResetDataMockData._();
 
   static RequestPasswordResetData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RequestPasswordResetDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RequestPasswordResetData.fromTrusted(
-      requestPasswordReset: RequestPasswordResetResultMockData.maybeSingle(
-        seed: seed,
-        depth: depth + 1,
-      ),
-    );
+    return RequestPasswordResetData.fromTrusted();
   }
 
   static RequestPasswordResetData? maybeSingle({int seed = 0, int depth = 0}) {
@@ -439,6 +445,19 @@ class RequestPasswordResetDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RequestPasswordResetDataWireFixtures {
+  RequestPasswordResetDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestPasswordResetDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -615,13 +634,33 @@ final class _RequestPasswordResetVariablesDescriptor
     implements ZorphyValueDescriptor<RequestPasswordResetVariables> {
   const _RequestPasswordResetVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RequestPasswordResetVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RequestPasswordResetVariables, Object?>(
+      'emailAddress',
+      (entity) => entity.emailAddress,
+      (entity, value) => entity.copyWith(emailAddress: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestPasswordResetVariables.emailAddressPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestPasswordResetVariables.emailAddressPointer,
+  ];
+
   String get typeName {
     return 'RequestPasswordResetVariables';
   }
 
-  List<Field<RequestPasswordResetVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<RequestPasswordResetVariables, Object?>>
+  get fields {
     return [
-      Field<RequestPasswordResetVariables, Object?>(
+      ZorphyDescriptorField<RequestPasswordResetVariables, Object?>(
         'emailAddress',
         (entity) => entity.emailAddress,
         (entity, value) => entity.copyWith(emailAddress: value as String),
@@ -640,14 +679,25 @@ final class _RequestPasswordResetVariablesDescriptor
     return RequestPasswordResetVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RequestPasswordResetVariables, Object?>? fieldByPath(
+  ZorphyDescriptorField<RequestPasswordResetVariables, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RequestPasswordResetVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -658,13 +708,32 @@ final class _RequestPasswordResetDataDescriptor
     implements ZorphyValueDescriptor<RequestPasswordResetData> {
   const _RequestPasswordResetDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<RequestPasswordResetData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RequestPasswordResetData, Object?>(
+      'requestPasswordReset',
+      (entity) => entity.requestPasswordReset,
+      (entity, value) => entity.copyWith(
+        requestPasswordReset: value as RequestPasswordResetResult?,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestPasswordResetData.requestPasswordResetPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestPasswordResetData.requestPasswordResetPointer,
+  ];
+
   String get typeName {
     return 'RequestPasswordResetData';
   }
 
-  List<Field<RequestPasswordResetData, Object?>> get fields {
+  List<ZorphyDescriptorField<RequestPasswordResetData, Object?>> get fields {
     return [
-      Field<RequestPasswordResetData, Object?>(
+      ZorphyDescriptorField<RequestPasswordResetData, Object?>(
         'requestPasswordReset',
         (entity) => entity.requestPasswordReset,
         (entity, value) => entity.copyWith(
@@ -685,12 +754,25 @@ final class _RequestPasswordResetDataDescriptor
     return RequestPasswordResetData.fromWire(raw, mode: mode);
   }
 
-  Field<RequestPasswordResetData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RequestPasswordResetData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RequestPasswordResetData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

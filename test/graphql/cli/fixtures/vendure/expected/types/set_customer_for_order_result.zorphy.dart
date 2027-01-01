@@ -9,6 +9,9 @@ sealed class SetCustomerForOrderResult
         SetCustomerForOrderResultGraphqlWire {
   const SetCustomerForOrderResult();
 
+  static const ZorphyValueDescriptor<SetCustomerForOrderResult> descriptor =
+      _SetCustomerForOrderResultDescriptor._();
+
   static const String alreadyLoggedInErrorPointer = '/alreadyLoggedInError';
 
   static const String emailAddressConflictErrorPointer =
@@ -372,23 +375,6 @@ final class SetCustomerForOrderResultAlreadyLoggedInError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SetCustomerForOrderResultAlreadyLoggedInError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/alreadyLoggedInError/')) {
-        final nested = AlreadyLoggedInError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetCustomerForOrderResultAlreadyLoggedInError,
-              AlreadyLoggedInError
-            >(
-              path: alreadyLoggedInErrorPointer,
-              get: (root) => root.alreadyLoggedInError,
-              set: (root, value) => root.copyWith(alreadyLoggedInError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       alreadyLoggedInErrorPointer =>
         ZorphyLens<SetCustomerForOrderResultAlreadyLoggedInError, Object?>(
@@ -601,24 +587,6 @@ final class SetCustomerForOrderResultEmailAddressConflictError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/emailAddressConflictError/')) {
-        final nested = EmailAddressConflictError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetCustomerForOrderResultEmailAddressConflictError,
-              EmailAddressConflictError
-            >(
-              path: emailAddressConflictErrorPointer,
-              get: (root) => root.emailAddressConflictError,
-              set: (root, value) =>
-                  root.copyWith(emailAddressConflictError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       emailAddressConflictErrorPointer =>
         ZorphyLens<SetCustomerForOrderResultEmailAddressConflictError, Object?>(
@@ -823,23 +791,6 @@ final class SetCustomerForOrderResultGuestCheckoutError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SetCustomerForOrderResultGuestCheckoutError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/guestCheckoutError/')) {
-        final nested = GuestCheckoutError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetCustomerForOrderResultGuestCheckoutError,
-              GuestCheckoutError
-            >(
-              path: guestCheckoutErrorPointer,
-              get: (root) => root.guestCheckoutError,
-              set: (root, value) => root.copyWith(guestCheckoutError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       guestCheckoutErrorPointer =>
         ZorphyLens<SetCustomerForOrderResultGuestCheckoutError, Object?>(
@@ -1041,23 +992,6 @@ final class SetCustomerForOrderResultNoActiveOrderError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SetCustomerForOrderResultNoActiveOrderError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/noActiveOrderError/')) {
-        final nested = NoActiveOrderError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetCustomerForOrderResultNoActiveOrderError,
-              NoActiveOrderError
-            >(
-              path: noActiveOrderErrorPointer,
-              get: (root) => root.noActiveOrderError,
-              set: (root, value) => root.copyWith(noActiveOrderError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       noActiveOrderErrorPointer =>
         ZorphyLens<SetCustomerForOrderResultNoActiveOrderError, Object?>(
@@ -1243,19 +1177,6 @@ final class SetCustomerForOrderResultOrder extends SetCustomerForOrderResult
   static ZorphyLens<SetCustomerForOrderResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SetCustomerForOrderResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<SetCustomerForOrderResultOrder, Object?>(
         path: orderPointer,
@@ -1331,6 +1252,37 @@ class SetCustomerForOrderResultMockData {
   }
 }
 
+class SetCustomerForOrderResultWireFixtures {
+  SetCustomerForOrderResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('alreadyLoggedInError'));
+    final base1 = validMap(seed: 1);
+    maps.add(
+      Map<String, Object?>.of(base1)..remove('emailAddressConflictError'),
+    );
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('guestCheckoutError'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('noActiveOrderError'));
+    final base4 = validMap(seed: 4);
+    maps.add(Map<String, Object?>.of(base4)..remove('order'));
+    return maps;
+  }
+}
+
 class SetCustomerForOrderResultAlreadyLoggedInErrorMockData {
   SetCustomerForOrderResultAlreadyLoggedInErrorMockData._();
 
@@ -1369,6 +1321,23 @@ class SetCustomerForOrderResultAlreadyLoggedInErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetCustomerForOrderResultAlreadyLoggedInErrorWireFixtures {
+  SetCustomerForOrderResultAlreadyLoggedInErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultAlreadyLoggedInErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('alreadyLoggedInError'));
+    return maps;
   }
 }
 
@@ -1413,6 +1382,25 @@ class SetCustomerForOrderResultEmailAddressConflictErrorMockData {
   }
 }
 
+class SetCustomerForOrderResultEmailAddressConflictErrorWireFixtures {
+  SetCustomerForOrderResultEmailAddressConflictErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultEmailAddressConflictErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('emailAddressConflictError'),
+    );
+    return maps;
+  }
+}
+
 class SetCustomerForOrderResultGuestCheckoutErrorMockData {
   SetCustomerForOrderResultGuestCheckoutErrorMockData._();
 
@@ -1451,6 +1439,23 @@ class SetCustomerForOrderResultGuestCheckoutErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetCustomerForOrderResultGuestCheckoutErrorWireFixtures {
+  SetCustomerForOrderResultGuestCheckoutErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultGuestCheckoutErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('guestCheckoutError'));
+    return maps;
   }
 }
 
@@ -1495,6 +1500,23 @@ class SetCustomerForOrderResultNoActiveOrderErrorMockData {
   }
 }
 
+class SetCustomerForOrderResultNoActiveOrderErrorWireFixtures {
+  SetCustomerForOrderResultNoActiveOrderErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultNoActiveOrderErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('noActiveOrderError'));
+    return maps;
+  }
+}
+
 class SetCustomerForOrderResultOrderMockData {
   SetCustomerForOrderResultOrderMockData._();
 
@@ -1525,6 +1547,21 @@ class SetCustomerForOrderResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetCustomerForOrderResultOrderWireFixtures {
+  SetCustomerForOrderResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -1911,14 +1948,48 @@ final class _SetCustomerForOrderResultAlreadyLoggedInErrorDescriptor
         ZorphyValueDescriptor<SetCustomerForOrderResultAlreadyLoggedInError> {
   const _SetCustomerForOrderResultAlreadyLoggedInErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      SetCustomerForOrderResultAlreadyLoggedInError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetCustomerForOrderResultAlreadyLoggedInError,
+      Object?
+    >(
+      'alreadyLoggedInError',
+      (entity) => entity.alreadyLoggedInError,
+      (entity, value) =>
+          entity.copyWith(alreadyLoggedInError: value as AlreadyLoggedInError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderResultAlreadyLoggedInError.alreadyLoggedInErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderResultAlreadyLoggedInError.alreadyLoggedInErrorPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderResultAlreadyLoggedInError';
   }
 
-  List<Field<SetCustomerForOrderResultAlreadyLoggedInError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      SetCustomerForOrderResultAlreadyLoggedInError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<SetCustomerForOrderResultAlreadyLoggedInError, Object?>(
+      ZorphyDescriptorField<
+        SetCustomerForOrderResultAlreadyLoggedInError,
+        Object?
+      >(
         'alreadyLoggedInError',
         (entity) => entity.alreadyLoggedInError,
         (entity, value) => entity.copyWith(
@@ -1944,14 +2015,27 @@ final class _SetCustomerForOrderResultAlreadyLoggedInErrorDescriptor
     );
   }
 
-  Field<SetCustomerForOrderResultAlreadyLoggedInError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SetCustomerForOrderResultAlreadyLoggedInError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetCustomerForOrderResultAlreadyLoggedInError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1965,14 +2049,51 @@ final class _SetCustomerForOrderResultEmailAddressConflictErrorDescriptor
         > {
   const _SetCustomerForOrderResultEmailAddressConflictErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      SetCustomerForOrderResultEmailAddressConflictError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetCustomerForOrderResultEmailAddressConflictError,
+      Object?
+    >(
+      'emailAddressConflictError',
+      (entity) => entity.emailAddressConflictError,
+      (entity, value) => entity.copyWith(
+        emailAddressConflictError: value as EmailAddressConflictError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderResultEmailAddressConflictError
+        .emailAddressConflictErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderResultEmailAddressConflictError
+        .emailAddressConflictErrorPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderResultEmailAddressConflictError';
   }
 
-  List<Field<SetCustomerForOrderResultEmailAddressConflictError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      SetCustomerForOrderResultEmailAddressConflictError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<SetCustomerForOrderResultEmailAddressConflictError, Object?>(
+      ZorphyDescriptorField<
+        SetCustomerForOrderResultEmailAddressConflictError,
+        Object?
+      >(
         'emailAddressConflictError',
         (entity) => entity.emailAddressConflictError,
         (entity, value) => entity.copyWith(
@@ -1999,13 +2120,30 @@ final class _SetCustomerForOrderResultEmailAddressConflictErrorDescriptor
     );
   }
 
-  Field<SetCustomerForOrderResultEmailAddressConflictError, Object?>?
+  ZorphyDescriptorField<
+    SetCustomerForOrderResultEmailAddressConflictError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetCustomerForOrderResultEmailAddressConflictError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2017,13 +2155,42 @@ final class _SetCustomerForOrderResultGuestCheckoutErrorDescriptor
         ZorphyValueDescriptor<SetCustomerForOrderResultGuestCheckoutError> {
   const _SetCustomerForOrderResultGuestCheckoutErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SetCustomerForOrderResultGuestCheckoutError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetCustomerForOrderResultGuestCheckoutError,
+      Object?
+    >(
+      'guestCheckoutError',
+      (entity) => entity.guestCheckoutError,
+      (entity, value) =>
+          entity.copyWith(guestCheckoutError: value as GuestCheckoutError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderResultGuestCheckoutError.guestCheckoutErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderResultGuestCheckoutError.guestCheckoutErrorPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderResultGuestCheckoutError';
   }
 
-  List<Field<SetCustomerForOrderResultGuestCheckoutError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<SetCustomerForOrderResultGuestCheckoutError, Object?>
+  >
+  get fields {
     return [
-      Field<SetCustomerForOrderResultGuestCheckoutError, Object?>(
+      ZorphyDescriptorField<
+        SetCustomerForOrderResultGuestCheckoutError,
+        Object?
+      >(
         'guestCheckoutError',
         (entity) => entity.guestCheckoutError,
         (entity, value) =>
@@ -2048,14 +2215,27 @@ final class _SetCustomerForOrderResultGuestCheckoutErrorDescriptor
     );
   }
 
-  Field<SetCustomerForOrderResultGuestCheckoutError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SetCustomerForOrderResultGuestCheckoutError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetCustomerForOrderResultGuestCheckoutError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2067,13 +2247,42 @@ final class _SetCustomerForOrderResultNoActiveOrderErrorDescriptor
         ZorphyValueDescriptor<SetCustomerForOrderResultNoActiveOrderError> {
   const _SetCustomerForOrderResultNoActiveOrderErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SetCustomerForOrderResultNoActiveOrderError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetCustomerForOrderResultNoActiveOrderError,
+      Object?
+    >(
+      'noActiveOrderError',
+      (entity) => entity.noActiveOrderError,
+      (entity, value) =>
+          entity.copyWith(noActiveOrderError: value as NoActiveOrderError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderResultNoActiveOrderError';
   }
 
-  List<Field<SetCustomerForOrderResultNoActiveOrderError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<SetCustomerForOrderResultNoActiveOrderError, Object?>
+  >
+  get fields {
     return [
-      Field<SetCustomerForOrderResultNoActiveOrderError, Object?>(
+      ZorphyDescriptorField<
+        SetCustomerForOrderResultNoActiveOrderError,
+        Object?
+      >(
         'noActiveOrderError',
         (entity) => entity.noActiveOrderError,
         (entity, value) =>
@@ -2098,14 +2307,27 @@ final class _SetCustomerForOrderResultNoActiveOrderErrorDescriptor
     );
   }
 
-  Field<SetCustomerForOrderResultNoActiveOrderError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SetCustomerForOrderResultNoActiveOrderError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetCustomerForOrderResultNoActiveOrderError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2116,13 +2338,33 @@ final class _SetCustomerForOrderResultOrderDescriptor
     implements ZorphyValueDescriptor<SetCustomerForOrderResultOrder> {
   const _SetCustomerForOrderResultOrderDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderResultOrder';
   }
 
-  List<Field<SetCustomerForOrderResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>>
+  get fields {
     return [
-      Field<SetCustomerForOrderResultOrder, Object?>(
+      ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -2141,14 +2383,80 @@ final class _SetCustomerForOrderResultOrderDescriptor
     return SetCustomerForOrderResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<SetCustomerForOrderResultOrder, Object?>? fieldByPath(
+  ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetCustomerForOrderResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SetCustomerForOrderResult] (arrrrny/zorphy#1167).
+final class _SetCustomerForOrderResultDescriptor
+    implements ZorphyValueDescriptor<SetCustomerForOrderResult> {
+  const _SetCustomerForOrderResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<SetCustomerForOrderResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'SetCustomerForOrderResult';
+  }
+
+  List<ZorphyDescriptorField<SetCustomerForOrderResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(SetCustomerForOrderResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SetCustomerForOrderResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SetCustomerForOrderResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<SetCustomerForOrderResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetCustomerForOrderResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2406,51 +2714,86 @@ final class SetCustomerForOrderResultWireCodecs {
   SetCustomerForOrderResultWireCodecs._();
 
   static final ZorphyWireCodecTable<SetCustomerForOrderResult>
-  table = ZorphyWireCodecTable<SetCustomerForOrderResult>(
-    <ZorphyWireCodecEntry<SetCustomerForOrderResult>>[
-      ZorphyWireCodecEntry<SetCustomerForOrderResult>(
-        typeName: 'set_customer_for_order_result_already_logged_in_error',
-        matches: (Object? value) =>
-            value is SetCustomerForOrderResultAlreadyLoggedInError,
-        encode: (SetCustomerForOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetCustomerForOrderResultAlreadyLoggedInError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetCustomerForOrderResult>(
-        typeName: 'set_customer_for_order_result_email_address_conflict_error',
-        matches: (Object? value) =>
-            value is SetCustomerForOrderResultEmailAddressConflictError,
-        encode: (SetCustomerForOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetCustomerForOrderResultEmailAddressConflictError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetCustomerForOrderResult>(
-        typeName: 'set_customer_for_order_result_guest_checkout_error',
-        matches: (Object? value) =>
-            value is SetCustomerForOrderResultGuestCheckoutError,
-        encode: (SetCustomerForOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetCustomerForOrderResultGuestCheckoutError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetCustomerForOrderResult>(
-        typeName: 'set_customer_for_order_result_no_active_order_error',
-        matches: (Object? value) =>
-            value is SetCustomerForOrderResultNoActiveOrderError,
-        encode: (SetCustomerForOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetCustomerForOrderResultNoActiveOrderError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetCustomerForOrderResult>(
-        typeName: 'set_customer_for_order_result_order',
-        matches: (Object? value) => value is SetCustomerForOrderResultOrder,
-        encode: (SetCustomerForOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetCustomerForOrderResultOrder.fromWire(wire).valueOrNull,
-      ),
-    ],
-  );
+  table = ZorphyWireCodecTable<SetCustomerForOrderResult>(<
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>
+  >[
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>(
+      typeName: 'set_customer_for_order_result_already_logged_in_error',
+      matches: (Object? value) =>
+          value is SetCustomerForOrderResultAlreadyLoggedInError,
+      encode: (SetCustomerForOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetCustomerForOrderResultAlreadyLoggedInError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetCustomerForOrderResultAlreadyLoggedInError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>(
+      typeName: 'set_customer_for_order_result_email_address_conflict_error',
+      matches: (Object? value) =>
+          value is SetCustomerForOrderResultEmailAddressConflictError,
+      encode: (SetCustomerForOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetCustomerForOrderResultEmailAddressConflictError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetCustomerForOrderResultEmailAddressConflictError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>(
+      typeName: 'set_customer_for_order_result_guest_checkout_error',
+      matches: (Object? value) =>
+          value is SetCustomerForOrderResultGuestCheckoutError,
+      encode: (SetCustomerForOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetCustomerForOrderResultGuestCheckoutError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetCustomerForOrderResultGuestCheckoutError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>(
+      typeName: 'set_customer_for_order_result_no_active_order_error',
+      matches: (Object? value) =>
+          value is SetCustomerForOrderResultNoActiveOrderError,
+      encode: (SetCustomerForOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetCustomerForOrderResultNoActiveOrderError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetCustomerForOrderResultNoActiveOrderError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetCustomerForOrderResult>(
+      typeName: 'set_customer_for_order_result_order',
+      matches: (Object? value) => value is SetCustomerForOrderResultOrder,
+      encode: (SetCustomerForOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetCustomerForOrderResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetCustomerForOrderResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

@@ -9,6 +9,9 @@ sealed class RefreshCustomerVerificationResult
         RefreshCustomerVerificationResultGraphqlWire {
   const RefreshCustomerVerificationResult();
 
+  static const ZorphyValueDescriptor<RefreshCustomerVerificationResult>
+  descriptor = _RefreshCustomerVerificationResultDescriptor._();
+
   static const String nativeAuthStrategyErrorPointer =
       '/nativeAuthStrategyError';
 
@@ -298,24 +301,6 @@ final class RefreshCustomerVerificationResultNativeAuthStrategyError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/nativeAuthStrategyError/')) {
-        final nested = NativeAuthStrategyError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RefreshCustomerVerificationResultNativeAuthStrategyError,
-              NativeAuthStrategyError
-            >(
-              path: nativeAuthStrategyErrorPointer,
-              get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) =>
-                  root.copyWith(nativeAuthStrategyError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       nativeAuthStrategyErrorPointer =>
         ZorphyLens<
@@ -517,19 +502,6 @@ final class RefreshCustomerVerificationResultSuccess
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RefreshCustomerVerificationResultSuccess, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/success/')) {
-        final nested = Success.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RefreshCustomerVerificationResultSuccess, Success>(
-          path: successPointer,
-          get: (root) => root.success,
-          set: (root, value) => root.copyWith(success: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       successPointer =>
         ZorphyLens<RefreshCustomerVerificationResultSuccess, Object?>(
@@ -601,6 +573,30 @@ class RefreshCustomerVerificationResultMockData {
   }
 }
 
+class RefreshCustomerVerificationResultWireFixtures {
+  RefreshCustomerVerificationResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefreshCustomerVerificationResultMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('success'));
+    return maps;
+  }
+}
+
 class RefreshCustomerVerificationResultNativeAuthStrategyErrorMockData {
   RefreshCustomerVerificationResultNativeAuthStrategyErrorMockData._();
 
@@ -641,6 +637,23 @@ class RefreshCustomerVerificationResultNativeAuthStrategyErrorMockData {
   }
 }
 
+class RefreshCustomerVerificationResultNativeAuthStrategyErrorWireFixtures {
+  RefreshCustomerVerificationResultNativeAuthStrategyErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefreshCustomerVerificationResultNativeAuthStrategyErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    return maps;
+  }
+}
+
 class RefreshCustomerVerificationResultSuccessMockData {
   RefreshCustomerVerificationResultSuccessMockData._();
 
@@ -674,6 +687,22 @@ class RefreshCustomerVerificationResultSuccessMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RefreshCustomerVerificationResultSuccessWireFixtures {
+  RefreshCustomerVerificationResultSuccessWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefreshCustomerVerificationResultSuccessMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('success'));
+    return maps;
   }
 }
 
@@ -859,14 +888,51 @@ final class _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor
         > {
   const _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RefreshCustomerVerificationResultNativeAuthStrategyError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RefreshCustomerVerificationResultNativeAuthStrategyError,
+      Object?
+    >(
+      'nativeAuthStrategyError',
+      (entity) => entity.nativeAuthStrategyError,
+      (entity, value) => entity.copyWith(
+        nativeAuthStrategyError: value as NativeAuthStrategyError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RefreshCustomerVerificationResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RefreshCustomerVerificationResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
   String get typeName {
     return 'RefreshCustomerVerificationResultNativeAuthStrategyError';
   }
 
-  List<Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RefreshCustomerVerificationResultNativeAuthStrategyError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>(
+      ZorphyDescriptorField<
+        RefreshCustomerVerificationResultNativeAuthStrategyError,
+        Object?
+      >(
         'nativeAuthStrategyError',
         (entity) => entity.nativeAuthStrategyError,
         (entity, value) => entity.copyWith(
@@ -893,13 +959,30 @@ final class _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor
     );
   }
 
-  Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>?
+  ZorphyDescriptorField<
+    RefreshCustomerVerificationResultNativeAuthStrategyError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RefreshCustomerVerificationResultNativeAuthStrategyError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -910,13 +993,33 @@ final class _RefreshCustomerVerificationResultSuccessDescriptor
     implements ZorphyValueDescriptor<RefreshCustomerVerificationResultSuccess> {
   const _RefreshCustomerVerificationResultSuccessDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RefreshCustomerVerificationResultSuccess, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RefreshCustomerVerificationResultSuccess, Object?>(
+      'success',
+      (entity) => entity.success,
+      (entity, value) => entity.copyWith(success: value as Success),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RefreshCustomerVerificationResultSuccess.successPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RefreshCustomerVerificationResultSuccess.successPointer,
+  ];
+
   String get typeName {
     return 'RefreshCustomerVerificationResultSuccess';
   }
 
-  List<Field<RefreshCustomerVerificationResultSuccess, Object?>> get fields {
+  List<ZorphyDescriptorField<RefreshCustomerVerificationResultSuccess, Object?>>
+  get fields {
     return [
-      Field<RefreshCustomerVerificationResultSuccess, Object?>(
+      ZorphyDescriptorField<RefreshCustomerVerificationResultSuccess, Object?>(
         'success',
         (entity) => entity.success,
         (entity, value) => entity.copyWith(success: value as Success),
@@ -935,14 +1038,84 @@ final class _RefreshCustomerVerificationResultSuccessDescriptor
     return RefreshCustomerVerificationResultSuccess.fromWire(raw, mode: mode);
   }
 
-  Field<RefreshCustomerVerificationResultSuccess, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RefreshCustomerVerificationResultSuccess, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RefreshCustomerVerificationResultSuccess,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RefreshCustomerVerificationResult] (arrrrny/zorphy#1167).
+final class _RefreshCustomerVerificationResultDescriptor
+    implements ZorphyValueDescriptor<RefreshCustomerVerificationResult> {
+  const _RefreshCustomerVerificationResultDescriptor._();
+
+  static final List<
+    ZorphyDescriptorField<RefreshCustomerVerificationResult, Object?>
+  >
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'RefreshCustomerVerificationResult';
+  }
+
+  List<ZorphyDescriptorField<RefreshCustomerVerificationResult, Object?>>
+  get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(RefreshCustomerVerificationResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RefreshCustomerVerificationResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RefreshCustomerVerificationResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<RefreshCustomerVerificationResult, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RefreshCustomerVerificationResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1012,27 +1185,41 @@ final class RefreshCustomerVerificationResultWireCodecs {
   RefreshCustomerVerificationResultWireCodecs._();
 
   static final ZorphyWireCodecTable<RefreshCustomerVerificationResult>
-  table = ZorphyWireCodecTable<RefreshCustomerVerificationResult>(
-    <ZorphyWireCodecEntry<RefreshCustomerVerificationResult>>[
-      ZorphyWireCodecEntry<RefreshCustomerVerificationResult>(
-        typeName:
-            'refresh_customer_verification_result_native_auth_strategy_error',
-        matches: (Object? value) =>
-            value is RefreshCustomerVerificationResultNativeAuthStrategyError,
-        encode: (RefreshCustomerVerificationResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            RefreshCustomerVerificationResultNativeAuthStrategyError.fromWire(
-              wire,
-            ).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<RefreshCustomerVerificationResult>(
-        typeName: 'refresh_customer_verification_result_success',
-        matches: (Object? value) =>
-            value is RefreshCustomerVerificationResultSuccess,
-        encode: (RefreshCustomerVerificationResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            RefreshCustomerVerificationResultSuccess.fromWire(wire).valueOrNull,
-      ),
-    ],
-  );
+  table = ZorphyWireCodecTable<RefreshCustomerVerificationResult>(<
+    ZorphyWireCodecEntry<RefreshCustomerVerificationResult>
+  >[
+    ZorphyWireCodecEntry<RefreshCustomerVerificationResult>(
+      typeName:
+          'refresh_customer_verification_result_native_auth_strategy_error',
+      matches: (Object? value) =>
+          value is RefreshCustomerVerificationResultNativeAuthStrategyError,
+      encode: (RefreshCustomerVerificationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          RefreshCustomerVerificationResultNativeAuthStrategyError.fromWire(
+            wire,
+          ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              RefreshCustomerVerificationResultNativeAuthStrategyError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<RefreshCustomerVerificationResult>(
+      typeName: 'refresh_customer_verification_result_success',
+      matches: (Object? value) =>
+          value is RefreshCustomerVerificationResultSuccess,
+      encode: (RefreshCustomerVerificationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          RefreshCustomerVerificationResultSuccess.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              RefreshCustomerVerificationResultSuccess.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

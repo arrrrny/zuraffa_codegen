@@ -291,6 +291,28 @@ class StalenessReportMockData {
   }
 }
 
+class StalenessReportWireFixtures {
+  StalenessReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return StalenessReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('binaryDir'));
+    maps.add(Map<String, Object?>.of(base)..['binaryDir'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('buildCommit'));
+    maps.add(Map<String, Object?>.of(base)..['buildCommit'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('checkoutRoot'));
+    maps.add(Map<String, Object?>.of(base)..['checkoutRoot'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('checkoutHead'));
+    maps.add(Map<String, Object?>.of(base)..['checkoutHead'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -448,28 +470,66 @@ final class _StalenessReportDescriptor
     implements ZorphyValueDescriptor<StalenessReport> {
   const _StalenessReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<StalenessReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<StalenessReport, Object?>(
+      'binaryDir',
+      (entity) => entity.binaryDir,
+      (entity, value) => entity.copyWith(binaryDir: value as String),
+    )),
+    (ZorphyDescriptorField<StalenessReport, Object?>(
+      'buildCommit',
+      (entity) => entity.buildCommit,
+      (entity, value) => entity.copyWith(buildCommit: value as String),
+    )),
+    (ZorphyDescriptorField<StalenessReport, Object?>(
+      'checkoutRoot',
+      (entity) => entity.checkoutRoot,
+      (entity, value) => entity.copyWith(checkoutRoot: value as String),
+    )),
+    (ZorphyDescriptorField<StalenessReport, Object?>(
+      'checkoutHead',
+      (entity) => entity.checkoutHead,
+      (entity, value) => entity.copyWith(checkoutHead: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    StalenessReport.binaryDirPointer,
+    StalenessReport.buildCommitPointer,
+    StalenessReport.checkoutRootPointer,
+    StalenessReport.checkoutHeadPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    StalenessReport.binaryDirPointer,
+    StalenessReport.buildCommitPointer,
+    StalenessReport.checkoutRootPointer,
+    StalenessReport.checkoutHeadPointer,
+  ];
+
   String get typeName {
     return 'StalenessReport';
   }
 
-  List<Field<StalenessReport, Object?>> get fields {
+  List<ZorphyDescriptorField<StalenessReport, Object?>> get fields {
     return [
-      Field<StalenessReport, Object?>(
+      ZorphyDescriptorField<StalenessReport, Object?>(
         'binaryDir',
         (entity) => entity.binaryDir,
         (entity, value) => entity.copyWith(binaryDir: value as String),
       ),
-      Field<StalenessReport, Object?>(
+      ZorphyDescriptorField<StalenessReport, Object?>(
         'buildCommit',
         (entity) => entity.buildCommit,
         (entity, value) => entity.copyWith(buildCommit: value as String),
       ),
-      Field<StalenessReport, Object?>(
+      ZorphyDescriptorField<StalenessReport, Object?>(
         'checkoutRoot',
         (entity) => entity.checkoutRoot,
         (entity, value) => entity.copyWith(checkoutRoot: value as String),
       ),
-      Field<StalenessReport, Object?>(
+      ZorphyDescriptorField<StalenessReport, Object?>(
         'checkoutHead',
         (entity) => entity.checkoutHead,
         (entity, value) => entity.copyWith(checkoutHead: value as String),
@@ -488,12 +548,26 @@ final class _StalenessReportDescriptor
     return StalenessReport.fromWire(raw, mode: mode);
   }
 
-  Field<StalenessReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<StalenessReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<StalenessReport, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

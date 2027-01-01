@@ -9,6 +9,9 @@ sealed class RemoveOrderItemsResult
         RemoveOrderItemsResultGraphqlWire {
   const RemoveOrderItemsResult();
 
+  static const ZorphyValueDescriptor<RemoveOrderItemsResult> descriptor =
+      _RemoveOrderItemsResultDescriptor._();
+
   static const String orderPointer = '/order';
 
   static const String orderModificationErrorPointer = '/orderModificationError';
@@ -262,19 +265,6 @@ final class RemoveOrderItemsResultOrder extends RemoveOrderItemsResult
   static ZorphyLens<RemoveOrderItemsResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RemoveOrderItemsResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<RemoveOrderItemsResultOrder, Object?>(
         path: orderPointer,
@@ -468,24 +458,6 @@ final class RemoveOrderItemsResultOrderModificationError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RemoveOrderItemsResultOrderModificationError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderModificationError/')) {
-        final nested = OrderModificationError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RemoveOrderItemsResultOrderModificationError,
-              OrderModificationError
-            >(
-              path: orderModificationErrorPointer,
-              get: (root) => root.orderModificationError,
-              set: (root, value) =>
-                  root.copyWith(orderModificationError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderModificationErrorPointer =>
         ZorphyLens<RemoveOrderItemsResultOrderModificationError, Object?>(
@@ -555,6 +527,29 @@ class RemoveOrderItemsResultMockData {
   }
 }
 
+class RemoveOrderItemsResultWireFixtures {
+  RemoveOrderItemsResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveOrderItemsResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('orderModificationError'));
+    return maps;
+  }
+}
+
 class RemoveOrderItemsResultOrderMockData {
   RemoveOrderItemsResultOrderMockData._();
 
@@ -585,6 +580,21 @@ class RemoveOrderItemsResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveOrderItemsResultOrderWireFixtures {
+  RemoveOrderItemsResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveOrderItemsResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -626,6 +636,23 @@ class RemoveOrderItemsResultOrderModificationErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveOrderItemsResultOrderModificationErrorWireFixtures {
+  RemoveOrderItemsResultOrderModificationErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveOrderItemsResultOrderModificationErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderModificationError'));
+    return maps;
   }
 }
 
@@ -801,13 +828,30 @@ final class _RemoveOrderItemsResultOrderDescriptor
     implements ZorphyValueDescriptor<RemoveOrderItemsResultOrder> {
   const _RemoveOrderItemsResultOrderDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveOrderItemsResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveOrderItemsResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'RemoveOrderItemsResultOrder';
   }
 
-  List<Field<RemoveOrderItemsResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>> get fields {
     return [
-      Field<RemoveOrderItemsResultOrder, Object?>(
+      ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -826,12 +870,25 @@ final class _RemoveOrderItemsResultOrderDescriptor
     return RemoveOrderItemsResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveOrderItemsResultOrder, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveOrderItemsResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -843,14 +900,43 @@ final class _RemoveOrderItemsResultOrderModificationErrorDescriptor
         ZorphyValueDescriptor<RemoveOrderItemsResultOrderModificationError> {
   const _RemoveOrderItemsResultOrderModificationErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RemoveOrderItemsResultOrderModificationError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveOrderItemsResultOrderModificationError,
+      Object?
+    >(
+      'orderModificationError',
+      (entity) => entity.orderModificationError,
+      (entity, value) => entity.copyWith(
+        orderModificationError: value as OrderModificationError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveOrderItemsResultOrderModificationError.orderModificationErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveOrderItemsResultOrderModificationError.orderModificationErrorPointer,
+  ];
+
   String get typeName {
     return 'RemoveOrderItemsResultOrderModificationError';
   }
 
-  List<Field<RemoveOrderItemsResultOrderModificationError, Object?>>
+  List<
+    ZorphyDescriptorField<RemoveOrderItemsResultOrderModificationError, Object?>
+  >
   get fields {
     return [
-      Field<RemoveOrderItemsResultOrderModificationError, Object?>(
+      ZorphyDescriptorField<
+        RemoveOrderItemsResultOrderModificationError,
+        Object?
+      >(
         'orderModificationError',
         (entity) => entity.orderModificationError,
         (entity, value) => entity.copyWith(
@@ -876,14 +962,82 @@ final class _RemoveOrderItemsResultOrderModificationErrorDescriptor
     );
   }
 
-  Field<RemoveOrderItemsResultOrderModificationError, Object?>? fieldByPath(
+  ZorphyDescriptorField<RemoveOrderItemsResultOrderModificationError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveOrderItemsResultOrderModificationError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RemoveOrderItemsResult] (arrrrny/zorphy#1167).
+final class _RemoveOrderItemsResultDescriptor
+    implements ZorphyValueDescriptor<RemoveOrderItemsResult> {
+  const _RemoveOrderItemsResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<RemoveOrderItemsResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'RemoveOrderItemsResult';
+  }
+
+  List<ZorphyDescriptorField<RemoveOrderItemsResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(RemoveOrderItemsResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RemoveOrderItemsResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RemoveOrderItemsResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<RemoveOrderItemsResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveOrderItemsResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -954,6 +1108,16 @@ final class RemoveOrderItemsResultWireCodecs {
             encode: (RemoveOrderItemsResult value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 RemoveOrderItemsResultOrder.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => RemoveOrderItemsResultOrder.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<RemoveOrderItemsResult>(
             typeName: 'remove_order_items_result_order_modification_error',
@@ -963,6 +1127,16 @@ final class RemoveOrderItemsResultWireCodecs {
             decode: (Map<String, Object?> wire) =>
                 RemoveOrderItemsResultOrderModificationError.fromWire(wire)
                     .valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => RemoveOrderItemsResultOrderModificationError.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

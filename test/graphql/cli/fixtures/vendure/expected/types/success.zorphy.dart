@@ -176,6 +176,22 @@ class SuccessMockData {
   }
 }
 
+class SuccessWireFixtures {
+  SuccessWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SuccessMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('success'));
+    maps.add(Map<String, Object?>.of(base)..['success'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -248,13 +264,26 @@ abstract final class SuccessFields {
 final class _SuccessDescriptor implements ZorphyValueDescriptor<Success> {
   const _SuccessDescriptor._();
 
+  static final List<ZorphyDescriptorField<Success, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Success, Object?>(
+      'success',
+      (entity) => entity.success,
+      (entity, value) => entity.copyWith(success: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [Success.successPointer];
+
+  static final List<String> _descriptorWirePointers = [Success.successPointer];
+
   String get typeName {
     return 'Success';
   }
 
-  List<Field<Success, Object?>> get fields {
+  List<ZorphyDescriptorField<Success, Object?>> get fields {
     return [
-      Field<Success, Object?>(
+      ZorphyDescriptorField<Success, Object?>(
         'success',
         (entity) => entity.success,
         (entity, value) => entity.copyWith(success: value as bool),
@@ -273,12 +302,24 @@ final class _SuccessDescriptor implements ZorphyValueDescriptor<Success> {
     return Success.fromWire(raw, mode: mode);
   }
 
-  Field<Success, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<Success, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<Success, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

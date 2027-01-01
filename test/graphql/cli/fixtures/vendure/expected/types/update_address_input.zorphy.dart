@@ -596,6 +596,37 @@ class UpdateAddressInputMockData {
   }
 }
 
+class UpdateAddressInputWireFixtures {
+  UpdateAddressInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateAddressInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['company'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['defaultBillingAddress'] = 'not-a-bool',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..['defaultShippingAddress'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['postalCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['province'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine1'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine2'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1044,75 +1075,177 @@ final class _UpdateAddressInputDescriptor
     implements ZorphyValueDescriptor<UpdateAddressInput> {
   const _UpdateAddressInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateAddressInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'company',
+      (entity) => entity.company,
+      (entity, value) => entity.copyWith(company: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'defaultBillingAddress',
+      (entity) => entity.defaultBillingAddress,
+      (entity, value) => entity.copyWith(defaultBillingAddress: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'defaultShippingAddress',
+      (entity) => entity.defaultShippingAddress,
+      (entity, value) =>
+          entity.copyWith(defaultShippingAddress: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'postalCode',
+      (entity) => entity.postalCode,
+      (entity, value) => entity.copyWith(postalCode: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'province',
+      (entity) => entity.province,
+      (entity, value) => entity.copyWith(province: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'streetLine1',
+      (entity) => entity.streetLine1,
+      (entity, value) => entity.copyWith(streetLine1: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateAddressInput, Object?>(
+      'streetLine2',
+      (entity) => entity.streetLine2,
+      (entity, value) => entity.copyWith(streetLine2: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateAddressInput.cityPointer,
+    UpdateAddressInput.companyPointer,
+    UpdateAddressInput.countryCodePointer,
+    UpdateAddressInput.customFieldsPointer,
+    UpdateAddressInput.defaultBillingAddressPointer,
+    UpdateAddressInput.defaultShippingAddressPointer,
+    UpdateAddressInput.fullNamePointer,
+    UpdateAddressInput.idPointer,
+    UpdateAddressInput.phoneNumberPointer,
+    UpdateAddressInput.postalCodePointer,
+    UpdateAddressInput.provincePointer,
+    UpdateAddressInput.streetLine1Pointer,
+    UpdateAddressInput.streetLine2Pointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateAddressInput.cityPointer,
+    UpdateAddressInput.companyPointer,
+    UpdateAddressInput.countryCodePointer,
+    UpdateAddressInput.customFieldsPointer,
+    UpdateAddressInput.defaultBillingAddressPointer,
+    UpdateAddressInput.defaultShippingAddressPointer,
+    UpdateAddressInput.fullNamePointer,
+    UpdateAddressInput.idPointer,
+    UpdateAddressInput.phoneNumberPointer,
+    UpdateAddressInput.postalCodePointer,
+    UpdateAddressInput.provincePointer,
+    UpdateAddressInput.streetLine1Pointer,
+    UpdateAddressInput.streetLine2Pointer,
+  ];
+
   String get typeName {
     return 'UpdateAddressInput';
   }
 
-  List<Field<UpdateAddressInput, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateAddressInput, Object?>> get fields {
     return [
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'company',
         (entity) => entity.company,
         (entity, value) => entity.copyWith(company: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'defaultBillingAddress',
         (entity) => entity.defaultBillingAddress,
         (entity, value) =>
             entity.copyWith(defaultBillingAddress: value as bool?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'defaultShippingAddress',
         (entity) => entity.defaultShippingAddress,
         (entity, value) =>
             entity.copyWith(defaultShippingAddress: value as bool?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'postalCode',
         (entity) => entity.postalCode,
         (entity, value) => entity.copyWith(postalCode: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'province',
         (entity) => entity.province,
         (entity, value) => entity.copyWith(province: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'streetLine1',
         (entity) => entity.streetLine1,
         (entity, value) => entity.copyWith(streetLine1: value as String?),
       ),
-      Field<UpdateAddressInput, Object?>(
+      ZorphyDescriptorField<UpdateAddressInput, Object?>(
         'streetLine2',
         (entity) => entity.streetLine2,
         (entity, value) => entity.copyWith(streetLine2: value as String?),
@@ -1131,12 +1264,25 @@ final class _UpdateAddressInputDescriptor
     return UpdateAddressInput.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateAddressInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateAddressInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateAddressInput, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

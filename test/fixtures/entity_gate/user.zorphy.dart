@@ -277,7 +277,12 @@ final class UserPatch implements ZorphyPatch<User> {
     return UserPatch(id: patch_id, name: patch_name);
   }
 
-  static ZorphyBoundaryResult<UserPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<UserPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -471,6 +476,30 @@ final class _UserDescriptor
         ZorphySingleKeyDigestible<User> {
   const _UserDescriptor._();
 
+  static final List<ZorphyDescriptorField<User, Object?>> _descriptorAllFields =
+      [
+        (ZorphyDescriptorField<User, Object?>(
+          'id',
+          (entity) => entity.id,
+          (entity, value) => entity.copyWith(id: value as String),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'name',
+          (entity) => entity.name,
+          (entity, value) => entity.copyWith(name: value as String),
+        )),
+      ];
+
+  static final List<String> _descriptorPointers = [
+    User.idPointer,
+    User.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    User.idPointer,
+    User.namePointer,
+  ];
+
   String get typeName {
     return 'User';
   }
@@ -484,9 +513,9 @@ final class _UserDescriptor
     return null;
   }
 
-  List<Field<User, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<User, Object?>> get principalKeyFields {
     return [
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -494,7 +523,7 @@ final class _UserDescriptor
     ];
   }
 
-  Field<User, Object?> get principalKeyField {
+  ZorphyDescriptorField<User, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -558,14 +587,14 @@ final class _UserDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<User, Object?>> get fields {
+  List<ZorphyDescriptorField<User, Object?>> get fields {
     return [
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -624,20 +653,12 @@ final class _UserDescriptor
     return entity.id;
   }
 
-  Field<User, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<User, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<User> a, ZorphyPatch<User> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<User> composePatches(
@@ -645,5 +666,23 @@ final class _UserDescriptor
     ZorphyPatch<User> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<User, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

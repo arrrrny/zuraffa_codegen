@@ -147,19 +147,6 @@ final class SetCustomerForOrderVariables
   static ZorphyLens<SetCustomerForOrderVariables, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/input/')) {
-        final nested = CreateCustomerInput.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SetCustomerForOrderVariables, CreateCustomerInput>(
-          path: inputPointer,
-          get: (root) => root.input,
-          set: (root, value) => root.copyWith(input: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       inputPointer => ZorphyLens<SetCustomerForOrderVariables, Object?>(
         path: inputPointer,
@@ -221,6 +208,21 @@ class SetCustomerForOrderVariablesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetCustomerForOrderVariablesWireFixtures {
+  SetCustomerForOrderVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('input'));
+    return maps;
   }
 }
 
@@ -387,19 +389,6 @@ final class SetCustomerForOrderData
   static ZorphyLens<SetCustomerForOrderData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/setCustomerForOrder/')) {
-        final nested = SetCustomerForOrderResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SetCustomerForOrderData, SetCustomerForOrderResult>(
-          path: setCustomerForOrderPointer,
-          get: (root) => root.setCustomerForOrder,
-          set: (root, value) => root.copyWith(setCustomerForOrder: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       setCustomerForOrderPointer =>
         ZorphyLens<SetCustomerForOrderData, Object?>(
@@ -441,16 +430,8 @@ class SetCustomerForOrderDataMockData {
   SetCustomerForOrderDataMockData._();
 
   static SetCustomerForOrderData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'SetCustomerForOrderDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return SetCustomerForOrderData.fromTrusted(
-      setCustomerForOrder: SetCustomerForOrderResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'SetCustomerForOrderDataMockData has no seedable value: setCustomerForOrder is SetCustomerForOrderResult, which this emitter cannot seed',
     );
   }
 
@@ -467,6 +448,24 @@ class SetCustomerForOrderDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetCustomerForOrderDataWireFixtures {
+  SetCustomerForOrderDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetCustomerForOrderDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('setCustomerForOrder'));
+    maps.add(
+      Map<String, Object?>.of(base)..['setCustomerForOrder'] = 'not-a-list',
+    );
+    return maps;
   }
 }
 
@@ -640,13 +639,33 @@ final class _SetCustomerForOrderVariablesDescriptor
     implements ZorphyValueDescriptor<SetCustomerForOrderVariables> {
   const _SetCustomerForOrderVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>(
+      'input',
+      (entity) => entity.input,
+      (entity, value) => entity.copyWith(input: value as CreateCustomerInput),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderVariables.inputPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderVariables.inputPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderVariables';
   }
 
-  List<Field<SetCustomerForOrderVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>>
+  get fields {
     return [
-      Field<SetCustomerForOrderVariables, Object?>(
+      ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>(
         'input',
         (entity) => entity.input,
         (entity, value) => entity.copyWith(input: value as CreateCustomerInput),
@@ -665,14 +684,25 @@ final class _SetCustomerForOrderVariablesDescriptor
     return SetCustomerForOrderVariables.fromWire(raw, mode: mode);
   }
 
-  Field<SetCustomerForOrderVariables, Object?>? fieldByPath(
+  ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetCustomerForOrderVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -683,13 +713,32 @@ final class _SetCustomerForOrderDataDescriptor
     implements ZorphyValueDescriptor<SetCustomerForOrderData> {
   const _SetCustomerForOrderDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<SetCustomerForOrderData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SetCustomerForOrderData, Object?>(
+      'setCustomerForOrder',
+      (entity) => entity.setCustomerForOrder,
+      (entity, value) => entity.copyWith(
+        setCustomerForOrder: value as SetCustomerForOrderResult,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetCustomerForOrderData.setCustomerForOrderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetCustomerForOrderData.setCustomerForOrderPointer,
+  ];
+
   String get typeName {
     return 'SetCustomerForOrderData';
   }
 
-  List<Field<SetCustomerForOrderData, Object?>> get fields {
+  List<ZorphyDescriptorField<SetCustomerForOrderData, Object?>> get fields {
     return [
-      Field<SetCustomerForOrderData, Object?>(
+      ZorphyDescriptorField<SetCustomerForOrderData, Object?>(
         'setCustomerForOrder',
         (entity) => entity.setCustomerForOrder,
         (entity, value) => entity.copyWith(
@@ -710,12 +759,25 @@ final class _SetCustomerForOrderDataDescriptor
     return SetCustomerForOrderData.fromWire(raw, mode: mode);
   }
 
-  Field<SetCustomerForOrderData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SetCustomerForOrderData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetCustomerForOrderData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

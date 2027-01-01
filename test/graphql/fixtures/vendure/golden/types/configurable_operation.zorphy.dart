@@ -242,6 +242,24 @@ class ConfigurableOperationMockData {
   }
 }
 
+class ConfigurableOperationWireFixtures {
+  ConfigurableOperationWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ConfigurableOperationMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -405,18 +423,42 @@ final class _ConfigurableOperationDescriptor
     implements ZorphyValueDescriptor<ConfigurableOperation> {
   const _ConfigurableOperationDescriptor._();
 
+  static final List<ZorphyDescriptorField<ConfigurableOperation, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ConfigurableOperation, Object?>(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(args: value as List<ConfigArg>),
+    )),
+    (ZorphyDescriptorField<ConfigurableOperation, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ConfigurableOperation.argsPointer,
+    ConfigurableOperation.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ConfigurableOperation.argsPointer,
+    ConfigurableOperation.codePointer,
+  ];
+
   String get typeName {
     return 'ConfigurableOperation';
   }
 
-  List<Field<ConfigurableOperation, Object?>> get fields {
+  List<ZorphyDescriptorField<ConfigurableOperation, Object?>> get fields {
     return [
-      Field<ConfigurableOperation, Object?>(
+      ZorphyDescriptorField<ConfigurableOperation, Object?>(
         'args',
         (entity) => entity.args,
         (entity, value) => entity.copyWith(args: value as List<ConfigArg>),
       ),
-      Field<ConfigurableOperation, Object?>(
+      ZorphyDescriptorField<ConfigurableOperation, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -435,12 +477,25 @@ final class _ConfigurableOperationDescriptor
     return ConfigurableOperation.fromWire(raw, mode: mode);
   }
 
-  Field<ConfigurableOperation, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ConfigurableOperation, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ConfigurableOperation, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

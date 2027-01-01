@@ -108,21 +108,25 @@ final class SearchResultSortParameter
     final Object? raw_name = rawMap['name'];
     SortOrder? _name;
     if (raw_name != null) {
-      _name = ZorphyPatchWire.enumByName<SortOrder>(
+      _name = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_name,
+        (v) => SortOrder.fromWire(v),
         namePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_price = rawMap['price'];
     SortOrder? _price;
     if (raw_price != null) {
-      _price = ZorphyPatchWire.enumByName<SortOrder>(
+      _price = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_price,
+        (v) => SortOrder.fromWire(v),
         pricePointer,
         violations,
+        mode: mode,
       );
     }
     if (violations.isNotEmpty) {
@@ -145,11 +149,11 @@ final class SearchResultSortParameter
     final map = <String, Object?>{};
     final _name = this.name;
     if (_name != null) {
-      map['name'] = _name.name;
+      map['name'] = _name.toWire();
     }
     final _price = this.price;
     if (_price != null) {
-      map['price'] = _price.name;
+      map['price'] = _price.toWire();
     }
     return map;
   }
@@ -245,6 +249,19 @@ class SearchResultSortParameterMockData {
   }
 }
 
+class SearchResultSortParameterWireFixtures {
+  SearchResultSortParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchResultSortParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -252,6 +269,42 @@ String _boundaryDescribe(Object? value) {
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [SearchResultSortParameter] — one per writable field.
@@ -339,18 +392,42 @@ final class _SearchResultSortParameterDescriptor
     implements ZorphyValueDescriptor<SearchResultSortParameter> {
   const _SearchResultSortParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<SearchResultSortParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchResultSortParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<SearchResultSortParameter, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as SortOrder?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchResultSortParameter.namePointer,
+    SearchResultSortParameter.pricePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchResultSortParameter.namePointer,
+    SearchResultSortParameter.pricePointer,
+  ];
+
   String get typeName {
     return 'SearchResultSortParameter';
   }
 
-  List<Field<SearchResultSortParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchResultSortParameter, Object?>> get fields {
     return [
-      Field<SearchResultSortParameter, Object?>(
+      ZorphyDescriptorField<SearchResultSortParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as SortOrder?),
       ),
-      Field<SearchResultSortParameter, Object?>(
+      ZorphyDescriptorField<SearchResultSortParameter, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as SortOrder?),
@@ -369,12 +446,25 @@ final class _SearchResultSortParameterDescriptor
     return SearchResultSortParameter.fromWire(raw, mode: mode);
   }
 
-  Field<SearchResultSortParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SearchResultSortParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchResultSortParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

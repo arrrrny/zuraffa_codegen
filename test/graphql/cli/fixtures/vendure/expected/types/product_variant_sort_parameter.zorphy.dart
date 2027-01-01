@@ -173,91 +173,109 @@ final class ProductVariantSortParameter
     final Object? raw_createdAt = rawMap['createdAt'];
     SortOrder? _createdAt;
     if (raw_createdAt != null) {
-      _createdAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _createdAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_createdAt,
+        (v) => SortOrder.fromWire(v),
         createdAtPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_id = rawMap['id'];
     SortOrder? _id;
     if (raw_id != null) {
-      _id = ZorphyPatchWire.enumByName<SortOrder>(
+      _id = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_id,
+        (v) => SortOrder.fromWire(v),
         idPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_name = rawMap['name'];
     SortOrder? _name;
     if (raw_name != null) {
-      _name = ZorphyPatchWire.enumByName<SortOrder>(
+      _name = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_name,
+        (v) => SortOrder.fromWire(v),
         namePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_price = rawMap['price'];
     SortOrder? _price;
     if (raw_price != null) {
-      _price = ZorphyPatchWire.enumByName<SortOrder>(
+      _price = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_price,
+        (v) => SortOrder.fromWire(v),
         pricePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_priceWithTax = rawMap['priceWithTax'];
     SortOrder? _priceWithTax;
     if (raw_priceWithTax != null) {
-      _priceWithTax = ZorphyPatchWire.enumByName<SortOrder>(
+      _priceWithTax = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_priceWithTax,
+        (v) => SortOrder.fromWire(v),
         priceWithTaxPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_productId = rawMap['productId'];
     SortOrder? _productId;
     if (raw_productId != null) {
-      _productId = ZorphyPatchWire.enumByName<SortOrder>(
+      _productId = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_productId,
+        (v) => SortOrder.fromWire(v),
         productIdPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_sku = rawMap['sku'];
     SortOrder? _sku;
     if (raw_sku != null) {
-      _sku = ZorphyPatchWire.enumByName<SortOrder>(
+      _sku = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_sku,
+        (v) => SortOrder.fromWire(v),
         skuPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_stockLevel = rawMap['stockLevel'];
     SortOrder? _stockLevel;
     if (raw_stockLevel != null) {
-      _stockLevel = ZorphyPatchWire.enumByName<SortOrder>(
+      _stockLevel = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_stockLevel,
+        (v) => SortOrder.fromWire(v),
         stockLevelPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_updatedAt = rawMap['updatedAt'];
     SortOrder? _updatedAt;
     if (raw_updatedAt != null) {
-      _updatedAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _updatedAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_updatedAt,
+        (v) => SortOrder.fromWire(v),
         updatedAtPointer,
         violations,
+        mode: mode,
       );
     }
     if (violations.isNotEmpty) {
@@ -290,39 +308,39 @@ final class ProductVariantSortParameter
     final map = <String, Object?>{};
     final _createdAt = this.createdAt;
     if (_createdAt != null) {
-      map['createdAt'] = _createdAt.name;
+      map['createdAt'] = _createdAt.toWire();
     }
     final _id = this.id;
     if (_id != null) {
-      map['id'] = _id.name;
+      map['id'] = _id.toWire();
     }
     final _name = this.name;
     if (_name != null) {
-      map['name'] = _name.name;
+      map['name'] = _name.toWire();
     }
     final _price = this.price;
     if (_price != null) {
-      map['price'] = _price.name;
+      map['price'] = _price.toWire();
     }
     final _priceWithTax = this.priceWithTax;
     if (_priceWithTax != null) {
-      map['priceWithTax'] = _priceWithTax.name;
+      map['priceWithTax'] = _priceWithTax.toWire();
     }
     final _productId = this.productId;
     if (_productId != null) {
-      map['productId'] = _productId.name;
+      map['productId'] = _productId.toWire();
     }
     final _sku = this.sku;
     if (_sku != null) {
-      map['sku'] = _sku.name;
+      map['sku'] = _sku.toWire();
     }
     final _stockLevel = this.stockLevel;
     if (_stockLevel != null) {
-      map['stockLevel'] = _stockLevel.name;
+      map['stockLevel'] = _stockLevel.toWire();
     }
     final _updatedAt = this.updatedAt;
     if (_updatedAt != null) {
-      map['updatedAt'] = _updatedAt.name;
+      map['updatedAt'] = _updatedAt.toWire();
     }
     return map;
   }
@@ -498,6 +516,19 @@ class ProductVariantSortParameterMockData {
   }
 }
 
+class ProductVariantSortParameterWireFixtures {
+  ProductVariantSortParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProductVariantSortParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -505,6 +536,42 @@ String _boundaryDescribe(Object? value) {
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [ProductVariantSortParameter] — one per writable field.
@@ -822,53 +889,126 @@ final class _ProductVariantSortParameterDescriptor
     implements ZorphyValueDescriptor<ProductVariantSortParameter> {
   const _ProductVariantSortParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProductVariantSortParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductVariantSortParameter.createdAtPointer,
+    ProductVariantSortParameter.idPointer,
+    ProductVariantSortParameter.namePointer,
+    ProductVariantSortParameter.pricePointer,
+    ProductVariantSortParameter.priceWithTaxPointer,
+    ProductVariantSortParameter.productIdPointer,
+    ProductVariantSortParameter.skuPointer,
+    ProductVariantSortParameter.stockLevelPointer,
+    ProductVariantSortParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductVariantSortParameter.createdAtPointer,
+    ProductVariantSortParameter.idPointer,
+    ProductVariantSortParameter.namePointer,
+    ProductVariantSortParameter.pricePointer,
+    ProductVariantSortParameter.priceWithTaxPointer,
+    ProductVariantSortParameter.productIdPointer,
+    ProductVariantSortParameter.skuPointer,
+    ProductVariantSortParameter.stockLevelPointer,
+    ProductVariantSortParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ProductVariantSortParameter';
   }
 
-  List<Field<ProductVariantSortParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductVariantSortParameter, Object?>> get fields {
     return [
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) => entity.copyWith(stockLevel: value as SortOrder?),
       ),
-      Field<ProductVariantSortParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantSortParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
@@ -887,12 +1027,25 @@ final class _ProductVariantSortParameterDescriptor
     return ProductVariantSortParameter.fromWire(raw, mode: mode);
   }
 
-  Field<ProductVariantSortParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProductVariantSortParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProductVariantSortParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

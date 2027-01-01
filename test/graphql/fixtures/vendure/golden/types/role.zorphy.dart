@@ -208,11 +208,13 @@ final class Role
       final decoded_permissions = <Permission>[];
       for (var i = 0; i < list_permissions.length; i++) {
         final path_permissions = permissionsPointer + '[$i]';
-        final element_permissions = ZorphyPatchWire.enumByName<Permission>(
+        final element_permissions = _boundaryEnumFromWire<Permission>(
           Permission.values,
           list_permissions[i],
+          (v) => Permission.fromWire(v),
           path_permissions,
           violations,
+          mode: mode,
         );
         if (element_permissions != null) {
           decoded_permissions.add(element_permissions);
@@ -256,7 +258,7 @@ final class Role
     map['createdAt'] = this.createdAt.toIso8601String();
     map['description'] = this.description;
     map['id'] = this.id;
-    map['permissions'] = this.permissions.map((e) => e.name).toList();
+    map['permissions'] = this.permissions.map((e) => e.toWire()).toList();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
   }
@@ -548,8 +550,6 @@ final class RolePatch implements ZorphyPatch<Role> {
     return target.copyWith(
       channels: this.channels.isUnchanged
           ? target.channels
-          : this.channels.isDelta
-          ? this.channels.deltaOrNull!.apply(target.channels)
           : this.channels.valueOrNull,
       code: this.code.isUnchanged ? target.code : this.code.valueOrNull,
       createdAt: this.createdAt.isUnchanged
@@ -580,19 +580,7 @@ final class RolePatch implements ZorphyPatch<Role> {
     }
     if (isEmpty) return next;
     return RolePatch(
-      channels: next.channels.isUnchanged
-          ? this.channels
-          : next.channels.isSet
-          ? next.channels
-          : this.channels.isUnchanged
-          ? next.channels
-          : this.channels.isDelta
-          ? PatchValue.delta(
-              this.channels.deltaOrNull!.compose(next.channels.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.channels.deltaOrNull!.apply(this.channels.valueOrNull!),
-            ),
+      channels: next.channels.isUnchanged ? this.channels : next.channels,
       code: next.code.isUnchanged ? this.code : next.code,
       createdAt: next.createdAt.isUnchanged ? this.createdAt : next.createdAt,
       description: next.description.isUnchanged
@@ -611,8 +599,6 @@ final class RolePatch implements ZorphyPatch<Role> {
     return RolePatch(
       channels: this.channels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.channels.isDelta
-          ? PatchValue.delta(this.channels.deltaOrNull!.invert(before.channels))
           : PatchValue.set(before.channels),
       code: this.code.isUnchanged
           ? const PatchValue.unchanged()
@@ -642,10 +628,6 @@ final class RolePatch implements ZorphyPatch<Role> {
       wire['channels'] = this.channels.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.channels.isDelta)
-      wire['channels'] = (this.channels.deltaOrNull! as ListPatchDelta<Channel>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.code.isSet) wire['code'] = this.code.valueOrNull;
     if (this.createdAt.isSet)
       wire['createdAt'] = this.createdAt.valueOrNull?.toIso8601String();
@@ -674,13 +656,7 @@ final class RolePatch implements ZorphyPatch<Role> {
     if (identical(previous, next)) return RolePatch();
     final patch_channels =
         !zorphyCollectionEquals(previous.channels, next.channels)
-        ? PatchValue<List<Channel>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.channels,
-              next.channels,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Channel>>.set(next.channels)
         : const PatchValue<List<Channel>>.unchanged();
     final patch_code = previous.code != next.code
         ? PatchValue<String>.set(next.code)
@@ -712,7 +688,12 @@ final class RolePatch implements ZorphyPatch<Role> {
     );
   }
 
-  static ZorphyBoundaryResult<RolePatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<RolePatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -724,68 +705,34 @@ final class RolePatch implements ZorphyPatch<Role> {
         violations,
       );
       channelsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/channels',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final channelsDecoded = ZorphyPatchWire.listValue<Channel>(
+          rawValue,
+          '$prefix/channels',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Channel.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Channel?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return channelsDecoded == null
+            ? null
+            : PatchValue<List<Channel>>.set(channelsDecoded);
       })();
     }
     PatchValue<String>? codeValue;
@@ -874,6 +821,7 @@ final class RolePatch implements ZorphyPatch<Role> {
                 element,
                 elementPath,
                 violations,
+                mode: mode,
               ),
         );
         return permissionsDecoded == null
@@ -1100,6 +1048,42 @@ DateTime? _boundaryDateTime(
   return null;
 }
 
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
+}
+
 /// Typed lenses over [Role] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -1307,6 +1291,66 @@ final class _RoleDescriptor
         ZorphySingleKeyDigestible<Role> {
   const _RoleDescriptor._();
 
+  static final List<ZorphyDescriptorField<Role, Object?>> _descriptorAllFields =
+      [
+        (ZorphyDescriptorField<Role, Object?>(
+          'channels',
+          (entity) => entity.channels,
+          (entity, value) => entity.copyWith(channels: value as List<Channel>),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'code',
+          (entity) => entity.code,
+          (entity, value) => entity.copyWith(code: value as String),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'createdAt',
+          (entity) => entity.createdAt,
+          (entity, value) => entity.copyWith(createdAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'description',
+          (entity) => entity.description,
+          (entity, value) => entity.copyWith(description: value as String),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'id',
+          (entity) => entity.id,
+          (entity, value) => entity.copyWith(id: value as String),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'permissions',
+          (entity) => entity.permissions,
+          (entity, value) =>
+              entity.copyWith(permissions: value as List<Permission>),
+        )),
+        (ZorphyDescriptorField<Role, Object?>(
+          'updatedAt',
+          (entity) => entity.updatedAt,
+          (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+        )),
+      ];
+
+  static final List<String> _descriptorPointers = [
+    Role.channelsPointer,
+    Role.codePointer,
+    Role.createdAtPointer,
+    Role.descriptionPointer,
+    Role.idPointer,
+    Role.permissionsPointer,
+    Role.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Role.channelsPointer,
+    Role.codePointer,
+    Role.createdAtPointer,
+    Role.descriptionPointer,
+    Role.idPointer,
+    Role.permissionsPointer,
+    Role.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Role';
   }
@@ -1320,9 +1364,9 @@ final class _RoleDescriptor
     return null;
   }
 
-  List<Field<Role, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Role, Object?>> get principalKeyFields {
     return [
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1330,7 +1374,7 @@ final class _RoleDescriptor
     ];
   }
 
-  Field<Role, Object?> get principalKeyField {
+  ZorphyDescriptorField<Role, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1394,40 +1438,40 @@ final class _RoleDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Role, Object?>> get fields {
+  List<ZorphyDescriptorField<Role, Object?>> get fields {
     return [
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(channels: value as List<Channel>),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'permissions',
         (entity) => entity.permissions,
         (entity, value) =>
             entity.copyWith(permissions: value as List<Permission>),
       ),
-      Field<Role, Object?>(
+      ZorphyDescriptorField<Role, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1486,20 +1530,12 @@ final class _RoleDescriptor
     return entity.id;
   }
 
-  Field<Role, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Role, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Role> a, ZorphyPatch<Role> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Role> composePatches(
@@ -1507,5 +1543,23 @@ final class _RoleDescriptor
     ZorphyPatch<Role> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Role, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

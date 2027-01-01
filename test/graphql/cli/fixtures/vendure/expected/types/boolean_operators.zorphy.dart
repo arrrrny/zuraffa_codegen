@@ -221,6 +221,22 @@ class BooleanOperatorsMockData {
   }
 }
 
+class BooleanOperatorsWireFixtures {
+  BooleanOperatorsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return BooleanOperatorsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['eq'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isNull'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -321,18 +337,42 @@ final class _BooleanOperatorsDescriptor
     implements ZorphyValueDescriptor<BooleanOperators> {
   const _BooleanOperatorsDescriptor._();
 
+  static final List<ZorphyDescriptorField<BooleanOperators, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<BooleanOperators, Object?>(
+      'eq',
+      (entity) => entity.eq,
+      (entity, value) => entity.copyWith(eq: value as bool?),
+    )),
+    (ZorphyDescriptorField<BooleanOperators, Object?>(
+      'isNull',
+      (entity) => entity.isNull,
+      (entity, value) => entity.copyWith(isNull: value as bool?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    BooleanOperators.eqPointer,
+    BooleanOperators.isNullPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    BooleanOperators.eqPointer,
+    BooleanOperators.isNullPointer,
+  ];
+
   String get typeName {
     return 'BooleanOperators';
   }
 
-  List<Field<BooleanOperators, Object?>> get fields {
+  List<ZorphyDescriptorField<BooleanOperators, Object?>> get fields {
     return [
-      Field<BooleanOperators, Object?>(
+      ZorphyDescriptorField<BooleanOperators, Object?>(
         'eq',
         (entity) => entity.eq,
         (entity, value) => entity.copyWith(eq: value as bool?),
       ),
-      Field<BooleanOperators, Object?>(
+      ZorphyDescriptorField<BooleanOperators, Object?>(
         'isNull',
         (entity) => entity.isNull,
         (entity, value) => entity.copyWith(isNull: value as bool?),
@@ -351,12 +391,26 @@ final class _BooleanOperatorsDescriptor
     return BooleanOperators.fromWire(raw, mode: mode);
   }
 
-  Field<BooleanOperators, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<BooleanOperators, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<BooleanOperators, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

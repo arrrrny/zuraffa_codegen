@@ -265,6 +265,24 @@ class ShadowFindingMockData {
   }
 }
 
+class ShadowFindingWireFixtures {
+  ShadowFindingWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ShadowFindingMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['package'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['version'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -391,23 +409,54 @@ final class _ShadowFindingDescriptor
     implements ZorphyValueDescriptor<ShadowFinding> {
   const _ShadowFindingDescriptor._();
 
+  static final List<ZorphyDescriptorField<ShadowFinding, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ShadowFinding, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<ShadowFinding, Object?>(
+      'package',
+      (entity) => entity.package,
+      (entity, value) => entity.copyWith(package: value as String?),
+    )),
+    (ZorphyDescriptorField<ShadowFinding, Object?>(
+      'version',
+      (entity) => entity.version,
+      (entity, value) => entity.copyWith(version: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ShadowFinding.pathPointer,
+    ShadowFinding.packagePointer,
+    ShadowFinding.versionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ShadowFinding.pathPointer,
+    ShadowFinding.packagePointer,
+    ShadowFinding.versionPointer,
+  ];
+
   String get typeName {
     return 'ShadowFinding';
   }
 
-  List<Field<ShadowFinding, Object?>> get fields {
+  List<ZorphyDescriptorField<ShadowFinding, Object?>> get fields {
     return [
-      Field<ShadowFinding, Object?>(
+      ZorphyDescriptorField<ShadowFinding, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<ShadowFinding, Object?>(
+      ZorphyDescriptorField<ShadowFinding, Object?>(
         'package',
         (entity) => entity.package,
         (entity, value) => entity.copyWith(package: value as String?),
       ),
-      Field<ShadowFinding, Object?>(
+      ZorphyDescriptorField<ShadowFinding, Object?>(
         'version',
         (entity) => entity.version,
         (entity, value) => entity.copyWith(version: value as String?),
@@ -426,12 +475,26 @@ final class _ShadowFindingDescriptor
     return ShadowFinding.fromWire(raw, mode: mode);
   }
 
-  Field<ShadowFinding, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ShadowFinding, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ShadowFinding, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

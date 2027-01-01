@@ -159,7 +159,7 @@ final class PairingFinding
     }
     final map = <String, Object?>{};
     map['source'] = this.source;
-    map['severity'] = this.severity.name;
+    map['severity'] = EnumName(this.severity).name;
     map['message'] = this.message;
     return map;
   }
@@ -249,6 +249,25 @@ class PairingFindingMockData {
 
   static List<PairingFinding> list({int count = 10}) {
     return List<PairingFinding>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class PairingFindingWireFixtures {
+  PairingFindingWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return PairingFindingMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('severity'));
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    return maps;
   }
 }
 
@@ -382,23 +401,54 @@ final class _PairingFindingDescriptor
     implements ZorphyValueDescriptor<PairingFinding> {
   const _PairingFindingDescriptor._();
 
+  static final List<ZorphyDescriptorField<PairingFinding, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PairingFinding, Object?>(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<PairingFinding, Object?>(
+      'severity',
+      (entity) => entity.severity,
+      (entity, value) => entity.copyWith(severity: value as PairingSeverity),
+    )),
+    (ZorphyDescriptorField<PairingFinding, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PairingFinding.sourcePointer,
+    PairingFinding.severityPointer,
+    PairingFinding.messagePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PairingFinding.sourcePointer,
+    PairingFinding.severityPointer,
+    PairingFinding.messagePointer,
+  ];
+
   String get typeName {
     return 'PairingFinding';
   }
 
-  List<Field<PairingFinding, Object?>> get fields {
+  List<ZorphyDescriptorField<PairingFinding, Object?>> get fields {
     return [
-      Field<PairingFinding, Object?>(
+      ZorphyDescriptorField<PairingFinding, Object?>(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<PairingFinding, Object?>(
+      ZorphyDescriptorField<PairingFinding, Object?>(
         'severity',
         (entity) => entity.severity,
         (entity, value) => entity.copyWith(severity: value as PairingSeverity),
       ),
-      Field<PairingFinding, Object?>(
+      ZorphyDescriptorField<PairingFinding, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
@@ -417,12 +467,26 @@ final class _PairingFindingDescriptor
     return PairingFinding.fromWire(raw, mode: mode);
   }
 
-  Field<PairingFinding, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<PairingFinding, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<PairingFinding, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

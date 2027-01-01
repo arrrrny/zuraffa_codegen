@@ -327,6 +327,26 @@ class UiNodeContractMockData {
   }
 }
 
+class UiNodeContractWireFixtures {
+  UiNodeContractWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UiNodeContractMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('contractId'));
+    maps.add(Map<String, Object?>.of(base)..['contractId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('kind'));
+    maps.add(Map<String, Object?>.of(base)..['kind'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['bindings'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['visibleWhen'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -505,28 +525,66 @@ final class _UiNodeContractDescriptor
     implements ZorphyValueDescriptor<UiNodeContract> {
   const _UiNodeContractDescriptor._();
 
+  static final List<ZorphyDescriptorField<UiNodeContract, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UiNodeContract, Object?>(
+      'contractId',
+      (entity) => entity.contractId,
+      (entity, value) => entity.copyWith(contractId: value as String),
+    )),
+    (ZorphyDescriptorField<UiNodeContract, Object?>(
+      'kind',
+      (entity) => entity.kind,
+      (entity, value) => entity.copyWith(kind: value as String),
+    )),
+    (ZorphyDescriptorField<UiNodeContract, Object?>(
+      'bindings',
+      (entity) => entity.bindings,
+      (entity, value) => entity.copyWith(bindings: value as List<String>),
+    )),
+    (ZorphyDescriptorField<UiNodeContract, Object?>(
+      'visibleWhen',
+      (entity) => entity.visibleWhen,
+      (entity, value) => entity.copyWith(visibleWhen: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UiNodeContract.contractIdPointer,
+    UiNodeContract.kindPointer,
+    UiNodeContract.bindingsPointer,
+    UiNodeContract.visibleWhenPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UiNodeContract.contractIdPointer,
+    UiNodeContract.kindPointer,
+    UiNodeContract.bindingsPointer,
+    UiNodeContract.visibleWhenPointer,
+  ];
+
   String get typeName {
     return 'UiNodeContract';
   }
 
-  List<Field<UiNodeContract, Object?>> get fields {
+  List<ZorphyDescriptorField<UiNodeContract, Object?>> get fields {
     return [
-      Field<UiNodeContract, Object?>(
+      ZorphyDescriptorField<UiNodeContract, Object?>(
         'contractId',
         (entity) => entity.contractId,
         (entity, value) => entity.copyWith(contractId: value as String),
       ),
-      Field<UiNodeContract, Object?>(
+      ZorphyDescriptorField<UiNodeContract, Object?>(
         'kind',
         (entity) => entity.kind,
         (entity, value) => entity.copyWith(kind: value as String),
       ),
-      Field<UiNodeContract, Object?>(
+      ZorphyDescriptorField<UiNodeContract, Object?>(
         'bindings',
         (entity) => entity.bindings,
         (entity, value) => entity.copyWith(bindings: value as List<String>),
       ),
-      Field<UiNodeContract, Object?>(
+      ZorphyDescriptorField<UiNodeContract, Object?>(
         'visibleWhen',
         (entity) => entity.visibleWhen,
         (entity, value) => entity.copyWith(visibleWhen: value as String?),
@@ -545,12 +603,26 @@ final class _UiNodeContractDescriptor
     return UiNodeContract.fromWire(raw, mode: mode);
   }
 
-  Field<UiNodeContract, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UiNodeContract, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UiNodeContract, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

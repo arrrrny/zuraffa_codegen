@@ -397,6 +397,26 @@ class NumberOperatorsMockData {
   }
 }
 
+class NumberOperatorsWireFixtures {
+  NumberOperatorsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NumberOperatorsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['eq'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['gt'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['gte'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['isNull'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['lt'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['lte'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -694,43 +714,102 @@ final class _NumberOperatorsDescriptor
     implements ZorphyValueDescriptor<NumberOperators> {
   const _NumberOperatorsDescriptor._();
 
+  static final List<ZorphyDescriptorField<NumberOperators, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'between',
+      (entity) => entity.between,
+      (entity, value) => entity.copyWith(between: value as NumberRange?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'eq',
+      (entity) => entity.eq,
+      (entity, value) => entity.copyWith(eq: value as double?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'gt',
+      (entity) => entity.gt,
+      (entity, value) => entity.copyWith(gt: value as double?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'gte',
+      (entity) => entity.gte,
+      (entity, value) => entity.copyWith(gte: value as double?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'isNull',
+      (entity) => entity.isNull,
+      (entity, value) => entity.copyWith(isNull: value as bool?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'lt',
+      (entity) => entity.lt,
+      (entity, value) => entity.copyWith(lt: value as double?),
+    )),
+    (ZorphyDescriptorField<NumberOperators, Object?>(
+      'lte',
+      (entity) => entity.lte,
+      (entity, value) => entity.copyWith(lte: value as double?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NumberOperators.betweenPointer,
+    NumberOperators.eqPointer,
+    NumberOperators.gtPointer,
+    NumberOperators.gtePointer,
+    NumberOperators.isNullPointer,
+    NumberOperators.ltPointer,
+    NumberOperators.ltePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NumberOperators.betweenPointer,
+    NumberOperators.eqPointer,
+    NumberOperators.gtPointer,
+    NumberOperators.gtePointer,
+    NumberOperators.isNullPointer,
+    NumberOperators.ltPointer,
+    NumberOperators.ltePointer,
+  ];
+
   String get typeName {
     return 'NumberOperators';
   }
 
-  List<Field<NumberOperators, Object?>> get fields {
+  List<ZorphyDescriptorField<NumberOperators, Object?>> get fields {
     return [
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'between',
         (entity) => entity.between,
         (entity, value) => entity.copyWith(between: value as NumberRange?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'eq',
         (entity) => entity.eq,
         (entity, value) => entity.copyWith(eq: value as double?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'gt',
         (entity) => entity.gt,
         (entity, value) => entity.copyWith(gt: value as double?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'gte',
         (entity) => entity.gte,
         (entity, value) => entity.copyWith(gte: value as double?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'isNull',
         (entity) => entity.isNull,
         (entity, value) => entity.copyWith(isNull: value as bool?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'lt',
         (entity) => entity.lt,
         (entity, value) => entity.copyWith(lt: value as double?),
       ),
-      Field<NumberOperators, Object?>(
+      ZorphyDescriptorField<NumberOperators, Object?>(
         'lte',
         (entity) => entity.lte,
         (entity, value) => entity.copyWith(lte: value as double?),
@@ -749,12 +828,26 @@ final class _NumberOperatorsDescriptor
     return NumberOperators.fromWire(raw, mode: mode);
   }
 
-  Field<NumberOperators, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<NumberOperators, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NumberOperators, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

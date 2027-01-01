@@ -221,6 +221,19 @@ class GetCurrentUserDataMockData {
   }
 }
 
+class GetCurrentUserDataWireFixtures {
+  GetCurrentUserDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetCurrentUserDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 final class GetCurrentUserDataMe
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetCurrentUserDataMe.fromTrusted({
@@ -504,6 +517,26 @@ class GetCurrentUserDataMeMockData {
   }
 }
 
+class GetCurrentUserDataMeWireFixtures {
+  GetCurrentUserDataMeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetCurrentUserDataMeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('identifier'));
+    maps.add(Map<String, Object?>.of(base)..['identifier'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('channels'));
+    maps.add(Map<String, Object?>.of(base)..['channels'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetCurrentUserDataMeChannels
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetCurrentUserDataMeChannels.fromTrusted({
@@ -737,6 +770,26 @@ class GetCurrentUserDataMeChannelsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetCurrentUserDataMeChannelsWireFixtures {
+  GetCurrentUserDataMeChannelsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetCurrentUserDataMeChannelsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('token'));
+    maps.add(Map<String, Object?>.of(base)..['token'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -1101,13 +1154,56 @@ final class _GetCurrentUserDataDescriptor
     implements ZorphyValueDescriptor<GetCurrentUserData> {
   const _GetCurrentUserDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetCurrentUserData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetCurrentUserData, Object?>(
+      'id',
+      (entity) => entity.me != null ? entity.me!.id : null,
+      (entity, value) => entity.me != null
+          ? entity.copyWith(me: entity.me!.copyWith(id: value as String))
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetCurrentUserData, Object?>(
+      'identifier',
+      (entity) => entity.me != null ? entity.me!.identifier : null,
+      (entity, value) => entity.me != null
+          ? entity.copyWith(
+              me: entity.me!.copyWith(identifier: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetCurrentUserData, Object?>(
+      'channels',
+      (entity) => entity.me != null ? entity.me!.channels : null,
+      (entity, value) => entity.me != null
+          ? entity.copyWith(
+              me: entity.me!.copyWith(
+                channels: value as List<GetCurrentUserDataMeChannels>,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/me/id',
+    '/me/identifier',
+    '/me/channels',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/me/id',
+    '/me/identifier',
+    '/me/channels',
+  ];
+
   String get typeName {
     return 'GetCurrentUserData';
   }
 
-  List<Field<GetCurrentUserData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetCurrentUserData, Object?>> get fields {
     return [
-      Field<GetCurrentUserData, Object?>(
+      ZorphyDescriptorField<GetCurrentUserData, Object?>(
         'me',
         (entity) => entity.me,
         (entity, value) => entity.copyWith(me: value as GetCurrentUserDataMe?),
@@ -1126,12 +1222,25 @@ final class _GetCurrentUserDataDescriptor
     return GetCurrentUserData.fromWire(raw, mode: mode);
   }
 
-  Field<GetCurrentUserData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetCurrentUserData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetCurrentUserData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1142,23 +1251,56 @@ final class _GetCurrentUserDataMeDescriptor
     implements ZorphyValueDescriptor<GetCurrentUserDataMe> {
   const _GetCurrentUserDataMeDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetCurrentUserDataMe, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
+      'identifier',
+      (entity) => entity.identifier,
+      (entity, value) => entity.copyWith(identifier: value as String),
+    )),
+    (ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) => entity.copyWith(
+        channels: value as List<GetCurrentUserDataMeChannels>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetCurrentUserDataMe.idPointer,
+    GetCurrentUserDataMe.identifierPointer,
+    GetCurrentUserDataMe.channelsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetCurrentUserDataMe.idPointer,
+    GetCurrentUserDataMe.identifierPointer,
+    GetCurrentUserDataMe.channelsPointer,
+  ];
+
   String get typeName {
     return 'GetCurrentUserDataMe';
   }
 
-  List<Field<GetCurrentUserDataMe, Object?>> get fields {
+  List<ZorphyDescriptorField<GetCurrentUserDataMe, Object?>> get fields {
     return [
-      Field<GetCurrentUserDataMe, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetCurrentUserDataMe, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
         'identifier',
         (entity) => entity.identifier,
         (entity, value) => entity.copyWith(identifier: value as String),
       ),
-      Field<GetCurrentUserDataMe, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMe, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(
@@ -1179,12 +1321,25 @@ final class _GetCurrentUserDataMeDescriptor
     return GetCurrentUserDataMe.fromWire(raw, mode: mode);
   }
 
-  Field<GetCurrentUserDataMe, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetCurrentUserDataMe, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetCurrentUserDataMe, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1195,23 +1350,57 @@ final class _GetCurrentUserDataMeChannelsDescriptor
     implements ZorphyValueDescriptor<GetCurrentUserDataMeChannels> {
   const _GetCurrentUserDataMeChannelsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
+      'token',
+      (entity) => entity.token,
+      (entity, value) => entity.copyWith(token: value as String),
+    )),
+    (ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetCurrentUserDataMeChannels.idPointer,
+    GetCurrentUserDataMeChannels.tokenPointer,
+    GetCurrentUserDataMeChannels.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetCurrentUserDataMeChannels.idPointer,
+    GetCurrentUserDataMeChannels.tokenPointer,
+    GetCurrentUserDataMeChannels.codePointer,
+  ];
+
   String get typeName {
     return 'GetCurrentUserDataMeChannels';
   }
 
-  List<Field<GetCurrentUserDataMeChannels, Object?>> get fields {
+  List<ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>>
+  get fields {
     return [
-      Field<GetCurrentUserDataMeChannels, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetCurrentUserDataMeChannels, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
         'token',
         (entity) => entity.token,
         (entity, value) => entity.copyWith(token: value as String),
       ),
-      Field<GetCurrentUserDataMeChannels, Object?>(
+      ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -1230,14 +1419,25 @@ final class _GetCurrentUserDataMeChannelsDescriptor
     return GetCurrentUserDataMeChannels.fromWire(raw, mode: mode);
   }
 
-  Field<GetCurrentUserDataMeChannels, Object?>? fieldByPath(
+  ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetCurrentUserDataMeChannels, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

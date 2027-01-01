@@ -256,11 +256,13 @@ final class ParserInput implements ZorphyValueBase, ZorphyBoundedWireEncodable {
       _parents = decoded_parents;
     }
     final Object? raw_type = rawMap['type'];
-    final ParserType? _type = ZorphyPatchWire.enumByName<ParserType>(
+    final ParserType? _type = _boundaryEnumFromWire<ParserType>(
       ParserType.values,
       raw_type,
+      (v) => ParserType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_selectors = rawMap['selectors'];
     List<String>? _selectors;
@@ -478,7 +480,7 @@ final class ParserInput implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     final map = <String, Object?>{};
     map['id'] = this.id;
     map['parents'] = this.parents;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     final _selectors = this.selectors;
     if (_selectors != null) {
       map['selectors'] = _selectors;
@@ -790,6 +792,34 @@ class ParserInputMockData {
   }
 }
 
+class ParserInputWireFixtures {
+  ParserInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ParserInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('parents'));
+    maps.add(Map<String, Object?>.of(base)..['parents'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['selectors'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['multiple'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isPrivate'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['unwrapOutput'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['hideFields'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRequired'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['attachTo'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['mergeOutputs'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -866,6 +896,42 @@ List<Object?>? _boundaryList(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [ParserInput] — one per writable field.
@@ -1366,94 +1432,224 @@ final class _ParserInputDescriptor
     implements ZorphyValueDescriptor<ParserInput> {
   const _ParserInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<ParserInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'parents',
+      (entity) => entity.parents,
+      (entity, value) => entity.copyWith(parents: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as ParserType),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'selectors',
+      (entity) => entity.selectors,
+      (entity, value) => entity.copyWith(selectors: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'multiple',
+      (entity) => entity.multiple,
+      (entity, value) => entity.copyWith(multiple: value as bool?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'isPrivate',
+      (entity) => entity.isPrivate,
+      (entity, value) => entity.copyWith(isPrivate: value as bool?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'unwrapOutput',
+      (entity) => entity.unwrapOutput,
+      (entity, value) => entity.copyWith(unwrapOutput: value as bool?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'hideFields',
+      (entity) => entity.hideFields,
+      (entity, value) => entity.copyWith(hideFields: value as bool?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'parserOptions',
+      (entity) => entity.parserOptions,
+      (entity, value) => entity.copyWith(parserOptions: value),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'transformationOptions',
+      (entity) => entity.transformationOptions,
+      (entity, value) => entity.copyWith(transformationOptions: value),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'range',
+      (entity) => entity.range,
+      (entity, value) => entity.copyWith(range: value as RangeInput?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'filteringOptions',
+      (entity) => entity.filteringOptions,
+      (entity, value) => entity.copyWith(filteringOptions: value),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'isRequired',
+      (entity) => entity.isRequired,
+      (entity, value) => entity.copyWith(isRequired: value as bool?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'cleaningOptions',
+      (entity) => entity.cleaningOptions,
+      (entity, value) =>
+          entity.copyWith(cleaningOptions: value as CleaningOptionsInput?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'attachTo',
+      (entity) => entity.attachTo,
+      (entity, value) => entity.copyWith(attachTo: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<ParserInput, Object?>(
+      'mergeOutputs',
+      (entity) => entity.mergeOutputs,
+      (entity, value) => entity.copyWith(mergeOutputs: value as bool?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ParserInput.idPointer,
+    ParserInput.parentsPointer,
+    ParserInput.typePointer,
+    ParserInput.selectorsPointer,
+    ParserInput.multiplePointer,
+    ParserInput.isPrivatePointer,
+    ParserInput.unwrapOutputPointer,
+    ParserInput.hideFieldsPointer,
+    ParserInput.cleanerNamePointer,
+    ParserInput.parserOptionsPointer,
+    ParserInput.transformationOptionsPointer,
+    ParserInput.rangePointer,
+    ParserInput.filteringOptionsPointer,
+    ParserInput.isRequiredPointer,
+    ParserInput.cleaningOptionsPointer,
+    ParserInput.attachToPointer,
+    ParserInput.mergeOutputsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ParserInput.idPointer,
+    ParserInput.parentsPointer,
+    ParserInput.typePointer,
+    ParserInput.selectorsPointer,
+    ParserInput.multiplePointer,
+    ParserInput.isPrivatePointer,
+    ParserInput.unwrapOutputPointer,
+    ParserInput.hideFieldsPointer,
+    ParserInput.cleanerNamePointer,
+    ParserInput.parserOptionsPointer,
+    ParserInput.transformationOptionsPointer,
+    ParserInput.rangePointer,
+    ParserInput.filteringOptionsPointer,
+    ParserInput.isRequiredPointer,
+    ParserInput.cleaningOptionsPointer,
+    ParserInput.attachToPointer,
+    ParserInput.mergeOutputsPointer,
+  ];
+
   String get typeName {
     return 'ParserInput';
   }
 
-  List<Field<ParserInput, Object?>> get fields {
+  List<ZorphyDescriptorField<ParserInput, Object?>> get fields {
     return [
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'parents',
         (entity) => entity.parents,
         (entity, value) => entity.copyWith(parents: value as List<String>),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as ParserType),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'selectors',
         (entity) => entity.selectors,
         (entity, value) => entity.copyWith(selectors: value as List<String>?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'multiple',
         (entity) => entity.multiple,
         (entity, value) => entity.copyWith(multiple: value as bool?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'isPrivate',
         (entity) => entity.isPrivate,
         (entity, value) => entity.copyWith(isPrivate: value as bool?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'unwrapOutput',
         (entity) => entity.unwrapOutput,
         (entity, value) => entity.copyWith(unwrapOutput: value as bool?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'hideFields',
         (entity) => entity.hideFields,
         (entity, value) => entity.copyWith(hideFields: value as bool?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'cleanerName',
         (entity) => entity.cleanerName,
         (entity, value) => entity.copyWith(cleanerName: value as String?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'parserOptions',
         (entity) => entity.parserOptions,
         (entity, value) => entity.copyWith(parserOptions: value),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'transformationOptions',
         (entity) => entity.transformationOptions,
         (entity, value) => entity.copyWith(transformationOptions: value),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'range',
         (entity) => entity.range,
         (entity, value) => entity.copyWith(range: value as RangeInput?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'filteringOptions',
         (entity) => entity.filteringOptions,
         (entity, value) => entity.copyWith(filteringOptions: value),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'isRequired',
         (entity) => entity.isRequired,
         (entity, value) => entity.copyWith(isRequired: value as bool?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'cleaningOptions',
         (entity) => entity.cleaningOptions,
         (entity, value) =>
             entity.copyWith(cleaningOptions: value as CleaningOptionsInput?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'attachTo',
         (entity) => entity.attachTo,
         (entity, value) => entity.copyWith(attachTo: value as List<String>?),
       ),
-      Field<ParserInput, Object?>(
+      ZorphyDescriptorField<ParserInput, Object?>(
         'mergeOutputs',
         (entity) => entity.mergeOutputs,
         (entity, value) => entity.copyWith(mergeOutputs: value as bool?),
@@ -1472,12 +1668,24 @@ final class _ParserInputDescriptor
     return ParserInput.fromWire(raw, mode: mode);
   }
 
-  Field<ParserInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ParserInput, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ParserInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

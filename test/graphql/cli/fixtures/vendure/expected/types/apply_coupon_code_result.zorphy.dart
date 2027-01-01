@@ -9,6 +9,9 @@ sealed class ApplyCouponCodeResult
         ApplyCouponCodeResultGraphqlWire {
   const ApplyCouponCodeResult();
 
+  static const ZorphyValueDescriptor<ApplyCouponCodeResult> descriptor =
+      _ApplyCouponCodeResultDescriptor._();
+
   static const String couponCodeExpiredErrorPointer = '/couponCodeExpiredError';
 
   static const String couponCodeInvalidErrorPointer = '/couponCodeInvalidError';
@@ -338,24 +341,6 @@ final class ApplyCouponCodeResultCouponCodeExpiredError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ApplyCouponCodeResultCouponCodeExpiredError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/couponCodeExpiredError/')) {
-        final nested = CouponCodeExpiredError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              ApplyCouponCodeResultCouponCodeExpiredError,
-              CouponCodeExpiredError
-            >(
-              path: couponCodeExpiredErrorPointer,
-              get: (root) => root.couponCodeExpiredError,
-              set: (root, value) =>
-                  root.copyWith(couponCodeExpiredError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       couponCodeExpiredErrorPointer =>
         ZorphyLens<ApplyCouponCodeResultCouponCodeExpiredError, Object?>(
@@ -558,24 +543,6 @@ final class ApplyCouponCodeResultCouponCodeInvalidError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ApplyCouponCodeResultCouponCodeInvalidError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/couponCodeInvalidError/')) {
-        final nested = CouponCodeInvalidError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              ApplyCouponCodeResultCouponCodeInvalidError,
-              CouponCodeInvalidError
-            >(
-              path: couponCodeInvalidErrorPointer,
-              get: (root) => root.couponCodeInvalidError,
-              set: (root, value) =>
-                  root.copyWith(couponCodeInvalidError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       couponCodeInvalidErrorPointer =>
         ZorphyLens<ApplyCouponCodeResultCouponCodeInvalidError, Object?>(
@@ -776,23 +743,6 @@ final class ApplyCouponCodeResultCouponCodeLimitError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ApplyCouponCodeResultCouponCodeLimitError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/couponCodeLimitError/')) {
-        final nested = CouponCodeLimitError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              ApplyCouponCodeResultCouponCodeLimitError,
-              CouponCodeLimitError
-            >(
-              path: couponCodeLimitErrorPointer,
-              get: (root) => root.couponCodeLimitError,
-              set: (root, value) => root.copyWith(couponCodeLimitError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       couponCodeLimitErrorPointer =>
         ZorphyLens<ApplyCouponCodeResultCouponCodeLimitError, Object?>(
@@ -977,19 +927,6 @@ final class ApplyCouponCodeResultOrder extends ApplyCouponCodeResult
   static ZorphyLens<ApplyCouponCodeResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ApplyCouponCodeResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<ApplyCouponCodeResultOrder, Object?>(
         path: orderPointer,
@@ -1058,6 +995,33 @@ class ApplyCouponCodeResultMockData {
   }
 }
 
+class ApplyCouponCodeResultWireFixtures {
+  ApplyCouponCodeResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodeExpiredError'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('couponCodeInvalidError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('couponCodeLimitError'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('order'));
+    return maps;
+  }
+}
+
 class ApplyCouponCodeResultCouponCodeExpiredErrorMockData {
   ApplyCouponCodeResultCouponCodeExpiredErrorMockData._();
 
@@ -1096,6 +1060,23 @@ class ApplyCouponCodeResultCouponCodeExpiredErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ApplyCouponCodeResultCouponCodeExpiredErrorWireFixtures {
+  ApplyCouponCodeResultCouponCodeExpiredErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeResultCouponCodeExpiredErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodeExpiredError'));
+    return maps;
   }
 }
 
@@ -1140,6 +1121,23 @@ class ApplyCouponCodeResultCouponCodeInvalidErrorMockData {
   }
 }
 
+class ApplyCouponCodeResultCouponCodeInvalidErrorWireFixtures {
+  ApplyCouponCodeResultCouponCodeInvalidErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeResultCouponCodeInvalidErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodeInvalidError'));
+    return maps;
+  }
+}
+
 class ApplyCouponCodeResultCouponCodeLimitErrorMockData {
   ApplyCouponCodeResultCouponCodeLimitErrorMockData._();
 
@@ -1181,6 +1179,22 @@ class ApplyCouponCodeResultCouponCodeLimitErrorMockData {
   }
 }
 
+class ApplyCouponCodeResultCouponCodeLimitErrorWireFixtures {
+  ApplyCouponCodeResultCouponCodeLimitErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeResultCouponCodeLimitErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodeLimitError'));
+    return maps;
+  }
+}
+
 class ApplyCouponCodeResultOrderMockData {
   ApplyCouponCodeResultOrderMockData._();
 
@@ -1211,6 +1225,21 @@ class ApplyCouponCodeResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ApplyCouponCodeResultOrderWireFixtures {
+  ApplyCouponCodeResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -1526,13 +1555,43 @@ final class _ApplyCouponCodeResultCouponCodeExpiredErrorDescriptor
         ZorphyValueDescriptor<ApplyCouponCodeResultCouponCodeExpiredError> {
   const _ApplyCouponCodeResultCouponCodeExpiredErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeExpiredError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      ApplyCouponCodeResultCouponCodeExpiredError,
+      Object?
+    >(
+      'couponCodeExpiredError',
+      (entity) => entity.couponCodeExpiredError,
+      (entity, value) => entity.copyWith(
+        couponCodeExpiredError: value as CouponCodeExpiredError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeResultCouponCodeExpiredError.couponCodeExpiredErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeResultCouponCodeExpiredError.couponCodeExpiredErrorPointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeResultCouponCodeExpiredError';
   }
 
-  List<Field<ApplyCouponCodeResultCouponCodeExpiredError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeExpiredError, Object?>
+  >
+  get fields {
     return [
-      Field<ApplyCouponCodeResultCouponCodeExpiredError, Object?>(
+      ZorphyDescriptorField<
+        ApplyCouponCodeResultCouponCodeExpiredError,
+        Object?
+      >(
         'couponCodeExpiredError',
         (entity) => entity.couponCodeExpiredError,
         (entity, value) => entity.copyWith(
@@ -1558,14 +1617,27 @@ final class _ApplyCouponCodeResultCouponCodeExpiredErrorDescriptor
     );
   }
 
-  Field<ApplyCouponCodeResultCouponCodeExpiredError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeExpiredError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    ApplyCouponCodeResultCouponCodeExpiredError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1577,13 +1649,43 @@ final class _ApplyCouponCodeResultCouponCodeInvalidErrorDescriptor
         ZorphyValueDescriptor<ApplyCouponCodeResultCouponCodeInvalidError> {
   const _ApplyCouponCodeResultCouponCodeInvalidErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeInvalidError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      ApplyCouponCodeResultCouponCodeInvalidError,
+      Object?
+    >(
+      'couponCodeInvalidError',
+      (entity) => entity.couponCodeInvalidError,
+      (entity, value) => entity.copyWith(
+        couponCodeInvalidError: value as CouponCodeInvalidError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeResultCouponCodeInvalidError.couponCodeInvalidErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeResultCouponCodeInvalidError.couponCodeInvalidErrorPointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeResultCouponCodeInvalidError';
   }
 
-  List<Field<ApplyCouponCodeResultCouponCodeInvalidError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeInvalidError, Object?>
+  >
+  get fields {
     return [
-      Field<ApplyCouponCodeResultCouponCodeInvalidError, Object?>(
+      ZorphyDescriptorField<
+        ApplyCouponCodeResultCouponCodeInvalidError,
+        Object?
+      >(
         'couponCodeInvalidError',
         (entity) => entity.couponCodeInvalidError,
         (entity, value) => entity.copyWith(
@@ -1609,14 +1711,27 @@ final class _ApplyCouponCodeResultCouponCodeInvalidErrorDescriptor
     );
   }
 
-  Field<ApplyCouponCodeResultCouponCodeInvalidError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeInvalidError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    ApplyCouponCodeResultCouponCodeInvalidError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1628,13 +1743,36 @@ final class _ApplyCouponCodeResultCouponCodeLimitErrorDescriptor
         ZorphyValueDescriptor<ApplyCouponCodeResultCouponCodeLimitError> {
   const _ApplyCouponCodeResultCouponCodeLimitErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeLimitError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeLimitError, Object?>(
+      'couponCodeLimitError',
+      (entity) => entity.couponCodeLimitError,
+      (entity, value) =>
+          entity.copyWith(couponCodeLimitError: value as CouponCodeLimitError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeResultCouponCodeLimitError.couponCodeLimitErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeResultCouponCodeLimitError.couponCodeLimitErrorPointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeResultCouponCodeLimitError';
   }
 
-  List<Field<ApplyCouponCodeResultCouponCodeLimitError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeLimitError, Object?>
+  >
+  get fields {
     return [
-      Field<ApplyCouponCodeResultCouponCodeLimitError, Object?>(
+      ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeLimitError, Object?>(
         'couponCodeLimitError',
         (entity) => entity.couponCodeLimitError,
         (entity, value) => entity.copyWith(
@@ -1657,14 +1795,27 @@ final class _ApplyCouponCodeResultCouponCodeLimitErrorDescriptor
     return ApplyCouponCodeResultCouponCodeLimitError.fromWire(raw, mode: mode);
   }
 
-  Field<ApplyCouponCodeResultCouponCodeLimitError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeResultCouponCodeLimitError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    ApplyCouponCodeResultCouponCodeLimitError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1675,13 +1826,30 @@ final class _ApplyCouponCodeResultOrderDescriptor
     implements ZorphyValueDescriptor<ApplyCouponCodeResultOrder> {
   const _ApplyCouponCodeResultOrderDescriptor._();
 
+  static final List<ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeResultOrder';
   }
 
-  List<Field<ApplyCouponCodeResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>> get fields {
     return [
-      Field<ApplyCouponCodeResultOrder, Object?>(
+      ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -1700,12 +1868,80 @@ final class _ApplyCouponCodeResultOrderDescriptor
     return ApplyCouponCodeResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<ApplyCouponCodeResultOrder, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ApplyCouponCodeResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ApplyCouponCodeResult] (arrrrny/zorphy#1167).
+final class _ApplyCouponCodeResultDescriptor
+    implements ZorphyValueDescriptor<ApplyCouponCodeResult> {
+  const _ApplyCouponCodeResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<ApplyCouponCodeResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'ApplyCouponCodeResult';
+  }
+
+  List<ZorphyDescriptorField<ApplyCouponCodeResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(ApplyCouponCodeResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ApplyCouponCodeResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ApplyCouponCodeResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ApplyCouponCodeResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ApplyCouponCodeResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1876,43 +2112,70 @@ extension ApplyCouponCodeResultOrderMorphing on ApplyCouponCodeResultOrder {
 final class ApplyCouponCodeResultWireCodecs {
   ApplyCouponCodeResultWireCodecs._();
 
-  static final ZorphyWireCodecTable<ApplyCouponCodeResult> table =
-      ZorphyWireCodecTable<ApplyCouponCodeResult>(
-        <ZorphyWireCodecEntry<ApplyCouponCodeResult>>[
-          ZorphyWireCodecEntry<ApplyCouponCodeResult>(
-            typeName: 'apply_coupon_code_result_coupon_code_expired_error',
-            matches: (Object? value) =>
-                value is ApplyCouponCodeResultCouponCodeExpiredError,
-            encode: (ApplyCouponCodeResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                ApplyCouponCodeResultCouponCodeExpiredError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<ApplyCouponCodeResult>(
-            typeName: 'apply_coupon_code_result_coupon_code_invalid_error',
-            matches: (Object? value) =>
-                value is ApplyCouponCodeResultCouponCodeInvalidError,
-            encode: (ApplyCouponCodeResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                ApplyCouponCodeResultCouponCodeInvalidError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<ApplyCouponCodeResult>(
-            typeName: 'apply_coupon_code_result_coupon_code_limit_error',
-            matches: (Object? value) =>
-                value is ApplyCouponCodeResultCouponCodeLimitError,
-            encode: (ApplyCouponCodeResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                ApplyCouponCodeResultCouponCodeLimitError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<ApplyCouponCodeResult>(
-            typeName: 'apply_coupon_code_result_order',
-            matches: (Object? value) => value is ApplyCouponCodeResultOrder,
-            encode: (ApplyCouponCodeResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                ApplyCouponCodeResultOrder.fromWire(wire).valueOrNull,
-          ),
-        ],
-      );
+  static final ZorphyWireCodecTable<ApplyCouponCodeResult>
+  table = ZorphyWireCodecTable<ApplyCouponCodeResult>(<
+    ZorphyWireCodecEntry<ApplyCouponCodeResult>
+  >[
+    ZorphyWireCodecEntry<ApplyCouponCodeResult>(
+      typeName: 'apply_coupon_code_result_coupon_code_expired_error',
+      matches: (Object? value) =>
+          value is ApplyCouponCodeResultCouponCodeExpiredError,
+      encode: (ApplyCouponCodeResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          ApplyCouponCodeResultCouponCodeExpiredError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              ApplyCouponCodeResultCouponCodeExpiredError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<ApplyCouponCodeResult>(
+      typeName: 'apply_coupon_code_result_coupon_code_invalid_error',
+      matches: (Object? value) =>
+          value is ApplyCouponCodeResultCouponCodeInvalidError,
+      encode: (ApplyCouponCodeResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          ApplyCouponCodeResultCouponCodeInvalidError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              ApplyCouponCodeResultCouponCodeInvalidError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<ApplyCouponCodeResult>(
+      typeName: 'apply_coupon_code_result_coupon_code_limit_error',
+      matches: (Object? value) =>
+          value is ApplyCouponCodeResultCouponCodeLimitError,
+      encode: (ApplyCouponCodeResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          ApplyCouponCodeResultCouponCodeLimitError.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              ApplyCouponCodeResultCouponCodeLimitError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<ApplyCouponCodeResult>(
+      typeName: 'apply_coupon_code_result_order',
+      matches: (Object? value) => value is ApplyCouponCodeResultOrder,
+      encode: (ApplyCouponCodeResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          ApplyCouponCodeResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              ApplyCouponCodeResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

@@ -230,6 +230,24 @@ class ProofHeaderSkewMockData {
   }
 }
 
+class ProofHeaderSkewWireFixtures {
+  ProofHeaderSkewWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProofHeaderSkewMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('headerVersion'));
+    maps.add(Map<String, Object?>.of(base)..['headerVersion'] = 12345);
+    return maps;
+  }
+}
+
 final class ProofHeaderSkewReport
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -556,6 +574,25 @@ class ProofHeaderSkewReportMockData {
   }
 }
 
+class ProofHeaderSkewReportWireFixtures {
+  ProofHeaderSkewReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProofHeaderSkewReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('generatedPaths'));
+    maps.add(Map<String, Object?>.of(base)..['generatedPaths'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['lockedVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('skews'));
+    maps.add(Map<String, Object?>.of(base)..['skews'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -835,18 +872,42 @@ final class _ProofHeaderSkewDescriptor
     implements ZorphyValueDescriptor<ProofHeaderSkew> {
   const _ProofHeaderSkewDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProofHeaderSkew, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProofHeaderSkew, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<ProofHeaderSkew, Object?>(
+      'headerVersion',
+      (entity) => entity.headerVersion,
+      (entity, value) => entity.copyWith(headerVersion: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProofHeaderSkew.pathPointer,
+    ProofHeaderSkew.headerVersionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProofHeaderSkew.pathPointer,
+    ProofHeaderSkew.headerVersionPointer,
+  ];
+
   String get typeName {
     return 'ProofHeaderSkew';
   }
 
-  List<Field<ProofHeaderSkew, Object?>> get fields {
+  List<ZorphyDescriptorField<ProofHeaderSkew, Object?>> get fields {
     return [
-      Field<ProofHeaderSkew, Object?>(
+      ZorphyDescriptorField<ProofHeaderSkew, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<ProofHeaderSkew, Object?>(
+      ZorphyDescriptorField<ProofHeaderSkew, Object?>(
         'headerVersion',
         (entity) => entity.headerVersion,
         (entity, value) => entity.copyWith(headerVersion: value as String),
@@ -865,12 +926,26 @@ final class _ProofHeaderSkewDescriptor
     return ProofHeaderSkew.fromWire(raw, mode: mode);
   }
 
-  Field<ProofHeaderSkew, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProofHeaderSkew, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProofHeaderSkew, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -881,24 +956,55 @@ final class _ProofHeaderSkewReportDescriptor
     implements ZorphyValueDescriptor<ProofHeaderSkewReport> {
   const _ProofHeaderSkewReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProofHeaderSkewReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
+      'generatedPaths',
+      (entity) => entity.generatedPaths,
+      (entity, value) => entity.copyWith(generatedPaths: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
+      'lockedVersion',
+      (entity) => entity.lockedVersion,
+      (entity, value) => entity.copyWith(lockedVersion: value as String?),
+    )),
+    (ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
+      'skews',
+      (entity) => entity.skews,
+      (entity, value) => entity.copyWith(skews: value as List<ProofHeaderSkew>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProofHeaderSkewReport.generatedPathsPointer,
+    ProofHeaderSkewReport.lockedVersionPointer,
+    ProofHeaderSkewReport.skewsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProofHeaderSkewReport.generatedPathsPointer,
+    ProofHeaderSkewReport.lockedVersionPointer,
+    ProofHeaderSkewReport.skewsPointer,
+  ];
+
   String get typeName {
     return 'ProofHeaderSkewReport';
   }
 
-  List<Field<ProofHeaderSkewReport, Object?>> get fields {
+  List<ZorphyDescriptorField<ProofHeaderSkewReport, Object?>> get fields {
     return [
-      Field<ProofHeaderSkewReport, Object?>(
+      ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
         'generatedPaths',
         (entity) => entity.generatedPaths,
         (entity, value) =>
             entity.copyWith(generatedPaths: value as List<String>),
       ),
-      Field<ProofHeaderSkewReport, Object?>(
+      ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
         'lockedVersion',
         (entity) => entity.lockedVersion,
         (entity, value) => entity.copyWith(lockedVersion: value as String?),
       ),
-      Field<ProofHeaderSkewReport, Object?>(
+      ZorphyDescriptorField<ProofHeaderSkewReport, Object?>(
         'skews',
         (entity) => entity.skews,
         (entity, value) =>
@@ -918,12 +1024,25 @@ final class _ProofHeaderSkewReportDescriptor
     return ProofHeaderSkewReport.fromWire(raw, mode: mode);
   }
 
-  Field<ProofHeaderSkewReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProofHeaderSkewReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProofHeaderSkewReport, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

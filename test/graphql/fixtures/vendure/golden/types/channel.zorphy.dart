@@ -250,11 +250,13 @@ final class Channel
         final path_availableCurrencyCodes =
             availableCurrencyCodesPointer + '[$i]';
         final element_availableCurrencyCodes =
-            ZorphyPatchWire.enumByName<CurrencyCode>(
+            _boundaryEnumFromWire<CurrencyCode>(
               CurrencyCode.values,
               list_availableCurrencyCodes[i],
+              (v) => CurrencyCode.fromWire(v),
               path_availableCurrencyCodes,
               violations,
+              mode: mode,
             );
         if (element_availableCurrencyCodes != null) {
           decoded_availableCurrencyCodes.add(element_availableCurrencyCodes);
@@ -276,11 +278,13 @@ final class Channel
           final path_availableLanguageCodes =
               availableLanguageCodesPointer + '[$i]';
           final element_availableLanguageCodes =
-              ZorphyPatchWire.enumByName<LanguageCode>(
+              _boundaryEnumFromWire<LanguageCode>(
                 LanguageCode.values,
                 list_availableLanguageCodes[i],
+                (v) => LanguageCode.fromWire(v),
                 path_availableLanguageCodes,
                 violations,
+                mode: mode,
               );
           if (element_availableLanguageCodes != null) {
             decoded_availableLanguageCodes.add(element_availableLanguageCodes);
@@ -312,19 +316,23 @@ final class Channel
     }
     final Object? raw_defaultCurrencyCode = rawMap['defaultCurrencyCode'];
     final CurrencyCode? _defaultCurrencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
+        _boundaryEnumFromWire<CurrencyCode>(
           CurrencyCode.values,
           raw_defaultCurrencyCode,
+          (v) => CurrencyCode.fromWire(v),
           defaultCurrencyCodePointer,
           violations,
+          mode: mode,
         );
     final Object? raw_defaultLanguageCode = rawMap['defaultLanguageCode'];
     final LanguageCode? _defaultLanguageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
+        _boundaryEnumFromWire<LanguageCode>(
           LanguageCode.values,
           raw_defaultLanguageCode,
+          (v) => LanguageCode.fromWire(v),
           defaultLanguageCodePointer,
           violations,
+          mode: mode,
         );
     final Object? raw_defaultShippingZone = rawMap['defaultShippingZone'];
     Zone? _defaultShippingZone;
@@ -468,12 +476,12 @@ final class Channel
     }
     final map = <String, Object?>{};
     map['availableCurrencyCodes'] = this.availableCurrencyCodes
-        .map((e) => e.name)
+        .map((e) => e.toWire())
         .toList();
     final _availableLanguageCodes = this.availableLanguageCodes;
     if (_availableLanguageCodes != null) {
       map['availableLanguageCodes'] = _availableLanguageCodes
-          .map((e) => e.name)
+          .map((e) => e.toWire())
           .toList();
     }
     map['code'] = this.code;
@@ -482,8 +490,8 @@ final class Channel
     if (_customFields != null) {
       map['customFields'] = _customFields;
     }
-    map['defaultCurrencyCode'] = this.defaultCurrencyCode.name;
-    map['defaultLanguageCode'] = this.defaultLanguageCode.name;
+    map['defaultCurrencyCode'] = this.defaultCurrencyCode.toWire();
+    map['defaultLanguageCode'] = this.defaultLanguageCode.toWire();
     final _defaultShippingZone = this.defaultShippingZone;
     if (_defaultShippingZone != null) {
       map['defaultShippingZone'] = _defaultShippingZone.toWire(
@@ -1548,7 +1556,12 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
     );
   }
 
-  static ZorphyBoundaryResult<ChannelPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<ChannelPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1571,6 +1584,7 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
                     element,
                     elementPath,
                     violations,
+                    mode: mode,
                   ),
             );
         return availableCurrencyCodesDecoded == null
@@ -1598,6 +1612,7 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
                     element,
                     elementPath,
                     violations,
+                    mode: mode,
                   ),
             );
         return availableLanguageCodesDecoded == null
@@ -1674,6 +1689,7 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
               rawValue,
               '$prefix/defaultCurrencyCode',
               violations,
+              mode: mode,
             );
         return defaultCurrencyCodeDecoded == null
             ? null
@@ -1694,6 +1710,7 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
               rawValue,
               '$prefix/defaultLanguageCode',
               violations,
+              mode: mode,
             );
         return defaultLanguageCodeDecoded == null
             ? null
@@ -1717,7 +1734,12 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
           );
           return map == null
               ? null
-              : Zone.fromWire(map).fold<Zone?>((decoded) => decoded, (error) {
+              : Zone.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Zone?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(
                       error.violations,
@@ -1749,7 +1771,12 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
           );
           return map == null
               ? null
-              : Zone.fromWire(map).fold<Zone?>((decoded) => decoded, (error) {
+              : Zone.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Zone?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(
                       error.violations,
@@ -1834,9 +1861,12 @@ final class ChannelPatch implements ZorphyPatch<Channel> {
           );
           return map == null
               ? null
-              : Seller.fromWire(map).fold<Seller?>((decoded) => decoded, (
-                  error,
-                ) {
+              : Seller.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Seller?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/seller'),
                   );
@@ -2166,6 +2196,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Channel] — one per writable field.
@@ -2639,6 +2705,132 @@ final class _ChannelDescriptor
         ZorphySingleKeyDigestible<Channel> {
   const _ChannelDescriptor._();
 
+  static final List<ZorphyDescriptorField<Channel, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Channel, Object?>(
+      'availableCurrencyCodes',
+      (entity) => entity.availableCurrencyCodes,
+      (entity, value) =>
+          entity.copyWith(availableCurrencyCodes: value as List<CurrencyCode>),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'availableLanguageCodes',
+      (entity) => entity.availableLanguageCodes,
+      (entity, value) =>
+          entity.copyWith(availableLanguageCodes: value as List<LanguageCode>?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'defaultCurrencyCode',
+      (entity) => entity.defaultCurrencyCode,
+      (entity, value) =>
+          entity.copyWith(defaultCurrencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'defaultLanguageCode',
+      (entity) => entity.defaultLanguageCode,
+      (entity, value) =>
+          entity.copyWith(defaultLanguageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'defaultShippingZone',
+      (entity) => entity.defaultShippingZone,
+      (entity, value) => entity.copyWith(defaultShippingZone: value as Zone?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'defaultTaxZone',
+      (entity) => entity.defaultTaxZone,
+      (entity, value) => entity.copyWith(defaultTaxZone: value as Zone?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'outOfStockThreshold',
+      (entity) => entity.outOfStockThreshold,
+      (entity, value) => entity.copyWith(outOfStockThreshold: value as int?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'pricesIncludeTax',
+      (entity) => entity.pricesIncludeTax,
+      (entity, value) => entity.copyWith(pricesIncludeTax: value as bool),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'seller',
+      (entity) => entity.seller,
+      (entity, value) => entity.copyWith(seller: value as Seller?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'token',
+      (entity) => entity.token,
+      (entity, value) => entity.copyWith(token: value as String),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'trackInventory',
+      (entity) => entity.trackInventory,
+      (entity, value) => entity.copyWith(trackInventory: value as bool?),
+    )),
+    (ZorphyDescriptorField<Channel, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Channel.availableCurrencyCodesPointer,
+    Channel.availableLanguageCodesPointer,
+    Channel.codePointer,
+    Channel.createdAtPointer,
+    Channel.customFieldsPointer,
+    Channel.defaultCurrencyCodePointer,
+    Channel.defaultLanguageCodePointer,
+    Channel.defaultShippingZonePointer,
+    Channel.defaultTaxZonePointer,
+    Channel.idPointer,
+    Channel.outOfStockThresholdPointer,
+    Channel.pricesIncludeTaxPointer,
+    Channel.sellerPointer,
+    Channel.tokenPointer,
+    Channel.trackInventoryPointer,
+    Channel.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Channel.availableCurrencyCodesPointer,
+    Channel.availableLanguageCodesPointer,
+    Channel.codePointer,
+    Channel.createdAtPointer,
+    Channel.customFieldsPointer,
+    Channel.defaultCurrencyCodePointer,
+    Channel.defaultLanguageCodePointer,
+    Channel.defaultShippingZonePointer,
+    Channel.defaultTaxZonePointer,
+    Channel.idPointer,
+    Channel.outOfStockThresholdPointer,
+    Channel.pricesIncludeTaxPointer,
+    Channel.sellerPointer,
+    Channel.tokenPointer,
+    Channel.trackInventoryPointer,
+    Channel.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Channel';
   }
@@ -2652,9 +2844,9 @@ final class _ChannelDescriptor
     return null;
   }
 
-  List<Field<Channel, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Channel, Object?>> get principalKeyFields {
     return [
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2662,7 +2854,7 @@ final class _ChannelDescriptor
     ];
   }
 
-  Field<Channel, Object?> get principalKeyField {
+  ZorphyDescriptorField<Channel, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2726,90 +2918,90 @@ final class _ChannelDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Channel, Object?>> get fields {
+  List<ZorphyDescriptorField<Channel, Object?>> get fields {
     return [
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'availableCurrencyCodes',
         (entity) => entity.availableCurrencyCodes,
         (entity, value) => entity.copyWith(
           availableCurrencyCodes: value as List<CurrencyCode>,
         ),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'availableLanguageCodes',
         (entity) => entity.availableLanguageCodes,
         (entity, value) => entity.copyWith(
           availableLanguageCodes: value as List<LanguageCode>?,
         ),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'defaultCurrencyCode',
         (entity) => entity.defaultCurrencyCode,
         (entity, value) =>
             entity.copyWith(defaultCurrencyCode: value as CurrencyCode),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'defaultLanguageCode',
         (entity) => entity.defaultLanguageCode,
         (entity, value) =>
             entity.copyWith(defaultLanguageCode: value as LanguageCode),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'defaultShippingZone',
         (entity) => entity.defaultShippingZone,
         (entity, value) => entity.copyWith(defaultShippingZone: value as Zone?),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'defaultTaxZone',
         (entity) => entity.defaultTaxZone,
         (entity, value) => entity.copyWith(defaultTaxZone: value as Zone?),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'outOfStockThreshold',
         (entity) => entity.outOfStockThreshold,
         (entity, value) => entity.copyWith(outOfStockThreshold: value as int?),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'pricesIncludeTax',
         (entity) => entity.pricesIncludeTax,
         (entity, value) => entity.copyWith(pricesIncludeTax: value as bool),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'seller',
         (entity) => entity.seller,
         (entity, value) => entity.copyWith(seller: value as Seller?),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'token',
         (entity) => entity.token,
         (entity, value) => entity.copyWith(token: value as String),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'trackInventory',
         (entity) => entity.trackInventory,
         (entity, value) => entity.copyWith(trackInventory: value as bool?),
       ),
-      Field<Channel, Object?>(
+      ZorphyDescriptorField<Channel, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -2868,20 +3060,12 @@ final class _ChannelDescriptor
     return entity.id;
   }
 
-  Field<Channel, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Channel, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Channel> a, ZorphyPatch<Channel> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Channel> composePatches(
@@ -2889,5 +3073,23 @@ final class _ChannelDescriptor
     ZorphyPatch<Channel> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Channel, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -357,6 +357,28 @@ class CreateCustomerInputMockData {
   }
 }
 
+class CreateCustomerInputWireFixtures {
+  CreateCustomerInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CreateCustomerInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('emailAddress'));
+    maps.add(Map<String, Object?>.of(base)..['emailAddress'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('firstName'));
+    maps.add(Map<String, Object?>.of(base)..['firstName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('lastName'));
+    maps.add(Map<String, Object?>.of(base)..['lastName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['title'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -594,38 +616,90 @@ final class _CreateCustomerInputDescriptor
     implements ZorphyValueDescriptor<CreateCustomerInput> {
   const _CreateCustomerInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<CreateCustomerInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'emailAddress',
+      (entity) => entity.emailAddress,
+      (entity, value) => entity.copyWith(emailAddress: value as String),
+    )),
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'firstName',
+      (entity) => entity.firstName,
+      (entity, value) => entity.copyWith(firstName: value as String),
+    )),
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'lastName',
+      (entity) => entity.lastName,
+      (entity, value) => entity.copyWith(lastName: value as String),
+    )),
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+    (ZorphyDescriptorField<CreateCustomerInput, Object?>(
+      'title',
+      (entity) => entity.title,
+      (entity, value) => entity.copyWith(title: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CreateCustomerInput.customFieldsPointer,
+    CreateCustomerInput.emailAddressPointer,
+    CreateCustomerInput.firstNamePointer,
+    CreateCustomerInput.lastNamePointer,
+    CreateCustomerInput.phoneNumberPointer,
+    CreateCustomerInput.titlePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CreateCustomerInput.customFieldsPointer,
+    CreateCustomerInput.emailAddressPointer,
+    CreateCustomerInput.firstNamePointer,
+    CreateCustomerInput.lastNamePointer,
+    CreateCustomerInput.phoneNumberPointer,
+    CreateCustomerInput.titlePointer,
+  ];
+
   String get typeName {
     return 'CreateCustomerInput';
   }
 
-  List<Field<CreateCustomerInput, Object?>> get fields {
+  List<ZorphyDescriptorField<CreateCustomerInput, Object?>> get fields {
     return [
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'emailAddress',
         (entity) => entity.emailAddress,
         (entity, value) => entity.copyWith(emailAddress: value as String),
       ),
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'firstName',
         (entity) => entity.firstName,
         (entity, value) => entity.copyWith(firstName: value as String),
       ),
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'lastName',
         (entity) => entity.lastName,
         (entity, value) => entity.copyWith(lastName: value as String),
       ),
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
       ),
-      Field<CreateCustomerInput, Object?>(
+      ZorphyDescriptorField<CreateCustomerInput, Object?>(
         'title',
         (entity) => entity.title,
         (entity, value) => entity.copyWith(title: value as String?),
@@ -644,12 +718,25 @@ final class _CreateCustomerInputDescriptor
     return CreateCustomerInput.fromWire(raw, mode: mode);
   }
 
-  Field<CreateCustomerInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CreateCustomerInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CreateCustomerInput, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -356,6 +356,28 @@ class AppTaskSpecMockData {
   }
 }
 
+class AppTaskSpecWireFixtures {
+  AppTaskSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AppTaskSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('useCase'));
+    maps.add(Map<String, Object?>.of(base)..['useCase'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('importUri'));
+    maps.add(Map<String, Object?>.of(base)..['importUri'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['fieldName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['constructorArgs'] = 'not-a-map');
+    return maps;
+  }
+}
+
 final class AppReactionSpec
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -800,6 +822,33 @@ class AppReactionSpecMockData {
   }
 }
 
+class AppReactionSpecWireFixtures {
+  AppReactionSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AppReactionSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('on'));
+    maps.add(Map<String, Object?>.of(base)..['on'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('output'));
+    maps.add(Map<String, Object?>.of(base)..['output'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('reactionId'));
+    maps.add(Map<String, Object?>.of(base)..['reactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('intent'));
+    maps.add(Map<String, Object?>.of(base)..['intent'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('importUri'));
+    maps.add(Map<String, Object?>.of(base)..['importUri'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['arguments'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['maxDepth'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['retryKey'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class AppRouteSpec
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -1004,6 +1053,24 @@ class AppRouteSpecMockData {
 
   static List<AppRouteSpec> list({int count = 10}) {
     return List<AppRouteSpec>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class AppRouteSpecWireFixtures {
+  AppRouteSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AppRouteSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    return maps;
   }
 }
 
@@ -1555,33 +1622,79 @@ final class _AppTaskSpecDescriptor
     implements ZorphyValueDescriptor<AppTaskSpec> {
   const _AppTaskSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<AppTaskSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AppTaskSpec, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<AppTaskSpec, Object?>(
+      'useCase',
+      (entity) => entity.useCase,
+      (entity, value) => entity.copyWith(useCase: value as String),
+    )),
+    (ZorphyDescriptorField<AppTaskSpec, Object?>(
+      'importUri',
+      (entity) => entity.importUri,
+      (entity, value) => entity.copyWith(importUri: value as String),
+    )),
+    (ZorphyDescriptorField<AppTaskSpec, Object?>(
+      'fieldName',
+      (entity) => entity.fieldName,
+      (entity, value) => entity.copyWith(fieldName: value as String?),
+    )),
+    (ZorphyDescriptorField<AppTaskSpec, Object?>(
+      'constructorArgs',
+      (entity) => entity.constructorArgs,
+      (entity, value) =>
+          entity.copyWith(constructorArgs: value as Map<String, String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AppTaskSpec.namePointer,
+    AppTaskSpec.useCasePointer,
+    AppTaskSpec.importUriPointer,
+    AppTaskSpec.fieldNamePointer,
+    AppTaskSpec.constructorArgsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AppTaskSpec.namePointer,
+    AppTaskSpec.useCasePointer,
+    AppTaskSpec.importUriPointer,
+    AppTaskSpec.fieldNamePointer,
+    AppTaskSpec.constructorArgsPointer,
+  ];
+
   String get typeName {
     return 'AppTaskSpec';
   }
 
-  List<Field<AppTaskSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<AppTaskSpec, Object?>> get fields {
     return [
-      Field<AppTaskSpec, Object?>(
+      ZorphyDescriptorField<AppTaskSpec, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<AppTaskSpec, Object?>(
+      ZorphyDescriptorField<AppTaskSpec, Object?>(
         'useCase',
         (entity) => entity.useCase,
         (entity, value) => entity.copyWith(useCase: value as String),
       ),
-      Field<AppTaskSpec, Object?>(
+      ZorphyDescriptorField<AppTaskSpec, Object?>(
         'importUri',
         (entity) => entity.importUri,
         (entity, value) => entity.copyWith(importUri: value as String),
       ),
-      Field<AppTaskSpec, Object?>(
+      ZorphyDescriptorField<AppTaskSpec, Object?>(
         'fieldName',
         (entity) => entity.fieldName,
         (entity, value) => entity.copyWith(fieldName: value as String?),
       ),
-      Field<AppTaskSpec, Object?>(
+      ZorphyDescriptorField<AppTaskSpec, Object?>(
         'constructorArgs',
         (entity) => entity.constructorArgs,
         (entity, value) =>
@@ -1601,12 +1714,24 @@ final class _AppTaskSpecDescriptor
     return AppTaskSpec.fromWire(raw, mode: mode);
   }
 
-  Field<AppTaskSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AppTaskSpec, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AppTaskSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1617,49 +1742,116 @@ final class _AppReactionSpecDescriptor
     implements ZorphyValueDescriptor<AppReactionSpec> {
   const _AppReactionSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<AppReactionSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'on',
+      (entity) => entity.on,
+      (entity, value) => entity.copyWith(on: value as String),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'output',
+      (entity) => entity.output,
+      (entity, value) => entity.copyWith(output: value as String),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'reactionId',
+      (entity) => entity.reactionId,
+      (entity, value) => entity.copyWith(reactionId: value as String),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'intent',
+      (entity) => entity.intent,
+      (entity, value) => entity.copyWith(intent: value as String),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'importUri',
+      (entity) => entity.importUri,
+      (entity, value) => entity.copyWith(importUri: value as String),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'arguments',
+      (entity) => entity.arguments,
+      (entity, value) =>
+          entity.copyWith(arguments: value as Map<String, String>),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'maxDepth',
+      (entity) => entity.maxDepth,
+      (entity, value) => entity.copyWith(maxDepth: value as int?),
+    )),
+    (ZorphyDescriptorField<AppReactionSpec, Object?>(
+      'retryKey',
+      (entity) => entity.retryKey,
+      (entity, value) => entity.copyWith(retryKey: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AppReactionSpec.onPointer,
+    AppReactionSpec.outputPointer,
+    AppReactionSpec.reactionIdPointer,
+    AppReactionSpec.intentPointer,
+    AppReactionSpec.importUriPointer,
+    AppReactionSpec.argumentsPointer,
+    AppReactionSpec.maxDepthPointer,
+    AppReactionSpec.retryKeyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AppReactionSpec.onPointer,
+    AppReactionSpec.outputPointer,
+    AppReactionSpec.reactionIdPointer,
+    AppReactionSpec.intentPointer,
+    AppReactionSpec.importUriPointer,
+    AppReactionSpec.argumentsPointer,
+    AppReactionSpec.maxDepthPointer,
+    AppReactionSpec.retryKeyPointer,
+  ];
+
   String get typeName {
     return 'AppReactionSpec';
   }
 
-  List<Field<AppReactionSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<AppReactionSpec, Object?>> get fields {
     return [
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'on',
         (entity) => entity.on,
         (entity, value) => entity.copyWith(on: value as String),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'output',
         (entity) => entity.output,
         (entity, value) => entity.copyWith(output: value as String),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'reactionId',
         (entity) => entity.reactionId,
         (entity, value) => entity.copyWith(reactionId: value as String),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'intent',
         (entity) => entity.intent,
         (entity, value) => entity.copyWith(intent: value as String),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'importUri',
         (entity) => entity.importUri,
         (entity, value) => entity.copyWith(importUri: value as String),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'arguments',
         (entity) => entity.arguments,
         (entity, value) =>
             entity.copyWith(arguments: value as Map<String, String>),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'maxDepth',
         (entity) => entity.maxDepth,
         (entity, value) => entity.copyWith(maxDepth: value as int?),
       ),
-      Field<AppReactionSpec, Object?>(
+      ZorphyDescriptorField<AppReactionSpec, Object?>(
         'retryKey',
         (entity) => entity.retryKey,
         (entity, value) => entity.copyWith(retryKey: value as List<String>),
@@ -1678,12 +1870,26 @@ final class _AppReactionSpecDescriptor
     return AppReactionSpec.fromWire(raw, mode: mode);
   }
 
-  Field<AppReactionSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AppReactionSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AppReactionSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1694,18 +1900,42 @@ final class _AppRouteSpecDescriptor
     implements ZorphyValueDescriptor<AppRouteSpec> {
   const _AppRouteSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<AppRouteSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AppRouteSpec, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<AppRouteSpec, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AppRouteSpec.namePointer,
+    AppRouteSpec.pathPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AppRouteSpec.namePointer,
+    AppRouteSpec.pathPointer,
+  ];
+
   String get typeName {
     return 'AppRouteSpec';
   }
 
-  List<Field<AppRouteSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<AppRouteSpec, Object?>> get fields {
     return [
-      Field<AppRouteSpec, Object?>(
+      ZorphyDescriptorField<AppRouteSpec, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<AppRouteSpec, Object?>(
+      ZorphyDescriptorField<AppRouteSpec, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
@@ -1724,12 +1954,26 @@ final class _AppRouteSpecDescriptor
     return AppRouteSpec.fromWire(raw, mode: mode);
   }
 
-  Field<AppRouteSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AppRouteSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AppRouteSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -118,11 +118,13 @@ final class InsufficientStockError
       }
     }
     final Object? raw_errorCode = rawMap['errorCode'];
-    final ErrorCode? _errorCode = ZorphyPatchWire.enumByName<ErrorCode>(
+    final ErrorCode? _errorCode = _boundaryEnumFromWire<ErrorCode>(
       ErrorCode.values,
       raw_errorCode,
+      (v) => ErrorCode.fromWire(v),
       errorCodePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
@@ -176,7 +178,7 @@ final class InsufficientStockError
       );
     }
     final map = <String, Object?>{};
-    map['errorCode'] = this.errorCode.name;
+    map['errorCode'] = this.errorCode.toWire();
     map['message'] = this.message;
     map['order'] = this.order.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['quantityAvailable'] = this.quantityAvailable;
@@ -202,19 +204,6 @@ final class InsufficientStockError
   static ZorphyLens<InsufficientStockError, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<InsufficientStockError, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       errorCodePointer => ZorphyLens<InsufficientStockError, Object?>(
         path: errorCodePointer,
@@ -308,6 +297,28 @@ class InsufficientStockErrorMockData {
   }
 }
 
+class InsufficientStockErrorWireFixtures {
+  InsufficientStockErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return InsufficientStockErrorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('errorCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    maps.add(Map<String, Object?>.of(base)..remove('quantityAvailable'));
+    maps.add(
+      Map<String, Object?>.of(base)..['quantityAvailable'] = 'not-an-int',
+    );
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -363,6 +374,42 @@ Map<String, Object?>? _boundaryObject(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [InsufficientStockError] — one per writable field.
@@ -517,28 +564,66 @@ final class _InsufficientStockErrorDescriptor
     implements ZorphyValueDescriptor<InsufficientStockError> {
   const _InsufficientStockErrorDescriptor._();
 
+  static final List<ZorphyDescriptorField<InsufficientStockError, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<InsufficientStockError, Object?>(
+      'errorCode',
+      (entity) => entity.errorCode,
+      (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
+    )),
+    (ZorphyDescriptorField<InsufficientStockError, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<InsufficientStockError, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+    (ZorphyDescriptorField<InsufficientStockError, Object?>(
+      'quantityAvailable',
+      (entity) => entity.quantityAvailable,
+      (entity, value) => entity.copyWith(quantityAvailable: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    InsufficientStockError.errorCodePointer,
+    InsufficientStockError.messagePointer,
+    InsufficientStockError.orderPointer,
+    InsufficientStockError.quantityAvailablePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    InsufficientStockError.errorCodePointer,
+    InsufficientStockError.messagePointer,
+    InsufficientStockError.orderPointer,
+    InsufficientStockError.quantityAvailablePointer,
+  ];
+
   String get typeName {
     return 'InsufficientStockError';
   }
 
-  List<Field<InsufficientStockError, Object?>> get fields {
+  List<ZorphyDescriptorField<InsufficientStockError, Object?>> get fields {
     return [
-      Field<InsufficientStockError, Object?>(
+      ZorphyDescriptorField<InsufficientStockError, Object?>(
         'errorCode',
         (entity) => entity.errorCode,
         (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
       ),
-      Field<InsufficientStockError, Object?>(
+      ZorphyDescriptorField<InsufficientStockError, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
       ),
-      Field<InsufficientStockError, Object?>(
+      ZorphyDescriptorField<InsufficientStockError, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
       ),
-      Field<InsufficientStockError, Object?>(
+      ZorphyDescriptorField<InsufficientStockError, Object?>(
         'quantityAvailable',
         (entity) => entity.quantityAvailable,
         (entity, value) => entity.copyWith(quantityAvailable: value as int),
@@ -557,12 +642,25 @@ final class _InsufficientStockErrorDescriptor
     return InsufficientStockError.fromWire(raw, mode: mode);
   }
 
-  Field<InsufficientStockError, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<InsufficientStockError, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<InsufficientStockError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

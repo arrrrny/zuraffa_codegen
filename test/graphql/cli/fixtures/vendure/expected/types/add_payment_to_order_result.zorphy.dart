@@ -9,6 +9,9 @@ sealed class AddPaymentToOrderResult
         AddPaymentToOrderResultGraphqlWire {
   const AddPaymentToOrderResult();
 
+  static const ZorphyValueDescriptor<AddPaymentToOrderResult> descriptor =
+      _AddPaymentToOrderResultDescriptor._();
+
   static const String ineligiblePaymentMethodErrorPointer =
       '/ineligiblePaymentMethodError';
 
@@ -444,24 +447,6 @@ final class AddPaymentToOrderResultIneligiblePaymentMethodError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/ineligiblePaymentMethodError/')) {
-        final nested = IneligiblePaymentMethodError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultIneligiblePaymentMethodError,
-              IneligiblePaymentMethodError
-            >(
-              path: ineligiblePaymentMethodErrorPointer,
-              get: (root) => root.ineligiblePaymentMethodError,
-              set: (root, value) =>
-                  root.copyWith(ineligiblePaymentMethodError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       ineligiblePaymentMethodErrorPointer =>
         ZorphyLens<
@@ -667,23 +652,6 @@ final class AddPaymentToOrderResultNoActiveOrderError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AddPaymentToOrderResultNoActiveOrderError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/noActiveOrderError/')) {
-        final nested = NoActiveOrderError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultNoActiveOrderError,
-              NoActiveOrderError
-            >(
-              path: noActiveOrderErrorPointer,
-              get: (root) => root.noActiveOrderError,
-              set: (root, value) => root.copyWith(noActiveOrderError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       noActiveOrderErrorPointer =>
         ZorphyLens<AddPaymentToOrderResultNoActiveOrderError, Object?>(
@@ -865,19 +833,6 @@ final class AddPaymentToOrderResultOrder extends AddPaymentToOrderResult
   static ZorphyLens<AddPaymentToOrderResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<AddPaymentToOrderResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<AddPaymentToOrderResultOrder, Object?>(
         path: orderPointer,
@@ -1071,24 +1026,6 @@ final class AddPaymentToOrderResultOrderPaymentStateError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AddPaymentToOrderResultOrderPaymentStateError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderPaymentStateError/')) {
-        final nested = OrderPaymentStateError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultOrderPaymentStateError,
-              OrderPaymentStateError
-            >(
-              path: orderPaymentStateErrorPointer,
-              get: (root) => root.orderPaymentStateError,
-              set: (root, value) =>
-                  root.copyWith(orderPaymentStateError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderPaymentStateErrorPointer =>
         ZorphyLens<AddPaymentToOrderResultOrderPaymentStateError, Object?>(
@@ -1293,24 +1230,6 @@ final class AddPaymentToOrderResultOrderStateTransitionError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AddPaymentToOrderResultOrderStateTransitionError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderStateTransitionError/')) {
-        final nested = OrderStateTransitionError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultOrderStateTransitionError,
-              OrderStateTransitionError
-            >(
-              path: orderStateTransitionErrorPointer,
-              get: (root) => root.orderStateTransitionError,
-              set: (root, value) =>
-                  root.copyWith(orderStateTransitionError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderStateTransitionErrorPointer =>
         ZorphyLens<AddPaymentToOrderResultOrderStateTransitionError, Object?>(
@@ -1513,23 +1432,6 @@ final class AddPaymentToOrderResultPaymentDeclinedError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AddPaymentToOrderResultPaymentDeclinedError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/paymentDeclinedError/')) {
-        final nested = PaymentDeclinedError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultPaymentDeclinedError,
-              PaymentDeclinedError
-            >(
-              path: paymentDeclinedErrorPointer,
-              get: (root) => root.paymentDeclinedError,
-              set: (root, value) => root.copyWith(paymentDeclinedError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       paymentDeclinedErrorPointer =>
         ZorphyLens<AddPaymentToOrderResultPaymentDeclinedError, Object?>(
@@ -1730,23 +1632,6 @@ final class AddPaymentToOrderResultPaymentFailedError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AddPaymentToOrderResultPaymentFailedError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/paymentFailedError/')) {
-        final nested = PaymentFailedError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              AddPaymentToOrderResultPaymentFailedError,
-              PaymentFailedError
-            >(
-              path: paymentFailedErrorPointer,
-              get: (root) => root.paymentFailedError,
-              set: (root, value) => root.copyWith(paymentFailedError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       paymentFailedErrorPointer =>
         ZorphyLens<AddPaymentToOrderResultPaymentFailedError, Object?>(
@@ -1836,6 +1721,43 @@ class AddPaymentToOrderResultMockData {
   }
 }
 
+class AddPaymentToOrderResultWireFixtures {
+  AddPaymentToOrderResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..remove('ineligiblePaymentMethodError'),
+    );
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('noActiveOrderError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('order'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('orderPaymentStateError'));
+    final base4 = validMap(seed: 4);
+    maps.add(
+      Map<String, Object?>.of(base4)..remove('orderStateTransitionError'),
+    );
+    final base5 = validMap(seed: 5);
+    maps.add(Map<String, Object?>.of(base5)..remove('paymentDeclinedError'));
+    final base6 = validMap(seed: 6);
+    maps.add(Map<String, Object?>.of(base6)..remove('paymentFailedError'));
+    return maps;
+  }
+}
+
 class AddPaymentToOrderResultIneligiblePaymentMethodErrorMockData {
   AddPaymentToOrderResultIneligiblePaymentMethodErrorMockData._();
 
@@ -1874,6 +1796,25 @@ class AddPaymentToOrderResultIneligiblePaymentMethodErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderResultIneligiblePaymentMethodErrorWireFixtures {
+  AddPaymentToOrderResultIneligiblePaymentMethodErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultIneligiblePaymentMethodErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('ineligiblePaymentMethodError'),
+    );
+    return maps;
   }
 }
 
@@ -1918,6 +1859,22 @@ class AddPaymentToOrderResultNoActiveOrderErrorMockData {
   }
 }
 
+class AddPaymentToOrderResultNoActiveOrderErrorWireFixtures {
+  AddPaymentToOrderResultNoActiveOrderErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultNoActiveOrderErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('noActiveOrderError'));
+    return maps;
+  }
+}
+
 class AddPaymentToOrderResultOrderMockData {
   AddPaymentToOrderResultOrderMockData._();
 
@@ -1948,6 +1905,21 @@ class AddPaymentToOrderResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderResultOrderWireFixtures {
+  AddPaymentToOrderResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -1992,6 +1964,23 @@ class AddPaymentToOrderResultOrderPaymentStateErrorMockData {
   }
 }
 
+class AddPaymentToOrderResultOrderPaymentStateErrorWireFixtures {
+  AddPaymentToOrderResultOrderPaymentStateErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultOrderPaymentStateErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderPaymentStateError'));
+    return maps;
+  }
+}
+
 class AddPaymentToOrderResultOrderStateTransitionErrorMockData {
   AddPaymentToOrderResultOrderStateTransitionErrorMockData._();
 
@@ -2030,6 +2019,25 @@ class AddPaymentToOrderResultOrderStateTransitionErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderResultOrderStateTransitionErrorWireFixtures {
+  AddPaymentToOrderResultOrderStateTransitionErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultOrderStateTransitionErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('orderStateTransitionError'),
+    );
+    return maps;
   }
 }
 
@@ -2074,6 +2082,23 @@ class AddPaymentToOrderResultPaymentDeclinedErrorMockData {
   }
 }
 
+class AddPaymentToOrderResultPaymentDeclinedErrorWireFixtures {
+  AddPaymentToOrderResultPaymentDeclinedErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultPaymentDeclinedErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('paymentDeclinedError'));
+    return maps;
+  }
+}
+
 class AddPaymentToOrderResultPaymentFailedErrorMockData {
   AddPaymentToOrderResultPaymentFailedErrorMockData._();
 
@@ -2112,6 +2137,22 @@ class AddPaymentToOrderResultPaymentFailedErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AddPaymentToOrderResultPaymentFailedErrorWireFixtures {
+  AddPaymentToOrderResultPaymentFailedErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AddPaymentToOrderResultPaymentFailedErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('paymentFailedError'));
+    return maps;
   }
 }
 
@@ -2645,14 +2686,51 @@ final class _AddPaymentToOrderResultIneligiblePaymentMethodErrorDescriptor
         > {
   const _AddPaymentToOrderResultIneligiblePaymentMethodErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultIneligiblePaymentMethodError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      AddPaymentToOrderResultIneligiblePaymentMethodError,
+      Object?
+    >(
+      'ineligiblePaymentMethodError',
+      (entity) => entity.ineligiblePaymentMethodError,
+      (entity, value) => entity.copyWith(
+        ineligiblePaymentMethodError: value as IneligiblePaymentMethodError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultIneligiblePaymentMethodError
+        .ineligiblePaymentMethodErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultIneligiblePaymentMethodError
+        .ineligiblePaymentMethodErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultIneligiblePaymentMethodError';
   }
 
-  List<Field<AddPaymentToOrderResultIneligiblePaymentMethodError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultIneligiblePaymentMethodError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<AddPaymentToOrderResultIneligiblePaymentMethodError, Object?>(
+      ZorphyDescriptorField<
+        AddPaymentToOrderResultIneligiblePaymentMethodError,
+        Object?
+      >(
         'ineligiblePaymentMethodError',
         (entity) => entity.ineligiblePaymentMethodError,
         (entity, value) => entity.copyWith(
@@ -2679,13 +2757,30 @@ final class _AddPaymentToOrderResultIneligiblePaymentMethodErrorDescriptor
     );
   }
 
-  Field<AddPaymentToOrderResultIneligiblePaymentMethodError, Object?>?
+  ZorphyDescriptorField<
+    AddPaymentToOrderResultIneligiblePaymentMethodError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultIneligiblePaymentMethodError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2697,13 +2792,36 @@ final class _AddPaymentToOrderResultNoActiveOrderErrorDescriptor
         ZorphyValueDescriptor<AddPaymentToOrderResultNoActiveOrderError> {
   const _AddPaymentToOrderResultNoActiveOrderErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<AddPaymentToOrderResultNoActiveOrderError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AddPaymentToOrderResultNoActiveOrderError, Object?>(
+      'noActiveOrderError',
+      (entity) => entity.noActiveOrderError,
+      (entity, value) =>
+          entity.copyWith(noActiveOrderError: value as NoActiveOrderError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultNoActiveOrderError';
   }
 
-  List<Field<AddPaymentToOrderResultNoActiveOrderError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<AddPaymentToOrderResultNoActiveOrderError, Object?>
+  >
+  get fields {
     return [
-      Field<AddPaymentToOrderResultNoActiveOrderError, Object?>(
+      ZorphyDescriptorField<AddPaymentToOrderResultNoActiveOrderError, Object?>(
         'noActiveOrderError',
         (entity) => entity.noActiveOrderError,
         (entity, value) =>
@@ -2725,14 +2843,27 @@ final class _AddPaymentToOrderResultNoActiveOrderErrorDescriptor
     return AddPaymentToOrderResultNoActiveOrderError.fromWire(raw, mode: mode);
   }
 
-  Field<AddPaymentToOrderResultNoActiveOrderError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AddPaymentToOrderResultNoActiveOrderError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultNoActiveOrderError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2743,13 +2874,33 @@ final class _AddPaymentToOrderResultOrderDescriptor
     implements ZorphyValueDescriptor<AddPaymentToOrderResultOrder> {
   const _AddPaymentToOrderResultOrderDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultOrder';
   }
 
-  List<Field<AddPaymentToOrderResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>>
+  get fields {
     return [
-      Field<AddPaymentToOrderResultOrder, Object?>(
+      ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -2768,14 +2919,25 @@ final class _AddPaymentToOrderResultOrderDescriptor
     return AddPaymentToOrderResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<AddPaymentToOrderResultOrder, Object?>? fieldByPath(
+  ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AddPaymentToOrderResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2787,14 +2949,49 @@ final class _AddPaymentToOrderResultOrderPaymentStateErrorDescriptor
         ZorphyValueDescriptor<AddPaymentToOrderResultOrderPaymentStateError> {
   const _AddPaymentToOrderResultOrderPaymentStateErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderPaymentStateError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderPaymentStateError,
+      Object?
+    >(
+      'orderPaymentStateError',
+      (entity) => entity.orderPaymentStateError,
+      (entity, value) => entity.copyWith(
+        orderPaymentStateError: value as OrderPaymentStateError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultOrderPaymentStateError.orderPaymentStateErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultOrderPaymentStateError.orderPaymentStateErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultOrderPaymentStateError';
   }
 
-  List<Field<AddPaymentToOrderResultOrderPaymentStateError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderPaymentStateError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<AddPaymentToOrderResultOrderPaymentStateError, Object?>(
+      ZorphyDescriptorField<
+        AddPaymentToOrderResultOrderPaymentStateError,
+        Object?
+      >(
         'orderPaymentStateError',
         (entity) => entity.orderPaymentStateError,
         (entity, value) => entity.copyWith(
@@ -2820,14 +3017,27 @@ final class _AddPaymentToOrderResultOrderPaymentStateErrorDescriptor
     );
   }
 
-  Field<AddPaymentToOrderResultOrderPaymentStateError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AddPaymentToOrderResultOrderPaymentStateError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultOrderPaymentStateError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2841,14 +3051,51 @@ final class _AddPaymentToOrderResultOrderStateTransitionErrorDescriptor
         > {
   const _AddPaymentToOrderResultOrderStateTransitionErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderStateTransitionError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderStateTransitionError,
+      Object?
+    >(
+      'orderStateTransitionError',
+      (entity) => entity.orderStateTransitionError,
+      (entity, value) => entity.copyWith(
+        orderStateTransitionError: value as OrderStateTransitionError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultOrderStateTransitionError
+        .orderStateTransitionErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultOrderStateTransitionError
+        .orderStateTransitionErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultOrderStateTransitionError';
   }
 
-  List<Field<AddPaymentToOrderResultOrderStateTransitionError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      AddPaymentToOrderResultOrderStateTransitionError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<AddPaymentToOrderResultOrderStateTransitionError, Object?>(
+      ZorphyDescriptorField<
+        AddPaymentToOrderResultOrderStateTransitionError,
+        Object?
+      >(
         'orderStateTransitionError',
         (entity) => entity.orderStateTransitionError,
         (entity, value) => entity.copyWith(
@@ -2875,14 +3122,30 @@ final class _AddPaymentToOrderResultOrderStateTransitionErrorDescriptor
     );
   }
 
-  Field<AddPaymentToOrderResultOrderStateTransitionError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    AddPaymentToOrderResultOrderStateTransitionError,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultOrderStateTransitionError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2894,13 +3157,42 @@ final class _AddPaymentToOrderResultPaymentDeclinedErrorDescriptor
         ZorphyValueDescriptor<AddPaymentToOrderResultPaymentDeclinedError> {
   const _AddPaymentToOrderResultPaymentDeclinedErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<AddPaymentToOrderResultPaymentDeclinedError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      AddPaymentToOrderResultPaymentDeclinedError,
+      Object?
+    >(
+      'paymentDeclinedError',
+      (entity) => entity.paymentDeclinedError,
+      (entity, value) =>
+          entity.copyWith(paymentDeclinedError: value as PaymentDeclinedError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultPaymentDeclinedError.paymentDeclinedErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultPaymentDeclinedError.paymentDeclinedErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultPaymentDeclinedError';
   }
 
-  List<Field<AddPaymentToOrderResultPaymentDeclinedError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<AddPaymentToOrderResultPaymentDeclinedError, Object?>
+  >
+  get fields {
     return [
-      Field<AddPaymentToOrderResultPaymentDeclinedError, Object?>(
+      ZorphyDescriptorField<
+        AddPaymentToOrderResultPaymentDeclinedError,
+        Object?
+      >(
         'paymentDeclinedError',
         (entity) => entity.paymentDeclinedError,
         (entity, value) => entity.copyWith(
@@ -2926,14 +3218,27 @@ final class _AddPaymentToOrderResultPaymentDeclinedErrorDescriptor
     );
   }
 
-  Field<AddPaymentToOrderResultPaymentDeclinedError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AddPaymentToOrderResultPaymentDeclinedError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultPaymentDeclinedError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2945,13 +3250,36 @@ final class _AddPaymentToOrderResultPaymentFailedErrorDescriptor
         ZorphyValueDescriptor<AddPaymentToOrderResultPaymentFailedError> {
   const _AddPaymentToOrderResultPaymentFailedErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<AddPaymentToOrderResultPaymentFailedError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AddPaymentToOrderResultPaymentFailedError, Object?>(
+      'paymentFailedError',
+      (entity) => entity.paymentFailedError,
+      (entity, value) =>
+          entity.copyWith(paymentFailedError: value as PaymentFailedError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AddPaymentToOrderResultPaymentFailedError.paymentFailedErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AddPaymentToOrderResultPaymentFailedError.paymentFailedErrorPointer,
+  ];
+
   String get typeName {
     return 'AddPaymentToOrderResultPaymentFailedError';
   }
 
-  List<Field<AddPaymentToOrderResultPaymentFailedError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<AddPaymentToOrderResultPaymentFailedError, Object?>
+  >
+  get fields {
     return [
-      Field<AddPaymentToOrderResultPaymentFailedError, Object?>(
+      ZorphyDescriptorField<AddPaymentToOrderResultPaymentFailedError, Object?>(
         'paymentFailedError',
         (entity) => entity.paymentFailedError,
         (entity, value) =>
@@ -2973,14 +3301,82 @@ final class _AddPaymentToOrderResultPaymentFailedErrorDescriptor
     return AddPaymentToOrderResultPaymentFailedError.fromWire(raw, mode: mode);
   }
 
-  Field<AddPaymentToOrderResultPaymentFailedError, Object?>? fieldByPath(
+  ZorphyDescriptorField<AddPaymentToOrderResultPaymentFailedError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    AddPaymentToOrderResultPaymentFailedError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [AddPaymentToOrderResult] (arrrrny/zorphy#1167).
+final class _AddPaymentToOrderResultDescriptor
+    implements ZorphyValueDescriptor<AddPaymentToOrderResult> {
+  const _AddPaymentToOrderResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<AddPaymentToOrderResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'AddPaymentToOrderResult';
+  }
+
+  List<ZorphyDescriptorField<AddPaymentToOrderResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(AddPaymentToOrderResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<AddPaymentToOrderResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return AddPaymentToOrderResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<AddPaymentToOrderResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AddPaymentToOrderResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3453,69 +3849,116 @@ final class AddPaymentToOrderResultWireCodecs {
   AddPaymentToOrderResultWireCodecs._();
 
   static final ZorphyWireCodecTable<AddPaymentToOrderResult>
-  table = ZorphyWireCodecTable<AddPaymentToOrderResult>(
-    <ZorphyWireCodecEntry<AddPaymentToOrderResult>>[
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_ineligible_payment_method_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultIneligiblePaymentMethodError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultIneligiblePaymentMethodError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_no_active_order_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultNoActiveOrderError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultNoActiveOrderError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_order',
-        matches: (Object? value) => value is AddPaymentToOrderResultOrder,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultOrder.fromWire(wire).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_order_payment_state_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultOrderPaymentStateError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultOrderPaymentStateError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_order_state_transition_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultOrderStateTransitionError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultOrderStateTransitionError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_payment_declined_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultPaymentDeclinedError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultPaymentDeclinedError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<AddPaymentToOrderResult>(
-        typeName: 'add_payment_to_order_result_payment_failed_error',
-        matches: (Object? value) =>
-            value is AddPaymentToOrderResultPaymentFailedError,
-        encode: (AddPaymentToOrderResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            AddPaymentToOrderResultPaymentFailedError.fromWire(wire)
-                .valueOrNull,
-      ),
-    ],
-  );
+  table = ZorphyWireCodecTable<AddPaymentToOrderResult>(<
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>
+  >[
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_ineligible_payment_method_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultIneligiblePaymentMethodError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultIneligiblePaymentMethodError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultIneligiblePaymentMethodError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_no_active_order_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultNoActiveOrderError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultNoActiveOrderError.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultNoActiveOrderError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_order',
+      matches: (Object? value) => value is AddPaymentToOrderResultOrder,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_order_payment_state_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultOrderPaymentStateError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultOrderPaymentStateError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultOrderPaymentStateError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_order_state_transition_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultOrderStateTransitionError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultOrderStateTransitionError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultOrderStateTransitionError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_payment_declined_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultPaymentDeclinedError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultPaymentDeclinedError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultPaymentDeclinedError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AddPaymentToOrderResult>(
+      typeName: 'add_payment_to_order_result_payment_failed_error',
+      matches: (Object? value) =>
+          value is AddPaymentToOrderResultPaymentFailedError,
+      encode: (AddPaymentToOrderResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          AddPaymentToOrderResultPaymentFailedError.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              AddPaymentToOrderResultPaymentFailedError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

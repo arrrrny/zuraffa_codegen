@@ -351,19 +351,6 @@ final class ShippingLine
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ShippingLine, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/shippingMethod/')) {
-        final nested = ShippingMethod.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ShippingLine, ShippingMethod>(
-          path: shippingMethodPointer,
-          get: (root) => root.shippingMethod,
-          set: (root, value) => root.copyWith(shippingMethod: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       discountedPricePointer => ZorphyLens<ShippingLine, Object?>(
         path: discountedPricePointer,
@@ -792,8 +779,11 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
   }
 
   static ZorphyBoundaryResult<ShippingLinePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -813,16 +803,20 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedPrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedPrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedPriceDecoded == null
             ? null
@@ -845,16 +839,20 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedPriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedPriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedPriceWithTaxDecoded == null
             ? null
@@ -881,13 +879,17 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
             );
             return map == null
                 ? null
-                : Discount.fromWire(map)
-                      .fold<Discount?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Discount.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Discount?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return discountsDecoded == null
@@ -927,9 +929,12 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map).fold<ZfaMoney?>((decoded) => decoded, (
-                  error,
-                ) {
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/price'),
                   );
@@ -957,16 +962,20 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/priceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/priceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return priceWithTaxDecoded == null
             ? null
@@ -989,16 +998,20 @@ final class ShippingLinePatch implements ZorphyPatch<ShippingLine> {
           );
           return map == null
               ? null
-              : ShippingMethod.fromWire(map)
-                    .fold<ShippingMethod?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/shippingMethod',
-                        ),
-                      );
-                      return null;
-                    });
+              : ShippingMethod.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ShippingMethod?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/shippingMethod',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return shippingMethodDecoded == null
             ? null
@@ -1419,6 +1432,67 @@ final class _ShippingLineDescriptor
         ZorphySingleKeyDigestible<ShippingLine> {
   const _ShippingLineDescriptor._();
 
+  static final List<ZorphyDescriptorField<ShippingLine, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'discountedPrice',
+      (entity) => entity.discountedPrice,
+      (entity, value) => entity.copyWith(discountedPrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'discountedPriceWithTax',
+      (entity) => entity.discountedPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedPriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(discounts: value as List<Discount>),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<ShippingLine, Object?>(
+      'shippingMethod',
+      (entity) => entity.shippingMethod,
+      (entity, value) =>
+          entity.copyWith(shippingMethod: value as ShippingMethod),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ShippingLine.discountedPricePointer,
+    ShippingLine.discountedPriceWithTaxPointer,
+    ShippingLine.discountsPointer,
+    ShippingLine.idPointer,
+    ShippingLine.pricePointer,
+    ShippingLine.priceWithTaxPointer,
+    ShippingLine.shippingMethodPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ShippingLine.discountedPricePointer,
+    ShippingLine.discountedPriceWithTaxPointer,
+    ShippingLine.discountsPointer,
+    ShippingLine.idPointer,
+    ShippingLine.pricePointer,
+    ShippingLine.priceWithTaxPointer,
+    ShippingLine.shippingMethodPointer,
+  ];
+
   String get typeName {
     return 'ShippingLine';
   }
@@ -1432,9 +1506,9 @@ final class _ShippingLineDescriptor
     return null;
   }
 
-  List<Field<ShippingLine, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ShippingLine, Object?>> get principalKeyFields {
     return [
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1442,7 +1516,7 @@ final class _ShippingLineDescriptor
     ];
   }
 
-  Field<ShippingLine, Object?> get principalKeyField {
+  ZorphyDescriptorField<ShippingLine, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1506,40 +1580,40 @@ final class _ShippingLineDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ShippingLine, Object?>> get fields {
+  List<ZorphyDescriptorField<ShippingLine, Object?>> get fields {
     return [
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'discountedPrice',
         (entity) => entity.discountedPrice,
         (entity, value) => entity.copyWith(discountedPrice: value as ZfaMoney),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'discountedPriceWithTax',
         (entity) => entity.discountedPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedPriceWithTax: value as ZfaMoney),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(discounts: value as List<Discount>),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as ZfaMoney),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as ZfaMoney),
       ),
-      Field<ShippingLine, Object?>(
+      ZorphyDescriptorField<ShippingLine, Object?>(
         'shippingMethod',
         (entity) => entity.shippingMethod,
         (entity, value) =>
@@ -1602,23 +1676,17 @@ final class _ShippingLineDescriptor
     return entity.id;
   }
 
-  Field<ShippingLine, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ShippingLine, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ShippingLine> a,
     ZorphyPatch<ShippingLine> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ShippingLine> composePatches(
@@ -1626,5 +1694,23 @@ final class _ShippingLineDescriptor
     ZorphyPatch<ShippingLine> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ShippingLine, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

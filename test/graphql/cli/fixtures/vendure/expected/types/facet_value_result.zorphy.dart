@@ -164,19 +164,6 @@ final class FacetValueResult
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<FacetValueResult, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/facetValue/')) {
-        final nested = FacetValue.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<FacetValueResult, FacetValue>(
-          path: facetValuePointer,
-          get: (root) => root.facetValue,
-          set: (root, value) => root.copyWith(facetValue: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       countPointer => ZorphyLens<FacetValueResult, Object?>(
         path: countPointer,
@@ -242,6 +229,23 @@ class FacetValueResultMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class FacetValueResultWireFixtures {
+  FacetValueResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FacetValueResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('count'));
+    maps.add(Map<String, Object?>.of(base)..['count'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValue'));
+    return maps;
   }
 }
 
@@ -383,18 +387,42 @@ final class _FacetValueResultDescriptor
     implements ZorphyValueDescriptor<FacetValueResult> {
   const _FacetValueResultDescriptor._();
 
+  static final List<ZorphyDescriptorField<FacetValueResult, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FacetValueResult, Object?>(
+      'count',
+      (entity) => entity.count,
+      (entity, value) => entity.copyWith(count: value as int),
+    )),
+    (ZorphyDescriptorField<FacetValueResult, Object?>(
+      'facetValue',
+      (entity) => entity.facetValue,
+      (entity, value) => entity.copyWith(facetValue: value as FacetValue),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FacetValueResult.countPointer,
+    FacetValueResult.facetValuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FacetValueResult.countPointer,
+    FacetValueResult.facetValuePointer,
+  ];
+
   String get typeName {
     return 'FacetValueResult';
   }
 
-  List<Field<FacetValueResult, Object?>> get fields {
+  List<ZorphyDescriptorField<FacetValueResult, Object?>> get fields {
     return [
-      Field<FacetValueResult, Object?>(
+      ZorphyDescriptorField<FacetValueResult, Object?>(
         'count',
         (entity) => entity.count,
         (entity, value) => entity.copyWith(count: value as int),
       ),
-      Field<FacetValueResult, Object?>(
+      ZorphyDescriptorField<FacetValueResult, Object?>(
         'facetValue',
         (entity) => entity.facetValue,
         (entity, value) => entity.copyWith(facetValue: value as FacetValue),
@@ -413,12 +441,26 @@ final class _FacetValueResultDescriptor
     return FacetValueResult.fromWire(raw, mode: mode);
   }
 
-  Field<FacetValueResult, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FacetValueResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FacetValueResult, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

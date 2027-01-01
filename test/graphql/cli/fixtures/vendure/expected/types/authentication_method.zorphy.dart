@@ -448,8 +448,11 @@ final class AuthenticationMethodPatch
   }
 
   static ZorphyBoundaryResult<AuthenticationMethodPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -800,6 +803,44 @@ final class _AuthenticationMethodDescriptor
         ZorphySingleKeyDigestible<AuthenticationMethod> {
   const _AuthenticationMethodDescriptor._();
 
+  static final List<ZorphyDescriptorField<AuthenticationMethod, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AuthenticationMethod, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<AuthenticationMethod, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<AuthenticationMethod, Object?>(
+      'strategy',
+      (entity) => entity.strategy,
+      (entity, value) => entity.copyWith(strategy: value as String),
+    )),
+    (ZorphyDescriptorField<AuthenticationMethod, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AuthenticationMethod.createdAtPointer,
+    AuthenticationMethod.idPointer,
+    AuthenticationMethod.strategyPointer,
+    AuthenticationMethod.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AuthenticationMethod.createdAtPointer,
+    AuthenticationMethod.idPointer,
+    AuthenticationMethod.strategyPointer,
+    AuthenticationMethod.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'AuthenticationMethod';
   }
@@ -813,9 +854,10 @@ final class _AuthenticationMethodDescriptor
     return null;
   }
 
-  List<Field<AuthenticationMethod, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<AuthenticationMethod, Object?>>
+  get principalKeyFields {
     return [
-      Field<AuthenticationMethod, Object?>(
+      ZorphyDescriptorField<AuthenticationMethod, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -823,7 +865,7 @@ final class _AuthenticationMethodDescriptor
     ];
   }
 
-  Field<AuthenticationMethod, Object?> get principalKeyField {
+  ZorphyDescriptorField<AuthenticationMethod, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -887,24 +929,24 @@ final class _AuthenticationMethodDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<AuthenticationMethod, Object?>> get fields {
+  List<ZorphyDescriptorField<AuthenticationMethod, Object?>> get fields {
     return [
-      Field<AuthenticationMethod, Object?>(
+      ZorphyDescriptorField<AuthenticationMethod, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<AuthenticationMethod, Object?>(
+      ZorphyDescriptorField<AuthenticationMethod, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<AuthenticationMethod, Object?>(
+      ZorphyDescriptorField<AuthenticationMethod, Object?>(
         'strategy',
         (entity) => entity.strategy,
         (entity, value) => entity.copyWith(strategy: value as String),
       ),
-      Field<AuthenticationMethod, Object?>(
+      ZorphyDescriptorField<AuthenticationMethod, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -969,23 +1011,17 @@ final class _AuthenticationMethodDescriptor
     return entity.id;
   }
 
-  Field<AuthenticationMethod, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<AuthenticationMethod, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<AuthenticationMethod> a,
     ZorphyPatch<AuthenticationMethod> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<AuthenticationMethod> composePatches(
@@ -993,5 +1029,22 @@ final class _AuthenticationMethodDescriptor
     ZorphyPatch<AuthenticationMethod> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<AuthenticationMethod, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

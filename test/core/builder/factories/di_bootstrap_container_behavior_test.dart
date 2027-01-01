@@ -539,14 +539,14 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
       null;
 
   @override
-  List<Field<Widget, Object?>> get fields => const <Field<Widget, Object?>>[
-    Field<Widget, Object?>('id', _idOf),
-    Field<Widget, Object?>('name', _nameOf),
+  List<ZorphyDescriptorField<Widget, Object?>> get fields => const <ZorphyDescriptorField<Widget, Object?>>[
+    ZorphyDescriptorField<Widget, Object?>('id', _idOf),
+    ZorphyDescriptorField<Widget, Object?>('name', _nameOf),
   ];
 
   @override
-  List<Field<Widget, Object?>> get principalKeyFields =>
-      <Field<Widget, Object?>>[fields.first];
+  List<ZorphyDescriptorField<Widget, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Widget, Object?>>[fields.first];
 
   @override
   ZorphyPatch<Widget> diff(Widget previous, Widget next) => const WidgetPatch();
@@ -568,7 +568,7 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   );
 
   @override
-  Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<Widget, Object?>? fieldByPath(String jsonPointer) => null;
 
   @override
   Set<String> conflictingPaths(

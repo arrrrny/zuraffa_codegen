@@ -239,6 +239,24 @@ class RangeInputMockData {
   }
 }
 
+class RangeInputWireFixtures {
+  RangeInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RangeInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('start'));
+    maps.add(Map<String, Object?>.of(base)..['start'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['end'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['limit'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -364,23 +382,54 @@ abstract final class RangeInputFields {
 final class _RangeInputDescriptor implements ZorphyValueDescriptor<RangeInput> {
   const _RangeInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<RangeInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RangeInput, Object?>(
+      'start',
+      (entity) => entity.start,
+      (entity, value) => entity.copyWith(start: value as int),
+    )),
+    (ZorphyDescriptorField<RangeInput, Object?>(
+      'end',
+      (entity) => entity.end,
+      (entity, value) => entity.copyWith(end: value as int?),
+    )),
+    (ZorphyDescriptorField<RangeInput, Object?>(
+      'limit',
+      (entity) => entity.limit,
+      (entity, value) => entity.copyWith(limit: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RangeInput.startPointer,
+    RangeInput.endPointer,
+    RangeInput.limitPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RangeInput.startPointer,
+    RangeInput.endPointer,
+    RangeInput.limitPointer,
+  ];
+
   String get typeName {
     return 'RangeInput';
   }
 
-  List<Field<RangeInput, Object?>> get fields {
+  List<ZorphyDescriptorField<RangeInput, Object?>> get fields {
     return [
-      Field<RangeInput, Object?>(
+      ZorphyDescriptorField<RangeInput, Object?>(
         'start',
         (entity) => entity.start,
         (entity, value) => entity.copyWith(start: value as int),
       ),
-      Field<RangeInput, Object?>(
+      ZorphyDescriptorField<RangeInput, Object?>(
         'end',
         (entity) => entity.end,
         (entity, value) => entity.copyWith(end: value as int?),
       ),
-      Field<RangeInput, Object?>(
+      ZorphyDescriptorField<RangeInput, Object?>(
         'limit',
         (entity) => entity.limit,
         (entity, value) => entity.copyWith(limit: value as int?),
@@ -399,12 +448,24 @@ final class _RangeInputDescriptor implements ZorphyValueDescriptor<RangeInput> {
     return RangeInput.fromWire(raw, mode: mode);
   }
 
-  Field<RangeInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RangeInput, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RangeInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
