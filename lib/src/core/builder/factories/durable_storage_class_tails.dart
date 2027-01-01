@@ -125,12 +125,15 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
 ''';
 
   /// The JSONL fsync: every append already passes `flush: true`, so no Dart
-  /// buffer holds a pending byte; re-opening the log and flushing it pushes
-  /// any buffered tail (for example the renamed compaction output) out to the
-  /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
-  /// on a handle, so the flush is the durable-media step the platform allows.
+  /// buffer holds a pending byte; re-opening the log append-only and flushing
+  /// it pushes any buffered tail (for example the renamed compaction output)
+  /// out to the OS before a shutdown returns. `dart:io` exposes `flush`, not
+  /// `fsync(2)`, on a handle, so the flush is the durable-media step the
+  /// platform allows. The handle is opened `writeOnlyAppend` — never truncating
+  /// — because a read-only handle cannot be flushed (Windows `FlushFileBuffers`
+  /// fails on it), and append-only leaves any existing tail intact (issue #2704).
   String _jsonlFsyncBody() => r'''
-final handle = await _file.open();
+final handle = await _file.open(mode: FileMode.writeOnlyAppend);
 try {
   await handle.flush();
 } finally {
