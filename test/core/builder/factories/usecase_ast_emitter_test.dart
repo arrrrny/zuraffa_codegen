@@ -132,10 +132,10 @@ void main() {
       );
 
       expect(diagnostics.single.code, 'ZFA009');
-      expect(
-        diagnostics.single.message,
-        contains('does not reference `input`'),
-      );
+      // 1823bd41 inspects the wrapper body, so a bare empty map answers the
+      // 'non-empty' diagnostic (usecase_ast_validator.dart), matching the
+      // closure case above, instead of falling through to 'does not reference'.
+      expect(diagnostics.single.message, contains('non-empty'));
     });
 
     final nonDeterministicCases = <String, String>{

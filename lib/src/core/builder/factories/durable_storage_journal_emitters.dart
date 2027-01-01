@@ -23,7 +23,11 @@ await _append('wal', 'upsert', record.recordId, record.toWire());
 if (record.sequence > _walMaxSequence) {
   _walMaxSequence = record.sequence;
 }
-_journal[record.recordId] = record;''',
+_journal[record.recordId] = record;
+  // A replacement upsert supersedes committed metadata for this id (issue
+  // #2704): clear it after the successful append so a retained rewrite does
+  // not emit the old commit envelope.
+  _commitMetadata.remove(record.recordId);''',
         ),
     ),
     Method(
@@ -132,7 +136,9 @@ final doomed = _db
     )
     .map((r) => r['id']! as String)
     .toList();
-if (doomed.isEmpty) return;
+if (doomed.isEmpty) {
+  return;
+}
 _deleteRowsById('durable_journal', doomed);
 ''';
 
@@ -145,16 +151,20 @@ _deleteRowsById('durable_journal', doomed);
   /// metadata replay (the review finding on #2335).
   String _jsonlMarkCommittedBody() => '''
 final existing = _journal[recordId];
-if (existing == null) return;
+if (existing == null) {
+  return;
+}
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
 if (commitMetadata == null) {
-  _commitMetadata.remove(recordId);
   await _append(
     'wal',
     'commit',
     recordId,
     <String, Object?>{'commitMetadata': null},
   );
+  // Move the removal AFTER the successful append so a failed append still
+  // leaves the in-memory metadata intact for the next rewrite (issue #2704).
+  _commitMetadata.remove(recordId);
   _journal[recordId] = committed;
   return;
 }
@@ -182,7 +192,9 @@ final existing = _db.select(
   'SELECT wire FROM durable_journal WHERE id = ?',
   <Object?>[recordId],
 );
-if (existing.isEmpty) return;
+if (existing.isEmpty) {
+  return;
+}
 final committed = ZfaWalRecord.fromWire(
   _decodeWire(existing.first['wire']! as String),
 ).getOrThrow().copyWith(status: ZfaWalStatus.committed);
@@ -220,13 +232,15 @@ final previousRow = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
   <Object?>[entry.entryId],
 );
-if (previousRow.isNotEmpty) {
-  final previous = ZfaOutboxEntry.fromWire(
-    _decodeWire(previousRow.first['wire']! as String),
-  ).getOrThrow();
+final previous = previousRow.isNotEmpty
+    ? ZfaOutboxEntry.fromWire(
+        _decodeWire(previousRow.first['wire']! as String),
+      ).getOrThrow()
+    : null;
+await _append('out', 'upsert', entry.entryId, entry.toWire());
+if (previous != null) {
   dropOutboxKey(previous);
 }
-await _append('out', 'upsert', entry.entryId, entry.toWire());
 indexOutboxEntry(entry);''',
           '''
 await _append('out', 'upsert', entry.entryId, entry.toWire());
@@ -256,17 +270,23 @@ indexOutboxEntry(entry);
           '''
 final entryId =
     entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
+if (entryId == null) {
+  return null;
+}
 final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ?',
   <Object?>[entryId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+  return null;
+}
 return ZfaOutboxEntry.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           '''
 final entryId =
     entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
-if (entryId == null) return null;
+if (entryId == null) {
+  return null;
+}
 return _outbox[entryId];''',
         ),
     ),
@@ -371,7 +391,9 @@ final row = _db.select(
   'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
   <Object?>[entryId],
 );
-if (row.isEmpty) return;
+if (row.isEmpty) {
+  return;
+}
 final entry = ZfaOutboxEntry.fromWire(
   _decodeWire(row.first['wire']! as String),
 ).getOrThrow();
@@ -379,7 +401,9 @@ await _append('out', 'deliver', entryId, const <String, Object?>{});
 dropOutboxKey(entry);''',
           '''
 final entry = _outbox[entryId];
-if (entry == null || _delivered.contains(entryId)) return;
+if (entry == null || _delivered.contains(entryId)) {
+  return;
+}
 await _append('out', 'deliver', entryId, const <String, Object?>{});
 _delivered.add(entryId);
 dropOutboxKey(entry);
@@ -425,7 +449,9 @@ for (final entryId in entryIds) {
     'SELECT wire FROM durable_outbox WHERE id = ? AND delivered = 0',
     <Object?>[entryId],
   );
-  if (row.isEmpty) continue;
+  if (row.isEmpty) {
+    continue;
+  }
   final entry = ZfaOutboxEntry.fromWire(
     _decodeWire(row.first['wire']! as String),
   ).getOrThrow();
@@ -439,7 +465,9 @@ for (final entryId in entryIds) {
           '''
 for (final entryId in entryIds) {
   final entry = _outbox[entryId];
-  if (entry == null || _delivered.contains(entryId)) continue;
+  if (entry == null || _delivered.contains(entryId)) {
+    continue;
+  }
   final stamped = entry.copyWith(
     attemptCount: entry.attemptCount + attemptDelta,
     nextRetryAtMillis: nextRetryAtMillis,
@@ -499,7 +527,9 @@ final deliveredIds = _db
     .select('SELECT id FROM durable_outbox WHERE delivered = 1')
     .map((r) => r['id']! as String)
     .toList();
-if (deliveredIds.isEmpty) return;
+if (deliveredIds.isEmpty) {
+  return;
+}
 _deleteRowsById('durable_outbox', deliveredIds);
 ''';
 

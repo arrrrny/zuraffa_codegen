@@ -95,15 +95,16 @@ void main() {
   });
 
   group('fileKeyValueStore lifecycle fixes (issue #2128)', () {
-    test('evicting a watcher disposes the evicted signal', () {
+    test('evicting a watcher drops the LRU watcher WITHOUT disposing it, '
+        'freezing it at its last value (issue #2704)', () {
       final source = emit((b) => b.configureFileKeyValueStore());
+      expect(source, contains('_watchers.remove(_watchers.keys.first);'));
+      // The eviction must not dispose the dropped signal: the old
+      // `?.dispose()` form would fence it. (The provider's own dispose()
+      // still releases retained signals — asserted elsewhere.)
       expect(
         source,
-        contains('_watchers.remove(_watchers.keys.first)?.dispose();'),
-      );
-      expect(
-        source,
-        isNot(contains('_watchers.remove(_watchers.keys.first);')),
+        isNot(contains('_watchers.remove(_watchers.keys.first)?.dispose();')),
       );
     });
 

@@ -194,7 +194,9 @@ final row = _db.select(
   'SELECT wire FROM durable_idempotency WHERE id = ?',
   <Object?>[requestId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+  return null;
+}
 return ZfaIdempotencyRecord.fromWire(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           'return _idempotency[requestId];',
         ),

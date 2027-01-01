@@ -8,7 +8,9 @@ extension _DurableStorageClassTailEmitters on DurableStorageFactory {
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code('''
-if (closed) return;
+if (closed) {
+  return;
+}
 closed = true;
 ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
 '''),

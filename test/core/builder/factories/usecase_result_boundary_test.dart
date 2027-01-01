@@ -229,13 +229,13 @@ void main() {
       },
     );
 
-    test('the freshness boundary allocates the storeType import without adding '
-        'error containment (scope: #2167; containment is #1338/#1343)', () {
-      // The freshness boundary must not wrap the port call in try/catch
-      // that converts AppFailure/ZfaContextAbortedException to Result.err.
-      // That containment is out of #2167's scope (red on the pre-fix code,
-      // which did contain) and stays with #1338/#1343. The explicit abort
-      // checkpoint still short-circuits a pre-cancelled context.
+    test('the freshness boundary allocates the storeType import and contains '
+        'AppFailure in the kernel try/catch (#1338)', () {
+      // The freshness body runs in `Result` space under the kernel's typed
+      // try/catch (1823bd41, zuraffa_codegen#1338): a throwing context abort
+      // or `AppFailure` answers `Err` instead of escaping the boundary, and a
+      // raw catch-all stays out. The explicit abort checkpoint still
+      // short-circuits a pre-cancelled context.
       final methods = UseCaseResultBoundary.resultBoundary(
         outputType: 'Order',
         intentType: 'LoadOrderIntent',
@@ -256,11 +256,9 @@ void main() {
             ..methods.addAll(methods),
         ),
       );
-      expect(out, isNot(contains('on AppFailure catch (failure)')));
-      expect(
-        out,
-        isNot(contains('on ZfaContextAbortedException catch (aborted)')),
-      );
+      expect(out, contains('on AppFailure catch (failure)'));
+      expect(out, contains('on ZfaContextAbortedException catch (aborted)'));
+      expect(out, isNot(contains('on Object catch')));
       // The explicit abort checkpoint still short-circuits a pre-cancelled ctx.
       expect(out, contains('final abort = ctx.abortFailure;'));
       expect(out, contains('if (abort != null) return Result.err(abort);'));

@@ -55,7 +55,9 @@ final row = _db.select(
   'SELECT wire FROM durable_tasks WHERE id = ?',
   <Object?>[taskId],
 );
-if (row.isEmpty) return null;
+if (row.isEmpty) {
+  return null;
+}
 return zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).getOrThrow();''',
           'return _tasks[taskId];',
         ),
@@ -233,7 +235,9 @@ return List<ZfaTaskRecord>.unmodifiable(
           '''
 final due = _tasks.values
     .where((t) {
-      if (t.status != ZfaTaskStatus.waiting) return false;
+      if (t.status != ZfaTaskStatus.waiting) {
+        return false;
+      }
       final next = t.nextAttemptAtMillis;
       return next != null && next <= nowMillis;
     })

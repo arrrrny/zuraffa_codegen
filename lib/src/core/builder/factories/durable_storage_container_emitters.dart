@@ -120,11 +120,17 @@ for (var attempt = 0; attempt < 8; attempt++) {
   var acquired = false;
   try {
     await for (final entity in File(lockPath).parent.list()) {
-      if (entity is! File) continue;
+      if (entity is! File) {
+        continue;
+      }
       final path = entity.path;
-      if (!path.startsWith(tokenPrefix)) continue;
+      if (!path.startsWith(tokenPrefix)) {
+        continue;
+      }
       final port = int.tryParse(path.substring(tokenPrefix.length));
-      if (port == null || port == socket.port) continue;
+      if (port == null || port == socket.port) {
+        continue;
+      }
       if (!await _ownerAnswers(port, lockPath)) {
         try {
           await entity.delete();
@@ -147,7 +153,9 @@ for (var attempt = 0; attempt < 8; attempt++) {
       // A vanished path stats as notFound with an epoch timestamp, which
       // would sort as the OLDEST claim: skip it instead of letting a ghost
       // outrank a live claim.
-      if (rivalStat.type == FileSystemEntityType.notFound) continue;
+      if (rivalStat.type == FileSystemEntityType.notFound) {
+        continue;
+      }
       final FileStat claimStat;
       try {
         claimStat = await token.stat();
@@ -203,7 +211,9 @@ for (var attempt = 0; attempt < 8; attempt++) {
     await Future<void>.delayed(retryAfter);
     continue;
   }
-  if (acquired) return socket;
+  if (acquired) {
+    return socket;
+  }
   break;
 }
 throw AppFailure.storage(
