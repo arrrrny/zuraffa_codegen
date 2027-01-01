@@ -1,7 +1,6 @@
 part of 'durable_storage_factory.dart';
 
 extension _DurableStorageTaskEmittersIdem on DurableStorageFactory {
-
   // ---------------------------------------------------------------------------
   // The shared leased acquire
   // ---------------------------------------------------------------------------
