@@ -362,10 +362,28 @@ void main() {
       // on every notification. The mounted safety guard is preserved.
       expect(
         source,
-        contains('if (!mounted) {\n      return;\n    }\n    _rebuild();'),
-        reason: 'a signal notification after unmount must not setState/rebuild',
+        contains(
+          'if (!mounted) {\n      return;\n    }\n'
+          '    // Track the source inside the effect so ZfaEffect re-subscribes to it\n'
+          '    // (issue #2665): the read closure lives on the widget, so read it via\n'
+          '    // the widget; without this read the effect has no dependencies and\n'
+          '    // later signal writes leave the widget stale until another rebuild.\n'
+          '    widget._read();\n'
+          '    _rebuild();',
+        ),
+        reason:
+            'a signal notification after unmount must not setState/rebuild; '
+            'the effect re-subscribes by reading the source via widget._read() '
+            '(issue #2665 defect 2)',
       );
       expect(source, isNot(contains('if (_started)')));
+      expect(
+        source,
+        isNot(contains('_read(); // track the source inside the effect')),
+        reason:
+            'the effect must read via widget._read() (the closure lives on '
+            'the widget), not a bare state _read() (#2665 defect 2)',
+      );
     });
 
     test('ControlledWidget guards setState behind mounted', () {

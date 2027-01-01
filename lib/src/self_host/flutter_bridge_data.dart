@@ -81,6 +81,12 @@ Library _storeQueryBuilder() {
             assignment: Code('const AsyncSliceLoading()'),
             finalField: false,
           ),
+          _field(
+            '_generation',
+            refer('int'),
+            assignment: Code('0'),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -187,16 +193,51 @@ return a == b;
           _method(
             '_setSlice',
             returns: refer('void'),
-            required: [_param('update', _function(_type('void'), const []))],
+            required: [
+              _param('update', _function(_type('void'), const [])),
+              _param('generation', refer('int')),
+            ],
             body: Code(
-              'if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) { setState(update); } }); return; } setState(update);',
+              'if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && generation == _generation) { setState(update); } }); return; } setState(update);',
             ),
           ),
           _method(
             '_subscribe',
             returns: refer('void'),
             body: Code(
-              '\nunawaited(_subscription?.cancel());\n_slice = const AsyncSliceLoading();\n_subscription = widget.adapter.watch(where: widget.where).listen(\n  (entities) {\n    if (!mounted) {\n      return;\n    }\n    _setSlice(() {\n      _slice = AsyncSlice.ready(data: entities, isRefreshing: false);\n    });\n  },\n  onError: (Object error, StackTrace stack) {\n    if (!mounted) {\n      return;\n    }\n    _setSlice(() {\n      _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n    });\n  },\n  onDone: () { if (!mounted || _slice is! AsyncSliceLoading<List<T>>) { return; } _setSlice(() { _slice = const AsyncSliceIdle(); }); },\n);\n',
+              '\nunawaited(_subscription?.cancel());\n'
+              '_generation++;\n'
+              'final generation = _generation;\n'
+              '_slice = const AsyncSliceLoading();\n'
+              '_subscription = widget.adapter.watch(where: widget.where).listen(\n'
+              '  (entities) {\n'
+              '    if (!mounted || generation != _generation) {\n'
+              '      return;\n'
+              '    }\n'
+              '    _setSlice(() {\n'
+              '      _slice = AsyncSlice.ready(data: entities, isRefreshing: false);\n'
+              '    }, generation);\n'
+              '  },\n'
+              '  onError: (Object error, StackTrace stack) {\n'
+              '    if (!mounted || generation != _generation) {\n'
+              '      return;\n'
+              '    }\n'
+              '    _setSlice(() {\n'
+              '      _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n'
+              '    }, generation);\n'
+              '  },\n'
+              '  onDone: () {\n'
+              '    if (!mounted || generation != _generation) {\n'
+              '      return;\n'
+              '    }\n'
+              '    _setSlice(() {\n'
+              '      if (_slice is! AsyncSliceLoading<List<T>>) {\n'
+              '        return;\n'
+              '      }\n'
+              '      _slice = const AsyncSliceIdle();\n'
+              '    }, generation);\n'
+              '  },\n'
+              ');\n',
             ),
           ),
           _method(
@@ -394,7 +435,7 @@ unawaited(_refresh());
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code(
-              '\nfinal generation = _generation;\nif (_refreshingGeneration == generation) {\n  _queuedGeneration = generation;\n  return;\n}\n_refreshingGeneration = generation;\n_queuedGeneration = null;\ntry {\n  final records = await widget.storage.listIncompleteTasks();\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  final current = _slice;\n  if (current is AsyncSliceReady<ZfaTaskProgress> &&\n      _sameRecords(current.data.records, records)) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.ready(\n      data: $progress(\n        records: records,\n        nowMillis: widget.clock.nowMillis,\n      ),\n      isRefreshing: false,\n    );\n  });\n} on Object catch (error, stack) {\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n  });\n} finally {\n  if (_refreshingGeneration == generation) {\n    _refreshingGeneration = null;\n    if (_queuedGeneration == generation && mounted) {\n      _queuedGeneration = null;\n      unawaited(_refresh());\n    }\n  }\n}\n',
+              '\nfinal generation = _generation;\nif (_refreshingGeneration == generation) {\n  _queuedGeneration = generation;\n  return;\n}\n_refreshingGeneration = generation;\n_queuedGeneration = null;\ntry {\n  final records = await widget.storage.listIncompleteTasks();\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  final current = _slice;\n  if (current is AsyncSliceReady<ZfaTaskProgress> &&\n      _sameRecords(current.data.records, records) &&\n      current.data.nowMillis == widget.clock.nowMillis) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.ready(\n      data: $progress(\n        records: records,\n        nowMillis: widget.clock.nowMillis,\n      ),\n      isRefreshing: false,\n    );\n  });\n} on Object catch (error, stack) {\n  if (!mounted || generation != _generation) {\n    return;\n  }\n  setState(() {\n    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));\n  });\n} finally {\n  if (_refreshingGeneration == generation) {\n    _refreshingGeneration = null;\n    if (_queuedGeneration == generation && mounted) {\n      _queuedGeneration = null;\n      unawaited(_refresh());\n    }\n  }\n}\n',
             ),
           ),
           _method(

@@ -48,10 +48,11 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
-      // zuraffa_core does not track zuraffa_codegen's version: zuraffa_core
-      // 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, incompatible with
-      // zuraffa_codegen's zorphy ^3.11.8 line, so the correct pin is the
-      // latest compatible release, 8.0.0-dev.72 (see the committed lock).
+      // zuraffa_core tracks the zorphy 3.11.8 line at .72 — see the committed
+      // lock and pubspec.yaml — not the package version .76: zuraffa_core
+      // 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line this generator
+      // does not target (the published zuraffa_codegen 8.0.0-dev.76 depends on
+      // zuraffa_core ^8.0.0-dev.72 for the same reason). Assert the real pin.
       expect(
         core,
         '^8.0.0-dev.72',
