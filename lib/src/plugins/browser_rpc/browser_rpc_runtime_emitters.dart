@@ -1,5 +1,17 @@
 part of 'browser_rpc_plugin.dart';
 
+/// The `ctx.abortFailure` guard every emitted client `invoke` leads with: a
+/// cancelled, expired or budget-spent context returns a transport error before
+/// any dispatch or bridge frame is sent (issue #2609 gap 2, matching the
+/// hand-written client in arrrrny/zuraffa_browser_core#183).
+String _abortFailureGuard() =>
+    'final abort = ctx.abortFailure;\n'
+    'if (abort != null) {\n'
+    '  return BrowserRpcResponse.failed(\n'
+    '    BrowserRpcTransportError(abort.message, cause: abort),\n'
+    '  );\n'
+    '}\n';
+
 extension _BrowserRpcRuntimeEmitters on _BrowserRpcEmitter {
   Class _dispatcherClass() => Class(
     (c) => c
@@ -228,10 +240,11 @@ extension _BrowserRpcRuntimeEmitters on _BrowserRpcEmitter {
                           ..type = _zfaContext(),
                       ),
                     ])
-                    ..lambda = true
+                    ..modifier = MethodModifier.async
                     ..body = Code(
-                      'dispatcher.dispatch(request: request, '
-                      'capabilities: capabilities, ctx: ctx)',
+                      '${_abortFailureGuard()}'
+                      'return dispatcher.dispatch(request: request, '
+                      'capabilities: capabilities, ctx: ctx);',
                     ),
                 ),
               ]),
@@ -334,6 +347,7 @@ extension _BrowserRpcRuntimeEmitters on _BrowserRpcEmitter {
                       ),
                     ])
                     ..body = Code(
+                      '${_abortFailureGuard()}'
                       'try {\n'
                       '  final frame = await bridge.send(<String, Object?>{\n'
                       "    'kind': '$feature.invoke',\n"
