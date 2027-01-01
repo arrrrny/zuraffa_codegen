@@ -418,6 +418,54 @@ void main() {
     };
 
     test(
+      'issue #2629: the companion selects the intersection, not the declared '
+      'constraint, on a partial overlap',
+      () {
+        // Mutation-survivor #2629: `builtin.op.eq_0` flipped
+        // `intersection == declared` to `!=` in
+        // _companionZorphyAnnotationConstraint (lib/src/self_host/
+        // zuraffa_flutter_testing.dart:172) and the suite passed, so no test
+        // exercised a non-empty intersection that is neither the declared
+        // constraint nor the floor. The sibling emitter guards the identical
+        // mutant (issue #2383, "a partial overlap emits the intersection
+        // itself"); the testing file's companion pubspec did not. A declared
+        // `>=3.0.0 <3.20.0` against the floor `^3.11.8` partially overlaps:
+        // the intersection `>=3.11.8 <3.20.0` is non-empty and neither side,
+        // so the fixed emitter emits the narrowed intersection and the
+        // `==`→`!=` mutant would emit the raw declared string.
+        const declared = '>=3.0.0 <3.20.0';
+        final manifest = Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: <String>[],
+          capabilities: <CapabilityDescriptor>[],
+          bridges: <WidgetBridgeDescriptor>[],
+          zorphyAnnotationConstraint: declared,
+        );
+        final dependencies =
+            (loadYaml(companionMap(manifest)['pubspec.yaml']!)
+                    as YamlMap)['dependencies']
+                as YamlMap;
+        expect(
+          dependencies['zorphy_annotation'],
+          '>=3.11.8 <3.20.0',
+          reason:
+              'issue #2629: a partial overlap between the declared '
+              'constraint (>=3.0.0 <3.20.0) and the floor (^3.11.8) emits the '
+              'narrowed intersection (>=3.11.8 <3.20.0), not the declared '
+              'line — the builtin.op.eq_0 mutant (==→!=) would emit the '
+              'declared string',
+        );
+        expect(
+          dependencies['zorphy_annotation'],
+          isNot(declared),
+          reason:
+              'fixture must be discriminating: the emitted value must not '
+              'be the raw declared constraint',
+        );
+      },
+    );
+
+    test(
       'the companion pubspec is a dev-only package carrying the backends',
       () {
         final doc =
