@@ -61,14 +61,18 @@ void main() {
       expect(body, contains('existing.ownerId != ownerId'));
     });
 
-    test('saveCheckpoint refuses terminal tasks, matching renewLease', () {
+    test('saveCheckpoint fences the owner only and does not refuse terminal tasks, matching the core contract', () {
       final body = _methodSlice(
         emitted,
         'Future<bool> saveCheckpoint(',
         'Future<void> compactCompletedBefore(',
       );
-      expect(body, contains('isTerminal(task.status)'));
+      // zuraffa_core's own SQLite/JSONL saveCheckpoint is owner-fence-only: it
+      // does not refuse a terminal task (the conformance harness checkpoints a
+      // completed task before compacting it). A terminal refusal here desyncs
+      // the emitted backend from the core contract (#2604 / #2606).
       expect(body, contains('task.ownerId != ownerId'));
+      expect(body, isNot(contains('isTerminal(task.status)')));
     });
   });
 
