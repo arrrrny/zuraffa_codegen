@@ -304,6 +304,15 @@ void main() {
     test('is true from dev.72 on', () {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.72'), isTrue);
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.73'), isTrue);
+      // dev.75 is the last kernel with a bare `Field` to hide; from dev.76
+      // the class no longer exists (zorphy 5.0.0 renamed it
+      // `ZorphyDescriptorField`, #2682) and the umbrella hides nothing again.
+      // The gate KEEPS answering true so the direct
+      // `package:zorphy_annotation` import stays emitted on every kernel —
+      // the renamed descriptor resolves from the annotation package either
+      // way, and dropping the now-redundant import is a separate cleanup.
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.75'), isTrue);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.76'), isTrue);
     });
 
     test('an absent or unparsable target answers false', () {
