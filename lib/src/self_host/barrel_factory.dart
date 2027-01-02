@@ -89,10 +89,10 @@ final class BarrelFactory {
   /// allowlist as [emit] — so `package:zuraffa/zuraffa_web.dart` exposes the
   /// kernel surface identically — plus only the emitted runtime modules that
   /// are pure Dart: a module is included iff neither it nor any relative
-  /// import/export/part it pulls in contains a `dart:io`, `dart:isolate`, or
-  /// `package:sqlite3/` import. The closure reads [emittedFiles] (the
-  /// emitter's full path-to-content map), so it sees every module and fails
-  /// closed when a relative target is missing.
+  /// import/export/part it pulls in contains a `dart:io`, `dart:isolate`,
+  /// `dart:ffi`, or `package:sqlite3/` import. The closure reads
+  /// [emittedFiles] (the emitter's full path-to-content map), so it sees every
+  /// module and fails closed when a relative target is missing.
   ///
   /// Emission is 100% `package:code_builder` (zero `StringBuffer`) and
   /// byte-deterministic, like [emit]: the same map and core version always
@@ -211,6 +211,11 @@ final class BarrelFactory {
           .map((m) => m.group(1)!);
 
   /// Whether [uri] names a VM-only or sqlite import.
+  ///
+  /// `dart:ffi` is web-forbidden like `dart:io` / `dart:isolate`: a direct FFI
+  /// import (not routed through `package:sqlite3/`) would drag the native
+  /// graph onto a dart2js build, so it disqualifies the module the same way
+  /// (issue #2760).
   bool _isForbiddenUri(String uri) =>
       uri == 'dart:ffi' ||
       uri == 'dart:io' ||
