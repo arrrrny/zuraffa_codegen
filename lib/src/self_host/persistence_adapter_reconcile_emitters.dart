@@ -31,7 +31,9 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
       ..body = Code(
         'try {\n'
         '  for (final typeName in typeNames) {\n'
-        '    if (!await _reconcileBucketToDurable(typeName)) return false;\n'
+        '    if (!await _reconcileBucketToDurable(typeName)) {\n'
+        '      return false;\n'
+        '    }\n'
         '  }\n'
         '  return true;\n'
         '} on Object catch (_) {\n'

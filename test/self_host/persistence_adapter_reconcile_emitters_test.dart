@@ -12,6 +12,12 @@ void main() {
       factory.reconcileMirrorToDurableMethod().name,
       '_reconcileMirrorToDurable',
     );
+    final mirrorBody = factory.reconcileMirrorToDurableMethod().body.toString();
+    expect(
+      mirrorBody,
+      contains('if (!await _reconcileBucketToDurable(typeName)) {'),
+      reason: 'single-statement if bodies must be braced (#2668)',
+    );
     expect(
       factory.reconcileBucketToDurableMethod().name,
       '_reconcileBucketToDurable',

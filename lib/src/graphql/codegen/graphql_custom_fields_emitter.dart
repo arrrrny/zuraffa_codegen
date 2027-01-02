@@ -87,12 +87,25 @@ class GraphqlCustomFieldsEmitter {
               ..annotations.add(refer('ZorphyValue', annotationUri).call([]))
               ..methods.addAll([
                 for (final entry in fields.entries)
-                  Method(
-                    (m) => m
+                  Method((m) {
+                    final wireName = TypeMapper.wireName(entry.key);
+                    final rawType = entry.value.trim();
+                    final nullableType = rawType.endsWith('?')
+                        ? rawType
+                        : '$rawType?';
+                    m
                       ..name = TypeMapper.fieldName(entry.key)
                       ..type = MethodType.getter
-                      ..returns = refer('${entry.value}?'),
-                  ),
+                      ..returns = refer(nullableType);
+                    if (wireName != null) {
+                      m.annotations.add(
+                        refer(
+                          'ZorphyField',
+                          annotationUri,
+                        ).call([], {'wireName': literalString(wireName)}),
+                      );
+                    }
+                  }),
               ]),
           ),
           Extension(

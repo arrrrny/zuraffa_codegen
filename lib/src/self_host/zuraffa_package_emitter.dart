@@ -59,6 +59,7 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
 
 part 'zuraffa_package_pubspec.dart';
 part 'zuraffa_package_smoke_emitter.dart';
+part 'zuraffa_package_smoke_templates.dart';
 
 /// Emits the `zuraffa` Layer 3 package from a [Manifest].
 final class ZuraffaPackageEmitter {
@@ -200,16 +201,30 @@ final class ZuraffaPackageEmitter {
     // the whole emitted path set, so the non-`lib/` smoke-test path is a real
     // input the filter must reject (a filter that admits it exports a test
     // file from the runtime barrel).
-    files['lib/zuraffa.dart'] = _barrel(manifest, files);
     // The web barrel is emitted right behind the runtime barrel (issue #2138):
     // its purity filter takes the same whole emitted path set, and the pubspec's
     // dependency set is derived from every emitted source, so the web barrel
-    // must be in the map before _pubspec runs. The runtime barrel is untouched
-    // — its bytes stay byte-identical (pinned by full_emission.barrel.txt).
-    files['lib/zuraffa_web.dart'] = const BarrelFactory()
-        .emitWebBarrel(emittedFiles: files, coreVersion: coreVersion)
-        .single
-        .content!;
+    // must be in the map before _pubspec runs. From dev.77+ (#2760),
+    // `lib/zuraffa.dart` switches between `io.dart` (native) and
+    // `zuraffa_web.dart` (JS-interop) so dart2js never pulls `dart:ffi`,
+    // `dart:io`, or native `sqlite3` into the web graph.
+    if (_usesPlatformBarrelSplit(coreVersion)) {
+      files['lib/io.dart'] = _barrel(manifest, files);
+      files['lib/zuraffa_web.dart'] = const BarrelFactory()
+          .emitWebBarrel(emittedFiles: files, coreVersion: coreVersion)
+          .single
+          .content!;
+      files['lib/zuraffa.dart'] = const BarrelFactory()
+          .emitPlatformUmbrellaBarrel(coreVersion: coreVersion)
+          .single
+          .content!;
+    } else {
+      files['lib/zuraffa.dart'] = _barrel(manifest, files);
+      files['lib/zuraffa_web.dart'] = const BarrelFactory()
+          .emitWebBarrel(emittedFiles: files, coreVersion: coreVersion)
+          .single
+          .content!;
+    }
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
     _formatDartFiles(files);
 
@@ -304,6 +319,8 @@ final class ZuraffaPackageEmitter {
             .where(
               (rel) =>
                   rel != 'zuraffa.dart' &&
+                  rel != 'io.dart' &&
+                  rel != 'zuraffa_web.dart' &&
                   rel != 'zuraffa_testing.dart' &&
                   // Test-only harnesses leave the runtime barrel (#553).
                   !rel.startsWith('src/testing/'),
@@ -333,6 +350,18 @@ final class ZuraffaPackageEmitter {
       ],
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
+  }
+
+  /// Whether [coreVersion] uses the `io.dart` / `zuraffa_web.dart` platform
+  /// barrel split (issue #2760).
+  bool _usesPlatformBarrelSplit(String coreVersion) {
+    final Version version;
+    try {
+      version = Version.parse(coreVersion);
+    } on FormatException {
+      return false;
+    }
+    return version >= Version.parse('8.0.0-dev.77');
   }
 
   /// The extra facade-barrel export needed when the core moved the link library

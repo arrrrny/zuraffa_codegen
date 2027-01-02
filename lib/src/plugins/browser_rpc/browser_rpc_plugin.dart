@@ -445,7 +445,6 @@ Object? _jsonSchemaType(String dartType) {
   final nullable =
       trimmed.length > 1 &&
       trimmed.endsWith('?') &&
-      trimmed != 'dynamic?' &&
       trimmed != 'Null?' &&
       trimmed != 'void?';
   if (!nullable) return dartType;

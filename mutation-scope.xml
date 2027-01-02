@@ -380,6 +380,7 @@
     <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_package_pubspec.dart</file>
     <file>lib/src/self_host/zuraffa_package_smoke_emitter.dart</file>
+    <file>lib/src/self_host/zuraffa_package_smoke_templates.dart</file>
   </files>
   <commands>
     <!-- `test/core`, not `test/core/builder`: the scope already names files from
