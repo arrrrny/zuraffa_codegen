@@ -321,6 +321,16 @@ final class ZuraffaPackageEmitter {
         ...const BarrelFactory().curatedDirectives(
           const codegen.ZfaLayerSpec.fromTrusted(),
         ),
+        // The link tier's interface lives in core's internal link library, which
+        // `runtime.dart` (the curated export above) does not re-export, while
+        // the public transport adapters implement it — re-export it so the
+        // facade barrel closes over its own API (issue #553 closure hole:
+        // InProcessZfaLink / IsolateZfaLinkAdapter / SocketZfaLinkAdapter
+        // named `ZfaLink<T>` but not nameable through `zuraffa.dart`).
+        Directive.export(
+          'package:zuraffa_core/src/runtime/link/zfa_link.dart',
+          show: const ['ZfaLink'],
+        ),
         for (final rel in modules) Directive.export(rel),
       ],
     );

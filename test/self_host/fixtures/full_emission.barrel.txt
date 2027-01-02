@@ -28,6 +28,7 @@ export 'package:zuraffa_core/runtime.dart'
         ZfaDiBootstrapDescriptor,
         ZfaLinkDescriptor,
         ZfaWidgetBridgeDescriptor;
+export 'package:zuraffa_core/src/runtime/link/zfa_link.dart' show ZfaLink;
 
 export 'src/data/providers/in_memory_session_provider.dart';
 export 'src/data/providers/map_i18n_provider.dart';
