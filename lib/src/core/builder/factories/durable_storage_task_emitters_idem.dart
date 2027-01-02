@@ -306,8 +306,8 @@ final doomed = _db
     .select(
       'SELECT id FROM durable_idempotency '
       "WHERE json_extract(wire, '\$.status') = 'committed' "
-      "AND (json_extract(wire, '\$.completedAtMillis') IS NULL "
-      "OR CAST(json_extract(wire, '\$.completedAtMillis') AS INTEGER) < ?)",
+      "AND json_extract(wire, '\$.completedAtMillis') IS NOT NULL "
+      "AND CAST(json_extract(wire, '\$.completedAtMillis') AS INTEGER) < ?)",
       <Object?>[beforeMillis],
     )
     .map((r) => r['id']! as String)
@@ -321,7 +321,7 @@ final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
   if (record.status == ZfaIdempotencyStatus.committed &&
-      (record.completedAtMillis == null ||
+      (record.completedAtMillis != null &&
        record.completedAtMillis! < beforeMillis)) {
     doomed.add(entry.key);
   }

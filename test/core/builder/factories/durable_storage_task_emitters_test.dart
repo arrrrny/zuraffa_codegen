@@ -148,8 +148,8 @@ void main() {
     });
 
     test('compactExpired() retains committed rows with null completedAt and '
-      'evicts old completedAt (contract, #2610 supersedes the #2226 '
-      'over-eject)', () {
+        'evicts old completedAt (contract, #2610 supersedes the #2226 '
+        'over-eject)', () {
       // #2610: the doomed filter must NOT eject committed rows whose
       // completedAtMillis is null — they are retained (`!= null &&`), matching
       // the committed facade (d2f3ae56). The old over-eject (`== null ||`,

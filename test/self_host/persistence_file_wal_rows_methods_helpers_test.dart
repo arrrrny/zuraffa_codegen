@@ -43,13 +43,19 @@ void main() {
     // Map keys are sorted and encoded with jsonEncode(key) — NOT stringified
     // with .toString() (that dropped the Enum/DateTime/custom normalization).
     expect(source, contains('jsonEncode(a.key).compareTo(jsonEncode(b.key))'));
-    expect(source, contains('jsonEncode(entry.key) + ":" + _canonicalJson(entry.value)'));
+    expect(
+      source,
+      contains('jsonEncode(entry.key) + ":" + _canonicalJson(entry.value)'),
+    );
     expect(source, isNot(contains('jsonEncode(entry.key.toString())')));
 
     // Enum/DateTime keep their canonical form; unknown types fall back through
     // JSON so a custom key written under the canonical slot is still found.
     expect(source, contains('return jsonEncode(value.name);'));
     expect(source, contains('return jsonEncode(value.toIso8601String());'));
-    expect(source, contains('return _canonicalJson(jsonDecode(jsonEncode(value)));'));
+    expect(
+      source,
+      contains('return _canonicalJson(jsonDecode(jsonEncode(value)));'),
+    );
   });
 }

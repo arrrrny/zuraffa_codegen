@@ -109,8 +109,14 @@ void main() {
     final source = CodeBuilderFactory.emit(factory.fileWalRows());
     expect(source, contains(r'raw.endsWith("\r")'));
     expect(source, contains('rec.containsKey("key")'));
-    expect(source, contains('rec["erased"] == true && !rec.containsKey("row")'));
-    expect(source, contains('if (complete) visit(stripped, pendingLow, true);'));
+    expect(
+      source,
+      contains('rec["erased"] == true && !rec.containsKey("row")'),
+    );
+    expect(
+      source,
+      contains('if (complete) visit(stripped, pendingLow, true);'),
+    );
     expect(source, contains('so _append repairs (#403)'));
   });
 }

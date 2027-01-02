@@ -74,7 +74,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
         ])
         ..body = Code(
           'return _serialized(collection, () async {\n'
-          '  if (!await _isLive(collection, _canonicalKeySlot(key))) return false;\n'
+          '  if (!await _isLive(collection, _canonicalJson(key))) return false;\n'
           '  await _append(collection, <String, Object?>{\n'
           "    'key': key,\n"
           "    'erased': true,\n"
@@ -356,12 +356,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
           '  }\n'
           "  final row = record['row'];\n"
           '  if (row is Map) {\n'
-          "    latest[_canonicalKeySlot(record['key'])] = <String, Object?>{\n"
+          "    latest[_canonicalJson(record['key'])] = <String, Object?>{\n"
           '      for (final entry in record.entries)\n'
           "        '\${entry.key}': entry.value,\n"
           '    };\n'
           "  } else if (record['erased'] == true && !record.containsKey('row')) {\n"
-          '    latest.remove(_canonicalKeySlot(record[\'key\']));\n'
+          '    latest.remove(_canonicalJson(record[\'key\']));\n'
           '  } else {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
