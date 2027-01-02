@@ -131,9 +131,11 @@ extension SyncInMemoryEmitters on SyncFactoryTarget {
             ..type = refer('int')
             ..assignment = const Code('0')
             ..docs.add(
-              '/// The version the last `seed` reset the remote to. A cursor '
-              '/// older than it cannot reconstruct the state that was '
-              '/// replaced, so `remotePatches` rejects it.',
+              '/// The oldest reconstructable cursor. A seed that removes keys '
+              '/// (replaces the remote with fewer keys) advances it, because a '
+              '/// cursor before such a seed cannot reconstruct the dropped keys; '
+              '/// a seed that only adds/overwrites leaves it, so earlier '
+              '/// cursors stay reconstructable.',
             ),
         ),
         Field(
@@ -258,30 +260,17 @@ extension SyncInMemoryEmitters on SyncFactoryTarget {
             ..docs.add(
               '/// Replaces the simulated remote state with [patches].',
             )
-            ..body = Block.of([
-              refer('_remote')
-                  .cascade('clear')
-                  .call([])
-                  .cascade('addAll')
-                  .call([refer('patches')])
-                  .statement,
-              refer('_history').property('add').call([
-                TypeReference(
-                  (t) => t
-                    ..symbol = 'Map'
-                    ..types.addAll([
-                      refer('K'),
-                      TypeReference(
-                        (t) => t
-                          ..symbol = 'ZorphyPatch'
-                          ..types.add(refer('T')),
-                      ),
-                    ]),
-                ).newInstanceNamed('of', [refer('patches')]),
-              ]).statement,
-              refer('_version').operatorUnaryPostfixIncrement().statement,
-              refer('_baseVersion').assign(refer('_version')).statement,
-            ]),
+            ..body = Code(
+              'final removedKeys = _remote.keys.any((key) => !patches.containsKey(key));\n'
+              '_remote\n'
+              '  ..clear()\n'
+              '  ..addAll(patches);\n'
+              '_history.add(Map<K, ZorphyPatch<T>>.of(patches));\n'
+              '_version++;\n'
+              'if (removedKeys) {\n'
+              '  _baseVersion = _version;\n'
+              '}\n',
+            ),
         ),
       ]),
   );

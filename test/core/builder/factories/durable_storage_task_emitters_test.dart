@@ -147,19 +147,46 @@ void main() {
       expect(body, isNot(contains('removeRange(0, evictCount)')));
     });
 
-    test('compactExpired() evicts committed rows with null completedAt and keeps the rest (contract, #2226)', () {
-      // Contract guard on the emitted JSONL backend (the null-completion match
-      // already landed via #2226): the doomed filter is scoped to committed
-      // records and matches null or old completedAt. These three tokens are
-      // unique to compactExpired's filter in the emitted backend (compactExpired
-      // takes a NAMED parameter, so the body slice is taken from the whole
-      // emission rather than a brace slice).
-      expect(emitted, contains('completedAtMillis == null'));
-      expect(
+    test('compactExpired() keeps committed rows with null completedAt and evicts only old ones (regression, #2694)', () {
+      // #2610 regression: the emitter over-ejected committed rows with null
+      // completedAtMillis (`completedAtMillis == null ||` on jsonl), dropping
+      // records the committed facade keeps (`!= null &&`). The doomed filter must
+      // be scoped to committed AND non-null AND old.
+      final jsonlRegion = _methodSlice(
         emitted,
+        'compactExpired(',
+        'Future<void> append(',
+      );
+      expect(
+        jsonlRegion,
         contains('record.status == ZfaIdempotencyStatus.committed'),
       );
-      expect(emitted, contains('completedAtMillis! < beforeMillis'));
+      expect(jsonlRegion, contains('record.completedAtMillis != null'));
+      expect(jsonlRegion, contains('record.completedAtMillis! < beforeMillis'));
+      expect(jsonlRegion, isNot(contains('completedAtMillis == null')));
+    });
+
+    test('sqlite compactExpired() keeps committed rows with null completedAt (regression, #2694)', () {
+      // The sqlite emitter's doomed query must not over-eject null-completedAt
+      // rows (`IS NULL OR`); it must require a non-null completion before the age
+      // bound (`IS NOT NULL AND ... < ?`).
+      final sqliteFiles = const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles();
+      final sqlite =
+          sqliteFiles['sqlite_durable_storage/wal_and_idempotency.dart'];
+      expect(
+        sqlite,
+        isNotNull,
+        reason: 'sqlite wal_and_idempotency file missing',
+      );
+      final region = _methodSlice(
+        sqlite!,
+        'compactExpired(',
+        'Future<void> append(',
+      );
+      expect(region, contains("= 'committed'"));
+      expect(region, contains('IS NOT NULL'));
+      expect(region, isNot(contains('IS NULL OR')));
     });
   });
 

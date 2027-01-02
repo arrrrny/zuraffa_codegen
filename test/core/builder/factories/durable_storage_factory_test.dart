@@ -466,11 +466,12 @@ void main() {
         contains('final age = rivalCreated.compareTo(claimCreated);'),
       );
       expect(jsonl, contains('if (age < 0) {'));
-      expect(jsonl, contains('retryAfter = Duration('));
-      expect(
-        jsonl,
-        contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
-      );
+      // #2690: the tie branch routes through the emitted _ownerClaimRetryAfter
+      // seam; the jitter lives there (its parameter is `port`, not
+      // `socket.port`), so the old inline form is gone by design.
+      expect(jsonl, contains('_ownerClaimRetryAfter('));
+      expect(jsonl, contains('retryAfter = tieRetry;'));
+      expect(jsonl, contains('milliseconds: (3 + port % 17) * (attempt + 1)'));
       expect(jsonl, contains('await Future<void>.delayed(retryAfter);'));
       expect(jsonl, contains('if (retryAfter != null) {'));
       // A rival that vanishes between list() and stat() is skipped, never
@@ -1221,8 +1222,10 @@ void main() {
         contains('Future<Database> _acquireOwner('),
       );
       // The constants are instance finals on the base (in the root), not
-      // top-level consts and not statics.
-      expect(root, contains('final int _schemaVersion = 1;'));
+      // top-level consts and not statics. #2712 bumps the emitted schema to 2
+      // (adds the terminalSeq column; the runtime migrates 1 -> 2 on open), so
+      // the root pins 2 -- the value, not just the placement.
+      expect(root, contains('final int _schemaVersion = 2;'));
       expect(root, isNot(contains('static const int _schemaVersion')));
     });
 

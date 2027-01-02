@@ -39,4 +39,18 @@ void main() {
     expect(source, contains('Rewrites [segment] as [latest] alone'));
     expect(source, contains('A random starting point for [_stagingSequence]'));
   });
+
+  test('#2667: the emitted _canonicalKeySlot fallback round-trips custom keys through canonical JSON', () {
+    final source = factory
+        .emit(coreVersion: '9.9.9', mechanisms: [PersistenceMechanism.fileWal])
+        .singleWhere((op) => op.path == rowsModule)
+        .content;
+
+    // The fallback must re-canonicalize a JSON-encodable custom key so put
+    // and erase resolve the same slot (finding #383). A plain jsonEncode
+    // fallback regresses #2667 by dropping the canonicalization.
+    expect(source, contains('String _canonicalJson('));
+    expect(source, contains('_canonicalJson(jsonDecode(jsonEncode(key)))'));
+    expect(source, isNot(contains('return jsonEncode(key);')));
+  });
 }

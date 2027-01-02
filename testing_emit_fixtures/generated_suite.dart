@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zuraffa_flutter/zuraffa_flutter_testing.dart';
 
+import 'zfa_widget_e2e_driver.dart';
+
 /// The emitted entrypoint's own suite.
 ///
 /// The load-bearing test is the first one: ONE test function, run

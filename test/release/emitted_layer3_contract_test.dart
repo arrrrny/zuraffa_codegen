@@ -205,7 +205,7 @@ void main() {
 /// in release. A full emission with any throw NOT listed here is a defect.
 ///
 /// Populated from the measured full emission (8 capabilities, 21 bridges, 352
-/// surface symbols, core 8.0.0-dev.72): three `StateError` sites, all
+/// surface symbols, core 8.0.0-dev.75): three `StateError` sites, all
 /// documented — see the red run captured before this allowlist was filled.
 const Map<String, String> _documentedThrows = <String, String>{
   // Emitted test harness: the facade's own smoke probe throws StateError on a

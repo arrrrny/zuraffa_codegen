@@ -202,6 +202,295 @@ void main() {
       expect(run.stdout, contains('BUDGET PASS'));
     },
   );
+
+  test(
+    'emitted sqlite retention orders by terminal transition, not updatedAtMillis (#2712)',
+    timeout: const Timeout(Duration(minutes: 10)),
+    () async {
+      final coreRoot = resolvedPackageRoot('zuraffa_core');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (coreRoot == null || annotationRoot == null) {
+        fail(
+          'zuraffa_core / zorphy_annotation not resolvable from package_config.json',
+        );
+      }
+      final temp = await Directory.systemTemp.createTemp('zcg_retention_2712_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      final files = const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles();
+      for (final entry in files.entries) {
+        final f = File(p.join(temp.path, 'lib', entry.key));
+        f.parent.createSync(recursive: true);
+        f.writeAsStringSync(entry.value);
+      }
+      await File(p.join(temp.path, 'pubspec.yaml')).writeAsString(
+        'name: zcg_retention_2712\n'
+        'publish_to: none\n'
+        'environment:\n'
+        "  sdk: '>=3.9.0 <4.0.0'\n"
+        'dependencies:\n'
+        '  sqlite3: ^3.0.0\n'
+        '  zorphy_annotation: any\n'
+        '  zuraffa_core: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      File(p.join(temp.path, 'bin', 'main.dart'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(r'''
+import 'dart:io';
+
+import 'package:zcg_retention_2712/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+ZfaTaskRecord _rec(String id, int updatedAt, ZfaTaskStatus status) =>
+    ZfaTaskRecord.fromTrusted(
+      taskId: id,
+      taskName: id,
+      taskVersion: 1,
+      status: status,
+      initialWireInput: const {},
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 0,
+      nextAttemptAtMillis: null,
+      createdAtMillis: updatedAt,
+      updatedAtMillis: updatedAt,
+    );
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_retention_run_');
+  final file = File('${dir.path}/store.db');
+  // B became terminal earlier (updatedAtMillis 200); A was in-flight with a
+  // stale updatedAtMillis (100) and transitioned to terminal LATER via
+  // updateTaskStatus, which leaves updatedAtMillis un-bumped. Correct
+  // terminal-transition order retains A (newest terminal write) and evicts B.
+  // The old updatedAtMillis query evicts A instead (100 < 200).
+  final store = await SqliteDurableStorage.open(file);
+  await store.upsertTask(_rec('B', 200, ZfaTaskStatus.completed));
+  await store.upsertTask(_rec('A', 100, ZfaTaskStatus.waiting));
+  final ok = await store.updateTaskStatus('A', ZfaTaskStatus.completed, ownerId: 'owner');
+  if (!ok) {
+    stderr.writeln('UPDATE_TASK_STATUS_FAILED');
+    exit(1);
+  }
+  await store.close();
+
+  // Reopen: terminalSeq must persist so the order survives a reopen.
+  final reopened = await SqliteDurableStorage.open(file);
+  await reopened.compactCompletedBefore(1);
+  final aLive = await reopened.loadTask('A') != null;
+  final bLive = await reopened.loadTask('B') != null;
+  stdout.writeln('A_LIVE=$aLive');
+  stdout.writeln('B_LIVE=$bLive');
+  await reopened.close();
+  dir.deleteSync(recursive: true);
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        'bin/main.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'retention driver failed:\nSTDOUT:\n${run.stdout}\n'
+            'STDERR:\n${run.stderr}',
+      );
+      expect(
+        run.stdout,
+        contains('A_LIVE=true'),
+        reason:
+            'the task transitioned terminal last must be retained (terminalSeq order), '
+            'not evicted for its stale updatedAtMillis',
+      );
+      expect(
+        run.stdout,
+        contains('B_LIVE=false'),
+        reason: 'the older terminal write must be evicted first',
+      );
+    },
+  );
+
+  test(
+    'emitted sqlite migrates a schema-1 store and keeps terminal-order retention (#2712)',
+    timeout: const Timeout(Duration(minutes: 10)),
+    () async {
+      final coreRoot = resolvedPackageRoot('zuraffa_core');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (coreRoot == null || annotationRoot == null) {
+        fail(
+          'zuraffa_core / zorphy_annotation not resolvable from package_config.json',
+        );
+      }
+      final temp = await Directory.systemTemp.createTemp('zcg_migrate_2712_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      final files = const DurableStorageFactory()
+          .emitSqliteDurableStorageFiles();
+      for (final entry in files.entries) {
+        final f = File(p.join(temp.path, 'lib', entry.key));
+        f.parent.createSync(recursive: true);
+        f.writeAsStringSync(entry.value);
+      }
+      await File(p.join(temp.path, 'pubspec.yaml')).writeAsString(
+        'name: zcg_migrate_2712\n'
+        'publish_to: none\n'
+        'environment:\n'
+        "  sdk: '>=3.9.0 <4.0.0'\n"
+        'dependencies:\n'
+        '  sqlite3: ^3.0.0\n'
+        '  zorphy_annotation: any\n'
+        '  zuraffa_core: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      File(p.join(temp.path, 'bin', 'main.dart'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(r'''
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart';
+import 'package:zcg_migrate_2712/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+ZfaTaskRecord _rec(String id, int updatedAt, ZfaTaskStatus status) =>
+    ZfaTaskRecord.fromTrusted(
+      taskId: id,
+      taskName: id,
+      taskVersion: 1,
+      status: status,
+      initialWireInput: const {},
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 0,
+      nextAttemptAtMillis: null,
+      createdAtMillis: updatedAt,
+      updatedAtMillis: updatedAt,
+    );
+
+List<String> _columns(Database db) => db
+    .select("PRAGMA table_info('durable_tasks')")
+    // table_info columns: cid(0), name(1), type(2), notnull(3), dflt_value(4),
+    // pk(5) -- the NAME is column 1, not 0.
+    .map((r) => r.columnAt(1) as String)
+    .toList();
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_migrate_run_');
+  final file = File('${dir.path}/store.db');
+
+  // Build with the CURRENT emitter (schema 2, terminalSeq present).
+  final seed = await SqliteDurableStorage.open(file);
+  await seed.upsertTask(_rec('B', 200, ZfaTaskStatus.completed));
+  await seed.upsertTask(_rec('A', 100, ZfaTaskStatus.waiting));
+  await seed.close();
+
+  // Downgrade to the pre-#2712 schema-1 shape: drop terminalSeq, stamp 1.
+  var raw = sqlite3.open(file.path);
+  if (_columns(raw).contains('terminalSeq')) {
+    raw.execute('ALTER TABLE durable_tasks DROP COLUMN terminalSeq');
+  }
+  raw.execute("UPDATE durable_meta SET value = '1' WHERE key = 'schema_version'");
+  raw.dispose();
+
+  // Reopen: open must migrate schema 1 -> 2 (add terminalSeq, backfill
+  // terminals from updatedAtMillis, re-stamp).
+  final migrated = await SqliteDurableStorage.open(file);
+  await migrated.close();
+  raw = sqlite3.open(file.path);
+  if (!_columns(raw).contains('terminalSeq')) {
+    stderr.writeln('MIGRATION_MISSING_COLUMN');
+    exit(2);
+  }
+  final stamp = raw
+      .select("SELECT value FROM durable_meta WHERE key = 'schema_version'")
+      .first
+      .columnAt(0) as String;
+  if (stamp != '2') {
+    stderr.writeln('MIGRATION_STAMP=$stamp');
+    exit(3);
+  }
+  final bSeq = raw
+      .select("SELECT terminalSeq FROM durable_tasks WHERE id = 'B'")
+      .first
+      .columnAt(0) as int;
+  stdout.writeln('MIGRATED_COL=yes STAMP=$stamp B_SEQ=$bSeq');
+  raw.dispose();
+
+  // New terminal write AFTER migration: A transitions terminal later with a
+  // stale updatedAtMillis, like the retention bug; it must get a fresh
+  // terminalSeq and win compaction over the backfilled B.
+  final store = await SqliteDurableStorage.open(file);
+  final ok = await store.updateTaskStatus('A', ZfaTaskStatus.completed, ownerId: 'owner');
+  if (!ok) {
+    stderr.writeln('UPDATE_TASK_STATUS_FAILED');
+    exit(1);
+  }
+  await store.close();
+
+  final reopened = await SqliteDurableStorage.open(file);
+  await reopened.compactCompletedBefore(1);
+  final aLive = await reopened.loadTask('A') != null;
+  final bLive = await reopened.loadTask('B') != null;
+  stdout.writeln('A_LIVE=$aLive');
+  stdout.writeln('B_LIVE=$bLive');
+  await reopened.close();
+  dir.deleteSync(recursive: true);
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        'bin/main.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'migration driver failed:\nSTDOUT:\n${run.stdout}\n'
+            'STDERR:\n${run.stderr}',
+      );
+      expect(
+        run.stdout,
+        contains('MIGRATED_COL=yes STAMP=2 B_SEQ=200'),
+        reason:
+            'reopening a schema-1 store must migrate it to 2, add '
+            'terminalSeq, and backfill terminals from updatedAtMillis',
+      );
+      expect(
+        run.stdout,
+        contains('A_LIVE=true'),
+        reason:
+            'a terminal write after migration must outrank the '
+            'backfilled terminal (terminalSeq order, not updatedAtMillis)',
+      );
+      expect(
+        run.stdout,
+        contains('B_LIVE=false'),
+        reason: 'the older backfilled terminal must be evicted first',
+      );
+    },
+  );
 }
 
 /// The fixture entity, its descriptor and the rows drivers the sandbox test

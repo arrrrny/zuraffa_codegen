@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.11.8
+  zorphy: ^3.11.9
   # The kernel declares its own floor (`zuraffa_core` depends on
   # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.11.8
+  zorphy_annotation: ^3.11.9
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -44,16 +44,16 @@ dependencies:
   # (zuraffa_core#558, PR #559) that the generated xray seed seam
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
-
-  # emitter cannot emit that call against a kernel without it. The pin tracks
-  # the committed kernel lock, .75 (the #2659 ambiguous-Field-compatible 3.x
-  # line, which re-exports `Field` the xray seed seam calls). .76 is excluded
-  # by the lock: it is the first zorphy-5 release and needs zorphy 5, which
-  # cannot resolve alongside this package's enforced zorphy 3.11.8 emitter
-  # line and the zuraffa/zuraffa_graphql facades pinned at dev.72 (zorphy 3)
-  # in the root graph — facade dev.76 is unpublished (#2659). The zuraffa
-  # facade is held at .72 for that reason; the zuraffa_core floor tracks the
-  # .75 kernel lock, not the facade hold. Documented, not drift: see
+  # emitter cannot emit that call against a kernel without it. This is the
+  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
+  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
+  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
+  # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
+  # resolve alongside this package's enforced zorphy 3.11.9 emitter line (ratcheted per #2719; see
+  # the zorphy gate and AGENTS.md). .76 is also excluded by the lock: facade
+  # dev.76 is unpublished (#2659) and the zuraffa/zuraffa_graphql facades
+  # stay pinned at dev.72 (zorphy 3); the floor tracks the .75 kernel lock,
+  # not the facade hold. Documented hold, not drift: see
   # test/release/dependency_boundary_test.dart.
   zuraffa_core: ^8.0.0-dev.75
   analyzer: ^14.7.0

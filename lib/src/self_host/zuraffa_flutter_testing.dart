@@ -8,10 +8,10 @@
 /// - `lib/src/testing/zfa_e2e_driver.dart` — the backend-agnostic E2E API,
 /// - `lib/src/testing/zfa_vm_service_e2e_driver.dart` — the live VM-service
 ///   backend,
-/// - `lib/src/testing/zfa_widget_e2e_driver.dart` — the in-process
-///   `flutter_test` backend (issue 2001: shipped in `lib/` and re-exported
-///   from the barrel so the public import yields `ZfaWidgetE2eDriver` — the
-///   dev.66 re-emit dropped it by moving it under `test/`),
+/// - `test/testing/zfa_widget_e2e_driver.dart` — the in-process
+///   `flutter_test` backend (issue 2736: emitted under `test/`, outside the
+///   published `lib/`, and NOT re-exported by the barrel — a lib/ export
+///   would force `flutter_test` into the companion's production dependencies),
 /// - `test/testing/zfa_e2e_driver_test.dart` — the generated suite that runs
 ///   one E2E function against both backends.
 ///
@@ -55,13 +55,15 @@ final class ZuraffaFlutterTestingEmitter {
 
   /// The in-process `flutter_test` backend.
   ///
-  /// Issue 2001: this backend imports `package:flutter_test`, so it is emitted
-  /// into `lib/src/testing/` (the dev.65 layout) and re-exported from the
-  /// barrel — the dev.66 re-emit moved it under `test/` and dropped the public
-  /// export, breaking consumers of `ZfaWidgetE2eDriver`. It is a shipped
-  /// companion file, not part of the published `lib/` barrel's own code — the
-  /// barrel re-exports it.
-  static const String widgetPath = 'lib/src/testing/zfa_widget_e2e_driver.dart';
+  /// Issue 2736: this backend imports `package:flutter_test`, so it is emitted
+  /// under `test/` (non-published) and is NOT re-exported by the entrypoint
+  /// barrel — shipping it in `lib/` and re-exporting it would put a
+  /// flutter_test-backed API in the published package and force `flutter_test`
+  /// into the companion's production dependencies, which the zuraffa_ci
+  /// manifest-check gate rejects and `dart pub publish` rejects if left in
+  /// `dev_dependencies`. It is a test-only companion file, not part of the
+  /// published `lib/`.
+  static const String widgetPath = 'test/testing/zfa_widget_e2e_driver.dart';
 
   /// The live VM-service backend.
   static const String vmPath = 'lib/src/testing/zfa_vm_service_e2e_driver.dart';
@@ -113,10 +115,13 @@ final class ZuraffaFlutterTestingEmitter {
   }
 
   /// The companion pubspec: a dev-only package whose `dependencies` carry the
-  /// backends the drivers import (`flutter_test`, `vm_service`) and whose
-  /// `dev_dependencies` carry the zorphy build for the
-  /// `zfa_e2e_driver.zorphy.dart` archetype part plus the test-only Material
-  /// API and lints. No tool-time package is a runtime dependency.
+  /// backend the published `lib/` imports (`vm_service` for the live backend)
+  /// and whose `dev_dependencies` carry `flutter_test` (the in-process
+  /// backend, emitted under `test/` per issue 2736 — not a production
+  /// dependency, so the manifest-check gate and pub publish stay happy) plus
+  /// the zorphy build for the `zfa_e2e_driver.zorphy.dart` archetype part,
+  /// the test-only Material API and lints. No tool-time package is a runtime
+  /// dependency.
   String _companionPubspec(Manifest manifest) {
     final coreVersion = manifest.coreVersion;
     final lines = <String>[
@@ -133,15 +138,17 @@ final class ZuraffaFlutterTestingEmitter {
       '    sdk: flutter',
       '  zuraffa_core: \'>=$coreVersion <${Version.parse(coreVersion).major + 1}.0.0\'',
       '  zorphy_annotation: ${_companionZorphyAnnotationConstraint(manifest)}',
-      // The backends the drivers import (issue 2079): the in-process
-      // flutter_test backend and the live vm_service backend. The companion
-      // is a dev-only package, but its `lib/` imports them, so they are
-      // regular dependencies of the companion — a consumer puts the
-      // companion in its own dev_dependencies and pays them there.
-      '  flutter_test:',
-      '    sdk: flutter',
+      // The live backend's transport is a regular dependency: the companion's
+      // published lib/ imports vm_service (issue 2079).
       '  vm_service: ^15.4.0',
       'dev_dependencies:',
+      // Issue 2736: the in-process flutter_test backend is emitted under
+      // test/ (not the published lib/), so flutter_test is a DEV dependency,
+      // not a production one — the zuraffa_ci manifest-check gate rejects
+      // flutter_test in production dependencies and pub publish rejects a
+      // lib/ import of a dev dependency.
+      '  flutter_test:',
+      '    sdk: flutter',
       // Issue #1998: `zfa_e2e_driver.dart` is a ZORPHY archetype (part
       // 'zfa_e2e_driver.zorphy.dart'), so the companion runs the zorphy build
       // for that part. The parts are build output — never emitter-emitted,
@@ -207,20 +214,20 @@ final class ZuraffaFlutterTestingEmitter {
     ];
   }
 
-  /// The testing entrypoint: the API, the widget backend and the VM-service
+  /// The testing entrypoint: the backend-agnostic API and the VM-service
   /// backend.
   ///
-  /// Issue 2001: the `flutter_test`-based WidgetTester backend is emitted into
-  /// `lib/src/testing/` and re-exported here, so the public barrel yields
-  /// `ZfaWidgetE2eDriver` (the dev.66 re-emit moved it under `test/` and
-  /// dropped the export). The facade pays `flutter_test` as a production
-  /// dependency for that public API (issue 2001; the dev.63/65 trade-off).
+  /// Issue 2736: the `flutter_test`-based WidgetTester backend is emitted
+  /// under `test/` and is deliberately NOT re-exported here — a lib/ export
+  /// would put a flutter_test-backed API in the published package and force
+  /// `flutter_test` into the companion's production dependencies (blocked by
+  /// the zuraffa_ci manifest-check gate and by pub publish). The barrel
+  /// exports only the flutter_test-free surfaces.
   String _testingBarrel(String coreVersion) => _file(
     coreVersion,
     Library((lib) {
       lib.directives.addAll([
         Directive.export('src/testing/zfa_e2e_driver.dart'),
-        Directive.export('src/testing/zfa_widget_e2e_driver.dart'),
         Directive.export('src/testing/zfa_vm_service_e2e_driver.dart'),
         Directive.export('src/testing/zfa_flutter_xray_driver.dart'),
         Directive.export('src/testing/hydrate_facet.dart'),
