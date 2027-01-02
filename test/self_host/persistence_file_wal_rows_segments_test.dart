@@ -98,4 +98,19 @@ void main() {
       reason: 'narrowing the escape guard with `&&` must not pass silently',
     );
   });
+
+  // #403/#2603: the backwards walk's final pending line is decoded strictly
+  // (allowMalformed: false; invalid UTF-8 is skipped so _append repairs it),
+  // CRLF-stripped, and completeness-checked before visit — not a lenient
+  // visitLine. These markers exist only in the strict final block, so a
+  // regression to the lenient walk (original master) fails them.
+  test('the backwards walk decodes the final line strictly, strips CRLF and '
+      'checks completeness (#403/#2603)', () {
+    final source = CodeBuilderFactory.emit(factory.fileWalRows());
+    expect(source, contains(r'raw.endsWith("\r")'));
+    expect(source, contains('rec.containsKey("key")'));
+    expect(source, contains('rec["erased"] == true && !rec.containsKey("row")'));
+    expect(source, contains('if (complete) visit(stripped, pendingLow, true);'));
+    expect(source, contains('so _append repairs (#403)'));
+  });
 }

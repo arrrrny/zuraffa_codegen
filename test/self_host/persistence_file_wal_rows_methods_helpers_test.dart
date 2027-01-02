@@ -21,7 +21,7 @@ void main() {
       names,
       containsAll(<String>[
         '_writeLatest',
-        '_canonicalKeySlot',
+        '_canonicalJson',
         '_seedStagingSequence',
       ]),
     );
@@ -29,14 +29,27 @@ void main() {
     expect(names, containsAll(<String>['_fold', '_serialized']));
   });
 
-  test('the emitted rows module carries the helper-generated WAL fold', () {
+  test('the emitted _canonicalJson sorts keys by jsonEncode(key) and falls back '
+      'through JSON for custom values (#2691/#2667)', () {
     final source = factory
         .emit(coreVersion: '9.9.9', mechanisms: [PersistenceMechanism.fileWal])
         .singleWhere((op) => op.path == rowsModule)
         .content;
 
-    expect(source, contains('_canonicalKeySlot'));
-    expect(source, contains('Rewrites [segment] as [latest] alone'));
-    expect(source, contains('A random starting point for [_stagingSequence]'));
+    // The canonical slot is _canonicalJson, not the old _canonicalKeySlot.
+    expect(source, contains('String _canonicalJson(Object? value)'));
+    expect(source, isNot(contains('_canonicalKeySlot')));
+
+    // Map keys are sorted and encoded with jsonEncode(key) — NOT stringified
+    // with .toString() (that dropped the Enum/DateTime/custom normalization).
+    expect(source, contains('jsonEncode(a.key).compareTo(jsonEncode(b.key))'));
+    expect(source, contains('jsonEncode(entry.key) + ":" + _canonicalJson(entry.value)'));
+    expect(source, isNot(contains('jsonEncode(entry.key.toString())')));
+
+    // Enum/DateTime keep their canonical form; unknown types fall back through
+    // JSON so a custom key written under the canonical slot is still found.
+    expect(source, contains('return jsonEncode(value.name);'));
+    expect(source, contains('return jsonEncode(value.toIso8601String());'));
+    expect(source, contains('return _canonicalJson(jsonDecode(jsonEncode(value)));'));
   });
 }

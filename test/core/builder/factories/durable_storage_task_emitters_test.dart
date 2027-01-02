@@ -147,19 +147,24 @@ void main() {
       expect(body, isNot(contains('removeRange(0, evictCount)')));
     });
 
-    test('compactExpired() evicts committed rows with null completedAt and keeps the rest (contract, #2226)', () {
-      // Contract guard on the emitted JSONL backend (the null-completion match
-      // already landed via #2226): the doomed filter is scoped to committed
-      // records and matches null or old completedAt. These three tokens are
-      // unique to compactExpired's filter in the emitted backend (compactExpired
-      // takes a NAMED parameter, so the body slice is taken from the whole
-      // emission rather than a brace slice).
-      expect(emitted, contains('completedAtMillis == null'));
+    test('compactExpired() retains committed rows with null completedAt and '
+      'evicts old completedAt (contract, #2610 supersedes the #2226 '
+      'over-eject)', () {
+      // #2610: the doomed filter must NOT eject committed rows whose
+      // completedAtMillis is null — they are retained (`!= null &&`), matching
+      // the committed facade (d2f3ae56). The old over-eject (`== null ||`,
+      // what #2226 asserted) is the regression. The SQLite backend's WHERE
+      // must likewise retain nulls (`IS NOT NULL AND ... < ?`).
+      expect(emitted, contains('completedAtMillis != null'));
+      expect(emitted, isNot(contains('completedAtMillis == null')));
       expect(
         emitted,
         contains('record.status == ZfaIdempotencyStatus.committed'),
       );
       expect(emitted, contains('completedAtMillis! < beforeMillis'));
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+      expect(sqlite, contains('IS NOT NULL'));
+      expect(sqlite, isNot(contains('IS NULL OR')));
     });
   });
 
