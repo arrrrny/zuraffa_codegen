@@ -125,6 +125,7 @@ try {
   /// cannot fail a shutdown over a host reader. (PASSIVE is the
   /// non-blocking variant; TRUNCATE is the strongest checkpoint.)
   String _sqliteFsyncBody() => r'''
+_requireAutocommit();
 _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
 ''';
 
