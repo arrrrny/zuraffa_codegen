@@ -39,11 +39,11 @@ class PresentationVisualTestEmitter {
             Directive.import('package:flutter/rendering.dart'),
             Directive.import('package:flutter/widgets.dart'),
             Directive.import('package:flutter_test/flutter_test.dart'),
-            Directive.import(
-              'package:zorphy_annotation/zorphy_annotation.dart',
-            ),
-            Directive.import('package:zuraffa_core/durable.dart'),
-            Directive.import('package:zuraffa_core/runtime.dart'),
+            // io.dart re-exports runtime/durable/zorphy_annotation and is the
+            // VM library that exports SocketZfaLink (zuraffa_core.dart only
+            // re-exports runtime.dart on the VM), so it replaces the three
+            // direct imports without leaving any redundant ones.
+            Directive.import('package:zuraffa_core/io.dart'),
             Directive.import('package:zuraffa_ui/zfa.dart'),
             Directive.import(spec.registryImport(packageName: packageName)),
           ])

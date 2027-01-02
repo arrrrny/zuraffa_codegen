@@ -40,7 +40,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field libraries compile under zuraffa_core '
-      '8.0.0-dev.74 + zorphy_annotation 3.11.8 (#1979)', () {
+      '8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#1979)', () {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue1979_');
 
@@ -54,7 +54,7 @@ dependencies:
   zuraffa_codegen:
     path: $root
   zuraffa_core: 8.0.0-dev.74
-  zorphy_annotation: 3.11.8
+  zorphy_annotation: ^3.11.8
   code_builder: ^4.12.0
 dependency_overrides:
   zuraffa_core: 8.0.0-dev.74
@@ -67,7 +67,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
 void main() {
   // Referencing the entry points forces compilation of the three libraries
-  // (and their parts) under the pinned .72/3.11.8 graph. An ambiguous `Field`
+  // (and their parts) under the pinned .74/^3.11.8 graph. An ambiguous `Field`
   // here means the kernel umbrella leaked zorphy's query `Field` again.
   final factories = <Object>[DiBootstrapFactory.new, TestingFactory.new, LinkFactory.new];
   print(factories);
@@ -90,14 +90,14 @@ void main() {
         'run',
         'bin/bin.dart',
       ], workingDirectory: pkg.path);
-      // The three libraries must compile under .74/3.11.8 with no ambiguous
+      // The three libraries must compile under .74/^3.11.8 with no ambiguous
       // `Field` (kernel #2618 hides it from the umbrella).
       expect(
         run.exitCode,
         0,
         reason:
             'the three libraries must compile under '
-            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation 3.11.8 '
+            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation ^3.11.8 '
             '(#1979); ambiguous `Field` fails with:\n'
             '${run.stdout}\n${run.stderr}',
       );

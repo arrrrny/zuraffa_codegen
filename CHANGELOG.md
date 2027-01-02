@@ -1,9 +1,3 @@
-## [8.0.0-dev.76] - 2027-01-01
-
-### Fixed
-
-- Publish the #2603 self-host emitter repair so this release contains the fix that unblocks arrrrny/zuraffa#2677 facade drift: `FileWalRows._append` repairs a valid newline-less WAL tail instead of truncating it, `_fold` requires a key and accepts only a Map row or an explicit tombstone, and decoding is strict (WalCorruption on invalid UTF-8) — arrrrny/zuraffa_codegen#2603, via #2617.
-
 ## [8.0.0-dev.75] - 2027-01-01
 
 ### Fixed
