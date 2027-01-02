@@ -102,3 +102,15 @@ lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 lan
 # (force-push forbidden), so the file is waived test-after scoped to that
 # commit.
 lib/src/version.dart accepted test-after: #2717 zuraffa_core floor bump 8.0.0-dev.72 -> 8.0.0-dev.75 landed in c272b645 with pubspec.yaml in lockstep; paired assertions test/release/layer_line_test.dart, test/release/package_metadata_test.dart and test/version_test.dart are green and assert the constant equals the pubspec kernel floor and admits the resolved kernel, not the literal value; behaviour commit landed before its test commit and the branch is pushed (force-push forbidden) commit=c272b645
+# #2727 (merge task ba9498f0-9561-4de5-963e-82ba539b19ec): d4a64316 mirrored
+# zuraffa_core 8.0.0-dev.75 into lib/src/version.dart's two constants
+# (packageZuraffaCoreConstraint/emittedCoreVersion, dev.72 -> dev.75) — a pure
+# constant mirror with no new or updated test; the paired test
+# test/version_test.dart is green and untouched. The commit the auditor paired
+# as this file's test, 48b178dc, only drops an unused zorphy_annotation import
+# from an unrelated xray seed header (test/app/xray_seed_concrete_regression_test.dart)
+# and asserts nothing about version.dart. No red-then-green split exists to
+# reorder (branch pushed, force-push forbidden), so this is a scoped test-after
+# waiver on the behaviour commit.
+lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316
+

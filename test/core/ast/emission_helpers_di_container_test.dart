@@ -19,8 +19,8 @@ String _render(Code body) {
   return CodeBuilderFactory.emit(lib);
 }
 
-// The current raw-string emissions, captured verbatim from the emitters before
-// the refactor. Each test asserts the AST builder renders the same bytes.
+// The current emissions, captured verbatim from the emitters. Each test
+// asserts the AST builder renders the same bytes.
 
 const _registerRef = r'''
 if (_disposed) {
@@ -44,9 +44,11 @@ const _reconcilePatchRef = r'''
 try {
   await _rows.erase(
     _descriptor.typeName,
-    zfaPrincipalKeyDigest(
-      _descriptor,
-      _descriptor.zfaPrincipalKeyOf(written),
+    zfaCanonicalKeyText(
+      zfaEncodePrincipalKey(
+        _descriptor,
+        _descriptor.zfaPrincipalKeyOf(written),
+      ),
     ),
   );
   final T? mirror = _store.read<T>(_descriptor, key);
