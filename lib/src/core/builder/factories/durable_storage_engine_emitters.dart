@@ -173,16 +173,17 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..returns = refer('void')
       ..body = Block(
         (b) => b.statements.add(
-          Code(r'''
-          final cols = _db.select("SELECT name FROM pragma_table_info('durable_tasks')");
-          if (!cols.any((r) => r['name'] == 'terminalSeq')) {
-            _db.execute('ALTER TABLE durable_tasks ADD COLUMN terminalSeq INTEGER NOT NULL DEFAULT 0');
-          }
-          _db.execute(
-            "UPDATE durable_tasks SET terminalSeq = CAST(json_extract(wire, '\$.updatedAtMillis') AS INTEGER) "
-            "WHERE terminalSeq = 0 AND json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted')",
-          );
-        '''),
+          Code(
+            "\n          final cols = _db.select(\"SELECT name FROM pragma_table_info('durable_tasks')\");\n"
+            "          if (!cols.any((r) => r['name'] == 'terminalSeq')) {\n"
+            "            _db.execute('ALTER TABLE durable_tasks ADD COLUMN terminalSeq INTEGER NOT NULL DEFAULT 0');\n"
+            '          }\n'
+            '          _db.execute(\n'
+            "            \"UPDATE durable_tasks SET terminalSeq = CAST(json_extract(wire, '\x5c\x24.updatedAtMillis') AS INTEGER) \"\n"
+            "            \"WHERE terminalSeq = 0 AND json_extract(wire, '\x5c\x24.status') IN ('completed', 'failed', 'aborted')\",\n"
+            '          );\n'
+            '        ',
+          ),
         ),
       ),
   );
