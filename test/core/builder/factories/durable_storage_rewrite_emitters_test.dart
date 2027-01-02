@@ -192,6 +192,39 @@ void main() {
       );
     });
   });
+
+  group('issue #2740 commitMetadata retention (runtime, emitted code)', () {
+    late Directory sandbox;
+
+    setUpAll(() async => sandbox = await _materializeJsonlSandbox());
+
+    tearDownAll(() async {
+      if (await sandbox.exists()) await sandbox.delete(recursive: true);
+    });
+
+    test('a caller map mutated after markCommitted does not corrupt the '
+        're-emitted commit envelope (issue #2740)', () async {
+      final driver = File(
+        p.join(sandbox.path, 'test', 'issue_2740_retention_test.dart'),
+      );
+      await driver.create(recursive: true);
+      await driver.writeAsString(_issue2740DriverSource);
+      final result = await Process.run(Platform.resolvedExecutable, <String>[
+        'test',
+        '--reporter=expanded',
+        'test/issue_2740_retention_test.dart',
+      ], workingDirectory: sandbox.path);
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'issue #2740 driver failed — the unfixed emitter retains the '
+            'caller map by reference, so the re-emitted commit envelope '
+            'carries the mutated metadata:\n'
+            'STDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}',
+      );
+    });
+  });
 }
 
 /// Resolves [packageName]'s root from this package's resolved
@@ -370,6 +403,85 @@ void main() {
       (caught as dynamic).code,
       'storage.corrupt_record',
       reason: 'a mid-file non-Map line must still fail closed',
+    );
+  });
+}
+''';
+
+/// The #2740 driver, run inside the sandbox against the EMITTED backend:
+/// commits a metadata map, mutates the caller's map after the call returns,
+/// forces a rewrite (compactThrough re-emits every journal entry from the
+/// in-memory maps), and asserts the re-emitted commit envelope still carries
+/// the ORIGINAL snapshot. Red on the unfixed emitter (it stores the caller's
+/// map by reference), green after the copy fix.
+const String _issue2740DriverSource = r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zfa_2281_gate/jsonl_durable_storage.dart';
+
+void main() {
+  late Directory dir;
+  setUp(() async => dir = await Directory.systemTemp.createTemp('zfa_2740_'));
+  tearDown(() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
+  });
+
+  test('commitMetadata is retained as a snapshot across a rewrite', () async {
+    final store = File('${dir.path}/retention.jsonl');
+    final storage = await JsonlDurableStorage.open(store);
+    final journal = storage as ZfaJournalStorage;
+
+    final meta = <String, Object?>{'a': 1};
+    await journal.append(ZfaWalRecord(
+      sequence: 1,
+      intentName: 'CheckoutOrder',
+      intentDigest: 'digest-1',
+      status: ZfaWalStatus.pending,
+    ));
+    await journal.markCommitted('wal-1-digest-1', commitMetadata: meta);
+    // The caller mutates the map AFTER the call returned — the retention
+    // contract: the stored metadata must be a snapshot, not the caller's map.
+    meta['a'] = 2;
+
+    // compactThrough(0) rewrites the whole log, re-emitting the commit
+    // envelope from the retained in-memory metadata entry.
+    await journal.compactThrough(0);
+    await storage.close();
+
+    final lines = (await store.readAsString())
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    final reEmit = <String>[];
+    for (final line in lines) {
+      final env = jsonDecode(line) as Map<String, Object?>;
+      if (env['kind'] == 'wal' &&
+          env['op'] == 'commit' &&
+          env['id'] == 'wal-1-digest-1') {
+        final wire = env['wire'] as Map<String, Object?>;
+        final cm = wire['commitMetadata'];
+        if (cm != null) reEmit.add(jsonEncode(cm));
+      }
+    }
+    stdout.writeln('REEMIT=${reEmit.join('|')}');
+    expect(
+      reEmit,
+      isNotEmpty,
+      reason: 'a re-emitted commit envelope is expected after the rewrite',
+    );
+    expect(
+      reEmit,
+      contains('{"a":1}'),
+      reason: 'the re-emitted commit envelope must carry the ORIGINAL '
+          'metadata snapshot, not the mutated caller map',
+    );
+    expect(
+      reEmit,
+      isNot(contains('{"a":2}')),
+      reason: 'the mutated caller map must not reach the re-emitted envelope',
     );
   });
 }
