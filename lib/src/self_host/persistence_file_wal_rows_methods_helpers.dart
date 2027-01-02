@@ -46,7 +46,42 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
           '}\n'
-          'return jsonEncode(key);',
+          'return _canonicalJson(jsonDecode(jsonEncode(key)));',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_canonicalJson'
+        ..static = true
+        ..returns = refer('String')
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'value'
+              ..type = refer('Object?'),
+          ),
+        )
+        ..docs.add(
+          '/// Canonical JSON: object keys are sorted lexicographically and\n'
+          '/// nested containers keep that order, so equal values always\n'
+          '/// produce equal strings; this is the slot key for unordered Maps.\n',
+        )
+        ..body = Code(
+          'if (value is Map) {\n'
+          '  final entries = value.entries.toList()\n'
+          '    ..sort((a, b) => jsonEncode(a.key).compareTo(jsonEncode(b.key)));\n'
+          '  final parts = <String>[\n'
+          '    for (final entry in entries) jsonEncode(entry.key) + ":" + _canonicalJson(entry.value),\n'
+          '  ];\n'
+          '  return "{" + parts.join(",") + "}";\n'
+          '}\n'
+          'if (value is List) {\n'
+          '  final parts = <String>[\n'
+          '    for (final element in value) _canonicalJson(element),\n'
+          '  ];\n'
+          '  return "[" + parts.join(",") + "]";\n'
+          '}\n'
+          'return jsonEncode(value);',
         ),
     ),
     Method(
