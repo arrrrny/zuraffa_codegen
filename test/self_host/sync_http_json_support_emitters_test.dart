@@ -956,7 +956,10 @@ void main() {
   test('_keyFromWire prefers the optional decodeKey hook', () {
     final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
     expect(body, contains('final decodeKey = _decodeKey'));
-    expect(body, contains('if (decodeKey != null) return decodeKey(key);'));
+    expect(
+      body.replaceAll(RegExp(r'\s+'), ' '),
+      contains('if (decodeKey != null) { return decodeKey(key); }'),
+    );
     expect(body, contains('return key is K ? key : null;'));
   });
 

@@ -21,7 +21,9 @@ final class LeaseStealer {
   /// Lapses [taskId]'s lease at the current instant.
   Future<bool> expire(String taskId) async {
     final record = await storage.loadTask(taskId);
-    if (record == null) return false;
+    if (record == null) {
+      return false;
+    }
     await storage.upsertTask(
       record.copyWith(leaseExpiresAtMillis: clock.nowMillis),
     );
@@ -35,7 +37,9 @@ final class LeaseStealer {
     Duration leaseDuration = const Duration(minutes: 1),
   }) async {
     final record = await storage.loadTask(taskId);
-    if (record == null) return false;
+    if (record == null) {
+      return false;
+    }
     final now = clock.nowMillis;
     await storage.upsertTask(record.copyWith(leaseExpiresAtMillis: now));
     return storage.tryAcquire(
@@ -70,7 +74,9 @@ final class LeaseStealer {
     Duration leaseDuration = const Duration(seconds: 1),
   }) async {
     final record = await storage.loadTask(taskId);
-    if (record == null) return false;
+    if (record == null) {
+      return false;
+    }
     final now = clock.nowMillis;
     await storage.upsertTask(record.copyWith(leaseExpiresAtMillis: now));
     final runner = runnerFor(newOwnerId, leaseDuration: leaseDuration);

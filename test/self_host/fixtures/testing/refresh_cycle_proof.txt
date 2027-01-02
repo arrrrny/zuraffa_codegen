@@ -146,7 +146,9 @@ final class RefreshCycleScenario {
           }
         }
       }
-      if (!killed || !_restart) break;
+      if (!killed || !_restart) {
+        break;
+      }
       _restart = false;
     }
     _restart = false;
@@ -159,7 +161,9 @@ final class RefreshCycleScenario {
 
   bool _consumeKill(int seller, String phase) {
     final phases = _killBefore[seller];
-    if (phases == null) return false;
+    if (phases == null) {
+      return false;
+    }
     return phases.remove(phase);
   }
 }

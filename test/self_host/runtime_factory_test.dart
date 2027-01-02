@@ -188,8 +188,8 @@ void main() {
       };
 
       expect(
-        ops[RuntimeFactory.connectivityPath],
-        contains('if (!next.isOnline || completer.isCompleted) return;'),
+        ops[RuntimeFactory.connectivityPath]!.replaceAll(RegExp(r'\s+'), ' '),
+        contains('if (!next.isOnline || completer.isCompleted) { return; }'),
       );
       expect(
         ops[RuntimeFactory.featureFlagPath],

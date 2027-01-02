@@ -312,7 +312,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
        },
        _navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>(),
        _deepLinks = ZfaDeepLinkBuffer(homePath: homePath) {
-    this._buildLiteralMaps();
+    _buildLiteralMaps();
     final initial = _resolve(initialLocation ?? homePath);
     _stack.add(_StackEntry(_nextStackId++, initial.state));
     _currentTab = initial.tabIndex ?? 0;
@@ -638,45 +638,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     return Result<void, AppFailure>.err(
       AppFailure.unexpected(message: 'the navigation port is disposed'),
     );
-  }
-
-  ZfaDestination? _shellOf(ZfaRouteState state) {
-    final fast = _literalFirstShell[state.location];
-    if (fast != null) {
-      return fast;
-    }
-    for (final destination in _destinations) {
-      if (!destination.isTabShell) {
-        continue;
-      }
-      if (_destinationPatterns[destination]!.match(state.location) != null) {
-        return destination;
-      }
-      for (final tab in destination.tabs) {
-        if (_tabPatterns[tab]!.match(state.location) != null) {
-          return destination;
-        }
-      }
-    }
-    return null;
-  }
-
-  ZfaDestination? _destinationFor(ZfaRouteState state) {
-    final fast = _literalFirstAny[state.location];
-    if (fast != null) {
-      return fast;
-    }
-    for (final destination in _destinations) {
-      if (_destinationPatterns[destination]!.match(state.location) != null) {
-        return destination;
-      }
-      for (final tab in destination.tabs) {
-        if (_tabPatterns[tab]!.match(state.location) != null) {
-          return destination;
-        }
-      }
-    }
-    return null;
   }
 
   NavigatorState? _activeTabNavigator() {
@@ -1165,12 +1126,17 @@ extension _ZfaRouterDelegateActions on ZfaRouterDelegate {
       _replaying = false;
     }
   }
-void _buildLiteralMaps() {
+
+  void _buildLiteralMaps() {
     final literalPaths = <String>{};
     for (final destination in _destinations) {
-      if (!destination.path.contains(":")) literalPaths.add(destination.path);
+      if (!destination.path.contains(":")) {
+        literalPaths.add(destination.path);
+      }
       for (final tab in destination.tabs) {
-        if (!tab.path.contains(":")) literalPaths.add(tab.path);
+        if (!tab.path.contains(":")) {
+          literalPaths.add(tab.path);
+        }
       }
     }
     _literalFirstAny = <String, ZfaDestination>{};
@@ -1180,11 +1146,53 @@ void _buildLiteralMaps() {
         final matches =
             _destinationPatterns[destination]!.match(path) != null ||
             destination.tabs.any((t) => _tabPatterns[t]!.match(path) != null);
-        if (matches) _literalFirstAny.putIfAbsent(path, () => destination);
-        if (destination.isTabShell && matches)
+        if (matches) {
+          _literalFirstAny.putIfAbsent(path, () => destination);
+        }
+        if (destination.isTabShell && matches) {
           _literalFirstShell.putIfAbsent(path, () => destination);
+        }
       }
     }
+  }
+
+  ZfaDestination? _shellOf(ZfaRouteState state) {
+    final fast = _literalFirstShell[state.location];
+    if (fast != null) {
+      return fast;
+    }
+    for (final destination in _destinations) {
+      if (!destination.isTabShell) {
+        continue;
+      }
+      if (_destinationPatterns[destination]!.match(state.location) != null) {
+        return destination;
+      }
+      for (final tab in destination.tabs) {
+        if (_tabPatterns[tab]!.match(state.location) != null) {
+          return destination;
+        }
+      }
+    }
+    return null;
+  }
+
+  ZfaDestination? _destinationFor(ZfaRouteState state) {
+    final fast = _literalFirstAny[state.location];
+    if (fast != null) {
+      return fast;
+    }
+    for (final destination in _destinations) {
+      if (_destinationPatterns[destination]!.match(state.location) != null) {
+        return destination;
+      }
+      for (final tab in destination.tabs) {
+        if (_tabPatterns[tab]!.match(state.location) != null) {
+          return destination;
+        }
+      }
+    }
+    return null;
   }
 }
 

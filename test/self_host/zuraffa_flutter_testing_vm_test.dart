@@ -141,7 +141,9 @@ void main() {
           vm,
           contains(r'''
     final cached = _isolateId;
-    if (cached != null) return cached;
+    if (cached != null) {
+      return cached;
+    }
     return _isolateId = await _discoverIsolate();'''),
           reason: '_isolate caches and delegates discovery to _discoverIsolate',
         );
@@ -263,7 +265,7 @@ void main() {
       // isolate. Pin the order by index and forbid the old main-first and
       // combined-prefix shapes so a flip cannot pass silently.
       final extZuraffa = vm.indexOf("name.startsWith('ext.zuraffa.')");
-      final main = vm.indexOf("if (isolate.name == 'main') return isolate.id;");
+      final main = vm.indexOf("if (isolate.name == 'main') {");
       final extFlutter = vm.indexOf("name.startsWith('ext.flutter.')");
       expect(
         extZuraffa,

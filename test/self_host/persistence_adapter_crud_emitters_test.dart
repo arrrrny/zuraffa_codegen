@@ -172,7 +172,10 @@ void main() {
   test('notifyMethod is a no-op on a closed change stream (review #193)', () {
     final source = _renderMethod(factory.notifyMethod());
     expect(source, contains('void _notify()'));
-    expect(source, contains('if (_changes.isClosed) return;'));
+    expect(
+      source.replaceAll(RegExp(r'\s+'), ' '),
+      contains('if (_changes.isClosed) { return; }'),
+    );
     expect(source, contains('_changes.add(null);'));
   });
 

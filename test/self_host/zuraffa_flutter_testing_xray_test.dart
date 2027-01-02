@@ -208,8 +208,8 @@ void main() {
 
     // _pointer must bail out on a box that is not attached or unlaid-out.
     expect(
-      flat,
-      contains('if (box == null || !box.attached || !box.hasSize) return;'),
+      flat.replaceAll(RegExp(r'\s+'), ' '),
+      contains('if (box == null || !box.attached || !box.hasSize) { return; }'),
       reason:
           '#2110: _pointer must check box.attached && box.hasSize '
           'before localToGlobal/size',
