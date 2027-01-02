@@ -418,26 +418,21 @@ final class CapabilityFactory {
 
   /// The core import directives for one provider.
   ///
-  /// Web-safe providers consume the kernel through `runtime.dart` (and
-  /// `durable.dart` for the persistent ones, which need `ZfaModule`/`ZfaStore`)
-  /// instead of the umbrella — the umbrella re-exports `zuraffa_bootstrap`,
-  /// which is native, so an umbrella import would leak `dart:ffi` into the
-  /// facade web barrel (issue #2763 / :43). `processIdempotencyOwner` is
-  /// native (`dart:io`) and keeps the umbrella; `barrel_factory` excludes it
-  /// from the web barrel. The gate falls back to the umbrella for core
-  /// versions before `durable.dart` shipped (dev.68), so the pre-barrel
-  /// goldens stay byte-identical.
+  /// Web-safe providers consume the kernel through `runtime.dart` instead of
+  /// the umbrella — the umbrella re-exports `zuraffa_bootstrap`, which is
+  /// native, so an umbrella import would leak `dart:ffi` into the facade web
+  /// barrel (issue #2763 / :43). The capability providers reference only
+  /// runtime-barrel types (the `zfa_services` interfaces, the clock types,
+  /// `Result`/`AppFailure`), so they are runtime-only; `processIdempotencyOwner`
+  /// is native (`dart:io`) and keeps the umbrella, and `barrel_factory`
+  /// excludes it from the web barrel. The gate falls back to the umbrella for
+  /// core versions before the runtime barrel carried the surface (pre-dev.68),
+  /// so the pre-barrel goldens stay byte-identical.
   List<Directive> _coreImports(String coreVersion, CapabilityProvider provider) {
-    final webSafeCore = _isWebSafeCore(coreVersion, provider);
-    if (!webSafeCore) {
+    if (!_isWebSafeCore(coreVersion, provider)) {
       return [Directive.import(_zuraffaCoreUrl)];
     }
-    final persistent = provider == CapabilityProvider.persistedSession ||
-        provider == CapabilityProvider.fileKeyValueStore;
-    return [
-      Directive.import('package:zuraffa_core/runtime.dart'),
-      if (persistent) Directive.import('package:zuraffa_core/durable.dart'),
-    ];
+    return [Directive.import('package:zuraffa_core/runtime.dart')];
   }
 
   /// The barrel a web-safe provider imports its service interface from.

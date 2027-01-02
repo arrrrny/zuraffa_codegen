@@ -38,8 +38,9 @@ void main() {
 
     final fileKv =
         byPath['lib/src/data/providers/file_key_value_store_provider.dart']!;
-    expect(fileKv, contains('package:zuraffa_core/durable.dart'));
+    expect(fileKv, contains('package:zuraffa_core/runtime.dart'));
     expect(fileKv, isNot(contains('package:zuraffa_core/zuraffa_core.dart')));
+    expect(fileKv, isNot(contains('package:zuraffa_core/durable.dart')));
 
     // The native per-process idempotency owner keeps the umbrella; it is
     // excluded from the web barrel by barrel_factory (it imports dart:io).
