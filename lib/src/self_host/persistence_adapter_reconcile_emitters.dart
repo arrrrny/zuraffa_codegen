@@ -186,7 +186,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
         '    }\n'
         '  }\n'
         '  for (final key in currentKeys) {\n'
-        '    if (!byKey.containsKey(key)) await _rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key));\n'
+        '    if (!byKey.containsKey(key)) {\n      await _rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key));\n    }\n'
         '  }\n'
         '  for (final keyed in byKey.entries) {\n'
         '    await _rows.put(typeName, zfaPrincipalKeyDigest(descriptor, keyed.key), keyed.value);\n'
