@@ -41,6 +41,7 @@ import 'package:zuraffa_codegen/src/self_host/capability_clock_identity_members.
 import 'package:zuraffa_codegen/src/self_host/capability_key_value_store_members.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_localization_members.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_session_store_members.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 /// The twelve capability providers Layer 3 emits.
 enum CapabilityProvider {
@@ -273,7 +274,7 @@ final class CapabilityFactory {
     final className = _className(provider);
     final service = _serviceInterface(provider);
     final spec = Library((lib) {
-      lib.directives.addAll(_imports(provider));
+      lib.directives.addAll(_imports(coreVersion, provider));
       if (provider == CapabilityProvider.fileKeyValueStore) {
         lib.body.addAll(_fileRowsTypedefs());
       }
@@ -282,7 +283,7 @@ final class CapabilityFactory {
           b
             ..name = className
             ..modifier = ClassModifier.final$
-            ..implements.add(refer(service, _zuraffaCoreUrl))
+            ..implements.add(refer(service, _serviceCoreUrl(coreVersion, provider)))
             ..docs.add(
               '/// Layer 3 `$className` capability provider (ZCG-011).'
               '${_extraDocs(provider)}',
@@ -396,7 +397,7 @@ final class CapabilityFactory {
 
   /// The import directives [provider] needs — only what it uses, so the emitted
   /// output carries no `unused_import`.
-  List<Directive> _imports(CapabilityProvider provider) => [
+  List<Directive> _imports(String coreVersion, CapabilityProvider provider) => [
     if (provider == CapabilityProvider.systemClock ||
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
@@ -408,12 +409,52 @@ final class CapabilityFactory {
       Directive.import('dart:io'),
     if (provider == CapabilityProvider.seededRandomId)
       Directive.import('dart:math'),
-    Directive.import(_zuraffaCoreUrl),
+    ..._coreImports(coreVersion, provider),
     if (provider == CapabilityProvider.uuidRandomId)
       Directive.import('package:uuid/uuid.dart'),
     if (provider == CapabilityProvider.sha256CryptoHash)
       Directive.import('package:crypto/crypto.dart', as: 'crypto'),
   ];
+
+  /// The core import directives for one provider.
+  ///
+  /// Web-safe providers consume the kernel through `runtime.dart` (and
+  /// `durable.dart` for the persistent ones, which need `ZfaModule`/`ZfaStore`)
+  /// instead of the umbrella — the umbrella re-exports `zuraffa_bootstrap`,
+  /// which is native, so an umbrella import would leak `dart:ffi` into the
+  /// facade web barrel (issue #2763 / :43). `processIdempotencyOwner` is
+  /// native (`dart:io`) and keeps the umbrella; `barrel_factory` excludes it
+  /// from the web barrel. The gate falls back to the umbrella for core
+  /// versions before `durable.dart` shipped (dev.68), so the pre-barrel
+  /// goldens stay byte-identical.
+  List<Directive> _coreImports(String coreVersion, CapabilityProvider provider) {
+    final webSafeCore = _isWebSafeCore(coreVersion, provider);
+    if (!webSafeCore) {
+      return [Directive.import(_zuraffaCoreUrl)];
+    }
+    final persistent = provider == CapabilityProvider.persistedSession ||
+        provider == CapabilityProvider.fileKeyValueStore;
+    return [
+      Directive.import('package:zuraffa_core/runtime.dart'),
+      if (persistent) Directive.import('package:zuraffa_core/durable.dart'),
+    ];
+  }
+
+  /// The barrel a web-safe provider imports its service interface from.
+  ///
+  /// The capability interfaces live in `runtime.dart`'s `zfa_services`, so a
+  /// web-safe provider implements them from there; the native owner and
+  /// pre-`dev.68` cores keep the umbrella so the file has one core import.
+  String _serviceCoreUrl(String coreVersion, CapabilityProvider provider) =>
+      _isWebSafeCore(coreVersion, provider)
+          ? 'package:zuraffa_core/runtime.dart'
+          : _zuraffaCoreUrl;
+
+  /// Whether [provider] may consume the kernel through `runtime`/`durable`
+  /// rather than the umbrella on [coreVersion].
+  bool _isWebSafeCore(String coreVersion, CapabilityProvider provider) =>
+      Version.parse(coreVersion) >= Version.parse('8.0.0-dev.68') &&
+      provider != CapabilityProvider.processIdempotencyOwner;
 
   /// Adds the fields, constructor, and override methods for [provider].
   void _configureMembers(ClassBuilder b, CapabilityProvider provider) {

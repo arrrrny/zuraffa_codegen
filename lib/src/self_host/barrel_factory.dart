@@ -211,16 +211,22 @@ final class BarrelFactory {
           .map((m) => m.group(1)!);
 
   /// Whether [uri] names a VM-only or sqlite import.
-  ///
-  /// `dart:ffi` is web-forbidden like `dart:io` / `dart:isolate`: a direct FFI
-  /// import (not routed through `package:sqlite3/`) would drag the native
-  /// graph onto a dart2js build, so it disqualifies the module the same way
-  /// (issue #2760).
+///
+/// `dart:ffi` is web-forbidden like `dart:io` / `dart:isolate`: a direct FFI
+/// import (not routed through `package:sqlite3/`) would drag the native
+/// graph onto a dart2js build, so it disqualifies the module the same way
+/// (issue #2760). The core **umbrella** is forbidden too: it re-exports
+/// `zuraffa_bootstrap`, which imports `dart:io` and `package:sqlite3`, so a
+/// module that imports the umbrella leaks the native graph transitively even
+/// without a direct native URI (issue #2763 / :43). Web-safe modules must
+/// import `runtime.dart` / `durable.dart` instead, which the facade emitters
+/// do; anything still on the umbrella is excluded from the web barrel.
   bool _isForbiddenUri(String uri) =>
       uri == 'dart:ffi' ||
       uri == 'dart:io' ||
       uri == 'dart:isolate' ||
       uri == 'package:zuraffa_core/io.dart' ||
+      uri == 'package:zuraffa_core/zuraffa_core.dart' ||
       uri.startsWith('package:sqlite3/');
 
   /// Resolves a relative URI [uri] against [from] (a `lib/…` path), or null

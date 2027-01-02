@@ -26,6 +26,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 /// The deterministic Layer 3 link factory (ZCG-011 / issue #105).
 final class LinkFactory {
@@ -80,21 +81,41 @@ final class LinkFactory {
   };
 
   /// The directives the emitted file imports, in deterministic order.
-  List<Directive> _imports(zc.ZfaLinkDescriptor transport) => [
+  List<Directive> _imports(String coreVersion, zc.ZfaLinkDescriptor transport) => [
     Directive.import('dart:async'),
     if (transport == zc.ZfaLinkDescriptor.isolate)
       Directive.import('dart:isolate'),
     if (transport == zc.ZfaLinkDescriptor.socket) Directive.import('dart:io'),
-    Directive.import(_zuraffaCoreUrl, as: 'core'),
+    ..._coreImports(coreVersion),
     Directive.import(_zorphyAnnotationUrl),
   ];
+
+  /// The core import for one link adapter.
+  ///
+  /// The kernel link types (`ZfaLink`, `InMemoryZfaLink`, `IsolateZfaLink`,
+  /// `SocketZfaLink`) live in `runtime.dart` on the `dev.72` line the facade
+  /// targets, so the adapter consumes them from there instead of the umbrella
+  /// — the umbrella re-exports the native `zuraffa_bootstrap` and would leak
+  /// `dart:ffi` into the facade web barrel (issue #2763 / :43). The
+  /// `dev.72`–`dev.73` window is where the links are in `runtime.dart`; before
+  /// it or at/after the `dev.73` move to `io.dart` the umbrella is kept (the
+  /// pre-barrel goldens stay byte-identical). `isolate`/`socket` still import
+  /// `dart:isolate`/`dart:io`, so they remain native and are excluded from the
+  /// web barrel by `barrel_factory`.
+  List<Directive> _coreImports(String coreVersion) {
+    final v = Version.parse(coreVersion);
+    if (v >= Version.parse('8.0.0-dev.72') && v < Version.parse('8.0.0-dev.73')) {
+      return [Directive.import('package:zuraffa_core/runtime.dart', as: 'core')];
+    }
+    return [Directive.import(_zuraffaCoreUrl, as: 'core')];
+  }
 
   /// Emits one `final class <ClassName>ZfaLink<T> implements core.ZfaLink<T>`.
   String _emitLink(String coreVersion, zc.ZfaLinkDescriptor transport) {
     final className = _className(transport);
     final delegate = _delegateType(transport);
     final spec = Library((lib) {
-      lib.directives.addAll(_imports(transport));
+      lib.directives.addAll(_imports(coreVersion, transport));
       lib.body.add(
         Class((b) {
           b
