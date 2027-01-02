@@ -72,6 +72,53 @@ scalar Money
     },
   );
 
+  test(
+    'strips the redundant zorphy_annotation import below dev.72 and keeps '
+    'it for a ZorphyField file above dev.72',
+    () {
+      final schema = SdlParser.parse('''
+type Query { discount: Discount plain: Plain }
+type Discount { adjustmentSource: String!, amount: Money!, in: String! }
+type Plain { amount: Money! }
+scalar Money
+''');
+      const zorroImport =
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';";
+
+      String discountAt(String coreVersion) => GraphqlSliceGenerator(
+            schema: schema,
+          ).generate(
+            GraphqlSliceConfig(
+              typeNames: {'Discount'},
+              coreVersion: coreVersion,
+            ),
+          ).firstWhere((file) => file.path == 'types/discount.dart').content;
+
+      // Below dev.72 the umbrella supplies every archetype including Field,
+      // so the direct annotation import is redundant even for a ZorphyField
+      // file: the import is stripped, the ZorphyField reference stays.
+      final below = discountAt('8.0.0-dev.71');
+      expect(below, contains("import 'package:zuraffa_core/zuraffa_core.dart';"));
+      expect(below, contains('ZorphyField('));
+      expect(below, isNot(contains(zorroImport)));
+
+      // Above dev.72 the umbrella withholds Field, so a ZorphyField file keeps
+      // the import it actually needs.
+      final above = discountAt('8.0.0-dev.72');
+      expect(above, contains(zorroImport));
+
+      // Above dev.72, a file with no ZorphyField still strips.
+      final plain = GraphqlSliceGenerator(schema: schema).generate(
+        GraphqlSliceConfig(
+          typeNames: {'Plain'},
+          coreVersion: '8.0.0-dev.72',
+        ),
+      ).firstWhere((file) => file.path == 'types/plain.dart').content;
+      expect(plain, contains("import 'package:zuraffa_core/zuraffa_core.dart';"));
+      expect(plain, isNot(contains(zorroImport)));
+    },
+  );
+
   test('generated wire decoders are exempt from the ZFA004 purity rule', () {
     final schema = SdlParser.parse(r'''
 type Query { activeOrder: ActiveOrderResult }
