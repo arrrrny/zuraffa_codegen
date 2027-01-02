@@ -104,7 +104,7 @@ String emitEmitterClass(
   // #2004 drop only fires from dev.68). Drop that redundant direct import when
   // the kernel re-exports the annotation surface; the compiling-clean gates
   // verify the stripped output still analyzes clean.
-  return _stripRedundantZorroAnnotation(emitted, coreVersion);
+  return stripRedundantZorroAnnotation(emitted, coreVersion);
 }
 
 /// Removes the redundant unprefixed `zorphy_annotation` import when
@@ -112,7 +112,7 @@ String emitEmitterClass(
 /// re-exports the annotation symbols the axis emitters use (this repo's locked
 /// `8.0.0-dev.62` core and later). The compiling-clean gates verify the stripped
 /// output still analyzes clean.
-String _stripRedundantZorroAnnotation(String emitted, String? coreVersion) {
+String stripRedundantZorroAnnotation(String emitted, String? coreVersion) {
   if (coreVersion == null) return emitted;
   if (!emitted.contains("import 'package:zuraffa_core/zuraffa_core.dart';")) {
     return emitted;

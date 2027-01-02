@@ -633,7 +633,11 @@ void main() {
     // incomplete and `dart run build_runner build` in the sandbox answers
     // `No workspace packages matching dws_cli` before the slice compiles
     // (zuraffa_codegen#2708).
-    final ws = Directory.systemTemp.createTempSync('zfa_workspace_');
+    final ws = Directory(
+      Directory.systemTemp
+          .createTempSync('zfa_workspace_')
+          .resolveSymbolicLinksSync(),
+    );
     addTearDown(() => ws.deleteSync(recursive: true));
     Directory('${ws.path}/lib').createSync();
     Directory('${ws.path}/dws_cli/lib').createSync(recursive: true);

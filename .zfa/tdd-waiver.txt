@@ -146,12 +146,15 @@ lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3c
 # generate equivalence); the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
 lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
-# #2709 (this PR branch): commit 315292d4 bumped the emitted zuraffa_core
-# kernel floor in lib/src/version.dart from .72 to .75
-# (packageZuraffaCoreConstraint / emittedCoreVersion) to track the published
-# kernel (pubspec.yaml resolves ^8.0.0-dev.75). packageVersion and layerLine
-# stay .72 (the facade line). The paired test test/version_test.dart asserts
-# the dev.N line and pubspec.yaml coherence, not the value, and is green. The
-# behaviour landed before any test commit and the branch is pushed
-# (force-push forbidden), so this is a scoped test-after waiver.
-lib/src/version.dart accepted test-after: #2709 commit 315292d4 bumped the emitted zuraffa_core kernel floor .72 -> .75 (packageZuraffaCoreConstraint/emittedCoreVersion) to track the published kernel (pubspec.yaml resolves ^8.0.0-dev.75); packageVersion/layerLine stay .72; paired test test/version_test.dart green (asserts the dev.N line and pubspec coherence, not the value); behaviour commit 315292d4 landed before the test, branch pushed (force-push forbidden) commit=315292d4
+
+# #2719 (this PR branch): the version.dart floor bump (zorphy ^3.11.9 and the
+# emittedCoreVersion/.72->.75 mirror) landed in 06c76c3a as a behaviour change;
+# the paired test test/self_host/zuraffa_flutter_package_emitter_test.dart was
+# updated in 4db570fd AFTER it (test-after). The fixtures re-derived in 4db570fd
+# depend on the new floor, so the red-then-green split cannot be reordered
+# (force-push forbidden, see the file's standing note); the paired suite is
+# green (24/24, including the version.dart floor cases). Scoped to the
+# behaviour change.
+lib/src/version.dart accepted test-after: #2719 version.dart floor bump (zorphy ^3.11.9 and emittedCoreVersion .72->.75 mirror) landed in 06c76c3a; paired test test/self_host/zuraffa_flutter_package_emitter_test.dart updated in 4db570fd after the behaviour change (test-after; fixtures depend on the new floor, no red-then-green split to reorder, force-push forbidden); paired suite green (24/24, includes version.dart floor cases) commit=06c76c3a9e0bd1345555b5b90587a56fa6001bf5
+lib/src/core/builder/shared/emitter_imports.dart accepted test-after: #2722 renamed the private _stripRedundantZorroAnnotation to stripRedundantZorroAnnotation so the slice generator can reuse it (commit d3955eaa); behaviour-preserving rename, paired test test/core/builder/shared/emitter_imports_test.dart green (17/17) and untouched by the rename; vendure goldens regenerated and graphql_generate_equivalence_test stays green per the commit; no red-then-green split, force-push forbidden
+lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 applies the existing stripRedundantZorroAnnotation helper to slice output, gated on the zuraffa_core import so non-core slices stay byte-identical (commit d3955eaa); paired test test/graphql/codegen/graphql_slice_generator_test.dart green and untouched; vendure goldens regenerated, graphql_generate_equivalence_test green per the commit; no red-then-green split, force-push forbidden

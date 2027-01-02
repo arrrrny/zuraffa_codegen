@@ -466,11 +466,12 @@ void main() {
         contains('final age = rivalCreated.compareTo(claimCreated);'),
       );
       expect(jsonl, contains('if (age < 0) {'));
-      expect(jsonl, contains('retryAfter = Duration('));
-      expect(
-        jsonl,
-        contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
-      );
+      // #2690: the tie branch routes through the emitted _ownerClaimRetryAfter
+      // seam; the jitter lives there (its parameter is `port`, not
+      // `socket.port`), so the old inline form is gone by design.
+      expect(jsonl, contains('_ownerClaimRetryAfter('));
+      expect(jsonl, contains('retryAfter = tieRetry;'));
+      expect(jsonl, contains('milliseconds: (3 + port % 17) * (attempt + 1)'));
       expect(jsonl, contains('await Future<void>.delayed(retryAfter);'));
       expect(jsonl, contains('if (retryAfter != null) {'));
       // A rival that vanishes between list() and stat() is skipped, never
