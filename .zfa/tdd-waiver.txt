@@ -163,3 +163,24 @@ lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 
 # paired test untouched (EXISTING_TEST); scoped to 0269bc13.
 lib/src/core/builder/factories/durable_specs_invocation.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 with its paired test test/core/builder/factories/usecase_factory_test.dart in the same commit (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
 lib/src/core/builder/factories/durable_usecase_helpers.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 leaving the paired test test/core/builder/factories/durable_usecase_helpers_test.dart untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
+
+# #2758 (this PR branch, fix commit d42e2a4c): the --domain/--params/--returns
+# usecase support and the positional `Target plugin` fold landed with the CLI
+# regression test (0e453f1f) but the four implementation files' paired unit
+# tests were untouched (EXISTING_TEST; no red-then-green split to reorder — the
+# branch is pushed and force-push is forbidden). All paired suites are green
+# (118 tests across test/cli/make_command_test.dart,
+# test/plugins/usecase/{usecase_plugin,usecase_plugin_helpers,usecase_spec}_test.dart,
+# test/make/plugin_from_step_agents_test.dart).
+lib/src/make/plugin_from_step_agents.dart accepted test-after: #2758 --domain/--params/--returns usecase spec support landed in d42e2a4c with the CLI regression test 0e453f1f; paired test test/make/plugin_from_step_agents_test.dart green (helpers/_useCaseSpec later moved to plugin_from_step_agents_spec.dart in 92530b0b) commit=d42e2a4c
+lib/src/plugins/usecase/usecase_plugin.dart accepted test-after: #2758 usecase --domain/--params/--returns support landed in d42e2a4c with the CLI regression test 0e453f1f; paired test test/plugins/usecase/usecase_plugin_test.dart green (helpers moved to the _UseCasePluginHelpers extension in 92530b0b) commit=d42e2a4c
+lib/src/plugins/usecase/usecase_plugin_helpers.dart accepted test-after: #2758 usecase spec helpers landed in d42e2a4c with the CLI regression test 0e453f1f; paired test test/plugins/usecase/usecase_plugin_helpers_test.dart green commit=d42e2a4c
+lib/src/plugins/usecase/usecase_spec.dart accepted test-after: #2758 usecase spec types landed in d42e2a4c with the CLI regression test 0e453f1f; paired test test/plugins/usecase/usecase_spec_test.dart green commit=d42e2a4c
+
+# #2758 split (92530b0b): verbatim body moves to satisfy the 500-line module
+# ceiling — plugin_from_step.dart registered a new part directive and
+# plugin_from_step_agents_spec.dart holds the moved _useCaseSpec; both are pure
+# refactors (no emitted/behaviour change), paired suites green (118 tests and
+# test/make/plugin_from_step_test.dart).
+lib/src/make/plugin_from_step.dart accepted test-after: #2758 92530b0b registered the new plugin_from_step_agents_spec.dart part (verbatim _useCaseSpec move, no behaviour change); paired test test/make/plugin_from_step_test.dart green commit=92530b0b
+lib/src/make/plugin_from_step_agents_spec.dart accepted test-after: #2758 92530b0b new part holding the verbatim _useCaseSpec move from plugin_from_step_agents.dart (no behaviour change); covered by the green #2758 CLI regression suite test/cli/make_command_test.dart and test/make/plugin_from_step_agents_test.dart commit=92530b0b
