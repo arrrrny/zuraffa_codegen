@@ -94,7 +94,7 @@ void main() {
     });
   });
 
-  group('ZfaRouteInformationProvider deduplication (issue #2109)', () {
+  group('ZfaRouteInformationProvider deduplication (#2109 counter / #2777 tab keep-alive)', () {
     late String source;
     late ClassDeclaration provider;
 
@@ -103,56 +103,64 @@ void main() {
       provider = _providerClass(source);
     });
 
-    test('the emitted provider carries no _sameRun counter', () {
-      expect(source, isNot(contains('_sameRun')));
+    test('the dedup notifies a single repeat and silences only a SUSTAINED loop (#2777)', () {
+      final m = _methodSource(provider, 'routerReportsNewRouteInformation');
+      // The counter exists and the silent early-return is INSIDE the count
+      // guard, so a single redundant repeat (e.g. a tab switch back when
+      // the epoch did not bump) falls through to notify. The old #2109
+      // drop-all returned unconditionally and lost tab state.
+      expect(m, contains('_sameRun++'));
+      expect(m, contains('if (_sameRun > 3)'));
+      final iInc = m.indexOf('_sameRun++');
+      final iGuard = m.indexOf('if (_sameRun > 3)');
+      final iSilentRet = m.indexOf('return;', iGuard);
+      final iNotify = m.indexOf('_notifier.value++;');
+      expect(iInc, greaterThan(-1), reason: 'counter present');
+      expect(iGuard, greaterThan(iInc), reason: 'count guard after increment');
+      expect(
+        iSilentRet,
+        greaterThan(iGuard),
+        reason: 'silent return is inside the count guard',
+      );
+      expect(
+        iNotify,
+        greaterThan(iSilentRet),
+        reason: 'notify is the fallthrough after the guard',
+      );
     });
 
     test(
-      'a redundant echo returns before the single notify (not after a count)',
+      'a redundant repeat still compares epoch once and notifies on any change',
       () {
         final m = _methodSource(provider, 'routerReportsNewRouteInformation');
-        // No counter, epoch computed once, no redundant query re-check.
-        expect(m, isNot(contains('_sameRun')));
         expect(m, contains('final epoch = _epochSource?.call();'));
         expect(m, contains('epoch != null'));
         expect(m, contains('epoch == _lastEpoch'));
         expect(m, isNot(contains('epochSource() ==')));
         expect(m, isNot(contains('last.uri.query')));
-        // The redundant branch returns before the single increment, so a
-        // redundant echo notifies 0 extra times instead of after a 3-report count.
-        final iIf = m.indexOf('if (redundant)');
-        final iRet = m.indexOf('return;', iIf);
-        final iInc = m.indexOf('_notifier.value++;');
-        expect(iIf, greaterThan(-1), reason: 'redundant branch present');
-        expect(iRet, greaterThan(iIf), reason: 'redundant branch returns');
-        expect(
-          iInc,
-          greaterThan(iRet),
-          reason: 'increment is the non-redundant fallthrough',
-        );
+        // On a non-redundant (epoch bump / uri/state change) the counter
+        // resets and the fallthrough notifies.
+        expect(m, contains('_sameRun = 1;'));
       },
     );
 
-    test(
-      'setRouteInformation notifies unconditionally and records state first',
-      () {
-        final s = _methodSource(provider, 'setRouteInformation');
-        expect(s, isNot(contains('_sameRun')));
-        expect(s, contains('_lastReported = routeInformation;'));
-        expect(s, contains('_lastEpoch = _epochSource?.call();'));
-        expect(s, contains('_notifier.value++;'));
-        expect(s, isNot(contains('if ('))); // straight line: always notifies
-        expect(s, isNot(contains('return;')));
-        // State recorded before the notify.
-        expect(
-          s.indexOf('_lastReported'),
-          lessThan(s.indexOf('_notifier.value++;')),
-        );
-        expect(
-          s.indexOf('_lastEpoch'),
-          lessThan(s.indexOf('_notifier.value++;')),
-        );
-      },
-    );
+    test('setRouteInformation notifies unconditionally, records state first, resets the counter', () {
+      final s = _methodSource(provider, 'setRouteInformation');
+      expect(s, contains('_lastReported = routeInformation;'));
+      expect(s, contains('_lastEpoch = _epochSource?.call();'));
+      expect(s, contains('_sameRun = 0;'));
+      expect(s, contains('_notifier.value++;'));
+      expect(s, isNot(contains('if ('))); // straight line: always notifies
+      expect(s, isNot(contains('return;')));
+      // State recorded before the notify.
+      expect(
+        s.indexOf('_lastReported'),
+        lessThan(s.indexOf('_notifier.value++;')),
+      );
+      expect(
+        s.indexOf('_lastEpoch'),
+        lessThan(s.indexOf('_notifier.value++;')),
+      );
+    });
   });
 }

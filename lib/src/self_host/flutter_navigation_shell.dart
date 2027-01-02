@@ -151,11 +151,11 @@ Class _routeInformationProviderClass() => Class(
       '///',
       '/// [routerReportsNewRouteInformation] is how the router echoes its own',
       '/// current configuration back. A report that repeats the last one with',
-      '/// the same uri, state and epoch is redundant and dropped without',
-      '/// notifying (issue #2109: the old counter still notified for the first',
-      '/// few repeats). Any report after an epoch bump, a uri/state change, or',
-      '/// an explicit [setRouteInformation] notifies, so real navigation and',
-      '/// tab shells are unaffected.',
+      '/// the same uri, state and epoch is dropped only once it is SUSTAINED',
+      '/// (the #1969 frame loop); a single repeat after real navigation —',
+      '/// including a tab switch back — still notifies, so tab shells keep',
+      '/// their live state across a switch-away-and-back (#2777). The old',
+      '/// unconditional drop (#2109) lost that state.',
     ])
     ..constructors.add(
       Constructor(
@@ -213,6 +213,12 @@ Class _routeInformationProviderClass() => Class(
         navNullable(navType('RouteInformation')),
         finalField: false,
       ),
+      navField(
+        '_sameRun',
+        refer('int'),
+        assignment: const Code('0'),
+        finalField: false,
+      ),
     ])
     ..methods.addAll([
       navGetter(
@@ -243,6 +249,7 @@ Class _routeInformationProviderClass() => Class(
           '_current = routeInformation;\n'
           '_lastReported = routeInformation;\n'
           '_lastEpoch = _epochSource?.call();\n'
+          '_sameRun = 0;\n'
           '_notifier.value++;',
         ),
         docs: ['/// Pushes an OS location into the router.'],
@@ -272,8 +279,18 @@ Class _routeInformationProviderClass() => Class(
           '    epoch != null &&\n'
           '    epoch == _lastEpoch;\n'
           'if (redundant) {\n'
-          '  _current = routeInformation;\n'
-          '  return;\n'
+          '  _sameRun++;\n'
+          '  if (_sameRun > 3) {\n'
+          '    // Sustained re-report of the same route with no epoch bump:\n'
+          '    // the #1969 frame loop. Apply silently (no notify/reprocess)\n'
+          '    // so the queue idles. A single repeat after real navigation\n'
+          '    // (e.g. a tab switch back) still notifies — dropping it lost\n'
+          '    // the tab shell live state (issue #2777).\n'
+          '    _current = routeInformation;\n'
+          '    return;\n'
+          '  }\n'
+          '} else {\n'
+          '  _sameRun = 1;\n'
           '}\n'
           '_current = routeInformation;\n'
           '_lastReported = routeInformation;\n'

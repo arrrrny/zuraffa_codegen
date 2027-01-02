@@ -1308,11 +1308,11 @@ final class ZfaTabShellNavigator extends StatelessWidget {
 ///
 /// [routerReportsNewRouteInformation] is how the router echoes its own
 /// current configuration back. A report that repeats the last one with
-/// the same uri, state and epoch is redundant and dropped without
-/// notifying (issue #2109: the old counter still notified for the first
-/// few repeats). Any report after an epoch bump, a uri/state change, or
-/// an explicit [setRouteInformation] notifies, so real navigation and
-/// tab shells are unaffected.
+/// the same uri, state and epoch is dropped only once it is SUSTAINED
+/// (the #1969 frame loop); a single repeat after real navigation —
+/// including a tab switch back — still notifies, so tab shells keep
+/// their live state across a switch-away-and-back (#2777). The old
+/// unconditional drop (#2109) lost that state.
 final class ZfaRouteInformationProvider extends RouteInformationProvider {
   /// Creates the provider, booting on [initialLocation].
   ZfaRouteInformationProvider({
@@ -1332,6 +1332,8 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
   int? _lastEpoch;
 
   RouteInformation? _lastReported;
+
+  int _sameRun = 0;
 
   @override
   RouteInformation get value {
@@ -1353,6 +1355,7 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
     _current = routeInformation;
     _lastReported = routeInformation;
     _lastEpoch = _epochSource?.call();
+    _sameRun = 0;
     _notifier.value++;
   }
 
@@ -1370,8 +1373,18 @@ final class ZfaRouteInformationProvider extends RouteInformationProvider {
         epoch != null &&
         epoch == _lastEpoch;
     if (redundant) {
-      _current = routeInformation;
-      return;
+      _sameRun++;
+      if (_sameRun > 3) {
+        // Sustained re-report of the same route with no epoch bump:
+        // the #1969 frame loop. Apply silently (no notify/reprocess)
+        // so the queue idles. A single repeat after real navigation
+        // (e.g. a tab switch back) still notifies — dropping it lost
+        // the tab shell live state (issue #2777).
+        _current = routeInformation;
+        return;
+      }
+    } else {
+      _sameRun = 1;
     }
     _current = routeInformation;
     _lastReported = routeInformation;
