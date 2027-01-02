@@ -148,5 +148,21 @@ void main() {
         contains("message: 'FileKeyValueStoreProvider has been disposed'"),
       );
     });
+
+    test('write fences on post-dispose initiation, not mere execution (issue #2739)', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      // The fence must be conditioned on the write being INITIATED after
+      // dispose: a queued pre-dispose write must not be retroactively fenced
+      // when it executes later (issue #2739), while the post-dispose fence
+      // itself still precedes put().
+      expect(source, contains('initiatedAfterDispose'));
+      expect(source, contains('initiatedAfterDispose && _disposed'));
+      final guard = source.indexOf("code: 'key_value_store.disposed'");
+      final put = source.indexOf(
+        'await put(collection, key, <String, Object?>{',
+      );
+      expect(guard, greaterThan(-1));
+      expect(guard, lessThan(put));
+    });
   });
 }
