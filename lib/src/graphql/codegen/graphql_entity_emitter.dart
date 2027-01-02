@@ -176,15 +176,17 @@ class GraphqlEntityEmitter {
   /// The annotation URI to import for one contract file, and whether the direct
   /// annotation import yielded to the umbrella.
   ///
-  /// A file that carries no `ZorphyField` takes every annotation from the
-  /// umbrella once it re-exports the annotation surface (dev.68+); the kernel
-  /// withholds only `Field` from the umbrella (dev.72, zuraffa_core#2618), so a
-  /// fieldless file that would import the annotation package directly while
-  /// resolving `zuraffa_core` elsewhere emits a redundant import the analyzer
-  /// flags (`unnecessary_import`, failing the compiles-clean gates — the
-  /// vendure slice). Such a file switches to the umbrella. A file with a
-  /// `ZorphyField`, or one on a kernel below the re-export floor, keeps the
-  /// direct import the kernel requires.
+  /// The file switches to the `zuraffa_core` umbrella when it already imports
+  /// that package (through a field type or an orchestrator sibling) and the
+  /// kernel re-exports the annotation surface (>= dev.68); on the pinned kernel
+  /// (8.0.0-dev.75) the umbrella re-exports the full surface — including
+  /// `Field`, which the generated `.zorphy.dart` part names — so the file
+  /// imports the umbrella once and never the redundant direct
+  /// `package:zorphy_annotation/zorphy_annotation.dart` import the analyzer
+  /// flags as `unnecessary_import` (the vendure compiles-clean failure, and the
+  /// fieldless-contract twin from #2680). A file that does not import the
+  /// umbrella, or one on a kernel below the re-export floor, keeps the direct
+  /// import the kernel requires.
   ({String uri, bool switched}) _resolveAnnotation(
     List<_Member> members,
     String rootUri,
@@ -192,12 +194,10 @@ class GraphqlEntityEmitter {
     List<String> typeMapperUris,
     Map<String, String> orchestratorUris,
   ) {
-    final usesField = members.any((member) => member.wireName != null);
     final hasUmbrella =
         typeMapperUris.contains(SpecUrls.zuraffaCore) ||
         orchestratorUris.containsValue(SpecUrls.zuraffaCore);
-    if (!usesField &&
-        coreVersion != null &&
+    if (coreVersion != null &&
         kernelReexportsZorphyAnnotation(coreVersion) &&
         rootUri == SpecUrls.zorphyAnnotation &&
         hasUmbrella) {
