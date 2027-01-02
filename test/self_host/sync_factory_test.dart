@@ -741,6 +741,65 @@ ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?> newRegistration<
   outbox: outbox,
 );
 
+/// A [ZfaOutboxStorage] whose first cursor write fails — the defect issue
+/// #909 reports: the push and the retire succeed, the cursor commit does not,
+/// and the coordinator must still report the delivered count (not deferred/0).
+final class _FailingCursorOnce implements ZfaOutboxStorage {
+  _FailingCursorOnce(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  bool cursorWriteFailed = false;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+        entryIds,
+        attemptDelta: attemptDelta,
+        nextRetryAtMillis: nextRetryAtMillis,
+        lastError: lastError,
+      );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) {
+    if (!cursorWriteFailed) {
+      cursorWriteFailed = true;
+      return Future<void>.error(StateError('cursor commit failed (simulated)'));
+    }
+    return _inner.saveCursor(cursor);
+  }
+  @override
+  Future<void> clearCursor() {
+    if (!cursorWriteFailed) {
+      cursorWriteFailed = true;
+      return Future<void>.error(StateError('cursor clear failed (simulated)'));
+    }
+    return _inner.clearCursor();
+  }
+}
+
 void main() {
   // The archetype base's wire encoder, asserted rather than merely implemented:
   // 3.7.0 requires it on every entity, and it is the shape the transports carry.
@@ -2228,6 +2287,63 @@ void main() {
       expect(report.entries['Tag']!.outcome, ZfaSyncOutcome.flushed);
       expect(errors.single, isA<StateError>());
     });
+
+    test(
+      'a cursor commit that fails after push+retire still reports the '
+      'delivered count (issue #909)',
+      () async {
+        final storage = _FailingCursorOnce(InMemoryOutboxStorage());
+        final outbox = newOutbox(storage);
+        final coordinator = ZfaSyncCoordinator(
+          <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+            'Doc': newRegistration(outbox, InMemorySyncTransport<Doc, String>()),
+          },
+        );
+        await outbox.enqueue(
+          'doc-1',
+          const DocPatch(<String, Object?>{'title': 'local'}),
+          requestId: 'r1',
+        );
+        await outbox.enqueue(
+          'doc-2',
+          const DocPatch(<String, Object?>{'title': 'local'}),
+          requestId: 'r2',
+        );
+
+        final report = await coordinator.tick();
+        // The push and the retire succeeded; only the cursor commit failed.
+        // The coordinator must report the delivered count, not deferred/0.
+        expect(report.entries['Doc']!.outcome, ZfaSyncOutcome.flushed);
+        expect(report.entries['Doc']!.delivered, 2);
+      },
+    );
+
+    test(
+      'a true nothing-moved error still reports deferred with 0 (issue #909)',
+      () async {
+        final outbox = newOutbox();
+        await outbox.enqueue(
+          'doc-1',
+          const DocPatch(<String, Object?>{'title': 'local'}),
+          requestId: 'r1',
+        );
+        final coordinator = ZfaSyncCoordinator(
+          <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+            'Bad': newRegistration(
+              outbox,
+              InMemorySyncTransport<Doc, String>(
+                failWith: AppFailure.network(message: 'offline'),
+              ),
+            ),
+          },
+        );
+
+        final report = await coordinator.tick();
+        // A pre-push failure moves nothing: the coordinator reports deferred/0.
+        expect(report.entries['Bad']!.outcome, ZfaSyncOutcome.deferred);
+        expect(report.entries['Bad']!.delivered, 0);
+      },
+    );
   });
 }
 ''';
