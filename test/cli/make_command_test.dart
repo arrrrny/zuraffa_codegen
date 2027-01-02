@@ -878,72 +878,68 @@ void argvWalkTests() {
 
     CliRunner runner() => CliRunner()..add(makeCommand(root: temp.path));
 
-    test(
-      'the issue repro works: positional `Target usecase` step with '
-      '--domain/--params/--returns (#2758)',
-      () async {
-        seedConsumerPackage(
-          temp,
-          types: ['PriceCheckScope', 'ResolveSellerForPriceCheckRepository'],
-        );
-        // The exact command from the issue, with the positional spelling the
-        // ZikZak AGENTS.md documents (`Target usecase`, not `usecase:Target`).
-        final code = await runner().run(
-          [
-            'make',
-            'ResolveSellerForPriceCheck',
-            'usecase',
-            '--domain=price_check',
-            '--params=String exactUrl',
-            '--returns=PriceCheckScope',
-            '-C',
-            temp.path,
-          ],
-          out: out,
-          err: err,
-        );
-        expect(code, ExitProtocol.success, reason: 'stderr: $err');
-        expect(
-          err.toString(),
-          isNot(contains('Could not find an option --domain')),
-          reason: 'the documented options must not be rejected as unknown',
-        );
-        final candidates = <File>[
-          for (final e in Directory('${temp.path}/lib').listSync(recursive: true))
-            if (e is File && e.path.endsWith('.dart')) e,
-        ];
-        final usecaseFile = candidates
-            .where(
-              (f) => f.readAsStringSync().contains(
-                'ResolveSellerForPriceCheckUseCase',
-              ),
-            )
-            .firstOrNull;
-        expect(usecaseFile, isNotNull, reason: 'the use case was not emitted');
-        expect(
-          usecaseFile!.path,
-          contains('price_check'),
-          reason: '--domain must shape the output path',
-        );
-        final content = usecaseFile.readAsStringSync();
-        expect(
-          content,
-          contains('class ResolveSellerForPriceCheckIntent'),
-          reason: 'the field form must generate an input intent',
-        );
-        expect(
-          content,
-          contains('String exactUrl'),
-          reason: 'the field must be on the input intent',
-        );
-        expect(
-          content,
-          contains('ResolveSellerForPriceCheckIntent'),
-          reason:
-              'the use case must take the input intent as its execute input',
-        );
-      },
-    );
+    test('the issue repro works: positional `Target usecase` step with '
+        '--domain/--params/--returns (#2758)', () async {
+      seedConsumerPackage(
+        temp,
+        types: ['PriceCheckScope', 'ResolveSellerForPriceCheckRepository'],
+      );
+      // The exact command from the issue, with the positional spelling the
+      // ZikZak AGENTS.md documents (`Target usecase`, not `usecase:Target`).
+      final code = await runner().run(
+        [
+          'make',
+          'ResolveSellerForPriceCheck',
+          'usecase',
+          '--domain=price_check',
+          '--params=String exactUrl',
+          '--returns=PriceCheckScope',
+          '-C',
+          temp.path,
+        ],
+        out: out,
+        err: err,
+      );
+      expect(code, ExitProtocol.success, reason: 'stderr: $err');
+      expect(
+        err.toString(),
+        isNot(contains('Could not find an option --domain')),
+        reason: 'the documented options must not be rejected as unknown',
+      );
+      final candidates = <File>[
+        for (final e in Directory('${temp.path}/lib').listSync(recursive: true))
+          if (e is File && e.path.endsWith('.dart')) e,
+      ];
+      final usecaseFile = candidates
+          .where(
+            (f) => f.readAsStringSync().contains(
+              'ResolveSellerForPriceCheckUseCase',
+            ),
+          )
+          .firstOrNull;
+      expect(usecaseFile, isNotNull, reason: 'the use case was not emitted');
+      expect(
+        usecaseFile!.path,
+        contains('price_check'),
+        reason: '--domain must shape the output path',
+      );
+      final content = usecaseFile.readAsStringSync();
+      expect(
+        content,
+        contains('class ResolveSellerForPriceCheckIntent'),
+        reason: 'the field form must generate an input intent',
+      );
+      expect(
+        content,
+        contains('String exactUrl'),
+        reason: 'the field must be on the input intent',
+      );
+      expect(
+        content,
+        contains('ResolveSellerForPriceCheckIntent'),
+        reason: 'the use case must take the input intent as its execute input',
+      );
+    });
 
     test('accepts --domain/--params/--returns and generates the usecase (bug #2758)', () async {
       seedConsumerPackage(
