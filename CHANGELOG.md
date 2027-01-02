@@ -1,3 +1,15 @@
+## [8.0.0-dev.82] - 2027-01-02
+
+### Changed
+
+- Publish the lockstep 8.0.0-dev.82 release carrying closed fixes #2754, #2696, and #2760.
+
+### Fixed
+
+- Match the committed facade emitter for the clean hosted gate pin (#2754).
+- Finish the zorphy 5.x train and emitted-app compiles-clean gate migration (#2696).
+- Keep `dart:ffi` out of the facade web barrel and preserve the platform-safe barrel split (#2760).
+
 ## [8.0.0-dev.81] - 2027-01-02
 
 ### Changed
