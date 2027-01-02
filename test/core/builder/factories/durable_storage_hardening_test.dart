@@ -102,29 +102,32 @@ void main() {
       ..writeAsStringSync(_driverSource);
   });
 
-  test('emitted durable storage implements the #2226/#2699 hardening', () async {
-    final proc = await Process.run(Platform.resolvedExecutable, <String>[
-      'run',
-      p.join('bin', 'main.dart'),
-    ], workingDirectory: temp.path);
-    stdout.writeln(proc.stdout);
-    expect(
-      proc.exitCode,
-      0,
-      reason:
-          'hardening scenarios failed (unfixed emitter red, fixed green):\n'
-          'stdout:\n${proc.stdout}\nstderr:\n${proc.stderr}',
-    );
-    for (final scenario in const [
-      'SCENARIO 1 PASS',
-      'SCENARIO 2 PASS',
-      'SCENARIO 3 PASS',
-      'SCENARIO 4 PASS',
-      'SCENARIO 5 PASS',
-    ]) {
-      expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
-    }
-  });
+  test(
+    'emitted durable storage implements the #2226/#2699 hardening',
+    () async {
+      final proc = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        p.join('bin', 'main.dart'),
+      ], workingDirectory: temp.path);
+      stdout.writeln(proc.stdout);
+      expect(
+        proc.exitCode,
+        0,
+        reason:
+            'hardening scenarios failed (unfixed emitter red, fixed green):\n'
+            'stdout:\n${proc.stdout}\nstderr:\n${proc.stderr}',
+      );
+      for (final scenario in const [
+        'SCENARIO 1 PASS',
+        'SCENARIO 2 PASS',
+        'SCENARIO 3 PASS',
+        'SCENARIO 4 PASS',
+        'SCENARIO 5 PASS',
+      ]) {
+        expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
+      }
+    },
+  );
 }
 
 /// The driver an application's composition root would write. It runs the five

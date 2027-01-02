@@ -45,17 +45,18 @@ dependencies:
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
   # emitter cannot emit that call against a kernel without it. This is the
-  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
-  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
-  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
-  # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
-  # resolve alongside this package's enforced zorphy 3.11.9 emitter line (ratcheted per #2719; see
-  # the zorphy gate and AGENTS.md). .76 is also excluded by the lock: facade
-  # dev.76 is unpublished (#2659) and the zuraffa/zuraffa_graphql facades
-  # stay pinned at dev.72 (zorphy 3); the floor tracks the .75 kernel lock,
-  # not the facade hold. Documented hold, not drift: see
-  # test/release/dependency_boundary_test.dart.
-  zuraffa_core: ^8.0.0-dev.75
+  # zuraffa_core pairing: the floor is ^8.0.0-dev.72 deliberately — the emitter
+  # code is core-version-neutral (pure code_builder emission; the only core
+  # symbols, ZfaIdempotencyStatus/ZfaTaskRecord, exist on .72), and .72 is the
+  # pinned kernel the zuRaffa self-host gate resolves this emitter against
+  # (#2752, zuRaffa#2741 facade re-emit). The generator compiles clean on both
+  # .72 and .75 (verified). The lock stays .75 for master CI. .76 remains
+  # excluded by the lock: it is the first release on the zorphy 5.x line, which
+  # cannot resolve alongside this package's enforced zorphy 3.11.9 emitter line
+  # (ratcheted per #2719; see the zorphy gate and AGENTS.md), and facade dev.76
+  # is unpublished (#2659). See test/release/dependency_boundary_test.dart
+  # (asserts the .72-or-.75 hold, excluding .76).
+  zuraffa_core: ^8.0.0-dev.72
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
