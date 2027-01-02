@@ -139,6 +139,28 @@ void main() {
       zorphyAnnotationRoot: zorphy.zorphyAnnotation,
     );
 
+    // The emitted app pins the `zuraffa` facade, which is not published on the
+    // 5.0.0 line (#2696 — the facade is generated, not pinned). Emit it from
+    // the resolved kernel and override zuraffa to it; the dev.34
+    // `zuraffa_core` override above is preserved (an existing override is
+    // left alone), so the app still compiles against the dev.34 kernel surface.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      fail('zuraffa_core is not resolvable from package_config.json');
+    }
+    final facadeWorkspace = Directory.systemTemp.createTempSync('zcg_app_facade_');
+    addTearDown(() {
+      if (facadeWorkspace.existsSync()) {
+        facadeWorkspace.deleteSync(recursive: true);
+      }
+    });
+    final emitted = emitFacade(workspace: facadeWorkspace, coreRoot: coreRoot);
+    overrideLayerLine(
+      project,
+      zuraffaRoot: emitted.facade,
+      zuraffaCoreRoot: coreRoot,
+    );
+
     final environment = <String, String>{
       if (Platform.environment['PUB_CACHE'] case final String cache)
         if (cache.isNotEmpty) 'PUB_CACHE': cache,
@@ -620,10 +642,15 @@ Map<String, String> _prepareGate(Directory project) {
   // hosted facade may trail the kernel line it is resolved beside (a held
   // facade, zuraffa#2468), and a compiles-clean gate measures the generator,
   // not the last release (AGENTS.md rule 15).
-  final roots = resolvedLayerLineRoots();
-  if (roots == null) {
+  // zuraffa_core is the only root needed here: the facade itself is emitted
+  // from it and overridden in below, so a generated-not-pinned facade need not
+  // be resolvable from pub (#2696). Emitting from the resolved kernel (not the
+  // registry) is what keeps the gate measuring the generator, not the last
+  // release.
+  final zuraffaCore = zuraffaCorePackageRoot();
+  if (zuraffaCore == null) {
     fail(
-      'zuraffa / zuraffa_core not resolvable from package_config.json — the '
+      'zuraffa_core is not resolvable from package_config.json — the '
       'compiles-clean gate must actually run, not skip',
     );
   }
@@ -637,12 +664,12 @@ Map<String, String> _prepareGate(Directory project) {
   });
   final emitted = emitFacade(
     workspace: facadeWorkspace,
-    coreRoot: roots.zuraffaCore,
+    coreRoot: zuraffaCore,
   );
   overrideLayerLine(
     project,
     zuraffaRoot: emitted.facade,
-    zuraffaCoreRoot: roots.zuraffaCore,
+    zuraffaCoreRoot: zuraffaCore,
   );
 
   // Both zorphy constraints are carets, so a fresh resolve can pair the newer
