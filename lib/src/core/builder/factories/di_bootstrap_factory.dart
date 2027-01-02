@@ -20,7 +20,6 @@ library;
 import 'package:code_builder/code_builder.dart' hide Field;
 import 'package:code_builder/code_builder.dart' as cb;
 import 'package:dart_style/dart_style.dart';
-import 'package:meta/meta.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as zc;
 // `zuraffa_core` re-exports zorphy_annotation's `Field` unqualified from
 // dev.75 (#881), which collides with code_builder's builder `Field`
