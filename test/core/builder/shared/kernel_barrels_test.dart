@@ -301,9 +301,14 @@ void main() {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.71'), isFalse);
     });
 
-    test('is true from dev.72 on', () {
+    test('is true from dev.72 on, except the dev.75 re-export bridge', () {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.72'), isTrue);
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.73'), isTrue);
+      // dev.75 is the 3.x-compatible bridge: it wholesale re-exports
+      // zorphy_annotation (including Field, zuraffa_core#2654), so it does not
+      // hide and the umbrella import suffices; the hide resumes at dev.76.
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.75'), isFalse);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.76'), isTrue);
     });
 
     test('an absent or unparsable target answers false', () {

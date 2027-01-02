@@ -245,7 +245,11 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
 /// The umbrella still re-exports the rest of the annotation surface, but the
 /// emitted descriptor parts name `Field<Entity, Object?>`, so a generated root
 /// that imports only the umbrella can no longer compile: the direct
-/// `package:zorphy_annotation/...` import comes back from this release on.
+/// `package:zorphy_annotation/...` import comes back from this release on —
+/// except the 3.x-compatible bridge dev.75, which wholesale re-exports
+/// `zorphy_annotation` (including `Field`, zuraffa_core#2654) and so does not
+/// hide; the hide resumes on the zorphy 5.x line at dev.76. See
+/// [kernelZorphyAnnotationHidesField].
 final Version kernelZorphyFieldHiddenFrom = Version(8, 0, 0, pre: 'dev.72');
 
 /// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
@@ -277,6 +281,11 @@ bool kernelReexportsZorphyAnnotation(String? coreVersion) {
 /// part that names `Field<Entity, Object?>` (the entity source library) needs
 /// the direct `package:zorphy_annotation/...` import back.
 ///
+/// The 3.x-compatible bridge dev.75 is the exception: it wholesale re-exports
+/// `zorphy_annotation` (including `Field`, zuraffa_core#2654), so it does not
+/// hide and the umbrella import suffices; the hide resumes on the zorphy 5.x
+/// line at dev.76.
+///
 /// An absent (`null`) or unparsable target answers `false`, the same
 /// degradation [kernelReexportsZorphyAnnotation] makes: the umbrella import
 /// keeps the shape that compiled before the hide.
@@ -288,6 +297,7 @@ bool kernelZorphyAnnotationHidesField(String? coreVersion) {
   } on FormatException {
     return false;
   }
+  if (parsed == Version(8, 0, 0, pre: 'dev.75')) return false;
   return parsed >= kernelZorphyFieldHiddenFrom;
 }
 
