@@ -913,6 +913,21 @@ void main() {
     );
   });
 
+  // #2715 defect 2: the unauthorized handler must run INSIDE the transport
+  // timeout. A bare `await _onUnauthorized?.call();` between two
+  // `attempt().timeout(_timeout)` calls lets a hanging token refresh outlive
+  // the request budget, so the 401 retry is not bounded.
+  test('the 401 unauthorized handler runs inside the request timeout', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(
+      body,
+      contains('_onUnauthorized?.call().timeout(_timeout)'),
+      reason: 'the emitted _send must bound the unauthorized handler by the '
+          'request timeout; a bare `_onUnauthorized?.call();` runs OUTSIDE '
+          'the timeout and unboundedly delays the retry',
+    );
+  });
+
   // #2039 bug reproduction, executed against the emitted transport: a 302/307
   // must be a non-retryable sync.transport.redirect, never AppFailure.network.
   test(
