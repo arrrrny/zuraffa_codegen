@@ -27,11 +27,11 @@ import '../../../support/zuraffa_core_gate.dart';
 ///  5. the sqlite facade converts a failing owner-DB open (unwritable store
 ///     directory) into typed `AppFailure.storage('storage.lock_held')` and
 ///     does not leak a raw `SqliteException(14)` (#2619).
-///  6. the emitted task `tryAcquire` gate: a non-due waiting task with an
-///     EXPIRED lease is reclaimable (stolen before `nextAttemptAtMillis`),
-///     while a non-due waiting task with an ACTIVE lease is still refused —
-///     the reclaim-instead-of-stall change of e029fc13 on both backends
-///     (issue #680).
+///  6. the emitted task `tryAcquire` gate: a NON-DUE waiting task is
+///     refused whether its lease is ACTIVE or EXPIRED (the lease does not make
+///     a non-due task stealable), while a DUE task with an EXPIRED lease and
+///     a foreign owner is reclaimed (issue #680; mirrors the zuraffa_core
+///     conformance)
 ///
 /// Each scenario fails on the unfixed emitter for the reported reason and
 /// passes once the emitter hardens. The driver exits non-zero naming the
@@ -462,10 +462,10 @@ Future<void> main() async {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario 6 — #680 lease gate on the emitted task tryAcquire (e029fc13):
-  // a non-due waiting task with an EXPIRED lease is reclaimable (stolen
-  // before nextAttemptAt), while a non-due waiting task with an ACTIVE lease
-  // is still refused. Both backends.
+  // Scenario 6 — #680 lease gate on the emitted task tryAcquire:
+  // a non-due waiting task is refused whether its lease is ACTIVE or EXPIRED
+  // (the lease does not make a non-due task stealable), while a DUE task with
+  // an EXPIRED lease and a foreign owner is reclaimed. Both backends.
   // -------------------------------------------------------------------------
   Future<void> leaseGate(String backend, dynamic store, String idPrefix) async {
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -490,7 +490,9 @@ Future<void> main() async {
       ownerId: 'o1',
       leaseExpiresAtMillis: now + 60000,
     ), nowMillis: now);
-    // B2 — the reclaim: non-due waiting + EXPIRED lease is acquirable.
+    // B2 — strict #680: a NON-DUE waiting record is refused even with an
+    // EXPIRED lease — the lease does not make a non-due task stealable
+    // (mirrors the conformance "refuses a non-due parked waiting record").
     await store.tryAcquire(ZfaTaskRecord(
       taskId: '$idPrefix-stuck',
       taskName: '$idPrefix-stuck',
@@ -501,7 +503,7 @@ Future<void> main() async {
       leaseExpiresAtMillis: now - 1000,
       nextAttemptAtMillis: now + 60000,
     ), nowMillis: now);
-    final stuckReclaimed = await store.tryAcquire(ZfaTaskRecord(
+    final stuckRefused = await store.tryAcquire(ZfaTaskRecord(
       taskId: '$idPrefix-stuck',
       taskName: '$idPrefix-stuck',
       taskVersion: 1,
@@ -510,12 +512,35 @@ Future<void> main() async {
       ownerId: 'o2',
       leaseExpiresAtMillis: now + 60000,
     ), nowMillis: now);
-    if (busyRefused == false && stuckReclaimed == true) {
-      _ok('6', '$backend: non-due+expired-lease reclaimed, '
-          'non-due+active-lease refused');
+    // B3 — the legitimate lease reclaim: a DUE + EXPIRED lease record with a
+    // foreign owner is reclaimed (the non-due gate does not fire, the expired
+    // lease is reclaimable) — mirrors the conformance "clears a parked due
+    // instant".
+    await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-due',
+      taskName: '$idPrefix-due',
+      taskVersion: 1,
+      status: ZfaTaskStatus.waiting,
+      initialWireInput: const {},
+      ownerId: 'o1',
+      leaseExpiresAtMillis: now - 1000,
+      nextAttemptAtMillis: now,
+    ), nowMillis: now);
+    final dueReclaimed = await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-due',
+      taskName: '$idPrefix-due',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: const {},
+      ownerId: 'o2',
+      leaseExpiresAtMillis: now + 60000,
+    ), nowMillis: now);
+    if (busyRefused == false && stuckRefused == false && dueReclaimed == true) {
+      _ok('6', '$backend: non-due+active and non-due+expired refused, '
+          'due+expired reclaimed');
     } else {
       _bad('6', '$backend lease gate wrong (busyRefused=$busyRefused, '
-          'stuckReclaimed=$stuckReclaimed)');
+          'stuckRefused=$stuckRefused, dueReclaimed=$dueReclaimed)');
     }
     await store.close();
   }
