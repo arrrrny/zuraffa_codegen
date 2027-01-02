@@ -325,8 +325,6 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
       if (persistent) reconcileMethod(),
       if (persistent) reconcileMirrorToDurableMethod(coreTarget: coreTarget),
       if (persistent) reconcileBucketToDurableMethod(coreTarget: coreTarget),
-      if (persistent) snapshotTouchedDurableMethod(),
-      if (persistent) restoreDurableSnapshotMethod(),
       // #2598: the full patch body lives here as the private _patch; the
       // root's public patch delegates to it (patchDelegatedMethod), so the
       // root stays under the 600-LOC emitted ceiling.
