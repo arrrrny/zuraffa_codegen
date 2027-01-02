@@ -119,6 +119,7 @@
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/package_config_lookup.dart</file>
     <file>lib/src/make/plugin_from_step.dart</file>
+    <file>lib/src/make/plugin_from_step_agents_spec.dart</file>
     <file>lib/src/make/port_spec_resolver.dart</file>
     <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
