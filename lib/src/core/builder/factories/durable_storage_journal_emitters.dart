@@ -174,7 +174,12 @@ await _append(
   recordId,
   <String, Object?>{'commitMetadata': commitMetadata},
 );
-_commitMetadata[recordId] = Map.of(commitMetadata);
+// Deep-copy before caching (review finding #2756 F4): Map.from would only
+// copy the outer map, leaving nested mutable objects shared with the caller's
+// map, so a later caller edit or compaction would rewrite the commit envelope
+// from aliased state. json round-trip deep-copies the JSON-compatible metadata.
+_commitMetadata[recordId] =
+    jsonDecode(jsonEncode(commitMetadata)) as Map<String, Object?>;
 _journal[recordId] = committed;
 ''';
 

@@ -43,6 +43,110 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
       ),
   );
 
+  /// Reconciles the mirror to the pre-batch SNAPSHOT for every bucket in
+  /// [typeNames], re-reading the snapshot and re-mirroring it. Unlike
+  /// [_reconcileMirrorToDurable] this targets the snapshot, not the live
+  /// durable, so it is safe to run when the durable restore FAILED: the
+  /// unrestored durable still holds the flushed prefix, and reconciling the
+  /// mirror to it would re-promote the rejected batch (#2713). Reconciling
+  /// to the snapshot instead always leaves the mirror at the pre-batch state
+  /// and never re-promotes it (zuraffa_codegen#2756 finding 9). Best effort.
+  Method reconcileMirrorToSnapshotMethod({bool coreTarget = false}) => Method(
+    (m) => m
+      ..name = '_reconcileMirrorToSnapshot'
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'snapshot'
+            ..type = refer('Map<String, Map<Object, Map<String, Object?>>>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'typeNames'
+            ..type = refer('Set<String>'),
+        ),
+      ])
+      ..body = Code(
+        'try {\n'
+        '  for (final typeName in typeNames) {\n'
+        '    if (!await _reconcileBucketToSnapshot(\n'
+        '      typeName,\n'
+        '      snapshot[typeName] ?? const <Object, Map<String, Object?>>{},\n'
+        '    )) {\n'
+        '      return false;\n'
+        '    }\n'
+        '  }\n'
+        '  return true;\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: the caller still answers the batch failure it saw.\n'
+        '  return false;\n'
+        '}',
+      ),
+  );
+
+  /// Reconciles ONE bucket [typeName] to its snapshot rows: strict-decodes
+  /// every snapshot row in a preflight BEFORE the mirror is touched, deletes
+  /// mirror rows with no snapshot counterpart and re-upserts the snapshot
+  /// ones. Best effort.
+  Method reconcileBucketToSnapshotMethod({bool coreTarget = false}) => Method(
+    (m) => m
+      ..name = '_reconcileBucketToSnapshot'
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'typeName'
+            ..type = refer('String'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'snapshotBucket'
+            ..type = refer('Map<Object, Map<String, Object?>>'),
+        ),
+      ])
+      ..body = Code(
+        'try {\n'
+        '  final descriptor = _store.registry.require(typeName);\n'
+        '  final snapshotDigests = <String>{};\n'
+        '  final snapshotEntities = <String, ZorphyEntityBase<Object?>>{};\n'
+        '  for (final entry in snapshotBucket.entries) {\n'
+        '    final digest = zfaPrincipalKeyDigest(descriptor, entry.key);\n'
+        '    snapshotDigests.add(digest);\n'
+        '    final decoded = ${coreTarget ? '' : 'await '}_store.decode<ZorphyEntityBase<Object?>>(\n'
+        '      descriptor, entry.value, mode: ZorphyWireMode.strict);\n'
+        '    switch (decoded) {\n'
+        '      case Ok(: final value):\n'
+        '        snapshotEntities[digest] = value;\n'
+        '      case Err():\n'
+        '        // Preflight: a snapshot row that fails strict decode is not an\n'
+        '        // absent mirror row — stop before the mirror is mutated.\n'
+        '        return false;\n'
+        '    }\n'
+        '  }\n'
+        '  final staleKeys = <String, Object>{};\n'
+        '  for (final stale in _store.readAll<ZorphyEntityBase<Object?>>(descriptor)) {\n'
+        '    final key = descriptor.zfaPrincipalKeyOf(stale);\n'
+        '    staleKeys[zfaPrincipalKeyDigest(descriptor, key)] = key;\n'
+        '  }\n'
+        '  for (final entry in staleKeys.entries) {\n'
+        '    if (!snapshotDigests.contains(entry.key)) {\n'
+        '      _store.delete<ZorphyEntityBase<Object?>>(descriptor, entry.value);\n'
+        '    }\n'
+        '  }\n'
+        '  for (final entity in snapshotEntities.values) {\n'
+        '    _store.upsert<ZorphyEntityBase<Object?>>(descriptor, entity);\n'
+        '  }\n'
+        '  return true;\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: the caller still answers the batch failure it saw.\n'
+        '  return false;\n'
+        '}',
+      ),
+  );
+
   /// Reconciles ONE bucket [typeName]: re-reads its durable rows, strict-decodes
   /// them in a preflight BEFORE the mirror is touched, deletes mirror rows with
   /// no durable counterpart and re-upserts the durable ones. Best effort.

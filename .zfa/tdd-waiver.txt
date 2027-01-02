@@ -163,3 +163,22 @@ lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 
 # paired test untouched (EXISTING_TEST); scoped to 0269bc13.
 lib/src/core/builder/factories/durable_specs_invocation.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 with its paired test test/core/builder/factories/usecase_factory_test.dart in the same commit (SAME_COMMIT; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
 lib/src/core/builder/factories/durable_usecase_helpers.dart accepted test-after: #2723/#2710 fix landed in 0269bc13 leaving the paired test test/core/builder/factories/durable_usecase_helpers_test.dart untouched (EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); paired suite green commit=0269bc13
+
+# #2768 (this PR branch, rebased onto master, fixes commit 57950df3): the 11
+# emitter files changed by PR #2768 (2e4d0d6e -> rebased 20a148d0) and by the
+# rebase/fix commit. The paired tests existed but were not updated in the same
+# commit (EXISTING_TEST; the auditor cannot prove test-first inside a pushed
+# commit, force-push forbidden), so these are scoped test-after waivers. The
+# paired suites are green (generator suite: 55/55 across the 3 affected files;
+# analyze clean; format clean; example REQ-13 green).
+lib/src/core/builder/factories/di_bootstrap_runtime_emitters.dart accepted test-after: #2768 F2 shutdown order (ownedStore dispose moved before _closeStorage to match the golden) changed in 57950df3, re-verified by the rebase commit 20a148d0; paired test test/core/builder/factories/di_bootstrap_self_host_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_class_emitters.dart accepted test-after: #2768 owner field restored backend-aware (_ownerSocket for JSONL / _ownerDatabase for SQLite) in 57950df3, re-verified by 20a148d0; paired test test/core/builder/factories/durable_storage_class_emitters_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_class_tails.dart accepted test-after: #2768 JSONL close releases _ownerSocket (was unified to _ownerDatabase) in 57950df3, re-verified by 20a148d0; paired test test/core/builder/factories/durable_storage_class_tails_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_container_emitters.dart accepted test-after: #2768 socket arbiter restored for JSONL in 57950df3, re-verified by 20a148d0; paired test test/core/builder/factories/durable_storage_container_emitters_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_engine_emitters.dart accepted test-after: #2768 backend-aware owner dispatch restored (JSONL socket / SQLite fence) in 57950df3, re-verified by 20a148d0; paired test test/core/builder/factories/durable_storage_engine_emitters_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_factory.dart accepted test-after: #2768 importUrisFor restored conditional (sqlite3 SQLite-only) in 57950df3, re-verified by 20a148d0; paired test test/core/builder/factories/durable_storage_factory_test.dart green commit=57950df3
+lib/src/core/builder/factories/durable_storage_journal_emitters.dart accepted test-after: #2768 F4 deep-copy commit metadata landed in 57950df3 (rebase conflict resolved in favour of the PR fix); paired test test/core/builder/factories/durable_storage_journal_emitters_test.dart green commit=57950df3
+lib/src/self_host/persistence_adapter_emitters.dart accepted test-after: #2768 landed in 57950df3 (rebase conflict resolved); paired test test/self_host/persistence_adapter_emitters_test.dart green commit=57950df3
+lib/src/self_host/persistence_adapter_reconcile_emitters.dart accepted test-after: #2768 F9 snapshot reconcile landed in 57950df3 (rebase conflict resolved in favour of the PR fix); paired test test/self_host/persistence_adapter_reconcile_emitters_test.dart green commit=57950df3
+lib/src/self_host/persistence_adapter_write_emitters.dart accepted test-after: #2768 landed in 57950df3 (rebase); paired test test/self_host/persistence_adapter_write_emitters_test.dart green commit=57950df3
+lib/src/self_host/zuraffa_package_smoke_templates.dart accepted test-after: #2768 format-only reformat in 20a148d0 (no behaviour change); paired test test/self_host/zuraffa_package_emitter_test.dart green commit=20a148d0

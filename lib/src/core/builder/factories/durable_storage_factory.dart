@@ -177,11 +177,12 @@ final class DurableStorageFactory {
   /// The import URIs [backend]'s emitted library needs, derived from
   /// [importUris] plus the backend's own driver insertion.
   ///
-  /// The SQLite backend adds the native driver after `dart:io`; the JSONL
-  /// backend is pure `dart:io`. Deriving from the shared list keeps the two
-  /// backends from drifting when a shared import is added. Public for the
-  /// same reason as [importUris]: a composing emitter unions the backend's
-  /// own directives into its library.
+  /// The SQLite backend adds the native driver after `dart:io` (#2097); the JSONL
+  /// backend is pure `dart:io` (it uses the loopback socket arbiter, not the
+  /// side-owner database). Deriving from the shared list keeps the two
+  /// backends from drifting when a shared import is added. Public for the same
+  /// reason as [importUris]: a composing emitter unions the backend's own
+  /// directives into its library.
   static List<String> importUrisFor(DurableStorageBackend backend) {
     final uris = <String>[...importUris];
     if (backend == DurableStorageBackend.sqlite) {
