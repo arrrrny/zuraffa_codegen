@@ -209,7 +209,11 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 // #2664: +1 entry for durable_storage_outbox_emitters.dart, the outbox/cursor
 // split part of the exempt durable_storage_factory.dart library, unswept until
 // its mutants are measured and killed; reviewed per AGENTS.md rule 13.
-const int mutationBacklogBudget = 104;
+// #2709: +1 exempt entry for the new check_sandbox_workspace.dart part (a
+// module-size decomposition of the exempt lib/src/make/check_sandbox.dart,
+// itself 20 measured mutants under #184); the count follows (it is a ceiling,
+// not an exact count); reviewed per AGENTS.md rule 13.
+const int mutationBacklogBudget = 105;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

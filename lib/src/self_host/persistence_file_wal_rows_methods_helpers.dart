@@ -6,6 +6,41 @@ extension WalLateParts on PersistenceFactoryTarget {
   List<Method> _lateWalMethods() => [
     Method(
       (m) => m
+        ..name = '_canonicalJson'
+        ..static = true
+        ..returns = refer('String')
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'value'
+              ..type = refer('Object?'),
+          ),
+        )
+        ..docs.add(
+          '/// Canonical JSON: object keys are sorted lexicographically and\n'
+          '/// nested containers keep that order, so equal values always\n'
+          '/// produce equal strings; this is the slot key for unordered Maps.\n',
+        )
+        ..body = Code(
+          'if (value is Map) {\n'
+          '  final entries = value.entries.toList()\n'
+          '    ..sort((a, b) => jsonEncode(a.key).compareTo(jsonEncode(b.key)));\n'
+          '  final parts = <String>[\n'
+          '    for (final entry in entries) jsonEncode(entry.key) + ":" + _canonicalJson(entry.value),\n'
+          '  ];\n'
+          '  return "{" + parts.join(",") + "}";\n'
+          '}\n'
+          'if (value is List) {\n'
+          '  final parts = <String>[\n'
+          '    for (final element in value) _canonicalJson(element),\n'
+          '  ];\n'
+          '  return "[" + parts.join(",") + "]";\n'
+          '}\n'
+          'return jsonEncode(value);',
+        ),
+    ),
+    Method(
+      (m) => m
         ..name = '_canonicalKeySlot'
         ..returns = refer('String')
         ..docs.add(
@@ -14,7 +49,12 @@ extension WalLateParts on PersistenceFactoryTarget {
           '/// Maps are sorted by their encoded key and composite values are\n'
           '/// encoded recursively, so a reordered composite Map addresses the\n'
           '/// same slot as the same Map in another insertion order; an Enum\n'
-          '/// and a DateTime keep their canonical form. Everything else keeps\n'
+          '/// and a DateTime keep their canonical form. Every part — key and\n'
+          '/// value alike — is encoded as its JSON value, never through\n'
+          '/// `toString()`, so a nested Map sub-key stays distinct from a\n'
+          '/// String that merely equals its `toString()` (zuraffa_codegen#2712, matching\n'
+          '/// the core contract that the key JSON encoding identifies the row,\n'
+          '/// never its toString()). Everything else keeps\n'
           '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
           '/// are still found.\n',
         )
@@ -29,7 +69,7 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is Map) {\n'
           '  final entries = <MapEntry<String, String>>[\n'
           '    for (final entry in key.entries)\n'
-          '      MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n'
+          '      MapEntry<String, String>(_canonicalKeySlot(entry.key), _canonicalKeySlot(entry.value)),\n'
           '  ]..sort((a, b) => a.key.compareTo(b.key));\n'
           '  final parts = <String>[];\n'
           '  for (final entry in entries) {\n'
@@ -46,7 +86,7 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
           '}\n'
-          '  try {\n''    final json = (key as dynamic).toJson();\n''    if (json is Map) {\n''      final entries = <MapEntry<String, String>>[\n''        for (final entry in json.entries)\n''          MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n''      ]..sort((a, b) => a.key.compareTo(b.key));\n''      final parts = <String>[];\n''      for (final entry in entries) {\n''        parts.add(entry.key + ":" + entry.value);\n''      }\n''      return "{" + parts.join(",") + "}";\n''    }\n''    if (json is List) {\n''      return "[" + json.map(_canonicalKeySlot).join(",") + "]";\n''    }\n''  } on Object {\n''    // Not a toJson object: fall through to jsonEncode.\n''  }\n''  return jsonEncode(key);\n',
+          'return _canonicalJson(jsonDecode(jsonEncode(key)));',
         ),
     ),
     Method(

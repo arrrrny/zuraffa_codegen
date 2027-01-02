@@ -168,17 +168,13 @@ if (commitMetadata == null) {
   _journal[recordId] = committed;
   return;
 }
-final metadataSnapshot = Map<String, Object?>.from(commitMetadata);
 await _append(
   'wal',
   'commit',
   recordId,
-  <String, Object?>{'commitMetadata': metadataSnapshot},
+  <String, Object?>{'commitMetadata': commitMetadata},
 );
-// Snapshot the caller's map before persisting it: the caller's mutable map
-// must not be retained, or a later compaction would rewrite the commit
-// envelope from the caller's edits (review finding).
-_commitMetadata[recordId] = metadataSnapshot;
+_commitMetadata[recordId] = Map.of(commitMetadata);
 _journal[recordId] = committed;
 ''';
 

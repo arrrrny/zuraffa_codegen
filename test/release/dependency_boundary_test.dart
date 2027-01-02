@@ -48,16 +48,17 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
-      // zuaffa_codegen .76 cannot pin zuraffa_core .76 (annotation 5.x):
-      // zuraffa/zuraffa_graphql .72 (the facade deps) pin annotation
-      // ^3.11.8 and facade .76 (annotation 5.x) is not published, so
-      // zuraffa_core tracks the facade .72 annotation-3.x line.
+      // zuraffa_core tracks the zorphy 3.11.9 line and is pinned to .75
+      // (the #2654/#2659 ambiguous-Field pairing, which re-exports `Field`) —
+      // see the committed lock and pubspec.yaml — not the package version .76:
+      // zuraffa_core 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line
+      // this generator does not target. Assert the real pin: .75.
       expect(
         core,
-        '^8.0.0-dev.72',
+        '^8.0.0-dev.75',
         reason:
-            'zuraffa_core must be pinned to the facade-consistent '
-            '8.0.0-dev.72 hosted release (annotation 3.x line); .76 needs facade .76',
+            'zuraffa_core must be pinned to the resolvable '
+            '8.0.0-dev.75 hosted release',
       );
     },
   );
@@ -77,10 +78,10 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.72',
+      '8.0.0-dev.75',
       reason:
-          'lock must pin the facade-consistent zuraffa_core 8.0.0-dev.72 '
-          'hosted release (annotation 3.x line; .76 needs facade .76)',
+          'lock must pin the resolvable zuraffa_core 8.0.0-dev.75 '
+          'hosted release',
     );
   });
 
@@ -89,13 +90,14 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
-      // 3.11.8, the newest 3.x stable this release emits against. The lock
-      // also stays resolvable by the facade runtime half: the current release
-      // declares `zorphy_annotation ^3.11.4`, which 3.11.8 satisfies — the
-      // facade moved onto the current line once its release published
-      // (facade_lock_line_test holds no exception any more).
-      const constraint = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
-      const locked = {'zorphy': '3.11.8', 'zorphy_annotation': '3.11.8'};
+      // 3.11.9, the newest 3.x stable this release emits against (ratcheted
+      // per #2719). The lock also stays resolvable by the facade runtime
+      // half: the current release declares `zorphy_annotation ^3.11.4`,
+      // which 3.11.9 satisfies — the facade moved onto the current line once
+      // its release published (facade_lock_line_test holds no exception any
+      // more).
+      const constraint = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
+      const locked = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {

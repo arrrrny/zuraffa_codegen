@@ -11,6 +11,27 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 /// group. The kernel's runtime and durable barrels are re-exported in full
 /// except for the compiler-only descriptor specs.
 void main() {
+  group('issue 2665: facade barrel hides the four compiler-only descriptors (defect 5 guard)', () {
+    test('the trusted facade spec hides ZfaCapabilityDescriptor, ZfaDiBootstrapDescriptor, ZfaLinkDescriptor, ZfaWidgetBridgeDescriptor', () {
+      // The four compiler-only descriptors must stay hidden from the facade
+      // barrel (issue #2189 / ZFA-002); the api.txt golden is regenerated to
+      // match (they are not facade exports). (issue #2665 defect 5)
+      final spec = const ZfaLayerSpec.fromTrusted();
+      for (final name in [
+        'ZfaCapabilityDescriptor',
+        'ZfaDiBootstrapDescriptor',
+        'ZfaLinkDescriptor',
+        'ZfaWidgetBridgeDescriptor',
+      ]) {
+        expect(
+          spec.hiddenExports.values.any((names) => names.contains(name)),
+          isTrue,
+          reason: '$name must be hidden from the facade barrel (compiler-only)',
+        );
+      }
+    });
+  });
+
   group('BarrelFactory', () {
     test('emits lib/zuraffa.dart as a single curated file', () {
       final ops = const BarrelFactory().emit(
@@ -347,6 +368,36 @@ export 'package:zuraffa_core/runtime.dart'
         first.map((o) => '${o.path}:${o.content}'),
         second.map((o) => '${o.path}:${o.content}'),
       );
+    });
+
+    test('emits conditional platform umbrella barrel and excludes dart:ffi and core/io.dart (#2760)', () {
+      final umbrella = const BarrelFactory()
+          .emitPlatformUmbrellaBarrel(coreVersion: '8.0.0-dev.80')
+          .single;
+      expect(umbrella.path, 'lib/zuraffa.dart');
+      expect(
+        umbrella.content,
+        contains(
+          "export 'io.dart' if (dart.library.js_interop) 'zuraffa_web.dart';",
+        ),
+      );
+
+      final web = const BarrelFactory()
+          .emitWebBarrel(
+            emittedFiles: {
+              ...syntheticFiles(),
+              'lib/io.dart': "export 'src/a.dart';\n",
+              'lib/src/ffi_mod.dart': "import 'dart:ffi';\nclass FfiMod {}\n",
+              'lib/src/core_io_mod.dart':
+                  "import 'package:zuraffa_core/io.dart';\nclass IoMod {}\n",
+            },
+            coreVersion: '8.0.0-dev.80',
+          )
+          .single
+          .content!;
+      expect(web, isNot(contains("export 'io.dart';")));
+      expect(web, isNot(contains("export 'src/ffi_mod.dart';")));
+      expect(web, isNot(contains("export 'src/core_io_mod.dart';")));
     });
   });
 }

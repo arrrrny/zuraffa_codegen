@@ -132,16 +132,16 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `VirtualClockProvider` capability provider (ZCG-011).
 final class VirtualClockProvider implements ClockService {
-  VirtualClockProvider(int nowMs) : _nowMs = nowMs;
+  VirtualClockProvider(int nowMs) : _nowUs = nowMs * 1000;
 
-  int _nowMs;
+  int _nowUs;
 
   final Map<int, List<Completer<void>>> _sleepers =
       <int, List<Completer<void>>>{};
 
   @override
   DateTime now() {
-    return DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true);
+    return DateTime.fromMicrosecondsSinceEpoch(_nowUs, isUtc: true);
   }
 
   @override
@@ -149,15 +149,18 @@ final class VirtualClockProvider implements ClockService {
     if (duration <= Duration.zero) {
       return Future<void>.value();
     }
-    final targetMs = _nowMs + duration.inMilliseconds;
+    final targetUs = _nowUs + duration.inMicroseconds;
     final completer = Completer<void>();
-    _sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);
+    _sleepers.putIfAbsent(targetUs, () => <Completer<void>>[]).add(completer);
     return completer.future;
   }
 
   void advance(Duration delta) {
-    _nowMs += delta.inMilliseconds;
-    final due = _sleepers.keys.where((target) => target <= _nowMs).toList()
+    if (delta <= Duration.zero) {
+      return; // virtual time never runs backward (non-positive clamped to zero)
+    }
+    _nowUs += delta.inMicroseconds;
+    final due = _sleepers.keys.where((target) => target <= _nowUs).toList()
       ..sort();
     for (final target in due) {
       final completers = _sleepers.remove(target) ?? const <Completer<void>>[];
@@ -318,7 +321,7 @@ final class MapI18nProvider implements I18nService {
   String _interpolate(String template, Map<String, Object?>? params) {
     final resolved = params ?? const <String, Object?>{};
     return template.replaceAllMapped(
-      RegExp(r'\{([^}]+)\}'),
+      RegExp(r'\{([^{}]+)\}'),
       (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
     );
   }
@@ -856,13 +859,18 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) {
-    final result = _tail.then((_) => _write(key, value));
+    final initiatedAfterDispose = _disposed;
+    final result = _tail.then((_) => _write(key, value, initiatedAfterDispose));
     _tail = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
-  Future<Result<void, AppFailure>> _write(String key, Object? value) async {
-    if (_disposed) {
+  Future<Result<void, AppFailure>> _write(
+    String key,
+    Object? value,
+    bool initiatedAfterDispose,
+  ) async {
+    if (initiatedAfterDispose && _disposed) {
       return Result<void, AppFailure>.err(
         AppFailure.storage(
           message: 'FileKeyValueStoreProvider has been disposed',
@@ -1386,6 +1394,123 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
             'hang):\n${run.stdout}\n${run.stderr}',
       );
       expect(run.stdout, contains('VCLOCK_DUP_OK'));
+    });
+
+    // Issue #2739: the disposed guard must fence writes INITIATED after
+    // dispose(), not writes merely EXECUTING after it. A write initiated
+    // before dispose() and still QUEUED behind an in-flight write must
+    // complete OK once the gate opens; a write initiated after dispose is
+    // still fenced (the #2128 fence stays). Fails on the pre-fix emitter
+    // (the queued write is retroactively fenced: key_value_store.disposed)
+    // and passes after the flag fix.
+    test('fileKeyValueStore: a write queued before dispose still completes (not fenced) (issue #2739)', () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_kv_dispose_queued_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      for (final op in const CapabilityFactory().emit(
+        coreVersion: '8.0.0-dev.5',
+        capabilities: const <String>['key_value_store'],
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_kv_dispose_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_kvDisposeQueuedProofScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the queued-before-dispose write broke:\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('KV_DISPOSE_QUEUED_OK'));
+    });
+
+    test('virtualClock runtime: advance is exact to microseconds and clamps a negative delta (no rewind)', () async {
+      // Regression for #2711: the emitted VirtualClockProvider.advance()
+      // truncated via .inMilliseconds (a sub-millisecond delta did not move
+      // the clock) and rewound on a negative delta (no clamp). The core
+      // contract (zuraffa_core ZfaVirtualClock.advance) is exact time with a
+      // non-positive delta clamped to zero movement. Fails on the pre-fix
+      // emitter; passes after.
+      final temp = await Directory.systemTemp.createTemp('zcg_vclock_us_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final op = const CapabilityFactory()
+          .emit(coreVersion: '8.0.0-dev.5')
+          .firstWhere((o) => o.path.endsWith('virtual_clock_provider.dart'));
+      final file = File('${temp.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_vclock_ms_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_vclockMicrosecondProofScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'virtual clock microsecond advance / negative-clamp proof failed:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('VCLOCK_US_PROOF_OK'));
     });
   });
 
@@ -2129,7 +2254,7 @@ Future<void> main() async {
   }
 
   // 5. the remaining 2s completes the 5s sleeper, and now() reflects the
-  // mutated _nowMs (UTC).
+  // mutated microsecond clock (UTC).
   clock.advance(const Duration(seconds: 2));
   await completed.future;
   if (clock.now() != DateTime.fromMillisecondsSinceEpoch(5000, isUtc: true)) {
@@ -2177,5 +2302,130 @@ Future<void> main() async {
   }
 
   stdout.writeln('VCLOCK_DUP_OK');
+}
+''';
+
+/// Issue #2739 proof: the disposed guard fences writes INITIATED after
+/// dispose(), not writes merely EXECUTING after it. A write initiated before
+/// dispose() and still QUEUED behind an in-flight write must complete ok once
+/// the gate opens; a write initiated after dispose is still fenced.
+const String _kvDisposeQueuedProofScript = r'''
+import 'dart:async';
+
+import 'package:l3_kv_dispose_proof/src/data/providers/file_key_value_store_provider.dart';
+
+Future<void> main() async {
+  final slowEntered = Completer<void>();
+  final slowGate = Completer<void>();
+  final store = FileKeyValueStoreProvider(
+    rows: (_) async => <Map<String, Object?>>[],
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      if (key == 'slow') {
+        slowEntered.complete();
+        await slowGate.future;
+      }
+    },
+  );
+
+  final slow = store.write('slow', 1);
+  await slowEntered.future;                 // slow _write in flight, past the fence
+  final queued = store.write('queued', 2);  // queued behind slow, NOT started
+  store.dispose();                          // dispose while slow in flight, queued pending
+  slowGate.complete();
+
+  final slowResult = await slow;
+  if (slowResult.isErr) {
+    throw StateError(
+      'the in-flight write (started before dispose) must complete ok: $slowResult',
+    );
+  }
+  final queuedResult = await queued;
+  if (queuedResult.isErr) {
+    throw StateError(
+      'a write initiated before dispose and queued behind an in-flight write '
+      'was fenced by dispose: $queuedResult',
+    );
+  }
+
+  // The #2128 post-dispose fence still holds for a write INITIATED after dispose.
+  final afterResult = await store.write('after', 3);
+  if (afterResult.errorOrNull?.code != 'key_value_store.disposed') {
+    throw StateError(
+      'a write initiated after dispose must be fenced: $afterResult',
+    );
+  }
+  print('KV_DISPOSE_QUEUED_OK');
+}
+''';
+
+// Regression for #2711: advance() must be exact to microseconds (the old
+// .inMilliseconds truncated a sub-millisecond delta, so the clock did not
+// move) and must clamp a non-positive delta to zero movement instead of
+// rewinding (core contract: virtual time never runs backward — see
+// zuraffa_core ZfaVirtualClock.advance).
+const String _vclockMicrosecondProofScript = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:l3_vclock_ms_proof/src/data/providers/virtual_clock_provider.dart';
+
+Future<void> _turn() => Future<void>.delayed(Duration.zero);
+
+void _check(bool cond, String msg) {
+  if (!cond) throw StateError(msg);
+}
+
+Future<void> main() async {
+  final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  // 1. SUB-MILLISECOND advance is exact: 1500us -> epoch+1.5ms, not 1ms.
+  final a = VirtualClockProvider(0);
+  a.advance(Duration(microseconds: 1500));
+  _check(
+    a.now() == DateTime.fromMicrosecondsSinceEpoch(1500, isUtc: true),
+    'sub-ms advance truncated: expected epoch+1.5ms, got ${a.now()}',
+  );
+
+  // 2. MIXED ms+us advance is exact.
+  final b = VirtualClockProvider(0);
+  b.advance(Duration(milliseconds: 1, microseconds: 500));
+  _check(
+    b.now() == DateTime.fromMicrosecondsSinceEpoch(1500, isUtc: true),
+    'mixed advance not exact: expected epoch+1.5ms, got ${b.now()}',
+  );
+
+  // 3. NEGATIVE advance from epoch clamps to zero movement (no rewind).
+  final c = VirtualClockProvider(0);
+  c.advance(Duration(milliseconds: -500));
+  _check(
+    c.now() == epoch,
+    'negative advance rewound the clock: expected epoch, got ${c.now()}',
+  );
+
+  // 4. NEGATIVE advance after a positive one must not rewind either.
+  final d = VirtualClockProvider(0);
+  d.advance(Duration(seconds: 2));
+  d.advance(Duration(milliseconds: -100));
+  _check(
+    d.now() == DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
+    'negative advance after positive rewound: expected 2s, got ${d.now()}',
+  );
+
+  // 5. SUB-MILLISECOND sleep is scheduled exactly and fires at its target.
+  final e = VirtualClockProvider(0);
+  final done = Completer<void>();
+  e.sleep(Duration(microseconds: 1500)).then((_) => done.complete());
+  e.advance(Duration(microseconds: 1499));
+  await _turn();
+  await _turn();
+  _check(!done.isCompleted, '1500us sleeper fired before its target');
+  e.advance(Duration(microseconds: 1));
+  await done.future.timeout(const Duration(seconds: 10));
+  _check(
+    e.now() == DateTime.fromMicrosecondsSinceEpoch(1500, isUtc: true),
+    'sub-ms sleeper ended past its target: got ${e.now()}',
+  );
+
+  stdout.writeln('VCLOCK_US_PROOF_OK');
 }
 ''';

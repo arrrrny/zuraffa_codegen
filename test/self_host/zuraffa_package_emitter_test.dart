@@ -226,7 +226,7 @@ void main() {
     });
 
     test(
-      'the facade pubspec declares zuraffa_ci: ^1.5.9 in dev_dependencies',
+      'the facade pubspec declares zuraffa_ci: ^1.5.16 in dev_dependencies',
       () {
         final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
         final dev = doc['dev_dependencies'] as YamlMap;
@@ -236,13 +236,40 @@ void main() {
         // self-host emit and byte-diffs as drift (issue #1880).
         expect(
           dev['zuraffa_ci'],
-          '^1.5.9',
+          '^1.5.16',
           reason:
               'the facade must declare zuraffa_ci in dev_dependencies so a '
               'consumer re-emits without drift (issue #1880)',
         );
       },
     );
+
+    test('dev.77+ emits conditional lib/zuraffa.dart + lib/io.dart + web-safe lib/zuraffa_web.dart (#2760)', () {
+      final files = emitMap(
+        Manifest(
+          coreVersion: '8.0.0-dev.80',
+          publicSurface: manifest.publicSurface,
+          capabilities: manifest.capabilities,
+          bridges: manifest.bridges,
+        ),
+      );
+      expect(files, contains('lib/io.dart'));
+      expect(files, contains('lib/zuraffa_web.dart'));
+      expect(
+        files['lib/zuraffa.dart'],
+        contains(
+          "export 'io.dart' if (dart.library.js_interop) 'zuraffa_web.dart';",
+        ),
+      );
+      expect(files['lib/io.dart'], contains('package:zuraffa_core/io.dart'));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('dart:ffi')));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('dart:io')));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('sqlite3')));
+      expect(
+        files['lib/zuraffa_web.dart'],
+        isNot(contains('package:zuraffa_core/io.dart')),
+      );
+    });
 
     test('the pubspec declares the canonical repository url', () {
       final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
@@ -275,7 +302,7 @@ void main() {
       expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
       // A kernel pin that only partially overlaps the floor emits the
       // intersection: never below the floor, never contradicting the kernel.
-      expect(pinFor('>=3.11.5 <3.11.9'), '>=3.11.8 <3.11.9');
+      expect(pinFor('>=3.11.7 <3.11.10'), '>=3.11.9 <3.11.10');
       // A kernel pin the floor cannot satisfy, or one stricter than it, is
       // kept verbatim: the facade never contradicts its own kernel.
       expect(pinFor('^4.0.0'), '^4.0.0');
@@ -1184,6 +1211,36 @@ void _durableSmokeAcceptance(Manifest manifest) {
       // the committed phase was replayed rather than re-executed.
       expect(smoke, contains('simulated process kill'));
       expect(smoke, contains('ZfaTaskStatus.completed'));
+    });
+
+    test('the emitted kill-resume assertion matches the dev.73+ typed runtime', () {
+      // The kill is injected at the commit phase's pending checkpoint save.
+      // Before dev.73 the public ZfaTaskRunner.runOrResume let that boundary
+      // throw escape, so the emitted expectation was a StateError throw;
+      // dev.73+ converts it into an AppFailure Err in the public runOrResume
+      // `on Object` catch (AppFailure.from), so the expectation must be the
+      // typed failure from dev.73 on (issue #2743).
+      Manifest manifestAt(String coreVersion) => Manifest(
+        coreVersion: coreVersion,
+        publicSurface: manifest.publicSurface,
+        capabilities: manifest.capabilities,
+        bridges: manifest.bridges,
+      );
+      String smokeFor(String coreVersion) => {
+        for (final op in ZuraffaPackageEmitter().emit(manifestAt(coreVersion)))
+          op.path: op.content!,
+      }['test/smoke_test.dart']!;
+
+      final modern = smokeFor('8.0.0-dev.75');
+      expect(modern, isNot(contains('throwsA(isA<StateError>())')));
+      expect(modern, contains('isA<UnexpectedFailure>'));
+      expect(modern, contains('simulated process kill'));
+
+      // Negative control: below dev.73 the smoke template follows PR #2763
+      // (`firstRun.isErr`), matching `full_emission.smoke_test.txt`.
+      final legacy = smokeFor('8.0.0-dev.72');
+      expect(legacy, contains('expect(firstRun.isErr, isTrue);'));
+      expect(legacy, isNot(contains('isA<UnexpectedFailure>')));
     });
 
     test(

@@ -12,6 +12,12 @@ void main() {
       factory.reconcileMirrorToDurableMethod().name,
       '_reconcileMirrorToDurable',
     );
+    final mirrorBody = factory.reconcileMirrorToDurableMethod().body.toString();
+    expect(
+      mirrorBody,
+      contains('if (!await _reconcileBucketToDurable(typeName)) {'),
+      reason: 'single-statement if bodies must be braced (#2668)',
+    );
     expect(
       factory.reconcileBucketToDurableMethod().name,
       '_reconcileBucketToDurable',
@@ -78,23 +84,41 @@ void main() {
     expect(emitted, contains('return snapshot;'));
   });
 
-  test(
-    'the restore emitter erases rows the snapshot did not hold, then rewrites',
-    () {
-      final emitted = CodeBuilderFactory.emit(
-        factory.restoreDurableSnapshotMethod(),
-      );
-      expect(
-        emitted,
+  test('the restore emitter matches by digest and stores rows under the canonical key text (#2714)', () {
+    final emitted = CodeBuilderFactory.emit(
+      factory.restoreDurableSnapshotMethod(),
+    );
+    // Membership by the canonical digest (a composite Map key compares by
+    // identity, so the snapshot is matched by digest, not raw key) ...
+    expect(emitted, contains('final snapshotDigests = <String>{};'));
+    expect(
+      emitted,
+      contains(
+        'snapshotDigests.contains(zfaPrincipalKeyDigest(descriptor, key))',
+      ),
+    );
+    // ... while rows are stored/erased under the canonical principal-key
+    // text, never the re-keyed digest (issue #2714).
+    expect(
+      emitted,
+      contains('zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, key))'),
+    );
+    expect(
+      emitted,
+      contains(
+        'zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, keyed.key))',
+      ),
+    );
+    expect(emitted, contains('currentKeys'));
+    expect(
+      emitted,
+      isNot(
         contains(
           '_rows.erase(typeName, zfaPrincipalKeyDigest(descriptor, key))',
         ),
-      );
-      expect(emitted, contains('zfaPrincipalKeyDigest(descriptor, keyed.key)'));
-      expect(emitted, contains('_rows.put('));
-      expect(emitted, contains('currentKeys'));
-    },
-  );
+      ),
+    );
+  });
 
   test('the bucket reconcile strict-decodes before mutating the mirror', () {
     final emitted = CodeBuilderFactory.emit(
@@ -114,4 +138,19 @@ void main() {
     expect(emitted, contains('return false;'));
     expect(emitted, contains('return true;'));
   });
+
+  test(
+    'the restore emitter reports success so the caller can gate the reconcile '
+    '(#2713)',
+    () {
+      final emitted = CodeBuilderFactory.emit(
+        factory.restoreDurableSnapshotMethod(),
+      );
+      // #2713: the restore must report whether it fully succeeded so the batch
+      // can gate the reconcile on it; a void restore cannot.
+      expect(emitted, contains('Future<bool>'));
+      expect(emitted, contains('return true;'));
+      expect(emitted, contains('return false;'));
+    },
+  );
 }

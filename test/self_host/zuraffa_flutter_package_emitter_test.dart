@@ -405,10 +405,33 @@ void main() {
         );
         expect(
           (dev['zuraffa_flutter_testing'] as YamlMap)['path'],
-          '../zuraffa_flutter_testing',
+          './zuraffa_flutter_testing',
           reason:
-              'issue 2530: the path dev dependency points at the sibling '
-              'companion package',
+              'issue 2653: the facade is at the repo root and the companion is '
+              'emitted inside the facade dir (<flutterDir>/zuraffa_flutter_testing), '
+              'so the dev path is same-level — a ../ path escapes the facade '
+              'and does not resolve',
+        );
+      });
+
+      test('issue 2653: the facade companion dev path is same-level and never '
+          'escapes the facade directory', () {
+        final files = emitMap(manifest);
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final dev = doc['dev_dependencies'] as YamlMap;
+        final path =
+            (dev['zuraffa_flutter_testing'] as YamlMap)['path'] as String;
+        expect(
+          path,
+          './zuraffa_flutter_testing',
+          reason: 'issue 2653: the companion sits beside the facade pubspec',
+        );
+        expect(
+          path,
+          isNot(contains('..')),
+          reason:
+              'issue 2653: a ../ path would point outside the facade dir and '
+              'not resolve when the facade is at the repo root',
         );
       });
 
@@ -705,18 +728,18 @@ final class _ZfaContextScope extends InheritedWidget {
           publicSurface: ['Result'],
           capabilities: [CapabilityDescriptor(name: 'session')],
           bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
-          zorphyAnnotationConstraint: '>=3.11.5 <3.11.9',
+          zorphyAnnotationConstraint: '>=3.11.7 <3.11.10',
         );
         final doc = loadYaml(emitMap(partial)['pubspec.yaml']!) as YamlMap;
         final dependencies = doc['dependencies'] as YamlMap;
 
         expect(
           dependencies['zorphy_annotation'],
-          '>=3.11.8 <3.11.9',
+          '>=3.11.9 <3.11.10',
           reason:
               'a partial overlap between the declared constraint '
-              '(>=3.11.5 <3.11.9) and the floor (^3.11.8) emits the narrowed '
-              'intersection (>=3.11.8 <3.11.9), not the declared line — the '
+              '(>=3.11.7 <3.11.10) and the floor (^3.11.9) emits the narrowed '
+              'intersection (>=3.11.9 <3.11.10), not the declared line — the '
               'builtin.op.eq_0 mutant (issue #2383) would emit the declared '
               'string',
         );
@@ -791,7 +814,7 @@ final class _ZfaContextScope extends InheritedWidget {
   // `_zorphyAnnotationConstraint` selection, and its zorphy_annotation tests
   // cover the ==floor and isEmpty branches but not the `== declared && !empty`
   // branch — the branch where the builtin.or_0 (|| -> &&) mutant rewrites the
-  // output. '^3.12.0' intersects the '^3.11.8' floor to itself and is not
+  // output. '^3.12.0' intersects the '^3.11.9' floor to itself and is not
   // the floor, so the original emits the manifest string verbatim and the
   // mutant emits the canonicalized '>=3.12.0 <4.0.0'.
   group('a declared annotation constraint inside the floor is emitted '

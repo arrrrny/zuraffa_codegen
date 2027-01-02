@@ -2,7 +2,7 @@ part of 'testing_factory.dart';
 
 extension TestingFactoryEmit on TestingFactory {
   List<FileOperation> emit({
-    required ZfaLayerSpec spec,
+    required zc.ZfaLayerSpec spec,
     required String coreVersion,
     List<TestingArtifact> artifacts = TestingArtifact.values,
   }) {
@@ -67,7 +67,7 @@ extension TestingFactoryEmit on TestingFactory {
 
   /// Emits one testing file for [artifact].
   String _emitArtifact(
-    ZfaTestingContract contract,
+    zc.ZfaTestingContract contract,
     String coreVersion,
     TestingArtifact artifact,
   ) {
@@ -123,7 +123,7 @@ extension TestingFactoryEmit on TestingFactory {
   /// Adds the members each non-barrel artifact carries.
   void _configureMembers(
     ClassBuilder b,
-    ZfaTestingContract contract,
+    zc.ZfaTestingContract contract,
     TestingArtifact artifact,
   ) {
     if (artifact == TestingArtifact.zfaProofHarness) {
@@ -197,7 +197,7 @@ extension TestingFactoryEmit on TestingFactory {
   /// purpose (the facade's testing barrel never imports `package:test`), so a
   /// test composes them with its own `expect`.
   List<Spec> _xrayMatcherMembers() => <Spec>[
-    Field(
+    cb.Field(
       (f) => f
         ..name = 'xrayExtensionPrefix'
         ..modifier = FieldModifier.constant

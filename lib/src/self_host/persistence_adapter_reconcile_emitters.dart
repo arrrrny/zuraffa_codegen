@@ -31,7 +31,9 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
       ..body = Code(
         'try {\n'
         '  for (final typeName in typeNames) {\n'
-        '    if (!await _reconcileBucketToDurable(typeName)) return false;\n'
+        '    if (!await _reconcileBucketToDurable(typeName)) {\n'
+        '      return false;\n'
+        '    }\n'
         '  }\n'
         '  return true;\n'
         '} on Object catch (_) {\n'
@@ -103,7 +105,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   );
 
   /// Snapshots the durable rows of every bucket [mutation] touches, keyed by
-  /// storage slot, so [_restoreDurableSnapshot] can put the buckets back to
+  /// principal key, so [_restoreDurableSnapshot] can put the buckets back to
   /// their pre-batch state when the flush fails mid-row (zuraffa_codegen#2279).
   /// The commit is in-memory only, so the durable rows here are the pre-batch
   /// ones. A row that will not strict-decode is skipped in the snapshot; the
@@ -112,7 +114,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
     (m) => m
       ..name = '_snapshotTouchedDurable'
       ..returns = refer(
-        'Future<Map<String, Map<String, Map<String, Object?>>>>',
+        'Future<Map<String, Map<Object, Map<String, Object?>>>>',
       )
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
@@ -131,22 +133,21 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
         '  for (final entry in mutation.entries) {\n'
         '    typeNames.add(entry.typeName);\n'
         '  }\n'
-        '  final snapshot = <String, Map<String, Map<String, Object?>>>{};\n'
+        '  final snapshot = <String, Map<Object, Map<String, Object?>>>{};\n'
         '  for (final typeName in typeNames) {\n'
         '    final descriptor = _store.registry.require(typeName);\n'
-        '    final bySlot = <String, Map<String, Object?>>{};\n'
+        '    final byKey = <Object, Map<String, Object?>>{};\n'
         '    for (final raw in await _rows.rows(typeName)) {\n'
         '      final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
-        '        descriptor, raw, mode: ZorphyWireMode.tolerant);\n'
+        '        descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '      switch (decoded) {\n'
         '        case Ok(: final value):\n'
-        '          final slot = zfaPrincipalKeyDigest(descriptor, descriptor.zfaPrincipalKeyOf(value));\n'
-        '          bySlot[slot] = raw;\n'
+        '          byKey[descriptor.zfaPrincipalKeyOf(value)] = raw;\n'
         '        case Err():\n'
         '          continue;\n'
         '      }\n'
         '    }\n'
-        '    snapshot[typeName] = bySlot;\n'
+        '    snapshot[typeName] = byKey;\n'
         '  }\n'
         '  return snapshot;',
       ),
@@ -155,43 +156,71 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   /// Restores every bucket in [snapshot] to its captured durable rows: erases
   /// the rows the failed flush wrote that the snapshot did not hold and
   /// re-writes the captured rows, so the buckets return to their pre-batch
-  /// state (zuraffa_codegen#2279). Best effort; the caller reconciles the
-  /// mirror from the restored durable regardless.
+  /// state (zuraffa_codegen#2279). Best effort; reports whether the restore
+  /// fully succeeded so the caller gates the mirror reconcile on the restore
+  /// result (zuraffa_codegen#2713): a failed restore is not reconciled.
   Method restoreDurableSnapshotMethod() => Method(
     (m) => m
       ..name = '_restoreDurableSnapshot'
-      ..returns = refer('Future<void>')
+      ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
           (p) => p
             ..name = 'snapshot'
-            ..type = refer('Map<String, Map<String, Map<String, Object?>>>'),
+            ..type = refer('Map<String, Map<Object, Map<String, Object?>>>'),
         ),
       )
       ..docs.add(
         '/// Restores every bucket in [snapshot] to its captured durable rows,\n'
-        '/// undoing the partial writes of a failed flush (zuraffa_codegen#2279).',
+        '/// undoing the partial writes of a failed flush (zuraffa_codegen#2279).\n'
+        '/// Reports whether the restore fully succeeded so the caller can gate the\n'
+        '/// mirror reconcile on it (zuraffa_codegen#2713): a failed restore is not\n'
+        '/// reconciled or published. Best effort — it answers false instead of\n'
+        '/// rethrowing.',
       )
       ..body = Code(
-        'for (final entry in snapshot.entries) {\n'
-        '  final typeName = entry.key;\n'
-        '  final bySlot = entry.value;\n'
-        '  final descriptor = _store.registry.require(typeName);\n'
-        '  final currentSlots = <String>{};\n'
-        '  for (final raw in await _rows.rows(typeName)) {\n'
-        '    final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
-        '      descriptor, raw, mode: ZorphyWireMode.strict);\n'
-        '    if (decoded case Ok(: final value)) {\n'
-        '      currentSlots.add(zfaPrincipalKeyDigest(descriptor, descriptor.zfaPrincipalKeyOf(value)));\n'
+        'try {\n'
+        '  for (final entry in snapshot.entries) {\n'
+        '    final typeName = entry.key;\n'
+        '    final byKey = entry.value;\n'
+        '    final descriptor = _store.registry.require(typeName);\n'
+        '    final currentKeys = <Object>{};\n'
+        '    for (final raw in await _rows.rows(typeName)) {\n'
+        '      final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
+        '        descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '      if (decoded case Ok(: final value)) {\n'
+        '        currentKeys.add(descriptor.zfaPrincipalKeyOf(value));\n'
+        '      }\n'
+        '    }\n'
+        '    // Membership by the canonical digest (issue #2219): a composite Map\n'
+        '    // key compares by identity, so the snapshot is matched by digest, not\n'
+        '    // raw key. Rows are stored under the canonical principal-key text (#2714).\n'
+        '    final snapshotDigests = <String>{};\n'
+        '    for (final key in byKey.keys) {\n'
+        '      snapshotDigests.add(zfaPrincipalKeyDigest(descriptor, key));\n'
+        '    }\n'
+        '    for (final key in currentKeys) {\n'
+        '      if (!snapshotDigests.contains(zfaPrincipalKeyDigest(descriptor, key))) {\n'
+        '        await _rows.erase(\n'
+        '          typeName,\n'
+        '          zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, key)),\n'
+        '        );\n'
+        '      }\n'
+        '    }\n'
+        '    for (final keyed in byKey.entries) {\n'
+        '      await _rows.put(\n'
+        '        typeName,\n'
+        '        zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, keyed.key)),\n'
+        '        keyed.value,\n'
+        '      );\n'
         '    }\n'
         '  }\n'
-        '  for (final slot in currentSlots) {\n'
-        '    if (!bySlot.containsKey(slot)) await _rows.erase(typeName, slot);\n'
-        '  }\n'
-        '  for (final keyed in bySlot.entries) {\n'
-        '    await _rows.put(typeName, keyed.key, keyed.value);\n'
-        '  }\n'
+        '  return true;\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: report the restore as unsuccessful so the caller does not\n'
+        '  // reconcile or publish from a durable that is not fully restored (#2713).\n'
+        '  return false;\n'
         '}',
       ),
   );

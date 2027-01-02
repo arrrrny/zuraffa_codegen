@@ -167,7 +167,7 @@ class Retrying {
 
       final emitted = emit(retrying);
 
-      expect(emitted, contains('retryPolicy: ZfaTaskRetryPolicy('));
+      expect(emitted, contains('const ZfaTaskRetryPolicy('));
       expect(emitted, contains('maxAttempts: 3'));
       expect(emitted, contains('maxDelay: Duration(seconds: 5)'));
       expect(emitted, contains('jitter: 0.25'));

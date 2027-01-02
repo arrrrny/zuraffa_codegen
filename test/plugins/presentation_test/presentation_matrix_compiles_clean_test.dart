@@ -309,11 +309,12 @@ linter:
 
 /// The Flutter host package the emitted test is analyzed and run in.
 ///
-/// `zuraffa_ui` shares the kernel's version on the v8 line (`8.0.0-dev.N`
-/// releases in lockstep), so the checkout's own `zuraffa_core` version is the
-/// declared source for its constraint: a hard-coded dev pin would analyze the
-/// emitted test against a line the rest of the suite no longer runs. The
-/// packages this checkout already resolves are path overrides.
+/// `zuraffa_ui` is a separate package that lags `zuraffa_core` on the v8 line
+/// (dev.72 while the checkout's core is dev.75, and dev.75 is not published),
+/// so it is pinned to its OWN resolvable line (`^8.0.0-dev.72`, whose caret
+/// covers future dev.N) rather than copying core's dev.75 — copying core's
+/// version onto zuraffa_ui would not resolve. The packages this checkout
+/// already resolves are path overrides.
 String _pubspec({
   required Directory coreRoot,
   required Directory zorphyAnnotationRoot,
@@ -330,7 +331,7 @@ dependencies:
     sdk: flutter
   zorphy_annotation: ${_constraintOf(zorphyAnnotationRoot)}
   zuraffa_core: ${_constraintOf(coreRoot)}
-  zuraffa_ui: ${_constraintOf(coreRoot)}
+  zuraffa_ui: ^8.0.0-dev.72
 dev_dependencies:
   flutter_test:
     sdk: flutter

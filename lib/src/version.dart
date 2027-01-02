@@ -7,7 +7,7 @@ library;
 import 'package:pub_semver/pub_semver.dart';
 
 /// The package version of `zuraffa_codegen` (prerelease line `8.0.0-dev.N`).
-const String packageVersion = '8.0.0-dev.76';
+const String packageVersion = '8.0.0-dev.72';
 
 /// The version the `zfa` tool reports for its generator backend.
 ///
@@ -28,7 +28,7 @@ const String packageSdkConstraint = '^3.14.0';
 /// `test/release/package_metadata_test.dart`. A scaffolded app builds its
 /// parts with the same builder this generator runs, so it declares the same
 /// line instead of a frozen copy of it.
-const String packageZorphyConstraint = '^3.11.8';
+const String packageZorphyConstraint = '^3.11.9';
 
 /// The `zorphy_annotation` line this package itself resolves.
 ///
@@ -36,7 +36,7 @@ const String packageZorphyConstraint = '^3.11.8';
 /// `test/release/package_metadata_test.dart`. The annotation package is the
 /// runtime half: generated parts reference its annotations, so emitted apps
 /// keep it in `dependencies:` while `zorphy` (the builder) stays dev-only.
-const String packageZorphyAnnotationConstraint = '^3.11.8';
+const String packageZorphyAnnotationConstraint = '^3.11.9';
 
 /// The `environment: sdk` lower bound every emitted pubspec declares.
 ///
@@ -113,8 +113,8 @@ const String layerLine = '8.0.0-dev.72';
 /// durable storage backends) needs the kernel that introduced the APIs it emits
 /// (issue #2216: admitting `dev.66`/`dev.67` made `zfa_xray.dart` fail to
 /// compile).
-const String packageZuraffaCoreConstraint = '^8.0.0-dev.72';
+const String packageZuraffaCoreConstraint = '^8.0.0-dev.75';
 
 /// The bare [packageZuraffaCoreConstraint] version, for emission sites that
 /// need the version without the caret.
-const String emittedCoreVersion = '8.0.0-dev.72';
+const String emittedCoreVersion = '8.0.0-dev.75';

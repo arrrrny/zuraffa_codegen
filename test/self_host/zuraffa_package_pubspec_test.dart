@@ -99,10 +99,10 @@ void main() {
         publicSurface: const ['Result'],
         capabilities: const [],
         bridges: const [],
-        zorphyAnnotationConstraint: '>=3.11.5 <3.11.9',
+        zorphyAnnotationConstraint: '>=3.11.7 <3.11.10',
       ),
     );
-    expect(source, contains("zorphy_annotation: '>=3.11.8 <3.11.9'"));
+    expect(source, contains("zorphy_annotation: '>=3.11.9 <3.11.10'"));
   });
 
   // Forklift issue #2630: the sibling of the emitted companion pubspec
@@ -110,7 +110,7 @@ void main() {
   // `_zorphyAnnotationConstraint` selection. Its zorphy_annotation tests cover
   // the ==floor and isEmpty branches but not the `== declared && !empty`
   // branch — the branch where the builtin.or_0 (|| -> &&) mutant rewrites the
-  // output. '^3.12.0' intersects the '^3.11.8' floor to itself and is not
+  // output. '^3.12.0' intersects the '^3.11.9' floor to itself and is not
   // the floor, so the original emits the manifest string verbatim and the
   // mutant emits the canonicalized '>=3.12.0 <4.0.0'.
   test('a kernel pin inside the floor is kept verbatim (forklift #2630)', () {
@@ -140,8 +140,8 @@ void main() {
       final source = pubspec(manifest);
       // Exactly one zuraffa_ci line: the duplicate this test used to allow
       // made the emitted pubspec invalid YAML ("Duplicate mapping key" from
-      // `dart pub get`), so the facade must emit the ^1.5.9 line once.
-      expect(source, contains('  zuraffa_ci: ^1.5.9'));
+      // `dart pub get`), so the facade must emit the ^1.5.16 line once.
+      expect(source, contains('  zuraffa_ci: ^1.5.16'));
       expect(source, isNot(contains('  zuraffa_ci: ^1.5.7')));
       expect(
         source,

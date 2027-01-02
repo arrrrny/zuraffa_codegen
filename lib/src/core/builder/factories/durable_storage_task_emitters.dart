@@ -30,8 +30,17 @@ extension _DurableStorageTaskEmitters on DurableStorageFactory {
         ..body = _serializedSplit(
           backend,
           // SQLite: one committed INSERT OR REPLACE; no in-memory record map.
+          // Keep the terminal-transition order in a side column, mirroring the
+          // core's `_noteTerminal` (max+1 re-appends a terminal task, 0 drops a
+          // non-terminal one), so compactCompletedBefore orders by the terminal
+          // transition instead of the stale `updatedAtMillis` the transition
+          // paths leave un-bumped.
           r'''
-await _append('task', 'upsert', record.taskId, record.toWire());''',
+await _append('task', 'upsert', record.taskId, record.toWire());
+_db.execute(
+  "UPDATE durable_tasks SET terminalSeq = CASE WHEN json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted') THEN (SELECT COALESCE(MAX(terminalSeq), 0) + 1 FROM durable_tasks) ELSE 0 END WHERE id = ?",
+  <Object?>[record.taskId],
+);''',
           '''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
@@ -88,6 +97,10 @@ if (isTerminal(existing.status) || existing.ownerId != ownerId) {
 }
 final updated = existing.copyWith(status: status, updatedAtMillis: isTerminal(status) ? DateTime.now().millisecondsSinceEpoch : existing.updatedAtMillis);
 await _append('task', 'upsert', taskId, updated.toWire());
+_db.execute(
+  "UPDATE durable_tasks SET terminalSeq = CASE WHEN json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted') THEN (SELECT COALESCE(MAX(terminalSeq), 0) + 1 FROM durable_tasks) ELSE 0 END WHERE id = ?",
+  <Object?>[taskId],
+);
 return true;''',
           '''
 final existing = _tasks[taskId];
@@ -351,10 +364,13 @@ return true;''',
         ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
         ..body = _serializedSplit(
           backend,
-          // SQLite: evict the oldest terminal tasks by updatedAtMillis (the
-          // completion time the wire carries), each through the evict append
-          // which also removes that task's checkpoint rows. The in-memory
-          // terminalOrder list is gone; the database is the order.
+          // SQLite: evict the oldest terminal tasks by terminalSeq — the
+          // side column bumped to max+1 on every terminal write, mirroring the
+          // core's `_noteTerminal` re-append, so the order is the terminal
+          // transition and not the last-write `updatedAtMillis` (which the
+          // transition paths leave un-bumped). Each evict also removes that
+          // task's checkpoint rows. The in-memory terminalOrder list is JSONL-only;
+          // the database side column is the order for SQLite.
           r'''
 final total = _db.select(
   "SELECT COUNT(*) AS c FROM durable_tasks "
@@ -369,7 +385,7 @@ final doomed = _db
     .select(
       'SELECT id FROM durable_tasks '
       "WHERE json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted') "
-      "ORDER BY CAST(json_extract(wire, '\$.updatedAtMillis') AS INTEGER) ASC, id ASC "
+      "ORDER BY terminalSeq ASC, id ASC "
       'LIMIT ?',
       <Object?>[evictCount],
     )

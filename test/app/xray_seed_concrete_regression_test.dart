@@ -172,7 +172,9 @@ const String _generatedHeader = r'''
 import 'dart:convert';
 
 import 'package:test/test.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
+// `zuraffa_core` re-exports the whole zorphy_annotation library, so the
+// generated test needs no direct zorphy_annotation import — carrying one is an
+// `unnecessary_import` that fails `--fatal-infos` (the sweep command's gate).
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zcg_xray_seed_concrete/src/xray/zfa_xray.dart';

@@ -737,6 +737,34 @@ Future<void> main() async {
         ], reason: 'nested Map keys canonicalize recursively');
       });
 
+      test('a nested Map sub-key does not collide with an equal-toString String sub-key (issue #2712)', () async {
+        final run = await runWalDriverScript(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_canon_subkey_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  // Stored under a String sub-KEY whose text equals the toString() of the
+  // nested Map erased below. The nested Map sub-KEY is a different key and
+  // must canonicalize as a value, not collide with the equal-toString String.
+  await driver.put('C', {'{a: 1, b: 2}': 'v'}, <String, Object?>{'keep': true});
+  final nestedKey = <Object, Object?>{{'a': 1, 'b': 2}: 'v'};
+  final erased = await driver.erase('C', nestedKey);
+  final count = (await driver.rows('C')).length;
+  stdout.writeln('ERASED=$erased');
+  stdout.writeln('COUNT=$count');
+  dir.deleteSync(recursive: true);
+}
+''');
+        expect(
+          walLinesOf(run),
+          <String>['ERASED=false', 'COUNT=1'],
+          reason: 'a nested Map sub-KEY is distinct from the equal-toString String sub-KEY',
+        );
+      });
+
       test('a corrupt line newer than the key raises WalCorruption instead of returning false', () async {
         final run = await runWalDriverScript(r'''
 import 'dart:io';

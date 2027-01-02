@@ -186,7 +186,7 @@ extension _DurableStorageSplitEmitters on DurableStorageFactory {
       ..fields.addAll(<Field>[
         for (final f in _fields(DurableStorageBackend.sqlite))
           if (!f.static && !_sharedProjectionFields.contains(f.name)) f,
-        _finalField('_schemaVersion', 'int', '1'),
+        _finalField('_schemaVersion', 'int', '2'),
         _finalField('_cursorRecordId', 'String', "'pull'"),
       ]),
   );

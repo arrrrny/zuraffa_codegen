@@ -187,8 +187,13 @@ final class ZuraffaFlutterPackageEmitter {
       // zuraffa_flutter_testing companion, so the facade dev-depends on it by
       // path (the facade dev path). It stays out of `dependencies:` — the
       // companion adds no production dependency (issue #2079).
+      // Issue 2653: the companion is emitted INSIDE the facade dir
+      // (<flutterDir>/zuraffa_flutter_testing, see self_host_command.dart),
+      // so the facade dev path is same-level. A `../` path escapes the facade
+      // and does not resolve when the facade is at the repo root (the
+      // arrrrny/zuraffa_flutter layout).
       '  zuraffa_flutter_testing:',
-      '    path: ../zuraffa_flutter_testing',
+      '    path: ./zuraffa_flutter_testing',
       '',
       // Workspace: the zuraffa_background* federated-plugin family and the
       // verification harness resolve as workspace members so the root `dart pub get`
