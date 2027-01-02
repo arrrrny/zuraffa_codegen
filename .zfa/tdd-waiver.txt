@@ -171,3 +171,16 @@ lib/src/core/builder/factories/durable_usecase_helpers.dart accepted test-after:
 # red-then-green split, and were untouched in the branch (EXISTING_TEST);
 # they are green after the alignment. Logic behaviour unchanged.
 lib/src/version.dart accepted test-after: #2705 core kernel-floor constants aligned to the resolved 8.0.0-dev.75 kernel (pubspec.yaml in lockstep) to fix the pre-existing red release gates; paired tests pre-existed on base and are green (EXISTING_TEST, as #2654); alignment fix only, no red-then-green split to reorder commit=56d425b0
+# #2705 (this PR FIX branch): fda511a5 switched the vendure type-root emitters
+# to emit the umbrella zorphy_annotation surface URI
+# (zorphyAnnotationSurfaceUri) instead of the root URI (zorphyRootAnnotationUri)
+# and regenerated the vendure goldens. Emitter-logic change is the emitted
+# annotation import surface only; the paired emitter unit tests are untouched
+# (EXISTING_TEST; the goldens are regenerated in the same commit) and the
+# suites are green per the commit (vendure_compiles_clean, vendure_golden,
+# graphql entity/slice/schema, emitter unit tests). No red-then-green split to
+# reorder (branch pushed, force-push forbidden), so these are scoped test-after
+# waivers on the behaviour commit.
+lib/src/graphql/codegen/graphql_custom_fields_emitter.dart accepted test-after: #2705 umbrella annotation surface URI emission (zorphyRootAnnotationUri -> zorphyAnnotationSurfaceUri) with vendure goldens regenerated in fda511a5; paired test test/graphql/codegen/graphql_custom_fields_emitter_test.dart untouched (EXISTING_TEST; suites green per the commit); no red-then-green split, force-push forbidden commit=fda511a53821ed1f245acc3e927d3400f5bf2c26
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2705 umbrella annotation surface URI emission (zorphyRootAnnotationUri -> zorphyAnnotationSurfaceUri) with vendure goldens regenerated in fda511a5; paired test test/graphql/codegen/graphql_entity_emitter_test.dart untouched (EXISTING_TEST; suites green per the commit); no red-then-green split, force-push forbidden commit=fda511a53821ed1f245acc3e927d3400f5bf2c26
+lib/src/graphql/codegen/graphql_union_emitter.dart accepted test-after: #2705 umbrella annotation surface URI emission (zorphyRootAnnotationUri -> zorphyAnnotationSurfaceUri) with vendure goldens regenerated in fda511a5; paired test test/graphql/codegen/graphql_union_emitter_test.dart untouched (EXISTING_TEST; suites green per the commit); no red-then-green split, force-push forbidden commit=fda511a53821ed1f245acc3e927d3400f5bf2c26
