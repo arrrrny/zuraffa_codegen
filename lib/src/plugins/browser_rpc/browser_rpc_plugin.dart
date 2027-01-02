@@ -117,7 +117,7 @@ class BrowserRpcMethodSpec {
         'properties': {
           for (final argument in arguments)
             argument.name: {
-              'type': argument.type,
+              'type': _jsonSchemaType(argument.type),
               if (argument.description.isNotEmpty)
                 'description': argument.description,
             },
@@ -425,6 +425,32 @@ String _nullableType(String type) {
     return trimmed;
   }
   return trimmed.endsWith('?') ? trimmed : '$trimmed?';
+}
+
+/// The JSON scalar Dart type to JSON Schema type map, for the nullable type
+/// arrays [jsonSchemaType] emits (#2742).
+const Map<String, String> _jsonScalars = {
+  'String': 'string',
+  'bool': 'boolean',
+  'int': 'integer',
+};
+
+/// The JSON Schema `type` for [dartType]: a JSON type array
+/// (`['<json>', 'null']`) when the Dart type is nullable, so a nullable
+/// optional intent field is representable in the emitted schema (#2742);
+/// otherwise the type verbatim, unchanged. Covers the JSON scalar Dart types
+/// (the issue's fields); any other type keeps its current verbatim rendering.
+Object? _jsonSchemaType(String dartType) {
+  final trimmed = dartType.trim();
+  final nullable =
+      trimmed.length > 1 &&
+      trimmed.endsWith('?') &&
+      trimmed != 'dynamic?' &&
+      trimmed != 'Null?' &&
+      trimmed != 'void?';
+  if (!nullable) return dartType;
+  final json = _jsonScalars[trimmed.substring(0, trimmed.length - 1)];
+  return json == null ? dartType : [json, 'null'];
 }
 
 /// The mutability values a method may declare.

@@ -57,4 +57,36 @@ void main() {
       ).plan(context())).operations,
     );
   });
+
+  test('nullable — a nullable optional argument emits a JSON Schema type '
+      'array (#2742)', () async {
+    await recordGoldenPlan(
+      plugin: 'browser_rpc',
+      caseName: 'nullable',
+      emit: () async => (await BrowserRpcPlugin(
+        spec: const BrowserRpcSpec(
+          capability: 'BrowserRpc',
+          methods: [
+            BrowserRpcMethodSpec(
+              name: 'profile_list',
+              description: 'List profiles.',
+              arguments: [
+                BrowserRpcArgumentSpec(
+                  name: 'includeDisabled',
+                  type: 'bool?',
+                  required: false,
+                ),
+                BrowserRpcArgumentSpec(
+                  name: 'profileId',
+                  type: 'String?',
+                  required: false,
+                ),
+              ],
+              resultContract: 'ProfileList',
+            ),
+          ],
+        ),
+      ).plan(context())).operations,
+    );
+  });
 }
