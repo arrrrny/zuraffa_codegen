@@ -102,3 +102,15 @@ lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 lan
 # reorder (branch pushed, force-push forbidden), so this is a scoped test-after
 # waiver on the behaviour commit.
 lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316
+# #2697 (this PR branch, fixes lane 9937e5e0-6457-4367-a0d8-3fba60f7e70f):
+# commit 2eb139e8 changed the graphql entity emitter to pick the annotation
+# barrel from what is emitted (umbrella when no ZorphyField, direct when a
+# wireName needs it). The paired unit test
+# test/graphql/codegen/graphql_entity_emitter_test.dart is green (13/13) and the
+# vendure integration suites (vendure_compiles_clean + vendure_golden, regenerated
+# goldens) are green and validate the fix — the compiles-clean gate was red on
+# the redundant zorphy_annotation import and is now green (red-then-green at the
+# integration level). The paired unit test was left untouched and the pushed
+# branch is not reordered (force-push forbidden), so the behaviour commit carries
+# a scoped waiver.
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2697 2eb139e8 emit the umbrella annotation barrel when no ZorphyField is present (redundant zorphy_annotation import removed; vendure compiles_clean + regenerated goldens green); paired unit test test/graphql/codegen/graphql_entity_emitter_test.dart green (13/13), integration validation red-then-green (vendure gate was red, now green); paired unit test untouched, pushed branch not reordered (force-push forbidden) commit=2eb139e8
