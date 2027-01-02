@@ -777,4 +777,90 @@ void main() {
       );
     });
   });
+
+  group('issue 2736: the flutter_test backend is test-only, not published', () {
+    Map<String, String> companionFiles(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path: op.content!,
+    };
+
+    test('the companion pubspec pays flutter_test as a DEV dependency, not a '
+        'production one (#2736)', () {
+      final doc =
+          loadYaml(companionFiles(manifest)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'] as YamlMap;
+      final dev = doc['dev_dependencies'] as YamlMap;
+      expect(
+        deps.containsKey('flutter_test'),
+        isFalse,
+        reason:
+            'issue 2736: flutter_test must not be a production dependency of '
+            'the companion — the manifest-check gate rejects it there and '
+            'pub publish would reject any lib/ import of it',
+      );
+      expect(
+        dev['flutter_test'],
+        {'sdk': 'flutter'},
+        reason:
+            'issue 2736: flutter_test is a dev dependency — the in-process '
+            'backend lives under test/, not the published lib/',
+      );
+    });
+
+    test('no published companion lib/ file imports flutter_test (#2736)', () {
+      final files = companionFiles(manifest);
+      for (final entry in files.entries.where((e) => e.key.startsWith('lib/'))) {
+        expect(
+          entry.value.contains('package:flutter_test/flutter_test.dart'),
+          isFalse,
+          reason:
+              'issue 2736: published lib/${entry.key} must not import '
+              'flutter_test; the flutter_test backend is emitted under test/',
+        );
+      }
+    });
+
+    test('the entrypoint barrel does not re-export the flutter_test driver '
+        'and the driver lives under test/ (#2736)', () {
+      final files = companionFiles(manifest);
+      expect(
+        files['lib/zuraffa_flutter_testing.dart'],
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+        reason:
+            'issue 2736: the barrel must not re-export the flutter_test-'
+            'backed driver from lib/',
+      );
+      expect(
+        files.containsKey('test/testing/zfa_widget_e2e_driver.dart'),
+        isTrue,
+        reason:
+            'issue 2736: the flutter_test driver is emitted under test/, '
+            'outside the published lib/',
+      );
+      expect(
+        files.containsKey('lib/src/testing/zfa_widget_e2e_driver.dart'),
+        isFalse,
+        reason: 'issue 2736: the driver must not be emitted into lib/',
+      );
+    });
+
+    test('the generated suite reaches the widget driver directly, not through '
+        'a lib/ barrel export (#2736)', () {
+      final suite =
+          companionFiles(manifest)['test/testing/zfa_e2e_driver_test.dart']!;
+      expect(
+        suite,
+        contains("import 'zfa_widget_e2e_driver.dart';"),
+        reason:
+            'issue 2736: once the barrel no longer exports the driver, the '
+            'generated suite must import it directly (co-located in test/)',
+      );
+      expect(
+        suite,
+        contains('ZfaWidgetE2eDriver'),
+        reason: 'issue 2736: the suite still exercises the widget backend',
+      );
+    });
+  });
 }
