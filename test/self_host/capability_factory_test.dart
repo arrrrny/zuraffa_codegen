@@ -856,13 +856,18 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) {
-    final result = _tail.then((_) => _write(key, value));
+    final initiatedAfterDispose = _disposed;
+    final result = _tail.then((_) => _write(key, value, initiatedAfterDispose));
     _tail = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
-  Future<Result<void, AppFailure>> _write(String key, Object? value) async {
-    if (_disposed) {
+  Future<Result<void, AppFailure>> _write(
+    String key,
+    Object? value,
+    bool initiatedAfterDispose,
+  ) async {
+    if (initiatedAfterDispose && _disposed) {
       return Result<void, AppFailure>.err(
         AppFailure.storage(
           message: 'FileKeyValueStoreProvider has been disposed',
@@ -1396,7 +1401,9 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
     // (the queued write is retroactively fenced: key_value_store.disposed)
     // and passes after the flag fix.
     test('fileKeyValueStore: a write queued before dispose still completes (not fenced) (issue #2739)', () async {
-      final temp = await Directory.systemTemp.createTemp('zcg_kv_dispose_queued_');
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_kv_dispose_queued_',
+      );
       addTearDown(() {
         if (temp.existsSync()) temp.deleteSync(recursive: true);
       });

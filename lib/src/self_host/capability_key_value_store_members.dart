@@ -187,7 +187,8 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         ),
         capabilityMethod(
           'write',
-          'final result = _tail.then((_) => _write(key, value));\n'
+          'final initiatedAfterDispose = _disposed;\n'
+              'final result = _tail.then((_) => _write(key, value, initiatedAfterDispose));\n'
               '_tail = result.then<void>((_) {}, onError: (Object _) {});\n'
               'return result;',
           returnType: 'Future<Result<void, AppFailure>>',
@@ -198,7 +199,7 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         ),
         capabilityMethod(
           '_write',
-          'if (_disposed) {\n'
+          'if (initiatedAfterDispose && _disposed) {\n'
               '  return Result<void, AppFailure>.err(\n'
               '    AppFailure.storage(\n'
               "      message: 'FileKeyValueStoreProvider has been disposed',\n"
@@ -229,6 +230,7 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
           params: [
             (name: 'key', type: 'String'),
             (name: 'value', type: 'Object?'),
+            (name: 'initiatedAfterDispose', type: 'bool'),
           ],
           override: false,
           modifier: MethodModifier.async,

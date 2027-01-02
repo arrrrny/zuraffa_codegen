@@ -45,7 +45,12 @@ void main() {
       // Writes are serialized through one tail chain, so disk order matches
       // the cache and the watcher notifications.
       expect(source, contains('Future<void> _tail = Future<void>.value();'));
-      expect(source, contains('_tail.then((_) => _write(key, value))'));
+      expect(
+        source,
+        contains(
+          '_tail.then((_) => _write(key, value, initiatedAfterDispose))',
+        ),
+      );
       expect(source, contains('Future<Result<void, AppFailure>> _write('));
       // A write caches only a value that cannot mutate behind the cache: a
       // collection or object drops the hydrated cache so the next read
