@@ -718,18 +718,37 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         );
         expect(
           content,
-          contains('await _rows.erase(_descriptor.typeName, keyDigest);'),
+          contains('await _rows.erase(_descriptor.typeName, storageKey);'),
           reason:
               '${op.path} must erase the persisted row under its canonical '
-              'principal-key digest on delete',
+              'principal-key text, not the re-keyed digest (issue #2714)',
         );
         expect(
           content,
-          matches(
-            RegExp(
-              r'_serialized\(key, \(\) async \{\s*'
-              r'final keyDigest = zfaPrincipalKeyDigest\(_descriptor, key\);\s*'
-              r'await _rows\.erase\(_descriptor\.typeName, keyDigest\);',
+          contains('final storageKey'),
+          reason:
+              '${op.path} must erase under a canonical storage key, not the '
+              're-keyed digest (issue #2714)',
+        );
+        expect(
+          content,
+          contains('zfaCanonicalKeyText'),
+          reason:
+              '${op.path} must erase under the canonical principal-key text '
+              '(issue #2714)',
+        );
+        expect(
+          content,
+          isNot(contains('await _rows.erase(_descriptor.typeName, keyDigest)')),
+          reason:
+              '${op.path} must not erase under the re-keyed digest '
+              '(issue #2714)',
+        );
+        expect(
+          content.indexOf('_serialized(key, () async {'),
+          lessThan(
+            content.indexOf(
+              'await _rows.erase(_descriptor.typeName, storageKey)',
             ),
           ),
           reason:
