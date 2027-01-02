@@ -90,3 +90,15 @@ lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2
 lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/link_factory_test.dart green commit=2a0dfc0a
 lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
 lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a
+
+# #2717 (this PR branch, PR-fix lane 8587fe84-0b33-43c7-9c4f-5779edd3b0f7): the
+# zuraffa_core kernel-floor bump 8.0.0-dev.72 -> 8.0.0-dev.75
+# (packageZuraffaCoreConstraint/emittedCoreVersion) landed in c272b645 with
+# pubspec.yaml in lockstep. The paired assertions
+# (test/release/layer_line_test.dart, test/release/package_metadata_test.dart,
+# test/version_test.dart) are green and assert the constant equals the pubspec
+# kernel floor and admits the resolved kernel, not the literal value. The
+# behaviour commit landed before its test commit and the branch is pushed
+# (force-push forbidden), so the file is waived test-after scoped to that
+# commit.
+lib/src/version.dart accepted test-after: #2717 zuraffa_core floor bump 8.0.0-dev.72 -> 8.0.0-dev.75 landed in c272b645 with pubspec.yaml in lockstep; paired assertions test/release/layer_line_test.dart, test/release/package_metadata_test.dart and test/version_test.dart are green and assert the constant equals the pubspec kernel floor and admits the resolved kernel, not the literal value; behaviour commit landed before its test commit and the branch is pushed (force-push forbidden) commit=c272b645
