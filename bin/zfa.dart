@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:stack_trace/stack_trace.dart';
 import 'package:zuraffa_codegen/src/cli/app_command.dart';
+import 'package:zuraffa_codegen/src/cli/build_command.dart';
 import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/entity_command.dart';
@@ -44,7 +45,8 @@ Future<void> main(List<String> argv) async {
     ..add(doctorCommand())
     ..add(auditCommand())
     ..add(migrateCommand())
-    ..add(testCommand());
+    ..add(testCommand())
+    ..add(buildCommand());
   // Chain.capture links each async cause to the site that awaited it, so the
   // runner's one error funnel can report a causal chain instead of a bare
   // root-frame trace (issue #164).

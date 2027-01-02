@@ -37,6 +37,7 @@
     <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/ci/ci_scaffold.dart</file>
     <file>lib/src/cli/app_command.dart</file>
+    <file>lib/src/cli/build_command.dart</file>
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/mcp_command.dart</file>
     <file>lib/src/cli/plugin_command.dart</file>
@@ -425,6 +426,6 @@
       and reverts, and zero survivors still passes. Per-mutant throughput vs
       the ~50 s/mutant design is confirmed by the merge gate, not here.
     -->
-    <command group="test" timeout="1800">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/tdd_verify_test.dart test/app test/ci test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/plugin_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/legacy_symbol_migration_test.dart test/self_host test/mcp</command>
+    <command group="test" timeout="1800">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/tdd_verify_test.dart test/app test/ci test/cli/app_command_test.dart test/cli/build_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/plugin_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/legacy_symbol_migration_test.dart test/self_host test/mcp</command>
   </commands>
 </mutations>

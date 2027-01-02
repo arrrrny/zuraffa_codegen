@@ -14,6 +14,7 @@ lib/src/app/xray_test_fixtures.dart 0
 lib/src/app/zfa_json.dart 37
 lib/src/ci/ci_scaffold.dart 4
 lib/src/cli/app_command.dart 23
+lib/src/cli/build_command.dart 3
 lib/src/cli/catalog_command.dart 2
 lib/src/cli/exit_protocol.dart 2
 lib/src/cli/mcp_command.dart 4
