@@ -116,3 +116,14 @@ lib/src/self_host/testing_factory_faulted.dart accepted test-after: #2691 import
 lib/src/self_host/testing_factory_faults.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
 lib/src/self_host/testing_factory_refresh_cycle.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
 lib/src/self_host/testing_factory_world.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+# #2727 (merge task ba9498f0-9561-4de5-963e-82ba539b19ec): d4a64316 mirrored
+# zuraffa_core 8.0.0-dev.75 into lib/src/version.dart's two constants
+# (packageZuraffaCoreConstraint/emittedCoreVersion, dev.72 -> dev.75) — a pure
+# constant mirror with no new or updated test; the paired test
+# test/version_test.dart is green and untouched. The commit the auditor paired
+# as this file's test, 48b178dc, only drops an unused zorphy_annotation import
+# from an unrelated xray seed header (test/app/xray_seed_concrete_regression_test.dart)
+# and asserts nothing about version.dart. No red-then-green split exists to
+# reorder (branch pushed, force-push forbidden), so this is a scoped test-after
+# waiver on the behaviour commit.
+lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316

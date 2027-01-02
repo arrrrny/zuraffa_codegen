@@ -130,15 +130,16 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'final key = _descriptor.zfaPrincipalKeyOf(entity);\n'
-              '// The rows driver buckets a row by this digest and refuses a key\n'
-              '// kind it has no canonical form for, so refuse it before the row\n'
-              '// is written — and persist UNDER the digest, not the raw key: a raw\n'
-              '// DateTime/Enum/Map key cannot be jsonEncoded into the WAL or\n'
-              '// re-encodes to a different slot for a reordered Map.\n'
-              'final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '// Preflight through the store\'s own canonicalization (issue #826):\n'
+              '// refuse a key kind with no canonical form before the row is written.\n'
+              'zfaPrincipalKeyDigest(_descriptor, key);\n'
+              '// Store the row under the canonical principal-key text, NOT the\n'
+              '// re-keyed digest: the digest is the identity/comparison form, and\n'
+              '// re-keying it migrates non-legacy keys (zuraffa_codegen#2714).\n'
+              'final storageKey = zfaCanonicalKeyText(zfaEncodePrincipalKey(_descriptor, key));\n'
               'await _rows.put(\n'
               '  _descriptor.typeName,\n'
-              '  keyDigest,\n'
+              '  storageKey,\n'
               '  _descriptor.toWire(entity),\n'
               ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',
@@ -182,8 +183,8 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
               '  return await _serialized(key, () async {\n'
-              '    final keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-              '    await _rows.erase(_descriptor.typeName, keyDigest);\n'
+              '    final storageKey = zfaCanonicalKeyText(zfaEncodePrincipalKey(_descriptor, key));\n'
+              '    await _rows.erase(_descriptor.typeName, storageKey);\n'
               '    final removed = _store.delete<T>(_descriptor, key);\n'
               '    _notify();\n'
               '    return Result<bool, AppFailure>.ok(removed);\n'
@@ -361,7 +362,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
         '  if (entry.kind == ZfaStoreMutationKind.delete) {\n'
         '    await _rows.erase(\n'
         '      entry.typeName,\n'
-        '      zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '      zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, entry.key)),\n'
         '    );\n'
         '    continue;\n'
         '  }\n'
@@ -369,7 +370,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactoryTarget {
         '  if (entity == null) continue;\n'
         '  await _rows.put(\n'
         '    entry.typeName,\n'
-        '    zfaPrincipalKeyDigest(descriptor, entry.key),\n'
+        '    zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, entry.key)),\n'
         '    descriptor.toWire(entity),\n'
         '  );\n'
         '}',
