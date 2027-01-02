@@ -128,7 +128,7 @@ void main() {
   });
 
   test('issue #2691: the generated in-memory adapter class carries _decodeStrict + the _decodePooled record worker and a tear-off closure', () {
-    final coreVersion = zuraffaCoreVersion() ?? '8.0.0-dev.75';
+    final coreVersion = zuraffaCoreVersion() ?? '8.0.0-dev.72';
     final ops = factory.emit(
       coreVersion: coreVersion,
       mechanisms: [PersistenceMechanism.inMemory],

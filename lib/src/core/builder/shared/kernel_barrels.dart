@@ -245,25 +245,8 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
 /// The umbrella still re-exports the rest of the annotation surface, but the
 /// emitted descriptor parts name `Field<Entity, Object?>`, so a generated root
 /// that imports only the umbrella can no longer compile: the direct
-/// `package:zorphy_annotation/...` import comes back for this release through
-/// dev.73 ([kernelZorphyFieldReexportedFrom] ends the hide). dev.74 re-exported
-/// `Field` through the umbrella again (#2654), so the direct import is only
-/// redundant from dev.74 on and must not be emitted there.
+/// `package:zorphy_annotation/...` import comes back from this release on.
 final Version kernelZorphyFieldHiddenFrom = Version(8, 0, 0, pre: 'dev.72');
-
-/// The first kernel release that re-exports `zorphy_annotation.Field` through
-/// its umbrella barrel again after the dev.72–dev.73 hide
-/// ([kernelZorphyFieldHiddenFrom]).
-///
-/// The ambiguous-Field fix (zuraffa_core#2654, PR 2659) re-exported the full
-/// zorphy surface — `Field` included — from the umbrella starting dev.74, so
-/// dev.74 and dev.75 (the version zuaffa_codegen pins and builds against,
-/// per its pubspec) carry a complete annotation surface on the umbrella and a
-/// generated root must NOT take the direct `package:zorphy_annotation/...`
-/// import back: it is redundant and fails `dart analyze --fatal-infos` as an
-/// `unnecessary_import` (the graphql compiles-clean gate). A future release
-/// that re-hides `Field` above the supported pin needs this bound moved up.
-final Version kernelZorphyFieldReexportedFrom = Version(8, 0, 0, pre: 'dev.74');
 
 /// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
 /// from its umbrella barrel, making an explicit annotation import redundant.
@@ -294,13 +277,6 @@ bool kernelReexportsZorphyAnnotation(String? coreVersion) {
 /// part that names `Field<Entity, Object?>` (the entity source library) needs
 /// the direct `package:zorphy_annotation/...` import back.
 ///
-/// The hide covers dev.72–dev.73 only. dev.74 re-exported `Field` through the
-/// umbrella again via the ambiguous-Field fix (zuraffa_core#2654), and dev.75
-/// (zuaffa_codegen's pinned pairing) does too, so from dev.74 on the umbrella is
-/// a complete surface and the direct import is redundant — emitting it makes
-/// the graphql compiles-clean gate fail on `unnecessary_import`. See
-/// [kernelZorphyFieldReexportedFrom].
-///
 /// An absent (`null`) or unparsable target answers `false`, the same
 /// degradation [kernelReexportsZorphyAnnotation] makes: the umbrella import
 /// keeps the shape that compiled before the hide.
@@ -312,8 +288,7 @@ bool kernelZorphyAnnotationHidesField(String? coreVersion) {
   } on FormatException {
     return false;
   }
-  return parsed >= kernelZorphyFieldHiddenFrom &&
-      parsed < kernelZorphyFieldReexportedFrom;
+  return parsed >= kernelZorphyFieldHiddenFrom;
 }
 
 /// The first kernel release that ships the Layer-3 file_wal entity-persistence
