@@ -433,8 +433,6 @@ const Map<String, String> _jsonScalars = {
   'String': 'string',
   'bool': 'boolean',
   'int': 'integer',
-  'double': 'number',
-  'num': 'number',
 };
 
 /// The JSON Schema `type` for [dartType]: a JSON type array
