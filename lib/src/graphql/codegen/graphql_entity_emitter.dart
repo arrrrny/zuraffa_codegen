@@ -62,7 +62,7 @@ class GraphqlEntityEmitter {
     );
     final resolved = _resolveAnnotation(
       members,
-      zorphyRootAnnotationUri(coreVersion),
+      zorphyAnnotationSurfaceUri(coreVersion),
       coreVersion,
       typeMapperUris,
       imports,
@@ -103,7 +103,7 @@ class GraphqlEntityEmitter {
     );
     final resolved = _resolveAnnotation(
       members,
-      zorphyRootAnnotationUri(coreVersion),
+      zorphyAnnotationSurfaceUri(coreVersion),
       coreVersion,
       typeMapperUris,
       imports,
