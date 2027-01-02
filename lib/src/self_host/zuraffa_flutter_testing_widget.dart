@@ -9,9 +9,12 @@ extension ZuraffaFlutterTestingWidget on ZuraffaFlutterTestingEmitter {
         Directive.import('package:flutter/widgets.dart'),
         Directive.import('package:flutter_test/flutter_test.dart'),
         // The in-process backend reaches the backend-agnostic API through the
-        // testing entrypoint barrel (issue 1445 finding 8): it lives under
-        // `test/` rather than `lib/`, so it imports the package barrel, not a
-        // relative sibling under `lib/`.
+        // testing entrypoint barrel (issue 1445 finding 8) and is emitted
+        // under `test/` (issue 2736): it must not live in the published `lib/`
+        // or be barrel-exported, because it imports `flutter_test`. Importing
+        // the package barrel (not a relative sibling) keeps it valid under
+        // `test/`, where a relative sibling into `lib/` would not resolve the
+        // same way.
         Directive.import(
           'package:zuraffa_flutter/zuraffa_flutter_testing.dart',
         ),

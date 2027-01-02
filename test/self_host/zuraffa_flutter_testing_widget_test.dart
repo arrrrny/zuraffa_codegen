@@ -40,7 +40,7 @@ String _methodBody(String source, String name) {
 /// The in-process backend: real tester gestures, contract-keyed tree reads
 /// and frame pumping instead of sleeping.
 void main() {
-  final widget = emitTesting()['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+  final widget = emitTesting()['test/testing/zfa_widget_e2e_driver.dart']!;
 
   group('ZfaWidgetE2eDriver', () {
     test('is a channel driver over a WidgetTester', () {
