@@ -1,5 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 
 import '../../core/builder/shared/naming.dart';
 import '../../core/transaction/source_formatter.dart';
@@ -130,7 +131,15 @@ final class GraphqlSliceGenerator {
         _ => null,
       };
       if (library != null) {
-        files.add(GraphqlGeneratedFile(path, _render(library)));
+        files.add(
+          GraphqlGeneratedFile(
+            path,
+            _stripRedundantGraphqlAnnotation(
+              _render(library),
+              config.coreVersion,
+            ),
+          ),
+        );
       }
     }
 
@@ -210,6 +219,34 @@ final class GraphqlSliceGenerator {
     }
 
     return files;
+  }
+
+  /// Strips the redundant `zorphy_annotation` import from a generated type file
+  /// when `zuraffa_core` supplies the archetypes the file uses.
+  ///
+  /// Precedent: the axis emitters' `_stripRedundantZorroAnnotation` (#2004),
+  /// which the graphql slice never routed through. The umbrella re-exports the
+  /// zorphy surface (entity/value/union) from dev.68 but withholds `Field` from
+  /// dev.72, so below dev.72 the whole annotation import is redundant once the
+  /// kernel barrel is imported; from dev.72 the import is still required for
+  /// `ZorphyField` and only the non-`ZorphyField` files are stripped.
+  static String _stripRedundantGraphqlAnnotation(
+    String emitted,
+    String? coreVersion,
+  ) {
+    if (coreVersion == null) return emitted;
+    if (!emitted.contains("import 'package:zuraffa_core/zuraffa_core.dart';")) {
+      return emitted;
+    }
+    const zorroImport =
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+    if (!emitted.contains(zorroImport)) return emitted;
+    final version = Version.parse(coreVersion.trim());
+    if (version >= Version(8, 0, 0, pre: 'dev.72') &&
+        emitted.contains('ZorphyField(')) {
+      return emitted; // `Field` is withheld from the umbrella; the import is required.
+    }
+    return emitted.replaceAll(zorroImport, '');
   }
 
   /// Every generated type when `typeNames` is null (the documented
