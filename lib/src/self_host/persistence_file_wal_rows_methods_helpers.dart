@@ -46,7 +46,12 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is DateTime) {\n'
           '  return jsonEncode(key.toIso8601String());\n'
           '}\n'
-          'return jsonEncode(key);',
+          // Round-trip custom key objects through their JSON form and
+          // canonicalize the result, so an unordered toJson Map addresses
+          // the same sorted slot as the decoded key in the fold (a raw
+          // jsonEncode here left erase() computing a different slot than
+          // the fold's sorted slot — the #2728 regression).
+          'return _canonicalKeySlot(jsonDecode(jsonEncode(key)));',
         ),
     ),
     Method(
