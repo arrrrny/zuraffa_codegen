@@ -69,7 +69,7 @@ extension SyncHttpJsonSupportEmitters on SyncFactoryTarget {
           '}\n'
           'var response = await attempt().timeout(_timeout);\n'
           'if (response.statusCode == 401 && _authorize != null) {\n'
-          '  await _onUnauthorized?.call();\n'
+          '  await _onUnauthorized?.call().timeout(_timeout);\n'
           '  response = await attempt().timeout(_timeout);\n'
           '}\n'
           'return response;',

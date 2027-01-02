@@ -30,7 +30,7 @@ Code _taskBody({
     final retryPolicyRef = refer('ZfaTaskRetryPolicy', SpecUrls.zuraffaCore);
     final retry = retryPolicy == null
         ? ''
-        : '\n      retryPolicy: ${renderInvocation(a, retryPolicy, root: retryPolicyRef)},';
+        : '\n      retryPolicy: ${renderInvocation(a, retryPolicy, root: retryPolicyRef, constRoot: true)},';
     final identityEntries = [
       for (final field in identityFields)
         "      '$field': _zfaIdentityWireValue(input.$field),",

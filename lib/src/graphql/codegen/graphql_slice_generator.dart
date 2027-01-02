@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/builder/shared/emitter_imports.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/transaction/source_formatter.dart';
 import '../../plugins/emitter_support.dart';
@@ -209,7 +210,21 @@ final class GraphqlSliceGenerator {
       }
     }
 
-    return files;
+    // Drop the redundant direct zorphy_annotation import from any generated
+    // file that also imports zuraffa_core — the umbrella re-exports the whole
+    // annotation library, so the direct import is an `unnecessary_import` the
+    // compiling-clean gates reject under --fatal-infos (#2722, same class the
+    // xray seed fixture was fixed for). Gated on the zuraffa_core import so a
+    // slice that does not pull the core barrel — e.g. the CLI's
+    // `Money: double` generate — stays byte-identical.
+    final stripped = [
+      for (final file in files)
+        GraphqlGeneratedFile(
+          file.path,
+          stripRedundantZorroAnnotation(file.content, config.coreVersion),
+        ),
+    ];
+    return stripped;
   }
 
   /// Every generated type when `typeNames` is null (the documented

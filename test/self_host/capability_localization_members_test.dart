@@ -74,6 +74,9 @@ void main() {
   final itemKey = 'item';
   print('injection=[${p.t(injectionTpl, injectionSubs)}]');
   print('simple=[${p.t(simpleTpl, simpleSubs)}]');
+  final jsonBraceTpl = '{"name":"{name}"}';
+  final jsonBraceSubs = {'name': 'World'};
+  print('jsonBrace=[${p.t(jsonBraceTpl, jsonBraceSubs)}]');
   print('unknown=[${p.t(unknownTpl, unknownSubs)}]');
   print('noParams=[${p.t(plain)}]');
   print('plural2=[${p.plural(itemKey, 2)}]');
@@ -149,7 +152,9 @@ void main() {
     test('regression: _interpolate is single-pass, not sequential replaceAll (issue #2185)', () {
       final source = emit((b) => b.configureMapI18n());
       expect(source, contains('replaceAllMapped'));
-      expect(source, contains(r"RegExp(r'\{([^}]+)\}')"));
+      // The pattern was corrected by #2716: `\{([^{}]+)\}` must not consume a
+      // preceding literal brace (issue #2716).
+      expect(source, contains(r"RegExp(r'\{([^{}]+)\}')"));
       expect(
         source,
         isNot(contains(r"result = result.replaceAll('{${entry.key}}'")),
@@ -197,6 +202,10 @@ void main() {
           out,
           contains('simple=[Hi World]'),
         ); // simple substitution still works
+        expect(
+          out,
+          contains('jsonBrace=[{"name":"World"}]'),
+        ); // a literal brace before a placeholder is preserved (issue #2716)
         expect(
           out,
           contains('unknown=[{unknown} x]'),

@@ -39,7 +39,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
       ..fields.add(
         Field(
           (f) => f
-            ..name = '_nowMs'
+            ..name = '_nowUs'
             ..type = refer('int'),
         ),
       )
@@ -62,13 +62,13 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
                   ..type = refer('int'),
               ),
             )
-            ..initializers.add(refer('_nowMs').assign(refer('nowMs')).code),
+            ..initializers.add(Code('_nowUs = nowMs * 1000')),
         ),
       )
       ..methods.addAll([
         capabilityMethod(
           'now',
-          'return DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true);',
+          'return DateTime.fromMicrosecondsSinceEpoch(_nowUs, isUtc: true);',
           returnType: 'DateTime',
         ),
         capabilityMethod(
@@ -76,17 +76,20 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
           'if (duration <= Duration.zero) {\n'
               '  return Future<void>.value();\n'
               '}\n'
-              'final targetMs = _nowMs + duration.inMilliseconds;\n'
+              'final targetUs = _nowUs + duration.inMicroseconds;\n'
               'final completer = Completer<void>();\n'
-              '_sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);\n'
+              '_sleepers.putIfAbsent(targetUs, () => <Completer<void>>[]).add(completer);\n'
               'return completer.future;',
           returnType: 'Future<void>',
           params: [(name: 'duration', type: 'Duration')],
         ),
         capabilityMethod(
           'advance',
-          '_nowMs += delta.inMilliseconds;\n'
-              'final due = _sleepers.keys.where((target) => target <= _nowMs).toList()..sort();\n'
+          'if (delta <= Duration.zero) {\n'
+              '  return; // virtual time never runs backward (non-positive clamped to zero)\n'
+              '}\n'
+              '_nowUs += delta.inMicroseconds;\n'
+              'final due = _sleepers.keys.where((target) => target <= _nowUs).toList()..sort();\n'
               'for (final target in due) {\n'
               '  final completers = _sleepers.remove(target) ?? const <Completer<void>>[];\n'
               '  for (final completer in completers) {\n'
