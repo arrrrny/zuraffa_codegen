@@ -14,7 +14,12 @@ extension WalLateParts on PersistenceFactoryTarget {
           '/// Maps are sorted by their encoded key and composite values are\n'
           '/// encoded recursively, so a reordered composite Map addresses the\n'
           '/// same slot as the same Map in another insertion order; an Enum\n'
-          '/// and a DateTime keep their canonical form. Everything else keeps\n'
+          '/// and a DateTime keep their canonical form. Every part — key and\n'
+          '/// value alike — is encoded as its JSON value, never through\n'
+          '/// `toString()`, so a nested Map sub-key stays distinct from a\n'
+          '/// String that merely equals its `toString()` (zuraffa_codegen#2712, matching\n'
+          '/// the core contract that the key JSON encoding identifies the row,\n'
+          '/// never its toString()). Everything else keeps\n'
           '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
           '/// are still found.\n',
         )
@@ -29,7 +34,7 @@ extension WalLateParts on PersistenceFactoryTarget {
           'if (key is Map) {\n'
           '  final entries = <MapEntry<String, String>>[\n'
           '    for (final entry in key.entries)\n'
-          '      MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n'
+          '      MapEntry<String, String>(_canonicalKeySlot(entry.key), _canonicalKeySlot(entry.value)),\n'
           '  ]..sort((a, b) => a.key.compareTo(b.key));\n'
           '  final parts = <String>[];\n'
           '  for (final entry in entries) {\n'
