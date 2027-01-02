@@ -90,3 +90,12 @@ lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2
 lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/link_factory_test.dart green commit=2a0dfc0a
 lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
 lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a
+
+# #2707 (this PR branch): commit d22ef1ae mirrored the zuraffa_core floor to
+# 8.0.0-dev.75 in lib/src/version.dart (packageZuraffaCoreConstraint /
+# emittedCoreVersion). The paired test test/version_test.dart asserts the
+# pubspec.yaml coherence and the dev.N line, not the value (EXISTING_TEST), so
+# it cannot prove test-first inside the pushed commit (force-push forbidden) and
+# there is no red-then-green split to reorder; the scaffold emission is pinned
+# by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint.
+lib/src/version.dart accepted test-after: #2707 core-floor mirror bump to 8.0.0-dev.75 landed in d22ef1ae (packageZuraffaCoreConstraint/emittedCoreVersion; paired test test/version_test.dart asserts pubspec.yaml coherence and the dev.N line, not the value, so it is untouched EXISTING_TEST); the scaffold emission is pinned by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint; no red-then-green split exists to reorder (force-push forbidden) commit=d22ef1ae
